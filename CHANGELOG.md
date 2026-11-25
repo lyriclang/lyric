@@ -12,11 +12,21 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Changed
+
+- **`lyric fmt` keeps a last lambda with a block in its call's parentheses**: `each((x) => {`, the
+  body indented under the call, `});`, as Prettier and rustfmt lay out a last closure. The lambda
+  was put on lines of its own, `each(` / `(x) => {` … `}` / `);`. Where what stands before the
+  block does not fit on the line, the arguments still go one to a line. Six files of the standard
+  library are reformatted; run `lyric fmt` once over a package to follow.
+
 ### Fixed
 
 - **Nesting no longer takes the compiler down, on any thread:** `LYR-PAR0045` and `LYR-SEM0105` also answer when the
   stack runs out before their 192 levels. That covers what the bound never counted — `!!!!…`, blocks and `if`s inside
   each other, a long `else if` chain, patterns inside patterns, `a.b.c…` —, which ended in `Stack overflow` in every build.
+
+---
 
 ## v5.0.0 — 2026-11-29
 

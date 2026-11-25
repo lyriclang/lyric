@@ -68,11 +68,9 @@ fn main(): int throws Error {
             SocketAddr { ip = IpAddr.V4(127, 0, 0, 1), port = port as uint16 }
         );
         eprintln(f"jsonserver: http://127.0.0.1:{(try server.localAddr()).port}/items");
-        let serving = spawn(
-            () => {
-                try server.serve(handle);
-            }
-        );
+        let serving = spawn(() => {
+            try server.serve(handle);
+        });
         let stop = signals(Signal.Interrupt, Signal.Terminate);
         let _ = try stop.recv();
         server.shutdown();
@@ -81,11 +79,9 @@ fn main(): int throws Error {
     }
     var server = try Server.bind(SocketAddr { ip = IpAddr.V4(127, 0, 0, 1), port = 0 });
     let base = f"http://127.0.0.1:{(try server.localAddr()).port}";
-    let serving = spawn(
-        () => {
-            try server.serve(handle);
-        }
-    );
+    let serving = spawn(() => {
+        try server.serve(handle);
+    });
 
     var client = Client.new();
     let all = try (client.get(Uri.parse(base + "/items"))).json<Item[]>();

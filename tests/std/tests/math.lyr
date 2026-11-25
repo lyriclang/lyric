@@ -39,11 +39,9 @@ fn gcdAndLcm(): void {
     assertEq(math.lcm(4, 6), 12);
     assertEq(math.lcm(-4, 6), 12);
     assertEq(math.lcm(0, 3), 0);
-    assertPanics(
-        () => {
-            math.gcd(int.min, 0);
-        }
-    );
+    assertPanics(() => {
+        math.gcd(int.min, 0);
+    });
 }
 
 @Test
@@ -69,11 +67,9 @@ fn clampHoldsToTheBounds(): void {
     assertTrue(math.clamp(float.nan, 0.0, 1.0).isNan());
     let c = 'q';
     assertEq(math.clamp(c, 'a', 'f'), 'f');
-    assertPanics(
-        () => {
-            math.clamp(1, 3, 0);
-        }
-    );
+    assertPanics(() => {
+        math.clamp(1, 3, 0);
+    });
 }
 
 @Test

@@ -157,16 +157,12 @@ fn theIntegersOfAByteSlice(): void {
 @Test
 fn aNumberTakesExactlyItsWidth(): void {
     let four: uint8[] = [0u8] * 4;
-    assertPanics(
-        () => {
-            int.fromBytesLE(four[..]);
-        }
-    );
-    assertPanics(
-        () => {
-            four[..].getUint32LE(1);
-        }
-    );
+    assertPanics(() => {
+        int.fromBytesLE(four[..]);
+    });
+    assertPanics(() => {
+        four[..].getUint32LE(1);
+    });
     assertTrue(uint32.fromBytesBE(four[..]) == 0u32);
 }
 

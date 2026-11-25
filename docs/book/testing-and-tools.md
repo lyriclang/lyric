@@ -193,6 +193,11 @@ lyric fmt --check --diff
 In CI, run `lyric fmt --check` (and optionally `--diff`) to reject unformatted code with exit code 1
 without modifying any files.
 
+A call whose last argument is a lambda with a block keeps the lambda in its parentheses: the
+line reads `fold(10, (acc, x) => {`, the block's body is indented under the call, and `});`
+closes it. Where what stands before the block does not fit on the line, the arguments go one to a
+line.
+
 ## Static checking and automatic fixes (`lyric check`, `lyric fix`)
 
 `lyric check` runs the full front end — parsing, resolution, type checking, lints, and `comptime` /

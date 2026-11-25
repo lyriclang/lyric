@@ -72,12 +72,10 @@ fn main(): void throws Error {
     // a callback with its state: the closure counts and sums what C hands it
     var corners = 0;
     var sum = 0.0;
-    let visit = Callback<extern "C" fn(Ptr<void>, float, float) -> void>.new(
-        (x, y) => {
-            corners += 1;
-            sum += x + y;
-        }
-    );
+    let visit = Callback<extern "C" fn(Ptr<void>, float, float) -> void>.new((x, y) => {
+        corners += 1;
+        sum += x + y;
+    });
     each_corner(2.0, 1.0, visit.function, visit.userdata);
     visit.release();
     println(f"corners {corners}, coordinates summed {sum}");
