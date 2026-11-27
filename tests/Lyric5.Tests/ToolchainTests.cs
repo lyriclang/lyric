@@ -82,4 +82,74 @@ public class ToolchainTests
         File.WriteAllText(Path.Combine(include, "h.h"), "#define H 2\n");
         Assert.NotEqual(first, build.CacheKey(unit));
     }
+
+    [Theory]
+    [InlineData(@"\\wsl.localhost\Ubuntu\home\user\app", true)]
+    [InlineData(@"\\wsl$\Ubuntu\home\user\app", true)]
+    [InlineData(@"\\server\share\dir", true)]
+    [InlineData(@"//server/share/dir", true)]
+    [InlineData(@"\\?\UNC\server\share\dir", true)]
+    [InlineData(@"\\?\C:\local\dir", false)]
+    [InlineData(@"C:\local\dir", false)]
+    [InlineData("/home/user/app", false)]
+    public void Unc_paths_are_detected_cross_platform(string path, bool expected) =>
+        Assert.Equal(expected, UserCache.IsUncPath(path));
+
+    [Theory]
+    [InlineData(@"\\wsl.localhost\Ubuntu\home\app\a.o", "\"//wsl.localhost/Ubuntu/home/app/a.o\"")]
+    [InlineData(@"\\?\UNC\server\share\my dir\a.o", "\"//server/share/my dir/a.o\"")]
+    [InlineData(@"-L\\wsl.localhost\Ubuntu\lib", "\"-L//wsl.localhost/Ubuntu/lib\"")]
+    [InlineData(@"-I\\wsl.localhost\Ubuntu\inc", "\"-I//wsl.localhost/Ubuntu/inc\"")]
+    [InlineData(@"-Wl,--out-implib,\\server\share\app.lib", "\"-Wl,--out-implib,//server/share/app.lib\"")]
+    [InlineData(@"-ffile-prefix-map=\\wsl.localhost\Ubuntu\app=app", "\"-ffile-prefix-map=//wsl.localhost/Ubuntu/app=app\"")]
+    [InlineData(@"C:\Users\dev\a.o", "\"C:\\\\Users\\\\dev\\\\a.o\"")]
+    [InlineData("/tmp/my dir/a.o", "\"/tmp/my dir/a.o\"")]
+    public void Response_file_quoting_normalizes_unc_paths_with_forward_slashes(string input, string expected) =>
+        Assert.Equal(expected, CBuild.ResponseFileArgument(input));
+
+    [Fact]
+    public void Unc_stage_dir_is_deterministic_under_cache_root()
+    {
+        var cacheRoot = TestDirectories.Fresh("lyric5-user-cache-");
+        const string uncCache = @"\\wsl.localhost\Ubuntu\home\user\app\out\cache";
+        var staged = UserCache.StageDir(uncCache, cacheRoot);
+        Assert.StartsWith(Path.Combine(cacheRoot, "stage"), staged);
+        Assert.False(UserCache.IsUncPath(staged));
+        Assert.Equal(staged, UserCache.StageDir(uncCache, cacheRoot));
+
+        var localCache = TestDirectories.Fresh("lyric5-local-cache-");
+        Assert.Equal(localCache, UserCache.StageDir(localCache, cacheRoot));
+    }
+}
+
+[Collection("console")]
+public class UncStagingTests
+{
+    [Fact]
+    public void Unc_build_caches_are_staged_locally_under_user_cache()
+    {
+        var cacheRoot = TestDirectories.Fresh("lyric5-user-cache-");
+        var previous = Environment.GetEnvironmentVariable("LYRIC_CACHE");
+        Environment.SetEnvironmentVariable("LYRIC_CACHE", cacheRoot);
+        try
+        {
+            const string uncCache = @"\\wsl.localhost\Ubuntu\home\user\app\out\cache";
+            var staged = UserCache.StageDir(uncCache);
+            Assert.StartsWith(Path.Combine(cacheRoot, "stage"), staged);
+
+            var zig = new CCompiler(CCompilerKind.Zig, "/usr/bin/zig", "0.16.0");
+            var build = new CBuild(zig, Target.Host, Profile.Debug, uncCache);
+            Assert.StartsWith(staged, build.CacheDir);
+            Assert.True(Directory.Exists(build.CacheDir));
+
+            var project = new Lyric5.Build.Project(
+                @"\\wsl.localhost\Ubuntu\home\user\app\src\main.lyr",
+                "app", "app.main", @"\\wsl.localhost\Ubuntu\home\user\app", null);
+            Assert.Equal(staged, Lyric5.Build.Pipeline.BuildCacheDir(project));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LYRIC_CACHE", previous);
+        }
+    }
 }

@@ -138,4 +138,46 @@ public class VerbTableTests
         Assert.Contains(settings["zig"].Item2, new[] { "PATH", "default" });
         Assert.Contains(settings["cc"].Item2, new[] { "PATH", "LYRIC_CC", "default" });
     }
+
+    [Fact]
+    public void Env_reports_toolchain_origin_from_cli_env_pin_file_and_manifest()
+    {
+        var manifest = AppManifest + "toolchain = \"5.0\"\n";
+        var root = Package(("lyric.toml", manifest), ("src/main.lyr", Warns));
+
+        static string OriginOf(string json) =>
+            JsonDocument.Parse(json).RootElement.GetProperty("settings").EnumerateArray()
+                .First(s => s.GetProperty("name").GetString() == "toolchain")
+                .GetProperty("origin").GetString()!;
+
+        // manifest pin
+        var (mExit, mJson, mErr) = RunRaw("env", "-C", root, "--json");
+        Assert.True(mExit == 0, mErr);
+        Assert.Equal("lyric.toml", OriginOf(mJson));
+
+        // .lyric-toolchain pin file overrides manifest pin
+        File.WriteAllText(Path.Combine(root, ".lyric-toolchain"), "local\n");
+        var (pExit, pJson, pErr) = RunRaw("env", "-C", root, "--json");
+        Assert.True(pExit == 0, pErr);
+        Assert.Equal(".lyric-toolchain", OriginOf(pJson));
+
+        // LYRIC_TOOLCHAIN overrides pin file
+        var prev = Environment.GetEnvironmentVariable("LYRIC_TOOLCHAIN");
+        Environment.SetEnvironmentVariable("LYRIC_TOOLCHAIN", "local");
+        try
+        {
+            var (eExit, eJson, eErr) = RunRaw("env", "-C", root, "--json");
+            Assert.True(eExit == 0, eErr);
+            Assert.Equal("LYRIC_TOOLCHAIN", OriginOf(eJson));
+
+            // --toolchain overrides LYRIC_TOOLCHAIN
+            var (cExit, cJson, cErr) = RunRaw("env", "-C", root, "--toolchain", "local", "--json");
+            Assert.True(cExit == 0, cErr);
+            Assert.Equal("command line", OriginOf(cJson));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LYRIC_TOOLCHAIN", prev);
+        }
+    }
 }

@@ -255,4 +255,54 @@ public class ApiCommandTests
         Assert.Equal(2, exit);
         Assert.Contains("the standard library is none", error);
     }
+
+    [Fact]
+    public void Non_comptime_pub_let_initializer_changes_do_not_report_breaking_diff_when_type_holds()
+    {
+        const string before = """
+            fn computeA(): int {
+                return 1;
+            }
+            fn computeB(): int {
+                return 2;
+            }
+
+            pub let explicit: int = computeA();
+            pub let inferred = computeA();
+            pub let literal: int = 10;
+            pub let constant: int = comptime (1 + 2);
+            """;
+
+        // Changing private runtime initializers only -> no public surface change.
+        var sameType = before
+            .Replace("pub let explicit: int = computeA();", "pub let explicit: int = computeB();")
+            .Replace("pub let inferred = computeA();", "pub let inferred = computeB();")
+            .Replace("pub let literal: int = 10;", "pub let literal: int = 20;");
+        var root1 = Repository(before, sameType);
+        var (exit1, out1, err1) = RunRaw("api", "-C", root1, "--diff", "HEAD");
+        Assert.True(exit1 == 0, out1 + err1);
+        Assert.Equal("no change to the public surface\n", out1);
+
+        // Changing an inferred runtime binding's type -> breaking.
+        var typeChanged = before + "\nfn text(): string { return \"x\"; }\n";
+        typeChanged = typeChanged.Replace("pub let inferred = computeA();", "pub let inferred = text();");
+        var root2 = Repository(before, typeChanged);
+        var (exit2, out2, _) = RunRaw("api", "-C", root2, "--diff", "HEAD");
+        Assert.Equal(1, exit2);
+        Assert.Contains("changed geo.inferred", out2);
+
+        // Changing mutability -> breaking.
+        var mutChanged = before.Replace("pub let explicit: int = computeA();", "pub var explicit: int = computeA();");
+        var root3 = Repository(before, mutChanged);
+        var (exit3, out3, _) = RunRaw("api", "-C", root3, "--diff", "HEAD");
+        Assert.Equal(1, exit3);
+        Assert.Contains("changed geo.explicit", out3);
+
+        // Changing comptime constant value -> breaking.
+        var comptimeChanged = before.Replace("pub let constant: int = comptime (1 + 2);", "pub let constant: int = comptime (1 + 3);");
+        var root4 = Repository(before, comptimeChanged);
+        var (exit4, out4, _) = RunRaw("api", "-C", root4, "--diff", "HEAD");
+        Assert.Equal(1, exit4);
+        Assert.Contains("changed geo.constant", out4);
+    }
 }

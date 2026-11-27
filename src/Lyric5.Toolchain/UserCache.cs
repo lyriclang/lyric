@@ -52,6 +52,25 @@ public static class UserCache
         return value;
     }
 
+    /// <summary>Whether <paramref name="path"/> is a UNC network path (<c>\\server\share\…</c>,
+    /// <c>//server/share/…</c>, or <c>\\?\UNC\…</c>).</summary>
+    public static bool IsUncPath(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return true;
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return false;
+        return (path.Length >= 3 && path[0] == '\\' && path[1] == '\\' && path[2] != '\\')
+            || (path.Length >= 3 && path[0] == '/' && path[1] == '/' && path[2] != '/');
+    }
+
+    /// <summary>A local directory under <paramref name="cacheRoot"/> (default <see cref="Root"/>) for
+    /// build caches and C units when <paramref name="cacheDir"/> lies on a UNC share that breaks
+    /// native toolchains; otherwise <paramref name="cacheDir"/> unchanged.</summary>
+    public static string StageDir(string cacheDir, string? cacheRoot = null) =>
+        IsUncPath(cacheDir)
+            ? Path.Combine(cacheRoot ?? Root, "stage", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(cacheDir.Replace('\\', '/'))))[..16])
+            : cacheDir;
+
     /// <summary>A file's identity for a memo key: path, size and last write.</summary>
     public static string FileStamp(string path)
     {

@@ -50,6 +50,27 @@ public static class BuildStatus
         if (Verbose) Say(word, what);
     }
 
+    /// <summary>The active toolchain and target line, shown in both normal and <c>-v</c> builds.</summary>
+    public static void Toolchain(string version, Target target) => Say("Toolchain", $"{version} ({target.Triple})");
+
+    /// <summary>A profile's key settings as the <c>Finished</c> line summarizes them.</summary>
+    public static string ProfileSummary(BuildProfile profile)
+    {
+        var details = new List<string> { $"opt {profile.Opt}" };
+        if (profile.DebugInfo) details.Add("debug info");
+        details.Add(profile.OverflowChecks ? "checked" : "wrapping");
+        if (profile.Lto) details.Add("lto");
+        if (profile.FastMath) details.Add("fast math");
+        if (profile.Gc == Collector.Boehm) details.Add("boehm gc");
+        if (profile.Runtime == RuntimeLinkage.Shared) details.Add("shared runtime");
+        if (profile.DenyWarnings) details.Add("deny warnings");
+        return $"{profile.Name} [{string.Join(", ", details)}]";
+    }
+
+    /// <summary>The <c>Finished</c> status line with the profile summary and elapsed time.</summary>
+    public static void Finished(BuildProfile profile, TimeSpan elapsed) =>
+        Say("Finished", $"{ProfileSummary(profile)} in {Seconds(elapsed)}");
+
     /// <summary>A step that ends with its time, when the result is disposed. Nothing else is written
     /// to the standard error between the two but other status lines.</summary>
     public static Step Begin(string word, string what)

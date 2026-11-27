@@ -155,6 +155,7 @@ public static partial class Program
             return Pipeline.Emit(programs[0], emit, Console.Out, Console.Error, profile, target);
         }
         if (expand) return Pipeline.Expand(programs[0], Console.Out, Console.Error, profile, target);
+        BuildStatus.Toolchain(DisplayVersion(), target);
         if (check)
         {
             // every program said, the first that fails deciding the exit
@@ -166,6 +167,7 @@ public static partial class Program
         }
 
         if (CompilerFor(profile) is not { } compiler) return 2;
+        BuildStatus.Toolchain(DisplayVersion(), target);
 
         string? executable = null;
         var produced = new List<string>();
@@ -195,7 +197,7 @@ public static partial class Program
     /// and how long the command took; what it made, with its size; what else there is to say of it.</summary>
     private static void Finished(BuildProfile profile, System.Diagnostics.Stopwatch clock, IReadOnlyList<string> produced)
     {
-        BuildStatus.Say("Finished", $"{profile.Name} [opt {profile.Opt}{(profile.DebugInfo ? ", debug info" : "")}] in {BuildStatus.Seconds(clock.Elapsed)}");
+        BuildStatus.Finished(profile, clock.Elapsed);
         foreach (var file in produced)
             BuildStatus.Say("Produced", $"{Pipeline.Shown(file)} ({BuildStatus.Size(new FileInfo(file).Length)})");
         BuildStatus.Summary();
@@ -243,6 +245,7 @@ public static partial class Program
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
         if (CompilerFor(profile) is not { } compiler) return 2;
+        BuildStatus.Toolchain(DisplayVersion(), target);
         IReadOnlyList<LibraryKind> kinds = flags.Contains("--shared")
             ? [profile.Runtime == RuntimeLinkage.Shared ? LibraryKind.Shared : LibraryKind.Cdylib]
             : project.Manifest?.LibraryKinds is { Count: > 0 } manifestKinds

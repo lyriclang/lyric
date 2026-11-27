@@ -23,7 +23,7 @@ public static class DocRun
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var ours = compilation.Modules.Where(m =>
             Path.GetFullPath(compilation.Sources.GetPath(compilation.LoadedAstOf(m).Span.File)).StartsWith(root, comparison));
-        return SurfaceReader.Read(compilation, ours, manifest.Name, manifest.Version);
+        return SurfaceReader.Read(compilation, ours, manifest.Name, manifest.Version, result.Model?.Types);
     }
 
     /// <summary>The surface of the standard library beside the toolchain: every module of
@@ -50,7 +50,7 @@ public static class DocRun
         }
         if (CompilationOf(result) is not { } compilation) return null;
         var std5 = compilation.Modules.Where(m => m.FullName.StartsWith("std.", StringComparison.Ordinal));
-        return SurfaceReader.Read(compilation, std5, "std", version);
+        return SurfaceReader.Read(compilation, std5, "std", version, result.Model?.Types);
     }
 
     private static Lyric.Resolver.Compilation? CompilationOf(CompileResult result) => result.Model?.Compilation;

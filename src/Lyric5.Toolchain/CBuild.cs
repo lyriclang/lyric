@@ -49,6 +49,7 @@ public sealed partial class CBuild
     public CCompiler Compiler { get; }
     public Target Target { get; }
     public BuildProfile Profile { get; }
+    public string CacheDir => _cacheDir;
 
     /// <summary>Whether zig is told the target although it is the host's: for a <paramref name="portable"/>
     /// build — an archive another machine links, which must not carry this machine's CPU features —,
@@ -70,7 +71,7 @@ public sealed partial class CBuild
         Compiler = compiler;
         Target = target;
         Profile = profile;
-        _cacheDir = Path.Combine(cacheDir, target.Triple, profile.Name);
+        _cacheDir = Path.Combine(UserCache.StageDir(cacheDir), target.Triple, profile.Name);
         Directory.CreateDirectory(_cacheDir);
     }
 
@@ -235,7 +236,11 @@ public sealed partial class CBuild
             $"{Path.GetFileNameWithoutExtension(output)}-{key[..16]}{Path.GetExtension(output)}");
         if (File.Exists(keyed)) return keyed;
 
-        var partial = $"{keyed}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        var uncOutput = UserCache.IsUncPath(keyed);
+        var partial = uncOutput
+            ? Path.Combine(_cacheDir, "lib", $"{Path.GetFileNameWithoutExtension(output)}-{key[..16]}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp")
+            : $"{keyed}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        if (uncOutput) Directory.CreateDirectory(Path.GetDirectoryName(partial)!);
         string tool;
         var arguments = new List<string>();
         if (Compiler.Kind == CCompilerKind.Zig)
@@ -258,10 +263,9 @@ public sealed partial class CBuild
         string? responseFile = null;
         if (Command([.. arguments, .. members]).Length > LongestCommandLine)
         {
-            var rspDir = Path.GetDirectoryName(partial) ?? Path.GetTempPath();
+            var rspDir = UserCache.IsUncPath(partial) ? _cacheDir : Path.GetDirectoryName(partial) ?? Path.GetTempPath();
             responseFile = Path.Combine(rspDir, $".ar-{Guid.NewGuid():N}.rsp");
-            File.WriteAllLines(responseFile, members
-                .Select(a => "\"" + a.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
+            File.WriteAllLines(responseFile, members.Select(ResponseFileArgument));
             arguments.Add($"@{responseFile}");
         }
         else
@@ -276,7 +280,13 @@ public sealed partial class CBuild
                 File.Delete(partial);
                 throw new CBuildException($"archiving {keyed} failed:\n{result.Stderr}");
             }
-            Publish(partial, keyed);
+            if (uncOutput)
+            {
+                try { File.Copy(partial, keyed, overwrite: false); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && File.Exists(keyed)) { }
+                File.Delete(partial);
+            }
+            else Publish(partial, keyed);
             return keyed;
         }
         finally
@@ -303,11 +313,18 @@ public sealed partial class CBuild
     {
         paths ??= LinkPaths.None;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
-        Link(inputs, output, libraries, paths, debugMap: false);
-        if (Target.Os == TargetOs.Windows)
+        if (UserCache.IsUncPath(output))
         {
-            try { Reproducible.NormalizePe(output, Path.ChangeExtension(output, ".pdb")); }
-            catch (InvalidDataException failure) { throw new CBuildException($"{output}: {failure.Message}"); }
+            LinkStaged(inputs, output, libraries, paths, shared: false);
+        }
+        else
+        {
+            Link(inputs, output, libraries, paths, debugMap: false);
+            if (Target.Os == TargetOs.Windows)
+            {
+                try { Reproducible.NormalizePe(output, Path.ChangeExtension(output, ".pdb")); }
+                catch (InvalidDataException failure) { throw new CBuildException($"{output}: {failure.Message}"); }
+            }
         }
         if (Target.Os == TargetOs.MacOs && OperatingSystem.IsMacOS()) GatherDebugInfo(inputs, output, libraries, paths);
         return output;
@@ -323,8 +340,38 @@ public sealed partial class CBuild
         LinkPaths? paths = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
-        Link(inputs, output, libraries, paths ?? LinkPaths.None, debugMap: false, shared: true);
+        var resolvedPaths = paths ?? LinkPaths.None;
+        if (UserCache.IsUncPath(output)) LinkStaged(inputs, output, libraries, resolvedPaths, shared: true);
+        else Link(inputs, output, libraries, resolvedPaths, debugMap: false, shared: true);
         return output;
+    }
+
+    private void LinkStaged(IReadOnlyList<string> inputs, string output, IReadOnlyList<string>? libraries, LinkPaths paths, bool shared)
+    {
+        var stagedDir = Path.Combine(_cacheDir, "out");
+        Directory.CreateDirectory(stagedDir);
+        var staged = Path.Combine(stagedDir, Path.GetFileName(output));
+        var pdb = Path.ChangeExtension(staged, ".pdb");
+        var lib = Path.ChangeExtension(staged, ".lib");
+        try
+        {
+            Link(inputs, staged, libraries, paths, debugMap: false, shared: shared);
+            if (!shared && Target.Os == TargetOs.Windows)
+            {
+                try { Reproducible.NormalizePe(staged, pdb); }
+                catch (InvalidDataException failure) { throw new CBuildException($"{output}: {failure.Message}"); }
+            }
+            File.Copy(staged, output, overwrite: true);
+            if (!shared && Target.Os == TargetOs.Windows && File.Exists(pdb))
+                File.Copy(pdb, Path.ChangeExtension(output, ".pdb"), overwrite: true);
+            if (shared && Target.Os == TargetOs.Windows && File.Exists(lib))
+                File.Copy(lib, Path.ChangeExtension(output, ".lib"), overwrite: true);
+        }
+        finally
+        {
+            foreach (var temp in new[] { staged, pdb, lib })
+                try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
+        }
     }
 
     /// <summary>The system's libraries the runtime calls, by name. Windows: shell32 for
@@ -451,14 +498,43 @@ public sealed partial class CBuild
     /// quoted, a backslash doubled — the GNU reading takes it for an escape and gives one back; the
     /// Windows reading keeps two, a separator twice, which Windows takes as one.
     /// </summary>
+    /// <summary>Formats one argument for a compiler, archiver or linker response file (<c>.rsp</c>):
+    /// UNC paths use forward slashes (<c>//server/share/…</c>) so backslashes never escape or
+    /// double into an invalid prefix; other backslashes and quotes are escaped inside double quotes.</summary>
+    public static string ResponseFileArgument(string argument)
+    {
+        var normalized = NormalizeUncInArgument(argument);
+        return "\"" + normalized.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    private static string ToForwardSlashUnc(string uncPath) =>
+        uncPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)
+            ? "//" + uncPath[8..].Replace('\\', '/')
+            : uncPath.Replace('\\', '/');
+
+    private static string NormalizeUncInArgument(string argument)
+    {
+        if (UserCache.IsUncPath(argument)) return ToForwardSlashUnc(argument);
+        // Handle flag-prefixed UNC paths such as -L\\server\share\dir, -I\\server\share\dir,
+        // -Wl,--out-implib,\\server\share\foo.lib, and -ffile-prefix-map=\\server\share\app=app.
+        var at = argument.IndexOf(@"\\", StringComparison.Ordinal);
+        if (at <= 0) return argument;
+        var before = argument[at - 1];
+        if (before is not ('=' or ',') && !argument[..at].Equals("-L", StringComparison.Ordinal) && !argument[..at].Equals("-I", StringComparison.Ordinal))
+            return argument;
+        var end = argument.IndexOf('=', at);
+        var limit = end < 0 ? argument.Length : end;
+        return argument[..at] + ToForwardSlashUnc(argument[at..limit]) + (limit < argument.Length ? argument[limit..] : "");
+    }
+
     private ProcessRunner.Result RunLong(List<string> arguments, string directory, string what)
     {
         if (Command(arguments).Length <= LongestCommandLine)
             return Run(Compiler.Path, arguments, what, null);
         var driver = Driver().Count;
-        var responseFile = Path.Combine(directory, $".link-{Guid.NewGuid():N}.rsp");
-        File.WriteAllLines(responseFile, arguments.Skip(driver)
-            .Select(a => "\"" + a.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
+        var rspDir = UserCache.IsUncPath(directory) ? _cacheDir : directory;
+        var responseFile = Path.Combine(rspDir, $".link-{Guid.NewGuid():N}.rsp");
+        File.WriteAllLines(responseFile, arguments.Skip(driver).Select(ResponseFileArgument));
         try
         {
             return Run(Compiler.Path, [.. arguments.Take(driver), "@" + responseFile], what, null);

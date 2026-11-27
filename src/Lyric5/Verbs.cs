@@ -129,6 +129,7 @@ internal static class Verbs
         new("-W", "<lint>", "warn of a lint"),
         new("-D", "<lint>", "deny a lint"),
         new("--warn-deps", null, "say the warnings of the dependencies and of std too"),
+        new("--toolchain", "<version|local>", "run with this installed toolchain, or 'local' for this one"),
         new("-h", null, "this verb's options", Alias: "--help"),
     ];
 

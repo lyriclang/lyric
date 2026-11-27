@@ -28,9 +28,10 @@ public static class ApiDiff
         {
             var was = old.GetValueOrDefault(key) ?? [];
             var isNow = now.GetValueOrDefault(key) ?? [];
-            // Overloads share a key: those whose line is the same on both sides did not change.
-            var gone = was.Where(e => !isNow.Any(n => n.Line == e.Line)).ToList();
-            var come = isNow.Where(e => !was.Any(o => o.Line == e.Line)).ToList();
+            // Overloads share a key: those whose ABI signature (or line) is the same on both sides did not change.
+            static string Match(ApiEntry e) => e.AbiSignature ?? e.Line;
+            var gone = was.Where(e => !isNow.Any(n => Match(n) == Match(e))).ToList();
+            var come = isNow.Where(e => !was.Any(o => Match(o) == Match(e))).ToList();
             var paired = Math.Min(gone.Count, come.Count);
             for (var i = 0; i < paired; i++)
                 changes.Add(Changed(gone[i], come[i]));

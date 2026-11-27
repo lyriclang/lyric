@@ -206,4 +206,25 @@ public class ToolchainCommandTests
         Assert.Contains("error[LYR-CLI0025]: there is no default to update", error);
         Assert.Empty(server.Asked);
     }
+
+    [Fact]
+    public void Update_installs_same_day_dev_build_when_build_metadata_changes()
+    {
+        using var server = new MirrorServer();
+        var home = Home(server);
+        const string sameDayOtherSha = "9.0.0-dev.20261102+1111111";
+        Directory.CreateDirectory(home.DirectoryOf(sameDayOtherSha));
+        File.WriteAllText(Path.Combine(home.DirectoryOf(sameDayOtherSha), ToolchainManifest.FileName), "{}\n");
+        home.SetDefault(sameDayOtherSha);
+
+        var (exit, output, error) = RunToolchain("update");
+        Assert.True(exit == 0, error);
+        Assert.Contains($"installed lyric {New}", output);
+        Assert.Contains($"lyric {New} is the default", output);
+        Assert.Equal(New, home.Default());
+
+        var (againExit, againOut, _) = RunToolchain("update");
+        Assert.Equal(0, againExit);
+        Assert.Equal($"lyric {New} is the newest of the channel 'dev'\n", againOut);
+    }
 }

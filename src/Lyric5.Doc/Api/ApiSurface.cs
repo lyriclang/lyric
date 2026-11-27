@@ -17,7 +17,8 @@ namespace Lyric5.Doc.Api;
 /// <param name="Owner">For a member, the kind of the type it belongs to.</param>
 /// <param name="Default">Whether a member has a default a caller or conformer may lean on: a field's
 /// initial value, an interface method's body, an associated type's.</param>
-public sealed record ApiEntry(string Module, string Path, string Kind, string Signature, string Line, string? Owner, bool Default);
+public sealed record ApiEntry(string Module, string Path, string Kind, string Signature, string Line, string? Owner, bool Default,
+    string? AbiSignature = null);
 
 /// <summary>
 /// A package's public surface as <c>lyric api</c> prints it: one line per element, sorted, the same
@@ -57,7 +58,8 @@ public static class ApiSurface
         var hasDefault = item.Kind == ItemKind.Method ? item.Default : HasValue(signature);
         // Whether a conformer may leave an interface's method out is part of the interface.
         if (owner == "interface" && item.Kind == ItemKind.Method && hasDefault) line += " { … }";
-        return new ApiEntry(module, path, KindOf(item.Kind), signature, line, owner, hasDefault);
+        var abi = item.AbiSignature is null ? null : Qualified(item.AbiSignature, item.Name, path);
+        return new ApiEntry(module, path, KindOf(item.Kind), signature, line, owner, hasDefault, abi);
     }
 
     private static string KindOf(ItemKind kind) => kind switch

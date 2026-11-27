@@ -23,13 +23,16 @@ public static partial class Program
     /// <paramref name="args"/>, the options every verb takes already taken out; an installed toolchain
     /// is given <paramref name="given"/>, the command line as it came.
     /// </summary>
-    private static int? Switch(string[] args, string[] given)
+    private static int? Switch(string[] args, string[] given, string? cliToolchain = null)
     {
         if (args.Length == 0 || Unswitched.Contains(args[0])) return null;
         var home = ToolchainHome.ForUser();
         try
         {
-            switch (ToolchainSwitch.Decide(DisplayVersion(), Environment.GetEnvironmentVariable, home, ManifestOf(args)))
+            var dir = DirOf(args);
+            var manifest = Directory.Exists(dir) ? Project.FindManifest(dir) : null;
+            var pinFile = Directory.Exists(dir) ? ToolchainHome.FindPinFile(dir) : null;
+            switch (ToolchainSwitch.Decide(DisplayVersion(), Environment.GetEnvironmentVariable, home, manifest, cliToolchain, pinFile))
             {
                 case SwitchDecision.Installed installed:
                     return HandOn(home.BinaryOf(installed.Version), given);
@@ -49,15 +52,14 @@ public static partial class Program
         }
     }
 
-    /// <summary>The <c>lyric.toml</c> of the package the command runs in: from the directory
-    /// <c>-C</c> names before a <c>--</c>, else from the working directory.</summary>
-    private static string? ManifestOf(string[] args)
+    /// <summary>The working directory of the command: from <c>-C</c> before a <c>--</c>, else the
+    /// current directory.</summary>
+    private static string DirOf(string[] args)
     {
         var dash = Array.IndexOf(args, "--");
         var options = dash < 0 ? args : args[..dash];
         var at = Array.LastIndexOf(options, "-C");
-        var dir = at >= 0 && at + 1 < options.Length ? Path.GetFullPath(options[at + 1]) : Directory.GetCurrentDirectory();
-        return Directory.Exists(dir) ? Project.FindManifest(dir) : null;
+        return at >= 0 && at + 1 < options.Length ? Path.GetFullPath(options[at + 1]) : Directory.GetCurrentDirectory();
     }
 
     /// <summary>

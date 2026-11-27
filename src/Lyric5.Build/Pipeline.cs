@@ -234,12 +234,17 @@ public static class Pipeline
         return (exit, built, linkArgs);
     }
 
+    /// <summary>The build cache directory for <paramref name="project"/>: staged locally under
+    /// <see cref="UserCache.Root"/> when the project lies on a UNC share.</summary>
+    public static string BuildCacheDir(Project project) => UserCache.StageDir(project.CacheDir);
+
     private static (int Exit, string? Executable) Build(BuildRequest request, TextWriter error, List<string>? linkArgs)
     {
         var project = request.Project;
         // One build at a time writes into out/; a second one waits here.
         using var held = OutLock.Take(project.OutDir, error);
-        Directory.CreateDirectory(project.CacheDir);
+        var cacheDir = BuildCacheDir(project);
+        Directory.CreateDirectory(cacheDir);
 
         // The packages' build scripts before anything is compiled: what they write into
         // gen/ is a source of the program, what they ask is the build's.
@@ -266,7 +271,7 @@ public static class Pipeline
             project.LintArgs.Fingerprint, request.Profile.DenyWarnings ? "deny-warnings" : "",
             FactsOf(request.Target, request.Profile).ToString(),
             request.Profile.Opt >= 2 ? "optimized" : request.Profile.Opt >= 1 ? "opt1" : "");
-        var manifest = Path.Combine(project.CacheDir, $"{project.BinaryName}-{key}.units");
+        var manifest = Path.Combine(cacheDir, $"{project.BinaryName}-{key}.units");
         // What 'embed' read is an input the key cannot name before the front
         // end runs: the list beside the units says which, and a file that changed sends the
         // program through the front end again — into a unit named by what it read.
@@ -315,17 +320,17 @@ public static class Pipeline
             {
                 var units = CEmitter.EmitUnits(result.Ir!, result.Sources, StdlibRoot,
                     request.Profile.OverflowChecks, request.Profile.Opt >= 1);
-                hdrDir = Path.Combine(project.CacheDir, "hdr", Key(Placeless(project, units.HeaderText)));
+                hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, units.HeaderText)));
                 WriteOnce(Path.Combine(hdrDir, "prog.h"), units.HeaderText);
 
-                var entryPath = Path.Combine(project.CacheDir, "units", $"entry-{Key(Placeless(project, units.EntryText))}.c");
+                var entryPath = Path.Combine(cacheDir, "units", $"entry-{Key(Placeless(project, units.EntryText))}.c");
                 WriteOnce(entryPath, units.EntryText);
                 paths.Add(entryPath);
                 shownMap[entryPath] = project.BinaryName;
 
                 foreach (var mod in units.Modules)
                 {
-                    var modPath = Path.Combine(project.CacheDir, "units", $"mod-{Key(Placeless(project, mod.Text))}.c");
+                    var modPath = Path.Combine(cacheDir, "units", $"mod-{Key(Placeless(project, mod.Text))}.c");
                     WriteOnce(modPath, mod.Text);
                     paths.Add(modPath);
                     shownMap[modPath] = $"{project.BinaryName} ({mod.Module})";
@@ -333,7 +338,7 @@ public static class Pipeline
 
                 foreach (var inst in units.Instances)
                 {
-                    var instPath = Path.Combine(project.CacheDir, "units", $"inst-{Key(Placeless(project, inst.Text))}.c");
+                    var instPath = Path.Combine(cacheDir, "units", $"inst-{Key(Placeless(project, inst.Text))}.c");
                     WriteOnce(instPath, inst.Text);
                     paths.Add(instPath);
                     shownMap[instPath] = $"{project.BinaryName} (a generic instance)";
@@ -371,7 +376,7 @@ public static class Pipeline
                 : RuntimeArchive.For(request.Compiler, request.Target, profile, request.ToolchainVersion);
             // what fails from here on is the C side's, at no declaration of the program
             Lyric.Core.CompilerPosition.End();
-            var build = new CBuild(request.Compiler, request.Target, profile, project.CacheDir);
+            var build = new CBuild(request.Compiler, request.Target, profile, cacheDir);
             var runtimeRoot = RuntimeArchive.SourceRoot()!;
             // The program's units carry what the profile asks of the program alone (fast-math), and
             // every unit names its paths by the packages' names, not by where they lie.
@@ -428,7 +433,7 @@ public static class Pipeline
                 if (libraryKind == LibraryKind.Static)
                 {
                     var runtime = RuntimeArchive.Objects(request.Compiler, request.Target, profile, request.ToolchainVersion);
-                    File.Copy(build.Archive([.. objects, .. runtime], Path.Combine(project.CacheDir, "lib", $"lib{project.Name}.a"), native.Archives),
+                    File.Copy(build.Archive([.. objects, .. runtime], Path.Combine(cacheDir, "lib", $"lib{project.Name}.a"), native.Archives),
                         file, overwrite: true);
                 }
                 else build.LinkShared([.. objects, .. prebuilt, archive], file, libraries, linkPaths);
@@ -454,7 +459,7 @@ public static class Pipeline
             }
             var executable = project.Executable(profile, request.Target);
             string[] inputs = [.. objects, .. prebuilt, archive];
-            var record = Path.Combine(project.CacheDir, $"{project.BinaryName}-{Key(executable)}.link");
+            var record = Path.Combine(cacheDir, $"{project.BinaryName}-{Key(executable)}.link");
             // a prebuilt file is held by its bytes: one replaced under the same time is a new link
             var prebuiltFiles = native.Archives
                 .Concat(native.Dylibs.SelectMany(d => d.ImportLibrary is null ? [d.File] : new[] { d.File, d.ImportLibrary }))

@@ -31,7 +31,7 @@ public partial class BuildStatusTests
     [GeneratedRegex(@"^ *(Compiling|Checking|Linking|Archiving|Running|Binding|Fetching|Updating|Finished) ")]
     private static partial Regex Status();
 
-    [GeneratedRegex(@"^    Finished debug \[opt 0, debug info\] in \d+\.\d\ds$")]
+    [GeneratedRegex(@"^    Finished debug \[opt 0, debug info, checked\] in \d+\.\d\ds$")]
     private static partial Regex Finished();
 
     [Fact]
@@ -218,5 +218,25 @@ public partial class BuildStatusTests
         var (exit, _, error) = RunRaw("check", "-C", dir, "--color", "always");
         Assert.True(exit == 0, error);
         Assert.Contains("\u001b[1;32m    Checking\u001b[0m app v0.1.0", error);
+    }
+
+    [Fact]
+    public void Toolchain_line_is_shown_in_normal_and_verbose_builds_and_finished_names_profile_details()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Main));
+        var expectedToolchain = $"   Toolchain {Program.DisplayVersion()} ({Target.Host.Triple})";
+
+        var (normalExit, _, normalErr) = RunRaw("build", "-C", dir, "--color", "never");
+        Assert.True(normalExit == 0, normalErr);
+        Assert.Contains(expectedToolchain, normalErr);
+        Assert.Matches(@"^    Finished debug \[opt 0, debug info, checked\] in \d+\.\d\ds$",
+            normalErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
+
+        var (verboseExit, _, verboseErr) = RunRaw("build", "-C", dir, "-v", "--color", "never",
+            "--profile", "release", "--no-overflow-checks", "--lto");
+        Assert.True(verboseExit == 0, verboseErr);
+        Assert.Contains(expectedToolchain, verboseErr);
+        Assert.Matches(@"^    Finished release \[opt 2, debug info, wrapping, lto\] in \d+\.\d\ds$",
+            verboseErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
     }
 }

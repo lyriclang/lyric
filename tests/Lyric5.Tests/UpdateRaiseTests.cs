@@ -102,4 +102,20 @@ public class UpdateRaiseTests
         Assert.DoesNotContain("raised", output);
         Assert.Equal(written, File.ReadAllText(Path.Combine(dir, "lyric.toml")));
     }
+
+    [Fact]
+    public void SemVer_newest_returns_null_on_empty_candidates_and_update_does_not_crash()
+    {
+        var v1 = SemVer.Parse("1.2.0")!;
+        Assert.Null(SemVer.Newest(v1, []));
+        Assert.Null(SemVer.Newest(v1, ["stable", "v1.0.0", "v1.2.0", "v2.0.0", "v1.3.0-rc.1"]));
+
+        using var repo = Repo("geo", "1.0.0", "1.2.0", "2.0.0");
+        var dir = App($"geo = {{ git = \"{repo.Url}\", tag = \"v1.2.0\" }}\n");
+        Assert.Equal(0, Run("build", "-C", dir).Exit);
+        var (exit, output, error) = Run("update", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("raised", output);
+        Assert.Contains("lyric.lock is up to date", output);
+    }
 }

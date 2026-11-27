@@ -25,6 +25,7 @@ public sealed class ToolchainHome(string root)
     public const string BinaryName = "lyric5";
 
     public const string ConfigName = "config.toml";
+    public const string PinFileName = ".lyric-toolchain";
 
     /// <summary>The prefix of a directory an install unpacks into before it is in place.</summary>
     private const string PartialPrefix = ".partial-";
@@ -172,6 +173,31 @@ public sealed class ToolchainHome(string root)
         }
         catch (IOException) { }
         return dir;
+    }
+
+    /// <summary>The nearest <c>.lyric-toolchain</c> at or above <paramref name="start"/>, or
+    /// <c>null</c> where none lies.</summary>
+    public static string? FindPinFile(string start)
+    {
+        for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, PinFileName);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    /// <summary>The toolchain named in <paramref name="pinFile"/>, trimmed; <c>null</c> where the
+    /// file is absent, empty, or holds comments alone.</summary>
+    public static string? ReadPinFile(string? pinFile)
+    {
+        if (pinFile is null || !File.Exists(pinFile)) return null;
+        foreach (var raw in File.ReadLines(pinFile))
+        {
+            var line = raw.Trim();
+            if (line.Length > 0 && !line.StartsWith('#')) return line;
+        }
+        return null;
     }
 
     private static bool SamePath(string a, string b) =>

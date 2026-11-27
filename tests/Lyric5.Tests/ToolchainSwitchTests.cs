@@ -110,6 +110,51 @@ public class ToolchainSwitchTests
     }
 
     [Fact]
+    public void Cli_flag_takes_precedence_over_env_pin_file_and_manifest()
+    {
+        var home = Home("5.2.0", "5.1.0", "5.2.0", Dev);
+        var pinned = Pinned("7.0");
+        var pinFile = Path.Combine(Path.GetDirectoryName(pinned)!, ToolchainHome.PinFileName);
+        File.WriteAllText(pinFile, "5.2.0\n");
+
+        // .lyric-toolchain beats manifest pin
+        var fromPinFile = Assert.IsType<SwitchDecision.Installed>(
+            ToolchainSwitch.Decide(Running, _ => null, home, pinned, cliToolchain: null, pinFile: pinFile));
+        Assert.Equal("5.2.0", fromPinFile.Version);
+        Assert.Equal(".lyric-toolchain 5.2.0", fromPinFile.Why);
+
+        // LYRIC_TOOLCHAIN beats .lyric-toolchain
+        var fromEnv = Assert.IsType<SwitchDecision.Installed>(
+            ToolchainSwitch.Decide(Running, name => name == "LYRIC_TOOLCHAIN" ? "5.1.0" : null, home, pinned, cliToolchain: null, pinFile: pinFile));
+        Assert.Equal("5.1.0", fromEnv.Version);
+
+        // --toolchain beats LYRIC_TOOLCHAIN and .lyric-toolchain and manifest pin
+        var fromCli = Assert.IsType<SwitchDecision.Installed>(
+            ToolchainSwitch.Decide(Running, name => name == "LYRIC_TOOLCHAIN" ? "5.1.0" : null, home, pinned, cliToolchain: ToolchainHome.WithoutBuild(Dev), pinFile: pinFile));
+        Assert.Equal(Dev, fromCli.Version);
+        Assert.StartsWith("--toolchain ", fromCli.Why);
+
+        // --toolchain local runs locally even when env and pins ask for another version
+        Assert.IsType<SwitchDecision.Here>(
+            ToolchainSwitch.Decide(Running, name => name == "LYRIC_TOOLCHAIN" ? "5.1.0" : null, home, pinned, cliToolchain: "local", pinFile: pinFile));
+
+        // missing version from --toolchain errors cleanly
+        var missing = Assert.Throws<ToolchainException>(() =>
+            ToolchainSwitch.Decide(Running, _ => null, home, null, cliToolchain: "9.9.9"));
+        Assert.Equal("LYR-CLI0025", missing.Code);
+        Assert.Contains("--toolchain names lyric 9.9.9, which is not installed", missing.Message);
+    }
+
+    [Fact]
+    public void SemVer_IsNewer_detects_same_day_build_metadata_changes()
+    {
+        Assert.True(SemVer.IsNewer("5.0.0-dev.20261127+def5678", "5.0.0-dev.20261127+abc1234"));
+        Assert.False(SemVer.IsNewer("5.0.0-dev.20261127+abc1234", "5.0.0-dev.20261127+abc1234"));
+        Assert.False(SemVer.IsNewer("5.0.0-dev.20261126+zzz9999", "5.0.0-dev.20261127+abc1234"));
+        Assert.True(SemVer.IsNewer("5.0.0", "5.0.0-dev.20261127+abc1234"));
+    }
+
+    [Fact]
     public void A_terminal_is_offered_the_least_stable_version_that_meets_the_pin()
     {
         using var server = new MirrorServer();
@@ -172,5 +217,23 @@ public class ToolchainSwitchTests
             Assert.True(here == 2, refused);
             Assert.Contains("error[LYR-PKG0009]: package 'app' needs lyric 7.0.0 or later", refused);
         }
+
+        // --toolchain 7.1.0 hands on (across verbs like lsp too), and --toolchain local overrides LYRIC_TOOLCHAIN=7.1.0
+        var hostBin = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+        var dll = Path.Combine(AppContext.BaseDirectory, "lyric5.dll");
+        var baseVars = new Dictionary<string, string> { ["LYRIC_HOME"] = home.Root, ["LYRIC_TOOLCHAIN"] = "", ["LYRIC_TOOLCHAIN_FROM"] = "" };
+
+        var cliHanded = ProcessRunner.Run(hostBin, [dll, "lsp", "--toolchain", "7.1.0", "--stdio"], TimeSpan.FromMinutes(2), environment: baseVars);
+        Assert.Equal(3, cliHanded.ExitCode);
+        Assert.StartsWith("lsp --toolchain 7.1.0 --stdio\nfrom ", cliHanded.Stdout.Replace("\r\n", "\n"));
+
+        var envVars = new Dictionary<string, string>(baseVars) { ["LYRIC_TOOLCHAIN"] = "7.1.0" };
+        var localOverride = ProcessRunner.Run(hostBin, [dll, "--toolchain", "local", "build", "-C", package], TimeSpan.FromMinutes(2), environment: envVars);
+        Assert.Equal(2, localOverride.ExitCode);
+        Assert.Contains("error[LYR-PKG0009]: package 'app' needs lyric 7.0.0 or later", localOverride.Stderr);
+
+        var missingCli = ProcessRunner.Run(hostBin, [dll, "check", "-C", package, "--toolchain", "9.9.9"], TimeSpan.FromMinutes(2), environment: baseVars);
+        Assert.Equal(2, missingCli.ExitCode);
+        Assert.Contains("error[LYR-CLI0025]: --toolchain names lyric 9.9.9, which is not installed", missingCli.Stderr);
     }
 }

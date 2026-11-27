@@ -42,7 +42,8 @@ public sealed record Item(
     IReadOnlyList<Item> Members,
     IReadOnlyList<string> Conformances,
     string? Target = null,
-    bool Default = false);
+    bool Default = false,
+    string? AbiSignature = null);
 
 /// <summary>A module of the surface: its dotted path, its documentation and its items in the
 /// order the source declares them.</summary>
@@ -60,21 +61,22 @@ public static class SurfaceReader
 {
     /// <summary>The surface of <paramref name="modules"/>, ordered by path; within a module in
     /// source order.</summary>
-    public static Surface Read(Compilation compilation, IEnumerable<ModuleSymbol> modules, string package, string version)
+    public static Surface Read(Compilation compilation, IEnumerable<ModuleSymbol> modules, string package, string version,
+        TypeResult? types = null)
     {
         var read = modules
             .OrderBy(m => m.FullName, StringComparer.Ordinal)
-            .Select(m => ReadModule(compilation, m))
+            .Select(m => ReadModule(compilation, m, types))
             .ToList();
         return new Surface(package, version, read);
     }
 
-    private static SurfaceModule ReadModule(Compilation compilation, ModuleSymbol module)
+    private static SurfaceModule ReadModule(Compilation compilation, ModuleSymbol module, TypeResult? types)
     {
         var ast = compilation.LoadedAstOf(module);
         var text = compilation.Sources.GetText(ast.Span.File);
         var docs = new LinkedDocs(compilation, module, ast);
-        var reader = new Reader(text, docs);
+        var reader = new Reader(text, docs, module, types);
 
         var items = new List<Item>();
         var extended = new Dictionary<string, (List<string> Conformances, List<Item> Members)>(StringComparer.Ordinal);
@@ -214,7 +216,7 @@ public static class SurfaceReader
                 targets.TryGetValue(target, out var hit) && KeyOf(hit) is { } key ? $"[{target}]({LinkScheme}{key})" : null);
     }
 
-    private sealed class Reader(string text, LinkedDocs? docs)
+    private sealed class Reader(string text, LinkedDocs? docs, ModuleSymbol? module = null, TypeResult? types = null)
     {
         public string Slice(Span span) => text[span.Start..span.End];
 
@@ -230,15 +232,18 @@ public static class SurfaceReader
         public Item? Read(Decl decl) => decl switch
         {
             FunctionDecl { IsPublic: true } f => Function(f, ItemKind.Function),
-            StructDecl { Visibility: VisibilityWord.Pub } s => Type(s, ItemKind.Struct, s.Name, s.Interfaces, Members(s.Members), []),
-            ClassDecl { Visibility: VisibilityWord.Pub } c => Type(c, ItemKind.Class, c.Name, c.Interfaces, Members(c.Members), []),
+            StructDecl { Visibility: VisibilityWord.Pub } s => Type(s, ItemKind.Struct, s.Name, s.Interfaces,
+                Members(s.Members, module?.Members.LookupLocal(s.Name) as TypeSymbol), []),
+            ClassDecl { Visibility: VisibilityWord.Pub } c => Type(c, ItemKind.Class, c.Name, c.Interfaces,
+                Members(c.Members, module?.Members.LookupLocal(c.Name) as TypeSymbol), []),
             EnumDecl { IsPublic: true } e => Type(e, ItemKind.Enum, e.Name, e.Interfaces,
                 [.. e.Variants.Select(Variant), .. e.Methods.Where(m => m.IsPublic).Select(Method)],
                 e.Types),
             InterfaceDecl { Visibility: VisibilityWord.Pub } i => Type(i, ItemKind.Interface, i.Name, i.Interfaces,
                 [.. i.Members.Where(m => !m.IsPrivateHelper).Select(m => Method(m) with { Default = m.Body is not null })], i.Types),
             TypeAliasDecl { Visibility: VisibilityWord.Pub } t => new Item(ItemKind.Alias, t.Name, Whole(t), docs?.Of(t), [], []),
-            GlobalBindingDecl { IsPublic: true } g => new Item(ItemKind.Constant, g.Name, Binding(g), docs?.Of(g), [], []),
+            GlobalBindingDecl { IsPublic: true } g => new Item(ItemKind.Constant, g.Name, Binding(g), docs?.Of(g), [], [],
+                AbiSignature: ConstantAbi(g, module?.Members.LookupLocal(g.Name) as GlobalSymbol)),
             _ => null,
         };
 
@@ -247,7 +252,7 @@ public static class SurfaceReader
             new(kind, name, Head(decl), docs?.Of(decl), [.. types.Select(AssociatedType), .. members],
                 [.. interfaces.Select(i => Slice(i.Span))]);
 
-        private List<Item> Members(Decl[] members)
+        private List<Item> Members(Decl[] members, TypeSymbol? owner)
         {
             var items = new List<Item>();
             foreach (var m in members)
@@ -257,13 +262,37 @@ public static class SurfaceReader
                         items.Add(new Item(ItemKind.Field, field.Name, Whole(field), docs?.Of(field), [], []));
                         break;
                     case StaticBindingDecl { IsPublic: true } constant:
-                        items.Add(new Item(ItemKind.Constant, constant.Name, Binding(constant), docs?.Of(constant), [], []));
+                        items.Add(new Item(ItemKind.Constant, constant.Name, Binding(constant), docs?.Of(constant), [], [],
+                            AbiSignature: ConstantAbi(constant, owner?.Members.LookupLocal(constant.Name) as GlobalSymbol)));
                         break;
                     case FunctionDecl { IsPublic: true } method:
                         items.Add(Method(method));
                         break;
                 }
             return items;
+        }
+
+        /// <summary>The public ABI signature of a binding without a <c>comptime</c> initializer:
+        /// visibility, mutability, name, and explicit or resolved type. Returns <c>null</c> for
+        /// <c>comptime</c> bindings so value changes stay part of the public diff.</summary>
+        private string? ConstantAbi(Node node, GlobalSymbol? symbol)
+        {
+            var binding = node switch
+            {
+                GlobalBindingDecl g => g.Binding,
+                StaticBindingDecl s => s.Binding,
+                _ => null,
+            };
+            if (binding is null || binding.Initializer is ComptimeExpr) return null;
+            var staticPrefix = node is StaticBindingDecl ? "static " : "";
+            var mutWord = binding.IsMutable ? "var" : "let";
+            string? typeText = null;
+            if (binding.Type is { } explicitType) typeText = Slice(explicitType.Span);
+            else if (symbol is not null && types?.TypeOfGlobal(symbol) is { IsError: false } resolved)
+                typeText = TypeFacts.Display(resolved);
+            return typeText is null
+                ? $"pub {staticPrefix}{mutWord} {binding.Name}"
+                : $"pub {staticPrefix}{mutWord} {binding.Name}: {typeText}";
         }
 
         public Item Method(FunctionDecl f) => Function(f, ItemKind.Method);

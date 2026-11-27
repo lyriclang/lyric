@@ -31,19 +31,20 @@ public static class ToolchainSwitch
     /// <param name="running">This toolchain's version.</param>
     /// <param name="variable">The environment, by name.</param>
     /// <param name="manifest">The <c>lyric.toml</c> of the package the command runs in, if any.</param>
-    /// <exception cref="ToolchainException"><c>LYR-CLI0025</c>: <c>LYRIC_TOOLCHAIN</c> names a version not installed.</exception>
-    public static SwitchDecision Decide(string running, Func<string, string?> variable, ToolchainHome home, string? manifest)
+    /// <param name="cliToolchain">Value of the global <c>--toolchain</c> option, if any.</param>
+    /// <param name="pinFile">Path to the nearest <c>.lyric-toolchain</c> pin file, if any.</param>
+    /// <exception cref="ToolchainException"><c>LYR-CLI0025</c>: <c>--toolchain</c>, <c>LYRIC_TOOLCHAIN</c>, or <c>.lyric-toolchain</c> names a version not installed.</exception>
+    public static SwitchDecision Decide(string running, Func<string, string?> variable, ToolchainHome home, string? manifest,
+        string? cliToolchain = null, string? pinFile = null)
     {
         if (!string.IsNullOrEmpty(variable(FromVariable))) return new SwitchDecision.Here();
+        if (!string.IsNullOrWhiteSpace(cliToolchain))
+            return ResolveExplicit(running, home, cliToolchain.Trim(), "--toolchain", "--toolchain local");
         var asked = variable(Variable);
         if (!string.IsNullOrWhiteSpace(asked))
-        {
-            if (asked == "local" || asked == running || asked == ToolchainHome.WithoutBuild(running)) return new SwitchDecision.Here();
-            return home.Resolve(asked) is { } version
-                ? new SwitchDecision.Installed(version, $"{Variable}={asked}")
-                : throw new ToolchainException("LYR-CLI0025", $"{Variable} names lyric {asked}, which is not installed in {home.Toolchains}",
-                    $"lyric5 toolchain install {asked} — or {Variable}=local runs this toolchain");
-        }
+            return ResolveExplicit(running, home, asked.Trim(), Variable, $"{Variable}=local");
+        if (ToolchainHome.ReadPinFile(pinFile) is { } pinned)
+            return ResolveExplicit(running, home, pinned, ToolchainHome.PinFileName, "--toolchain local");
         if (manifest is null) return new SwitchDecision.Here();
         Manifest package;
         // a manifest that does not read is the verb's to report
@@ -56,6 +57,27 @@ public static class ToolchainSwitch
         return home.Installed().FirstOrDefault(v => Satisfies(v, pin.Minimum)) is { } newest
             ? new SwitchDecision.Installed(newest, why)
             : new SwitchDecision.Missing(pin.Minimum, package.Name, manifest, pin.Line);
+    }
+
+    private static SwitchDecision ResolveExplicit(string running, ToolchainHome home, string asked, string source, string localHint)
+    {
+        if (asked == "local" || asked == running || asked == ToolchainHome.WithoutBuild(running))
+            return new SwitchDecision.Here();
+        return home.Resolve(asked) is { } version
+            ? new SwitchDecision.Installed(version, source == Variable ? $"{Variable}={asked}" : $"{source} {asked}")
+            : throw new ToolchainException("LYR-CLI0025",
+                $"{source} names lyric {asked}, which is not installed in {home.Toolchains}",
+                $"lyric5 toolchain install {asked} — or {localHint} runs this toolchain");
+    }
+
+    /// <summary>Where the active toolchain choice came from for <c>lyric env</c>.</summary>
+    public static string Origin(Func<string, string?> variable, string? cliToolchain, string? pinFile, Manifest? manifest)
+    {
+        if (!string.IsNullOrWhiteSpace(cliToolchain)) return "command line";
+        if (!string.IsNullOrWhiteSpace(variable(Variable))) return Variable;
+        if (ToolchainHome.ReadPinFile(pinFile) is not null) return ToolchainHome.PinFileName;
+        if (manifest?.Toolchain is not null) return "lyric.toml";
+        return "default";
     }
 
     /// <summary>Whether <paramref name="version"/> is <paramref name="minimum"/> or later

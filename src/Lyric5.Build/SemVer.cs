@@ -27,11 +27,23 @@ public sealed partial record SemVer(long Major, long Minor, long Patch, string? 
     /// 1, another minor —, and a pre-release only where the current one is one. <c>null</c> where
     /// none is greater.</summary>
     public static string? Newest(SemVer current, IEnumerable<string> tags) =>
-        tags.Select(t => (Tag: t, Version: OfTag(t)))
+        tags.Select(t => new { Tag = t, Version = OfTag(t) })
             .Where(t => t.Version is { } v && v.Line == current.Line && (v.Pre is null || current.Pre is not null)
                         && v.CompareTo(current) > 0)
             .MaxBy(t => t.Version)
-            .Tag;
+            ?.Tag;
+
+    /// <summary>Whether <paramref name="candidate"/> is newer than <paramref name="current"/>:
+    /// higher semantic version precedence, or equal precedence with different build metadata
+    /// (such as a same-day development build with another commit hash).</summary>
+    public static bool IsNewer(string candidate, string current)
+    {
+        var a = Parse(candidate);
+        var b = Parse(current);
+        if (a is null || b is null) return !string.Equals(candidate, current, StringComparison.Ordinal);
+        var order = a.CompareTo(b);
+        return order > 0 || (order == 0 && !string.Equals(candidate, current, StringComparison.Ordinal));
+    }
 
     /// <summary>The versions a requirement accepts besides its own, Cargo's caret: the same
     /// major version; below 1, the same minor; below 0.1, itself alone. Two versions of one line

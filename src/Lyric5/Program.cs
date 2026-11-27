@@ -27,10 +27,10 @@ public static partial class Program
         var given = args;
         try
         {
-            if (TakeRenderOptions(ref args, out var lints) is { } refused) return refused;
+            if (TakeRenderOptions(ref args, out var lints, out var toolchain) is { } refused) return refused;
             if (args.Length == 0) return Usage(Console.Out, 0);
-            if (Switch(args, given) is { } handedOn) return handedOn;
-            var exit = Dispatch(args, lints);
+            if (Switch(args, given, toolchain) is { } handedOn) return handedOn;
+            var exit = Dispatch(args, lints, toolchain);
             // the JSON form closes with the count (16 §4); 'run' said it before its program ran
             Lyric.Core.Rendering.RenderStyle.Current.Events?.Summary();
             return exit;
@@ -41,7 +41,7 @@ public static partial class Program
         }
     }
 
-    private static int Dispatch(string[] args, LintArgs lints)
+    private static int Dispatch(string[] args, LintArgs lints, string? toolchain)
     {
         if (args[0] is "--version" or "-V") return Version();
         if (args[0] is "--help" or "-h") return Usage(Console.Out, 0);
@@ -68,7 +68,7 @@ public static partial class Program
             BuildStatus.Live = !verbose && !Console.IsErrorRedirected;
             BuildStatus.Verbose = verbose;
         }
-        try { return Dispatched(verb, rest, lints); }
+        try { return Dispatched(verb, rest, lints, toolchain); }
         finally
         {
             CBuild.Echo = null;
@@ -76,7 +76,7 @@ public static partial class Program
         }
     }
 
-    private static int Dispatched(VerbSpec verb, string[] rest, LintArgs lints)
+    private static int Dispatched(VerbSpec verb, string[] rest, LintArgs lints, string? toolchain)
     {
         return verb.Name switch
         {
@@ -92,7 +92,7 @@ public static partial class Program
             "api" => Api(rest),
             "lsp" => Lsp(rest),
             "dap" => Dap(rest),
-            "env" => Env(rest, lints),
+            "env" => Env(rest, lints, toolchain),
             "new" => New(rest, here: false),
             "init" => New(rest, here: true),
             "completions" => Completions(rest),
@@ -159,9 +159,10 @@ public static partial class Program
     /// set afresh by each command, so none leaks into the next. Paths are said relative to the
     /// package's root: the one <c>-C</c> names, or the one around the working directory.
     /// </summary>
-    private static int? TakeRenderOptions(ref string[] args, out LintArgs lintArgs)
+    private static int? TakeRenderOptions(ref string[] args, out LintArgs lintArgs, out string? toolchain)
     {
         lintArgs = LintArgs.None;
+        toolchain = null;
         var kept = new List<string>();
         var color = "auto";
         var absolute = false;
@@ -175,6 +176,19 @@ public static partial class Program
             var arg = args[i];
             if (arg == "--") { kept.AddRange(args[i..]); break; }
             if (arg == "--absolute-paths") { absolute = true; continue; }
+            if (arg == "--toolchain" || arg.StartsWith("--toolchain=", StringComparison.Ordinal))
+            {
+                string value;
+                if (arg == "--toolchain")
+                {
+                    if (i + 1 >= args.Length) return Unknown("'--toolchain' needs a value");
+                    value = args[++i];
+                }
+                else value = arg["--toolchain=".Length..];
+                if (string.IsNullOrWhiteSpace(value)) return Unknown("'--toolchain' needs a value");
+                toolchain = value;
+                continue;
+            }
             // the JSON form (16 §4) for the verbs that report findings; metadata's --json is its own
             if (arg == "--json" && kept.Count > 0 && Verbs.Find(kept[0]) is { Json: true }) { json = true; continue; }
             // the lints' levels (16 §5) for the verbs that compile: in their order, the later deciding among equals
