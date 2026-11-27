@@ -134,4 +134,18 @@ public class DocLinkTests
         }
         Assert.Equal(3, reported.Count);
     }
+
+    [Fact]
+    public void Broken_doc_links_pinpoint_bracketed_target_span()
+    {
+        var root = Package(("lyric.toml", Manifest), ("src/lib.lyr", Lib), ("src/shapes.lyr", Shapes));
+        var manifest = Lyric5.Build.Manifest.Read(Path.Combine(root, "lyric.toml"));
+        var graph = Project.Resolve(manifest, offline: true);
+        var result = Pipeline.CheckPackage(manifest, graph);
+        var links = result.Diagnostics.Diagnostics.Where(d => d.Code == "LYR-SEM0224").ToArray();
+        Assert.Equal(3, links.Length);
+        Assert.Equal("[missing]", result.Sources.Slice(links[0].Span).ToString());
+        Assert.Equal("[Point.nope]", result.Sources.Slice(links[1].Span).ToString());
+        Assert.Equal("[Nope]", result.Sources.Slice(links[2].Span).ToString());
+    }
 }

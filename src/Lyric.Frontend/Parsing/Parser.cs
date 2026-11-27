@@ -706,7 +706,7 @@ public sealed partial class Parser
             }
             case TokenKind.StringLiteral:
             {
-                var value = LiteralDecoder.DecodeString(_sm.Slice(cur.Span), cur.Span, _de);
+                var value = LiteralDecoder.DecodeString(_sm.Slice(cur.Span), cur.Span, _de, _sm);
                 _buffer.Advance();
                 return new StringLiteralExpr(value, cur.Span);
             }
@@ -1458,7 +1458,7 @@ public sealed partial class Parser
 
         // A hole stands as '\0', which no text holds — the lexer ends a source at it.
         var joined = string.Concat(segments.Select(s => s is InterpText t ? t.Text : "\0"));
-        var pieces = LiteralDecoder.Dedent(joined, whole, _de).Split('\0');
+        var pieces = LiteralDecoder.Dedent(joined, whole, _de, _sm).Split('\0');
         var decoded = new List<InterpSegment>(segments.Count);
         var at = 0;
         for (var i = 0; i < segments.Count; i++)
@@ -1976,7 +1976,7 @@ public sealed partial class Parser
             {
                 var word = _buffer.Advance().Span;
                 var abiTok = _buffer.Advance();
-                var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de);
+                var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de, _sm);
                 var fn = ParseFunctionType(returned);
                 return fn with { Abi = abi, AbiSpan = abiTok.Span, Span = Span.Union(word, fn.Span) };
             }
@@ -2087,16 +2087,23 @@ public sealed partial class Parser
 
         var elems = new List<TypeNode>();
         var labels = new List<string?>();
+        var labelSpans = new List<Span>();
         var sawComma = false;
         do
         {
             // '(x: int, y: int)': a label before an element, 'name' then ':'.
             if (_buffer.Check(TokenKind.Identifier) && _buffer.Peek(1).TokenKind == TokenKind.Colon)
             {
-                labels.Add(_sm.Slice(_buffer.Advance().Span).ToString());
+                var labelTok = _buffer.Advance();
+                labels.Add(_sm.Slice(labelTok.Span).ToString());
+                labelSpans.Add(labelTok.Span);
                 _buffer.Advance(); // ':'
             }
-            else labels.Add(null);
+            else
+            {
+                labels.Add(null);
+                labelSpans.Add(default);
+            }
             elems.Add(ParseType());
             if (!_buffer.Match(TokenKind.Comma)) break;
             sawComma = true;
@@ -2112,8 +2119,15 @@ public sealed partial class Parser
         if (elems.Count < 2) // no upper bound
             _de.Report("LYR-PAR0010", Severity.Error, span, "tuple types need at least 2 elements");
         for (var i = 0; i < labels.Count; i++)
-            if (labels[i] is { } l && labels.IndexOf(l) != i)
-                _de.Report("LYR-PAR0010", Severity.Error, span, $"tuple label '{l}' is given twice");
+            if (labels[i] is { } l && labels.IndexOf(l) is var first && first != i)
+                _de.Report(new Diagnostic("LYR-PAR0010", Severity.Error, labelSpans[i],
+                    $"tuple label '{l}' is given twice")
+                {
+                    PrimaryLabel = "duplicate label",
+                    Labels = labelSpans[first].File.IsValid
+                        ? [new LabeledSpan(labelSpans[first], "first used here")]
+                        : null,
+                });
 
         return new TupleType(elems.ToArray(), span) { Labels = labels.Any(l => l is not null) ? labels.ToArray() : null };
     }

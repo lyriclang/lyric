@@ -58,22 +58,22 @@ public static partial class Profiles
         var specs = new Dictionary<string, ProfileSpec>(StringComparer.Ordinal);
         if (!document.TryGet("profile", out var found)) return specs;
         if (found is not TomlTable profiles)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[profile] is a table of profiles: [profile.release]");
+            throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(document, "profile"), "[profile] is a table of profiles: [profile.release]");
         foreach (var name in profiles.Keys)
         {
             profiles.TryGet(name, out var value);
             if (value is not TomlTable table)
-                throw new ManifestException("LYR-PKG0002", file, profiles.Line, 1, $"'{name}' is no profile: [profile.{name}] is a table");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(profiles, name), $"'{name}' is no profile: [profile.{name}] is a table");
             if (!NamePattern().IsMatch(name))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{name}' is no profile name: a lowercase letter, then letters, digits, '_' and '-'");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(profiles, name), $"'{name}' is no profile name: a lowercase letter, then letters, digits, '_' and '-'");
             foreach (var key in table.Keys)
                 if (!Fields.Contains(key) && key != "inherits")
-                    throw new ManifestException("LYR-PKG0003", file, table.Line, 1, $"[profile.{name}] has no key '{key}'");
+                    throw Manifest.FailAt("LYR-PKG0003", file, Manifest.KeySpan(table, key), $"[profile.{name}] has no key '{key}'");
             int? opt = null;
             if (table.TryGet("opt", out var level))
             {
                 if (level is not long n || n is < 0 or > 3)
-                    throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'opt' of [profile.{name}] is a level from 0 to 3");
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "opt"), $"'opt' of [profile.{name}] is a level from 0 to 3");
                 opt = (int)n;
             }
             bool? Flag(string key)
@@ -81,14 +81,14 @@ public static partial class Profiles
                 if (!table.TryGet(key, out var given)) return null;
                 return given is bool b
                     ? b
-                    : throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{key}' of [profile.{name}] is true or false");
+                    : throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, key), $"'{key}' of [profile.{name}] is true or false");
             }
             Collector? gc = null;
             if (table.TryGet("gc", out var collector))
             {
                 gc = collector is string named ? Collectors.Parse(named) : null;
                 if (gc is null)
-                    throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'gc' of [profile.{name}] is \"immix\" or \"boehm\"");
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "gc"), $"'gc' of [profile.{name}] is \"immix\" or \"boehm\"");
             }
             RuntimeLinkage? runtime = null;
             if (table.TryGet("runtime", out var rt))
@@ -97,19 +97,19 @@ public static partial class Profiles
                 {
                     "static" => RuntimeLinkage.Static,
                     "shared" => RuntimeLinkage.Shared,
-                    _ => throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                    _ => throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "runtime"),
                         $"'runtime' of [profile.{name}] is \"static\" or \"shared\""),
                 };
             }
             string? inherits = null;
             if (table.TryGet("inherits", out var parent))
                 inherits = parent as string
-                    ?? throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'inherits' of [profile.{name}] names a profile");
+                    ?? throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "inherits"), $"'inherits' of [profile.{name}] names a profile");
             var builtIn = BuildProfile.BuiltIn.Contains(name);
             if (builtIn && inherits is not null)
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"[profile.{name}] is built in and inherits from nothing");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(table, "inherits"), $"[profile.{name}] is built in and inherits from nothing");
             if (!builtIn && inherits is null)
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.TableSpan(table),
                     $"[profile.{name}] is the manifest's own and inherits from a profile: inherits = \"release\"");
             specs[name] = new ProfileSpec(name, inherits, opt, Flag("debugInfo"), Flag("lto"), Flag("denyWarnings"),
                 Flag("overflowChecks"), Flag("fastMath"), gc, runtime, table.Line);
@@ -122,9 +122,13 @@ public static partial class Profiles
             {
                 if (BuildProfile.BuiltIn.Contains(next)) break;
                 if (!specs.ContainsKey(next))
-                    throw new ManifestException("LYR-PKG0002", file, at.Line, 1, $"[profile.{at.Name}] inherits from '{next}', which is no profile");
+                    throw Manifest.FailAt("LYR-PKG0002", file,
+                        profiles.TryGet(at.Name, out var pt) && pt is TomlTable atTable ? Manifest.ValueSpan(atTable, "inherits") : new TomlSpan(at.Line, 1, at.Line, 1),
+                        $"[profile.{at.Name}] inherits from '{next}', which is no profile");
                 if (!seen.Add(next))
-                    throw new ManifestException("LYR-PKG0002", file, spec.Line, 1, $"[profile.{spec.Name}] inherits from itself, through '{next}'");
+                    throw Manifest.FailAt("LYR-PKG0002", file,
+                        profiles.TryGet(spec.Name, out var st) && st is TomlTable stTable ? Manifest.ValueSpan(stTable, "inherits") : new TomlSpan(spec.Line, 1, spec.Line, 1),
+                        $"[profile.{spec.Name}] inherits from itself, through '{next}'");
             }
         }
         return specs;

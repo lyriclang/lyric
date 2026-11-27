@@ -68,6 +68,9 @@ internal sealed class ExceptionAnalyzer
         /// <summary>The program's <c>main</c>, where the context is its body: it covers
         /// <c>Cancelled</c> itself, as a generator's body does.</summary>
         public FunctionDecl? Entry { get; init; }
+
+        /// <summary>The enclosing function declaration when analyzing a function body.</summary>
+        public FunctionDecl? Owner { get; init; }
     }
 
     /// <summary>An open <c>try</c>: a mark over an expression, a block or an expression with its
@@ -176,6 +179,7 @@ internal sealed class ExceptionAnalyzer
             {
                 Body = body,
                 Entry = IsEntry(fn) ? fn : null,
+                Owner = fn,
             },
             () => AnalyzeStmt(body));
     }
@@ -340,8 +344,13 @@ internal sealed class ExceptionAnalyzer
                 {
                     // 'Walker.walk(d)' stands for the member call it was checked as.
                     var thrown = _types.CallThrows(call);
-                    if (thrown.Length == 0 && _types.OperatorCallOf(call) is { } meant) thrown = _types.CallThrows(meant);
-                    Site(thrown, call.Span, $"the call to '{CalleeName(call.Callee)}'");
+                    var callee = call.Callee;
+                    if (thrown.Length == 0 && _types.OperatorCallOf(call) is { } meant)
+                    {
+                        thrown = _types.CallThrows(meant);
+                        callee = meant.Callee;
+                    }
+                    Site(thrown, call.Span, $"the call to '{CalleeName(call.Callee)}'", calleeThrowsAt: CalleeThrowsSpan(callee));
                 }
                 break;
             case IdentifierExpr or MemberExpr:
@@ -462,7 +471,7 @@ internal sealed class ExceptionAnalyzer
     private void Operator(Expr node)
     {
         if (_types.OperatorCallOf(node) is { } call && _types.CallThrows(call) is { Length: > 0 } thrown)
-            Site(thrown, node.Span, $"the operator's '{CalleeName(call.Callee)}'");
+            Site(thrown, node.Span, $"the operator's '{CalleeName(call.Callee)}'", calleeThrowsAt: CalleeThrowsSpan(call.Callee));
     }
 
     // --- sites ---
@@ -494,17 +503,26 @@ internal sealed class ExceptionAnalyzer
     /// <summary>The two calls a loop over the protocol makes, sites at its head.</summary>
     private void LoopCalls(TypeResult.ForInProtocol walk, Span head)
     {
-        Site(_types.CallThrows(walk.IterCall), head, "the loop's 'iter()'");
+        Site(_types.CallThrows(walk.IterCall), head, "the loop's 'iter()'", calleeThrowsAt: CalleeThrowsSpan(walk.IterCall.Callee));
         // A coroutine's pull throws what its body throws, which the checker noted (#73).
         var pulled = _types.ThrownByPull(walk.NextCall.Callee);
-        Site(pulled ?? _types.CallThrows(walk.NextCall), head, "the loop's 'next()'");
+        Site(pulled ?? _types.CallThrows(walk.NextCall), head, "the loop's 'next()'", calleeThrowsAt: CalleeThrowsSpan(walk.NextCall.Callee));
         if (walk.Close is { Body: ExprStmt { Expr: CallExpr close } })
-            Site(_types.CallThrows(close), head, "the loop's 'close()'");
+            Site(_types.CallThrows(close), head, "the loop's 'close()'", calleeThrowsAt: CalleeThrowsSpan(close.Callee));
+    }
+
+    private Span? CalleeThrowsSpan(Expr callee)
+    {
+        var target = _types.RefOf(callee);
+        if (target is ImportBindingSymbol binding) target = binding.Target;
+        if (target is not FunctionSymbol { Declaration: FunctionDecl fn }) return null;
+        if (fn.Throws?.Span is { File.IsValid: true } ts) return ts;
+        return fn.NameSpan.File.IsValid ? fn.NameSpan : null;
     }
 
     /// <summary>A throw site: marked — unless it is a <c>throw</c>, which is its own mark — and every
     /// type it may throw covered by a clause around it or by the context's set.</summary>
-    private void Site(LyrType[] thrown, Span at, string what, bool needsMark = true)
+    private void Site(LyrType[] thrown, Span at, string what, bool needsMark = true, Span? calleeThrowsAt = null)
     {
         if (thrown.Length == 0) return;
         var position = at.Start;
@@ -515,19 +533,35 @@ internal sealed class ExceptionAnalyzer
         }
         foreach (var (mark, frame) in _context.Rightward)
             if (Covers(mark, position)) frame.Reached = true;
+        var calleeLabel = calleeThrowsAt is { File.IsValid: true } ct && ct != at
+            ? new[] { new LabeledSpan(ct, "callee throws here") }
+            : null;
         if (needsMark && !Marked(position))
         {
             // A mark further right in the same expression covers what stands behind it, not this.
             if (MarkBehind(_context.Body, position) is { } behind)
-                _de.Report("LYR-SEM0138", Severity.Error, at,
+                _de.Report(new Diagnostic("LYR-SEM0138", Severity.Error, at,
                     $"{what} throws {SetText(thrown)} and stands left of the 'try' that marks the rest of the expression — "
                     + "a mark covers what is to its right",
-                    new DiagnosticNote(behind.KeywordSpan, "at the start of the expression it covers all of it: 'try a() + b()'"));
+                    [new DiagnosticNote(behind.KeywordSpan, "at the start of the expression it covers all of it: 'try a() + b()'")])
+                {
+                    Labels = calleeLabel,
+                });
             else
-                _de.Report("LYR-SEM0138", Severity.Error, at,
-                    $"{what} throws {SetText(thrown)} — mark it 'try', so the propagation is seen where it happens");
+                _de.Report(new Diagnostic("LYR-SEM0138", Severity.Error, at,
+                    $"{what} throws {SetText(thrown)} — mark it 'try', so the propagation is seen where it happens")
+                {
+                    Labels = calleeLabel,
+                });
             return;
         }
+        var ownerLabels = _context.Owner is { } owner
+            ? (owner.Throws?.Span is { File.IsValid: true } ots
+                ? new[] { new LabeledSpan(ots, "enclosing 'throws' clause here") }
+                : owner.NameSpan.File.IsValid
+                    ? new[] { new LabeledSpan(owner.NameSpan, $"enclosing function '{owner.Name}' declared here") }
+                    : null)
+            : null;
         foreach (var t in thrown)
         {
             if (Taken(t) || _context.Declared.Any(d => _covers(t, d, _module))) continue;
@@ -539,14 +573,17 @@ internal sealed class ExceptionAnalyzer
                 _types.RecordEntryThrows(main, cancelled);
                 continue;
             }
-            _de.Report("LYR-SEM0034", Severity.Error, at, _context.CanDeclare
+            _de.Report(new Diagnostic("LYR-SEM0034", Severity.Error, at, _context.CanDeclare
                 ? $"{what} throws '{TypeFacts.Display(t)}', which no 'catch' here and no 'throws' of "
                   + $"{_context.Name} covers — catch it, or add it to the 'throws'"
                 : _context.Name == "the lambda"
                     ? $"{what} throws '{TypeFacts.Display(t)}', which no 'catch' in the lambda covers and its type "
                       + (_context.Declared.Length == 0 ? "does not throw" : $"throws only {SetText(_context.Declared)}")
                       + " — catch it inside, or give the lambda a type that throws it"
-                    : $"{what} throws '{TypeFacts.Display(t)}', and {_context.Name} cannot throw — catch it there");
+                    : $"{what} throws '{TypeFacts.Display(t)}', and {_context.Name} cannot throw — catch it there")
+            {
+                Labels = ownerLabels,
+            });
         }
     }
 

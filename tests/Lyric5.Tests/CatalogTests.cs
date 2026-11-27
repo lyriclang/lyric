@@ -159,13 +159,18 @@ public partial class CatalogTests
         return Head().Matches(error).Select(m => (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value)).ToList();
     }
 
-    /// <summary>(e): a message begins in lowercase — a quote, a backtick or a digit may begin it — and
-    /// ends without a period.</summary>
+    /// <summary>A primary message begins in lowercase, ends without a period, uses single quotes
+    /// rather than backticks, and is a single sentence (no sentence-ending period inside).</summary>
     private static void HouseStyle(string code, string message)
     {
         Assert.False(message.Length > 0 && char.IsUpper(message[0]), $"{code}: the message begins in uppercase: {message}");
         Assert.False(message.EndsWith('.') && !message.EndsWith("..", StringComparison.Ordinal),
             $"{code}: the message ends with a period: {message}");
+        Assert.DoesNotContain('`', message);
+        // Strip '...' single-quoted code spans (even containing spaces) before checking for sentence breaks
+        var outsideQuotes = Regex.Replace(message, @"(?<![A-Za-z0-9])'[^']+'", "'_'");
+        Assert.False(outsideQuotes.Contains(". ", StringComparison.Ordinal),
+            $"{code}: the message contains multiple sentences: {message}");
     }
 
     [Theory]

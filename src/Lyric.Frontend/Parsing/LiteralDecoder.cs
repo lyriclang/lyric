@@ -115,7 +115,7 @@ namespace Lyric.Parsing
             return (value, suffix);
         }
 
-        public static string DecodeString(ReadOnlySpan<char> lexme, Span span, DiagnosticEngine de)
+        public static string DecodeString(ReadOnlySpan<char> lexme, Span span, DiagnosticEngine de, SourceManager? sm = null)
         {
             var text = lexme.ToString();
             // 'r"…"', 'r#"…"#', 'r"""…"""': the text as written, no escape.
@@ -125,12 +125,12 @@ namespace Lyric.Parsing
                 while (1 + hashes < text.Length && text[1 + hashes] == '#') hashes++;
                 var body = text[(1 + hashes)..];
                 if (hashes == 0 && body.StartsWith("\"\"\"", StringComparison.Ordinal))
-                    return Dedent(Between(body, 3, 0), span, de);
+                    return Dedent(Between(body, 3, 0), span, de, sm);
                 return Between(body, 1, hashes);
             }
             // '"""…"""': the lines first, then the escapes — an escaped '\n' is no line.
             if (text.StartsWith("\"\"\"", StringComparison.Ordinal))
-                return ResolveEscapes(Dedent(Between(text, 3, 0), span, de));
+                return ResolveEscapes(Dedent(Between(text, 3, 0), span, de, sm));
             return ResolveEscapes(StripQuotes(text));
         }
 
@@ -151,12 +151,12 @@ namespace Lyric.Parsing
         /// its own; its indentation is taken off every line, and a line indented less is refused. A
         /// blank line may be indented less. The line breaks are <c>\n</c>, whatever the file has.
         /// </summary>
-        public static string Dedent(string content, Span span, DiagnosticEngine de)
+        public static string Dedent(string content, Span span, DiagnosticEngine de, SourceManager? sm = null)
         {
             content = content.Replace("\r\n", "\n", StringComparison.Ordinal);
             if (!content.StartsWith('\n'))
             {
-                de.Report("LYR-LEX0014", Severity.Error, span,
+                de.Report("LYR-LEX0014", Severity.Error, OpeningLineSpan(span, sm),
                     "a multi-line string begins on the line after its opening '\"\"\"', which ends its own line");
                 return content;
             }
@@ -165,7 +165,7 @@ namespace Lyric.Parsing
             var indent = last < 0 ? content : content[(last + 1)..];
             if (indent.Any(c => c is not (' ' or '\t')))
             {
-                de.Report("LYR-LEX0014", Severity.Error, span,
+                de.Report("LYR-LEX0014", Severity.Error, ClosingLineSpan(span, sm),
                     "a multi-line string ends with its closing '\"\"\"' on a line of its own");
                 return content;
             }
@@ -175,12 +175,69 @@ namespace Lyric.Parsing
             {
                 if (lines[i].All(c => c is ' ' or '\t')) { lines[i] = ""; continue; }
                 if (lines[i].StartsWith(indent, StringComparison.Ordinal)) { lines[i] = lines[i][indent.Length..]; continue; }
-                de.Report("LYR-LEX0015", Severity.Error, span,
+                var lineSpan = ContentLineSpan(span, i, sm);
+                var closeSpan = ClosingIndentSpan(span, sm);
+                var diag = new Diagnostic("LYR-LEX0015", Severity.Error, lineSpan,
                     $"line {i + 1} of a multi-line string is indented less than its closing '\"\"\"' — "
-                    + "every line takes the closing line's indentation, which is cut off");
+                    + "every line takes the closing line's indentation, which is cut off")
+                {
+                    Labels = closeSpan.File.IsValid && closeSpan != lineSpan
+                        ? [new LabeledSpan(closeSpan, "closing '\"\"\"' indentation here")]
+                        : null,
+                };
+                de.Report(diag);
                 return content;
             }
             return string.Join('\n', lines);
+        }
+
+        private static Span OpeningLineSpan(Span span, SourceManager? sm)
+        {
+            if (sm is null || !span.File.IsValid) return span;
+            var text = sm.GetText(span.File);
+            var end = span.Start;
+            while (end < span.End && end < text.Length && text[end] is not ('\n' or '\r')) end++;
+            return new Span(span.File, span.Start, Math.Max(span.Start, end));
+        }
+
+        private static Span ClosingLineSpan(Span span, SourceManager? sm)
+        {
+            if (sm is null || !span.File.IsValid) return span;
+            var text = sm.GetText(span.File);
+            var end = Math.Min(span.End, text.Length);
+            var nl = end > span.Start ? text.LastIndexOf('\n', end - 1, end - span.Start) : -1;
+            var start = nl >= 0 ? nl + 1 : span.Start;
+            while (start < end && text[start] is ' ' or '\t') start++;
+            return new Span(span.File, start, Math.Max(start, end));
+        }
+
+        private static Span ClosingIndentSpan(Span span, SourceManager? sm)
+        {
+            if (sm is null || !span.File.IsValid) return default;
+            var text = sm.GetText(span.File);
+            var end = Math.Min(span.End, text.Length);
+            var nl = end > span.Start ? text.LastIndexOf('\n', end - 1, end - span.Start) : -1;
+            if (nl < 0) return default;
+            var lineStart = nl + 1;
+            return new Span(span.File, lineStart, Math.Max(lineStart + 1, end));
+        }
+
+        private static Span ContentLineSpan(Span span, int lineIndex, SourceManager? sm)
+        {
+            if (sm is null || !span.File.IsValid) return span;
+            var text = sm.GetText(span.File);
+            var limit = Math.Min(span.End, text.Length);
+            var pos = Math.Clamp(span.Start, 0, limit);
+            // Advance past the opening line's '\n' plus 'lineIndex' content lines.
+            for (var n = 0; n <= lineIndex; n++)
+            {
+                var nl = text.IndexOf('\n', pos, limit - pos);
+                if (nl < 0) return span;
+                pos = nl + 1;
+            }
+            var end = pos;
+            while (end < limit && text[end] is not ('\n' or '\r')) end++;
+            return new Span(span.File, pos, Math.Max(pos, end));
         }
 
         /// <summary><c>b"…"</c>: ASCII text and the escapes, <c>\xNN</c> any byte. What

@@ -12,4 +12,7 @@ error[LYR-PAR0042]: an attribute must be followed by the declaration it applies 
   |
 3 | @Component
   | ^^^^^^^^^^
+  |
+  = help: top-level declarations start with 'module', 'import', 'pub', 'internal', 'private', 'sealed', 'fn', 'mut', 'inline', 'macro', 'struct', 'class', 'enum', 'interface', 'extend', 'type', 'opaque', 'let', 'var', or 'extern'
+  = help: executable statements belong inside 'fn main()' or a function body
 

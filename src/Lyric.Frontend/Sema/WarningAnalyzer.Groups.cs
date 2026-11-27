@@ -419,15 +419,17 @@ internal sealed partial class WarningAnalyzer
     private void WarnDocLinks(ModuleSymbol module, Module ast)
     {
         var links = _comp.DocLinks ?? new DocLinks(_comp, _binding, _types);
-        if (DocLinks.ModuleText(_comp.Sources.GetText(ast.Span.File)) is { } moduleText)
-            foreach (var (target, hit) in links.OfModuleText(module, ast, moduleText))
+        var file = ast.Span.File;
+        var fileText = file.IsValid ? _comp.Sources.GetText(file) : null;
+        if (fileText is not null)
+            foreach (var (target, hit, span) in links.OfModuleTextWithSpans(module, ast, fileText, file))
                 if (hit is null)
-                    _de.Report("LYR-SEM0224", Severity.Warning, new Span(ast.Span.File, 0, 0),
+                    _de.Report("LYR-SEM0224", Severity.Warning, span.File.IsValid ? span : new Span(file, 0, 0),
                         $"the documentation of the module '{module.FullName}' links '[{target}]', which names nothing here",
                         DiagnosticNote.Help("name a type, a function or a member the module sees, or write it in backticks"));
         foreach (var link in links.Of(module, ast))
             if (link.Hit is null && link.Node is INamedDecl named)
-                _de.Report("LYR-SEM0224", Severity.Warning, named.NameSpan,
+                _de.Report("LYR-SEM0224", Severity.Warning, link.Span.File.IsValid ? link.Span : named.NameSpan,
                     $"the documentation of '{named.Name}' links '[{link.Target}]', which names nothing here",
                     DiagnosticNote.Help("name a type, a function or a member the module sees, or write it in backticks"));
     }

@@ -17,6 +17,7 @@ public sealed class SemaRules
     private readonly DiagnosticEngine _de;
     private readonly bool _singleProgram;
     private bool _thisMut; // inside a 'mut fn' method?
+    private FunctionDecl? _currentMethod;
 
     /// <summary>The labeled loops enclosing the statement being walked, innermost last. A label
     /// is no symbol — it shares no namespace with values — and is scoped to its loop's body.</summary>
@@ -57,9 +58,12 @@ public sealed class SemaRules
         {
             if (root is FunctionDecl expansion) { RunBody(expansion); continue; }
             var saved = _thisMut;
-            _thisMut = _types.ReparsedOwnerOf(root)?.IsMut ?? _thisMut;
+            var savedMethod = _currentMethod;
+            _currentMethod = _types.ReparsedOwnerOf(root) ?? _currentMethod;
+            _thisMut = _currentMethod?.IsMut ?? _thisMut;
             if (root is Stmt statement) WalkStmt(statement); else WalkInside(root);
             _thisMut = saved;
+            _currentMethod = savedMethod;
         }
         CheckMain();
         CheckSurfaces();
@@ -466,9 +470,12 @@ public sealed class SemaRules
     {
         if (fn.Body is null) return;
         var saved = _thisMut;
+        var savedMethod = _currentMethod;
+        _currentMethod = fn;
         _thisMut = fn.IsMut;
         WalkStmt(fn.Body);
         _thisMut = saved;
+        _currentMethod = savedMethod;
     }
 
     private void WalkStmt(Stmt stmt)
@@ -582,8 +589,10 @@ public sealed class SemaRules
         {
             case AssignExpr a:
                 if (!_types.TypeOf(a.Target).IsError && WhyNotWritable(a.Target) is { } reason)
-                    _de.Report("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}",
-                        ImmutableGlobalNotes(a.Target));
+                    _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}")
+                    {
+                        Labels = ImmutableDeclarationLabels(a.Target),
+                    });
                 CheckIndexWrite(a);
                 WalkExpr(a.Value);
                 WalkExpr(a.Target);
@@ -698,17 +707,22 @@ public sealed class SemaRules
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } }) return;
         if (WhyNotAPlace(setter.Target) is not { } reason) return;
 
-        _de.Report("LYR-SEM0019", Severity.Error, writer.Span,
-            $"cannot write through this index — 'x[k] = v' is 'x.setIndex(k, v)', a 'mut fn': {reason}");
+        _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, writer.Span,
+            $"cannot write through this index — 'x[k] = v' is 'x.setIndex(k, v)', a 'mut fn': {reason}")
+        {
+            Labels = ImmutableDeclarationLabels(setter.Target),
+        });
     }
 
     /// <summary>The target of <c>++</c> or <c>--</c>, which is written as much as read.</summary>
     private void CheckIncrementTarget(Expr operand)
     {
         if (_types.TypeOf(operand).IsError || WhyNotWritable(operand) is not { } reason) return;
-        _de.Report("LYR-SEM0019", Severity.Error, operand.Span,
-            $"cannot increment or decrement this target — {reason}",
-            ImmutableGlobalNotes(operand));
+        _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, operand.Span,
+            $"cannot increment or decrement this target — {reason}")
+        {
+            Labels = ImmutableDeclarationLabels(operand),
+        });
     }
 
     /// <summary>
@@ -830,17 +844,76 @@ public sealed class SemaRules
         }
     }
 
-    private DiagnosticNote[] ImmutableGlobalNotes(Expr expr)
+    private LabeledSpan[]? ImmutableDeclarationLabels(Expr expr)
     {
-        if (expr is not MemberExpr m) return [];
-        var holder = _types.RefOf(m.Target);
-        if (holder is ImportBindingSymbol { Target: var imported }) holder = imported;
-        if (holder is not ModuleSymbol) return [];
-        var member = _types.RefOf(m);
-        if (member is ImportBindingSymbol { Target: var importedMember }) member = importedMember;
-        return member is GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false, Span: var declSpan } } }
-            ? [new DiagnosticNote(declSpan, "declared immutable here")]
-            : [];
+        if (expr is FieldByInfoExpr byInfo)
+        {
+            if (_types.FieldMemberOf(byInfo) is not { } resolved) return null;
+            expr = resolved;
+        }
+        switch (expr)
+        {
+            case IdentifierExpr id:
+            {
+                var referenced = _types.RefOf(id);
+                if (referenced is ImportBindingSymbol { Target: var importedGlobal }) referenced = importedGlobal;
+                return referenced switch
+                {
+                    LocalSymbol { IsMutable: false, Declaration: BindingStmt bs } when bs.NameSpan.File.IsValid =>
+                        [new LabeledSpan(bs.NameSpan, "declared immutable here")],
+                    LocalSymbol { IsMutable: false, Declaration: { } d } when d.Span.File.IsValid =>
+                        [new LabeledSpan(d.Span, "declared immutable here")],
+                    ParameterSymbol { IsPlace: false, Declaration: Param p } when p.NameSpan.File.IsValid =>
+                        [new LabeledSpan(p.NameSpan, "parameter is immutable here")],
+                    GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false } gb } } when gb.NameSpan.File.IsValid =>
+                        [new LabeledSpan(gb.NameSpan, "declared immutable here")],
+                    GlobalSymbol { Declaration: StaticBindingDecl { Binding: var sb } } when sb.NameSpan.File.IsValid =>
+                        [new LabeledSpan(sb.NameSpan, "constant declared here")],
+                    _ => null,
+                };
+            }
+            case ThisExpr:
+                return _currentMethod is { IsMut: false } curMethod && curMethod.NameSpan.File.IsValid
+                    ? [new LabeledSpan(curMethod.NameSpan, "method declared without 'mut' here")]
+                    : null;
+            case MemberExpr m:
+            {
+                var named = _types.RefOf(m.Target);
+                if (named is ImportBindingSymbol { Target: var imported }) named = imported;
+                if (named is ModuleSymbol)
+                {
+                    var memberSym = _types.RefOf(m);
+                    if (memberSym is ImportBindingSymbol { Target: var importedMember }) memberSym = importedMember;
+                    return memberSym switch
+                    {
+                        GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false } gb } } when gb.NameSpan.File.IsValid =>
+                            [new LabeledSpan(gb.NameSpan, "declared immutable here")],
+                        GlobalSymbol { Declaration: StaticBindingDecl { Binding: var sb } } when sb.NameSpan.File.IsValid =>
+                            [new LabeledSpan(sb.NameSpan, "constant declared here")],
+                        _ => null,
+                    };
+                }
+                if (named is TypeSymbol && _types.RefOf(m) is GlobalSymbol { Declaration: StaticBindingDecl { Binding: var csb } } && csb.NameSpan.File.IsValid)
+                    return [new LabeledSpan(csb.NameSpan, "constant declared here")];
+                var baseType = _types.TypeOf(m.Target);
+                if (!baseType.IsError && TypeFacts.KindOf(baseType) is TypeSymbolKind.Class or TypeSymbolKind.Struct)
+                {
+                    var owner = TypeFacts.SymbolOf(baseType)!;
+                    if (owner.Members.LookupLocal(m.Member) is FieldSymbol { Declaration: FieldDecl field })
+                    {
+                        if (!field.IsVar)
+                            return field.NameSpan.File.IsValid ? [new LabeledSpan(field.NameSpan, "field declared immutable here")] : null;
+                        if (TypeFacts.KindOf(baseType) == TypeSymbolKind.Struct)
+                            return ImmutableDeclarationLabels(m.Target);
+                    }
+                }
+                return null;
+            }
+            case IndexExpr ix when _types.TypeOf(ix.Target) is InlineArrayOf:
+                return ImmutableDeclarationLabels(ix.Target);
+            default:
+                return null;
+        }
     }
 
     private const string NotMutReason = "'this' is written, and the method is not declared 'mut fn'";
@@ -913,8 +986,11 @@ public sealed class SemaRules
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } method }) return;
         if (WhyNotAPlace(callee.Target) is not { } reason) return;
 
-        _de.Report("LYR-SEM0019", Severity.Error, call.Span,
-            $"cannot call 'mut fn {method.Name}' on this receiver — {reason}");
+        _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
+            $"cannot call 'mut fn {method.Name}' on this receiver — {reason}")
+        {
+            Labels = ImmutableDeclarationLabels(callee.Target),
+        });
     }
 
     /// <summary>An array or a view: both are references, so the element is writable — a <c>let</c>

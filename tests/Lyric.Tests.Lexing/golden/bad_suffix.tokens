@@ -8,16 +8,16 @@
 
 === diagnostics ===
 error[LYR-LEX0003]: invalid suffix 'i7' on decimal literal
- --> bad_suffix.lyr:1:1
+ --> bad_suffix.lyr:1:4
   |
 1 | 100i7
-  | ^^^^^
+  |    ^^
 
 error[LYR-LEX0003]: integer suffix 'i32' is not allowed on float literal
- --> bad_suffix.lyr:2:1
+ --> bad_suffix.lyr:2:4
   |
 2 | 1.5i32
-  | ^^^^^^
+  |    ^^^
 
 error[LYR-LEX0004]: empty integer literal after prefix
  --> bad_suffix.lyr:3:1

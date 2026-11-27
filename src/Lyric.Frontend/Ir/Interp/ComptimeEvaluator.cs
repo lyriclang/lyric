@@ -120,9 +120,17 @@ public static class ComptimeEvaluator
         // where the evaluation went.
         var frames = failure.Trace.Where(t => !t.Function.Contains("<comptime:", StringComparison.Ordinal)).ToList();
         var notes = frames.Take(ShownFrames)
-            .Select(t => new DiagnosticNote(t.At, $"in '{t.Function}'"))
+            .Select(t => new DiagnosticNote(t.At, $"in '{DemangleFunctionName(t.Function)}'"))
             .ToList();
         if (frames.Count > ShownFrames) notes.Add(new DiagnosticNote($"… {frames.Count - ShownFrames} frames more"));
         diagnostics.Report(failure.Code, Severity.Error, site, message, [.. notes]);
+    }
+
+    private static string DemangleFunctionName(string name)
+    {
+        var cleaned = name.Replace(".<extend>.", ".", StringComparison.Ordinal);
+        cleaned = System.Text.RegularExpressions.Regex.Replace(cleaned, @"/\d+(?:#\d+)?(?=$|<|\.)", "");
+        cleaned = System.Text.RegularExpressions.Regex.Replace(cleaned, @"\.<lambda\d+>", ".<lambda>");
+        return cleaned;
     }
 }

@@ -44,6 +44,9 @@ public sealed class Lexer
 
         /// <summary>For FStringText: <c>f"""…"""</c> runs over lines and ends at <c>"""</c>.</summary>
         public bool Triple { get; init; }
+
+        /// <summary>For FStringText: span of the opening <c>f"</c>, <c>fr"</c>, <c>f"""</c> or <c>fr"""</c>.</summary>
+        public Span OpenSpan { get; init; }
     }
 
     private readonly Stack<ModeFrame> _modeStack = new();
@@ -351,7 +354,7 @@ public sealed class Lexer
                 if (depth > 0)
                 {
                     _diagnostics.Report(new Diagnostic("LYR-LEX0002", Severity.Error,
-                        new Span(_file, commentStart, _pos), "unterminated block comment"));
+                        new Span(_file, commentStart, commentStart + 2), "unterminated block comment"));
                 }
 
                 _trivia?.Add(new Trivia(TriviaKind.BlockComment, new Span(_file, commentStart, _pos)));
@@ -467,10 +470,11 @@ public sealed class Lexer
         _pos += 2; // Consume '0x' or '0X'
         if (Current == '_')
         {
+            var underscorePos = _pos;
             _pos++;
-            while (digitCheck(Current)) _pos++;
+            while (digitCheck(Current) || Current == '_') _pos++;
             _diagnostics.Report(new Diagnostic("LYR-LEX0005", Severity.Error,
-                new Span(_file, numberStart, _pos),
+                new Span(_file, underscorePos, underscorePos + 1),
                 "numeric literal separator '_' is not allowed to follow after a prefix"));
             return new Token(TokenKind.IntLiteral, new Span(_file, numberStart, _pos));
         }
@@ -482,10 +486,7 @@ public sealed class Lexer
             return new Token(TokenKind.IntLiteral, new Span(_file, numberStart, _pos));
         }
 
-        while (digitCheck(Current) || Current == '_')
-        {
-            _pos++;
-        }
+        ScanDigits(digitCheck);
 
         switch (TryReadSuffix(out var suffixSpan))
         {
@@ -493,7 +494,7 @@ public sealed class Lexer
             case SuffixCategory.Float:
                 var message =
                     $"invalid suffix '{_source.Substring(suffixSpan.Start, suffixSpan.Length)}' on prefixed integer literal";
-                _diagnostics.Report(new Diagnostic("LYR-LEX0003", Severity.Error, new Span(_file, numberStart, _pos),
+                _diagnostics.Report(new Diagnostic("LYR-LEX0003", Severity.Error, suffixSpan,
                     message));
                 return new Token(TokenKind.IntLiteral, new Span(_file, numberStart, _pos));
             default:
@@ -504,11 +505,11 @@ public sealed class Lexer
     private Token ScanDecLiteral(int numberStart)
     {
         var isFloat = false;
-        while (IsDecDigit(Current) || Current == '_') _pos++;
+        ScanDigits(IsDecDigit);
         if (Current == '.' && IsDecDigit(PeekAt(1)))
         {
             _pos++; //Consume '.'
-            while (IsDecDigit(Current) || Current == '_') _pos++;
+            ScanDigits(IsDecDigit);
             isFloat = true;
         }
         // '1.' — a '.' that no digit follows, nor a member's name ('3.show()'), nor a second '.'
@@ -538,7 +539,7 @@ public sealed class Lexer
                 return new Token(TokenKind.IntLiteral, new Span(_file, numberStart, _pos));
             }
 
-            while (IsDecDigit(Current) || Current == '_') _pos++;
+            ScanDigits(IsDecDigit);
             isFloat = true;
         }
 
@@ -547,7 +548,7 @@ public sealed class Lexer
         {
             case SuffixCategory.Invalid:
                 message = $"invalid suffix '{_source.Substring(span.Start, span.Length)}' on decimal literal";
-                _diagnostics.Report(new Diagnostic("LYR-LEX0003", Severity.Error, new Span(_file, numberStart, _pos),
+                _diagnostics.Report(new Diagnostic("LYR-LEX0003", Severity.Error, span,
                     message));
                 return new Token(TokenKind.IntLiteral, new Span(_file, numberStart, _pos));
             case SuffixCategory.Int:
@@ -556,7 +557,7 @@ public sealed class Lexer
                     message =
                         $"integer suffix '{_source.Substring(span.Start, span.Length)}' is not allowed on float literal";
                     _diagnostics.Report(new Diagnostic("LYR-LEX0003", Severity.Error,
-                        new Span(_file, numberStart, _pos), message));
+                        span, message));
                     return new Token(TokenKind.FloatLiteral, new Span(_file, numberStart, _pos));
                 }
 
@@ -566,6 +567,44 @@ public sealed class Lexer
             default:
                 var tk = isFloat ? TokenKind.FloatLiteral : TokenKind.IntLiteral;
                 return new Token(tk, new Span(_file, numberStart, _pos));
+        }
+    }
+
+    private void ScanDigits(Func<char, bool> digitCheck)
+    {
+        var prevUnderscore = false;
+        var lastUnderscore = -1;
+        var reportedAtLast = false;
+        while (digitCheck(Current) || Current == '_')
+        {
+            if (Current == '_')
+            {
+                if (prevUnderscore)
+                {
+                    _diagnostics.Report(new Diagnostic("LYR-LEX0005", Severity.Error,
+                        new Span(_file, _pos, _pos + 1),
+                        "consecutive '_' separators are not allowed in numeric literal"));
+                    reportedAtLast = true;
+                }
+                else
+                {
+                    reportedAtLast = false;
+                }
+                prevUnderscore = true;
+                lastUnderscore = _pos;
+            }
+            else
+            {
+                prevUnderscore = false;
+                reportedAtLast = false;
+            }
+            _pos++;
+        }
+        if (prevUnderscore && !reportedAtLast && lastUnderscore >= 0)
+        {
+            _diagnostics.Report(new Diagnostic("LYR-LEX0005", Severity.Error,
+                new Span(_file, lastUnderscore, lastUnderscore + 1),
+                "trailing '_' separator is not allowed in numeric literal"));
         }
     }
 
@@ -597,6 +636,10 @@ public sealed class Lexer
             return SuffixCategory.Float;
         }
 
+        while (IsIdentifierCont(Current))
+        {
+            _pos++;
+        }
         suffixSpan = new Span(_file, start, _pos);
         return SuffixCategory.Invalid;
     }
@@ -801,10 +844,12 @@ public sealed class Lexer
                 ConsumeUnicodeEscape(_pos);
                 return;
             default:
-                var message = $"invalid escape sequence '\\{Current}'";
+                var width = char.IsHighSurrogate(Current) && char.IsLowSurrogate(PeekAt(1)) ? 2 : 1;
+                var esc = _source.Substring(_pos, width);
+                var message = $"invalid escape sequence '\\{esc}'";
                 _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
-                    new Span(_file, _pos - 1, _pos), message));
-                _pos++;
+                    new Span(_file, _pos - 1, _pos + width), message));
+                _pos += width;
                 return;
         }
     }
@@ -844,40 +889,52 @@ public sealed class Lexer
             hexCount++;
         }
 
+        if (Current != '}')
+        {
+            // Scan ahead to a closing '}' on the same line (before quotes) so '\u{ZZ}' highlights the whole escape.
+            var look = 0;
+            while (look < 32 && PeekAt(look) is not ('\0' or '\n' or '"' or '\'' or '}')) look++;
+            if (PeekAt(look) == '}')
+            {
+                _pos += look + 1;
+                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, new Span(_file, unicodeStart - 1, _pos),
+                    hexCount == 0 ? "expected hex digits after '\\u{' escape" : "expected closing '}' in '\\u' escape"));
+                return;
+            }
+            if (hexCount == 0)
+                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, new Span(_file, unicodeStart - 1, _pos),
+                    "expected hex digits after '\\u{' escape"));
+            else
+                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, new Span(_file, unicodeStart - 1, _pos),
+                    "expected closing '}' in '\\u' escape"));
+            return;
+        }
+
+        _pos++; // Consume '}'
+
         if (hexCount == 0)
         {
             _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, new Span(_file, unicodeStart - 1, _pos),
                 "expected hex digits after '\\u{' escape"));
-        }
-
-        if (Current != '}')
-        {
-            _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, new Span(_file, unicodeStart - 1, _pos),
-                "expected closing '}' in '\\u' escape"));
             return;
         }
 
-        if (hexCount > 0)
+        // UInt32, not Int32: eight hex digits with the high bit set would wrap to a
+        // negative number under HexNumber parsing and slip past the range check.
+        var hexVal = UInt32.Parse(_source.Substring(unicodeStart + 2, hexCount),
+            System.Globalization.NumberStyles.AllowHexSpecifier);
+        if (hexVal > 0x10FFFF)
         {
-            // UInt32, not Int32: eight hex digits with the high bit set would wrap to a
-            // negative number under HexNumber parsing and slip past the range check.
-            var hexVal = UInt32.Parse(_source.Substring(unicodeStart + 2, hexCount),
-                System.Globalization.NumberStyles.AllowHexSpecifier);
-            if (hexVal > 0x10FFFF)
-            {
-                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
-                    new Span(_file, unicodeStart - 1, _pos),
-                    "unicode value out of range (max: 0x10FFFF)"));
-            }
-            else if (hexVal is >= 0xD800 and <= 0xDFFF)
-            {
-                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
-                    new Span(_file, unicodeStart - 1, _pos),
-                    "unicode value is a surrogate (0xD800-0xDFFF), not a scalar value"));
-            }
+            _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
+                new Span(_file, unicodeStart - 1, _pos),
+                "unicode value out of range (max: 0x10FFFF)"));
         }
-
-        _pos++; // Consume '}'
+        else if (hexVal is >= 0xD800 and <= 0xDFFF)
+        {
+            _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
+                new Span(_file, unicodeStart - 1, _pos),
+                "unicode value is a surrogate (0xD800-0xDFFF), not a scalar value"));
+        }
     }
 
     #endregion
@@ -894,7 +951,7 @@ public sealed class Lexer
         if (raw) _pos++;
         var triple = PeekAt(1) == '"' && PeekAt(2) == '"';
         _pos += triple ? 3 : 1;
-        _modeStack.Push(new ModeFrame { Mode = LexMode.FStringText, Raw = raw, Triple = triple });
+        _modeStack.Push(new ModeFrame { Mode = LexMode.FStringText, Raw = raw, Triple = triple, OpenSpan = new Span(_file, start, _pos) });
         return new Token(TokenKind.FStringStart, new Span(_file, start, _pos));
     }
 
@@ -969,7 +1026,9 @@ public sealed class Lexer
 
     private Token HandleUnterminatedFString()
     {
-        _diagnostics.Report(new Diagnostic("LYR-LEX0011", Severity.Error, new Span(_file, _pos, _pos),
+        var openSpan = _modeStack.FirstOrDefault(f => f.Mode == LexMode.FStringText)?.OpenSpan
+                       ?? new Span(_file, _pos, _pos);
+        _diagnostics.Report(new Diagnostic("LYR-LEX0011", Severity.Error, openSpan,
             "unterminated f-string"));
         while (CurrentMode != LexMode.Normal) _modeStack.Pop();
         return new Token(TokenKind.FStringEnd, new Span(_file, _pos, _pos));

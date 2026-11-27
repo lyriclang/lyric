@@ -198,45 +198,38 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         foreach (var key in document.Keys)
         {
             if (key is "package" or "dependencies" or "build-dependencies" or "override" or "profile" or "bin" or "native" or "trust" or "lints" or "lib") continue;
-            document.TryGet(key, out var section);
-            var line = section switch
-            {
-                TomlTable t => t.Line,
-                TomlArray { Count: > 0 } a when a[0] is TomlTable first => first.Line,
-                _ => 1,
-            };
-            throw new ManifestException("LYR-PKG0003", file, line, 1, $"'{key}' is no part of a manifest");
+            throw FailAt("LYR-PKG0003", file, KeySpan(document, key), $"'{key}' is no part of a manifest");
         }
 
         if (!document.TryGet("package", out var found) || found is not TomlTable package)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "a manifest needs a [package] table");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, "package"), "a manifest needs a [package] table");
         foreach (var key in package.Keys)
         {
             if (PackageKeys.Contains(key) || DescriptiveStrings.Contains(key) || key == "authors") continue;
-            throw new ManifestException("LYR-PKG0003", file, package.Line, 1, $"[package] has no key '{key}'");
+            throw FailAt("LYR-PKG0003", file, KeySpan(package, key), $"[package] has no key '{key}'");
         }
         foreach (var key in DescriptiveStrings)
             if (package.TryGet(key, out var text) && text is not string)
-                throw new ManifestException("LYR-PKG0002", file, package.Line, 1, $"'{key}' is a string, not {Describe(text)}");
+                throw FailAt("LYR-PKG0002", file, ValueSpan(package, key), $"'{key}' is a string, not {Describe(text)}");
         if (package.TryGet("authors", out var authors) && (authors is not TomlArray list || list.Any(a => a is not string)))
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1, "'authors' is an array of strings");
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, "authors"), "'authors' is an array of strings");
 
         var name = RequiredString(package, "name", file);
         if (!NamePattern().IsMatch(name))
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1,
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, "name"),
                 $"'{name}' is no package name: a lowercase letter, then letters, digits and '_' — the first segment of its module paths");
         if (name == "std")
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1, "'std' is the standard library's name");
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, "name"), "'std' is the standard library's name");
 
         var version = RequiredString(package, "version", file);
         if (!SemVerPattern().IsMatch(version))
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1, $"'{version}' is no semantic version (MAJOR.MINOR.PATCH)");
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, "version"), $"'{version}' is no semantic version (MAJOR.MINOR.PATCH)");
 
         var edition = "5";
         if (package.TryGet("edition", out var given))
         {
             if (given is not string e || !Editions.Contains(e))
-                throw new ManifestException("LYR-PKG0002", file, package.Line, 1,
+                throw FailAt("LYR-PKG0002", file, ValueSpan(package, "edition"),
                     $"edition {Describe(given)} is not one this toolchain knows: {string.Join(", ", Editions.Select(x => $"\"{x}\""))}");
             edition = e;
         }
@@ -269,30 +262,31 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var kinds = new List<LibraryKind>();
         if (!document.TryGet("lib", out var found)) return kinds;
         if (found is not TomlTable lib)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[lib] is a table: [lib] kind = [\"shared\"]");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, "lib"), "[lib] is a table: [lib] kind = [\"shared\"]");
         foreach (var key in lib.Keys)
             if (key != "kind")
-                throw new ManifestException("LYR-PKG0003", file, lib.Line, 1, $"[lib] has no key '{key}'");
+                throw FailAt("LYR-PKG0003", file, KeySpan(lib, key), $"[lib] has no key '{key}'");
         if (!lib.TryGet("kind", out var given)) return kinds;
-        static LibraryKind ParseKind(string k, string f, int line) => k switch
+        static LibraryKind ParseKind(string k, string f, TomlSpan at) => k switch
         {
             "static" => LibraryKind.Static,
             "cdylib" => LibraryKind.Cdylib,
             "shared" => LibraryKind.Shared,
-            _ => throw new ManifestException("LYR-PKG0002", f, line, 1,
+            _ => throw FailAt("LYR-PKG0002", f, at,
                 $"[lib] kind '{k}' is unknown — expected \"static\", \"cdylib\", or \"shared\""),
         };
         if (given is string single)
         {
-            kinds.Add(ParseKind(single, file, lib.Line));
+            kinds.Add(ParseKind(single, file, ValueSpan(lib, "kind")));
             return kinds;
         }
         if (given is not TomlArray list || list.Any(x => x is not string))
-            throw new ManifestException("LYR-PKG0002", file, lib.Line, 1,
+            throw FailAt("LYR-PKG0002", file, ValueSpan(lib, "kind"),
                 "[lib] kind is a string or an array of \"static\", \"cdylib\", \"shared\"");
-        foreach (string item in list)
+        for (var i = 0; i < list.Count; i++)
         {
-            var kind = ParseKind(item, file, lib.Line);
+            var item = (string)list[i];
+            var kind = ParseKind(item, file, list.ItemSpan(i) is { Line: > 0 } isp ? isp : ValueSpan(lib, "kind"));
             if (!kinds.Contains(kind)) kinds.Add(kind);
         }
         return kinds;
@@ -307,7 +301,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var rules = new List<LintSettings.Rule>();
         if (!document.TryGet("lints", out var found)) return rules;
         if (found is not TomlTable lints)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[lints] is a table: [lints] deny = [\"unused-import\"]");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, "lints"), "[lints] is a table: [lints] deny = [\"unused-import\"]");
         foreach (var key in lints.Keys)
         {
             var level = key switch
@@ -315,22 +309,24 @@ public sealed partial record Manifest(string File, string Name, string Version, 
                 "allow" => LintLevel.Allow,
                 "warn" => LintLevel.Warn,
                 "deny" => LintLevel.Deny,
-                _ => throw new ManifestException("LYR-PKG0003", file, lints.Line, 1,
+                _ => throw FailAt("LYR-PKG0003", file, KeySpan(lints, key),
                     $"[lints] holds 'allow', 'warn' and 'deny', not '{key}'"),
             };
             lints.TryGet(key, out var given);
             if (given is not TomlArray list || list.Any(c => c is not string))
-                throw new ManifestException("LYR-PKG0002", file, lints.Line, 1,
+                throw FailAt("LYR-PKG0002", file, ValueSpan(lints, key),
                     $"{key} is an array of lints — a name, a group or a code: {key} = [\"unused-import\"]");
-            foreach (string selector in list)
+            for (var i = 0; i < list.Count; i++)
             {
+                var selector = (string)list[i];
+                var itemSpan = list.ItemSpan(i) is { Line: > 0 } isp ? isp : ValueSpan(lints, key);
                 if (DiagnosticCatalog.Select(selector) is null)
-                    throw new ManifestException("LYR-PKG0002", file, lints.Line, 1,
+                    throw FailAt("LYR-PKG0002", file, itemSpan,
                         DiagnosticCatalog.Nearest(selector) is { } near
                             ? $"no lint, group or warning code '{selector}'; did you mean '{near}'?"
                             : $"no lint, group or warning code '{selector}' — 'lyric explain <name>' says what a lint is");
                 if (rules.Any(r => r.Selector == selector && r.Level != level))
-                    throw new ManifestException("LYR-PKG0002", file, lints.Line, 1,
+                    throw FailAt("LYR-PKG0002", file, itemSpan,
                         $"'{selector}' stands in two of allow, warn and deny: one level each");
                 rules.Add(new LintSettings.Rule(selector, level, $"[lints] {key} in {Path.GetFileName(file)}"));
             }
@@ -344,7 +340,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     {
         if (!package.TryGet("comptimeBudget", out var given)) return null;
         if (given is not long steps || steps <= 0)
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1,
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, "comptimeBudget"),
                 $"'comptimeBudget' is the positive number of steps one 'comptime' site may take, not {Describe(given)}");
         return steps;
     }
@@ -355,8 +351,13 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     {
         var dependencies = ReadDependencies(document, "build-dependencies", file);
         if (dependencies.FirstOrDefault(d => d.Name == "build") is { } clash)
-            throw new ManifestException("LYR-PKG0002", file, clash.Line, 1,
+        {
+            var span = document.TryGet("build-dependencies", out var found) && found is TomlTable bd
+                ? KeySpan(bd, "build")
+                : new TomlSpan(clash.Line, 1, clash.Line, 1);
+            throw FailAt("LYR-PKG0002", file, span,
                 "'build' is the build script's own module, and no package its script can import from");
+        }
         return dependencies;
     }
 
@@ -367,17 +368,19 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var names = new List<string>();
         if (!document.TryGet("trust", out var found)) return names;
         if (found is not TomlTable trust)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[trust] is a table: [trust] build-scripts = [\"geo\"]");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, "trust"), "[trust] is a table: [trust] build-scripts = [\"geo\"]");
         foreach (var key in trust.Keys)
             if (key != "build-scripts")
-                throw new ManifestException("LYR-PKG0003", file, trust.Line, 1, $"[trust] has no key '{key}'");
+                throw FailAt("LYR-PKG0003", file, KeySpan(trust, key), $"[trust] has no key '{key}'");
         if (!trust.TryGet("build-scripts", out var given)) return names;
         if (given is not TomlArray list || list.Any(n => n is not string))
-            throw new ManifestException("LYR-PKG0002", file, trust.Line, 1, "build-scripts is an array of package names");
-        foreach (string name in list)
+            throw FailAt("LYR-PKG0002", file, ValueSpan(trust, "build-scripts"), "build-scripts is an array of package names");
+        for (var i = 0; i < list.Count; i++)
         {
+            var name = (string)list[i];
+            var itemSpan = list.ItemSpan(i) is { Line: > 0 } isp ? isp : ValueSpan(trust, "build-scripts");
             if (!NamePattern().IsMatch(name))
-                throw new ManifestException("LYR-PKG0002", file, trust.Line, 1, $"'{name}' is no package name");
+                throw FailAt("LYR-PKG0002", file, itemSpan, $"'{name}' is no package name");
             if (!names.Contains(name)) names.Add(name);
         }
         return names;
@@ -389,12 +392,13 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     private static ToolchainPin? ReadToolchain(TomlTable package, string file)
     {
         if (!package.TryGet("toolchain", out var given)) return null;
+        var at = ValueSpan(package, "toolchain");
         if (given is not string required || ToolchainPattern().Match(required) is not { Success: true } match)
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1,
+            throw FailAt("LYR-PKG0002", file, at,
                 $"toolchain {Describe(given)} is no toolchain requirement: \"5.1\" or \">=5.1\", the least toolchain that builds the package, or \"5.0.0-dev.20261119\", the least development build");
         var patch = match.Groups[3].Success ? long.Parse(match.Groups[3].Value) : 0;
         var dev = match.Groups[4].Success ? match.Groups[4].Value : null;
-        return new ToolchainPin(new SemVer(long.Parse(match.Groups[1].Value), long.Parse(match.Groups[2].Value), patch, dev), package.Line);
+        return new ToolchainPin(new SemVer(long.Parse(match.Groups[1].Value), long.Parse(match.Groups[2].Value), patch, dev), at.Line);
     }
 
     /// <summary><c>[[bin]]</c>: each program a name and an entry — a module of the package, a
@@ -405,28 +409,28 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var binaries = new List<Binary>();
         if (!document.TryGet("bin", out var found)) return binaries;
         if (found is not TomlArray { OfTables: true } tables)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[[bin]] is an array of tables: [[bin]] name = \"tool\" entry = \"src/tool.lyr\"");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, "bin"), "[[bin]] is an array of tables: [[bin]] name = \"tool\" entry = \"src/tool.lyr\"");
         var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!;
         var source = System.IO.Path.Combine(root, "src");
         foreach (TomlTable table in tables)
         {
             foreach (var key in table.Keys)
                 if (key is not ("name" or "entry"))
-                    throw new ManifestException("LYR-PKG0003", file, table.Line, 1, $"[[bin]] has no key '{key}'");
+                    throw FailAt("LYR-PKG0003", file, KeySpan(table, key), $"[[bin]] has no key '{key}'");
             if (!table.TryGet("name", out var given) || given is not string name || !BinaryPattern().IsMatch(name))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                throw FailAt("LYR-PKG0002", file, table.Contains("name") ? ValueSpan(table, "name") : TableSpan(table),
                     "[[bin]] needs a name: a lowercase letter, then letters, digits, '_' and '-'");
             if (!table.TryGet("entry", out var at) || at is not string entry)
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"[[bin]] '{name}' needs an entry: entry = \"src/{name}.lyr\"");
+                throw FailAt("LYR-PKG0002", file, table.Contains("entry") ? ValueSpan(table, "entry") : TableSpan(table), $"[[bin]] '{name}' needs an entry: entry = \"src/{name}.lyr\"");
             var full = System.IO.Path.GetFullPath(entry, root);
             var relative = System.IO.Path.GetRelativePath(source, full);
             if (relative.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(relative)
                 || !full.EndsWith(".lyr", StringComparison.Ordinal))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                throw FailAt("LYR-PKG0002", file, ValueSpan(table, "entry"),
                     $"[[bin]] '{name}' enters at '{entry}', which is no module of the package: a .lyr file under src/");
             if (binaries.Any(b => b.Name == name)
                 || (name == package && System.IO.File.Exists(System.IO.Path.Combine(source, "main.lyr"))))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                throw FailAt("LYR-PKG0002", file, ValueSpan(table, "name"),
                     $"two programs are named '{name}'" + (name == package ? $" — src/main.lyr is '{package}'s" : ""));
             binaries.Add(new Binary(name, full, table.Line));
         }
@@ -438,12 +442,15 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     {
         if (!package.TryGet(key, out var value)) return null;
         if (value is not TomlArray list || list.Any(p => p is not string))
-            throw new ManifestException("LYR-PKG0002", file, package.Line, 1, $"'{key}' is an array of patterns");
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, key), $"'{key}' is an array of patterns");
         var patterns = list.Cast<string>().ToList();
-        foreach (var pattern in patterns)
+        for (var i = 0; i < patterns.Count; i++)
+        {
+            var pattern = patterns[i];
             if (!PackageContent.IsPattern(pattern))
-                throw new ManifestException("LYR-PKG0002", file, package.Line, 1,
+                throw FailAt("LYR-PKG0002", file, list.ItemSpan(i) is { Line: > 0 } isp ? isp : ValueSpan(package, key),
                     $"'{pattern}' is no pattern of the package's files: relative to its root, '/' between directories, no '.' or '..'");
+        }
         return patterns;
     }
 
@@ -460,43 +467,45 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var dependencies = new List<Dependency>();
         if (!document.TryGet(section, out var found)) return dependencies;
         if (found is not TomlTable table)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, $"[{section}] is a table of packages");
+            throw FailAt("LYR-PKG0002", file, KeySpan(document, section), $"[{section}] is a table of packages");
         var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!;
         foreach (var name in table.Keys)
         {
             table.TryGet(name, out var value);
-            var line = value is TomlTable at ? at.Line : table.Line;
+            var keySpan = KeySpan(table, name);
+            var valSpan = ValueSpan(table, name);
+            var line = keySpan.Line;
             if (!NamePattern().IsMatch(name))
-                throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{name}' is no package name");
+                throw FailAt("LYR-PKG0002", file, keySpan, $"'{name}' is no package name");
             if (value is string)
-                throw new ManifestException("LYR-PKG0003", file, line, 1,
+                throw FailAt("LYR-PKG0003", file, valSpan,
                     $"'{name}' asks a registry for a version, and there is none in 5.0 — give its directory or its repository: {name} = {{ path = \"…\" }}");
             if (value is not TomlTable spec)
-                throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{name}' is written {name} = {{ path = \"…\" }} or {name} = {{ git = \"…\" }}");
+                throw FailAt("LYR-PKG0002", file, valSpan, $"'{name}' is written {name} = {{ path = \"…\" }} or {name} = {{ git = \"…\" }}");
             foreach (var key in spec.Keys)
             {
                 if (!DependencyKeys.Contains(key))
-                    throw new ManifestException("LYR-PKG0003", file, line, 1, $"'{name}' has no key '{key}'");
+                    throw FailAt("LYR-PKG0003", file, KeySpan(spec, key), $"'{name}' has no key '{key}'");
                 spec.TryGet(key, out var given);
                 if (given is not string)
-                    throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{key}' of '{name}' is a string, not {Describe(given)}");
+                    throw FailAt("LYR-PKG0002", file, ValueSpan(spec, key), $"'{key}' of '{name}' is a string, not {Describe(given)}");
             }
             var hasPath = spec.TryGet("path", out var path);
             var hasGit = spec.TryGet("git", out var url);
             var revisions = Revisions.Where(spec.Contains).ToList();
             if (hasPath && hasGit)
-                throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{name}' names a directory and a repository: one of them");
+                throw FailAt("LYR-PKG0002", file, KeySpan(spec, "git"), $"'{name}' names a directory and a repository: one of them");
             if (hasPath)
             {
                 if (revisions.Count > 0)
-                    throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{revisions[0]}' of '{name}' names a revision of a repository, and '{name}' is a directory");
+                    throw FailAt("LYR-PKG0002", file, KeySpan(spec, revisions[0]), $"'{revisions[0]}' of '{name}' names a revision of a repository, and '{name}' is a directory");
                 dependencies.Add(new Dependency(name, System.IO.Path.GetFullPath((string)path, root), null, line));
                 continue;
             }
             if (!hasGit)
-                throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{name}' needs a path or a git repository: {name} = {{ path = \"…\" }}");
+                throw FailAt("LYR-PKG0002", file, valSpan, $"'{name}' needs a path or a git repository: {name} = {{ path = \"…\" }}");
             if (section == "override")
-                throw new ManifestException("LYR-PKG0003", file, line, 1, $"an override reads a directory: {name} = {{ path = \"…\" }}");
+                throw FailAt("LYR-PKG0003", file, KeySpan(spec, "git"), $"an override reads a directory: {name} = {{ path = \"…\" }}");
             dependencies.Add(new Dependency(name, null, GitForm(name, (string)url, spec, revisions, file, line), line));
         }
         return dependencies;
@@ -508,10 +517,10 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         // the normal form first: a scheme in capitals is the scheme
         url = GitSource.Normalize(url);
         if (!GitUrlPattern().IsMatch(url))
-            throw new ManifestException("LYR-PKG0002", file, line, 1,
+            throw FailAt("LYR-PKG0002", file, ValueSpan(spec, "git"),
                 $"'{url}' is no git repository: https://, http://, ssh://, git://, file:// or user@host:path");
         if (revisions.Count > 1)
-            throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{name}' names a {revisions[0]} and a {revisions[1]}: one revision");
+            throw FailAt("LYR-PKG0002", file, KeySpan(spec, revisions[1]), $"'{name}' names a {revisions[0]} and a {revisions[1]}: one revision");
         if (revisions.Count == 0) return new GitSource(url, GitRefKind.Default, null);
         spec.TryGet(revisions[0], out var given);
         var revision = (string)given;
@@ -522,7 +531,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             _ => (GitRefKind.Rev, CommitPattern().IsMatch(revision)),
         };
         if (!valid)
-            throw new ManifestException("LYR-PKG0002", file, line, 1, kind == GitRefKind.Rev
+            throw FailAt("LYR-PKG0002", file, ValueSpan(spec, revisions[0]), kind == GitRefKind.Rev
                 ? $"'{revision}' is no commit: 7 to 64 hexadecimal digits"
                 : $"'{revision}' is no {revisions[0]} name");
         return new GitSource(url, kind, revision);
@@ -531,11 +540,23 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     private static string RequiredString(TomlTable table, string key, string file)
     {
         if (!table.TryGet(key, out var value))
-            throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"[package] needs a '{key}'");
+            throw FailAt("LYR-PKG0002", file, TableSpan(table), $"[package] needs a '{key}'");
         if (value is not string text)
-            throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{key}' is a string, not {Describe(value)}");
+            throw FailAt("LYR-PKG0002", file, ValueSpan(table, key), $"'{key}' is a string, not {Describe(value)}");
         return text;
     }
+
+    internal static TomlSpan KeySpan(TomlTable table, string key) =>
+        table.TryGetKeySpan(key, out var span) ? span : TableSpan(table);
+
+    internal static TomlSpan ValueSpan(TomlTable table, string key) =>
+        table.TryGetValueSpan(key, out var span) ? span : KeySpan(table, key);
+
+    internal static TomlSpan TableSpan(TomlTable table) =>
+        table.Span != default ? table.Span : new TomlSpan(Math.Max(1, table.Line), 1, Math.Max(1, table.Line), 1);
+
+    internal static ManifestException FailAt(string code, string file, TomlSpan span, string message, int exit = 1) =>
+        new(code, file, Math.Max(1, span.Line), Math.Max(1, span.Column), message, exit, span.EndLine, span.EndColumn);
 
     private static string Describe(object value) => value switch
     {
@@ -577,7 +598,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
 
 /// <summary>A manifest the toolchain refuses: its code, file, line and column, and why —
 /// exit 1; a package from git that cannot be reached is the environment's failure, exit 2.</summary>
-public sealed class ManifestException(string code, string file, int line, int column, string message, int exit = 1)
+public sealed class ManifestException(string code, string file, int line, int column, string message, int exit = 1, int endLine = 0, int endColumn = 0)
     : Exception(message)
 {
     public string Code { get; } = code;
@@ -585,4 +606,6 @@ public sealed class ManifestException(string code, string file, int line, int co
     public string File { get; } = file;
     public int Line { get; } = line;
     public int Column { get; } = column;
+    public int EndLine { get; } = endLine;
+    public int EndColumn { get; } = endColumn;
 }

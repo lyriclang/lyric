@@ -142,6 +142,9 @@ namespace Lyric.Parsing
 
         public Token Current => _buffer[_pos];
 
+        /// <summary>The token immediately before <see cref="Current"/>, or <see cref="Current"/> at start.</summary>
+        public Token Previous => _pos > 0 ? _buffer[_pos - 1] : Current;
+
         /// <summary>The current read index, for progress guards in recovery loops.</summary>
         public int Position => _pos;
 

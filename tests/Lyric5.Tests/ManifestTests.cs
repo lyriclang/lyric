@@ -134,15 +134,15 @@ public class ManifestTests
     }
 
     [Theory]
-    [InlineData("[lints]\nforbid = []", "[lints] holds 'allow', 'warn' and 'deny', not 'forbid'")]
-    [InlineData("[workspace]\nmembers = []", "no part of a manifest")]
-    public void A_section_the_toolchain_does_not_read_is_refused(string section, string why)
+    [InlineData("[lints]\nforbid = []", "[lints] holds 'allow', 'warn' and 'deny', not 'forbid'", 6)]
+    [InlineData("[workspace]\nmembers = []", "no part of a manifest", 5)]
+    public void A_section_the_toolchain_does_not_read_is_refused(string section, string why, int expectedLine)
     {
         var e = Assert.Throws<ManifestException>(() =>
             Manifest.Read(Write("[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n" + section + "\n")));
         Assert.Equal("LYR-PKG0003", e.Code);
         Assert.Contains(why, e.Message);
-        Assert.Equal(5, e.Line);
+        Assert.Equal(expectedLine, e.Line);
     }
 
     /// <summary>A build script's sections: its own dependencies — the name
@@ -246,6 +246,31 @@ public class ManifestTests
         // drawn as a compiler's finding: the arrow at the place, the line it is about
         Assert.Contains("lyric.toml:3:", said.ToString());
         Assert.Contains("3 | version = 0.1", said.ToString());
+    }
+
+    [Fact]
+    public void Manifest_errors_pinpoint_key_and_value_columns_and_render_underlines()
+    {
+        const string badValue = "[package]\nname = \"Bad\"\nversion = \"0.1.0\"\n";
+        var eVal = Assert.Throws<ManifestException>(() => Manifest.Read(Write(badValue)));
+        Assert.Equal((2, 8, 2, 13), (eVal.Line, eVal.Column, eVal.EndLine, eVal.EndColumn));
+        var renderedVal = new StringWriter { NewLine = "\n" };
+        Say.Manifest(renderedVal, eVal);
+        Assert.Contains("lyric.toml:2:8", renderedVal.ToString());
+        Assert.Contains("2 | name = \"Bad\"", renderedVal.ToString());
+        Assert.Contains("^^^^^", renderedVal.ToString());
+
+        const string badKey = "[package]\nname = \"good\"\nversion = \"0.1.0\"\nunknownKey = 1\n";
+        var eKey = Assert.Throws<ManifestException>(() => Manifest.Read(Write(badKey)));
+        Assert.Equal((4, 1, 4, 11), (eKey.Line, eKey.Column, eKey.EndLine, eKey.EndColumn));
+
+        var doc = Toml.Parse("[package]\n  name = \"app\"\n");
+        Assert.True(doc.TryGet("package", out var tblObj));
+        var pkg = Assert.IsType<TomlTable>(tblObj);
+        Assert.True(pkg.TryGetKeySpan("name", out var kSpan));
+        Assert.Equal(new TomlSpan(2, 3, 2, 7), kSpan);
+        Assert.True(pkg.TryGetValueSpan("name", out var vSpan));
+        Assert.Equal(new TomlSpan(2, 10, 2, 15), vSpan);
     }
 
     private static object Get(TomlTable table, string key)

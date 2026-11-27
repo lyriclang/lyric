@@ -1151,4 +1151,34 @@ public class LoweringTests
         var ir = ModuleLowerer.Lower(comp, binding, types, de, verify: true, optimize: false);
         Assert.NotNull(ir);
     }
+
+    [Fact]
+    public void Comptime_failure_stack_trace_demangles_extension_and_overload_tags()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr", """
+            extend int {
+                fn divBy(d: int): int {
+                    return this / d;
+                }
+            }
+            fn pick(x: int): int { return 10.divBy(x); }
+            fn pick(x: int, y: int): int { return x + y; }
+            fn main(): int { return comptime { pick(0) }; }
+            """), de).ParseModule());
+        var binding = comp.Resolve();
+        var types = Semantics.Analyze(comp, binding, de);
+        var hoisted = ModuleLowerer.Lower(comp, binding, types, de, verify: true, optimize: false, comptime: new ComptimeTable { Hoist = true });
+        Assert.NotNull(hoisted);
+        _ = Lyric.Ir.Interp.ComptimeEvaluator.Evaluate(hoisted!, types, de, Lyric.Ir.Interp.ComptimeEvaluator.DefaultBudget, overflowChecks: true);
+        var ct = Assert.Single(de.Diagnostics, d => d.Code == "LYR-CT0001");
+        Assert.NotEmpty(ct.Notes ?? []);
+        foreach (var note in ct.Notes ?? [])
+        {
+            Assert.DoesNotContain("<extend>", note.Message);
+            Assert.DoesNotContain("/1", note.Message);
+        }
+    }
 }

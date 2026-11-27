@@ -203,6 +203,26 @@ public sealed class Compilation
                 ? $"'{symbol.Name}' is internal to package '{(symbol.Home is { } home ? PackageOf(home) : "?")}'"
                 : $"'{symbol.Name}' is private to module '{symbol.Home?.FullName}'";
 
+    /// <summary>Secondary label pointing to the inaccessible declaration's header/visibility span.</summary>
+    public static LabeledSpan? HiddenLabel(Symbol symbol)
+    {
+        if (symbol.Declaration is not { } decl) return null;
+        var span = decl switch
+        {
+            INamedDecl n when n.NameSpan.File.IsValid => n.NameSpan,
+            GlobalBindingDecl g when g.Binding.NameSpan.File.IsValid => g.Binding.NameSpan,
+            StaticBindingDecl sb when sb.Binding.NameSpan.File.IsValid => sb.Binding.NameSpan,
+            _ => decl.Span,
+        };
+        if (!span.File.IsValid) return null;
+        var label = symbol is ImportBindingSymbol or ExternalSymbol
+            ? "inaccessible here"
+            : decl is FunctionDecl { IsPrivateHelper: true } || VisibilityOf(symbol) == Visibility.Private
+                ? "declared private here"
+                : "inaccessible here";
+        return new LabeledSpan(span, label);
+    }
+
     /// <summary>A package is named by the first segment of its modules' paths; a single
     /// file is a package of its own, <c>std</c> is one.</summary>
     public static string PackageOf(ModuleSymbol module) => module.Path.Length > 0 ? module.Path[0] : "";

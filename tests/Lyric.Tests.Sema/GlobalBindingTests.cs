@@ -128,7 +128,7 @@ public class GlobalBindingTests
                 """));
         var d = Assert.Single(de.Diagnostics, x => x.Code == "LYR-SEM0019");
         Assert.Contains("module-level 'let'", d.Message);
-        Assert.Contains(d.Notes ?? [], n => n.Message == "declared immutable here");
+        Assert.Contains(d.Labels ?? [], l => l.Label == "declared immutable here");
     }
 
     [Fact]

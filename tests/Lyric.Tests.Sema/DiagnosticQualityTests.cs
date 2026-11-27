@@ -201,7 +201,7 @@ public class DiagnosticQualityTests
 
         var diagnostic = Assert.Single(de.Diagnostics, d => d.Code == "LYR-RES0001");
         Assert.Contains("parameter list", diagnostic.Message, StringComparison.Ordinal);
-        Assert.NotNull(diagnostic.Notes);
+        Assert.NotNull(diagnostic.Labels);
     }
 
     /// <summary>A lambda's parameter list is one too.</summary>
@@ -230,5 +230,139 @@ public class DiagnosticQualityTests
             """);
 
         Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-RES0001");
+    }
+
+    [Fact]
+    public void Call_argument_mismatch_labels_parameter_and_gives_conversion_help()
+    {
+        var de = Check("""
+            fn takeText(msg: string): void {}
+            fn takeInt(n: int): void {}
+            fn takeArr(xs: int[]): void {}
+            fn main(): void {
+                takeText(42);
+                takeInt(3.5);
+                let opt: ?int = 1;
+                takeInt(opt);
+                let arr: int[2] = [1, 2];
+                takeArr(arr);
+            }
+            """);
+        var sem0001 = de.Diagnostics.Where(d => d.Code == "LYR-SEM0001").ToArray();
+        Assert.Equal(4, sem0001.Length);
+        Assert.Contains("parameter 'msg'", sem0001[0].PrimaryLabel);
+        Assert.Contains(sem0001[0].Labels ?? [], l => l.Label.Contains("parameter 'msg'"));
+        Assert.Contains(sem0001[0].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains(".show()"));
+        Assert.Contains(sem0001[1].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains("as int"));
+        Assert.Contains(sem0001[2].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains("?? <default>"));
+        Assert.Contains(sem0001[3].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains(".toArray()"));
+    }
+
+    [Fact]
+    public void Mutating_immutable_bindings_attaches_declaration_label()
+    {
+        var de = Check("""
+            struct Box {
+                fn bump(): void {
+                    this.val = 1;
+                }
+                var val: int,
+            }
+            fn main(p: int): void {
+                let x = 1;
+                x = 2;
+                p = 3;
+            }
+            """);
+        var errs = de.Diagnostics.Where(d => d.Code == "LYR-SEM0019").ToArray();
+        Assert.Equal(3, errs.Length);
+        Assert.All(errs, e => Assert.NotEmpty(e.Labels ?? []));
+    }
+
+    [Fact]
+    public void Generic_constraint_arity_exhaustiveness_and_branch_labels_are_tight()
+    {
+        var de = Check("""
+            interface ShowIt { fn showIt(): string; }
+            fn need<T :: [ShowIt]>(x: T): string { return x.showIt(); }
+            struct Pair<A, B> { a: A, b: B, }
+            enum Color { Red, Green, Blue, }
+            fn pick(c: Color, flag: bool): int {
+                let x = if (flag) { 1 } else { "no" };
+                return match (c) {
+                    .Red => 1,
+                };
+            }
+            fn main(): void {
+                let _ = need<int>(1);
+                let _ = Pair<int> { a = 1, b = 2 };
+            }
+            """);
+
+        var cErr = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0028");
+        Assert.Single(cErr.Labels ?? []);
+
+        var aErr = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0026");
+        Assert.Single(aErr.Labels ?? []);
+
+        var eErr = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0050");
+        Assert.Equal(1, eErr.Span.Length);
+
+        var bErr = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0016");
+        Assert.Single(bErr.Labels ?? []);
+    }
+
+    [Fact]
+    public void Exception_interface_and_duplicate_local_labels_are_emitted()
+    {
+        var de = Check("""
+            class Boom :: [Error] {}
+            interface Greeter { fn greet(x: int): string; }
+            struct S :: [Greeter] {
+                fn greet(x: string): int { return 0; }
+            }
+            fn risky(): void throws Boom { throw Boom {}; }
+            fn caller(): void {
+                let a = 1;
+                let a = 2;
+                risky();
+                try risky();
+            }
+            fn main(): void {}
+            """);
+
+        var sem0042 = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0042");
+        Assert.Contains(sem0042.Labels ?? [], l => l.Label == "interface method declared here");
+
+        var sem0176 = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0176");
+        Assert.Contains(sem0176.Labels ?? [], l => l.Label == "first bound here");
+
+        var sem0138 = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0138");
+        Assert.Contains(sem0138.Labels ?? [], l => l.Label == "callee throws here");
+
+        var sem0034 = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0034");
+        Assert.Contains(sem0034.Labels ?? [], l => l.Label.Contains("enclosing"));
+    }
+
+    [Fact]
+    public void Member_lookup_and_module_member_suggestions()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        comp.AddModule(new Parser(sm, sm.AddVirtual("util.lyr", "pub fn helper(): int { return 1; }\n"), de).ParseModule(), "util");
+        const string mainSrc = """
+            import util;
+            fn main(): void {
+                let _ = util.helpr();
+            }
+            """;
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr", mainSrc), de).ParseModule());
+        var binding = comp.Resolve();
+        _ = Semantics.Analyze(comp, binding, de);
+
+        var sem0012 = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0012");
+        Assert.Equal("helpr", mainSrc[sem0012.Span.Start..sem0012.Span.End]);
+        Assert.Contains(sem0012.Notes ?? [], n => n.Message.Contains("did you mean 'helper'?"));
     }
 }

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Lyric.AST;
+using Lyric.Core;
 using Lyric.Resolver;
 
 namespace Lyric.Sema;
@@ -38,8 +39,9 @@ public sealed class DocLinks
         RegexOptions.CultureInvariant | RegexOptions.Multiline);
 
     /// <summary>One link of a declaration's documentation: the declaration, the text between the
-    /// brackets, and what it names — <c>null</c> where it names nothing the module sees.</summary>
-    public readonly record struct Link(Node Node, string Target, DocTarget? Hit);
+    /// brackets, what it names — <c>null</c> where it names nothing the module sees —, and its span
+    /// in the source file.</summary>
+    public readonly record struct Link(Node Node, string Target, DocTarget? Hit, Span Span = default);
 
     /// <summary>The links of every documented declaration of <paramref name="ast"/>, the module's
     /// tree, and of their members, in source order.</summary>
@@ -47,14 +49,24 @@ public sealed class DocLinks
     {
         var docs = _comp.Documentation;
         var modules = ModuleNames(ast);
+        var file = ast.Span.File;
+        var fileText = file.IsValid ? _comp.Sources.GetText(file) : null;
         IEnumerable<Link> Read(Node node, TypeSymbol? owner, GenericParam[] outer)
         {
             if (docs.Of(node) is not { } text || node is not INamedDecl) yield break;
             // a type parameter of the declaration, or of the type around it, is a name its text may use
             var generics = outer.Concat(GenericsOf(node)).Select(g => g.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var target in LinksIn(text))
+            var lineStarts = fileText is not null && node.Span.File == file
+                ? DeclDocLineStarts(fileText, node.Span.Start, text)
+                : null;
+            foreach (Match m in DocLink.Matches(Prose(text)))
+            {
+                var target = m.Groups[1].Value;
+                var linkSpan = lineStarts is not null ? MapSpan(file, text, lineStarts, m.Index, m.Length) : default;
                 yield return new Link(node, target,
-                    generics.Contains(target) ? new DocTarget(null) : Resolve(target.Split('.'), module, modules, owner));
+                    generics.Contains(target) ? new DocTarget(null) : Resolve(target.Split('.'), module, modules, owner),
+                    linkSpan);
+            }
         }
         foreach (var decl in ast.Declarations)
         {
@@ -85,21 +97,122 @@ public sealed class DocLinks
             yield return (target, Resolve(target.Split('.'), module, modules, owner: null));
     }
 
+    /// <summary>The links of a module's own <c>//!</c> documentation together with each link's exact
+    /// <see cref="Span"/> in <paramref name="file"/>.</summary>
+    public IEnumerable<(string Target, DocTarget? Hit, Span Span)> OfModuleTextWithSpans(
+        ModuleSymbol module, Module ast, string fileText, FileId file)
+    {
+        var (text, lineStarts) = ModuleTextWithStarts(fileText);
+        if (text is null) yield break;
+        var modules = ModuleNames(ast);
+        foreach (Match m in DocLink.Matches(Prose(text)))
+        {
+            var target = m.Groups[1].Value;
+            var span = MapSpan(file, text, lineStarts, m.Index, m.Length);
+            yield return (target, Resolve(target.Split('.'), module, modules, owner: null), span);
+        }
+    }
+
     /// <summary>A module's documentation: the <c>//!</c> lines that open its file, without the
     /// marks; <c>null</c> where it has none.</summary>
-    public static string? ModuleText(string fileText)
+    public static string? ModuleText(string fileText) => ModuleTextWithStarts(fileText).Text;
+
+    private static (string? Text, int[] LineStarts) ModuleTextWithStarts(string fileText)
     {
-        var lines = fileText.TrimStart('﻿').Replace("\r\n", "\n").Split('\n');
-        var i = 0;
-        while (i < lines.Length && lines[i].Trim().Length == 0) i++;
-        var block = new List<string>();
-        while (i < lines.Length && lines[i].TrimStart().StartsWith("//!", StringComparison.Ordinal))
+        var lines = new List<(int ContentStart, string Line)>();
+        var pos = 0;
+        if (fileText.Length > 0 && fileText[0] == '\uFEFF') pos = 1;
+        // Skip leading blank lines.
+        while (pos < fileText.Length)
         {
-            var line = lines[i].TrimStart()[3..];
-            block.Add(line.StartsWith(' ') ? line[1..] : line);
-            i++;
+            var lineEnd = fileText.IndexOf('\n', pos);
+            var end = lineEnd < 0 ? fileText.Length : lineEnd;
+            var raw = fileText[pos..end].TrimEnd('\r');
+            if (!string.IsNullOrWhiteSpace(raw)) break;
+            if (lineEnd < 0) return (null, []);
+            pos = lineEnd + 1;
         }
-        return block.Count == 0 ? null : string.Join('\n', block).Trim('\n');
+        while (pos < fileText.Length)
+        {
+            var lineEnd = fileText.IndexOf('\n', pos);
+            var end = lineEnd < 0 ? fileText.Length : lineEnd;
+            var raw = fileText[pos..end].TrimEnd('\r');
+            var ws = 0;
+            while (ws < raw.Length && (raw[ws] == ' ' || raw[ws] == '\t')) ws++;
+            if (!raw.AsSpan(ws).StartsWith("//!", StringComparison.Ordinal)) break;
+            var after = ws + 3;
+            if (after < raw.Length && raw[after] == ' ') after++;
+            lines.Add((pos + after, raw[after..]));
+            if (lineEnd < 0) break;
+            pos = lineEnd + 1;
+        }
+        if (lines.Count == 0) return (null, []);
+        var first = 0;
+        var last = lines.Count - 1;
+        while (first <= last && lines[first].Line.Length == 0) first++;
+        while (last >= first && lines[last].Line.Length == 0) last--;
+        if (first > last) return (null, []);
+        var kept = lines.Skip(first).Take(last - first + 1).ToList();
+        return (string.Join('\n', kept.Select(k => k.Line)), kept.Select(k => k.ContentStart).ToArray());
+    }
+
+    private static int[]? DeclDocLineStarts(string fileText, int declStart, string docText)
+    {
+        if (declStart <= 0 || declStart > fileText.Length) return null;
+        var collected = new List<(int ContentStart, string Stripped)>();
+        var cursor = declStart;
+        // Walk lines backwards immediately before declStart; blank lines separate doc blocks, '//' comments do not.
+        while (cursor > 0)
+        {
+            var prevNl = fileText.LastIndexOf('\n', cursor - 1);
+            var lineStart = prevNl < 0 ? 0 : prevNl + 1;
+            var rawEnd = cursor;
+            if (rawEnd > lineStart && fileText[rawEnd - 1] == '\n') rawEnd--;
+            if (rawEnd > lineStart && fileText[rawEnd - 1] == '\r') rawEnd--;
+            var raw = fileText.AsSpan(lineStart, rawEnd - lineStart);
+            var ws = 0;
+            while (ws < raw.Length && (raw[ws] == ' ' || raw[ws] == '\t')) ws++;
+            if (ws == raw.Length)
+            {
+                if (collected.Count > 0) break;
+                cursor = lineStart > 0 ? prevNl : 0;
+                continue;
+            }
+            var trimmed = raw[ws..];
+            if (trimmed.StartsWith("///", StringComparison.Ordinal))
+            {
+                var after = ws + 3;
+                if (after < raw.Length && raw[after] == ' ') after++;
+                var stripped = raw[after..].TrimEnd().ToString();
+                collected.Add((lineStart + after, stripped));
+                cursor = lineStart > 0 ? prevNl : 0;
+                continue;
+            }
+            if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                cursor = lineStart > 0 ? prevNl : 0;
+                continue;
+            }
+            break;
+        }
+        if (collected.Count == 0) return null;
+        collected.Reverse();
+        var joined = string.Join('\n', collected.Select(c => c.Stripped));
+        return joined == docText ? collected.Select(c => c.ContentStart).ToArray() : null;
+    }
+
+    private static Span MapSpan(FileId file, string text, int[] lineStarts, int index, int length)
+    {
+        var line = 0;
+        var col = 0;
+        for (var i = 0; i < index && i < text.Length; i++)
+        {
+            if (text[i] == '\n') { line++; col = 0; }
+            else col++;
+        }
+        if (line >= lineStarts.Length) return default;
+        var start = lineStarts[line] + col;
+        return new Span(file, start, start + length);
     }
 
     private static GenericParam[] GenericsOf(Node node) => node switch

@@ -627,7 +627,7 @@ public class LexerTests
         Assert.Equal(1, diag.ErrorCount);
         Assert.Equal("LYR-LEX0002", diag.Diagnostics[0].Code);
         Assert.Equal(0, diag.Diagnostics[0].Span.Start);
-        Assert.Equal(15, diag.Diagnostics[0].Span.End);
+        Assert.Equal(2, diag.Diagnostics[0].Span.End);
     }
 
     [Fact]
@@ -700,7 +700,6 @@ public class LexerTests
     [InlineData("1",            1)]
     [InlineData("42",           2)]
     [InlineData("1_000_000",    9)]
-    [InlineData("1_",           2)]
     [InlineData("123456789",    9)]
     public void Decimal_int_literal(string input, int expectedEnd)
     {
@@ -710,6 +709,19 @@ public class LexerTests
         Assert.Equal(0, tokens[0].Span.Start);
         Assert.Equal(expectedEnd, tokens[0].Span.End);
         Assert.False(diag.HasErrors);
+    }
+
+    [Theory]
+    [InlineData("1_",     1, 2)]
+    [InlineData("1__2",   2, 3)]
+    [InlineData("0x_ff",  2, 3)]
+    [InlineData("1_.0",   1, 2)]
+    public void Malformed_underscore_separator_emits_LEX0005(string input, int expectedStart, int expectedEnd)
+    {
+        var (_, diag) = Tokenize(input);
+        var d = Assert.Single(diag.Diagnostics, x => x.Code == "LYR-LEX0005");
+        Assert.Equal(expectedStart, d.Span.Start);
+        Assert.Equal(expectedEnd, d.Span.End);
     }
 
     // ─── Hex / Bin / Oct Int Literals ─────────────────────────────────────
@@ -2362,5 +2374,44 @@ public class LexerTests
     {
         Assert.Equal([TokenKind.Identifier, TokenKind.Identifier, TokenKind.Eof],
             Tokenize5("module params").tokens.Select(t => t.TokenKind));
+    }
+
+    [Fact]
+    public void Bad_suffix_points_at_suffix_only()
+    {
+        var (tokens, de) = Tokenize5("123foo 1.5i32");
+        var suffixes = de.Diagnostics.Where(d => d.Code == "LYR-LEX0003").ToArray();
+        Assert.Equal(2, suffixes.Length);
+        Assert.Equal((3, 6), (suffixes[0].Span.Start, suffixes[0].Span.End));
+        Assert.Equal((10, 13), (suffixes[1].Span.Start, suffixes[1].Span.End));
+        Assert.Equal(TokenKind.IntLiteral, tokens[0].TokenKind);
+    }
+
+    [Fact]
+    public void Invalid_escapes_highlight_the_full_escape()
+    {
+        var (_, de1) = Tokenize5("\"a\\qb\"");
+        var d1 = Assert.Single(de1.Diagnostics, d => d.Code == "LYR-LEX0007");
+        Assert.Equal((2, 4), (d1.Span.Start, d1.Span.End));
+
+        var (_, de2) = Tokenize5("\"a\\u{ZZZZ}b\"");
+        var d2 = Assert.Single(de2.Diagnostics, d => d.Code == "LYR-LEX0007");
+        Assert.Equal((2, 10), (d2.Span.Start, d2.Span.End));
+
+        var (_, de3) = Tokenize5("\"a\\u{110000}b\"");
+        var d3 = Assert.Single(de3.Diagnostics, d => d.Code == "LYR-LEX0007");
+        Assert.Equal((2, 12), (d3.Span.Start, d3.Span.End));
+
+        var (_, de4) = Tokenize5("\"a\\u{41\"");
+        var d4 = Assert.Single(de4.Diagnostics, d => d.Code == "LYR-LEX0007");
+        Assert.Equal((2, 7), (d4.Span.Start, d4.Span.End));
+    }
+
+    [Fact]
+    public void Unterminated_fstring_points_at_opening_delimiter()
+    {
+        var (_, de) = Tokenize5("f\"hello {1}");
+        var d = Assert.Single(de.Diagnostics, d => d.Code == "LYR-LEX0011");
+        Assert.Equal((0, 2), (d.Span.Start, d.Span.End));
     }
 }

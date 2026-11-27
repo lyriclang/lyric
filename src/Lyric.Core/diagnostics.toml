@@ -10749,7 +10749,8 @@ The compiler follows each chain of instances, a body asking for the next, to a d
 '''
 example = '''
 $ lyric build
-error[LYR-SEM0197]: the instantiation does not end: a chain of 128 instances, each body asking for the next — grow<int> → grow<W<int>> → grow<W<W<int>>> → … 126 more … → grow<W<W<W<W<W<W<W<W<W<W<W<W<W<W<W<W…>>>>>>>>>>>>>>>>>>>>. A function that calls itself with a type built from its own asks for a new instance at every level; give the recursion a type that stays the same
+error[LYR-SEM0197]: the instantiation does not end: a chain of 128 instances, each body asking for the next — grow<int> → grow<W<int>> → grow<W<W<int>>> → … 126 more … → grow<W<W<W<W<W<W<W<W<W<W<W<W<W<W<W<W…>>>>>>>>>>>>>>>>>>>>
+= note: a function that calls itself with a type built from its own asks for a new instance at every level — give the recursion a type that stays the same
 '''
 
 [LYR-SEM0198]

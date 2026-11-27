@@ -36,7 +36,14 @@ public static class Say
             var line = Math.Clamp(refused.Line, 1, sources.LineCount(file));
             var offset = sources.OffsetAt(file, line, Math.Max(1, refused.Column));
             if (offset < 0) offset = sources.OffsetAt(file, line, 1);
-            at = new Span(file, offset, offset);
+            var endOffset = offset;
+            if (refused.EndLine > 0 && refused.EndColumn > 0)
+            {
+                var endLine = Math.Clamp(refused.EndLine, 1, sources.LineCount(file));
+                var candidate = sources.OffsetAt(file, endLine, refused.EndColumn);
+                if (candidate > offset) endOffset = candidate;
+            }
+            at = new Span(file, offset, endOffset);
         }
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or ArgumentException)
         {

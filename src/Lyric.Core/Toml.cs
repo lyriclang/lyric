@@ -31,6 +31,9 @@ public static class Toml
         private int Column => _pos - _lineStart + 1;
         private char Current => _pos < text.Length ? text[_pos] : '\0';
         private bool AtEnd => _pos >= text.Length;
+        private (int Line, int Column) Mark() => (_line, Column);
+        private static TomlSpan MakeSpan((int Line, int Column) start, (int Line, int Column) end) =>
+            new(start.Line, start.Column, end.Line, end.Column);
 
         private TomlException Error(string message) => new(_line, Column, message);
 
@@ -51,6 +54,7 @@ public static class Toml
         /// <summary><c>[a.b]</c> or <c>[[a.b]]</c>: the table that the key-values below fill.</summary>
         private TomlTable Header(TomlTable root)
         {
+            var start = Mark();
             var line = _line;
             _pos++;
             var array = Current == '[';
@@ -60,84 +64,90 @@ public static class Toml
             SkipSpaces();
             Expect(']');
             if (array) Expect(']');
+            var headerSpan = MakeSpan(start, Mark());
 
             var table = root;
-            for (var i = 0; i < keys.Count - 1; i++) table = Descend(table, keys[i], line);
+            for (var i = 0; i < keys.Count - 1; i++) table = Descend(table, keys[i].Name, keys[i].Span);
             var last = keys[^1];
             if (array)
             {
-                if (!table.TryGet(last, out var existing))
+                if (!table.TryGet(last.Name, out var existing))
                 {
                     existing = new TomlArray { OfTables = true };
-                    table.Add(last, existing);
+                    table.Add(last.Name, existing, last.Span, headerSpan);
                 }
                 if (existing is not TomlArray { OfTables: true } tables)
-                    throw new TomlException(line, 1, $"'{string.Join('.', keys)}' is not an array of tables");
-                var element = new TomlTable { Line = line, Explicit = true };
-                tables.Add(element);
+                    throw new TomlException(last.Span.Line, last.Span.Column, $"'{string.Join('.', keys.Select(k => k.Name))}' is not an array of tables");
+                var element = new TomlTable { Line = line, Span = headerSpan, Explicit = true };
+                tables.AddWithSpan(element, headerSpan);
                 return element;
             }
-            if (table.TryGet(last, out var found))
+            if (table.TryGet(last.Name, out var found))
             {
                 if (found is not TomlTable { Inline: false } open || open.Explicit)
-                    throw new TomlException(line, 1, $"table '{string.Join('.', keys)}' is defined twice");
+                    throw new TomlException(last.Span.Line, last.Span.Column, $"table '{string.Join('.', keys.Select(k => k.Name))}' is defined twice");
                 open.Explicit = true;
+                open.Span = headerSpan;
                 return open;
             }
-            var made = new TomlTable { Line = line, Explicit = true };
-            table.Add(last, made);
+            var made = new TomlTable { Line = line, Span = headerSpan, Explicit = true };
+            table.Add(last.Name, made, last.Span, headerSpan);
             return made;
         }
 
         /// <summary>The table a dotted header or key passes through: made where it is missing, the
         /// last element where it is an array of tables.</summary>
-        private static TomlTable Descend(TomlTable table, string key, int line)
+        private static TomlTable Descend(TomlTable table, string key, TomlSpan keySpan)
         {
             if (!table.TryGet(key, out var next))
             {
-                var made = new TomlTable { Line = line };
-                table.Add(key, made);
+                var made = new TomlTable { Line = keySpan.Line, Span = keySpan };
+                table.Add(key, made, keySpan, keySpan);
                 return made;
             }
             return next switch
             {
                 TomlTable { Inline: false } t => t,
                 TomlArray { OfTables: true } a when a.Count > 0 => (TomlTable)a[^1],
-                _ => throw new TomlException(line, 1, $"'{key}' is a value, not a table"),
+                _ => throw new TomlException(keySpan.Line, keySpan.Column, $"'{key}' is a value, not a table"),
             };
         }
 
         private void KeyValue(TomlTable table)
         {
-            var line = _line;
             var keys = Key();
             SkipSpaces();
             Expect('=');
             SkipSpaces();
+            var valueStart = Mark();
             var value = Value();
-            for (var i = 0; i < keys.Count - 1; i++) table = Descend(table, keys[i], line);
+            var valueSpan = MakeSpan(valueStart, Mark());
+            for (var i = 0; i < keys.Count - 1; i++) table = Descend(table, keys[i].Name, keys[i].Span);
             var last = keys[^1];
-            if (table.Contains(last))
-                throw new TomlException(line, 1, $"'{string.Join('.', keys)}' is defined twice");
-            table.Add(last, value);
+            if (table.Contains(last.Name))
+                throw new TomlException(last.Span.Line, last.Span.Column, $"'{string.Join('.', keys.Select(k => k.Name))}' is defined twice");
+            table.Add(last.Name, value, last.Span, valueSpan);
         }
 
         /// <summary>A key: bare or quoted parts joined by dots.</summary>
-        private List<string> Key()
+        private List<(string Name, TomlSpan Span)> Key()
         {
-            var parts = new List<string>();
+            var parts = new List<(string Name, TomlSpan Span)>();
             while (true)
             {
                 SkipSpaces();
-                if (Current == '"') parts.Add(BasicString());
-                else if (Current == '\'') parts.Add(LiteralString());
+                var start = Mark();
+                string name;
+                if (Current == '"') name = BasicString();
+                else if (Current == '\'') name = LiteralString();
                 else
                 {
-                    var start = _pos;
+                    var offset = _pos;
                     while (!AtEnd && (char.IsAsciiLetterOrDigit(Current) || Current is '_' or '-')) _pos++;
-                    if (_pos == start) throw Error("expected a key");
-                    parts.Add(text[start.._pos]);
+                    if (_pos == offset) throw Error("expected a key");
+                    name = text[offset.._pos];
                 }
+                parts.Add((name, MakeSpan(start, Mark())));
                 SkipSpaces();
                 if (Current != '.') return parts;
                 _pos++;
@@ -278,7 +288,9 @@ public static class Toml
             {
                 SkipBlank();
                 if (Current == ']') { _pos++; return array; }
-                array.Add(Value());
+                var start = Mark();
+                var item = Value();
+                array.AddWithSpan(item, MakeSpan(start, Mark()));
                 SkipBlank();
                 if (Current == ',') { _pos++; continue; }
                 if (Current == ']') { _pos++; return array; }
@@ -288,11 +300,12 @@ public static class Toml
 
         private TomlTable InlineTable()
         {
+            var start = Mark();
             var line = _line;
             _pos++;
             var table = new TomlTable { Line = line, Explicit = true, Inline = true };
             SkipSpaces();
-            if (Current == '}') { _pos++; return table; }
+            if (Current == '}') { _pos++; table.Span = MakeSpan(start, Mark()); return table; }
             while (true)
             {
                 SkipSpaces();
@@ -300,15 +313,18 @@ public static class Toml
                 SkipSpaces();
                 Expect('=');
                 SkipSpaces();
+                var valStart = Mark();
                 var value = Value();
+                var valSpan = MakeSpan(valStart, Mark());
                 var target = table;
-                for (var i = 0; i < keys.Count - 1; i++) target = Descend(target, keys[i], line);
-                if (target.Contains(keys[^1]))
-                    throw new TomlException(line, 1, $"'{string.Join('.', keys)}' is defined twice");
-                target.Add(keys[^1], value);
+                for (var i = 0; i < keys.Count - 1; i++) target = Descend(target, keys[i].Name, keys[i].Span);
+                var last = keys[^1];
+                if (target.Contains(last.Name))
+                    throw new TomlException(last.Span.Line, last.Span.Column, $"'{string.Join('.', keys.Select(k => k.Name))}' is defined twice");
+                target.Add(last.Name, value, last.Span, valSpan);
                 SkipSpaces();
                 if (Current == ',') { _pos++; continue; }
-                if (Current == '}') { _pos++; return table; }
+                if (Current == '}') { _pos++; table.Span = MakeSpan(start, Mark()); return table; }
                 throw Error("expected ',' or '}' in an inline table");
             }
         }
@@ -355,17 +371,25 @@ public static class Toml
     }
 }
 
+/// <summary>1-based line and column range in a TOML document.</summary>
+public readonly record struct TomlSpan(int Line, int Column, int EndLine, int EndColumn);
+
 /// <summary>A TOML table: its keys in the order they were written, each a <see cref="string"/>, a
 /// <see cref="long"/>, a <see cref="bool"/>, a <see cref="TomlArray"/> or a table.</summary>
 public sealed class TomlTable
 {
     private readonly List<string> _order = new();
     private readonly Dictionary<string, object> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TomlSpan> _keySpans = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TomlSpan> _valueSpans = new(StringComparer.Ordinal);
 
     public IReadOnlyList<string> Keys => _order;
 
     /// <summary>The line the table was opened on, for a diagnostic about it.</summary>
     public int Line { get; init; }
+
+    /// <summary>The source span of the table header or inline table.</summary>
+    public TomlSpan Span { get; internal set; }
 
     /// <summary>Opened by a header or written inline, rather than implied by a dotted key.</summary>
     internal bool Explicit { get; set; }
@@ -374,19 +398,36 @@ public sealed class TomlTable
 
     public bool TryGet(string key, out object value) => _values.TryGetValue(key, out value!);
 
+    public bool TryGetKeySpan(string key, out TomlSpan span) => _keySpans.TryGetValue(key, out span);
+
+    public bool TryGetValueSpan(string key, out TomlSpan span) => _valueSpans.TryGetValue(key, out span);
+
     public bool Contains(string key) => _values.ContainsKey(key);
 
-    internal void Add(string key, object value)
+    internal void Add(string key, object value, TomlSpan keySpan = default, TomlSpan valueSpan = default)
     {
         _order.Add(key);
         _values[key] = value;
+        if (keySpan != default) _keySpans[key] = keySpan;
+        if (valueSpan != default) _valueSpans[key] = valueSpan;
     }
 }
 
 /// <summary>A TOML array; <see cref="OfTables"/> when <c>[[…]]</c> headers made it.</summary>
 public sealed class TomlArray : List<object>
 {
+    private readonly List<TomlSpan> _itemSpans = new();
+
     public bool OfTables { get; init; }
+
+    public TomlSpan ItemSpan(int index) =>
+        index >= 0 && index < _itemSpans.Count ? _itemSpans[index] : default;
+
+    internal void AddWithSpan(object value, TomlSpan span)
+    {
+        Add(value);
+        _itemSpans.Add(span);
+    }
 }
 
 /// <summary>Text that is not TOML — or not the subset a manifest uses — at a line and column.</summary>

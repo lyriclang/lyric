@@ -289,14 +289,16 @@ public sealed partial class Parser
     private Stmt ParseUsing()
     {
         var kw = _buffer.Advance(); // 'using'
-        if (_buffer.Check(TokenKind.Var))
+        var sawVar = _buffer.Check(TokenKind.Var);
+        if (sawVar)
             _de.Report("LYR-PAR0052", Severity.Error, Span.Union(kw.Span, _buffer.Current.Span),
                 "a resource binding is a 'let' — 'using var' could rebind it and leave the first value open");
         var parsed = ParseBinding();
         if (parsed is not BindingStmt { Initializer: not null } binding)
         {
-            _de.Report("LYR-PAR0052", Severity.Error, Span.Union(kw.Span, parsed.Span),
-                "'using' binds one name to a value — 'using let f = open(p);'");
+            if (!sawVar)
+                _de.Report("LYR-PAR0052", Severity.Error, Span.Union(kw.Span, parsed.Span),
+                    "'using' binds one name to a value — 'using let f = open(p);'");
             return parsed;
         }
         var at = kw.Span;
@@ -779,6 +781,30 @@ public sealed partial class Parser
         return new ExprStmt(expr, Span.Union(expr.Span, semi.Span));
     }
 
-    private Token ExpectSemicolon() =>
-        _buffer.Expect(TokenKind.Semicolon, "LYR-PAR0016", "expected ';'");
+    private Token ExpectSemicolon(string message = "expected ';'")
+    {
+        if (_buffer.Check(TokenKind.Semicolon)) return _buffer.Advance();
+        var prev = _buffer.Previous;
+        var anchor = new Span(prev.Span.File, prev.Span.End, prev.Span.End);
+        var cur = _buffer.Current;
+        var unambiguous = cur.TokenKind is TokenKind.Eof or TokenKind.RBrace
+            or TokenKind.Let or TokenKind.Var or TokenKind.Return or TokenKind.If
+            or TokenKind.While or TokenKind.Do or TokenKind.For or TokenKind.Match
+            or TokenKind.Break or TokenKind.Continue or TokenKind.Throw or TokenKind.Defer
+            or TokenKind.Fn or TokenKind.Struct or TokenKind.Class
+            or TokenKind.Enum or TokenKind.Interface or TokenKind.Extend or TokenKind.Pub
+            or TokenKind.Private or TokenKind.Internal or TokenKind.Import
+            || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque")))
+            || (prev.Span.File == cur.Span.File && _sm.LocateEnd(prev.Span).Line < _sm.LocateStart(cur.Span).Line);
+        if (unambiguous)
+        {
+            _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, anchor, message,
+                [DiagnosticNote.Suggest("insert ';'", new Replacement(anchor, ";", Applicability.Safe))]));
+        }
+        else
+        {
+            _de.Report("LYR-PAR0016", Severity.Error, anchor, message);
+        }
+        return new Token(TokenKind.Semicolon, anchor);
+    }
 }

@@ -90,7 +90,7 @@ public sealed partial record NativePart(
         var perTriple = new Dictionary<string, NativePart>(StringComparer.Ordinal);
         if (!document.TryGet("native", out var found)) return (None, perSystem, perTriple, []);
         if (found is not TomlTable native)
-            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[native] is a table: [native] sources = [\"native/*.c\"]");
+            throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(document, "native"), "[native] is a table: [native] sources = [\"native/*.c\"]");
         List<VendorTree> vendor = [];
         foreach (var key in native.Keys)
         {
@@ -101,19 +101,19 @@ public sealed partial record NativePart(
             else if (key == "vendor")
                 vendor = ReadVendor(Table(native, key, file), file);
             else if (native.TryGet(key, out var value) && value is TomlTable)
-                throw new ManifestException("LYR-PKG0003", file, native.Line, 1,
+                throw Manifest.FailAt("LYR-PKG0003", file, Manifest.KeySpan(native, key),
                     $"[native.{key}] names no operating system and no target: linux, windows, macos, or one of "
                     + string.Join(", ", Triples.Keys) + " — and [native.vendor] the source trees");
         }
         var common = Part(native, "native", file, null);
         var trees = vendor.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var tables = perSystem.Select(p => (Where: $"native.{Systems.First(s => s.Value == p.Key).Key}", Part: p.Value))
-            .Concat(perTriple.Select(p => (Where: $"native.{p.Key}", Part: p.Value)))
-            .Prepend((Where: "native", Part: common));
-        foreach (var (where, part) in tables)
+        var tables = perSystem.Select(p => (Where: $"native.{Systems.First(s => s.Value == p.Key).Key}", Table: native.TryGet(Systems.First(s => s.Value == p.Key).Key, out var st) && st is TomlTable sTbl ? sTbl : native, Part: p.Value))
+            .Concat(perTriple.Select(p => (Where: $"native.{p.Key}", Table: native.TryGet(p.Key, out var tt) && tt is TomlTable tTbl ? tTbl : native, Part: p.Value)))
+            .Prepend((Where: "native", Table: native, Part: common));
+        foreach (var (where, tbl, part) in tables)
             foreach (var (key, path) in part.Paths())
                 if (TreePath(path) is { } tree && !trees.Contains(tree.Name))
-                    throw new ManifestException("LYR-PKG0002", file, native.Line, 1,
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(tbl, key),
                         $"'{path}' in '{key}' of [{where}] names the source tree '{tree.Name}', which [native.vendor] does not hold"
                         + (trees.Count > 0 ? $": {string.Join(", ", trees.Order(StringComparer.Ordinal))}" : ""));
         return (common, perSystem, perTriple, vendor);
@@ -153,37 +153,39 @@ public sealed partial record NativePart(
         foreach (var name in table.Keys)
         {
             table.TryGet(name, out var value);
-            var line = value is TomlTable at ? at.Line : table.Line;
+            var keySpan = Manifest.KeySpan(table, name);
+            var valSpan = Manifest.ValueSpan(table, name);
+            var line = keySpan.Line;
             if (!TreeNamePattern().IsMatch(name))
-                throw new ManifestException("LYR-PKG0002", file, line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, keySpan,
                     $"'{name}' is no name of a source tree: a lowercase letter, then letters, digits, '_' and '-'");
             if (value is not TomlTable spec || spec.Keys.Any(k => !spec.TryGet(k, out var v) || v is not string))
-                throw new ManifestException("LYR-PKG0002", file, line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, valSpan,
                     $"the source tree '{name}' is written {name} = {{ git = \"…\", tag = \"…\" }} or {name} = {{ url = \"…\", hash = \"sha256:…\" }}");
             if (spec.TryGet("git", out var repository))
             {
                 if (spec.Keys.FirstOrDefault(k => k is not ("git" or "tag" or "branch" or "rev")) is { } other)
-                    throw new ManifestException("LYR-PKG0002", file, line, 1,
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(spec, other),
                         $"'{other}' is no key of the source tree '{name}', which is read from git: git, and tag, branch or rev");
                 var revisions = new[] { "tag", "branch", "rev" }.Where(spec.Contains).ToList();
                 trees.Add(new VendorTree(name, Manifest.GitForm(name, (string)repository, spec, revisions, file, line), null, null, line));
                 continue;
             }
             if (!spec.TryGet("url", out var given))
-                throw new ManifestException("LYR-PKG0002", file, line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, valSpan,
                     $"the source tree '{name}' needs a repository or a URL: {name} = {{ git = \"…\" }} or {name} = {{ url = \"…\", hash = \"sha256:…\" }}");
             if (spec.Keys.FirstOrDefault(k => k is not ("url" or "hash")) is { } extra)
-                throw new ManifestException("LYR-PKG0002", file, line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(spec, extra),
                     $"'{extra}' is no key of the source tree '{name}', which is loaded from a URL: url and hash");
             var url = (string)given;
             if (!TreeUrlPattern().IsMatch(url))
-                throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{url}' is no URL a tree is loaded from: https://, http:// or file://");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(spec, "url"), $"'{url}' is no URL a tree is loaded from: https://, http:// or file://");
             string? hash = null;
             if (spec.TryGet("hash", out var pinned))
             {
                 var match = TreeHashPattern().Match((string)pinned);
                 if (!match.Success)
-                    throw new ManifestException("LYR-PKG0002", file, line, 1, $"'{pinned}' is no hash of a file: sha256: and 64 hexadecimal digits");
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(spec, "hash"), $"'{pinned}' is no hash of a file: sha256: and 64 hexadecimal digits");
                 hash = match.Groups["hex"].Value.ToLowerInvariant();
             }
             trees.Add(new VendorTree(name, null, url, hash, line));
@@ -194,7 +196,7 @@ public sealed partial record NativePart(
     private static TomlTable Table(TomlTable native, string key, string file) =>
         native.TryGet(key, out var value) && value is TomlTable table
             ? table
-            : throw new ManifestException("LYR-PKG0002", file, native.Line, 1, $"[native.{key}] is a table");
+            : throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(native, key), $"[native.{key}] is a table");
 
     /// <summary>One table's keys. <paramref name="os"/> is the system the table holds for —
     /// <c>null</c> for <c>[native]</c>, which holds for every one and so names no shared library.</summary>
@@ -207,7 +209,7 @@ public sealed partial record NativePart(
             if (key == "frameworks" && os == TargetOs.MacOs) continue;
             if (os is null && (Systems.ContainsKey(key) || Triples.ContainsKey(key))) continue;
             if (os is null && table.TryGet(key, out var value) && value is TomlTable) continue; // refused by Read, with its name
-            throw new ManifestException("LYR-PKG0003", file, table.Line, 1, key switch
+            throw Manifest.FailAt("LYR-PKG0003", file, Manifest.KeySpan(table, key), key switch
             {
                 "dylibs" => $"[{where}] has no key 'dylibs': a shared library is built for one target — name it in [native.linux], [native.windows], [native.macos] or a triple's table",
                 "frameworks" => $"[{where}] has no key 'frameworks': a framework is macOS's — name it in [native.macos] or a macOS triple's table",
@@ -218,11 +220,16 @@ public sealed partial record NativePart(
         {
             if (!table.TryGet(key, out var value)) return [];
             if (value is not TomlArray list || list.Any(v => v is not string))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{key}' of [{where}] is an array of {many}");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, key), $"'{key}' of [{where}] is an array of {many}");
             var items = list.Cast<string>().ToList();
-            foreach (var item in items)
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
                 if (refusal(item) is { } why)
-                    throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{item}' in '{key}' of [{where}] {why}");
+                    throw Manifest.FailAt("LYR-PKG0002", file,
+                        list.ItemSpan(i) is { Line: > 0 } isp ? isp : Manifest.ValueSpan(table, key),
+                        $"'{item}' in '{key}' of [{where}] {why}");
+            }
             return items;
         }
         return new NativePart(
@@ -247,18 +254,20 @@ public sealed partial record NativePart(
         if (!table.TryGet("bindings", out var value)) return [];
         const string form = "tables { header = \"native/x.h\", module = \"x\" }";
         if (value is not TomlArray list)
-            throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'bindings' of [{where}] is an array of {form}");
+            throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "bindings"), $"'bindings' of [{where}] is an array of {form}");
         var bindings = new List<Binding>();
-        foreach (var entry in list)
+        for (var i = 0; i < list.Count; i++)
         {
+            var entry = list[i];
+            var entrySpan = list.ItemSpan(i) is { Line: > 0 } isp ? isp : Manifest.ValueSpan(table, "bindings");
             if (entry is not TomlTable pair || pair.Keys.Any(k => k is not ("header" or "module"))
                 || !pair.TryGet("header", out var header) || header is not string headerPath
                 || !pair.TryGet("module", out var module) || module is not string modulePath)
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"an entry of 'bindings' in [{where}] is not one of {form}");
+                throw Manifest.FailAt("LYR-PKG0002", file, entrySpan, $"an entry of 'bindings' in [{where}] is not one of {form}");
             if (!IsPath(headerPath))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'{headerPath}' in 'bindings' of [{where}] is no path of the package or a tree's");
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(pair, "header"), $"'{headerPath}' in 'bindings' of [{where}] is no path of the package or a tree's");
             if (!ModulePathPattern().IsMatch(modulePath))
-                throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+                throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(pair, "module"),
                     $"'{modulePath}' in 'bindings' of [{where}] is no module path: segments of a lowercase letter, then letters, digits and '_', joined by '.'");
             bindings.Add(new Binding(headerPath, modulePath));
         }
@@ -284,10 +293,11 @@ public sealed partial record NativePart(
             _ => "paths of the package's .so files",
         };
         if (value is not TomlArray list)
-            throw new ManifestException("LYR-PKG0002", file, table.Line, 1, $"'dylibs' of [{where}] is an array of {form}");
+            throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "dylibs"), $"'dylibs' of [{where}] is an array of {form}");
         var dylibs = new List<Dylib>();
-        foreach (var entry in list)
+        for (var i = 0; i < list.Count; i++)
         {
+            var entry = list[i];
             Dylib? dylib = (os, entry) switch
             {
                 (TargetOs.Windows, TomlTable pair) when pair.Keys.All(k => k is "dll" or "lib")
@@ -299,7 +309,8 @@ public sealed partial record NativePart(
                 (TargetOs.MacOs, string path) when IsPath(path) && path.EndsWith(".dylib", StringComparison.Ordinal) => new Dylib(path, null),
                 _ => null,
             };
-            dylibs.Add(dylib ?? throw new ManifestException("LYR-PKG0002", file, table.Line, 1,
+            dylibs.Add(dylib ?? throw Manifest.FailAt("LYR-PKG0002", file,
+                list.ItemSpan(i) is { Line: > 0 } isp ? isp : Manifest.ValueSpan(table, "dylibs"),
                 $"an entry of 'dylibs' in [{where}] is not one of {form}"));
         }
         return dylibs;

@@ -967,8 +967,8 @@ internal sealed partial class WarningAnalyzer
         if (!fn.IsMut || fn.IsStatic || !CoroutineShape.IsCoroutine(fn)) return;
         _de.Report("LYR-SEM0172", Severity.Warning, fn.NameSpan,
             $"this generator changes a copy of 'this' — a generator holds its receiver as a call holds an argument, "
-            + "and a value is copied into it: what '" + fn.Name + "' writes, the caller does not see. "
-            + "Yield what changed, or make the type a class");
+            + "and a value is copied into it: what '" + fn.Name + "' writes, the caller does not see",
+            DiagnosticNote.Help("yield what changed, or make the type a class"));
     }
 
     private void WalkDecl(Decl decl)

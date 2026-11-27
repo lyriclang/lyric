@@ -96,12 +96,17 @@ internal static class Synthesis
     public static string IdentityOfAValue(string name) =>
         $"'Identity' is an object's, and '{name}' is a value, which has none — it compares by its fields with ':: [Equatable]'";
 
-    /// <summary>The block for one request, as source; <c>null</c> where the form is not written
-    /// yet (reported by the caller).</summary>
     public static string? Block(Request request, string name, GenericParam[] generics, FieldDecl[] fields,
-        EnumVariant[]? variants, bool isClass, SourceManager sm, out string? refusal)
+        EnumVariant[]? variants, bool isClass, SourceManager sm, out string? refusal) =>
+        Block(request, name, generics, fields, variants, isClass, sm, out refusal, out _);
+
+    /// <summary>The block for one request, as source; <c>null</c> where the form is not written
+    /// yet (reported by the caller), optionally naming the offending field.</summary>
+    public static string? Block(Request request, string name, GenericParam[] generics, FieldDecl[] fields,
+        EnumVariant[]? variants, bool isClass, SourceManager sm, out string? refusal, out FieldDecl? offendingField)
     {
         refusal = null;
+        offendingField = null;
         var iface = request.Interface;
         var identity = request.ByIdentity || iface == "Identity";
         var typeText = generics.Length == 0 ? name : $"{name}<{string.Join(", ", generics.Select(g => g.Name))}>";
@@ -131,7 +136,7 @@ internal static class Synthesis
                 : "    fn hash<H :: [Hasher]>(&h: H): void {\n        hashIdentityInto(this, &h);\n    }\n") + "}\n";
         string Text(TypeNode t) => sm.Slice(t.Span).ToString();
         var body = variants is null
-            ? StructBody(iface, name, typeText, fields, Text, out refusal)
+            ? StructBody(iface, name, typeText, fields, Text, out refusal, out offendingField)
             : EnumBody(iface, name, variants, out refusal);
         return body is null ? null : head + body + "}\n";
     }
@@ -139,9 +144,10 @@ internal static class Synthesis
     // --- structs and classes ---------------------------------------------------------------
 
     private static string? StructBody(string iface, string name, string typeText, FieldDecl[] fields,
-        Func<TypeNode, string> text, out string? refusal)
+        Func<TypeNode, string> text, out string? refusal, out FieldDecl? offendingField)
     {
         refusal = null;
+        offendingField = null;
         var sb = new StringBuilder();
         switch (iface)
         {
@@ -152,7 +158,12 @@ internal static class Synthesis
                 {
                     if (f.Default is not null) continue; // the initializer fills it (03 §4)
                     var value = DefaultOf(f.Type, text);
-                    if (value is null) { refusal = $"a field of type '{text(f.Type)}' has no synthesized default"; return null; }
+                    if (value is null)
+                    {
+                        refusal = $"a field of type '{text(f.Type)}' has no synthesized default";
+                        offendingField = f;
+                        return null;
+                    }
                     parts.Add($"            {f.Name} = {value}");
                 }
                 sb.Append($"    static fn default(): {typeText} {{\n        return {typeText} {{\n{string.Join(",\n", parts)}\n        }};\n    }}\n");

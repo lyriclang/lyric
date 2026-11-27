@@ -67,7 +67,8 @@ public sealed partial class Parser
         // Attributes with no declaration to bind to: at EOF the list would silently vanish.
         if (pending.Length > 0)
             _de.Report("LYR-PAR0042", Severity.Error, pending[0].Span,
-                "an attribute must be followed by the declaration it applies to");
+                "an attribute must be followed by the declaration it applies to",
+                DiagnosticNote.Help("top-level declarations start with 'module', 'import', 'pub', 'internal', 'private', 'sealed', 'fn', 'mut', 'inline', 'macro', 'struct', 'class', 'enum', 'interface', 'extend', 'type', 'opaque', 'let', 'var', or 'extern'"));
 
         MarkUnparsed(decls);
 
@@ -321,12 +322,16 @@ public sealed partial class Parser
                     // '@Component' followed by something that opens no declaration. The list would
                     // vanish silently; instead the message says what an attribute may precede.
                     _de.Report("LYR-PAR0042", Severity.Error, attributes[0].Span,
-                        "an attribute must be followed by the declaration it applies to");
+                        "an attribute must be followed by the declaration it applies to",
+                        DiagnosticNote.Help("top-level declarations start with 'module', 'import', 'pub', 'internal', 'private', 'sealed', 'fn', 'mut', 'inline', 'macro', 'struct', 'class', 'enum', 'interface', 'extend', 'type', 'opaque', 'let', 'var', or 'extern'"),
+                        DiagnosticNote.Help("executable statements belong inside 'fn main()' or a function body"));
                     var stop = SynchronizeTopLevel();
                     return new ErrorDecl(Span.Union(start, stop));
                 }
                 _de.Report("LYR-PAR0025", Severity.Error, _buffer.Current.Span,
-                    $"expected a declaration, got {Shown(_buffer.Current)}");
+                    $"expected a declaration, got {Shown(_buffer.Current)}",
+                    DiagnosticNote.Help("top-level declarations start with 'module', 'import', 'pub', 'internal', 'private', 'sealed', 'fn', 'mut', 'inline', 'macro', 'struct', 'class', 'enum', 'interface', 'extend', 'type', 'opaque', 'let', 'var', or 'extern'"),
+                    DiagnosticNote.Help("executable statements belong inside 'fn main()' or a function body"));
                 var end = SynchronizeTopLevel(); // skip to the next declaration start, so only ONE error
                 return new ErrorDecl(Span.Union(start, end));
         }
@@ -478,7 +483,7 @@ public sealed partial class Parser
     {
         var kw = _buffer.Advance(); // 'extern'
         var abiTok = _buffer.Advance(); // the string literal the caller peeked
-        var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de);
+        var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de, _sm);
         var spec = new ExternSpec(abi, null, Span.Union(kw.Span, abiTok.Span)) { AbiSpan = abiTok.Span };
         return ParseFunctionDecl(isPublic, start, spec: spec);
     }
@@ -507,7 +512,7 @@ public sealed partial class Parser
                 "an attribute stands before one function, and this is a block of them — write it on the function inside");
         var kw = _buffer.Advance(); // 'extern'
         var abiTok = _buffer.Advance();
-        var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de);
+        var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de, _sm);
         _buffer.Advance(); // '{'
         var members = new List<FunctionDecl>();
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
@@ -596,22 +601,28 @@ public sealed partial class Parser
                 if (symbolTok.TokenKind == TokenKind.StringLiteral)
                     spec = spec with
                     {
-                        Symbol = LiteralDecoder.DecodeString(_sm.Slice(symbolTok.Span), symbolTok.Span, _de),
+                        Symbol = LiteralDecoder.DecodeString(_sm.Slice(symbolTok.Span), symbolTok.Span, _de, _sm),
                         SymbolSpan = symbolTok.Span,
                         Span = Span.Union(spec.Span, symbolTok.Span),
                     };
             }
-            end = _buffer.Expect(TokenKind.Semicolon, "LYR-PAR0016",
-                "expected ';' to end the extern declaration — its body lives outside the program").Span;
+            end = ExpectSemicolon("expected ';' to end the extern declaration — its body lives outside the program").Span;
         }
         else if (_buffer.Check(TokenKind.LBrace))
         {
             body = ParseBlock();
             end = body.Span;
         }
+        else if (_buffer.Check(TokenKind.Semicolon))
+        {
+            end = _buffer.Advance().Span;
+        }
         else
         {
-            end = _buffer.Expect(TokenKind.Semicolon, "LYR-PAR0016", "expected '{' or ';' to end function").Span;
+            var prev = _buffer.Previous;
+            var anchor = new Span(prev.Span.File, prev.Span.End, prev.Span.End);
+            _de.Report("LYR-PAR0016", Severity.Error, anchor, "expected '{' or ';' to end function");
+            end = anchor;
         }
 
         return new FunctionDecl(isPublic, isMut, isStatic, name.Name, generics, parameters, returnType, throws, body,

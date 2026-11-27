@@ -91,11 +91,11 @@ public class SuggestionAndNoteTests
     {
         var de = Check("fn f(): int { return 1; }\nstruct f { x: int, }\nfn main(): int { return 0; }\n");
         var error = Single(de, "LYR-RES0001");
-        var note = Assert.Single(error.Notes!);
-        Assert.Equal("previous declaration", note.Message);
-        Assert.True(note.Location.File.IsValid);
-        Assert.True(note.Location.Start < error.Span.Start,
-            "the note points at the FIRST declaration, which stands before the duplicate");
+        var label = Assert.Single(error.Labels!);
+        Assert.Equal("first declared here", label.Label);
+        Assert.True(label.Span.File.IsValid);
+        Assert.True(label.Span.Start < error.Span.Start,
+            "the label points at the FIRST declaration, which stands before the duplicate");
     }
 
     // ─── the interface member behind a conformance error ───────────────────

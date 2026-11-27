@@ -391,4 +391,44 @@ public class ErrorSyntaxTests
         var statement = Assert.IsType<ExprStmt>(Assert.IsType<FunctionDecl>(m.Declarations[0]).Body!.Statements[0]);
         Assert.Single(Assert.IsType<TryExpr>(statement.Expr).Catches);
     }
+
+    [Fact]
+    public void Using_var_destructuring_emits_single_PAR0052()
+    {
+        var (_, de) = ParseModule("fn g() { using var (a, b) = pair(); }");
+        var hit = Assert.Single(de.Diagnostics, d => d.Code == "LYR-PAR0052");
+        Assert.Contains("resource binding", hit.Message);
+    }
+
+    [Fact]
+    public void Duplicate_tuple_label_points_at_label_with_prior_label()
+    {
+        var (_, de) = ParseModule("fn g(t: (x: int, x: int)): void {}");
+        var hit = Assert.Single(de.Diagnostics, d => d.Code == "LYR-PAR0010");
+        Assert.Equal("duplicate label", hit.PrimaryLabel);
+        var prior = Assert.Single(hit.Labels!);
+        Assert.Equal("first used here", prior.Label);
+        Assert.True(prior.Span.End < hit.Span.Start);
+    }
+
+    [Fact]
+    public void Missing_semicolon_offers_safe_insertion_at_previous_end()
+    {
+        var src = "fn g(): void {\n    let x = 1\n    let y = 2;\n}";
+        var (_, de) = ParseModule(src);
+        var hit = Assert.Single(de.Diagnostics, d => d.Code == "LYR-PAR0016");
+        Assert.Equal(src.IndexOf("let x = 1", StringComparison.Ordinal) + "let x = 1".Length, hit.Span.Start);
+        var note = Assert.Single(hit.Notes!);
+        Assert.NotNull(note.Fix);
+        Assert.Equal(";", note.Fix.Value.Text);
+        Assert.Equal(Applicability.Safe, note.Fix.Value.Applicability);
+    }
+
+    [Fact]
+    public void Top_level_expression_offers_function_body_help()
+    {
+        var (_, de) = ParseModule("1 + 2;");
+        var hit = Assert.Single(de.Diagnostics, d => d.Code == "LYR-PAR0025");
+        Assert.Contains(hit.Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains("fn main()"));
+    }
 }

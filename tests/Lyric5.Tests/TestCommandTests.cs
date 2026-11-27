@@ -136,6 +136,7 @@ public class TestCommandTests
         Assert.Equal(1, exit);
         Assert.Contains("LYR-SEM0154", error);
         Assert.Contains("a test takes no parameters", error);
+        Assert.DoesNotContain('`', error);
         // The program builds: nothing of tests/ is compiled for it (15 §7).
         Assert.Equal("3\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }

@@ -35,12 +35,22 @@ public sealed class Resolver
         _binding = new BindingResult(cachedBinding);
     }
 
-    /// <summary>The "previous declaration" note for a duplicate, or none when the first claimant
-    /// has no source (a builtin, a synthetic symbol).</summary>
-    private static DiagnosticNote[] PreviousDeclaration(SymbolTable scope, string name) =>
-        scope.LookupLocal(name)?.Declaration is { } previous
-            ? [new DiagnosticNote(previous.Span, "previous declaration")]
-            : [];
+    /// <summary>Tight identifier span for a declaration when available.</summary>
+    internal static Span NameSpanOf(Node node) => node switch
+    {
+        INamedDecl n when n.NameSpan.File.IsValid => n.NameSpan,
+        GlobalBindingDecl g when g.Binding.NameSpan.File.IsValid => g.Binding.NameSpan,
+        StaticBindingDecl sb when sb.Binding.NameSpan.File.IsValid => sb.Binding.NameSpan,
+        ImportDecl { Clause: ImportAlias alias } => alias.Span,
+        _ => node.Span,
+    };
+
+    /// <summary>The "first declared here" secondary label for a duplicate, or null when the first
+    /// claimant has no source (a builtin, a synthetic symbol).</summary>
+    private static IReadOnlyList<LabeledSpan>? PreviousDeclarationLabels(SymbolTable scope, string name) =>
+        scope.LookupLocal(name)?.Declaration is { } previous && NameSpanOf(previous).File.IsValid
+            ? [new LabeledSpan(NameSpanOf(previous), "first declared here")]
+            : null;
 
     public BindingResult Run()
     {
@@ -290,11 +300,19 @@ public sealed class Resolver
             if (implied.Count == 0) continue;
             foreach (var request in Synthesis.ImpliedRequests(implied, interfaces, methods))
             {
-                var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal);
+                var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal, out var offendingField);
                 if (text is null)
                 {
-                    _de.Report("LYR-SEM0135", Severity.Error, request.Node?.Span ?? decl.Span,
-                        $"'{request.Interface}' is not synthesized for '{name}': {refusal} — write the member");
+                    var primary = offendingField?.NameSpan.File.IsValid == true
+                        ? offendingField.NameSpan
+                        : request.Node?.Span ?? NameSpanOf(decl);
+                    _de.Report(new Diagnostic("LYR-SEM0135", Severity.Error, primary,
+                        $"'{request.Interface}' is not synthesized for '{name}': {refusal} — write the member")
+                    {
+                        Labels = offendingField is not null && request.Node is { Span.File.IsValid: true }
+                            ? [new LabeledSpan(request.Node.Span, $"'{request.Interface}' conformance requested here")]
+                            : null,
+                    });
                     continue;
                 }
                 var id = _sm.AddSynthesized($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
@@ -356,12 +374,20 @@ public sealed class Resolver
         foreach (var request in requests)
         {
             _synthesized.Add((module, name, request.Interface));
-            var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal);
+            var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal, out var offendingField);
             if (text is null)
             {
-                _de.Report("LYR-SEM0135", Severity.Error, request.Node?.Span ?? decl.Span,
+                var primary = offendingField?.NameSpan.File.IsValid == true
+                    ? offendingField.NameSpan
+                    : request.Node?.Span ?? NameSpanOf(decl);
+                _de.Report(new Diagnostic("LYR-SEM0135", Severity.Error, primary,
                     request.Interface == "Identity" ? refusal!
-                        : $"'{request.Interface}' is not synthesized for '{name}': {refusal} — write the member");
+                        : $"'{request.Interface}' is not synthesized for '{name}': {refusal} — write the member")
+                {
+                    Labels = offendingField is not null && request.Node is { Span.File.IsValid: true }
+                        ? [new LabeledSpan(request.Node.Span, $"'{request.Interface}' conformance requested here")]
+                        : null,
+                });
                 if (request.Node is not null) taken.Add(request.Node);
                 continue;
             }
@@ -404,21 +430,29 @@ public sealed class Resolver
             var fsym = Fn(fn, ExtensionWord(ex, fn));
             fsym.Home = module;
             if (methodScope.TryDeclare(fsym)) methods.Add(fsym);
-            else _de.Report("LYR-RES0001", Severity.Error, fn.Span,
-                $"'{fn.Name}' is already declared in this extend block",
-                PreviousDeclaration(methodScope, fn.Name));
+            else _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(fn),
+                $"'{fn.Name}' is already declared in this extend block")
+            {
+                Labels = PreviousDeclarationLabels(methodScope, fn.Name),
+            });
         }
         foreach (var t in ex.Types)
             if (!methodScope.TryDeclare(new AssociatedTypeSymbol(t.Name, t)))
-                _de.Report("LYR-RES0001", Severity.Error, t.Span, $"'{t.Name}' is already declared in this extend block");
+                _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(t),
+                    $"'{t.Name}' is already declared in this extend block")
+                {
+                    Labels = PreviousDeclarationLabels(methodScope, t.Name),
+                });
         // A block's constants (05 §6), as visible as its methods would be.
         foreach (var sb in ex.Statics)
         {
             var constant = new GlobalSymbol(sb.Binding.Name, Vis(ExtensionWord(ex, sb.Visibility)), sb) { Home = module };
             if (!methodScope.TryDeclare(constant))
-                _de.Report("LYR-RES0001", Severity.Error, sb.Span,
-                    $"'{sb.Binding.Name}' is already declared in this extend block",
-                    PreviousDeclaration(methodScope, sb.Binding.Name));
+                _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(sb),
+                    $"'{sb.Binding.Name}' is already declared in this extend block")
+                {
+                    Labels = PreviousDeclarationLabels(methodScope, sb.Binding.Name),
+                });
         }
         _comp.Extensions.Add(new ExtensionBlock(ex, module, methodScope, methods.ToArray()) { Generics = blockGenerics, IsImplicit = implicitly });
     }
@@ -529,9 +563,11 @@ public sealed class Resolver
     {
         foreach (var g in generics)
             if (!scope.TryDeclare(g))
-                _de.Report("LYR-RES0001", Severity.Error, ((GenericParam)g.Declaration!).NameSpan,
-                    $"'{g.Name}' is already declared in this type parameter list",
-                    PreviousDeclaration(scope, g.Name));
+                _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, ((GenericParam)g.Declaration!).NameSpan,
+                    $"'{g.Name}' is already declared in this type parameter list")
+                {
+                    Labels = PreviousDeclarationLabels(scope, g.Name),
+                });
     }
 
     private void DeclareTop(ModuleSymbol module, Symbol sym, Node decl)
@@ -541,23 +577,27 @@ public sealed class Resolver
         // make 'int' mean two things, one of them the language's own.
         if (_comp.Builtins.LookupLocal(sym.Name) is TypeSymbol)
         {
-            _de.Report("LYR-RES0011", Severity.Error, decl.Span,
+            _de.Report("LYR-RES0011", Severity.Error, NameSpanOf(decl),
                 $"'{sym.Name}' is a builtin type — no declaration takes its name");
             return;
         }
         if (!module.Members.TryDeclare(sym))
-            _de.Report("LYR-RES0001", Severity.Error, decl.Span,
-                $"'{sym.Name}' is already declared in this module{OverloadHint(module.Members, sym)}",
-                PreviousDeclaration(module.Members, sym.Name));
+            _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(decl),
+                $"'{sym.Name}' is already declared in this module{OverloadHint(module.Members, sym)}")
+            {
+                Labels = PreviousDeclarationLabels(module.Members, sym.Name),
+            });
     }
 
     private void DeclareMember(ModuleSymbol module, SymbolTable scope, Symbol sym, Node decl)
     {
         sym.Home = module;
         if (!scope.TryDeclare(sym))
-            _de.Report("LYR-RES0001", Severity.Error, decl.Span,
-                $"'{sym.Name}' is already declared in this type{OverloadHint(scope, sym)}",
-                PreviousDeclaration(scope, sym.Name));
+            _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(decl),
+                $"'{sym.Name}' is already declared in this type{OverloadHint(scope, sym)}")
+            {
+                Labels = PreviousDeclarationLabels(scope, sym.Name),
+            });
     }
 
     /// <summary>
@@ -669,7 +709,15 @@ public sealed class Resolver
         {
             // a module whose file the parser could not read holds nothing, and its importers are not told so again
             if (!_de.IsUnparsed(new Span(_comp.AstOf(target).Span.File, 0, 0)))
-                _de.Report("LYR-RES0004", Severity.Error, imp.Span, $"module '{target.FullName}' has no exported '{name}'");
+            {
+                var near = Lyric.Sema.NameSuggestion.Note(
+                    name,
+                    target.Members.Symbols.Where(s => _comp.Visible(s, module)).Select(s => s.Name),
+                    at);
+                _de.Report("LYR-RES0004", Severity.Error, at,
+                    $"module '{target.FullName}' has no exported '{name}'",
+                    near is { } n ? [n] : []);
+            }
             return [new ErrorSymbol(name)];
         }
 
@@ -677,7 +725,10 @@ public sealed class Resolver
         // from where it is declared, unless a 'pub import' passed it on.
         if (found is ImportBindingSymbol or ExternalSymbol && !_comp.Visible(found, module))
         {
-            _de.Report("LYR-RES0009", Severity.Error, at, _comp.Hidden(found));
+            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, _comp.Hidden(found))
+            {
+                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+            });
             return [new ErrorSymbol(name)];
         }
 
@@ -689,12 +740,18 @@ public sealed class Resolver
         if (visible.Length > 0 && visible.Length < set.Count)
             return visible.Select(Symbol (fn) => new ImportBindingSymbol(bound, fn, imp)).ToArray();
         if (visible.Length == 0 && !_comp.Visible(found, module))
-            _de.Report("LYR-RES0009", Severity.Error, at, _comp.Hidden(found));
+            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, _comp.Hidden(found))
+            {
+                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+            });
         // A re-export passes on what is 'pub' and nothing narrower: what the
         // module may name itself is not therefore every package's.
         else if (imp.IsPublic && !_comp.Exported(found))
-            _de.Report("LYR-RES0010", Severity.Error, at,
-                $"'{name}' is not pub, and 'pub import' passes on what is pub — mark it 'pub' where it is declared");
+            _de.Report(new Diagnostic("LYR-RES0010", Severity.Error, at,
+                $"'{name}' is not pub, and 'pub import' passes on what is pub — mark it 'pub' where it is declared")
+            {
+                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+            });
 
         var overloads = target.Members.OverloadsLocal(name);
         if (overloads.Count < 2)
@@ -729,15 +786,19 @@ public sealed class Resolver
         {
             // an overload set is one binding per function, and one name to report
             if (_importedAgain.Add((imp, sym.Name)))
-                _de.Report("LYR-RES0001", Severity.Error, at ?? imp.Span,
-                    $"'{sym.Name}' is already imported here — an import is written once",
-                    PreviousDeclaration(module.Members, sym.Name));
+                _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? imp.Span,
+                    $"'{sym.Name}' is already imported here — an import is written once")
+                {
+                    Labels = PreviousDeclarationLabels(module.Members, sym.Name),
+                });
             return;
         }
         if (!module.Members.TryDeclare(sym))
-            _de.Report("LYR-RES0001", Severity.Error, imp.Span,
-                $"'{sym.Name}' is already declared in this module",
-                PreviousDeclaration(module.Members, sym.Name));
+            _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? NameSpanOf(imp),
+                $"'{sym.Name}' is already declared in this module")
+            {
+                Labels = PreviousDeclarationLabels(module.Members, sym.Name),
+            });
     }
 
     /// <summary>
@@ -763,7 +824,7 @@ public sealed class Resolver
                 if (_comp.FindModule(path) is null && _comp.ModuleOnDisk?.Invoke(path) != true) continue;
                 if (symbol.Declaration is not { } declaration) continue;
                 if (symbol is ImportBindingSymbol { Target: ModuleSymbol itself } && itself.Path.SequenceEqual(path)) continue;
-                _de.Report("LYR-RES0012", Severity.Error, declaration.Span,
+                _de.Report("LYR-RES0012", Severity.Error, NameSpanOf(declaration),
                     $"'{symbol.Name}' in module '{module.FullName}' is also the module '{string.Join('.', path)}' — "
                     + "one name has one meaning in a module");
             }
@@ -775,20 +836,30 @@ public sealed class Resolver
         var idx = new Dictionary<ModuleSymbol, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < _comp.Modules.Count; i++) idx[_comp.Modules[i]] = i;
         var state = new int[_comp.Modules.Count]; // 0 = neu, 1 = im Stack, 2 = fertig
+        var stack = new List<ModuleSymbol>();
 
         void Dfs(ModuleSymbol m)
         {
             if (_comp.IsCached(m)) { state[idx[m]] = 2; return; }
             state[idx[m]] = 1;
+            stack.Add(m);
             foreach (var decl in _comp.AstOf(m).Declarations)
             {
                 if (decl is not ImportDecl imp) continue;
                 var t = _comp.FindModule(imp.Path);
                 if (t is null) continue; // an external module means no edge
                 if (state[idx[t]] == 1)
-                    _de.Report("LYR-RES0005", Severity.Error, imp.Span, $"import cycle involving module '{t.FullName}'");
+                {
+                    var start = stack.IndexOf(t);
+                    var cycle = start >= 0
+                        ? string.Join(" -> ", stack.Skip(start).Append(t).Select(x => x.FullName))
+                        : $"{m.FullName} -> {t.FullName}";
+                    _de.Report("LYR-RES0005", Severity.Error, imp.Span,
+                        $"import cycle involving module '{t.FullName}': {cycle}");
+                }
                 else if (state[idx[t]] == 0) Dfs(t);
             }
+            stack.RemoveAt(stack.Count - 1);
             state[idx[m]] = 2;
         }
 
@@ -1019,7 +1090,11 @@ public sealed class Resolver
                 var sym = ResolveTypePath(n, scope);
                 if (sym is null)
                 {
-                    _de.Report("LYR-RES0002", Severity.Error, n.Span, $"unresolved type '{string.Join('.', n.Path)}'");
+                    var nameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
+                    var near = TypeSuggestion(n, scope, nameAt);
+                    _de.Report("LYR-RES0002", Severity.Error, nameAt,
+                        $"unresolved type '{string.Join('.', n.Path)}'",
+                        near is { } suggestion ? [suggestion] : []);
                     _binding.Bind(n, new ErrorSymbol(n.Path[^1]));
                 }
                 else _binding.Bind(n, sym);
@@ -1077,7 +1152,10 @@ public sealed class Resolver
                     // A type named through a module is visible from here, or reported
                     // — and bound all the same, so its uses fail no second time.
                     if (_module is { } from && !_comp.Visible(next, from))
-                        _de.Report("LYR-RES0009", Severity.Error, node.Span, _comp.Hidden(next));
+                        _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, node.NameSpan.File.IsValid ? node.NameSpan : node.Span, _comp.Hidden(next))
+                        {
+                            Labels = Compilation.HiddenLabel(next) is { } hl ? [hl] : null,
+                        });
                     // The qualifier is a mention of the import and the only one in this path;
                     // nothing else records it, because it has no node to be bound to.
                     _binding.MarkQualifier(file, qualifier);
@@ -1088,6 +1166,22 @@ public sealed class Resolver
             }
         }
         return IsTypeLike(head) ? head : null;
+    }
+
+    private DiagnosticNote? TypeSuggestion(NamedType node, SymbolTable scope, Span nameAt)
+    {
+        if (node.Path.Length != 1) return null;
+        static IEnumerable<string> TypeNamesIn(SymbolTable s)
+        {
+            for (var table = s; table is not null; table = table.Parent)
+                foreach (var symbol in table.Symbols)
+                {
+                    var target = symbol is ImportBindingSymbol shell ? shell.Target : symbol;
+                    if (target is TypeSymbol or GenericParamSymbol or ExternalSymbol)
+                        yield return symbol.Name;
+                }
+        }
+        return Lyric.Sema.NameSuggestion.Note(node.Path[0], TypeNamesIn(scope), nameAt);
     }
 
     /// <summary>

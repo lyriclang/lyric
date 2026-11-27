@@ -564,10 +564,9 @@ public static class ModuleLowerer
             if (!settled)
             {
                 LoweringDiagnostics.ReportUnsupported(de, LoweringDiagnostics.Unending, default,
-                    "the monomorphization does not terminate: every round asks for further type "
-                    + "instances. A method whose result type is built from its own element type "
-                    + "demands an instance for the next one, and so on without end — write it as a "
-                    + "free function, which is instantiated per use rather than per instance");
+                    "the monomorphization does not terminate: every round asks for further type instances",
+                    "a method whose result type is built from its own element type demands an instance for the next "
+                    + "one, and so on without end — write it as a free function, which is instantiated per use rather than per instance");
                 return null;
             }
 

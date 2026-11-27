@@ -1855,12 +1855,15 @@ public sealed class TypeChecker
             var ifaceInstance = Substitute(ResolveType(node, scope), SelfMap(iface, self));
             if (!isCached)
             {
-                foreach (var (priorSite, priorTarget, priorInstance, priorIface, _, _) in seen)
+                foreach (var (priorSite, priorTarget, priorInstance, priorIface, priorAt, _) in seen)
                     if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
                         && TypeFacts.Overlaps(priorIface, ifaceInstance))
                     {
-                        _de.Report("LYR-SEM0133", Severity.Error, NodeSpan(node),
-                            $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization");
+                        _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, NodeSpan(node),
+                            $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization")
+                        {
+                            Labels = priorAt.File.IsValid ? [new LabeledSpan(priorAt, "previous conformance here")] : null,
+                        });
                         break;
                     }
             }
@@ -1899,7 +1902,7 @@ public sealed class TypeChecker
         // conformance and a shape's block where it reaches the type or the shape, another
         // blanket block anywhere, even where no type could meet both; a shape's block, another
         // block on an overlapping shape.
-        var blockSites = new List<(ExtensionBlock Block, LyrType Target, List<TypeSymbol> Chain, bool IsCached)>();
+        var blockSites = new List<(ExtensionBlock Block, LyrType Target, List<(TypeSymbol Iface, Span At)> Chain, bool IsCached)>();
         for (var i = 0; i < blocks.Count; i++)
         {
             var block = blocks[i];
@@ -1907,15 +1910,17 @@ public sealed class TypeChecker
             var isCached = i < _comp.CachedExtensionCount;
             _currentModule = block.Module;
             var target = BlockTargetType(block);
-            var chain = new List<TypeSymbol>();
+            var chain = new List<(TypeSymbol Iface, Span At)>();
             foreach (var node in block.Decl.Interfaces)
             {
                 if (Conformance.InterfaceOf(node, _binding) is not { } iface) continue;
+                var nodeSpan = NodeSpan(node);
                 var beside = ParentsGivenBeside(block);
                 var reached = Conformance.WithParents(iface, _binding).Where(r => !beside.Contains(r)).ToList();
                 TypeSymbol? SharedWith(IEnumerable<TypeSymbol> other) =>
                     other.FirstOrDefault(p => reached.Any(r => ReferenceEquals(r, p)));
                 string? clash = null;
+                Span priorClashAt = default;
                 // Said at the type's own conformance, the one the blanket excludes (rule 8): a
                 // blanket of the library cannot be changed where it stands, the program's can.
                 var excluded = false;
@@ -1927,11 +1932,13 @@ public sealed class TypeChecker
                             && SharedWith(Conformance.WithParents(written, _binding)) is { } shared
                             && ReachesInTheProgram(block, instance, priorIface))
                         {
-                            _de.Report("LYR-SEM0133", Severity.Error, priorAt,
+                            _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, priorAt,
                                 $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(priorIface)}' on its own, and a blanket block "
                                 + $"gives '{shared.Name}' to every type its constraints admit, this one included — one conformance per type "
-                                + "and interface, whole-program; no specialization",
-                                new DiagnosticNote(NodeSpan(node), "the blanket block's conformance"));
+                                + "and interface, whole-program; no specialization")
+                            {
+                                Labels = nodeSpan.File.IsValid ? [new LabeledSpan(nodeSpan, "the blanket block's conformance")] : null,
+                            });
                             excluded = true;
                         }
                     }
@@ -1940,12 +1947,22 @@ public sealed class TypeChecker
                 // asked of every pair first, it was a tenth of every analysis.
                 if (!isCached && clash is null && !excluded)
                     foreach (var (prior, priorTarget, priorChain, _) in blockSites)
-                        if (SharedWith(priorChain) is { } shared && Meets(block, target, prior, priorTarget))
-                        { clash = $"another block gives '{shared.Name}' to '{TypeFacts.Display(priorTarget)}'"; break; }
+                    {
+                        var hit = priorChain.FirstOrDefault(p => reached.Any(r => ReferenceEquals(r, p.Iface)));
+                        if (hit.Iface is { } shared && Meets(block, target, prior, priorTarget))
+                        {
+                            clash = $"another block gives '{shared.Name}' to '{TypeFacts.Display(priorTarget)}'";
+                            priorClashAt = hit.At;
+                            break;
+                        }
+                    }
                 if (clash is not null)
-                    _de.Report("LYR-SEM0133", Severity.Error, NodeSpan(node),
-                        $"{clash} — one conformance per type and interface, whole-program; no specialization");
-                chain.AddRange(reached);
+                    _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, nodeSpan,
+                        $"{clash} — one conformance per type and interface, whole-program; no specialization")
+                    {
+                        Labels = priorClashAt.File.IsValid ? [new LabeledSpan(priorClashAt, "previous conformance here")] : null,
+                    });
+                foreach (var r in reached) chain.Add((r, nodeSpan));
             }
             blockSites.Add((block, target, chain, isCached));
         }
@@ -2031,8 +2048,11 @@ public sealed class TypeChecker
                         self, BlockAnswersOf(block));
                     if (ContainsError(want)) continue;
                     if (SignatureMismatch(want, im, found, self) is { } reason)
-                        _de.Report("LYR-SEM0042", Severity.Error, found.Declaration?.Span ?? NodeSpan(node),
-                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {reason}");
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(found.Declaration, NodeSpan(node)),
+                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {reason}")
+                        {
+                            Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
+                        });
                     else
                         CheckCloseWithinError(self, iface, im, found, name, NodeSpan(node));
                 }
@@ -2764,8 +2784,11 @@ public sealed class TypeChecker
                             continue;
                         }
                         var differs = GenericSignatureMismatch(want, promisedGeneric, found[0])!;
-                        _de.Report("LYR-SEM0042", Severity.Error, found[0].Declaration?.Span ?? NodeSpan(node),
-                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {differs}");
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(found[0].Declaration, NodeSpan(node)),
+                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {differs}")
+                        {
+                            Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
+                        });
                         continue;
                     }
 
@@ -2794,16 +2817,22 @@ public sealed class TypeChecker
 
                     var impl = found[0];
                     if (found.Count > 1)
-                        _de.Report("LYR-SEM0042", Severity.Error, NodeSpan(node),
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, NodeSpan(node),
                             $"'{name}' has {found.Count} '{im.Name}', and none of them matches "
                             + $"interface '{iface.Name}'{implied}: expected "
                             + $"'{TypeFacts.Display(want)}'",
                             found.Select(candidate => new DiagnosticNote(
-                                candidate.Declaration?.Span ?? default,
-                                $"this one is '{TypeFacts.Display(FnTypeOf(candidate))}'")).ToArray());
+                                DeclNameSpan(candidate.Declaration, default),
+                                $"this one is '{TypeFacts.Display(FnTypeOf(candidate))}'")).ToArray())
+                        {
+                            Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
+                        });
                     else if (SignatureMismatch(want, im, impl, at) is { } reason)
-                        _de.Report("LYR-SEM0042", Severity.Error, impl.Declaration?.Span ?? NodeSpan(node),
-                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {reason}");
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(impl.Declaration, NodeSpan(node)),
+                            $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {reason}")
+                        {
+                            Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
+                        });
                 }
 
                 // Its constants (05 §7 rule 2): answered in the type's body or in a block, with the
@@ -2829,9 +2858,12 @@ public sealed class TypeChecker
                     var wanted = Substitute(GlobalTypeOf(promised), WithSelf(subst, iface, self ?? SelfType(implementer)));
                     var answered = GlobalTypeOf(answer);
                     if (!ContainsError(wanted) && !answered.IsError && !LyrType.Equal(wanted, answered))
-                        _de.Report("LYR-SEM0042", Severity.Error, answer.Declaration?.Span ?? NodeSpan(node),
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(answer.Declaration, NodeSpan(node)),
                             $"'{name}.{st.Binding.Name}' does not match interface '{iface.Name}'{implied}: it is "
-                            + $"'{TypeFacts.Display(answered)}', expected '{TypeFacts.Display(wanted)}'");
+                            + $"'{TypeFacts.Display(answered)}', expected '{TypeFacts.Display(wanted)}'")
+                        {
+                            Labels = st.Binding.NameSpan.File.IsValid ? [new LabeledSpan(st.Binding.NameSpan, "interface constant declared here")] : null,
+                        });
                 }
             }
         }
@@ -3175,11 +3207,11 @@ public sealed class TypeChecker
         // that -- which is what a control is for.
         if (name == "_") return;
 
-        _de.Report("LYR-RES0001", Severity.Error, at,
-            $"'{name}' is already declared in this parameter list",
-            previous is { } where
-                ? new DiagnosticNote(where, "previous declaration")
-                : new DiagnosticNote("previous declaration"));
+        _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at,
+            $"'{name}' is already declared in this parameter list")
+        {
+            Labels = previous is { File.IsValid: true } where ? [new LabeledSpan(where, "first declared here")] : null,
+        });
     }
 
     /// <summary>A macro takes syntax and gives syntax: every
@@ -3803,11 +3835,24 @@ public sealed class TypeChecker
         if (bnd.Name != "_")
         {
             if (!fresh)
-                _de.Report("LYR-SEM0176", Severity.Error, bnd.Span,
-                    $"'{bnd.Name}' is bound in this scope already — give the second binding another name, or a block of its own");
-            else if (scope.Parent?.LookupLocal(bnd.Name) is ParameterSymbol)
-                _de.Report("LYR-SEM0176", Severity.Error, bnd.Span,
-                    $"'{bnd.Name}' is a parameter, bound in this block already — give the binding another name, or a block of its own");
+            {
+                var prev = scope.LookupLocal(bnd.Name)?.Declaration;
+                var prevAt = DeclNameSpan(prev, default);
+                _de.Report(new Diagnostic("LYR-SEM0176", Severity.Error, bnd.NameSpan,
+                    $"'{bnd.Name}' is bound in this scope already — give the second binding another name, or a block of its own")
+                {
+                    Labels = prevAt.File.IsValid ? [new LabeledSpan(prevAt, "first bound here")] : null,
+                });
+            }
+            else if (scope.Parent?.LookupLocal(bnd.Name) is ParameterSymbol existingParam)
+            {
+                var paramAt = DeclNameSpan(existingParam.Declaration, default);
+                _de.Report(new Diagnostic("LYR-SEM0176", Severity.Error, bnd.NameSpan,
+                    $"'{bnd.Name}' is a parameter, bound in this block already — give the binding another name, or a block of its own")
+                {
+                    Labels = paramAt.File.IsValid ? [new LabeledSpan(paramAt, "parameter declared here")] : null,
+                });
+            }
         }
         _result.BindRef(bnd, local); // for definite-assignment analysis
     }
@@ -4354,12 +4399,17 @@ public sealed class TypeChecker
         var context = expected is not null && !expected.IsError;
         if (context) CheckAssignable(tried.Value, operand, expected!, tried.Value.Span);
         var values = new List<LyrType> { operand };
+        var valueSpans = new List<Span> { tried.Value.Span };
         var valueless = TypeFacts.IsVoid(operand);
         CheckClauses(tried.Value, tried.Catches, scope, (clause, catchScope) =>
         {
-            if (ClauseValue(clause, catchScope, context ? expected : null, valueless) is { } value) values.Add(value);
+            if (ClauseValue(clause, catchScope, context ? expected : null, valueless) is { } value)
+            {
+                values.Add(value);
+                valueSpans.Add(clause.Span);
+            }
         });
-        return context ? expected! : UnifyArms(values, tried.Span, "a 'try' expression's value and its clauses");
+        return context ? expected! : UnifyArms(values, tried.Span, "a 'try' expression's value and its clauses", valueSpans);
     }
 
     /// <summary><c>try?</c> and <c>try!</c>: worth <c>?T</c> unflattened, and the value.</summary>
@@ -4967,13 +5017,14 @@ public sealed class TypeChecker
                 return LyrType.Bool;
             case MatchExpr ma:
             {
-                var armTypes = CheckMatch(ma, ma.Scrutinee, ma.Arms, scope, asExpression: true, expected);
+                var armSpans = new List<Span>();
+                var armTypes = CheckMatch(ma, ma.Scrutinee, ma.Arms, scope, asExpression: true, expected, armSpans);
                 // No arm delivers a value — every one is a block that leaves: the match never
                 // produces anything, and 'never' says so; the lowering seals it as diverging.
                 if (armTypes.Count == 0 && ma.Arms.Length > 0) return LyrType.Never;
                 // With a context the arms were checked against it inside; the match HAS it.
                 if (expected is not null && !expected.IsError) return expected;
-                return UnifyArms(armTypes, ma.Span);
+                return UnifyArms(armTypes, ma.Span, armSpans: armSpans);
             }
             case LambdaExpr lam: return CheckLambda(lam, scope, expected);
             case ComptimeExpr ct: return CheckComptime(ct, scope, expected);
@@ -7633,9 +7684,10 @@ public sealed class TypeChecker
     private LyrType ViewOfInline(Expr array, InlineArrayOf type, Span span)
     {
         if (IsHeapResident(array)) return new SliceOf(type.Element);
-        return Report(span, "LYR-SEM0115",
-            $"a view of an inline array is taken only where the array lies in the heap — a field of an object or an element of an array; "
-            + "this one lies in a frame. Copy it into an object, or pass the array itself");
+        _de.Report("LYR-SEM0115", Severity.Error, span,
+            "a view of an inline array is taken only where the array lies in the heap — this one lies in a frame",
+            DiagnosticNote.Help("copy it into an object (a field of a class or an element of an array), or pass the array itself"));
+        return LyrType.Error;
     }
 
     private bool IsHeapResident(Expr expr)
@@ -8037,9 +8089,10 @@ public sealed class TypeChecker
                 // Constraints apply to written arguments too, or the explicit form would be a way
                 // around them — with the parameters of the owning type or block bound by its
                 // receiver: 'xs.iter().collect<List<int>>()' and 'own.get<MakeInt>()'.
+                var calleeSpan = call.Callee is MemberExpr cme ? cme.MemberSpan : call.Callee.Span;
                 var receiverBound = OwnerSubstitutionForCall(call, fsym, owningBlock);
                 if (!placeholders && openReceiver is null)
-                    CheckConstraints(fsym.Generics, explicitArgs, call.Span, receiverBound);
+                    CheckConstraints(fsym.Generics, explicitArgs, calleeSpan, receiverBound, written);
             }
 
             var variadicAt = decl is { Parameters: { Length: > 0 } declared } && declared[^1].IsParams ? declared.Length - 1 : -1;
@@ -8086,7 +8139,11 @@ public sealed class TypeChecker
             if (OwnerSubstitutionForCall(call, fsym, owningBlock, map) is { } ownerMap)
                 foreach (var (param, bound) in ownerMap) map.TryAdd(param, bound);
 
-            CheckInferredConstraints(inferable, map, call.Span);
+            var callAnchor = call.Callee is MemberExpr cme ? cme.MemberSpan : call.Callee.Span;
+            var toCheck = call.TypeArguments is { Length: > 0 } w && !w.Any(IsPlaceholder) && openReceiver is null
+                ? openInBlock
+                : inferable;
+            CheckInferredConstraints(toCheck, map, callAnchor, fsym?.Generics, call.TypeArguments);
             substituted = (FnType)Substitute(fn, map);
 
             // A type parameter the inference could not bind is reported HERE. Otherwise it silently
@@ -8117,25 +8174,35 @@ public sealed class TypeChecker
                     ];
                 }
                 else notes = [];
-                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, call.Span,
+                var writtenSpan = TypeArgsSpan(call.TypeArguments!, callAnchor);
+                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, writtenSpan,
                     $"generic function '{fsym.Name}' expects {fsym.Generics.Length} type "
-                    + $"argument(s), got {call.TypeArguments!.Length}", notes));
+                    + $"argument(s), got {call.TypeArguments!.Length}", notes)
+                {
+                    Labels = GenericParamDeclLabel(fsym.Generics),
+                });
             }
             if (!faulty && fsym is not null && _pendingRounds == 0)
                 foreach (var generic in fsym.Generics)
                     if (!map.ContainsKey(generic))
-                        _de.Report("LYR-SEM0060", Severity.Error, call.Span,
+                        _de.Report(new Diagnostic("LYR-SEM0060", Severity.Error, callAnchor,
                             $"cannot infer type argument '{generic.Name}' for '{fsym.Name}' — " +
-                            "no argument determines it; write it explicitly");
+                            "no argument determines it; write it explicitly")
+                        {
+                            Labels = SingleGenericParamLabel(generic),
+                        });
             if (openInBlock.Length > 0)
             {
                 if (openInBlock.All(map.ContainsKey))
                     _result.SetOpenBlockArguments(call, openInBlock.ToDictionary<GenericParamSymbol, GenericParamSymbol, LyrType>(p => p, p => map[p], ReferenceEqualityComparer.Instance));
                 else if (!faulty)
                     foreach (var open in openInBlock.Where(p => !map.ContainsKey(p)))
-                        _de.Report("LYR-SEM0060", Severity.Error, call.Span,
+                        _de.Report(new Diagnostic("LYR-SEM0060", Severity.Error, callAnchor,
                             $"cannot infer '{open.Name}' for '{fsym!.Name}' — the block's conformance names it and nothing here "
-                            + $"determines it; give the call a type to answer: 'let x: … = ….{fsym.Name}(…)'");
+                            + $"determines it; give the call a type to answer: 'let x: … = ….{fsym.Name}(…)'")
+                        {
+                            Labels = SingleGenericParamLabel(open),
+                        });
             }
 
             // For monomorphization: which instance is meant is settled here and nowhere else. In
@@ -8159,10 +8226,13 @@ public sealed class TypeChecker
                 {
                     if (!faulty)
                         foreach (var parameter in missing)
-                            _de.Report("LYR-SEM0060", Severity.Error, call.Span,
+                            _de.Report(new Diagnostic("LYR-SEM0060", Severity.Error, through.MemberSpan,
                                 $"cannot infer type argument '{parameter.Name}' of '{settling.TypeName}' — neither the "
                                 + "type this position expects nor an argument determines it; write it: "
-                                + $"'{settling.TypeName}<…>.{through.Member}(…)'");
+                                + $"'{settling.TypeName}<…>.{through.Member}(…)'")
+                            {
+                                Labels = SingleGenericParamLabel(parameter),
+                            });
                     return LyrType.Error;
                 }
             }
@@ -8312,7 +8382,8 @@ public sealed class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
-                CheckAssignable(a, argTypes[i]!, fn.Parameters[i], a.Span);
+                var p = ps is not null && i < ps.Length ? ps[i] : null;
+                CheckAssignable(a, argTypes[i]!, fn.Parameters[i], a.Span, p?.Name, p?.Type.Span);
                 continue;
             }
             if (a is not UnaryExpr { Operator: UnaryOp.Place })
@@ -8331,13 +8402,15 @@ public sealed class TypeChecker
         }
 
         if (variadic && fn.Parameters[^1] is ArrayOf elem)
+        {
+            var vp = ps is { Length: > 0 } ? ps[^1] : null;
             for (var i = fixedCount; i < args.Length; i++)
             {
                 if (args[i] is not { } a) continue;
                 if (Spreads(call, a))
                 {
                     if (!spreadFits) continue;
-                    CheckAssignable(a, argTypes[i]!, fn.Parameters[^1], a.Span);
+                    CheckAssignable(a, argTypes[i]!, fn.Parameters[^1], a.Span, vp?.Name, vp?.Type.Span);
                     _result.MarkSpread(a);
                     continue;
                 }
@@ -8352,8 +8425,9 @@ public sealed class TypeChecker
                         DiagnosticNote.Help("to hand the array on as the rest, spread it: write '...' behind the argument"));
                     continue;
                 }
-                CheckAssignable(a, argTypes[i]!, elem.Element, a.Span);
+                CheckAssignable(a, argTypes[i]!, elem.Element, a.Span, vp?.Name, vp?.Type.Span);
             }
+        }
 
         // C's variadic arguments: what crosses as a parameter crosses here, a string as its bytes
         // as into a 'CStr'; C promotes the small ones, the emitter with it.
@@ -8526,14 +8600,15 @@ public sealed class TypeChecker
                 // type the position expects first, so the member is typed in the parameters still open and
                 // the receiver is remembered for it. An enum takes this way as a struct does: the call
                 // writes the instance onto the receiver, where the lowering reads it.
+                var memberAt = mem.MemberSpan.File.IsValid ? mem.MemberSpan : mem.Span;
                 if (named.Instance is null && ts.Generics.Length > 0 && _calleePosition.Contains(mem)
-                    && OpenMember(ts, mem.Member, mem.Span) is { } openMember)
+                    && OpenMember(ts, mem.Member, memberAt) is { } openMember)
                 {
                     _openReceivers[mem] = (openMember.Params, openMember.Receiver, ts.Name);
                     return BindMember(mem, (openMember.Type, openMember.Symbol));
                 }
                 var namedInstance = named.Instance ?? ExpectedInstance(expected, ts);
-                var namedMember = MemberOfType(ts, mem.Member, mem.Span, namedInstance);
+                var namedMember = MemberOfType(ts, mem.Member, memberAt, namedInstance);
                 // A constant of the instance the position asks for ('let z: Opt<int> = Opt.zero;'):
                 // there is one per instance, and the lowering finds it through the receiver.
                 if (named.Instance is null && namedInstance is not null && namedMember.Item2 is GlobalSymbol)
@@ -8542,7 +8617,7 @@ public sealed class TypeChecker
             }
 
             case NonValueType { Symbol: ModuleSymbol mod }:
-                var moduleMember = MemberOfModule(mod, mem.Member, mem.Span);
+                var moduleMember = MemberOfModule(mod, mem.Member, mem.MemberSpan.File.IsValid ? mem.MemberSpan : mem.Span);
                 // The qualified twin of the identifier rule (§8.1): a generic function is not a
                 // value, and only callee position — marked by CheckTargetOfCall — may hold its
                 // unsubstituted name.
@@ -8556,7 +8631,7 @@ public sealed class TypeChecker
 
             // 'T.parse(s)': a static member through the constraint.
             case NonValueType { Symbol: GenericParamSymbol gp }:
-                return BindMember(mem, StaticMemberOfTypeParam(gp, mem.Member, mem.Span, mem));
+                return BindMember(mem, StaticMemberOfTypeParam(gp, mem.Member, mem.MemberSpan.File.IsValid ? mem.MemberSpan : mem.Span, mem));
         }
 
         var baseType = mem.IsOptional && targetType is Optional opt ? opt.Inner : targetType;
@@ -8629,14 +8704,15 @@ public sealed class TypeChecker
             using (_de.Mute()) own = InstanceMemberOf(baseType, mem, mem.Span) is { IsError: false };
             if (!own) return RecordQuery(mem, held);
         }
-        if (InstanceMemberOf(baseType, mem, mem.Span) is { } mt)
+        var instMemberAt = mem.MemberSpan.File.IsValid ? mem.MemberSpan : mem.Span;
+        if (InstanceMemberOf(baseType, mem, instMemberAt) is { } mt)
             return mem.IsOptional ? Optionalized(mt) : mt;
         // A coroutine's members beside its built-in ones come from the blanket blocks its
         // conformances admit — 'iter()' of every iterator.
-        if (baseType is CoroutineOf && BlanketMember(baseType, mem.Member, mem.Span) is { } blanket)
+        if (baseType is CoroutineOf && BlanketMember(baseType, mem.Member, instMemberAt) is { } blanket)
             return BindMember(mem, blanket);
         if (targetType.IsError) return LyrType.Error;
-        return Report(mem.Span, "LYR-SEM0012", $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
+        return Report(instMemberAt, "LYR-SEM0012", $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
             (TypeFacts.SymbolOf(targetType) is { } owner ? HiddenCandidate(owner, mem.Member) : null)
                 ?? HiddenBlockMember(baseType, mem.Member));
     }
@@ -8847,10 +8923,10 @@ public sealed class TypeChecker
             if (ShapeBlockMember(new SliceOf(inline.Element), mem, span, ref shapeOnly) is { } ofView)
             {
                 if (IsHeapResident(mem.Target)) return ofView;
-                return Report(mem.MemberSpan, "LYR-SEM0115",
-                    $"'{mem.Member}' is a member of a view, and a view of an inline array is taken only where the array lies "
-                    + "in the heap — a field of an object, an element of an array; this one lies in a frame. Copy it: "
-                    + $"'{_comp.TextOf(mem.Target.Span)}.toArray().{mem.Member}(…)'");
+                _de.Report("LYR-SEM0115", Severity.Error, mem.MemberSpan,
+                    $"'{mem.Member}' is a member of a view, and this inline array lies in a frame rather than the heap",
+                    DiagnosticNote.Help($"copy it first: '{_comp.TextOf(mem.Target.Span)}.toArray().{mem.Member}(…)'"));
+                return LyrType.Error;
             }
         }
 
@@ -9978,7 +10054,7 @@ public sealed class TypeChecker
     }
 
     private void CheckConstraints(GenericParamSymbol[] generics, LyrType[] args, Span span,
-        Dictionary<GenericParamSymbol, LyrType>? around = null)
+        Dictionary<GenericParamSymbol, LyrType>? around = null, TypeNode[]? writtenArgs = null)
     {
         var n = Math.Min(generics.Length, args.Length);
 
@@ -9991,13 +10067,30 @@ public sealed class TypeChecker
             : new Dictionary<GenericParamSymbol, LyrType>(around, ReferenceEqualityComparer.Instance);
         for (var i = 0; i < n; i++) map[generics[i]] = args[i];
 
-        for (var i = 0; i < n; i++) CheckSatisfies(generics[i], args[i], map, span);
+        for (var i = 0; i < n; i++)
+        {
+            var argAt = writtenArgs is not null && i < writtenArgs.Length && writtenArgs[i].Span.File.IsValid
+                ? writtenArgs[i].Span
+                : span;
+            CheckSatisfies(generics[i], args[i], map, argAt);
+        }
     }
 
-    private void CheckInferredConstraints(GenericParamSymbol[] generics, Dictionary<GenericParamSymbol, LyrType> map, Span span)
+    private void CheckInferredConstraints(GenericParamSymbol[] generics, Dictionary<GenericParamSymbol, LyrType> map, Span span,
+        GenericParamSymbol[]? ownerGenerics = null, TypeNode[]? writtenArgs = null)
     {
         foreach (var g in generics)
-            if (map.TryGetValue(g, out var arg)) CheckSatisfies(g, arg, map, span);
+            if (map.TryGetValue(g, out var arg))
+            {
+                var argAt = span;
+                if (ownerGenerics is not null && writtenArgs is not null)
+                {
+                    var idx = Array.IndexOf(ownerGenerics, g);
+                    if (idx >= 0 && idx < writtenArgs.Length && !IsPlaceholder(writtenArgs[idx]) && writtenArgs[idx].Span.File.IsValid)
+                        argAt = writtenArgs[idx].Span;
+                }
+                CheckSatisfies(g, arg, map, argAt);
+            }
     }
 
     /// <summary>
@@ -10020,9 +10113,12 @@ public sealed class TypeChecker
 
             if (Satisfies(arg, iface, wanted)) continue;
 
-            _de.Report("LYR-SEM0028", Severity.Error, span,
+            _de.Report(new Diagnostic("LYR-SEM0028", Severity.Error, span,
                 $"type '{TypeFacts.Display(arg)}' does not satisfy constraint "
-                + $"'{TypeFacts.Display(wanted)}' on '{param.Name}'");
+                + $"'{TypeFacts.Display(wanted)}' on '{param.Name}'")
+            {
+                Labels = c.Span.File.IsValid ? [new LabeledSpan(c.Span, $"constraint on '{param.Name}' declared here")] : null,
+            });
         }
     }
 
@@ -10668,8 +10764,11 @@ public sealed class TypeChecker
             && ts.Members.LookupLocal(member) is FunctionSymbol { Declaration: FunctionDecl { IsPrivateHelper: true } } helper
             && !Inside(ts))
         {
-            _de.Report("LYR-RES0009", Severity.Error, span,
-                $"'{helper.Name}' is a helper of interface '{ts.Name}' — only its defaults call it");
+            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, span,
+                $"'{helper.Name}' is a helper of interface '{ts.Name}' — only its defaults call it")
+            {
+                Labels = Compilation.HiddenLabel(helper) is { } hl ? [hl] : null,
+            });
             return (FnTypeOf(helper), helper);
         }
 
@@ -10698,8 +10797,11 @@ public sealed class TypeChecker
                 if (ReferenceEquals(parent, ts)) continue;
                 if (parent.Members.LookupLocal(member) is not FunctionSymbol pfn) continue;
                 if (pfn.Declaration is FunctionDecl { IsPrivateHelper: true } && !Inside(parent))
-                    _de.Report("LYR-RES0009", Severity.Error, span,
-                        $"'{pfn.Name}' is a helper of interface '{parent.Name}' — only its defaults call it");
+                    _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, span,
+                        $"'{pfn.Name}' is a helper of interface '{parent.Name}' — only its defaults call it")
+                    {
+                        Labels = Compilation.HiddenLabel(pfn) is { } hl ? [hl] : null,
+                    });
                 var subst = inst is GenericInstance g ? SubstMap(g) : EmptySubst;
                 return (Substitute(FnTypeOf(pfn), subst), pfn);
             }
@@ -11051,7 +11153,10 @@ public sealed class TypeChecker
             TypeSymbol tsym => (TypeAsNonValue(tsym, span), tsym),
             // a module the parser could not read holds nothing: its users are not told so again
             _ when _de.IsUnparsed(new Span(_comp.AstOf(mod).Span.File, 0, 0)) => (LyrType.Error, null),
-            _ => (Report(span, "LYR-SEM0012", $"module '{mod.FullName}' has no member '{member}'"), null)
+            _ => (Report(span, "LYR-SEM0012", $"module '{mod.FullName}' has no member '{member}'",
+                NameSuggestion.Note(member, mod.Members.Symbols
+                    .Where(s => _currentModule is null || _comp.Visible(s, _currentModule))
+                    .Select(s => s.Name))), null)
         };
     }
 
@@ -11076,7 +11181,10 @@ public sealed class TypeChecker
     private void Reach(Symbol? symbol, Span span)
     {
         if (symbol is null || _currentModule is null || _comp.Visible(symbol, _currentModule)) return;
-        _de.Report("LYR-RES0009", Severity.Error, span, _comp.Hidden(symbol));
+        _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, span, _comp.Hidden(symbol))
+        {
+            Labels = Compilation.HiddenLabel(symbol) is { } hl ? [hl] : null,
+        });
     }
 
     /// <param name="instance">The instance in <c>Opt&lt;int&gt;.Some(5)</c>. It is the RESULT TYPE of
@@ -11216,11 +11324,11 @@ public sealed class TypeChecker
     {
         string? fault = null;
         if (fn.Parameters.Length > 0)
-            fault = "takes no parameters — `lyric test` calls it with none";
+            fault = "takes no parameters — 'lyric test' calls it with none";
         else if (module.Members.FunctionFor(fn.Name, fn) is { } symbol && !LyrType.Equal(FnTypeOf(symbol).Return, LyrType.Void))
-            fault = "returns nothing — `lyric test` has no use for a value";
+            fault = "returns nothing — 'lyric test' has no use for a value";
         else if (fn.Visibility == VisibilityWord.Private)
-            fault = "is not private — `lyric test` calls it from a module of its own";
+            fault = "is not private — 'lyric test' calls it from a module of its own";
         if (fault is not null)
             _de.Report("LYR-SEM0154", Severity.Error, fn.NameSpan, $"a test {fault}");
     }
@@ -11429,8 +11537,11 @@ public sealed class TypeChecker
         {
             if (si.TypeArguments.Length > 0 && aliasSym.Generics.Length == 0)
             {
-                _de.Report("LYR-SEM0026", Severity.Error, si.Span,
-                    $"the type alias '{aliasSym.Name}' expects 0 type argument(s), got {si.TypeArguments.Length}");
+                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(si.TypeArguments, si.NameSpan),
+                    $"the type alias '{aliasSym.Name}' expects 0 type argument(s), got {si.TypeArguments.Length}")
+                {
+                    Labels = aliasSym.Declaration is INamedDecl alDecl ? [new LabeledSpan(alDecl.NameSpan, "declared without type parameters here")] : null,
+                });
                 foreach (var f in si.Fields) CheckExpr(f.Value, scope);
                 return LyrType.Error;
             }
@@ -11448,8 +11559,9 @@ public sealed class TypeChecker
 
         if (sym is not TypeSymbol ts)
         {
+            var siNameAt = si.NameSpan.File.IsValid ? si.NameSpan : si.Span;
             if (sym is null)
-                Report(si.Span, "LYR-SEM0011", $"unknown type '{string.Join('.', si.Path)}'",
+                Report(siNameAt, "LYR-SEM0011", $"unknown type '{string.Join('.', si.Path)}'",
                     si.Path is [var single]
                         ? NameSuggestion.Note(single, NamesIn(scope, typesOnly: true))
                         : null);
@@ -11458,7 +11570,7 @@ public sealed class TypeChecker
             else if (si.Fields.Any(f => f.IsShorthand))
             {
                 var names = string.Join(", ", si.Fields.Select(f => f.Name));
-                _de.Report("LYR-SEM0011", Severity.Error, si.Span,
+                _de.Report("LYR-SEM0011", Severity.Error, siNameAt,
                     $"'{string.Join('.', si.Path)}' is no type, and '{{ {names} }}' reads as an initializer's fields",
                     DiagnosticNote.Help($"a trailing block names its parameters before '=>': '{si.Path[^1]} {{ {names} => … }}'"));
             }
@@ -11466,7 +11578,7 @@ public sealed class TypeChecker
             // It said nothing — the error type went on to the lowering, which stopped on it. The
             // likeliest meaning is a trailing block whose assignment lacks its ';'.
             else
-                _de.Report("LYR-SEM0011", Severity.Error, si.Span,
+                _de.Report("LYR-SEM0011", Severity.Error, siNameAt,
                     $"'{string.Join('.', si.Path)}' is no type, and '{{ {si.Fields.FirstOrDefault()?.Name ?? "…"} = … }}' "
                     + "reads as an initializer's fields",
                     DiagnosticNote.Help("a trailing block that assigns ends the assignment with ';' — "
@@ -11486,8 +11598,11 @@ public sealed class TypeChecker
         // see is an invariant it cannot keep. Rust and Swift draw the same line. One error; the
         // fields check on as usual.
         if (HiddenField(ts) is { } hidden)
-            _de.Report("LYR-RES0009", Severity.Error, si.Span,
-                $"'{ts.Name}' cannot be built here: {_comp.Hidden(hidden)} — its factory builds it");
+            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, si.NameSpan.File.IsValid ? si.NameSpan : si.Span,
+                $"'{ts.Name}' cannot be built here: {_comp.Hidden(hidden)} — its factory builds it")
+            {
+                Labels = Compilation.HiddenLabel(hidden) is { } hl ? [hl] : null,
+            });
 
         // A generic type takes its type arguments from what is WRITTEN, else from the context,
         // else from the FIELD VALUES, as a call takes them from its arguments:
@@ -11524,17 +11639,22 @@ public sealed class TypeChecker
                 return LyrType.Error;
             if (args.Length != ts.Generics.Length)
             {
-                _de.Report("LYR-SEM0026", Severity.Error, si.Span,
+                var siNameAt = si.NameSpan.File.IsValid ? si.NameSpan : si.Span;
+                var arityAt = si.TypeArguments.Length > 0 ? TypeArgsSpan(si.TypeArguments, siNameAt) : siNameAt;
+                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, arityAt,
                     $"generic type '{ts.Name}' expects {ts.Generics.Length} type argument(s), got "
                     + $"{args.Length} — write them ('{ts.Name}<…> {{ … }}') or use it where the type "
-                    + "is known");
+                    + "is known")
+                {
+                    Labels = GenericParamDeclLabel(ts.Generics),
+                });
                 // Poison instead of checking the fields against UNBOUND parameters: each would
                 // add a "cannot assign 'X' to 'T'" behind the one actual cause.
                 return LyrType.Error;
             }
             var gi = new GenericInstance(ts, args);
             subst = SubstMap(gi);
-            CheckConstraints(ts.Generics, args, si.Span);
+            CheckConstraints(ts.Generics, args, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: si.TypeArguments);
             result = gi;
         }
         else
@@ -11703,7 +11823,8 @@ public sealed class TypeChecker
             foreach (var a in tp.TypeArguments) if (!IsPlaceholder(a)) ResolveType(a, scope);
             if (tp.Path.Length > 1 && (tp.Path[0] == "this" || scope.Lookup(tp.Path[0]) is LocalSymbol or ParameterSymbol or GlobalSymbol))
                 return RefuseMemberWithArguments(tp, scope);
-            return Report(tp.Span, "LYR-SEM0011", $"unknown type '{string.Join('.', tp.Path)}'",
+            var tpNameAt = tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span;
+            return Report(tpNameAt, "LYR-SEM0011", $"unknown type '{string.Join('.', tp.Path)}'",
                 tp.Path is [var single]
                     ? NameSuggestion.Note(single, NamesIn(scope, typesOnly: true))
                     : null);
@@ -11716,13 +11837,17 @@ public sealed class TypeChecker
         var args = FillDefaults(ts, resolvedArgs);
         if (args.Length != ts.Generics.Length)
         {
-            _de.Report("LYR-SEM0026", Severity.Error, tp.Span,
+            var tpNameAt = tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span;
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(tp.TypeArguments, tpNameAt),
                 $"generic type '{ts.Name}' expects {ts.Generics.Length} type argument(s), "
-                + $"got {args.Length}");
+                + $"got {args.Length}")
+            {
+                Labels = GenericParamDeclLabel(ts.Generics),
+            });
             return new NonValueType(ts, "type");
         }
 
-        CheckConstraints(ts.Generics, args, tp.Span);
+        CheckConstraints(ts.Generics, args, tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span, writtenArgs: tp.TypeArguments);
         return new NonValueType(ts, "type", new GenericInstance(ts, args));
     }
 
@@ -11777,10 +11902,19 @@ public sealed class TypeChecker
         if (tp.TypeArguments.Length != fs.Generics.Length)
         {
             foreach (var a in tp.TypeArguments) if (!IsPlaceholder(a)) ResolveType(a, scope);
-            return Report(tp.Span, "LYR-SEM0026", fs.Generics.Length == 0
-                ? $"'{fs.Name}' is not generic and takes no type arguments"
-                : $"generic function '{fs.Name}' expects {fs.Generics.Length} type argument(s), "
-                  + $"got {tp.TypeArguments.Length}");
+            var tpNameAt = tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span;
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(tp.TypeArguments, tpNameAt),
+                fs.Generics.Length == 0
+                    ? $"'{fs.Name}' is not generic and takes no type arguments"
+                    : $"generic function '{fs.Name}' expects {fs.Generics.Length} type argument(s), got {tp.TypeArguments.Length}")
+            {
+                Labels = fs.Generics.Length > 0
+                    ? GenericParamDeclLabel(fs.Generics)
+                    : fs.Declaration is FunctionDecl fdecl && fdecl.NameSpan.File.IsValid
+                        ? [new LabeledSpan(fdecl.NameSpan, "declared without type parameters here")]
+                        : null,
+            });
+            return LyrType.Error;
         }
 
         var declared = FnTypeOf(fs);
@@ -11797,11 +11931,17 @@ public sealed class TypeChecker
         if (expected is FnType wanted) UnifyInfer(declared, wanted, map, tp.Span);
         foreach (var generic in fs.Generics)
             if (!map.ContainsKey(generic))
-                return Report(tp.Span, "LYR-SEM0060",
+            {
+                _de.Report(new Diagnostic("LYR-SEM0060", Severity.Error, tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span,
                     $"cannot infer type argument '{generic.Name}' for '{fs.Name}' — this position "
-                    + "expects no particular function type; write it");
+                    + "expects no particular function type; write it")
+                {
+                    Labels = SingleGenericParamLabel(generic),
+                });
+                return LyrType.Error;
+            }
 
-        CheckInferredConstraints(fs.Generics, map, tp.Span);
+        CheckInferredConstraints(fs.Generics, map, tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span);
 
         // Which instance is meant is settled here, in declaration order, as for a call.
         _result.SetTypeArguments(tp, fs.Generics.Select(g => map[g]).ToArray());
@@ -11912,12 +12052,15 @@ public sealed class TypeChecker
         {
             var written = si.TypeArguments.Select(a => ResolveType(a, scope)).ToArray();
             if (written.Length != enumTs.Generics.Length)
-                _de.Report("LYR-SEM0026", Severity.Error, si.Span,
+                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(si.TypeArguments, si.NameSpan),
                     $"generic enum '{enumTs.Name}' expects {enumTs.Generics.Length} type "
-                    + $"argument(s), got {written.Length}");
+                    + $"argument(s), got {written.Length}")
+                {
+                    Labels = GenericParamDeclLabel(enumTs.Generics),
+                });
             else
             {
-                CheckConstraints(enumTs.Generics, written, si.Span);
+                CheckConstraints(enumTs.Generics, written, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: si.TypeArguments);
                 instance = new GenericInstance(enumTs, written);
             }
         }
@@ -11929,9 +12072,14 @@ public sealed class TypeChecker
         else if (enumTs.Generics.Length > 0 || si.TypeArguments.Length > 0)
         {
             // A generic enum without a context instance, or with type arguments on the variant.
-            _de.Report("LYR-SEM0026", Severity.Error, si.Span,
+            var siNameAt = si.NameSpan.File.IsValid ? si.NameSpan : si.Span;
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error,
+                si.TypeArguments.Length > 0 ? TypeArgsSpan(si.TypeArguments, siNameAt) : siNameAt,
                 $"generic enum '{enumTs.Name}' expects {enumTs.Generics.Length} type argument(s) "
-                + "— write them ('Enum<int>.Variant { … }') or use it where the type is known");
+                + "— write them ('Enum<int>.Variant { … }') or use it where the type is known")
+            {
+                Labels = GenericParamDeclLabel(enumTs.Generics),
+            });
             result = LyrType.Error;
         }
         else result = new NamedRef(enumTs);
@@ -12078,12 +12226,19 @@ public sealed class TypeChecker
         // `UnifyArms` asks the same question for `match` and never had the hole.
         if (IsAssignable(be, b, a, coercionSite: false)) return a;
         if (IsAssignable(ae, a, b, coercionSite: false)) return b;
-        _de.Report("LYR-SEM0016", Severity.Error, span, $"incompatible branch types: '{TypeFacts.Display(a)}' vs '{TypeFacts.Display(b)}'");
+        var aText = TypeFacts.Display(a);
+        var bText = TypeFacts.Display(b);
+        _de.Report(new Diagnostic("LYR-SEM0016", Severity.Error, be.Span,
+            $"incompatible branch types: '{aText}' vs '{bText}'")
+        {
+            PrimaryLabel = $"found '{bText}' here",
+            Labels = ae.Span.File.IsValid ? [new LabeledSpan(ae.Span, $"first branch has type '{aText}' here")] : null,
+        });
         return a;
     }
 
     private List<LyrType> CheckMatch(Node match, Expr scrutinee, MatchArm[] arms, SymbolTable scope, bool asExpression,
-        LyrType? expected = null)
+        LyrType? expected = null, List<Span>? armSpans = null)
     {
         var st = CheckExpr(scrutinee, scope);
         var bodies = new List<LyrType>();
@@ -12125,6 +12280,7 @@ public sealed class TypeChecker
                         if (expected is not null && !expected.IsError)
                             CheckAssignable(tail.Expr, tt, expected, tail.Span);
                         bodies.Add(tt);
+                        armSpans?.Add(tail.Span);
                         break;
                     }
 
@@ -12142,6 +12298,7 @@ public sealed class TypeChecker
                     if (expected is not null && !expected.IsError)
                         CheckAssignable(e, bt, expected, e.Span);
                     bodies.Add(bt);
+                    armSpans?.Add(e.Span);
                     break;
             }
         }
@@ -12240,13 +12397,19 @@ public sealed class TypeChecker
             : missing is [var only]
                 ? $"no arm matches '{only}'"
                 : $"no arm matches {string.Join(", ", missing.Select(m => $"'{m}'"))}";
+        var matchAt = match switch
+        {
+            MatchExpr me => me.Scrutinee.Span,
+            MatchStmt ms => ms.Scrutinee.Span,
+            _ => match.Span,
+        };
         if (_nonExhaustive is { } open)
-            _de.Report("LYR-SEM0050", Severity.Error, match.Span,
+            _de.Report("LYR-SEM0050", Severity.Error, matchAt,
                 $"match on '{TypeFacts.Display(scrutinee)}' is not exhaustive — {what}",
                 DiagnosticNote.Help($"'{open.Name}' is '@NonExhaustive': a later version of its package may add to it, "
                                    + "so a match outside that package covers it with a '_' or binding arm"));
         else
-            _de.Report("LYR-SEM0050", Severity.Error, match.Span,
+            _de.Report("LYR-SEM0050", Severity.Error, matchAt,
                 $"match on '{TypeFacts.Display(scrutinee)}' is not exhaustive — {what}");
     }
 
@@ -12584,21 +12747,32 @@ public sealed class TypeChecker
         return true;
     }
 
-    private LyrType UnifyArms(List<LyrType> bodies, Span span, string what = "match arms")
+    private LyrType UnifyArms(List<LyrType> bodies, Span span, string what = "match arms", IReadOnlyList<Span>? armSpans = null)
     {
         if (bodies.Count == 0) return LyrType.Error;
         var result = bodies[0];
+        var firstAt = armSpans is { Count: > 0 } ? armSpans[0] : default;
         for (var i = 1; i < bodies.Count; i++)
         {
             if (bodies[i].IsError) continue;
-            if (result.IsError) { result = bodies[i]; continue; }
+            if (result.IsError) { result = bodies[i]; firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default; continue; }
             // A diverging arm ('throw', 'panic') contributes nothing (§6.9): it never delivers a
             // value the others would have to agree with. All arms diverging is 'never'.
             if (bodies[i] is NeverType) continue;
-            if (result is NeverType) { result = bodies[i]; continue; }
+            if (result is NeverType) { result = bodies[i]; firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default; continue; }
             if (LyrType.Equal(result, bodies[i])) continue;
             if (WidenAgainstNull(result, bodies[i]) is { } widened) { result = widened; continue; }
-            _de.Report("LYR-SEM0016", Severity.Error, span, $"{what} have incompatible types: '{TypeFacts.Display(result)}' vs '{TypeFacts.Display(bodies[i])}'");
+            var mismatchAt = armSpans is not null && i < armSpans.Count && armSpans[i].File.IsValid ? armSpans[i] : span;
+            var expectedText = TypeFacts.Display(result);
+            var actualText = TypeFacts.Display(bodies[i]);
+            _de.Report(new Diagnostic("LYR-SEM0016", Severity.Error, mismatchAt,
+                $"{what} have incompatible types: '{expectedText}' vs '{actualText}'")
+            {
+                PrimaryLabel = mismatchAt == span ? null : $"found '{actualText}' here",
+                Labels = firstAt.File.IsValid && firstAt != mismatchAt
+                    ? [new LabeledSpan(firstAt, $"first arm has type '{expectedText}' here")]
+                    : null,
+            });
             break;
         }
         return result;
@@ -13677,7 +13851,11 @@ public sealed class TypeChecker
             // a shape the family's synthesis has no form for (05 §14 rule 6): said as such, not as a missing member
             if (_familyExpanding is { } family && FamilyShapeRefusal(family, field) is { } why)
             {
-                _de.Report("LYR-SEM0135", Severity.Error, fo.Span, why);
+                var fieldAt = DeclNameSpan(field.Symbol?.Declaration, default);
+                _de.Report(new Diagnostic("LYR-SEM0135", Severity.Error, fo.Span, why)
+                {
+                    Labels = fieldAt.File.IsValid ? [new LabeledSpan(fieldAt, $"field '{field.Name}' declared here")] : null,
+                });
                 continue;
             }
             if (ReparsedLoop(fo) is not { } fresh) return;
@@ -14926,7 +15104,8 @@ public sealed class TypeChecker
     /// <summary>Where the type a mismatch is measured against is written, while a binding is checked.</summary>
     private Span? _expectedAt;
 
-    private void CheckAssignable(Expr expr, LyrType from, LyrType to, Span span)
+    private void CheckAssignable(Expr expr, LyrType from, LyrType to, Span span,
+        string? paramName = null, Span? paramSpan = null)
     {
         // An optional of an interface made here is made the way the interface is, the value
         // lifted and then wrapped: '?Greeter' from a 'Cat' asks what 'Greeter' from a 'Cat'
@@ -14972,18 +15151,40 @@ public sealed class TypeChecker
                     ? " — C calls a function by its address alone: a function by its name, or a lambda that captures "
                       + "nothing and throws nothing, of the same signature"
                 : "";
-            if (_expectedAt is { } at)
-                _de.Report(new Diagnostic("LYR-SEM0001", Severity.Error, span, $"cannot assign '{fromText}' to '{toText}'{hint}")
-                {
-                    Labels = [new LabeledSpan(at, $"expected '{toText}' here")],
-                });
-            else
-                _de.Report("LYR-SEM0001", Severity.Error, span,
-                    $"cannot assign '{fromText}' to '{toText}'{hint}");
+            var notes = ConversionHelp(expr, from, to, fromText, toText);
+            var labels = paramSpan is { File.IsValid: true } ps && paramName is not null
+                ? new[] { new LabeledSpan(ps, $"parameter '{paramName}' expects '{toText}' here") }
+                : _expectedAt is { File.IsValid: true } at
+                    ? new[] { new LabeledSpan(at, $"expected '{toText}' here") }
+                    : null;
+            _de.Report(new Diagnostic("LYR-SEM0001", Severity.Error, span, $"cannot assign '{fromText}' to '{toText}'{hint}", notes)
+            {
+                PrimaryLabel = paramName is not null ? $"expected '{toText}' for parameter '{paramName}'" : null,
+                Labels = labels,
+            });
             return;
         }
 
         AdaptLiteralType(expr, to);
+    }
+
+    private DiagnosticNote[] ConversionHelp(Expr expr, LyrType from, LyrType to, string fromText, string toText)
+    {
+        if (from is Optional { Inner: var inner } && (LyrType.Equal(inner, to) || IsAssignable(expr, inner, to)))
+            return [DiagnosticNote.Help($"unwrap '{fromText}' with '?? <default>' or narrow with 'if (let v = ...)'")];
+        if (to is PrimitiveType { Kind: PrimitiveKind.String })
+        {
+            if (from is PrimitiveType { Kind: not (PrimitiveKind.String or PrimitiveKind.Void) })
+                return [DiagnosticNote.Help($"convert '{fromText}' to 'string' with '.show()' or string interpolation 'f\"{{...}}\"'")];
+            if (from is StringViewType)
+                return [DiagnosticNote.Help("convert 'StringView' to 'string' with '.toString()'")];
+        }
+        if ((from is SliceOf sl && to is ArrayOf ar && LyrType.Equal(sl.Element, ar.Element))
+            || (from is InlineArrayOf ia && to is ArrayOf iar && LyrType.Equal(ia.Element, iar.Element)))
+            return [DiagnosticNote.Help("copy into a heap array with '.toArray()'")];
+        if (TypeFacts.IsNumeric(from) && TypeFacts.IsNumeric(to))
+            return [DiagnosticNote.Help($"cast explicitly with 'as {toText}'")];
+        return [];
     }
 
     /// <summary>
@@ -15562,8 +15763,9 @@ public sealed class TypeChecker
                     return reached;
                 }
                 if (sym is ImportBindingSymbol ibt) sym = ibt.Target;
+                var nNameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
                 if (sym is null)
-                    return Report(n.Span, "LYR-SEM0011", $"unresolved type '{string.Join('.', n.Path)}'");
+                    return Report(nNameAt, "LYR-SEM0011", $"unresolved type '{string.Join('.', n.Path)}'");
                 // 'Self' in the body of a generic type is the type at its own parameters.
                 if (n.Path is ["Self"] && n.TypeArguments.Length == 0 && sym is TypeSymbol { Generics.Length: > 0 } selfType)
                     return new GenericInstance(selfType, selfType.Generics.Select(g => (LyrType)new TypeParamType(g)).ToArray());
@@ -15573,21 +15775,21 @@ public sealed class TypeChecker
                 if (ReferenceEquals(sym, _slice)) // Slice<T> becomes the internal SliceOf
                 {
                     if (n.TypeArguments.Length != 1)
-                        return Report(n.Span, "LYR-SEM0026",
+                        return Report(TypeArgsSpan(n.TypeArguments, nNameAt), "LYR-SEM0026",
                             $"'Slice' expects exactly 1 type argument, got {n.TypeArguments.Length}");
                     return new SliceOf(ResolveType(n.TypeArguments[0], scope));
                 }
                 if (ReferenceEquals(sym, _stringView)) // StringView becomes the internal StringViewType
                 {
                     if (n.TypeArguments.Length != 0)
-                        return Report(n.Span, "LYR-SEM0026",
+                        return Report(TypeArgsSpan(n.TypeArguments, nNameAt), "LYR-SEM0026",
                             $"'StringView' takes no type argument, got {n.TypeArguments.Length}");
                     return LyrType.StringView;
                 }
                 if (ReferenceEquals(sym, _coroutine)) // Coroutine<Y, R = void> becomes the internal CoroutineOf
                 {
                     if (n.TypeArguments.Length is not (1 or 2))
-                        return Report(n.Span, "LYR-SEM0026",
+                        return Report(TypeArgsSpan(n.TypeArguments, nNameAt), "LYR-SEM0026",
                             $"'Coroutine' expects 1 or 2 type arguments — what it yields, and what it returns — got {n.TypeArguments.Length}");
                     return new CoroutineOf(ResolveType(n.TypeArguments[0], scope))
                         { Result = n.TypeArguments.Length == 2 ? ResolveType(n.TypeArguments[1], scope) : LyrType.Void };
@@ -15602,7 +15804,7 @@ public sealed class TypeChecker
                     // too: the fixation is part of the type.
                     return MakeGenericInstance(gts, n, scope);
                 }
-                return SymbolToType(sym, scope, n.Span);
+                return SymbolToType(sym, scope, nNameAt);
             // 'T.[f]' (11 §4 rule 3): the type of the field the round's
             // variable names — of the type the round walks; in the body checked once, before the
             // rounds, no type yet
@@ -15752,13 +15954,18 @@ public sealed class TypeChecker
             return null;
         }
         var args = FillDefaults(alias, written.Select(a => ResolveType(a, scope)).ToArray());
+        var aliasAt = use is not null ? TypeArgsSpan(use.TypeArguments, use.NameSpan.File.IsValid ? use.NameSpan : span) : span;
         if (args.Length != alias.Generics.Length)
         {
-            Report(span, "LYR-SEM0026", $"the type alias '{alias.Name}' expects {alias.Generics.Length} type argument(s), got {args.Length}");
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, aliasAt,
+                $"the type alias '{alias.Name}' expects {alias.Generics.Length} type argument(s), got {args.Length}")
+            {
+                Labels = GenericParamDeclLabel(alias.Generics),
+            });
             return null;
         }
         if (args.Any(ContainsError)) return null;
-        CheckConstraints(alias.Generics, args, span);
+        CheckConstraints(alias.Generics, args, aliasAt, writtenArgs: use?.TypeArguments);
         var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < args.Length; i++) map[alias.Generics[i]] = args[i];
         return map;
@@ -15817,9 +16024,14 @@ public sealed class TypeChecker
             positional.Add(resolved);
         }
         var args = FillDefaults(ts, positional.ToArray());
+        var nNameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
         if (ts.Generics.Length != args.Length)
-            _de.Report("LYR-SEM0026", Severity.Error, n.Span,
-                $"generic type '{ts.Name}' expects {ts.Generics.Length} type argument(s), got {args.Length}");
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error,
+                n.TypeArguments.Length > 0 ? TypeArgsSpan(n.TypeArguments, nNameAt) : nNameAt,
+                $"generic type '{ts.Name}' expects {ts.Generics.Length} type argument(s), got {args.Length}")
+            {
+                Labels = GenericParamDeclLabel(ts.Generics),
+            });
         // A written instance meets the bounds of its declaration where it is written — in a
         // signature, a field, an annotation —, once for the place, not first where a call builds
         // one: 'fn f(s: Set<NoHash>)' is the signature's error.
@@ -15827,7 +16039,7 @@ public sealed class TypeChecker
         // bounds with it: 'extend<I, E> MapIter<I, E>' is MapIter's, whatever its own list says.
         else if (args.Length > 0 && !args.Any(ContainsError) && !BlockTargets.Contains(n)
                  && !AliasBodies.Contains(n) && _boundsChecked.Add(n))
-            CheckConstraints(ts.Generics, args, n.Span);
+            CheckConstraints(ts.Generics, args, nNameAt, writtenArgs: n.TypeArguments);
         if (args.Length == 0 && fixations is null) return new NamedRef(ts);
         return new GenericInstance(ts, args) { Fixations = fixations?.ToArray() };
     }
@@ -15971,7 +16183,7 @@ public sealed class TypeChecker
                 _de.Report(sym is null ? "LYR-SEM0011" : "LYR-SEM0065", Severity.Error, attribute.PathSpan,
                     sym is null
                         ? $"unknown type '{written}'"
-                        : $"'@{written}' cannot sit on a parameter — '@callerExpr' alone does");
+                        : $"'@{written}' cannot sit on a parameter — ':: [OnParameter]' attributes, '@callerExpr', '@callerLine', and '@callerFile' alone do");
                 continue;
             }
             _result.BindRef(attribute, ts);
@@ -16034,6 +16246,34 @@ public sealed class TypeChecker
     /// a <c>Test</c> struct of a program's own is data, not a test.</summary>
     private bool IsCanonicalTest(TypeSymbol ts) =>
         ReferenceEquals(ts, _comp.FindModule(["std", "core"])?.Members.LookupLocal("Test"));
+
+    private static Span DeclNameSpan(Node? decl, Span fallback) =>
+        decl is INamedDecl named && named.NameSpan.File.IsValid ? named.NameSpan : decl?.Span ?? fallback;
+
+    private static Span TypeArgsSpan(TypeNode[] args, Span fallback) =>
+        args.Length > 0 && args[0].Span.File.IsValid && args[^1].Span.File.IsValid
+            ? Span.Union(args[0].Span, args[^1].Span)
+            : fallback;
+
+    private static LabeledSpan[]? GenericParamDeclLabel(GenericParamSymbol[] generics)
+    {
+        if (generics.Length == 0) return null;
+        var first = DeclNameSpan(generics[0].Declaration, default);
+        var last = DeclNameSpan(generics[^1].Declaration, default);
+        if (!first.File.IsValid || !last.File.IsValid) return null;
+        var span = Span.Union(first, last);
+        return span.File.IsValid
+            ? [new LabeledSpan(span, $"declared with {generics.Length} type parameter(s) here")]
+            : null;
+    }
+
+    private static LabeledSpan[]? SingleGenericParamLabel(GenericParamSymbol generic)
+    {
+        var at = DeclNameSpan(generic.Declaration, default);
+        return at.File.IsValid
+            ? [new LabeledSpan(at, $"type parameter '{generic.Name}' declared here")]
+            : null;
+    }
 
     private LyrType Report(Span span, string code, string message)
     {

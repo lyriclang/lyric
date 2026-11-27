@@ -7,4 +7,7 @@ error[LYR-PAR0025]: expected a declaration, got '1'
   |
 1 | 1 + 2;
   | ^
+  |
+  = help: top-level declarations start with 'module', 'import', 'pub', 'internal', 'private', 'sealed', 'fn', 'mut', 'inline', 'macro', 'struct', 'class', 'enum', 'interface', 'extend', 'type', 'opaque', 'let', 'var', or 'extern'
+  = help: executable statements belong inside 'fn main()' or a function body
 

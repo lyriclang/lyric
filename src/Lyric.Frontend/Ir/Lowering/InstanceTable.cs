@@ -312,17 +312,19 @@ internal sealed partial class InstanceTable
                 : [.. chain.Take(3).Select(Shorten), $"… {chain.Count - 4} more …", Shorten(chain[^1])];
             throw new UnsupportedConstructException(LoweringDiagnostics.Unending,
                 $"the instantiation does not end: a chain of {MaxDepth} instances, each body asking for the next — "
-                + string.Join(" → ", shown)
-                + ". A function that calls itself with a type built from its own asks for a new instance at every "
-                + "level; give the recursion a type that stays the same", span);
+                + string.Join(" → ", shown),
+                span,
+                "a function that calls itself with a type built from its own asks for a new instance at every "
+                + "level — give the recursion a type that stays the same");
         }
         if (_pending.Count < MaxInstances) return;
 
         throw new UnsupportedConstructException(LoweringDiagnostics.Unending,
             $"the monomorphization does not terminate: {_pending.Count} instances and still "
-            + $"asking for '{name}'. A method whose result type is built from its own element "
-            + "type demands an instance for the next one, and so on without end — write it as a "
-            + "free function, which is instantiated per use rather than per instance", span);
+            + $"asking for '{name}'",
+            span,
+            "a method whose result type is built from its own element type demands an instance for the next one, "
+            + "and so on without end — write it as a free function, which is instantiated per use rather than per instance");
     }
 
     /// <summary>An instance's name as a chain shows it: without the modules, as the source names it,
