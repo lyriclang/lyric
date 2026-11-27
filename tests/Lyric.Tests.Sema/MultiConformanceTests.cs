@@ -131,4 +131,121 @@ public class MultiConformanceTests
             """);
         Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0003");
     }
+
+    [Fact]
+    public void Blanket_into_boxes_values_through_from_binding()
+    {
+        var de = Check("""
+            import std.core { From, Into };
+
+            struct Seed {
+                n: int,
+            }
+
+            struct Target :: [From<Seed>] {
+                value: int,
+                static fn from(v: Seed): Target {
+                    return Target { value = v.n * 2 };
+                }
+            }
+
+            fn accept(x: Into<Target>): int {
+                return x.into().value;
+            }
+
+            fn main(): int {
+                let boxed: Into<Target> = Seed { n = 5 };
+                return boxed.into().value + accept(Seed { n = 3 });
+            }
+            """);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics));
+    }
+
+    [Fact]
+    public void Multi_interface_extend_allows_same_arity_overloads_for_generic_instances()
+    {
+        var de = Check("""
+            import std.core { From };
+
+            struct Cell<T> {
+                value: T,
+            }
+
+            extend Cell<int> :: From<string> & From<bool> {
+                static fn from(s: string): Cell<int> {
+                    return Cell<int> { value = s.length() };
+                }
+                static fn from(b: bool): Cell<int> {
+                    return Cell<int> { value = if (b) 1 else 0 };
+                }
+            }
+
+            fn makeFrom<U, T :: [From<U>]>(u: U): T {
+                return T.from(u);
+            }
+
+            fn main(): int {
+                let a = Cell<int>.from("abc");
+                let b = Cell<int>.from(true);
+                let c: Cell<int> = makeFrom("hello");
+                let d: Cell<int> = makeFrom(false);
+                return a.value + b.value + c.value + d.value;
+            }
+            """);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics));
+    }
+
+    [Fact]
+    public void Generic_method_constraint_substitutes_owner_type_parameter()
+    {
+        var de = Check("""
+            interface Maker<T> {
+                static fn make(v: T): int;
+            }
+
+            struct Own<T> {
+                seed: T,
+                fn run<U :: [Maker<T>]>(): int {
+                    return U.make(this.seed);
+                }
+            }
+
+            struct IntMaker :: [Maker<int>] {
+                static fn make(v: int): int { return v + 1; }
+            }
+
+            fn main(): int {
+                let o = Own<int> { seed = 41 };
+                return o.run<IntMaker>();
+            }
+            """);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics));
+    }
+
+    [Fact]
+    public void Generic_method_constraint_rejects_mismatched_owner_type_parameter()
+    {
+        var de = Check("""
+            interface Maker<T> {
+                static fn make(v: T): int;
+            }
+
+            struct Own<T> {
+                seed: T,
+                fn run<U :: [Maker<T>]>(): int {
+                    return U.make(this.seed);
+                }
+            }
+
+            struct StrMaker :: [Maker<string>] {
+                static fn make(v: string): int { return v.length(); }
+            }
+
+            fn main(): int {
+                let o = Own<int> { seed = 41 };
+                return o.run<StrMaker>();
+            }
+            """);
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0028");
+    }
 }

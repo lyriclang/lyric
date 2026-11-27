@@ -70,6 +70,67 @@ public class GlobalBindingTests
             fn main(): int { z.stand = 42; return z.stand; }
             """);
 
+    private static DiagnosticEngine CheckModules(params (string File, string ModuleName, string Source)[] modules)
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        foreach (var (file, moduleName, source) in modules)
+        {
+            var id = sm.AddVirtual(file, source);
+            var ast = new Parser(sm, id, de).ParseModule();
+            if (moduleName == "main") comp.AddModule(ast);
+            else comp.AddModule(ast, moduleName);
+        }
+        Semantics.Analyze(comp, comp.Resolve(), de);
+        return de;
+    }
+
+    [Fact]
+    public void A_qualified_module_var_supports_assign_compound_increment_and_place()
+    {
+        var de = CheckModules(
+            ("counter.lyr", "counter", """
+                pub var count: int = 1;
+                """),
+            ("main.lyr", "main", """
+                import counter;
+
+                fn bump(&v: int): void {
+                    v += 10;
+                }
+
+                fn main(): int {
+                    counter.count = 5;
+                    counter.count += 2;
+                    counter.count++;
+                    bump(&counter.count);
+                    return counter.count;
+                }
+                """));
+        Assert.False(de.HasErrors, string.Join(" | ", de.Diagnostics));
+    }
+
+    [Fact]
+    public void A_qualified_module_let_rejects_write_with_immutable_note()
+    {
+        var de = CheckModules(
+            ("counter.lyr", "counter", """
+                pub let fixedValue: int = 7;
+                """),
+            ("main.lyr", "main", """
+                import counter;
+
+                fn main(): int {
+                    counter.fixedValue = 9;
+                    return counter.fixedValue;
+                }
+                """));
+        var d = Assert.Single(de.Diagnostics, x => x.Code == "LYR-SEM0019");
+        Assert.Contains("module-level 'let'", d.Message);
+        Assert.Contains(d.Notes ?? [], n => n.Message == "declared immutable here");
+    }
+
     [Fact]
     public void The_name_itself_cannot_be_rebound() =>
         // The only thing the rule really prevents.

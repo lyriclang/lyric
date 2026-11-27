@@ -151,6 +151,8 @@ public sealed class TypeChecker
         _de = de;
         _result.SourceText = comp.TextOf;
         _result.ConformanceBlock = ConformanceBlockFor;
+        _result.BlockBinding = BlockBindingFor;
+        _result.BlanketBlockFor = BlanketBlockOf;
         _result.Satisfies = SatisfiesAt;
         _result.ValueInterface = iface => ValueUsable(iface, out _);
         _result.MetaFields = MetaFieldsOf;
@@ -516,21 +518,46 @@ public sealed class TypeChecker
     /// <c>from(v: string)</c> for <c>From&lt;string&gt;</c>. The instance tells them apart, and a
     /// call by its arguments' types.
     /// </summary>
-    private bool AnswerTwoInstances(TypeSymbol owner, FunctionSymbol a, FunctionSymbol b)
+    private bool AnswerTwoInstances(TypeSymbol owner, FunctionSymbol a, FunctionSymbol b, LyrType? receiver = null)
     {
-        var at = SelfType(owner);
         var answers = new List<(TypeSymbol Iface, LyrType Instance, FunctionSymbol Member)>();
-        foreach (var (iface, subst) in InterfacesOf(owner))
+
+        void CollectFrom(IEnumerable<(TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> subst)> conformanceList,
+            LyrType at, Func<FunctionSymbol, bool> acceptsCandidate)
         {
-            if (iface.Generics.Length == 0) continue;
-            if (iface.Members.LookupLocal(a.Name) is not FunctionSymbol { Declaration: FunctionDecl promised } member) continue;
-            var want = (FnType)Substitute(FnTypeOf(member), WithSelf(subst, iface, at));
-            if (ContainsError(want)) continue;
-            var instance = InstanceOfConformance(iface, subst);
-            foreach (var candidate in new[] { a, b })
-                if (SignatureMismatch(want, promised, candidate, at) is null)
-                    answers.Add((iface, instance, candidate));
+            foreach (var (iface, subst) in conformanceList)
+            {
+                if (iface.Generics.Length == 0) continue;
+                if (iface.Members.LookupLocal(a.Name) is not FunctionSymbol { Declaration: FunctionDecl promised } member) continue;
+                var want = (FnType)Substitute(FnTypeOf(member), WithSelf(subst, iface, at));
+                if (ContainsError(want)) continue;
+                var instance = InstanceOfConformance(iface, subst);
+                foreach (var candidate in new[] { a, b })
+                    if (acceptsCandidate(candidate) && SignatureMismatch(want, promised, candidate, at) is null)
+                        answers.Add((iface, instance, candidate));
+            }
         }
+
+        var ownSeen = new List<LyrType>();
+        var ownList = DeclaredInterfaceNodes(owner).SelectMany(node => ClosureOfNode(node, ownSeen));
+        CollectFrom(ownList, SelfType(owner), c => _comp.Extensions.BlockOf(c) is null);
+
+        foreach (var block in _comp.Extensions.Blocks)
+        {
+            if (!ReferenceEquals(block.Target, owner) || !_comp.Reaches(_currentModule, block)) continue;
+            if (receiver is not null && block.Decl.Target is NamedType { TypeArguments.Length: > 0 }
+                && BlockSubstitution(block, receiver, open: true) is null)
+                continue;
+            var blockAt = block.Decl.Target is NamedType { TypeArguments.Length: > 0 } ? BlockTargetType(block) : SelfType(owner);
+            var blockSeen = new List<LyrType>();
+            var blockList = block.Decl.Interfaces.SelectMany(node => ClosureOfNode(node, blockSeen, block.MethodScope));
+            CollectFrom(blockList, blockAt, c =>
+            {
+                var ownerBlock = _comp.Extensions.BlockOf(c);
+                return ReferenceEquals(ownerBlock, block) || ownerBlock is null;
+            });
+        }
+
         return answers.Any(x => ReferenceEquals(x.Member, a)
             && answers.Any(y => ReferenceEquals(y.Member, b) && ReferenceEquals(x.Iface, y.Iface) && !LyrType.Equal(x.Instance, y.Instance)));
     }
@@ -2618,7 +2645,7 @@ public sealed class TypeChecker
                 continue;
             }
 
-            var entry = ResolveType(node, _currentModule?.Members ?? _comp.Builtins);
+            var entry = ResolveType(node, from?.MethodScope ?? _currentModule?.Members ?? _comp.Builtins);
             if (entrySeen.FirstOrDefault(e => LyrType.Equal(e.Type, entry)) is { Type: not null } first)
             {
                 _de.Report("LYR-SEM0078", Severity.Error, NodeSpan(node),
@@ -2633,7 +2660,7 @@ public sealed class TypeChecker
             CheckFixedAnswers(node, direct, entry, self ?? SelfType(implementer), name);
 
 
-            foreach (var (iface, subst) in ClosureOfNode(node, seen))
+            foreach (var (iface, subst) in ClosureOfNode(node, seen, from?.MethodScope))
             {
                 if (iface.Declaration is not InterfaceDecl idecl) continue;
                 var implied = ReferenceEquals(iface, direct) ? "" : $" (implied by '{direct.Name}')";
@@ -2697,7 +2724,7 @@ public sealed class TypeChecker
                             // Recorded as a plain member's answer is: no table holds a generic
                             // member, and the lowering asks which block's it is by the interface.
                             _result.RecordConformanceImpl(implementer, iface, im.Name,
-                                InstanceOfConformance(iface, subst), answering);
+                                InstanceOfConformance(iface, subst), answering, self);
                             CheckWitnessWord(answering, implementer, iface, name, NodeSpan(node));
                             continue;
                         }
@@ -2718,11 +2745,11 @@ public sealed class TypeChecker
                         // overloads apart by name; this is the comparison it would otherwise have
                         // to repeat.
                         _result.RecordConformanceImpl(implementer, iface, im.Name,
-                            InstanceOfConformance(iface, subst), satisfying);
+                            InstanceOfConformance(iface, subst), satisfying, self);
                         // A generic member as the witness: the instance the lowering
                         // calls, its own parameters as the conformance bound them.
                         if (satisfying.Generics.Length > 0 && im.Generics.Length == 0
-                            && WitnessArguments(want, satisfying, WitnessSignature(satisfying, at)) is { } witness)
+                            && WitnessArguments(want, satisfying, WitnessSignature(satisfying, at), OwnerSubstOf(satisfying, at)) is { } witness)
                             _result.RecordWitnessArguments(satisfying, InstanceOfConformance(iface, subst),
                                 satisfying.Generics.Select(g => witness[g]).ToArray());
                         CheckWitnessWord(satisfying, implementer, iface, name, NodeSpan(node));
@@ -3001,7 +3028,8 @@ public sealed class TypeChecker
     /// member <paramref name="want"/>: its parameters and return unified with the
     /// member's, every own parameter bound, every constraint holding for what it bound. <c>null</c>
     /// where none does.</summary>
-    private Dictionary<GenericParamSymbol, LyrType>? WitnessArguments(FnType want, FunctionSymbol impl, FnType have)
+    private Dictionary<GenericParamSymbol, LyrType>? WitnessArguments(FnType want, FunctionSymbol impl, FnType have,
+        Dictionary<GenericParamSymbol, LyrType>? ownerSubst = null)
     {
         if (want.Parameters.Length != have.Parameters.Length) return null;
         var found = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
@@ -3016,12 +3044,27 @@ public sealed class TypeChecker
             if (!found.TryGetValue(g, out var bound)) return null;
             binding[g] = bound;
         }
+        var constraintSubst = ownerSubst is null
+            ? binding
+            : new Dictionary<GenericParamSymbol, LyrType>(binding, ReferenceEqualityComparer.Instance);
+        if (ownerSubst is not null)
+            foreach (var (param, bound) in ownerSubst) constraintSubst.TryAdd(param, bound);
         foreach (var g in impl.Generics)
             foreach (var c in g.Constraints)
                 if (ConstraintInterface(c) is { } ci
-                    && !Satisfies(binding[g], ci, Substitute(ResolveType(c, _currentModule?.Members ?? _comp.Builtins), binding)))
+                    && !Satisfies(binding[g], ci, Substitute(ResolveType(c, _currentModule?.Members ?? _comp.Builtins), constraintSubst)))
                     return null;
         return binding;
+    }
+
+    private Dictionary<GenericParamSymbol, LyrType>? OwnerSubstOf(FunctionSymbol member, LyrType? at)
+    {
+        if (at is null) return null;
+        if (_comp.Extensions.BlockOf(member) is { Generics.Length: > 0 } block)
+            return BlockSubstitution(block, at, open: true);
+        if (at is GenericInstance gi && gi.Definition.Members.OverloadsLocal(member.Name).Any(m => ReferenceEquals(m, member)))
+            return SubstMap(gi);
+        return null;
     }
 
     /// <summary>A candidate's signature at the site's target: from a GENERIC block it speaks in that
@@ -5024,7 +5067,7 @@ public sealed class TypeChecker
 
             // A type or module name is not a value. As a member TARGET it is legitimate all the same,
             // so no immediate error here; CheckExpr reports it where a value is needed.
-            TypeSymbol ts => new NonValueType(ts, "type"),
+            TypeSymbol ts => TypeAsNonValue(ts, id.Span),
             GenericParamSymbol gp => new NonValueType(gp, "type parameter"),
             ModuleSymbol ms => new NonValueType(ms, "module"),
 
@@ -5270,8 +5313,8 @@ public sealed class TypeChecker
             // the way in differs, and reading the receiver's type as a value type finds nothing
             // here. A builtin's statics are all its blocks': 'int8.parse(s, 16)'. A generic type's
             // are named with type arguments the set does not substitute, so its blocks stay out.
-            case MemberExpr mem when ReceiverTypeOf(mem) is NonValueType { Symbol: TypeSymbol named }:
-                return MemberOverloads(named, mem.Member, withBlocks: named.Generics.Length == 0);
+            case MemberExpr mem when ReceiverTypeOf(mem) is NonValueType { Symbol: TypeSymbol named, Instance: var written }:
+                return MemberOverloads(named, mem.Member, withBlocks: named.Generics.Length == 0 || written is not null, receiver: written);
 
             // A MODULE-qualified name ('net.localPort', alias or dotted path): the module's
             // members hold the whole overload set, and the qualified route must see the same
@@ -5285,7 +5328,7 @@ public sealed class TypeChecker
             // A method or an extension. Both scopes contribute, because both are searched when a
             // member is looked up: own members first, then the visible extensions.
             case MemberExpr mem when TypeFacts.SymbolOf(ReceiverTypeOf(mem)) is { } ts:
-                return MemberOverloads(ts, mem.Member, withBlocks: true);
+                return MemberOverloads(ts, mem.Member, withBlocks: true, receiver: ReceiverTypeOf(mem));
 
             // A block on a shape, 'extend<T> T[]': its members are the scope, where the
             // receiver meets the block's target and constraints.
@@ -5301,18 +5344,19 @@ public sealed class TypeChecker
     /// scope 08 §1.2 counts in. Members of several CONFORMANCE blocks are scoped to their
     /// interfaces, not a set to choose from: the lookup refused the unqualified call
     /// already.</summary>
-    private List<OverloadCandidate> MemberOverloads(TypeSymbol ts, string member, bool withBlocks)
+    private List<OverloadCandidate> MemberOverloads(TypeSymbol ts, string member, bool withBlocks, LyrType? receiver = null)
     {
         var found = ts.Members.OverloadsLocal(member).Where(MayName)
             .Select(f => new OverloadCandidate(f, FromExtension: false)).ToList();
         if (!withBlocks) return found;
-        // Blocks giving instances of one generic interface hold one set the arguments choose
-        // from (05 §3 rule 5), not names scoped to their interfaces.
-        var scoped = ConformanceBlocksNaming(ts, member) > 1 && !InstancesOfOneInterface(ts, member);
+        var scoped = ConformanceBlocksNaming(ts, member, receiver) > 1 && !InstancesOfOneInterface(ts, member, receiver);
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
             if (ext.Symbol.Name == member
                 && _comp.Reaches(_currentModule, ext)
                 && MayName(ext.Symbol)
+                && (receiver is null || ext.Block.Generics.Length > 0
+                    || ext.Block.Decl.Target is not NamedType { TypeArguments.Length: > 0 }
+                    || BlockSubstitution(ext.Block, receiver, open: true) is not null)
                 && !(scoped && ext.InConformanceBlock)
                 && !found.Any(c => ReferenceEquals(c.Fn, ext.Symbol)))
                 found.Add(new OverloadCandidate(ext.Symbol, FromExtension: true));
@@ -5321,10 +5365,13 @@ public sealed class TypeChecker
 
     /// <summary>Do the conformance blocks that implement a name all give instances of one generic
     /// interface — <c>From&lt;int&gt;</c> and <c>From&lt;string&gt;</c>?</summary>
-    private bool InstancesOfOneInterface(TypeSymbol ts, string member)
+    private bool InstancesOfOneInterface(TypeSymbol ts, string member, LyrType? receiver = null)
     {
         var given = _comp.Extensions.MethodsFor(ts)
-            .Where(ext => ext.Symbol.Name == member && ext.InConformanceBlock)
+            .Where(ext => ext.Symbol.Name == member && ext.InConformanceBlock
+                && (receiver is null || ext.Block.Generics.Length > 0
+                    || ext.Block.Decl.Target is not NamedType { TypeArguments.Length: > 0 }
+                    || BlockSubstitution(ext.Block, receiver, open: true) is not null))
             .Select(ext => ext.Block).Distinct()
             .SelectMany(block => block.Decl.Interfaces.Select(node => Conformance.InterfaceOf(node, _binding)))
             .Distinct().ToList();
@@ -5332,11 +5379,14 @@ public sealed class TypeChecker
     }
 
     /// <summary>How many conformance BLOCKS implement a name — blocks, not members: one block that
-    /// holds the name at two counts is an overload set (08 §1.2), two blocks that hold it are the
-    /// scoped exception (05 §3.4).</summary>
-    private int ConformanceBlocksNaming(TypeSymbol ts, string member) =>
+    /// holds the name at two counts is an overload set, two blocks that hold it are the
+    /// scoped exception.</summary>
+    private int ConformanceBlocksNaming(TypeSymbol ts, string member, LyrType? receiver = null) =>
         _comp.Extensions.MethodsFor(ts)
-            .Where(ext => ext.Symbol.Name == member && ext.InConformanceBlock)
+            .Where(ext => ext.Symbol.Name == member && ext.InConformanceBlock
+                && (receiver is null || ext.Block.Generics.Length > 0
+                    || ext.Block.Decl.Target is not NamedType { TypeArguments.Length: > 0 }
+                    || BlockSubstitution(ext.Block, receiver, open: true) is not null))
             .Select(ext => ext.Block).Distinct().Count();
 
     /// <summary>One function a call could mean, and whether it came from an <c>extend</c> block
@@ -5394,19 +5444,23 @@ public sealed class TypeChecker
     /// <summary>The chosen overload's type, seen from the call site: through the receiver's
     /// instance for a method of a generic type, through the block's binding for a shape's block,
     /// plain otherwise.</summary>
-    private LyrType OverloadTypeOf(FunctionSymbol chosen, Expr callee) =>
-        callee is MemberExpr shaped && IsShape(ReceiverTypeOf(shaped))
-            && _comp.Extensions.BlockOf(chosen) is { } block && IsShapeBlock(block)
-            && BlockSubstitution(block, ReceiverTypeOf(shaped)) is { } map
-            ? Substitute(FnTypeOf(chosen), map)
-        : callee is MemberExpr mem && ReceiverTypeOf(mem) is GenericInstance gi
-            ? Substitute(FnTypeOf(chosen), SubstMap(gi))
-            // A static through the instance its receiver names, 'Box<int>.from(1)': the same
-            // instance. Without it one of two 'from' was typed in the type's own 'T' — "cannot
-            // assign 'int' to 'T'" — where a 'from' declared once was not.
-            : callee is MemberExpr named && ReceiverTypeOf(named) is NonValueType { Instance: { } written }
-                ? Substitute(FnTypeOf(chosen), SubstMap(written))
-                : FnTypeOf(chosen);
+    private LyrType OverloadTypeOf(FunctionSymbol chosen, Expr callee)
+    {
+        if (callee is MemberExpr mem)
+        {
+            var rawReceiver = ReceiverTypeOf(mem);
+            var receiver = rawReceiver is NonValueType { Instance: { } written } ? written : rawReceiver;
+            if (_comp.Extensions.BlockOf(chosen) is { Decl.Target: NamedType { TypeArguments.Length: > 0 } } extBlock
+                && BlockSubstitution(extBlock, receiver, open: true) is { } extMap)
+                return Substitute(FnTypeOf(chosen), extMap);
+            if (IsShape(rawReceiver) && _comp.Extensions.BlockOf(chosen) is { } shapeBlock && IsShapeBlock(shapeBlock)
+                && BlockSubstitution(shapeBlock, rawReceiver) is { } shapeMap)
+                return Substitute(FnTypeOf(chosen), shapeMap);
+            if (receiver is GenericInstance gi)
+                return Substitute(FnTypeOf(chosen), SubstMap(gi));
+        }
+        return FnTypeOf(chosen);
+    }
 
     /// <summary>
     /// Which overload a call means.
@@ -5451,14 +5505,14 @@ public sealed class TypeChecker
             return null;
         }
 
+        if (fitting.Count > 1 && ChosenByInstance(call, fitting, scope) is { } byType)
+            return byType.Chosen;
+
         // An own member and an extension of one name: the pair is a declaration error
         // (LYR-SEM0121, where the block is checked), and the call takes the member, saying
         // nothing twice.
         if (fitting.Count > 1 && fitting.Any(f => !f.FromExtension))
             fitting = fitting.Where(f => !f.FromExtension).ToList();
-
-        if (fitting.Count > 1 && ChosenByInstance(call, fitting, scope) is { } byType)
-            return byType.Chosen;
 
         if (fitting.Count > 1)
         {
@@ -5482,7 +5536,9 @@ public sealed class TypeChecker
     private (FunctionSymbol? Chosen, bool Settled)? ChosenByInstance(CallExpr call, List<OverloadCandidate> fitting, SymbolTable scope)
     {
         if (call.Callee is not MemberExpr mem) return null;
-        var owner = _result.TypeOf(mem.Target) switch
+        var rawReceiver = _result.TypeOf(mem.Target);
+        var receiver = rawReceiver is NonValueType { Instance: var inst } ? inst : rawReceiver;
+        var owner = rawReceiver switch
         {
             NonValueType { Symbol: TypeSymbol named } => named,
             var t when t is not null => TypeFacts.SymbolOf(t),
@@ -5491,18 +5547,18 @@ public sealed class TypeChecker
         if (owner is null) return null;
         for (var i = 0; i < fitting.Count; i++)
             for (var j = i + 1; j < fitting.Count; j++)
-                if (!AnswerTwoInstances(owner, fitting[i].Fn, fitting[j].Fn)) return null;
+                if (!AnswerTwoInstances(owner, fitting[i].Fn, fitting[j].Fn, receiver)) return null;
 
         LyrType?[] given;
         using (_de.Mute())
             given = call.Arguments.Select(a => a is LambdaExpr ? null : (LyrType?)CheckExpr(a, scope)).ToArray();
-        var taking = fitting.Where(f => FnTypeOf(f.Fn) is FnType fn
+        var taking = fitting.Where(f => OverloadTypeOf(f.Fn, call.Callee) is FnType fn
             && given.Select((t, i) => t is null || i >= fn.Parameters.Length || IsAssignable(call.Arguments[i], t, fn.Parameters[i])).All(ok => ok))
             .ToList();
         if (taking.Count == 1) return (taking[0].Fn, true);
         // A literal takes several types; the one whose parameters are the arguments' own types
         // comes first — '3' is an 'int' and takes the 'From<int>' one beside 'From<float>'.
-        var exact = taking.Where(f => FnTypeOf(f.Fn) is FnType fn
+        var exact = taking.Where(f => OverloadTypeOf(f.Fn, call.Callee) is FnType fn
             && given.Select((t, i) => t is null || i >= fn.Parameters.Length || LyrType.Equal(t, fn.Parameters[i])).All(ok => ok))
             .ToList();
         if (exact.Count == 1) return (exact[0].Fn, true);
@@ -5581,6 +5637,12 @@ public sealed class TypeChecker
                 => Unwrap(module.Members.LookupLocal(member.Member)),
             _ => null,
         };
+        if (named is TypeSymbol { Kind: TypeSymbolKind.Alias, Generics.Length: 0 } alias)
+        {
+            var expanded = ExpandConcreteAlias(alias, callee.Span);
+            return TypeFacts.SymbolOf(expanded) is { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct } target
+                ? target : null;
+        }
         return named is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct, Generics.Length: 0 } type
             ? type : null;
     }
@@ -5627,15 +5689,7 @@ public sealed class TypeChecker
                 break;
             case IdentifierExpr or MemberExpr when NamePath(call.Callee) is { } names:
             {
-                var cur = scope.Lookup(names[0]) ?? ImplicitType(call.Span.File, names[0]);
-                for (var i = 1; i < names.Length && cur is not null; i++)
-                    cur = (cur is ImportBindingSymbol through ? through.Target : cur) switch
-                    {
-                        ModuleSymbol mod => mod.Members.LookupLocal(names[i]),
-                        TypeSymbol t => t.Members.LookupLocal(names[i]),
-                        _ => null,
-                    };
-                if (cur is ImportBindingSymbol reached) cur = reached.Target;
+                var cur = ResolveInitTargetForRewrite(names, scope, call.Span);
                 // 'Triangle { v }' where an enum is expected names its variant, as in an initializer.
                 var contextual = cur is null && names.Length == 1 && EnumFromExpected(expected) is { } ex
                     && Fielded(ex.def.Members.LookupLocal(names[0]));
@@ -5652,20 +5706,35 @@ public sealed class TypeChecker
             { NameSpan = nameSpan, IsImplicit = implicitly };
     }
 
-    /// <summary>The initializer a block of assignments after a type's name stands for, each ';' that
-    /// ends a field said with the ',' it means; <c>null</c> where the name is no type with fields.</summary>
-    private StructInitExpr? SemicolonInitOf(CallExpr call, Block body, SymbolTable scope)
+    private Symbol? ResolveInitTargetForRewrite(string[] names, SymbolTable scope, Span span)
     {
-        if (NamePath(call.Callee) is not { } names) return null;
-        var cur = scope.Lookup(names[0]) ?? ImplicitType(call.Span.File, names[0]);
+        var cur = scope.Lookup(names[0]) ?? ImplicitType(span.File, names[0]);
         for (var i = 1; i < names.Length && cur is not null; i++)
-            cur = (cur is ImportBindingSymbol through ? through.Target : cur) switch
+        {
+            if (cur is ImportBindingSymbol through) cur = through.Target;
+            if (cur is TypeSymbol { Kind: TypeSymbolKind.Alias, Generics.Length: 0 } stepAlias
+                && TypeFacts.SymbolOf(ExpandConcreteAlias(stepAlias, span)) is { } stepTarget)
+                cur = stepTarget;
+            cur = cur switch
             {
                 ModuleSymbol mod => mod.Members.LookupLocal(names[i]),
                 TypeSymbol t => t.Members.LookupLocal(names[i]),
                 _ => null,
             };
+        }
         if (cur is ImportBindingSymbol reached) cur = reached.Target;
+        if (cur is TypeSymbol { Kind: TypeSymbolKind.Alias, Generics.Length: 0 } finalAlias
+            && TypeFacts.SymbolOf(ExpandConcreteAlias(finalAlias, span)) is { } finalTarget)
+            cur = finalTarget;
+        return cur;
+    }
+
+    /// <summary>The initializer a block of assignments after a type's name stands for, each ';' that
+    /// ends a field said with the ',' it means; <c>null</c> where the name is no type with fields.</summary>
+    private StructInitExpr? SemicolonInitOf(CallExpr call, Block body, SymbolTable scope)
+    {
+        if (NamePath(call.Callee) is not { } names) return null;
+        var cur = ResolveInitTargetForRewrite(names, scope, call.Span);
         if (cur is not (TypeSymbol { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Class }
                 or EnumVariantSymbol { Declaration: EnumVariant { StructFields: not null } }))
             return null;
@@ -6796,7 +6865,12 @@ public sealed class TypeChecker
             DesugarIndex(written, a, "setIndex", [KeyOf(written), a.Value], scope);
             return element;
         }
-        var targetSym = a.Target is IdentifierExpr ? _result.RefOf(a.Target) : null;
+        var targetSym = a.Target switch
+        {
+            IdentifierExpr => _result.RefOf(a.Target),
+            MemberExpr m => ModuleGlobalOf(m),
+            _ => null,
+        };
         // The binding holds another iterator from here on: a loop that walked the old one says
         // nothing about the next (07 §2 rule 4).
         if (targetSym is not null)
@@ -6836,7 +6910,8 @@ public sealed class TypeChecker
             // implementation detail — those stay written out.
             if (_result.OperatorCallOf(binary) is { } operatorCall)
             {
-                if (a.Target is IdentifierExpr)
+                if (a.Target is IdentifierExpr
+                    || (a.Target is MemberExpr memTarget && ModuleGlobalOf(memTarget) is not null))
                     _result.DesugarOperator(a, operatorCall);
                 else
                     _de.Report("LYR-SEM0003", Severity.Error, a.Span,
@@ -6864,6 +6939,16 @@ public sealed class TypeChecker
         CheckAssignable(a.Value, value, targetType, a.Span);
         if (targetSym is not null) _narrowed.Remove(targetSym); // a reassignment drops the narrowing
         return targetType;
+    }
+
+    private GlobalSymbol? ModuleGlobalOf(MemberExpr m)
+    {
+        var holder = _result.RefOf(m.Target);
+        if (holder is ImportBindingSymbol { Target: var imported }) holder = imported;
+        if (holder is not ModuleSymbol) return null;
+        var member = _result.RefOf(m);
+        if (member is ImportBindingSymbol { Target: var importedMember }) member = importedMember;
+        return member as GlobalSymbol;
     }
 
     private static string OperatorText(BinaryOp op) => op switch
@@ -7922,13 +8007,11 @@ public sealed class TypeChecker
                 CheckNeverArguments(fsym.Generics, explicitArgs, written);
 
                 // Constraints apply to written arguments too, or the explicit form would be a way
-                // around them — with the parameters of the block the method stands in bound by its
-                // receiver: 'xs.iter().collect<List<int>>()' asks 'FromIterator<I.Item>' with 'I'
-                // the receiver's iterator.
-                var receiverBound = owningBlock is not null && call.Callee is MemberExpr { Target: var receiverExpr }
-                    ? BlockSubstitution(owningBlock, _result.TypeOf(receiverExpr), open: true)
-                    : null;
-                if (!placeholders) CheckConstraints(fsym.Generics, explicitArgs, call.Span, receiverBound);
+                // around them — with the parameters of the owning type or block bound by its
+                // receiver: 'xs.iter().collect<List<int>>()' and 'own.get<MakeInt>()'.
+                var receiverBound = OwnerSubstitutionForCall(call, fsym, owningBlock);
+                if (!placeholders && openReceiver is null)
+                    CheckConstraints(fsym.Generics, explicitArgs, call.Span, receiverBound);
             }
 
             var variadicAt = decl is { Parameters: { Length: > 0 } declared } && declared[^1].IsParams ? declared.Length - 1 : -1;
@@ -7970,12 +8053,10 @@ public sealed class TypeChecker
             if (expected is not null && !expected.IsError && inferable.Any(g => !map.ContainsKey(g)))
                 UnifyInfer(fn.Return, expected, map, call.Span);
 
-            // A block's member (05 §13 rules 2, 7): its own constraints may name the block's
-            // parameters, 'chain<B :: [Iterator<Item = I.Item>]>', which the receiver binds —
-            // and the receiver alone, the open ones (rule 9) bound above, their constraints below.
-            if (owningBlock is not null && call.Callee is MemberExpr { Target: var receiverExpr }
-                && BlockSubstitution(owningBlock, _result.TypeOf(receiverExpr), open: true) is { } blockMap)
-                foreach (var (param, bound) in blockMap) map.TryAdd(param, bound);
+            // An owner's or block's member: its own constraints may name the owner's or block's
+            // parameters, which the receiver (or settled open receiver) binds.
+            if (OwnerSubstitutionForCall(call, fsym, owningBlock, map) is { } ownerMap)
+                foreach (var (param, bound) in ownerMap) map.TryAdd(param, bound);
 
             CheckInferredConstraints(inferable, map, call.Span);
             substituted = (FnType)Substitute(fn, map);
@@ -9024,7 +9105,7 @@ public sealed class TypeChecker
     // T to its argument across a type: Stack<T>.items of type T[] becomes int[] for Stack<int>.
     // A set bound to a parameter stays one where a type argument or a thrown type stands, and
     // in a value's place is its root: sets are thrown, not held.
-    private static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map) => Substitute(type, map, keepSet: false);
+    internal static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map) => Substitute(type, map, keepSet: false);
 
     private static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map, bool keepSet)
     {
@@ -9821,6 +9902,27 @@ public sealed class TypeChecker
         }
     }
 
+    private Dictionary<GenericParamSymbol, LyrType>? OwnerSubstitutionForCall(
+        CallExpr call, FunctionSymbol? fsym, ExtensionBlock? owningBlock, Dictionary<GenericParamSymbol, LyrType>? inferred = null)
+    {
+        if (call.Callee is not MemberExpr { Target: var receiverExpr }) return null;
+        var recvType = _result.TypeOf(receiverExpr);
+        if (recvType is NonValueType { Instance: { } written }) recvType = written;
+        if (owningBlock is not null)
+            return BlockSubstitution(owningBlock, recvType, open: true);
+        if (recvType is GenericInstance gi && fsym is not null
+            && gi.Definition.Members.OverloadsLocal(fsym.Name).Any(m => ReferenceEquals(m, fsym)))
+            return SubstMap(gi);
+        if (inferred is not null && recvType is NonValueType { Symbol: TypeSymbol { Generics.Length: > 0 } ownerType })
+        {
+            var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            foreach (var gp in ownerType.Generics)
+                if (inferred.TryGetValue(gp, out var bound)) map[gp] = bound;
+            return map.Count > 0 ? map : null;
+        }
+        return null;
+    }
+
     private void CheckConstraints(GenericParamSymbol[] generics, LyrType[] args, Span span,
         Dictionary<GenericParamSymbol, LyrType>? around = null)
     {
@@ -10221,6 +10323,37 @@ public sealed class TypeChecker
         return true;
     }
 
+    private (Dictionary<GenericParamSymbol, LyrType> Subst, LyrType[] Opened)? BlockBindingFor(
+        ExtensionBlock block, LyrType reached, LyrType? ifaceInstance)
+    {
+        var saved = _currentModule;
+        _currentModule = null;
+        try
+        {
+            if (BlockSubstitution(block, reached, ifaceInstance) is not { } map) return null;
+            var opened = OpenParametersOf(block).Where(map.ContainsKey).Select(p => map[p]).ToArray();
+            return (map, opened);
+        }
+        finally { _currentModule = saved; }
+    }
+
+    private ExtensionBlock? BlanketBlockOf(LyrType reached, TypeSymbol iface)
+    {
+        var saved = _currentModule;
+        _currentModule = null;
+        try
+        {
+            foreach (var block in _comp.Extensions.Blocks)
+            {
+                if (!block.IsBlanketTarget || block.Decl.Interfaces.Length == 0 || !CouldGive(block, iface)) continue;
+                if (BlockSubstitution(block, reached, new NamedRef(iface), open: true) is null) continue;
+                return block;
+            }
+            return null;
+        }
+        finally { _currentModule = saved; }
+    }
+
     /// <summary>The conformance question at an instance the lowering reached:
     /// asked outside every module, as <see cref="ConformanceBlockFor"/> is.</summary>
     private bool SatisfiesAt(LyrType concrete, TypeSymbol iface)
@@ -10516,7 +10649,7 @@ public sealed class TypeChecker
                 var subst = inst is GenericInstance g ? SubstMap(g) : EmptySubst;
                 return (Substitute(FnTypeOf(pfn), subst), pfn);
             }
-        if (ExtensionMember(ts, member, span) is { } ext)
+        if (ExtensionMember(ts, member, span, _memberReceiver) is { } ext)
         {
             // The instance path used to fall through to a STATIC extension without checking — the
             // asymmetry the type path never had. Recorded as an accident, a warning through 1.x,
@@ -10577,27 +10710,25 @@ public sealed class TypeChecker
     /// chooses among them by its arguments, and reports for itself when they do not separate.
     /// What stays ambiguous here is two extensions offering the same member with the SAME
     /// parameters — nothing could ever tell those apart (LYR-SEM0044).</para></summary>
-    private FunctionSymbol? ExtensionMember(TypeSymbol ts, string member, Span span)
+    private FunctionSymbol? ExtensionMember(TypeSymbol ts, string member, Span span, LyrType? receiver = null)
     {
         List<ExtensionMethod> visible = new();
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
         {
             if (ext.Symbol.Name != member) continue;
             if (!_comp.Reaches(_currentModule, ext)) continue;
+            if (receiver is not null && ext.Block.Generics.Length == 0
+                && ext.Block.Decl.Target is NamedType { TypeArguments.Length: > 0 }
+                && BlockSubstitution(ext.Block, receiver, open: true) is null)
+                continue;
             // A method its module keeps to itself is not there for this one.
             if (!MayName(ext.Symbol)) continue;
             if (!visible.Any(f => ReferenceEquals(f.Symbol, ext.Symbol))) visible.Add(ext);
         }
 
-        // Two conformance blocks each implementing the name for their interface: the
-        // name belongs to the block, and the unqualified call says nothing about which. One block
-        // holding the name at two counts is an overload set the call's count settles (08 §1.2).
-        // Every other duplicate was refused at its declaration (LYR-SEM0121).
         var blocks = visible.Select(v => v.Block).Distinct().ToList();
-        // two blocks for one interface are the conformance said twice, refused at the second block
-        // (LYR-SEM0133): the call takes the first and says nothing more
         if (blocks.Count > 1 && visible.All(v => v.InConformanceBlock)
-            && blocks.Select(b => Conformance.InterfaceOf(b.Decl.Interfaces[0], _binding)).Distinct().Count() == 1)
+            && blocks.SelectMany(b => b.Decl.Interfaces.Select(n => Conformance.InterfaceOf(n, _binding))).Distinct().Count() == 1)
             return visible[0].Symbol;
         if (blocks.Count > 1 && visible.All(v => v.InConformanceBlock))
         {
@@ -10724,10 +10855,10 @@ public sealed class TypeChecker
     /// conformance, but <c>Mul&lt;Vec2&gt;</c> beside <c>Mul&lt;float&gt;</c> is two — the second
     /// must still reach the signature check that refuses it.</para></summary>
     private IEnumerable<(TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> subst)>
-        ClosureOfNode(TypeNode node, List<LyrType>? seenInstances = null)
+        ClosureOfNode(TypeNode node, List<LyrType>? seenInstances = null, SymbolTable? scope = null)
     {
         if (Conformance.InterfaceOf(node, _binding) is not { } iface) yield break;
-        var resolved = ResolveType(node, _currentModule?.Members ?? _comp.Builtins);
+        var resolved = ResolveType(node, scope ?? _currentModule?.Members ?? _comp.Builtins);
         foreach (var (i, inst) in InterfaceClosure(iface, resolved))
         {
             if (seenInstances is not null)
@@ -10797,7 +10928,7 @@ public sealed class TypeChecker
 
             // The same fallback the instance path has: an extension block may add a static member,
             // and the lowering already emits one without a receiver.
-            _ => ExtensionMember(ts, member, span) switch
+            _ => ExtensionMember(ts, member, span, instance) switch
             {
                 // A generic block's own parameters are bound by the named instance:
                 // 'Box<int>.default()' from 'extend<T :: [Default]> Box<T>' answers 'Box<int>'.
@@ -10863,7 +10994,7 @@ public sealed class TypeChecker
             // TARGET it carries on ('random.Random.seeded(…)' dispatches like 'Random.seeded(…)'),
             // and in value position CheckExpr reports LYR-SEM0052. An Error here instead poisoned
             // the whole chain silently — no diagnostic, and the lowering threw on the <error> type.
-            TypeSymbol tsym => (new NonValueType(tsym, "type"), tsym),
+            TypeSymbol tsym => (TypeAsNonValue(tsym, span), tsym),
             // a module the parser could not read holds nothing: its users are not told so again
             _ when _de.IsUnparsed(new Span(_comp.AstOf(mod).Span.File, 0, 0)) => (LyrType.Error, null),
             _ => (Report(span, "LYR-SEM0012", $"module '{mod.FullName}' has no member '{member}'"), null)
@@ -11049,7 +11180,7 @@ public sealed class TypeChecker
             AttributeSite.StaticLet => "a 'static let'",
             _ => targetDescription,
         };
-        var (sym, _) = ResolveInitPath(attribute.Path, scope, attribute.PathSpan);
+        var (sym, _, _) = ResolveInitPath(attribute.Path, scope, attribute.PathSpan);
         // an attribute macro's site: the expander replaces the declaration before the
         // module is checked for real; this is the pass with the sites still in
         if (sym is FunctionSymbol { IsMacro: true } or ImportBindingSymbol { Target: FunctionSymbol { IsMacro: true } }) return null;
@@ -11212,12 +11343,12 @@ public sealed class TypeChecker
                       : $"this position expects '{TypeFacts.Display(expected)}', which is not an enum"));
         }
 
-        var (sym, owner) = ResolveInitPath(si.Path, scope, si.Span);
+        var (sym, owner, ownerInstance) = ResolveInitPath(si.Path, scope, si.Span);
 
         // An enum struct variant: qualified (Shape.Triangle { … }) or contextual (Triangle { … } in a
         // position with an expected enum type).
         if (sym is EnumVariantSymbol ev && owner is not null)
-            return CheckVariantInit(si, ev, owner, ExpectedInstance(expected, owner), scope);
+            return CheckVariantInit(si, ev, owner, ownerInstance ?? ExpectedInstance(expected, owner), scope);
         if (sym is null && si.Path.Length == 1 && EnumFromExpected(expected) is { } ex
             && ex.def.Members.LookupLocal(si.Path[0]) is EnumVariantSymbol cev)
             return CheckVariantInit(si, cev, ex.def, ex.instance, scope);
@@ -11228,6 +11359,28 @@ public sealed class TypeChecker
         {
             foreach (var f in si.Fields) CheckExpr(f.Value, scope);
             return LyrType.Error;
+        }
+
+        GenericInstance? aliasedInstance = null;
+        if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasSym)
+        {
+            if (si.TypeArguments.Length > 0 && aliasSym.Generics.Length == 0)
+            {
+                _de.Report("LYR-SEM0026", Severity.Error, si.Span,
+                    $"the type alias '{aliasSym.Name}' expects 0 type argument(s), got {si.TypeArguments.Length}");
+                foreach (var f in si.Fields) CheckExpr(f.Value, scope);
+                return LyrType.Error;
+            }
+            var use = si.TypeArguments.Length > 0 ? new NamedType(si.Path, si.TypeArguments, si.Span) { NameSpan = si.NameSpan } : null;
+            var expanded = ExpandAlias(aliasSym, use is not null ? scope : DeclarationScope(aliasSym), use, si.Span);
+            if (expanded.IsError)
+            {
+                foreach (var f in si.Fields) CheckExpr(f.Value, scope);
+                return LyrType.Error;
+            }
+            if (expanded is GenericInstance gi) { sym = gi.Definition; aliasedInstance = gi; }
+            else if (expanded is NamedRef nr) sym = nr.Symbol;
+            else sym = TypeFacts.SymbolOf(expanded);
         }
 
         if (sym is not TypeSymbol ts)
@@ -11279,7 +11432,12 @@ public sealed class TypeChecker
         LyrType result;
         Dictionary<GenericParamSymbol, LyrType> subst;
         Dictionary<StructInitField, LyrType>? prechecked = null;
-        if (ts.Generics.Length > 0 || si.TypeArguments.Length > 0)
+        if (aliasedInstance is not null)
+        {
+            subst = SubstMap(aliasedInstance);
+            result = aliasedInstance;
+        }
+        else if (ts.Generics.Length > 0 || si.TypeArguments.Length > 0)
         {
             // Written arguments beat the context, as they do for an enum variant: 'Box<int> { … }'
             // says itself which instance is meant, and that holds where there is no context at all.
@@ -11461,8 +11619,22 @@ public sealed class TypeChecker
     /// </summary>
     private LyrType CheckTypePath(TypePathExpr tp, SymbolTable scope, LyrType? expected)
     {
-        var (sym, _) = ResolveInitPath(tp.Path, scope, tp.Span);
+        var (sym, _, _) = ResolveInitPath(tp.Path, scope, tp.Span);
         if (sym is FunctionSymbol fs) return CheckInstantiatedFunction(tp, fs, scope, expected);
+        if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasType)
+        {
+            var use = new NamedType(tp.Path, tp.TypeArguments, tp.Span) { NameSpan = tp.NameSpan };
+            var expanded = ExpandAlias(aliasType, scope, use, tp.Span);
+            if (expanded.IsError) return LyrType.Error;
+            _result.BindRef(tp, aliasType);
+            return expanded switch
+            {
+                GenericInstance gi => new NonValueType(gi.Definition, "type", gi),
+                NamedRef nr => new NonValueType(nr.Symbol, "type"),
+                _ when TypeFacts.SymbolOf(expanded) is { } target => new NonValueType(target, "type"),
+                _ => LyrType.Error,
+            };
+        }
         if (sym is not TypeSymbol ts)
         {
             foreach (var a in tp.TypeArguments) if (!IsPlaceholder(a)) ResolveType(a, scope);
@@ -11598,7 +11770,7 @@ public sealed class TypeChecker
     private static bool IsPlaceholder(TypeNode node) =>
         node is NamedType { Path: ["_"], TypeArguments.Length: 0 };
 
-    private (Symbol? sym, TypeSymbol? owner) ResolveInitPath(string[] path, SymbolTable scope, Span span)
+    private (Symbol? sym, TypeSymbol? owner, GenericInstance? ownerInstance) ResolveInitPath(string[] path, SymbolTable scope, Span span)
     {
         // A public type of std.core is visible without an import, in
         // an initializer as in a type position: 'Exception { text = "…" }'. The scope wins.
@@ -11610,9 +11782,19 @@ public sealed class TypeChecker
             cur = ib0.Target;
         }
         TypeSymbol? owner = null;
+        GenericInstance? ownerInstance = null;
         for (var i = 1; i < path.Length && cur is not null; i++)
         {
+            GenericInstance? stepInstance = null;
+            if (cur is TypeSymbol { Kind: TypeSymbolKind.Alias, Generics.Length: 0 } stepAlias)
+            {
+                var expanded = ExpandConcreteAlias(stepAlias, span);
+                if (expanded is GenericInstance gi) { cur = gi.Definition; stepInstance = gi; }
+                else if (expanded is NamedRef nr) cur = nr.Symbol;
+                else if (TypeFacts.SymbolOf(expanded) is { } stepTarget) cur = stepTarget;
+            }
             owner = cur as TypeSymbol;
+            ownerInstance = stepInstance;
             var throughModule = cur is ModuleSymbol;
             cur = cur switch
             {
@@ -11623,7 +11805,7 @@ public sealed class TypeChecker
             if (throughModule) Reach(cur, span);
             if (cur is ImportBindingSymbol ib) cur = ib.Target;
         }
-        return (cur, cur is EnumVariantSymbol ? owner : null);
+        return cur is EnumVariantSymbol ? (cur, owner, ownerInstance) : (cur, null, null);
     }
 
     // The expected type (Shape, ?Shape, Opt<int>) yields the enum definition plus its instance.
@@ -13914,7 +14096,16 @@ public sealed class TypeChecker
     {
         LyrType? type = null;
         if (si.Path is ["Self"] && _selfAs is { } selfAs) type = selfAs.Type;
-        else if (si.Path is not ["Self"] && ResolveInitPath(si.Path, scope, si.Span) is (TypeSymbol { Generics.Length: 0 } ts, _)) type = new NamedRef(ts);
+        else if (si.Path is not ["Self"] && ResolveInitPath(si.Path, scope, si.Span) is (TypeSymbol ts, _, _))
+        {
+            if (ts is { Kind: TypeSymbolKind.Alias, Generics.Length: 0 })
+            {
+                var expandedAlias = ExpandConcreteAlias(ts, si.Span);
+                if (expandedAlias is GenericInstance or NamedRef) type = expandedAlias;
+            }
+            else if (ts.Generics.Length == 0)
+                type = new NamedRef(ts);
+        }
         if (type is null)
         {
             if (si.Path is ["Self"]) return CheckInitRoundsPending(si, scope); // the interface's own body: the rounds come per conformer
@@ -15432,6 +15623,24 @@ public sealed class TypeChecker
     /// its parameters. They are resolved before the guard is taken: <c>Pair&lt;Pair&lt;int&gt;&gt;</c>
     /// expands the alias inside its own argument, and that is no cycle.</para>
     /// </summary>
+    private LyrType ExpandConcreteAlias(TypeSymbol alias, Span span) =>
+        ExpandAlias(alias, DeclarationScope(alias), null, span);
+
+    private LyrType TypeAsNonValue(TypeSymbol ts, Span span)
+    {
+        if (ts is not { Kind: TypeSymbolKind.Alias, Generics.Length: 0 })
+            return new NonValueType(ts, "type");
+        var expanded = ExpandConcreteAlias(ts, span);
+        if (expanded.IsError) return LyrType.Error;
+        return expanded switch
+        {
+            GenericInstance gi => new NonValueType(gi.Definition, "type", gi),
+            NamedRef nr => new NonValueType(nr.Symbol, "type"),
+            _ when TypeFacts.SymbolOf(expanded) is { } target => new NonValueType(target, "type"),
+            _ => new NonValueType(ts, "type"),
+        };
+    }
+
     private LyrType ExpandAlias(TypeSymbol alias, SymbolTable scope, NamedType? use, Span span)
     {
         if (alias.Declaration is not TypeAliasDecl decl) return LyrType.Error;
@@ -15685,7 +15894,7 @@ public sealed class TypeChecker
     {
         foreach (var attribute in p.Attributes)
         {
-            var (sym, _) = ResolveInitPath(attribute.Path, scope, attribute.PathSpan);
+            var (sym, _, _) = ResolveInitPath(attribute.Path, scope, attribute.PathSpan);
             var written = string.Join('.', attribute.Path);
             if (sym is not TypeSymbol ts || !ReferenceEquals(ts, _comp.FindModule(["std", "core"])?.Members.LookupLocal("callerExpr")))
             {

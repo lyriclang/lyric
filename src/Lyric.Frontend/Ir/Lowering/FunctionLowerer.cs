@@ -672,7 +672,7 @@ internal sealed class FunctionLowerer
 
         switch (operand)
         {
-            case IdentifierExpr name when GlobalOf(name) is { } global:
+            case IdentifierExpr or MemberExpr when GlobalOf(operand) is { } global:
             {
                 var (id, type) = _globals.Resolve(global, span);
                 return Address(type, dest => new AddrGlobal(dest, id, type, span));
@@ -733,6 +733,16 @@ internal sealed class FunctionLowerer
         {
             case FieldByInfoExpr byInfo:
                 return AccessOf(MemberOfInfo(byInfo), span, write);
+            case IdentifierExpr or MemberExpr when GlobalOf(target) is { } global:
+            {
+                var (id, type) = _globals.Resolve(global, span);
+                return (type, () =>
+                {
+                    var loaded = _slots.NewTemp(type);
+                    _b.Emit(new LoadGlobal(loaded, id, type, span));
+                    return loaded;
+                }, value => _b.Emit(new StoreGlobal(id, value, span)));
+            }
             case MemberExpr member:
             {
                 var (obj, type, field, fieldType) = ResolveFieldAccess(member);
@@ -761,16 +771,6 @@ internal sealed class FunctionLowerer
             // evaluate — the question a compound assignment on one leaves open as well.
             case IndexExpr:
                 throw NotSupported("'++' or '--' on an element of a container (only of arrays)", target.Span);
-            case IdentifierExpr name when GlobalOf(name) is { } global:
-            {
-                var (id, type) = _globals.Resolve(global, span);
-                return (type, () =>
-                {
-                    var loaded = _slots.NewTemp(type);
-                    _b.Emit(new LoadGlobal(loaded, id, type, span));
-                    return loaded;
-                }, value => _b.Emit(new StoreGlobal(id, value, span)));
-            }
             case IdentifierExpr when TryCapturedCell(target, out var cell, out var cellType, out var held):
                 return (held, () =>
                 {
@@ -3070,6 +3070,7 @@ internal sealed class FunctionLowerer
         }
 
         if (expr.Target is FieldByInfoExpr byInfo) return LowerFieldAssign(MemberOfInfo(byInfo), expr);
+        if (GlobalOf(expr.Target) is { } global) return LowerGlobalAssign(expr, global);
         if (expr.Target is MemberExpr member) return LowerFieldAssign(member, expr);
         // 'x[k] = v' and 'x[k] op= v' through IndexSet: the write the sema
         // stored, 'x.setIndex(k, …)'.
@@ -3080,9 +3081,7 @@ internal sealed class FunctionLowerer
         if (TryCapturedCell(expr.Target, out var cell, out var cellType, out var cellValueType))
             return LowerCapturedAssign(expr, cell, cellType, cellValueType);
 
-        // A module-level 'var': the global slot, read and written as a local is.
-        if (expr.Target is IdentifierExpr globalName && GlobalOf(globalName) is { } global)
-            return LowerGlobalAssign(expr, global);
+        // A module-level 'var' (unqualified or module-qualified) was handled above; fall through to local target.
 
         var slot = ResolveLocalTarget(expr.Target, "assignment");
 
@@ -5245,11 +5244,17 @@ internal sealed class FunctionLowerer
             _globals.NoteInit(id, block, start, _b.CurrentCount);
     }
 
-    private GlobalSymbol? GlobalOf(IdentifierExpr expr)
+    private GlobalSymbol? GlobalOf(Expr expr)
     {
-        var symbol = _types.RefOf(expr);
-        if (symbol is ImportBindingSymbol import) symbol = import.Target;
-        return symbol as GlobalSymbol;
+        Symbol? symbol = expr switch
+        {
+            IdentifierExpr id => _types.RefOf(id),
+            MemberExpr m when UnwrapImport(_types.RefOf(m.Target)) is ModuleSymbol => _types.RefOf(m),
+            _ => null,
+        };
+        return UnwrapImport(symbol) as GlobalSymbol;
+
+        static Symbol? UnwrapImport(Symbol? s) => s is ImportBindingSymbol import ? import.Target : s;
     }
 
     private TempId LowerGlobalAssign(AssignExpr expr, GlobalSymbol global)
@@ -6010,22 +6015,16 @@ internal sealed class FunctionLowerer
     private FunctionSymbol? GenericImplementationOf(LyrType concrete, MemberExpr member)
     {
         if (TypeFacts.SymbolOf(concrete) is { } owner)
-            return owner.Members.LookupLocal(member.Member) as FunctionSymbol ?? BlockMemberFor(owner, member);
-        return _typeTable.BuiltinSymbolOf(concrete) is { } builtin ? BlockMemberFor(builtin, member) : null;
+            return owner.Members.LookupLocal(member.Member) as FunctionSymbol ?? BlockMemberFor(owner, member, concrete);
+        return _typeTable.BuiltinSymbolOf(concrete) is { } builtin ? BlockMemberFor(builtin, member, concrete) : null;
     }
 
-    /// <summary>
-    /// The member a type's blocks give FOR the interface a call's member belongs to: the
-    /// one the conformance check settled, where that stands in a block. A name does not say it —
-    /// two blocks of one type may each give a <c>greet</c>, one for <c>Greeter</c> and one for
-    /// <c>Waver</c>, and a call through <c>T :: [Waver]</c> wants the second. Where nothing single
-    /// was settled — several conformances to one interface, a member of no interface — the name
-    /// decides.
-    /// </summary>
-    private FunctionSymbol? BlockMemberFor(TypeSymbol owner, MemberExpr member) =>
+    private FunctionSymbol? BlockMemberFor(TypeSymbol owner, MemberExpr member, LyrType concrete) =>
         _types.RefOf(member) is FunctionSymbol promised
         && TypeTable.InterfaceOwning(promised) is { } iface
-        && _types.ConformanceImpl(owner, iface, member.Member, null) is { } settled
+        && (_types.ConformanceImpl(owner, iface, member.Member,
+                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked) : null, concrete)
+            ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)) is { } settled
         && _typeTable.BlockOf(settled) is not null
             ? settled
             : _typeTable.ExtensionMethod(owner, member.Member);
@@ -6196,7 +6195,7 @@ internal sealed class FunctionLowerer
         FunctionId target = default;
         Dictionary<string, LyrType>? byName = null;
         Dictionary<GenericParamSymbol, LyrType>? blockMap = null;
-        if (block.Generics.Length == 0 && !block.IsConstructorTarget && receiver is GenericInstance)
+        if (block.Generics.Length == 0 && !block.IsConstructorTarget && receiver is GenericInstance && symbol.Generics.Length == 0)
         {
             if (!decl.IsInline && !TryResolveFunction(symbol, out target))
                 throw NotSupported($"'{member.Member}' of the block on '{TypeFacts.Display(receiver)}' was not lowered", expr.Span);
@@ -6298,22 +6297,30 @@ internal sealed class FunctionLowerer
     private TempId? LowerStaticConstraintCall(MemberExpr member, LyrType concrete, CallExpr expr)
     {
         var owner = TypeFacts.SymbolOf(concrete) ?? _typeTable.BuiltinSymbolOf(concrete);
-        var chosen = owner is not null && _types.RefOf(member) is FunctionSymbol promised
-                     && TypeTable.InterfaceOwning(promised) is { } iface
-            ? _types.ConformanceImpl(owner, iface, member.Member, null)
-              // asked only where the name does not say it: the instance is interned when asked,
-              // and an interface no value is made of has no business in the type table
-              ?? (_typeTable.ConformsSeveralTimes(owner, iface)
-                  ? _types.ConformanceImpl(owner, iface, member.Member, ConstraintInstance(member, iface, expr.Span))
-                  : null)
-            : null;
+        FunctionSymbol? chosen = null;
+        if (owner is not null && _types.RefOf(member) is FunctionSymbol promised
+            && TypeTable.InterfaceOwning(promised) is { } iface)
+        {
+            var asked = _types.ConstraintInstanceOf(member) is { } ci ? SubstituteType(ci) : null;
+            chosen = _types.ConformanceImpl(owner, iface, member.Member, asked, concrete)
+                     ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)
+                     ?? (_typeTable.ConformsSeveralTimes(owner, iface)
+                         ? _types.ConformanceImpl(owner, iface, member.Member, ConstraintInstance(member, iface, expr.Span), concrete)
+                         : null);
+        }
         var function = chosen
                        ?? owner?.Members.LookupLocal(member.Member) as FunctionSymbol
                        ?? (owner is null ? null : _typeTable.ExtensionMethod(owner, member.Member));
+        if (function is not null && _typeTable.BlockOf(function) is { } chosenBlock
+            && (chosenBlock.Generics.Length > 0 || chosenBlock.IsConstructorTarget
+                || (chosenBlock.TargetType is not null && function.Generics.Length > 0)))
+        {
+            var blockMap = BlockParametersOn(chosenBlock, concrete, member.Member, expr.Span);
+            return LowerBlockStaticCall(member, function, chosenBlock, blockMap, concrete, expr);
+        }
         // A static a generic block or a shape's block gives ('C.fromIter(it)' with
         // 'C = List<int>' or 'int[]'): the block matched against the type.
-        if ((function is null || _typeTable.BlockOf(function) is { } found && (found.Generics.Length > 0 || found.IsConstructorTarget))
-            && BlockStatic(concrete, member.Member) is { } fromBlock)
+        if (function is null && BlockStatic(concrete, member.Member) is { } fromBlock)
             return LowerBlockStaticCall(member, fromBlock.Method, fromBlock.Block, fromBlock.Map, concrete, expr);
         // The interface's static default, where the conformer wrote no static of
         // the name: the conformer's instance of it.
@@ -6593,7 +6600,7 @@ internal sealed class FunctionLowerer
         if (TypeFacts.SymbolOf(concrete) is not { } owner)
         {
             if (_typeTable.BuiltinSymbolOf(concrete) is { } builtin
-                && BlockMemberFor(builtin, member) is { } extension
+                && BlockMemberFor(builtin, member, concrete) is { } extension
                 && extension.Declaration is FunctionDecl extensionDecl
                 && TryResolveFunction(extension, out var extensionTarget))
             {
@@ -6636,6 +6643,74 @@ internal sealed class FunctionLowerer
         // conformance it serves. The dispatch table is keyed by the interface INSTANCE and does
         // know, so the receiver is lifted and the row answers — after which the devirtualizer
         // turns it back into a direct call, to the target the constraint actually named.
+        if (ConstraintNeedsTheInstance(member, owner)
+            && _types.RefOf(member) is FunctionSymbol promisedIface
+            && TypeTable.InterfaceOwning(promisedIface) is { } constrainedIface
+            && _types.ConformanceImpl(owner, constrainedIface, member.Member,
+                ConstraintInstance(member, constrainedIface, expr.Span), concrete) is { } settledOverload
+            && settledOverload.Declaration is FunctionDecl settledDecl)
+        {
+            if (_typeTable.BlockOf(settledOverload) is { } settledBlock)
+            {
+                if (concrete is GenericInstance || settledBlock.Generics.Length > 0 || settledBlock.IsConstructorTarget || settledOverload.Generics.Length > 0)
+                    return LowerBlockMethodCall(member, settledOverload, settledBlock, concrete, expr);
+                if (TryResolveFunction(settledOverload, out var settledExtTarget))
+                {
+                    var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
+                    var all = new TempId[passed.Length + 1];
+                    all[0] = LowerExpr(member.Target);
+                    passed.CopyTo(all, 1);
+                    var resultType = TypeOfExpr(expr);
+                    if (IsVoid(resultType))
+                    {
+                        _b.Emit(new Call(null, settledExtTarget, all, expr.Span));
+                        return null;
+                    }
+                    var extResult = _slots.NewTemp(resultType);
+                    _b.Emit(new Call(extResult, settledExtTarget, all, expr.Span));
+                    _fresh.Add(extResult);
+                    return extResult;
+                }
+            }
+            else if (settledOverload.Generics.Length > 0 && settledDecl.Body is not null)
+                return LowerGenericImplementationCall(member, settledOverload, settledDecl, concrete, expr);
+            else if (concrete is GenericInstance ownGeneric)
+            {
+                var ownTarget = _instances.RequestMethod(settledOverload, settledDecl, ownGeneric, expr.Span);
+                var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span, InstanceSubstitution(ownGeneric));
+                var all = new TempId[passed.Length + 1];
+                all[0] = LowerExpr(member.Target);
+                passed.CopyTo(all, 1);
+                var resultType = ReturnTypeOfInstanceMethod(settledDecl, ownGeneric, expr.Span);
+                if (IsVoid(resultType))
+                {
+                    _b.Emit(new Call(null, ownTarget, all, expr.Span));
+                    return null;
+                }
+                var ownRes = _slots.NewTemp(resultType);
+                _b.Emit(new Call(ownRes, ownTarget, all, expr.Span));
+                _fresh.Add(ownRes);
+                return ownRes;
+            }
+            else if (TryResolveFunction(settledOverload, out var ownTarget))
+            {
+                var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
+                var all = new TempId[passed.Length + 1];
+                all[0] = LowerExpr(member.Target);
+                passed.CopyTo(all, 1);
+                var resultType = settledDecl.ReturnType is null ? VoidType : _typeTable.Lower(settledDecl.ReturnType);
+                if (IsVoid(resultType))
+                {
+                    _b.Emit(new Call(null, ownTarget, all, expr.Span));
+                    return null;
+                }
+                var ownRes = _slots.NewTemp(resultType);
+                _b.Emit(new Call(ownRes, ownTarget, all, expr.Span));
+                _fresh.Add(ownRes);
+                return ownRes;
+            }
+        }
+
         if (owner.Members.LookupLocal(member.Member) is not FunctionSymbol method
             || method.Declaration is not FunctionDecl declaration
             || ConstraintNeedsTheInstance(member, owner))
@@ -6643,7 +6718,7 @@ internal sealed class FunctionLowerer
             // A generic owner's block, 'extend<T :: [Integer]> Range<T> :: [Iterator]': the
             // block's method for the receiver's instance, a direct call.
             if (concrete is GenericInstance && !ConstraintNeedsTheInstance(member, owner)
-                && BlockMemberFor(owner, member) is { } genericBlockMethod
+                && BlockMemberFor(owner, member, concrete) is { } genericBlockMethod
                 && _typeTable.BlockOf(genericBlockMethod) is { } genericBlock)
                 return LowerBlockMethodCall(member, genericBlockMethod, genericBlock, concrete, expr);
 
@@ -6652,7 +6727,7 @@ internal sealed class FunctionLowerer
             // associated type has no slot to be lifted into, so the direct call is the
             // only route.
             if (concrete is NamedRef && !ConstraintNeedsTheInstance(member, owner)
-                && BlockMemberFor(owner, member) is { } blockMethod
+                && BlockMemberFor(owner, member, concrete) is { } blockMethod
                 && blockMethod.Declaration is FunctionDecl blockDecl
                 && TryResolveFunction(blockMethod, out var blockTarget))
             {

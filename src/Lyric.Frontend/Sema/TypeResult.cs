@@ -194,6 +194,10 @@ public sealed class TypeResult
     /// table, and only its defaults are lowered once for it.</summary>
     public Func<TypeSymbol, bool>? ValueInterface { get; internal set; }
 
+    public Func<ExtensionBlock, LyrType, LyrType?, (Dictionary<GenericParamSymbol, LyrType> Subst, LyrType[] Opened)?>? BlockBinding { get; internal set; }
+
+    public Func<LyrType, TypeSymbol, ExtensionBlock?>? BlanketBlockFor { get; internal set; }
+
     /// <summary>
     /// Which function satisfied which conformance: keyed by (implementing type, interface,
     /// member), holding one entry per INSTANCE.
@@ -205,7 +209,7 @@ public sealed class TypeResult
     /// wrong call. The conformance check has already compared the signatures, so the lowering
     /// reads its answer instead of comparing again.</para>
     /// </summary>
-    private readonly Dictionary<(TypeSymbol, TypeSymbol, string), List<(LyrType Instance, FunctionSymbol Impl)>>
+    private readonly Dictionary<(TypeSymbol, TypeSymbol, string), List<(LyrType Instance, LyrType? Self, FunctionSymbol Impl)>>
         _conformanceImpls = new();
 
     // The conformances a GENERIC block gave, as the sema proved them at a use: the
@@ -263,12 +267,14 @@ public sealed class TypeResult
     }
 
     public void RecordConformanceImpl(TypeSymbol implementer, TypeSymbol iface, string member,
-        LyrType instance, FunctionSymbol impl)
+        LyrType instance, FunctionSymbol impl, LyrType? self = null)
     {
         var key = (implementer, iface, member);
         if (!_conformanceImpls.TryGetValue(key, out var entries))
-            _conformanceImpls[key] = entries = new List<(LyrType, FunctionSymbol)>();
-        if (!entries.Any(e => LyrType.Equal(e.Instance, instance))) entries.Add((instance, impl));
+            _conformanceImpls[key] = entries = new List<(LyrType, LyrType?, FunctionSymbol)>();
+        if (!entries.Any(e => LyrType.Equal(e.Instance, instance)
+                && (self is null ? e.Self is null : e.Self is not null && LyrType.Equal(e.Self, self))))
+            entries.Add((instance, self, impl));
     }
 
     /// <summary><c>:: [Walker by legs]</c>: the field a type delegates an interface's
@@ -288,16 +294,46 @@ public sealed class TypeResult
     /// <summary>The implementation for one conformance, or <c>null</c> when the name was never
     /// ambiguous and the ordinary lookup answers just as well.</summary>
     public FunctionSymbol? ConformanceImpl(TypeSymbol implementer, TypeSymbol iface, string member,
-        LyrType? instance)
+        LyrType? instance, LyrType? self = null)
     {
         if (!_conformanceImpls.TryGetValue((implementer, iface, member), out var entries))
             return null;
-        if (entries.Count == 1) return entries[0].Impl;
-        if (instance is null) return null;
 
-        foreach (var entry in entries)
-            if (LyrType.Equal(entry.Instance, instance))
+        var pool = new List<(LyrType Instance, LyrType? Self, Dictionary<GenericParamSymbol, LyrType>? SelfSubst, FunctionSymbol Impl)>();
+        if (self is not null)
+        {
+            foreach (var e in entries)
+                if (e.Self is not null && LyrType.Equal(e.Self, self))
+                    pool.Add((e.Instance, e.Self, null, e.Impl));
+            if (pool.Count == 0)
+                foreach (var e in entries)
+                    if (e.Self is not null)
+                    {
+                        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                        if (TypeFacts.Match(e.Self, self, map))
+                            pool.Add((e.Instance, e.Self, map, e.Impl));
+                    }
+            if (pool.Count == 0)
+                foreach (var e in entries)
+                    if (e.Self is null)
+                        pool.Add((e.Instance, e.Self, null, e.Impl));
+        }
+
+        if (pool.Count == 0)
+            foreach (var e in entries)
+                pool.Add((e.Instance, e.Self, null, e.Impl));
+
+        if (pool.Count == 1 && (instance is null || self is null || pool[0].Self is null || pool[0].SelfSubst is not null || LyrType.Equal(pool[0].Self!, self)))
+            return pool[0].Impl;
+        if (instance is null)
+            return pool.Count > 0 && pool.All(e => ReferenceEquals(e.Impl, pool[0].Impl)) ? pool[0].Impl : null;
+
+        foreach (var entry in pool)
+        {
+            var inst = entry.SelfSubst is not null ? TypeChecker.Substitute(entry.Instance, entry.SelfSubst) : entry.Instance;
+            if (LyrType.Equal(inst, instance))
                 return entry.Impl;
+        }
         return null;
     }
 

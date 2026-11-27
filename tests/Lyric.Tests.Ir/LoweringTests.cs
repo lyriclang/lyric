@@ -1045,4 +1045,110 @@ public class LoweringTests
         Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
         Assert.NotNull(ir);
     }
+
+    [Fact]
+    public void Blanket_into_multi_interface_extend_owner_bounds_and_aliases_lower_cleanly()
+    {
+        var (ir, de) = TryLower("""
+            interface From<T> {
+                static fn from(v: T): Self;
+            }
+
+            interface Into<U> {
+                fn into(): U;
+            }
+
+            extend<T, U :: [From<T>]> T :: [Into<U>] {
+                fn into(): U {
+                    return U.from(this);
+                }
+            }
+
+            struct Seed {
+                n: int,
+            }
+
+            struct Target :: [From<Seed>] {
+                v: int,
+                static fn from(s: Seed): Target {
+                    return Target { v = s.n + 1 };
+                }
+            }
+
+            interface Maker<T> {
+                static fn make(v: T): int;
+            }
+
+            struct Own<T> {
+                seed: T,
+                fn run<U :: [Maker<T>]>(): int {
+                    return U.make(this.seed);
+                }
+            }
+
+            struct IntMaker :: [Maker<int>] {
+                static fn make(v: int): int { return v * 2; }
+            }
+
+            struct Cell<T> {
+                value: T,
+            }
+
+            extend Cell<int> :: From<int> & From<bool> {
+                static fn from(x: int): Cell<int> { return Cell<int> { value = x }; }
+                static fn from(b: bool): Cell<int> { return Cell<int> { value = if (b) 1 else 0 }; }
+            }
+
+            type IntCell = Cell<int>;
+
+            fn takeInto(i: Into<Target>): int {
+                return i.into().v;
+            }
+
+            fn viaConstraint<U, T :: [From<U>]>(u: U): T {
+                return T.from(u);
+            }
+
+            fn main(): int {
+                let boxed: Into<Target> = Seed { n = 3 };
+                let own = Own<int> { seed = 4 };
+                let c1 = IntCell { value = 5 };
+                let c2 = Cell<int>.from(true);
+                let c3: Cell<int> = viaConstraint(6);
+                return boxed.into().v + takeInto(Seed { n = 2 }) + own.run<IntMaker>() + c1.value + c2.value + c3.value;
+            }
+            """);
+
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.NotNull(ir);
+    }
+
+    [Fact]
+    public void Qualified_module_var_write_and_place_lower_cleanly()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        comp.AddModule(new Parser(sm, sm.AddVirtual("store.lyr", "pub var count: int = 10;"), de).ParseModule(), "store");
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr", """
+            import store;
+
+            fn addTen(&v: int): void {
+                v += 10;
+            }
+
+            fn main(): int {
+                store.count = 20;
+                store.count += 5;
+                store.count++;
+                addTen(&store.count);
+                return store.count;
+            }
+            """), de).ParseModule());
+        var binding = comp.Resolve();
+        var types = Semantics.Analyze(comp, binding, de);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        var ir = ModuleLowerer.Lower(comp, binding, types, de, verify: true, optimize: false);
+        Assert.NotNull(ir);
+    }
 }

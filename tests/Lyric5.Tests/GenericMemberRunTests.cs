@@ -219,4 +219,139 @@ public class GenericMemberRunTests
             """));
         Assert.Equal("inner\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    [Fact]
+    public void Blanket_Into_boxes_concrete_and_distinct_targets_at_runtime()
+    {
+        Assert.Equal("11 | 21 | 300\n", Output("""
+            import std.core { From, Into };
+            import std.io { println };
+
+            struct Meter {
+                n: int,
+            }
+
+            struct Centi :: [From<Meter>] {
+                value: int,
+                static fn from(m: Meter): Centi {
+                    return Centi { value = m.n * 10 + 1 };
+                }
+            }
+
+            struct Milli :: [From<Meter>] {
+                value: int,
+                static fn from(m: Meter): Milli {
+                    return Milli { value = m.n * 100 };
+                }
+            }
+
+            fn takeCenti(x: Into<Centi>): int {
+                return x.into().value;
+            }
+
+            fn main(): void {
+                let c: Into<Centi> = Meter { n = 1 };
+                let m: Into<Milli> = Meter { n = 3 };
+                println(f"{c.into().value} | {takeCenti(Meter { n = 2 })} | {m.into().value}");
+            }
+            """));
+    }
+
+    [Fact]
+    public void Multi_interface_extend_same_arity_overloaded_methods_dispatch_and_run()
+    {
+        Assert.Equal("5 1 | 4 0 | t:7 | s:hi\n", Output("""
+            import std.core { From };
+            import std.io { println };
+
+            struct Cell<T> {
+                value: T,
+            }
+
+            extend Cell<int> :: From<string> & From<bool> {
+                static fn from(s: string): Cell<int> {
+                    return Cell<int> { value = s.length() };
+                }
+                static fn from(b: bool): Cell<int> {
+                    return Cell<int> { value = if (b) 1 else 0 };
+                }
+            }
+
+            interface Label<T> {
+                fn label(x: T): string;
+            }
+
+            struct Tag {
+                prefix: string,
+            }
+
+            extend Tag :: Label<int> & Label<string> {
+                fn label(n: int): string {
+                    return f"{this.prefix}:{n}";
+                }
+                fn label(s: string): string {
+                    return f"s:{s}";
+                }
+            }
+
+            fn makeCell<U, T :: [From<U>]>(u: U): T {
+                return T.from(u);
+            }
+
+            fn renderLabel<A, T :: [Label<A>]>(target: T, arg: A): string {
+                return target.label(arg);
+            }
+
+            fn main(): void {
+                let a = Cell<int>.from("hello");
+                let b = Cell<int>.from(true);
+                let c: Cell<int> = makeCell("four");
+                let d: Cell<int> = makeCell(false);
+                let t = Tag { prefix = "t" };
+                println(f"{a.value} {b.value} | {c.value} {d.value} | {renderLabel(t, 7)} | {renderLabel(t, "hi")}");
+            }
+            """));
+    }
+
+    [Fact]
+    public void Generic_method_constraints_referencing_owner_type_parameter_run()
+    {
+        Assert.Equal("42 | hi!\n", Output("""
+            import std.io { println };
+
+            interface Maker<T> {
+                static fn make(v: T): string;
+            }
+
+            struct Own<T> {
+                seed: T,
+                fn format<U :: [Maker<T>]>(): string {
+                    return U.make(this.seed);
+                }
+            }
+
+            struct Wrap<T> {
+                item: T,
+            }
+
+            extend<T> Wrap<T> {
+                static fn build<U :: [Maker<T>]>(v: T): string {
+                    return U.make(v);
+                }
+            }
+
+            struct IntMaker :: [Maker<int>] {
+                static fn make(v: int): string { return f"{v + 1}"; }
+            }
+
+            struct StrMaker :: [Maker<string>] {
+                static fn make(v: string): string { return f"{v}!"; }
+            }
+
+            fn main(): void {
+                let o = Own<int> { seed = 41 };
+                println(f"{o.format<IntMaker>()} | {Wrap<string>.build<StrMaker>("hi")}");
+            }
+            """));
+    }
 }

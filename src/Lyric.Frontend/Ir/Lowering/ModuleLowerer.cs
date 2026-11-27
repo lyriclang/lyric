@@ -1052,19 +1052,20 @@ public static class ModuleLowerer
                 var ofInstance = typeTable.InstanceOf(typeId);
                 viaExtension = viaExtension
                     .Where(b => b.Decl.Target is not NamedType { TypeArguments.Length: > 0 }
-                                || (ofInstance is not null && types.BlockConformanceRecorded(ofInstance, iface, b)))
+                                || (ofInstance is not null && (types.BlockConformanceRecorded(ofInstance, iface, b)
+                                    || (b.Generics.Length == 0 && types.BlockBinding?.Invoke(b, ofInstance, typeTable.InstanceOf(ifaceId)) is not null))))
                     .ToList();
                 // 'Any' is conformed to by every struct, class and enum, undeclared:
                 // its row is the descriptor alone.
                 var isAny = ReferenceEquals(iface, compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any"));
+                LyrType reached = ofInstance is not null ? ofInstance : new NamedRef(type);
+                var ifaceInstance = typeTable.InstanceOf(ifaceId);
                 if (!isAny && !Conformance.Implements(type, iface, binding) && viaExtension.Count == 0)
                 {
-                    // A blanket conformance (05 §13 rule 8): the row the block gives the type.
-                    LyrType reached = ofInstance is not null ? ofInstance : new NamedRef(type);
                     if (typeTable.RowWanted(typeId, ifaceId, held => LiftedInto(typeTable, held, iface, interfaces, binding))
-                        && types.BlanketConformanceOf(reached, iface) is { } blanket)
+                        && (types.BlanketConformanceOf(reached, iface) ?? types.BlanketBlockFor?.Invoke(reached, iface)) is { } blanket)
                     {
-                        if (BlanketRow(blanket, reached, iface, typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
+                        if (BlanketRow(blanket, reached, iface, ifaceInstance, typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
                             impls.Add(new IrImpl(typeId, ifaceId, row));
                         else
                         {
@@ -1126,10 +1127,11 @@ public static class ModuleLowerer
                     // first, because the lookups below go by name and would give both rows the
                     // same function.
                     var chosen = types.ConformanceImpl(type, iface, slots[i],
-                        typeTable.InstanceOf(ifaceId));
+                        ifaceInstance,
+                        (LyrType?)ofInstance ?? (type.Generics.Length == 0 ? new NamedRef(type) : null));
 
-                    var target = (chosen is not null && ids.TryGetValue(chosen, out var chosenId)
-                                     ? (FunctionId?)chosenId
+                    var target = (chosen is not null
+                                     ? ResolveChosenImpl(chosen, typeId, ifaceInstance, compilation, ids, extensions, typeTable, instances, types)
                                      : null)
                                  ?? ResolveInInstance(typeTable, typeId, slots[i], instances)
                                  ?? (ownDeclares ? Resolve(type, slots[i], ids) : null)
@@ -1155,6 +1157,15 @@ public static class ModuleLowerer
                     {
                         methods[i] = lambdas.RequestForwarder(type, typeId, iface, ifaceId, i, field);
                         continue;
+                    }
+
+                    if (!isAny && typeTable.RowWanted(typeId, ifaceId, held => LiftedInto(typeTable, held, iface, interfaces, binding))
+                        && (types.BlanketConformanceOf(reached, iface) ?? types.BlanketBlockFor?.Invoke(reached, iface)) is { } blanketFallback
+                        && BlanketRow(blanketFallback, reached, iface, ifaceInstance, typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } fallbackRow)
+                    {
+                        impls.Add(new IrImpl(typeId, ifaceId, fallbackRow));
+                        complete = false;
+                        break;
                     }
 
                     // The sema already checked conformance. If something is missing here all the same, it
@@ -1191,16 +1202,21 @@ public static class ModuleLowerer
                     // into the interface or a type test asks about it
                     if (typeTable.RowWanted(boxId, ifaceId, held => LiftedInto(typeTable, held, iface, interfaces, binding))
                         && types.BlanketConformanceOfBuiltin(builtin, iface) is { } blanketOf
-                        && BlanketRow(blanketOf.Block, blanketOf.Instance, iface, typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
+                        && BlanketRow(blanketOf.Block, blanketOf.Instance, iface, typeTable.InstanceOf(ifaceId), typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
                         impls.Add(new IrImpl(boxId, ifaceId, row));
                     continue;
                 }
                 var slots = typeTable.MethodSlotsOf(ifaceId);
                 var methods = new FunctionId[slots.Length];
                 var complete = true;
+                var builtinIfaceInstance = typeTable.InstanceOf(ifaceId);
                 for (var i = 0; i < slots.Length; i++)
                 {
-                    var target = ResolveInExtensions(onBuiltin, slots[i], extensions, typeTable, boxId, instances)
+                    var chosen = types.ConformanceImpl(builtin, iface, slots[i], builtinIfaceInstance);
+                    var target = (chosen is not null
+                                     ? ResolveChosenImpl(chosen, boxId, builtinIfaceInstance, compilation, ids, extensions, typeTable, instances, types)
+                                     : null)
+                                 ?? ResolveInExtensions(onBuiltin, slots[i], extensions, typeTable, boxId, instances)
                                  ?? Conformance.WithParents(iface, binding)
                                      .Select(p => Resolve(p, slots[i], ids))
                                      .FirstOrDefault(f => f is not null)
@@ -1242,7 +1258,7 @@ public static class ModuleLowerer
                 {
                     if (!typeTable.RowWanted(boxId, ifaceId, held => LiftedInto(typeTable, held, iface, interfaces, binding))) continue;
                     if (impls.Any(r => r.Type == boxId && r.Interface == ifaceId)) continue;
-                    if (BlanketRow(block, shape, iface, typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
+                    if (BlanketRow(block, shape, iface, typeTable.InstanceOf(ifaceId), typeTable.MethodSlotsOf(ifaceId), types, binding, ids, instances) is { } row)
                         impls.Add(new IrImpl(boxId, ifaceId, row));
                     else
                     {
@@ -1570,6 +1586,43 @@ public static class ModuleLowerer
         return instances.RequestMethod(symbol, declaration, instance, default);
     }
 
+    private static FunctionId? ResolveChosenImpl(FunctionSymbol chosen, TypeId typeId, LyrType? ifaceInstance,
+        Compilation compilation, Dictionary<FunctionSymbol, FunctionId> ids,
+        ExtensionTable extensions, TypeTable typeTable, InstanceTable instances, TypeResult types)
+    {
+        if (ids.TryGetValue(chosen, out var id)) return id;
+        if (chosen.Declaration is not FunctionDecl { Body: not null } decl) return null;
+
+        if (compilation.Extensions.BlockOf(chosen) is { Target: { } blockTarget } block)
+        {
+            if (block.Generics.Length > 0)
+            {
+                if (typeTable.InstanceOf(typeId) is not { } instance || block.TargetType is not { } pattern) return null;
+                Dictionary<GenericParamSymbol, LyrType> map;
+                LyrType[] opened = [];
+                if (types.BlockBinding is { } bindBlock)
+                {
+                    if (bindBlock(block, instance, ifaceInstance) is not { } bound) return null;
+                    (map, opened) = bound;
+                }
+                else
+                {
+                    map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                    if (!TypeFacts.Match(pattern, instance, map)) return null;
+                }
+                return instances.RequestExtension(chosen, decl, block, map, instance, default,
+                    opened.Length > 0 ? opened : null);
+            }
+            return extensions.Request(chosen, decl, block.Module, blockTarget,
+                decl.IsStatic ? null : blockTarget, decl.IsStatic ? null : block.Decl.Target);
+        }
+
+        if (typeTable.InstanceOf(typeId) is { } ownInstance)
+            return instances.RequestMethod(chosen, decl, ownInstance, default);
+
+        return null;
+    }
+
     private static FunctionId? ResolveInExtensions(List<ExtensionBlock> blocks, string method,
         ExtensionTable extensions, TypeTable typeTable, TypeId typeId, InstanceTable instances)
     {
@@ -1606,17 +1659,28 @@ public static class ModuleLowerer
     /// <summary>The table a blanket block gives a type (05 §13 rule 8): each slot the block's member
     /// with its parameter bound by the type — the block implements the interface's whole chain —,
     /// else the interface's default for the type. <c>null</c> where a slot has neither.</summary>
-    private static FunctionId[]? BlanketRow(ExtensionBlock block, LyrType reached, TypeSymbol iface, string[] slots,
-        TypeResult types, BindingResult binding, Dictionary<FunctionSymbol, FunctionId> ids, InstanceTable instances)
+    private static FunctionId[]? BlanketRow(ExtensionBlock block, LyrType reached, TypeSymbol iface, LyrType? ifaceInstance,
+        string[] slots, TypeResult types, BindingResult binding, Dictionary<FunctionSymbol, FunctionId> ids, InstanceTable instances)
     {
-        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
-        if (block.TargetType is not { } pattern || !TypeFacts.Match(pattern, reached, map)) return null;
+        Dictionary<GenericParamSymbol, LyrType> map;
+        LyrType[] opened = [];
+        if (types.BlockBinding is { } bindBlock)
+        {
+            if (bindBlock(block, reached, ifaceInstance) is not { } bound) return null;
+            (map, opened) = bound;
+        }
+        else
+        {
+            map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            if (block.TargetType is not { } pattern || !TypeFacts.Match(pattern, reached, map)) return null;
+        }
         var row = new FunctionId[slots.Length];
         for (var i = 0; i < slots.Length; i++)
         {
             FunctionId? target = block.MethodScope.LookupLocal(slots[i]) is FunctionSymbol member
                                  && member.Declaration is FunctionDecl { Body: not null } decl
-                ? instances.RequestExtension(member, decl, block, map, reached, default)
+                ? instances.RequestExtension(member, decl, block, map, reached, default,
+                    opened.Length > 0 ? opened : null)
                 : null;
             target ??= TypeFacts.SymbolOf(reached) is { } holder
                 ? ExpandedDefault(holder, reached, iface, slots[i], types, binding, instances)

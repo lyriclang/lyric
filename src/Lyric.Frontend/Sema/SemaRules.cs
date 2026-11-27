@@ -578,7 +578,8 @@ public sealed class SemaRules
         {
             case AssignExpr a:
                 if (!_types.TypeOf(a.Target).IsError && WhyNotWritable(a.Target) is { } reason)
-                    _de.Report("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}");
+                    _de.Report("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}",
+                        ImmutableGlobalNotes(a.Target));
                 CheckIndexWrite(a);
                 WalkExpr(a.Value);
                 WalkExpr(a.Target);
@@ -702,7 +703,8 @@ public sealed class SemaRules
     {
         if (_types.TypeOf(operand).IsError || WhyNotWritable(operand) is not { } reason) return;
         _de.Report("LYR-SEM0019", Severity.Error, operand.Span,
-            $"cannot increment or decrement this target — {reason}");
+            $"cannot increment or decrement this target — {reason}",
+            ImmutableGlobalNotes(operand));
     }
 
     /// <summary>
@@ -771,6 +773,18 @@ public sealed class SemaRules
                 // assignment through: nothing asked what a member of a TYPE is).
                 var named = _types.RefOf(m.Target);
                 if (named is ImportBindingSymbol { Target: var imported }) named = imported;
+                if (named is ModuleSymbol)
+                {
+                    var memberSym = _types.RefOf(m);
+                    if (memberSym is ImportBindingSymbol { Target: var importedMember }) memberSym = importedMember;
+                    return memberSym switch
+                    {
+                        GlobalSymbol { Declaration: GlobalBindingDecl { Binding.IsMutable: true } } => null,
+                        GlobalSymbol { Declaration: GlobalBindingDecl } => $"'{m.Member}' is a module-level 'let'; declare it 'var' to write it",
+                        GlobalSymbol => $"'{m.Member}' is a 'static let', a constant",
+                        _ => $"'{m.Member}' is not a variable",
+                    };
+                }
                 if (named is TypeSymbol holder)
                     return holder.Members.LookupLocal(m.Member) is GlobalSymbol
                         ? $"'{m.Member}' is a 'static let' of '{holder.Name}', a constant"
@@ -810,6 +824,19 @@ public sealed class SemaRules
             default:
                 return "it is not a place a value is stored in";
         }
+    }
+
+    private DiagnosticNote[] ImmutableGlobalNotes(Expr expr)
+    {
+        if (expr is not MemberExpr m) return [];
+        var holder = _types.RefOf(m.Target);
+        if (holder is ImportBindingSymbol { Target: var imported }) holder = imported;
+        if (holder is not ModuleSymbol) return [];
+        var member = _types.RefOf(m);
+        if (member is ImportBindingSymbol { Target: var importedMember }) member = importedMember;
+        return member is GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false, Span: var declSpan } } }
+            ? [new DiagnosticNote(declSpan, "declared immutable here")]
+            : [];
     }
 
     private const string NotMutReason = "'this' is written, and the method is not declared 'mut fn'";
