@@ -73,18 +73,24 @@ internal sealed class AnalysisPhases : ICompilerProgress, IDisposable
         }
     }
 
+    private Phase _activePhase;
+
     public void BeginPhase(Phase phase, string detail = "")
     {
+        _activePhase = phase;
         switch (phase)
         {
             case Phase.Parse:
                 Say(detail.Length > 0 ? $"parsing {detail}" : "parsing", 10);
                 break;
+            case Phase.Load:
+                Say(detail.Length > 0 ? $"loading {detail}" : "loading", 20);
+                break;
             case Phase.Resolve:
-                Say("resolving names", 25);
+                Say("resolving names", 30);
                 break;
             case Phase.Check when detail == SourceCompiler.SitesDetail:
-                Say("evaluating compile-time sites", 80);
+                Say("evaluating compile-time sites", 85);
                 break;
             case Phase.Check when detail == SourceCompiler.MacrosDetail:
                 Say("expanding macros", 35);
@@ -95,7 +101,39 @@ internal sealed class AnalysisPhases : ICompilerProgress, IDisposable
         }
     }
 
-    public void UpdateDetail(string detail) { }
+    public void UpdateDetail(string detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return;
+        switch (_activePhase)
+        {
+            case Phase.Load:
+                Say($"loading {detail}", 20);
+                break;
+            case Phase.Check:
+                if (detail == "types")
+                {
+                    Say("checking (types)", 75);
+                }
+                else if (detail.StartsWith("modules ", StringComparison.Ordinal))
+                {
+                    var pct = 55;
+                    var slash = detail.IndexOf('/');
+                    if (slash > "modules ".Length
+                        && int.TryParse(detail.AsSpan("modules ".Length, slash - "modules ".Length), out var done)
+                        && int.TryParse(detail.AsSpan(slash + 1), out var total)
+                        && total > 0)
+                    {
+                        pct = 45 + (int)Math.Round(25.0 * done / total);
+                    }
+                    Say($"checking ({detail})", pct);
+                }
+                else
+                {
+                    Say($"checking ({detail})", 50);
+                }
+                break;
+        }
+    }
 
     public void EndPhase(TimeSpan? elapsedOverride = null) { }
 

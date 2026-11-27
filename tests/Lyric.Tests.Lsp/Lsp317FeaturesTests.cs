@@ -229,5 +229,20 @@ public sealed class Lsp317FeaturesTests : IDisposable
         var stRes = (await harness.ReceiveResponseAsync(st)).GetProperty("result");
         Assert.True(stRes.GetProperty("indexedSymbols").GetInt32() >= 1);
         Assert.True(stRes.GetProperty("analysedFiles").GetInt32() >= 1);
+        Assert.True(stRes.GetProperty("stdlibCacheHits").GetInt64() + stRes.GetProperty("stdlibCacheMisses").GetInt64() >= 1);
+
+        // Editing main.lyr hits cached stdlib on subsequent analysis.
+        await harness.NotifyAsync(LspMethods.DidChange, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri = mainUri, version = 2 },
+            contentChanges = new[] { new { text = "import app.oldmod { answer };\nfn main(): int { return answer() + 1; }\n" } },
+        }));
+        var d3 = await harness.RequestAsync(LspMethods.Diagnostic,
+            JsonSerializer.Serialize(new { textDocument = new { uri = mainUri } }));
+        _ = await harness.ReceiveResponseAsync(d3);
+
+        var st2 = await harness.RequestAsync(LspMethods.ServerStatus, "{}");
+        var stRes2 = (await harness.ReceiveResponseAsync(st2)).GetProperty("result");
+        Assert.True(stRes2.GetProperty("stdlibCacheHits").GetInt64() >= 1);
     }
 }

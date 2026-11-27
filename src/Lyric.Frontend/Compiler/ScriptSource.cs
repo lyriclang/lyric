@@ -58,6 +58,20 @@ public sealed class ScriptSource
     public static ScriptSource FromDisk(string path, string? moduleName = null) =>
         new(Path.GetFileName(path), moduleName, path, null);
 
+    internal string? TryReadText(IReadOnlyDictionary<string, string>? overlay = null)
+    {
+        if (_text is not null) return _text;
+        if (_path is null) return null;
+        if (overlay is not null)
+        {
+            var full = Path.GetFullPath(_path);
+            if (overlay.TryGetValue(full, out var over) || overlay.TryGetValue(_path, out over))
+                return over;
+        }
+        try { return File.Exists(_path) ? File.ReadAllText(_path) : null; }
+        catch { return null; }
+    }
+
     /// <summary>
     /// The module name a file takes under a root: the path relative to the root, without its
     /// <c>.lyr</c>, with the separators as dots — the inverse of what an import does with a

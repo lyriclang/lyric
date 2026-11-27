@@ -14,10 +14,11 @@ public static class Semantics
     /// for 'main' applies either way.</param>
     public static TypeResult Analyze(Compilation compilation, BindingResult binding,
         DiagnosticEngine de, bool singleProgram = true, bool ideQuery = false,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, TypeResult? cachedTypes = null,
+        ICompilerProgress? progress = null)
     {
         cancellation.ThrowIfCancellationRequested();
-        var checker = new TypeChecker(compilation, binding, de, cancellation);
+        var checker = new TypeChecker(compilation, binding, de, cancellation, cachedTypes, progress);
         var types = checker.Check();
 
         // A NESTING BOUND STOPS THE WHOLE PIPELINE, not just the checker. Both walkers below

@@ -21,7 +21,10 @@ public sealed class TypeChecker
     private readonly Compilation _comp;
     private readonly BindingResult _binding;
     private readonly DiagnosticEngine _de;
-    private readonly TypeResult _result = new();
+    private readonly TypeResult _result;
+    private readonly ICompilerProgress? _progress;
+    [ThreadStatic]
+    private static TypeResult? t_activeTypes;
     private readonly Dictionary<GlobalSymbol, LyrType> _globals = new(ReferenceEqualityComparer.Instance);
 
     // The aliases currently being expanded, and the ones already reported as cyclic. An alias names a
@@ -143,12 +146,15 @@ public sealed class TypeChecker
     }
 
     public TypeChecker(Compilation comp, BindingResult binding, DiagnosticEngine de,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null)
     {
         _cancellation = cancellation;
         _comp = comp;
         _binding = binding;
         _de = de;
+        _progress = progress;
+        _result = new TypeResult(cachedTypes);
+        _result.ResolveBlockAnswer = BlockAnswerFor;
         _result.SourceText = comp.TextOf;
         _result.ConformanceBlock = ConformanceBlockFor;
         _result.BlockBinding = BlockBindingFor;
@@ -307,6 +313,8 @@ public sealed class TypeChecker
 
     public TypeResult Check()
     {
+        var previousTypes = t_activeTypes;
+        t_activeTypes = _result;
         try
         {
             return CheckInner();
@@ -325,6 +333,7 @@ public sealed class TypeChecker
         }
         finally
         {
+            t_activeTypes = previousTypes;
             CompilerPosition.End();
         }
     }
@@ -332,10 +341,14 @@ public sealed class TypeChecker
     private TypeResult CheckInner()
     {
         var errorsAtStart = _de.ErrorCount;
+        var initOrder = _comp.InitializationOrder().ToList();
+        var userModuleCount = initOrder.Count(m => !_comp.IsCached(m));
 
         // DEPENDENCY order, not discovery order: a module's globals are computed after those of
         // everything it imports, so an initializer may read across an import it declared itself.
-        foreach (var module in _comp.InitializationOrder()) ComputeGlobals(module);
+        foreach (var module in initOrder)
+            if (!_comp.IsCached(module))
+                ComputeGlobals(module);
 
         // The associated types first: every conformance's answers are read before any
         // signature that names 'T.Item' is substituted — a body may be checked before the type
@@ -349,8 +362,13 @@ public sealed class TypeChecker
         // constant — is settled when its own declaration is checked, so checking a use first
         // asked a question nobody had answered yet, and '@Saved' without arguments failed across
         // a module line while the same code in one file compiled.
-        foreach (var module in _comp.InitializationOrder())
+        var checkedModules = 0;
+        foreach (var module in initOrder)
         {
+            if (_comp.IsCached(module)) continue;
+            checkedModules++;
+            if (userModuleCount > 0)
+                _progress?.UpdateDetail($"modules {checkedModules}/{userModuleCount}");
             _currentModule = module;
             var ast = _comp.AstOf(module);
             CheckAttributes(ast.Attributes, AttributeSite.Module, targetIsGeneric: false,
@@ -359,11 +377,12 @@ public sealed class TypeChecker
             foreach (var decl in ast.Declarations)
                 CheckDecl(decl, module);
         }
+        _progress?.UpdateDetail("types");
         CheckExtensionBlocks(); // extend bodies, conformance
         CheckMethodSets();      // one name, one function per type
         CheckStaticSets();      // one constant of a name per type (05 §6)
         ExpandMetaDefaults();
-        foreach (var asked in _metaAttributeCalls) CheckFieldAttributeQuery(asked); // R4
+        foreach (var asked in _metaAttributeCalls) CheckFieldAttributeQuery(asked);
         CheckInlineFunctions();
         RecordAskedConformances();
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
@@ -1552,7 +1571,7 @@ public sealed class TypeChecker
 
     /// <summary>A constant's type, as its declaration's check settled it.</summary>
     private LyrType GlobalTypeOf(GlobalSymbol constant) =>
-        _globals.TryGetValue(constant, out var type) ? type : LyrType.Error;
+        _globals.TryGetValue(constant, out var type) ? type : _result.TypeOfGlobal(constant);
 
     /// <summary>The constant of this name a type holds — in its body, or added by a block
     /// (05 §6 rule 2); a generic block holds none. <paramref name="seen"/> asks the blocks the
@@ -1590,7 +1609,7 @@ public sealed class TypeChecker
     private void CheckStaticSets()
     {
         var all = _comp.Extensions.Blocks;
-        for (var i = 0; i < all.Count; i++)
+        for (var i = _comp.CachedExtensionCount; i < all.Count; i++)
         {
             if (all[i].Target is not { } target) continue;
             foreach (var sb in all[i].Decl.Statics)
@@ -1653,8 +1672,9 @@ public sealed class TypeChecker
     {
         // A type that writes its Debug in a block has written one (05 §14 rule 7): the implicit
         // one stands back — std's containers write theirs under a constraint.
+        var cachedCount = _comp.CachedExtensionCount;
         if (_debug is { } debug)
-            foreach (var block in _comp.Extensions.Blocks.Where(b => b.IsImplicit && b.Target is not null).ToArray())
+            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null).ToArray())
                 if (_comp.Extensions.Blocks.Any(other => !other.IsImplicit && ReferenceEquals(other.Target, block.Target)
                         && other.Decl.Interfaces.Any(node => ReferenceEquals(Conformance.InterfaceOf(node, _binding), debug))))
                     _comp.Extensions.Withdraw(block);
@@ -1663,7 +1683,7 @@ public sealed class TypeChecker
         do
         {
             withdrew = false;
-            foreach (var block in _comp.Extensions.Blocks.Where(b => b.IsImplicit && b.Target is not null).ToArray())
+            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null).ToArray())
             {
                 _currentModule = block.Module;
                 int errors;
@@ -1703,8 +1723,10 @@ public sealed class TypeChecker
     // types, so member lookup goes through the complete registry.
     private void CheckExtensionBlocks()
     {
-        foreach (var block in _comp.Extensions.Blocks)
+        var blocks = _comp.Extensions.Blocks;
+        for (var i = _comp.CachedExtensionCount; i < blocks.Count; i++)
         {
+            var block = blocks[i];
             _currentModule = block.Module;
             CheckConformanceWords(block);
             CheckBlockParameters(block);
@@ -1825,42 +1847,49 @@ public sealed class TypeChecker
         // written out beside its child is one conformance (§1.3), and what a chain reaches is
         // not written twice by being reached twice. Across sites the same direct interface on
         // overlapping instances is the duplicate.
-        var seen = new List<(int Site, TypeSymbol Target, LyrType Instance, LyrType Iface, Span At)>();
+        var seen = new List<(int Site, TypeSymbol Target, LyrType Instance, LyrType Iface, Span At, bool IsCached)>();
         var site = 0;
-        void Note(TypeSymbol target, LyrType instance, TypeNode node, LyrType self, SymbolTable scope)
+        void Note(TypeSymbol target, LyrType instance, TypeNode node, LyrType self, SymbolTable scope, bool isCached)
         {
             if (Conformance.InterfaceOf(node, _binding) is not { } iface) return;
             var ifaceInstance = Substitute(ResolveType(node, scope), SelfMap(iface, self));
-            foreach (var (priorSite, priorTarget, priorInstance, priorIface, _) in seen)
-                if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
-                    && TypeFacts.Overlaps(priorIface, ifaceInstance))
-                {
-                    _de.Report("LYR-SEM0133", Severity.Error, NodeSpan(node),
-                        $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization");
-                    break;
-                }
-            seen.Add((site, target, instance, ifaceInstance, NodeSpan(node)));
+            if (!isCached)
+            {
+                foreach (var (priorSite, priorTarget, priorInstance, priorIface, _, _) in seen)
+                    if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
+                        && TypeFacts.Overlaps(priorIface, ifaceInstance))
+                    {
+                        _de.Report("LYR-SEM0133", Severity.Error, NodeSpan(node),
+                            $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization");
+                        break;
+                    }
+            }
+            seen.Add((site, target, instance, ifaceInstance, NodeSpan(node), isCached));
         }
         foreach (var module in _comp.Modules)
         {
+            var isCached = _comp.IsCached(module);
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts && DeclaredInModule(ts, module))
                 {
                     site++;
                     foreach (var node in DeclaredInterfaceNodes(ts))
-                        Note(ts, SelfType(ts), node, SelfType(ts), DeclarationScope(ts));
+                        Note(ts, SelfType(ts), node, SelfType(ts), DeclarationScope(ts), isCached);
                 }
         }
-        foreach (var block in _comp.Extensions.Blocks)
+        var blocks = _comp.Extensions.Blocks;
+        for (var i = 0; i < blocks.Count; i++)
         {
+            var block = blocks[i];
             // A view's block is a shape's, compared below with the others.
             if (block.Target is not { } target || block.Decl.Interfaces.Length == 0 || IsShapeBlock(block)) continue;
+            var isCached = i < _comp.CachedExtensionCount;
             _currentModule = block.Module;
             site++;
             var instance = block.Decl.Target is NamedType { TypeArguments.Length: > 0 } ? BlockTargetType(block) : SelfType(target);
             foreach (var node in block.Decl.Interfaces)
-                Note(target, instance, node, instance, block.MethodScope);
+                Note(target, instance, node, instance, block.MethodScope, isCached);
         }
 
         // The blocks no target symbol stands for (05 §13 rules 6, 8) implement every interface of
@@ -1870,10 +1899,12 @@ public sealed class TypeChecker
         // conformance and a shape's block where it reaches the type or the shape, another
         // blanket block anywhere, even where no type could meet both; a shape's block, another
         // block on an overlapping shape.
-        var blockSites = new List<(ExtensionBlock Block, LyrType Target, List<TypeSymbol> Chain)>();
-        foreach (var block in _comp.Extensions.Blocks)
+        var blockSites = new List<(ExtensionBlock Block, LyrType Target, List<TypeSymbol> Chain, bool IsCached)>();
+        for (var i = 0; i < blocks.Count; i++)
         {
+            var block = blocks[i];
             if (block.Decl.Interfaces.Length == 0 || !(block.IsBlanketTarget || IsShapeBlock(block))) continue;
+            var isCached = i < _comp.CachedExtensionCount;
             _currentModule = block.Module;
             var target = BlockTargetType(block);
             var chain = new List<TypeSymbol>();
@@ -1889,7 +1920,9 @@ public sealed class TypeChecker
                 // blanket of the library cannot be changed where it stands, the program's can.
                 var excluded = false;
                 if (block.IsBlanketTarget)
-                    foreach (var (_, _, instance, priorIface, priorAt) in seen)
+                    foreach (var (_, _, instance, priorIface, priorAt, priorCached) in seen)
+                    {
+                        if (isCached && priorCached) continue;
                         if (TypeFacts.SymbolOf(priorIface) is { } written
                             && SharedWith(Conformance.WithParents(written, _binding)) is { } shared
                             && ReachesInTheProgram(block, instance, priorIface))
@@ -1901,11 +1934,12 @@ public sealed class TypeChecker
                                 new DiagnosticNote(NodeSpan(node), "the blanket block's conformance"));
                             excluded = true;
                         }
+                    }
                 // The shared interface first: it is a lookup, and two blocks of the library rarely
                 // share one, where whether they meet is a substitution of the one into the other —
                 // asked of every pair first, it was a tenth of every analysis.
-                if (clash is null && !excluded)
-                    foreach (var (prior, priorTarget, priorChain) in blockSites)
+                if (!isCached && clash is null && !excluded)
+                    foreach (var (prior, priorTarget, priorChain, _) in blockSites)
                         if (SharedWith(priorChain) is { } shared && Meets(block, target, prior, priorTarget))
                         { clash = $"another block gives '{shared.Name}' to '{TypeFacts.Display(priorTarget)}'"; break; }
                 if (clash is not null)
@@ -1913,7 +1947,7 @@ public sealed class TypeChecker
                         $"{clash} — one conformance per type and interface, whole-program; no specialization");
                 chain.AddRange(reached);
             }
-            blockSites.Add((block, target, chain));
+            blockSites.Add((block, target, chain, isCached));
         }
         _currentModule = null;
     }
@@ -2076,16 +2110,16 @@ public sealed class TypeChecker
     /// only a fixation names takes the receiver's answer — the answer matched against the fixed type
     /// where that is a structure, <c>(K, V)</c> of <c>Iterator&lt;Item = (K, V)&gt;</c>. False where
     /// the answer does not fit the structure. The checker and the lowering bind alike.</summary>
-    internal static bool ApplyFixations(ExtensionBlock block, Dictionary<GenericParamSymbol, LyrType> map)
+    internal static bool ApplyFixations(ExtensionBlock block, Dictionary<GenericParamSymbol, LyrType> map, TypeResult? types = null)
     {
         foreach (var (pattern, from, member, named) in block.FixationBindings ?? [])
         {
             if (!map.TryGetValue(from, out var source)) continue;
             if (pattern is TypeParamType { Param: var p })
             {
-                if (!map.ContainsKey(p)) map[p] = ResolveAssociated(source, member);
+                if (!map.ContainsKey(p)) map[p] = ResolveAssociated(source, member, types: types);
             }
-            else if (named.Any(n => !map.ContainsKey(n)) && !TypeFacts.Match(pattern, ResolveAssociated(source, member), map))
+            else if (named.Any(n => !map.ContainsKey(n)) && !TypeFacts.Match(pattern, ResolveAssociated(source, member, types: types), map))
                 return false;
         }
         return true;
@@ -2222,6 +2256,7 @@ public sealed class TypeChecker
     {
         foreach (var module in _comp.Modules)
         {
+            if (_comp.IsCached(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts
@@ -9105,37 +9140,39 @@ public sealed class TypeChecker
     // T to its argument across a type: Stack<T>.items of type T[] becomes int[] for Stack<int>.
     // A set bound to a parameter stays one where a type argument or a thrown type stands, and
     // in a value's place is its root: sets are thrown, not held.
-    internal static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map) => Substitute(type, map, keepSet: false);
+    internal static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map, TypeResult? types = null) =>
+        Substitute(type, map, keepSet: false, types);
 
-    private static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map, bool keepSet)
+    private static LyrType Substitute(LyrType type, Dictionary<GenericParamSymbol, LyrType> map, bool keepSet, TypeResult? types = null)
     {
+        var resolvedTypes = types ?? t_activeTypes;
         if (map.Count == 0) return keepSet ? type : ThrownSet.AsValue(type);
         StackGuard.Check("substituting a type");
         var result = type switch
         {
             TypeParamType tp => map.TryGetValue(tp.Param, out var m) ? m : tp,
-            Optional o => new Optional(Substitute(o.Inner, map)),
-            ArrayOf a => new ArrayOf(Substitute(a.Element, map)),
-            SliceOf s => new SliceOf(Substitute(s.Element, map)),
-            InlineArrayOf ia => new InlineArrayOf(Substitute(ia.Element, map), ia.Length),
-            TupleOf t => new TupleOf(t.Elements.Select(e => Substitute(e, map)).ToArray()) { Labels = t.Labels },
-            FnType f => new FnType(f.Parameters.Select(p => Substitute(p, map)).ToArray(), Substitute(f.Return, map))
-                { Throws = ThrownAfter(f.Throws.Select(t => Substitute(t, map, keepSet: true))), Places = f.Places, IsC = f.IsC },
+            Optional o => new Optional(Substitute(o.Inner, map, keepSet: false, resolvedTypes)),
+            ArrayOf a => new ArrayOf(Substitute(a.Element, map, keepSet: false, resolvedTypes)),
+            SliceOf s => new SliceOf(Substitute(s.Element, map, keepSet: false, resolvedTypes)),
+            InlineArrayOf ia => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), ia.Length),
+            TupleOf t => new TupleOf(t.Elements.Select(e => Substitute(e, map, keepSet: false, resolvedTypes)).ToArray()) { Labels = t.Labels },
+            FnType f => new FnType(f.Parameters.Select(p => Substitute(p, map, keepSet: false, resolvedTypes)).ToArray(), Substitute(f.Return, map, keepSet: false, resolvedTypes))
+                { Throws = ThrownAfter(f.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))), Places = f.Places, IsC = f.IsC },
             // A join reduces once both its parts are known.
-            GenericInstance gi => ReduceJoin(new GenericInstance(gi.Definition, gi.Arguments.Select(a => Substitute(a, map, keepSet: true)).ToArray())
+            GenericInstance gi => ReduceJoin(new GenericInstance(gi.Definition, gi.Arguments.Select(a => Substitute(a, map, keepSet: true, resolvedTypes)).ToArray())
             {
-                Fixations = gi.Fixations?.Select(f => (f.Member, Substitute(f.Type, map, keepSet: true))).ToArray(),
+                Fixations = gi.Fixations?.Select(f => (f.Member, Substitute(f.Type, map, keepSet: true, resolvedTypes))).ToArray(),
                 // 'Task<T> throws E' at 'E = never' throws nothing.
-                Throws = gi.Throws is { } thrown && Substitute(thrown, map, keepSet: true) is not NeverType and var bound ? bound : null,
+                Throws = gi.Throws is { } thrown && Substitute(thrown, map, keepSet: true, resolvedTypes) is not NeverType and var bound ? bound : null,
             }),
-            RangeOf r => new RangeOf(Substitute(r.Element, map)),
+            RangeOf r => new RangeOf(Substitute(r.Element, map, keepSet: false, resolvedTypes)),
             CoroutineOf co => co with
             {
-                Yield = Substitute(co.Yield, map), Result = Substitute(co.Result, map),
-                Throws = ThrownAfter(co.Throws.Select(t => Substitute(t, map, keepSet: true))),
+                Yield = Substitute(co.Yield, map, keepSet: false, resolvedTypes), Result = Substitute(co.Result, map, keepSet: false, resolvedTypes),
+                Throws = ThrownAfter(co.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))),
             },
-            AssocOf a => ResolveAssociated(Substitute(a.Base, map), a.Member, InstanceFromMap(a.Member, map)),
-            ThrownSet set => ThrownSet.Of(set.Members.Select(m => Substitute(m, map, keepSet: true)), set.Root),
+            AssocOf a => ResolveAssociated(Substitute(a.Base, map, keepSet: false, resolvedTypes), a.Member, InstanceFromMap(a.Member, map), resolvedTypes),
+            ThrownSet set => ThrownSet.Of(set.Members.Select(m => Substitute(m, map, keepSet: true, resolvedTypes)), set.Root),
             _ => type // primitive, NamedRef, error, null
         };
         return keepSet ? result : ThrownSet.AsValue(result);
@@ -9146,9 +9183,10 @@ public sealed class TypeChecker
     /// type, read off the interface's declaration symbol, through the conformer's own type
     /// arguments; still a type parameter, the question stays open as it is.
     /// </summary>
-    internal static LyrType ResolveAssociated(LyrType @base, AssociatedTypeSymbol member, LyrType? instance = null)
+    internal static LyrType ResolveAssociated(LyrType @base, AssociatedTypeSymbol member, LyrType? instance = null, TypeResult? types = null)
     {
         StackGuard.Check("resolving an associated type");
+        var resolvedTypes = types ?? t_activeTypes;
         switch (@base)
         {
             case TypeParamType or AssocOf: return new AssocOf(@base, member);
@@ -9158,15 +9196,15 @@ public sealed class TypeChecker
                 when (face.Fixations?.FirstOrDefault(f => ReferenceEquals(f.Member, member)) is { Member: not null } written
                          ? written.Type : member.Default) is { } given:
                 return given;
-            case NamedRef nr when member.Answer(nr.Symbol, instance) is { } bound: return bound;
-            case GenericInstance gi when member.Answer(gi.Definition, instance) is { } bound:
-                return Substitute(bound, SubstMap(gi));
-            case PrimitiveType p when member.BuiltinAnswer(TypeFacts.Display(p), instance) is { } bound: return bound;
-            case StringViewType when member.BuiltinAnswer("StringView", instance) is { } bound: return bound;
+            case NamedRef nr when (resolvedTypes?.AssociatedAnswer(member, nr.Symbol, instance) ?? member.Answer(nr.Symbol, instance)) is { } bound: return bound;
+            case GenericInstance gi when (resolvedTypes?.AssociatedAnswer(member, gi.Definition, instance) ?? member.Answer(gi.Definition, instance)) is { } bound:
+                return Substitute(bound, SubstMap(gi), keepSet: false, resolvedTypes);
+            case PrimitiveType p when (resolvedTypes?.BuiltinAssociatedAnswer(member, TypeFacts.Display(p), instance) ?? member.BuiltinAnswer(TypeFacts.Display(p), instance)) is { } bound: return bound;
+            case StringViewType when (resolvedTypes?.BuiltinAssociatedAnswer(member, "StringView", instance) ?? member.BuiltinAnswer("StringView", instance)) is { } bound: return bound;
             case CoroutineOf co when CoroutineAnswer(co, member) is { } answered: return answered;
             case ErrorType: return LyrType.Error;
             // A conformance a blanket or shape block gives (05 §13 rules 6, 8) answers there.
-            case var other when member.BlockAnswer?.Invoke(other) is { } fromBlock: return fromBlock;
+            case var other when (resolvedTypes?.ResolveBlockAnswer is { } rba ? rba(member, other) : member.BlockAnswer?.Invoke(other)) is { } fromBlock: return fromBlock;
             default: return new AssocOf(@base, member);
         }
     }
@@ -9325,14 +9363,17 @@ public sealed class TypeChecker
         BindAssociatedBounds();
         foreach (var module in _comp.Modules)
         {
+            if (_comp.IsCached(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts
                     && DeclaredInModule(ts, module))
                     BindAssociatedTypes(ts, DeclaredInterfaceNodes(ts), ts.Members, ts.Declaration?.Span ?? default);
         }
-        foreach (var block in _comp.Extensions.Blocks)
+        var blocks = _comp.Extensions.Blocks;
+        for (var i = _comp.CachedExtensionCount; i < blocks.Count; i++)
         {
+            var block = blocks[i];
             // A built-in conforms through its block alone ('extend int :: [Add]'): its answers
             // hang on the builtin's symbol, found by the type's name.
             if (block.Target is not { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum or TypeSymbolKind.Builtin } target
@@ -9367,6 +9408,7 @@ public sealed class TypeChecker
     {
         foreach (var module in _comp.Modules)
         {
+            if (_comp.IsCached(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
             {
@@ -9439,8 +9481,7 @@ public sealed class TypeChecker
                             $"the block on '{TypeFacts.Display(target)}' does not say what '{iface.Name}'s associated type '{member.Name}' is — write 'type {member.Name} = …;'");
                         continue;
                     }
-                    _blockAnswers.Add((member, block, answer));
-                    member.BlockAnswer ??= concrete => BlockAnswerFor(member, concrete);
+                    _result.RecordBlockAnswer(member, block, answer);
                     _boundChecks.Add((member, answer, target, NodeSpan(node), $"the block on '{TypeFacts.Display(target)}'"));
                 }
             }
@@ -9456,9 +9497,6 @@ public sealed class TypeChecker
                 $"'type {decl.Name}' answers an associated type and carries no bound — the interface that declares it says what every answer conforms to");
     }
 
-    /// <summary>The answers blanket and shape blocks give, in their own parameters.</summary>
-    private readonly List<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> _blockAnswers = new();
-
     /// <summary>The questions in flight: a block's constraints asked while answering may ask again.</summary>
     private readonly HashSet<(AssociatedTypeSymbol, string)> _answerProbes = new();
 
@@ -9471,7 +9509,7 @@ public sealed class TypeChecker
         if (!_answerProbes.Add(probe)) return null;
         try
         {
-            foreach (var (m, block, answer) in _blockAnswers)
+            foreach (var (m, block, answer) in _result.AllBlockAnswers)
                 if (ReferenceEquals(m, member) && BlockSubstitution(block, concrete) is { } map)
                     return Substitute(answer, map);
             return null;
@@ -9481,7 +9519,7 @@ public sealed class TypeChecker
 
     /// <summary>A block's own answers, as fixations of its target: its signatures read them.</summary>
     private (AssociatedTypeSymbol Member, LyrType Type)[] BlockAnswersOf(ExtensionBlock block) =>
-        _blockAnswers.Where(a => ReferenceEquals(a.Block, block)).Select(a => (a.Member, a.Answer)).ToArray();
+        _result.AllBlockAnswers.Where(a => ReferenceEquals(a.Block, block)).Select(a => (a.Member, a.Answer)).ToArray();
 
     /// <summary>An answer that does not conform to its bound: <c>LYR-SEM0160</c>.</summary>
     private void CheckAnswerBounds(AssociatedTypeSymbol member, LyrType answer, LyrType conformer, Span at, string who)
@@ -9573,24 +9611,24 @@ public sealed class TypeChecker
                     // Answered already: this is a second block of the same conformance, which
                     // coherence refuses as a whole (LYR-SEM0133) — its answers are not
                     // asked again, so the one mistake gets one error.
-                    if (member.Answer(ts, instance, exact: true) is not null) continue;
+                    if (_result.AssociatedAnswer(member, ts, instance, exact: true) is not null) continue;
                     if (answer.bound is { } written)
                     {
                         var resolved = ResolveType(written, answers);
                         if (toTarget is not null) resolved = Substitute(resolved, toTarget);
-                        member.Bind(ts, instance, resolved);
+                        _result.BindAssociated(member, ts, instance, resolved);
                         _boundChecks.Add((member, resolved, SelfType(ts), answer.own.Declaration?.Span ?? NodeSpan(node), $"'{ts.Name}'"));
                         continue;
                     }
                     if (member.Declaration is AssociatedTypeDecl { Type: { } fallback })
                     {
-                        member.Bind(ts, instance, Substitute(ResolveType(fallback, DeclarationScope(iface)),
+                        _result.BindAssociated(member, ts, instance, Substitute(ResolveType(fallback, DeclarationScope(iface)),
                             WithSelf(subst, iface, SelfType(ts))));
                         continue;
                     }
                     _de.Report("LYR-SEM0128", Severity.Error, NodeSpan(node),
                         $"'{ts.Name}' does not say what '{iface.Name}'s associated type '{member.Name}' is — write 'type {member.Name} = …;'");
-                    member.Bind(ts, instance, LyrType.Error);
+                    _result.BindAssociated(member, ts, instance, LyrType.Error);
                 }
             }
         }
@@ -13499,9 +13537,6 @@ public sealed class TypeChecker
     /// <summary>The type a round's variable holds a field of.</summary>
     private readonly Dictionary<LocalSymbol, LyrType> _roundOwner = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The defaults set in place per conformer: their bodies walk 'Self's fields.</summary>
-    private readonly HashSet<FunctionDecl> _metaDefaults = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>Every default a conformer takes from an interface, with the conformer as 'Self'.</summary>
     private readonly List<(TypeSymbol Iface, FunctionDecl Member, TypeSymbol Conformer, LyrType Self, Span At)> _inheritedDefaults = [];
 
@@ -13559,7 +13594,7 @@ public sealed class TypeChecker
         CheckBlock(fo.Body, loopScope);
         _metaPending.Remove(loopVar);
         if (perConformer && reads && _outerFunction is { } @default && _de.ErrorCount == errorsBefore)
-            _metaDefaults.Add(@default);
+            _result.MarkMetaDefault(@default);
         if (!rounds || _de.ErrorCount != errorsBefore) return;
 
         var built = new List<TypeResult.MetaRound>();
@@ -13731,7 +13766,7 @@ public sealed class TypeChecker
     {
         foreach (var (iface, member, conformer, self, entry) in _inheritedDefaults)
         {
-            if (!_metaDefaults.Contains(member) || _result.ExpansionOf(member, conformer) is not null) continue;
+            if (!_result.IsMetaDefault(member) || _result.ExpansionOf(member, conformer) is not null) continue;
             if (iface.SelfParam is not { } selfParam || Reparsed(member) is not { } fresh) continue;
             var saved = (_currentModule, _selfAs, _metaIface);
             // The family's defaults ask with the conformer's module: a conformer's
@@ -14216,7 +14251,7 @@ public sealed class TypeChecker
     {
         foreach (var item in si.Fields) CheckExpr(item.Value, scope);
         foreach (var round in si.Rounds) CheckPendingInitRound(round, scope);
-        if (_outerFunction is { } @default && _metaIface is not null) _metaDefaults.Add(@default);
+        if (_outerFunction is { } @default && _metaIface is not null) _result.MarkMetaDefault(@default);
         return _metaIface?.SelfParam is { } self ? new TypeParamType(self) : LyrType.Error;
     }
 
@@ -14525,13 +14560,15 @@ public sealed class TypeChecker
     /// </summary>
     private void CheckInlineFunctions()
     {
-        foreach (var (node, symbol) in _result.AllReferences)
+        foreach (var (node, symbol) in _result.OwnReferences)
             if (symbol is FunctionSymbol { Declaration: FunctionDecl { IsInline: true } } called && node is Expr used
                 && !_callees.Contains(used))
                 _de.Report("LYR-SEM0183", Severity.Error, used.Span,
                     $"'{called.Name}' is an inline function: it is called, and set in place there — it is no value");
         var inlines = new List<FunctionDecl>();
         foreach (var module in _comp.Modules)
+        {
+            if (_comp.IsCached(module)) continue;
             foreach (var decl in _comp.AstOf(module).Declarations)
             {
                 IEnumerable<FunctionDecl> fns = decl switch
@@ -14559,6 +14596,7 @@ public sealed class TypeChecker
                     else _de.Report("LYR-SEM0184", Severity.Error, fn.NameSpan, $"'{fn.Name}' cannot be inline — {why}");
                 }
             }
+        }
         if (inlines.Count == 0) return;
 
         static FunctionDecl? InlineOf(Symbol? symbol) =>

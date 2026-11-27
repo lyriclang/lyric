@@ -488,6 +488,18 @@ public sealed record CodeActionParams
 {
     public required TextDocumentIdentifier TextDocument { get; init; }
     public required Range Range { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeActionContext? Context { get; init; }
+}
+
+public sealed record CodeActionContext
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<LspDiagnostic>? Diagnostics { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Only { get; init; }
 }
 
 /// <summary>A change offered at a place: its title, its kind and what it edits.</summary>
@@ -1237,6 +1249,8 @@ public sealed record ServerStatusResult
     public required long PackageCacheHits { get; init; }
     public required long PackageCacheMisses { get; init; }
     public required long SyntaxCacheHits { get; init; }
+    public long StdlibCacheHits { get; init; }
+    public long StdlibCacheMisses { get; init; }
     public required double ManagedMemoryMb { get; init; }
     public required double AnalysisP50Ms { get; init; }
     public required double AnalysisP95Ms { get; init; }

@@ -69,7 +69,8 @@ public static class ReferenceProvider
         }
 
         if (includeDeclaration && symbol.Declaration is { } declaration
-            && declaration.Span.File.IsValid)
+            && declaration.Span.File.IsValid
+            && !model.Compilation.IsSynthesized(declaration.Span.File))
         {
             // The NAME of the declaration, not its whole extent — the same answer the jump gives,
             // and for the same reason.

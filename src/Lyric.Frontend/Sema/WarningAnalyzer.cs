@@ -66,15 +66,19 @@ internal sealed partial class WarningAnalyzer
         }
         foreach (var root in _types.ReparsedRoots) CollectReparsed(root);
 
+        var refs = _comp.WarnNative ? _types.AllReferences : _types.OwnReferences;
+        var bindings = _comp.WarnNative ? _binding.All : _binding.Own;
+        var qualifiers = _comp.WarnNative ? _binding.Qualifiers : _binding.OwnQualifiers;
+
         // Both tables: the checker's references carry expression uses, the resolver's carry the
         // type names of annotations and conformance lists. An import used only in an annotation
         // is used.
-        CollectUses(_types.AllReferences);
-        CollectUses(_binding.All);
+        CollectUses(refs);
+        CollectUses(bindings);
 
         // And the qualifier of a type path, which has no node and so appears in neither: the
         // 'look' of 'look.Eye' is a mention of the import, exactly as 'look.over(...)' is.
-        foreach (var (file, symbol) in _binding.Qualifiers) MarkUsed(file, symbol);
+        foreach (var (file, symbol) in qualifiers) MarkUsed(file, symbol);
 
         // The walk first: it reports unreachable statements and collects the reassignments the
         // never-reassigned hint reads.
@@ -406,10 +410,12 @@ internal sealed partial class WarningAnalyzer
         if (_deprecatedDecls.Count > 0)
         {
             var reported = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+            var refs = _comp.WarnNative ? _types.AllReferences : _types.OwnReferences;
+            var bindings = _comp.WarnNative ? _binding.All : _binding.Own;
             foreach (var table in new[]
                      {
-                         (IEnumerable<KeyValuePair<Node, Symbol>>)_types.AllReferences,
-                         _binding.All,
+                         refs,
+                         bindings,
                      })
                 foreach (var (node, symbol) in table)
                 {
@@ -499,7 +505,7 @@ internal sealed partial class WarningAnalyzer
     /// </summary>
     private void WarnUnusedLocals()
     {
-        foreach (var (node, symbol) in _types.AllReferences)
+        foreach (var (node, symbol) in _types.OwnReferences)
         {
             if (_reparsed.Contains(node)) continue;
             if (symbol is not LocalSymbol local) continue;
@@ -657,7 +663,7 @@ internal sealed partial class WarningAnalyzer
     /// </summary>
     private void HintNeverReassigned()
     {
-        foreach (var (node, symbol) in _types.AllReferences)
+        foreach (var (node, symbol) in _types.OwnReferences)
         {
             if (_reparsed.Contains(node)) continue;
             if (symbol is not LocalSymbol { IsMutable: true } local) continue;
@@ -879,7 +885,7 @@ internal sealed partial class WarningAnalyzer
     /// </summary>
     private void WarnNamedVoid()
     {
-        foreach (var (node, symbol) in _types.AllReferences)
+        foreach (var (node, symbol) in _types.OwnReferences)
         {
             if (_reparsed.Contains(node)) continue;
             if (!ReferenceEquals(symbol.Declaration, node) || symbol.Name == "_") continue;

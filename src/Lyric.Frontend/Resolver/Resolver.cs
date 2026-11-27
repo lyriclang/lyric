@@ -17,7 +17,7 @@ public sealed class Resolver
 {
     private readonly Compilation _comp;
     private readonly DiagnosticEngine _de;
-    private readonly BindingResult _binding = new();
+    private readonly BindingResult _binding;
 
     private readonly SourceManager _sm;
     private readonly CancellationToken _cancellation;
@@ -25,12 +25,14 @@ public sealed class Resolver
     /// <summary>The module whose declarations pass 3 binds: where a type path is named FROM.</summary>
     private ModuleSymbol? _module;
 
-    public Resolver(Compilation comp, SourceManager sm, DiagnosticEngine de, CancellationToken cancellation = default)
+    public Resolver(Compilation comp, SourceManager sm, DiagnosticEngine de, CancellationToken cancellation = default,
+        BindingResult? cachedBinding = null)
     {
         _comp = comp;
         _de = de;
         _sm = sm;
         _cancellation = cancellation;
+        _binding = new BindingResult(cachedBinding);
     }
 
     /// <summary>The "previous declaration" note for a duplicate, or none when the first claimant
@@ -45,26 +47,26 @@ public sealed class Resolver
         foreach (var module in _comp.Modules)
         {
             _cancellation.ThrowIfCancellationRequested();
-            DeclareModule(module);
+            if (!_comp.IsCached(module)) DeclareModule(module);
         }
         _cancellation.ThrowIfCancellationRequested();
         SynthesizeInlineArrays();
         foreach (var module in _comp.Modules)
         {
             _cancellation.ThrowIfCancellationRequested();
-            ResolveImports(module);
+            if (!_comp.IsCached(module)) ResolveImports(module);
         }
         CheckOneNamespace();
         DetectImportCycles();
         foreach (var module in _comp.Modules)
         {
             _cancellation.ThrowIfCancellationRequested();
-            SynthesizeImplied(module);
+            if (!_comp.IsCached(module)) SynthesizeImplied(module);
         }
         foreach (var module in _comp.Modules)
         {
             _cancellation.ThrowIfCancellationRequested();
-            BindTypeNames(module);
+            if (!_comp.IsCached(module)) BindTypeNames(module);
         }
         ResolveExtensionTargets();
         _comp.Extensions.BuildIndex();
@@ -92,12 +94,14 @@ public sealed class Resolver
         var lengths = new SortedDictionary<int, Span>();
         foreach (var module in _comp.Modules)
         {
+            if (_comp.IsCached(module)) continue;
             var pending = new Stack<Node>();
             pending.Push(_comp.AstOf(module));
             while (pending.Count > 0)
             {
                 var node = pending.Pop();
-                if (node is ArrayType { Length: { } n } && !lengths.ContainsKey(n)) lengths[n] = node.Span;
+                if (node is ArrayType { Length: { } n } && !_comp.CachedInlineArrayLengths.Contains(n) && !lengths.ContainsKey(n))
+                    lengths[n] = node.Span;
                 foreach (var child in AstChildren.Of(node)) pending.Push(child);
             }
         }
@@ -576,7 +580,7 @@ public sealed class Resolver
     /// (LYR-RES0005).</summary>
     private void ResolveImports(ModuleSymbol module)
     {
-        if (!_importsResolved.Add(module)) return;
+        if (_comp.IsCached(module) || !_importsResolved.Add(module)) return;
         foreach (var decl in _comp.AstOf(module).Declarations)
             if (decl is ImportDecl imp)
                 ResolveImport(module, imp);
@@ -751,6 +755,8 @@ public sealed class Resolver
     private void CheckOneNamespace()
     {
         foreach (var module in _comp.Modules)
+        {
+            if (_comp.IsCached(module)) continue;
             foreach (var symbol in module.Members.Symbols)
             {
                 string[] path = [.. module.Path, symbol.Name];
@@ -761,6 +767,7 @@ public sealed class Resolver
                     $"'{symbol.Name}' in module '{module.FullName}' is also the module '{string.Join('.', path)}' — "
                     + "one name has one meaning in a module");
             }
+        }
     }
 
     private void DetectImportCycles()
@@ -771,6 +778,7 @@ public sealed class Resolver
 
         void Dfs(ModuleSymbol m)
         {
+            if (_comp.IsCached(m)) { state[idx[m]] = 2; return; }
             state[idx[m]] = 1;
             foreach (var decl in _comp.AstOf(m).Declarations)
             {
@@ -785,7 +793,7 @@ public sealed class Resolver
         }
 
         for (var i = 0; i < _comp.Modules.Count; i++)
-            if (state[i] == 0) Dfs(_comp.Modules[i]);
+            if (state[i] == 0 && !_comp.IsCached(_comp.Modules[i])) Dfs(_comp.Modules[i]);
     }
 
     // --- pass 3: binding type names ---
@@ -856,8 +864,9 @@ public sealed class Resolver
     // method generics, so `T` in `fn map<T>(x: T)` resolves.
     private void ResolveExtensionTargets()
     {
-        foreach (var block in _comp.Extensions.Blocks)
+        for (var i = _comp.CachedExtensionCount; i < _comp.Extensions.Blocks.Count; i++)
         {
+            var block = _comp.Extensions.Blocks[i];
             _module = block.Module;
             var scope = block.MethodScope;
             BindGenerics(block.Decl.Generics, scope);

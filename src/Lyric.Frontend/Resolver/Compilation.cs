@@ -35,15 +35,59 @@ public sealed class Compilation
     /// synthesize.</summary>
     private readonly Dictionary<ModuleSymbol, Module> _loaded = new(ReferenceEqualityComparer.Instance);
 
-    public Compilation(SourceManager sm, DiagnosticEngine de)
+    public Compilation(SourceManager sm, DiagnosticEngine de, SymbolTable? builtins = null)
     {
         _sm = sm;
         _de = de;
+        _builtins = builtins ?? BuiltinTypes.CreateScope();
     }
 
     private readonly HashSet<ModuleSymbol> _native = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ModuleSymbol> _cached = new(ReferenceEqualityComparer.Instance);
 
     public IReadOnlyList<ModuleSymbol> Modules => _modules;
+    public int CachedExtensionCount { get; private set; }
+    public IReadOnlySet<int> CachedInlineArrayLengths => _cachedInlineArrayLengths;
+    private readonly HashSet<int> _cachedInlineArrayLengths = new();
+
+    public bool IsCached(ModuleSymbol module) => _cached.Contains(module);
+
+    internal void AttachCached(
+        IReadOnlyList<ModuleSymbol> modules,
+        IReadOnlyDictionary<ModuleSymbol, Module> asts,
+        IReadOnlyDictionary<ModuleSymbol, Module> loadedAsts,
+        IReadOnlySet<ModuleSymbol> native,
+        DocumentationTable documentation,
+        IReadOnlyList<ExtensionBlock> extensions,
+        IReadOnlySet<ExtendDecl> inlineArrayBlocks,
+        IReadOnlySet<int> inlineArrayLengths)
+    {
+        foreach (var module in modules)
+        {
+            _modules.Add(module);
+            _asts[module] = asts[module];
+            _loaded[module] = loadedAsts[module];
+            if (native.Contains(module)) _native.Add(module);
+            _cached.Add(module);
+        }
+        Documentation.Absorb(documentation);
+        foreach (var block in extensions) Extensions.Add(block);
+        CachedExtensionCount = Extensions.Blocks.Count;
+        Extensions.BuildIndex();
+        foreach (var block in inlineArrayBlocks) InlineArrayBlocks.Add(block);
+        foreach (var len in inlineArrayLengths) _cachedInlineArrayLengths.Add(len);
+    }
+
+    internal void PreloadModules(IEnumerable<string[]> modulePaths)
+    {
+        if (ModuleLoader is null) return;
+        foreach (var path in modulePaths)
+        {
+            if (FindModule(path) is not null) continue;
+            if (ModuleLoader(path) is { } loaded)
+                AddModule(loaded.Ast, string.Join('.', path), loaded.IsNative, loaded.Documentation);
+        }
+    }
     public SymbolTable Builtins => _builtins;
 
     /// <summary>The source text a span covers: what <c>@callerExpr</c> hands a call's callee.</summary>
@@ -367,7 +411,7 @@ public sealed class Compilation
 
         LoadImports(0);
 
-        if (FindModule(CancelledHome) is null && _modules.Any(m => UsesCoroutines(AstOf(m)))
+        if (FindModule(CancelledHome) is null && _modules.Any(m => !IsCached(m) && UsesCoroutines(AstOf(m)))
             && ModuleLoader(CancelledHome) is { } task)
         {
             var from = _modules.Count;
@@ -480,11 +524,11 @@ public sealed class Compilation
 
     /// <summary>Resolves every module and returns the binding side table. Errors go to the
     /// diagnostic engine as LYR-RES####.</summary>
-    public BindingResult Resolve(CancellationToken cancellation = default)
+    public BindingResult Resolve(CancellationToken cancellation = default, BindingResult? cachedBinding = null)
     {
         cancellation.ThrowIfCancellationRequested();
         LoadImportedModules();
         cancellation.ThrowIfCancellationRequested();
-        return new Resolver(this, _sm, _de, cancellation).Run();
+        return new Resolver(this, _sm, _de, cancellation, cachedBinding).Run();
     }
 }

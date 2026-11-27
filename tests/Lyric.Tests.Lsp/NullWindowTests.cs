@@ -110,7 +110,9 @@ public sealed class NullWindowTests
         Assert.Equal("end", kinds[^1]);
         Assert.All(kinds[1..^1], kind => Assert.Equal("report", kind));
         Assert.Contains(said, text => text.StartsWith("parsing", StringComparison.Ordinal));
+        Assert.Contains(said, text => text.StartsWith("loading std", StringComparison.Ordinal));
         Assert.Contains(said, text => text.StartsWith("checking", StringComparison.Ordinal));
+        Assert.Contains(said, text => text.Contains("modules 1/", StringComparison.Ordinal) || text.Contains("(types)", StringComparison.Ordinal));
         Assert.True(said.FindIndex(text => text.StartsWith("parsing", StringComparison.Ordinal))
                     < said.FindIndex(text => text.StartsWith("checking", StringComparison.Ordinal)));
     }

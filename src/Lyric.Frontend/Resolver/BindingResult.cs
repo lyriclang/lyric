@@ -10,11 +10,18 @@ namespace Lyric.Resolver;
 /// </summary>
 public sealed class BindingResult
 {
+    private readonly BindingResult? _parent;
     private readonly Dictionary<Node, Symbol> _bindings = new(ReferenceEqualityComparer.Instance);
+
+    public BindingResult(BindingResult? parent = null) => _parent = parent;
 
     public void Bind(Node node, Symbol symbol) => _bindings[node] = symbol;
 
-    public Symbol? Resolve(Node node) => _bindings.TryGetValue(node, out var s) ? s : null;
+    public Symbol? Resolve(Node node) =>
+        _bindings.TryGetValue(node, out var s) ? s : _parent?.Resolve(node);
+
+    /// <summary>Bindings introduced in this compilation alone (excluding any cached parent).</summary>
+    public IEnumerable<KeyValuePair<Node, Symbol>> Own => _bindings;
 
     /// <summary>
     /// Every bound node with its symbol.
@@ -24,9 +31,10 @@ public sealed class BindingResult
     /// second truth about one relation. A consumer that needs the reverse direction builds it from
     /// here.</para>
     /// </summary>
-    public IEnumerable<KeyValuePair<Node, Symbol>> All => _bindings;
+    public IEnumerable<KeyValuePair<Node, Symbol>> All =>
+        _parent is null ? _bindings : _bindings.Concat(_parent.All);
 
-    public int Count => _bindings.Count;
+    public int Count => _bindings.Count + (_parent?.Count ?? 0);
 
     private readonly List<(FileId File, Symbol Symbol)> _qualifiers = [];
 
@@ -43,7 +51,11 @@ public sealed class BindingResult
 
     /// <summary>Every import stepped through by a qualified type path, with the file it was
     /// written in.</summary>
-    public IEnumerable<(FileId File, Symbol Symbol)> Qualifiers => _qualifiers;
+    public IEnumerable<(FileId File, Symbol Symbol)> Qualifiers =>
+        _parent is null ? _qualifiers : _qualifiers.Concat(_parent.Qualifiers);
+
+    /// <summary>Qualifiers recorded in this compilation alone.</summary>
+    public IEnumerable<(FileId File, Symbol Symbol)> OwnQualifiers => _qualifiers;
 
     private readonly List<(FileId File, TypeNode Node)> _synthesizedInterfaces = [];
 
@@ -57,5 +69,8 @@ public sealed class BindingResult
     {
         foreach (var (f, node) in _synthesizedInterfaces)
             if (f == file) yield return node;
+        if (_parent is not null)
+            foreach (var node in _parent.SynthesizedInterfacesIn(file))
+                yield return node;
     }
 }

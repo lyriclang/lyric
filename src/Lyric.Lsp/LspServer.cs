@@ -1553,7 +1553,7 @@ public sealed class LspServer : IDisposable
             InlayHintProvider = true,
             DocumentFormattingProvider = true,
             DiagnosticProvider = new DiagnosticOptions { InterFileDependencies = true, WorkspaceDiagnostics = false },
-            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix"] },
+            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
             ExecuteCommandProvider = new ExecuteCommandOptions { Commands = [LspMethods.ExpandCommand] },
             CodeLensProvider = new CodeLensOptions(),
             TypeDefinitionProvider = true,
@@ -1684,7 +1684,7 @@ public sealed class LspServer : IDisposable
         IReadOnlyList<CodeAction> actions = [];
         if (DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path) && _analysis.FindingsOf(path) is { } found)
             actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
-                _analysis.LastGood(path), _options.Version, _analysis.SymbolIndex);
+                _analysis.LastGood(path), _options.Version, _analysis.SymbolIndex, parameters.Context?.Only);
         await SendResultAsync(id, actions, LspJson.Default.IReadOnlyListCodeAction, cancellationToken).ConfigureAwait(false);
     }
 
@@ -2050,7 +2050,9 @@ public sealed class LspServer : IDisposable
             _options.Version,
             _documents.Count,
             _analysis.AnalysedCount,
-            _analysis.SymbolIndex.SymbolCount);
+            _analysis.SymbolIndex.SymbolCount,
+            _analysis.StdlibCache.Hits,
+            _analysis.StdlibCache.Misses);
         return SendResultAsync(id, status, LspJson.Default.ServerStatusResult, cancellationToken);
     }
 

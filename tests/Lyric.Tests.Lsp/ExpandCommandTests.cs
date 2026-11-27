@@ -49,7 +49,11 @@ public sealed class ExpandCommandTests
         var capabilities = (await harness.ReceiveResponseAsync(id)).GetProperty("result").GetProperty("capabilities");
         Assert.Equal(LspMethods.ExpandCommand,
             Assert.Single(capabilities.GetProperty("executeCommandProvider").GetProperty("commands").EnumerateArray()).GetString());
-        Assert.Equal("quickfix",
-            Assert.Single(capabilities.GetProperty("codeActionProvider").GetProperty("codeActionKinds").EnumerateArray()).GetString());
+        var kinds = capabilities.GetProperty("codeActionProvider").GetProperty("codeActionKinds")
+            .EnumerateArray().Select(e => e.GetString()).ToArray();
+        Assert.Contains("quickfix", kinds);
+        Assert.Contains("source.organizeImports", kinds);
+        Assert.Contains("source.removeUnused", kinds);
+        Assert.Contains("source.fixAll", kinds);
     }
 }

@@ -44,7 +44,8 @@ public sealed class LspTelemetry
         }
     }
 
-    public ServerStatusResult Snapshot(string version, int openDocuments, int analysedFiles, int indexedSymbols)
+    public ServerStatusResult Snapshot(string version, int openDocuments, int analysedFiles, int indexedSymbols,
+        long stdlibCacheHits = 0, long stdlibCacheMisses = 0)
     {
         double a50, a95, c50, c95;
         lock (_gate)
@@ -63,6 +64,8 @@ public sealed class LspTelemetry
             PackageCacheHits = Interlocked.Read(ref _packageCacheHits),
             PackageCacheMisses = Interlocked.Read(ref _packageCacheMisses),
             SyntaxCacheHits = Interlocked.Read(ref _syntaxCacheHits),
+            StdlibCacheHits = stdlibCacheHits,
+            StdlibCacheMisses = stdlibCacheMisses,
             ManagedMemoryMb = Math.Round(GC.GetTotalMemory(false) / (1024.0 * 1024.0), 2),
             AnalysisP50Ms = Math.Round(a50, 2),
             AnalysisP95Ms = Math.Round(a95, 2),

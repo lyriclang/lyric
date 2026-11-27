@@ -181,4 +181,77 @@ public sealed class EditorCompileTests : IDisposable
         Assert.Contains(build, l => l.StartsWith("LYR-CT0002", StringComparison.Ordinal));
         Assert.Equal(build, Said(Check(path, options with { EditorBudget = AnalysisService.EditorBudget })));
     }
+
+    [Fact]
+    public void StdlibCache_reuses_resolved_and_checked_stdlib_with_identical_diagnostics_and_symbols()
+    {
+        var cache = new StdlibCache();
+        var path1 = Path.Combine(_dir, "cached_a.lyr");
+        var path2 = Path.Combine(_dir, "cached_b.lyr");
+        const string sourceA = "import std.io { println };\nfn main(): int {\n    let x: int = \"bad\";\n    println(\"hi\");\n    return 0;\n}\n";
+        const string sourceB = "import std.io { println };\nfn main(): int {\n    println(\"ok\");\n    return 1;\n}\n";
+        File.WriteAllText(path1, sourceA);
+        File.WriteAllText(path2, sourceB);
+
+        var optsA = PackageUnit.SingleFileOptions(path1) with { StdlibSeed = Seed, StdlibCache = cache, Lower = false };
+        var optsB = PackageUnit.SingleFileOptions(path2) with { StdlibSeed = Seed, StdlibCache = cache, Lower = false };
+
+        var uncachedA = Check(path1, PackageUnit.SingleFileOptions(path1) with { StdlibSeed = Seed, Lower = false });
+        var firstA = Check(path1, optsA);
+        Assert.Equal(1, cache.Misses);
+        Assert.Equal(0, cache.Hits);
+
+        var secondB = Check(path2, optsB);
+        Assert.Equal(1, cache.Misses);
+        Assert.Equal(1, cache.Hits);
+
+        Assert.Same(
+            firstA.Model!.Compilation.FindModule(["std", "core"]),
+            secondB.Model!.Compilation.FindModule(["std", "core"]));
+        Assert.Same(
+            firstA.Model!.Compilation.FindModule(["std", "io"]),
+            secondB.Model!.Compilation.FindModule(["std", "io"]));
+        Assert.Equal(Said(uncachedA), Said(firstA));
+        Assert.Empty(Said(secondB));
+    }
+
+    [Fact]
+    public void StdlibCache_invalidates_when_StdlibRoot_ToolchainVersion_BuildFacts_or_disk_changes()
+    {
+        var cache = new StdlibCache();
+        var rootCopy = CopyOfStd();
+        var path = Program("import std.io { println };\nfn main(): int { println(\"ok\"); return 0; }\n");
+        var baseOpts = PackageUnit.SingleFileOptions(path) with { StdlibRoot = rootCopy, StdlibCache = cache, Lower = false };
+
+        Check(path, baseOpts);
+        Assert.Equal(1, cache.Misses);
+        Assert.Equal(0, cache.Hits);
+
+        // Same key reuses cached snapshot.
+        Check(path, baseOpts);
+        Assert.Equal(1, cache.Misses);
+        Assert.Equal(1, cache.Hits);
+
+        // Changing ToolchainVersion misses.
+        Check(path, baseOpts with { ToolchainVersion = "99.0.0" });
+        Assert.Equal(2, cache.Misses);
+
+        // Changing BuildFacts misses.
+        Check(path, baseOpts with { Build = baseOpts.Build with { Profile = "release" } });
+        Assert.Equal(3, cache.Misses);
+
+        // Changing StdlibRoot misses.
+        Check(path, baseOpts with { StdlibRoot = Lyric5.Build.Pipeline.StdlibRoot });
+        Assert.Equal(4, cache.Misses);
+
+        // Touching a cached std file on disk invalidates the previous snapshot cleanly.
+        var io = Path.Combine(rootCopy, "std", "io.lyr");
+        File.AppendAllText(io, Shout);
+        File.SetLastWriteTimeUtc(io, DateTime.UtcNow.AddMinutes(2));
+        var updatedPath = Path.Combine(_dir, "uses_shout_cached.lyr");
+        File.WriteAllText(updatedPath, UsesShout);
+        var updated = Check(updatedPath, baseOpts);
+        Assert.Empty(Said(updated));
+        Assert.Equal(5, cache.Misses);
+    }
 }

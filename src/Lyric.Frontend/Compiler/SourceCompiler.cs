@@ -56,12 +56,21 @@ public static class SourceCompiler
 
     /// <summary>The detail of the check that expands macros, and of the one that runs the
     /// <c>comptime</c> sites: what a progress display tells them from the program's check by.</summary>
-    public const string MacrosDetail = "macros", SitesDetail = "compile-time sites";
+    public const string MacrosDetail = "macros", SitesDetail = "compile-time sites",
+        StdDetail = "std", StdCachedDetail = "std (cached)";
 
     private static CompileResult Run(ScriptSource source, Stage stage, CompilerOptions options)
     {
         var report = options.Progress;
-        var sources = SourcesFor(options);
+        StdlibSnapshot? stdSnapshot = null;
+        var stdCacheHit = false;
+        if (options.StdlibCache is { } stdCache)
+        {
+            var userText = source.TryReadText(options.SourceOverlay);
+            stdCache.TryGetOrBuild(options, userText is null ? [] : [userText], out stdSnapshot, out stdCacheHit);
+        }
+
+        var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
         report?.BeginPhase(Phase.Read, source.DisplayName);
@@ -90,7 +99,7 @@ public static class SourceCompiler
         var parsedModules = new Dictionary<string, LoadedModule>(StringComparer.Ordinal);
         Compilation Build(IReadOnlyDictionary<string, Module>? trees)
         {
-            var built = new Compilation(sources, diagnostics)
+            var built = new Compilation(sources, diagnostics, stdSnapshot?.Builtins)
             {
                 Library = options.Library,
                 WarnNative = options.WarnDeps,
@@ -116,6 +125,7 @@ public static class SourceCompiler
                     return result;
                 },
             };
+            stdSnapshot?.AttachTo(built);
             var entryName = source.ModuleName ?? "main";
             var entryTree = trees is not null && trees.TryGetValue(entryName, out var expandedEntry) ? expandedEntry : entry;
             built.Entry = built.AddModule(entryTree, source.ModuleName, documentation: parsedEntry.Documentation);
@@ -130,10 +140,10 @@ public static class SourceCompiler
                 "'std' is the standard library's name — a single file named std.lyr would claim it; rename the file");
 
         options.Cancellation.ThrowIfCancellationRequested();
-        report?.BeginPhase(Phase.Load);
+        report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
         using var positionScope = CompilerPosition.Scope(sources);
-        var binding = compilation.Resolve(options.Cancellation);
+        var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
         report?.ReportPhase(Phase.Resolve, ModuleCount(loaded), resolveTime - loaderTime);
@@ -149,7 +159,7 @@ public static class SourceCompiler
             {
                 var again = Build(trees);
                 CompilerPosition.Begin(sources);
-                return (again, again.Resolve(options.Cancellation));
+                return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
             });
             report?.EndPhase();
             if (expanded is null) return new CompileResult(sources, diagnostics, null);
@@ -160,7 +170,8 @@ public static class SourceCompiler
 
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
-        var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery, cancellation: options.Cancellation);
+        var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
+            cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
         report?.EndPhase();
         options.Cancellation.ThrowIfCancellationRequested();
 
@@ -176,10 +187,23 @@ public static class SourceCompiler
         // — the module's only roots, so it holds what the sites reach —, the IR interpreter over
         // it, and the real lowering writes each site's value as a constant.
         types.SourcePlace = SourcePlaceFor(sources, options);
-        if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
-        var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out var comptime);
-        if (types.ComptimeSites.Count > 0) report?.EndPhase();
-        if (!evaluated) return new CompileResult(sources, diagnostics, null, model);
+        ComptimeTable? comptime;
+        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+        {
+            comptime = stdSnapshot.Comptime;
+            if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
+            {
+                InactiveUses.Check(compilation, binding, types, diagnostics, inactive, comptime.Values);
+                if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model);
+            }
+        }
+        else
+        {
+            if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
+            var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
+            if (types.ComptimeSites.Count > 0) report?.EndPhase();
+            if (!evaluated) return new CompileResult(sources, diagnostics, null, model);
+        }
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
         if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model); // an 'until' come due
         if (!options.Lower) return Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime);
@@ -286,7 +310,7 @@ public static class SourceCompiler
     /// values the real lowering writes as constants; <c>null</c> where there is no site. False after
     /// reporting.
     /// </summary>
-    private static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
+    internal static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine diagnostics, CompilerOptions options, EmbedReader embed,
         out ComptimeTable? comptime)
     {
@@ -494,7 +518,16 @@ public static class SourceCompiler
         IReadOnlyList<ScriptSource> roots, CompilerOptions? options = null)
     {
         options ??= new CompilerOptions();
-        var sources = SourcesFor(options);
+        StdlibSnapshot? stdSnapshot = null;
+        var stdCacheHit = false;
+        if (options.StdlibCache is { } stdCache)
+        {
+            var texts = roots.Select(r => r.TryReadText(options.SourceOverlay))
+                .Where(t => t is not null)!;
+            stdCache.TryGetOrBuild(options, texts!, out stdSnapshot, out stdCacheHit);
+        }
+
+        var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
         var baseLoader = BuildModuleLoader(sources, diagnostics, options,
@@ -523,7 +556,7 @@ public static class SourceCompiler
         var parsedModules = new Dictionary<string, LoadedModule>(StringComparer.Ordinal);
         Compilation Build(IReadOnlyDictionary<string, Module>? trees, out ModuleSymbol? entrySymbol)
         {
-            var built = new Compilation(sources, diagnostics)
+            var built = new Compilation(sources, diagnostics, stdSnapshot?.Builtins)
             {
                 ModuleLoader = modulePath =>
                 {
@@ -538,6 +571,7 @@ public static class SourceCompiler
                 PackageDependencies = options.PackageDependencies,
                 ModuleOnDisk = ModuleProbe(options),
             };
+            stdSnapshot?.AttachTo(built);
             entrySymbol = null;
             foreach (var (parsed, name) in parsedRoots)
             {
@@ -553,8 +587,13 @@ public static class SourceCompiler
         var entry = compilation.AstOf(entryModule!);
 
         using var positionScope = CompilerPosition.Scope(sources);
+        if (stdSnapshot is not null)
+        {
+            report?.BeginPhase(Phase.Load, stdCacheHit ? StdCachedDetail : StdDetail);
+            report?.EndPhase();
+        }
         report?.BeginPhase(Phase.Resolve);
-        var binding = compilation.Resolve(options.Cancellation);
+        var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
         report?.EndPhase();
         times.Mark(PhaseClock.Resolve);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -568,7 +607,7 @@ public static class SourceCompiler
                 var again = Build(trees, out var nextEntry);
                 entryModule = nextEntry;
                 CompilerPosition.Begin(sources);
-                return (again, again.Resolve(options.Cancellation));
+                return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
             });
             report?.EndPhase();
             if (expanded is null) return new CompileResult(sources, diagnostics, null) { Times = times.Phases };
@@ -578,7 +617,7 @@ public static class SourceCompiler
 
         report?.BeginPhase(Phase.Check, $"{compilation.Modules.Count} modules");
         var types = Semantics.Analyze(compilation, binding, diagnostics, singleProgram: false,
-            ideQuery: options.IdeQuery, cancellation: options.Cancellation);
+            ideQuery: options.IdeQuery, cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -591,9 +630,23 @@ public static class SourceCompiler
         // Every build that lowers evaluates — a library by itself too; an
         // attribute's value is read from here ('lyric test' its '@Test').
         types.SourcePlace = SourcePlaceFor(sources, options);
-        if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
-        var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out var comptime);
-        if (types.ComptimeSites.Count > 0) report?.EndPhase();
+        ComptimeTable? comptime;
+        var evaluated = true;
+        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+        {
+            comptime = stdSnapshot.Comptime;
+            if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
+            {
+                InactiveUses.Check(compilation, binding, types, diagnostics, inactive, comptime.Values);
+                if (diagnostics.HasErrors) evaluated = false;
+            }
+        }
+        else
+        {
+            if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
+            evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
+            if (types.ComptimeSites.Count > 0) report?.EndPhase();
+        }
         times.Mark(PhaseClock.Evaluate);
         if (!evaluated) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
@@ -725,6 +778,9 @@ public sealed record CompilerOptions
     /// compilations follow each other and need not parse it again. Taken where it is the seed of
     /// <see cref="StdlibRoot"/>.</summary>
     public Parsing.StdlibSeed? StdlibSeed { get; init; }
+
+    /// <summary>Cached resolved and checked <c>std</c> snapshots across compilations.</summary>
+    public StdlibCache? StdlibCache { get; init; }
 
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
     /// (<see cref="ComptimeBudget"/>): a site of the program that runs out of it stays without a

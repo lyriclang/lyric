@@ -68,6 +68,7 @@ namespace Lyric.Lsp.Protocol;
 [JsonSerializable(typeof(DocumentDiagnosticParams))]
 [JsonSerializable(typeof(DiagnosticServerCancellationData))]
 [JsonSerializable(typeof(CodeActionParams))]
+[JsonSerializable(typeof(CodeActionContext))]
 [JsonSerializable(typeof(ExecuteCommandParams))]
 [JsonSerializable(typeof(CodeLensParams))]
 [JsonSerializable(typeof(IReadOnlyList<CodeLens>))]

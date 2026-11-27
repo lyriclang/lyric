@@ -63,7 +63,7 @@ public static class SpanMapper
             End = ToPosition(sources, file, end),
         };
 
-    private static Position ToPosition(SourceManager sources, FileId file, int offset)
+    internal static Position ToPosition(SourceManager sources, FileId file, int offset)
     {
         var located = sources.Locate(file, offset);
         return new Position { Line = located.Line - 1, Character = located.Column - 1 };

@@ -1,40 +1,39 @@
+using System.Text;
 using Lyric.AST;
 using Lyric.Core;
 using Lyric.Lsp.Documents;
 using Lyric.Lsp.Protocol;
+using Lyric.Resolver;
+using Lyric.Sema;
 
 namespace Lyric.Lsp.Analysis;
 
 /// <summary>
-/// The quick fixes at a place: each change a finding's notes suggest — the ones <c>lyric fix</c>
-/// applies and the ones it leaves to a reader, the first preferred —, and for a lint the
-/// declaration's <c>@Allow</c> that takes it back there.
-///
-/// <para>Nothing is composed here: a change is the compiler's, word for word, and its title is
-/// the suggestion's own text. An editor's fix that the command line did not know would be a second
-/// answer to what the program should say.</para>
+/// Quick fixes, compiler suggestions, stub generation, and source code actions
+/// (<c>source.organizeImports</c>, <c>source.removeUnused</c>, <c>source.fixAll</c>).
 /// </summary>
 public static class CodeActionProvider
 {
-    /// <param name="uri">The client's own URI for the file, used for the edits that land in it.</param>
-    /// <param name="snapshot">The analysis the findings came from, where it has a tree: what
-    /// <c>@Allow</c> is written above.</param>
     public static IReadOnlyList<CodeAction> At(
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
         AnalysisSnapshot? snapshot, string? toolVersion) =>
-        At(path, uri, range, sources, findings, snapshot, toolVersion, index: null);
+        At(path, uri, range, sources, findings, snapshot, toolVersion, index: null, onlyKinds: null);
 
     public static IReadOnlyList<CodeAction> At(
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
-        AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index)
+        AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
+        IReadOnlyList<string>? onlyKinds = null)
     {
         var actions = new List<CodeAction>();
         var safeEditsInFile = new List<TextEdit>();
+        var seenMatches = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var seenMissingImpls = new HashSet<Decl>(ReferenceEqualityComparer.Instance);
+        var wantsQuickFix = KindAllowed("quickfix", onlyKinds);
 
         foreach (var finding in findings)
         {
             var at = SpanMapper.ToVisibleRange(sources, finding.Span);
-            if (at.End.Line < range.Start.Line || at.Start.Line > range.End.Line) continue;
+            var inRange = !(at.End.Line < range.Start.Line || at.Start.Line > range.End.Line);
             var shown = DiagnosticMapper.Map(sources, finding, toolVersion);
 
             foreach (var note in finding.Notes ?? [])
@@ -46,6 +45,7 @@ public static class CodeActionProvider
                 if (isSameFile && fix.Applicability == Applicability.Safe)
                     safeEditsInFile.Add(new TextEdit { Range = editRange, NewText = fix.Text });
 
+                if (!inRange || !wantsQuickFix) continue;
                 actions.Add(new CodeAction
                 {
                     Title = note.Message,
@@ -55,6 +55,22 @@ public static class CodeActionProvider
                     Edit = Edit(isSameFile ? uri : DocumentUri.FromFilePath(fixPath),
                         editRange, fix.Text),
                 });
+            }
+
+            if (!inRange || !wantsQuickFix) continue;
+
+            if (finding.Code == "LYR-SEM0050"
+                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                && BuildMissingMatchArmsAction(uri, snapshot, finding, shown, seenMatches) is { } matchAction)
+            {
+                actions.Add(matchAction);
+            }
+
+            if (finding.Code is "LYR-SEM0020" or "LYR-SEM0042"
+                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                && BuildImplementMethodsAction(uri, snapshot, finding, shown, seenMissingImpls) is { } implAction)
+            {
+                actions.Add(implAction);
             }
 
             if (index is not null
@@ -100,10 +116,21 @@ public static class CodeActionProvider
             }
         }
 
-        if (snapshot is not null && OrganizeImportsAction(uri, snapshot) is { } organize)
+        if (KindAllowed("source.organizeImports", onlyKinds)
+            && snapshot is not null
+            && OrganizeImportsAction(uri, snapshot) is { } organize)
+        {
             actions.Add(organize);
+        }
 
-        if (safeEditsInFile.Count >= 2 && NonOverlapping(safeEditsInFile) is { } batch)
+        if (KindAllowed("source.removeUnused", onlyKinds)
+            && RemoveUnusedAction(path, uri, sources, findings, snapshot) is { } removeUnused)
+        {
+            actions.Add(removeUnused);
+        }
+
+        if (KindAllowed("source.fixAll", onlyKinds)
+            && safeEditsInFile.Count >= 2 && NonOverlapping(safeEditsInFile) is { } batch)
         {
             actions.Add(new CodeAction
             {
@@ -115,6 +142,815 @@ public static class CodeActionProvider
         }
 
         return actions;
+    }
+
+    private static bool KindAllowed(string kind, IReadOnlyList<string>? onlyKinds)
+    {
+        if (onlyKinds is null || onlyKinds.Count == 0) return true;
+        foreach (var req in onlyKinds)
+        {
+            if (string.Equals(kind, req, StringComparison.Ordinal)
+                || kind.StartsWith(req + ".", StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ missing match arms (LYR-SEM0050)
+
+    private static CodeAction? BuildMissingMatchArmsAction(
+        string uri,
+        AnalysisSnapshot snapshot,
+        Diagnostic finding,
+        LspDiagnostic shown,
+        HashSet<Node> seenMatches)
+    {
+        var path = NodeFinder.PathAt(snapshot.Root, snapshot.File, finding.Span.Start);
+        var matchNode = path.LastOrDefault(n => n is MatchExpr or MatchStmt);
+        if (matchNode is null || !seenMatches.Add(matchNode)) return null;
+
+        var (scrutinee, arms, matchSpan) = matchNode switch
+        {
+            MatchExpr me => (me.Scrutinee, me.Arms, me.Span),
+            MatchStmt ms => (ms.Scrutinee, ms.Arms, ms.Span),
+            _ => default,
+        };
+        if (matchSpan.File != snapshot.File) return null;
+
+        var missingPatterns = MissingArmPatterns(snapshot, scrutinee, arms);
+        if (missingPatterns.Count == 0)
+            missingPatterns.Add("_");
+
+        var text = snapshot.Sources.GetText(snapshot.File);
+        var closeBrace = text.LastIndexOf('}', Math.Min(text.Length - 1, Math.Max(0, matchSpan.End - 1)));
+        if (closeBrace < matchSpan.Start) return null;
+
+        var matchIndent = LineIndentAt(text, matchSpan.Start);
+        var armIndent = arms.Length > 0 ? LineIndentAt(text, arms[0].Span.Start) : matchIndent + "    ";
+        var closeLineStart = LineStartAt(text, closeBrace);
+        var closeLineBefore = text[closeLineStart..closeBrace];
+        var closeOnOwnLine = closeLineBefore.All(c => c is ' ' or '\t');
+        var isMultiline = text.IndexOf('\n', matchSpan.Start) is var nl && nl >= 0 && nl < closeBrace;
+
+        var edits = new List<TextEdit>();
+        if (arms.Length > 0)
+        {
+            var lastArm = arms[^1];
+            var between = text[lastArm.Span.End..closeBrace];
+            if (lastArm.Body is not Block && !between.Contains(',', StringComparison.Ordinal))
+            {
+                var commaPos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastArm.Span.End);
+                edits.Add(new TextEdit
+                {
+                    Range = new Protocol.Range { Start = commaPos, End = commaPos },
+                    NewText = ",",
+                });
+            }
+        }
+
+        var sb = new StringBuilder();
+        if (isMultiline || !closeOnOwnLine)
+        {
+            var insertOffset = closeOnOwnLine ? closeLineStart : closeBrace;
+            var insertPos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, insertOffset);
+            if (!closeOnOwnLine)
+                sb.Append('\n');
+            foreach (var pat in missingPatterns)
+                sb.Append(armIndent).Append(pat).Append(" => panic(\"not written yet\"),\n");
+            if (!closeOnOwnLine)
+                sb.Append(matchIndent);
+            edits.Add(new TextEdit
+            {
+                Range = new Protocol.Range { Start = insertPos, End = insertPos },
+                NewText = sb.ToString(),
+            });
+        }
+        else
+        {
+            foreach (var pat in missingPatterns)
+                sb.Append(armIndent).Append(pat).Append(" => panic(\"not written yet\"),\n");
+            var insertPos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, closeLineStart);
+            edits.Add(new TextEdit
+            {
+                Range = new Protocol.Range { Start = insertPos, End = insertPos },
+                NewText = sb.ToString(),
+            });
+        }
+
+        return new CodeAction
+        {
+            Title = "Add missing match arms",
+            Kind = "quickfix",
+            Diagnostics = [shown],
+            IsPreferred = false,
+            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+        };
+    }
+
+    private static List<string> MissingArmPatterns(AnalysisSnapshot snapshot, Expr scrutinee, MatchArm[] arms)
+    {
+        var type = snapshot.Model.Types.TypeOf(scrutinee);
+        var flat = new List<Pattern>();
+        foreach (var arm in arms)
+        {
+            if (arm.Guard is not null) continue;
+            FlattenPattern(arm.Pattern, flat);
+        }
+
+        return MissingArmPatternsForType(snapshot, type, flat);
+    }
+
+    private static List<string> MissingArmPatternsForType(AnalysisSnapshot snapshot, LyrType type, List<Pattern> flat)
+    {
+        if (flat.Any(p => p is WildcardPattern))
+            return [];
+
+        switch (type)
+        {
+            case Optional opt:
+            {
+                var missing = new List<string>();
+                var hasNull = flat.Any(p => p is LiteralPattern { Literal: NullLiteralExpr });
+                if (!hasNull) missing.Add("null");
+                var nonNull = flat.Where(p => p is not LiteralPattern { Literal: NullLiteralExpr }).ToList();
+                if (!nonNull.Any(p => p is BindingPattern))
+                {
+                    var innerMissing = MissingArmPatternsForType(snapshot, opt.Inner, nonNull);
+                    if (innerMissing.Count > 0) missing.AddRange(innerMissing);
+                    else if (nonNull.Count == 0) missing.Add("_");
+                }
+                return missing;
+            }
+            case PrimitiveType { Kind: PrimitiveKind.Bool }:
+            {
+                var missing = new List<string>();
+                if (!flat.Any(p => p is LiteralPattern { Literal: BoolLiteralExpr { Value: true } })) missing.Add("true");
+                if (!flat.Any(p => p is LiteralPattern { Literal: BoolLiteralExpr { Value: false } })) missing.Add("false");
+                return missing;
+            }
+            default:
+                return MissingInnerPatterns(snapshot, type, flat);
+        }
+    }
+
+    private static List<string> MissingInnerPatterns(AnalysisSnapshot snapshot, LyrType type, List<Pattern> flat)
+    {
+        if (flat.Any(p => p is WildcardPattern or BindingPattern))
+            return [];
+
+        if (TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Enum, Declaration: EnumDecl ed })
+        {
+            var covered = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in flat)
+            {
+                if (p is VariantPattern vp)
+                    covered.Add(vp.Path[^1]);
+            }
+            var missing = new List<string>();
+            foreach (var variant in ed.Variants)
+            {
+                if (covered.Contains(variant.Name)) continue;
+                missing.Add(FormatVariantPattern(variant));
+            }
+            return missing;
+        }
+
+        if (TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Interface, Declaration: InterfaceDecl { IsSealed: true } } ifaceTs)
+        {
+            var covered = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+            foreach (var p in flat)
+            {
+                if (p is TypePattern tp && snapshot.Model.Binding.Resolve(tp.Type) is { } sym)
+                    covered.Add(sym);
+            }
+            var missing = new List<string>();
+            foreach (var module in snapshot.Model.Compilation.Modules)
+            {
+                foreach (var sym in module.Members.Symbols)
+                {
+                    if (sym is not TypeSymbol ts || ts.Kind is not (TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum))
+                        continue;
+                    if (!ReferenceEquals(ts.Home, module)) continue;
+                    if (!Conformance.Implements(ts, ifaceTs, snapshot.Model.Binding)) continue;
+                    if (!covered.Contains(ts))
+                        missing.Add($"_: {ts.Name}");
+                }
+            }
+            return missing;
+        }
+
+        return ["_"];
+    }
+
+    private static void FlattenPattern(Pattern pattern, List<Pattern> output)
+    {
+        if (pattern is OrPattern orPat)
+        {
+            foreach (var alt in orPat.Alternatives)
+                FlattenPattern(alt, output);
+        }
+        else
+        {
+            output.Add(pattern);
+        }
+    }
+
+    private static string FormatVariantPattern(EnumVariant variant)
+    {
+        if (variant.TupleFields is { Length: > 0 } tuple)
+            return $".{variant.Name}({string.Join(", ", Enumerable.Repeat("_", tuple.Length))})";
+        if (variant.StructFields is { Length: > 0 } fields)
+            return $".{variant.Name} {{ {string.Join(", ", fields.Select(f => $"{f.Name} = _"))} }}";
+        return $".{variant.Name}";
+    }
+
+    // ------------------------------------------------------------------ missing interface methods (LYR-SEM0020 / LYR-SEM0042)
+
+    private static CodeAction? BuildImplementMethodsAction(
+        string uri,
+        AnalysisSnapshot snapshot,
+        Diagnostic finding,
+        LspDiagnostic shown,
+        HashSet<Decl> seenDecls)
+    {
+        var path = NodeFinder.PathAt(snapshot.Root, snapshot.File, finding.Span.Start);
+        var decl = path.OfType<Decl>().LastOrDefault(d => d is ClassDecl or StructDecl or EnumDecl or ExtendDecl);
+        if (decl is null || !seenDecls.Add(decl) || decl.Span.File != snapshot.File)
+            return null;
+
+        var ifaceNodes = decl switch
+        {
+            StructDecl s => s.Interfaces,
+            ClassDecl c => c.Interfaces,
+            EnumDecl e => e.Interfaces,
+            ExtendDecl x => x.Interfaces,
+            _ => [],
+        };
+        if (ifaceNodes.Length == 0) return null;
+
+        var binding = snapshot.Model.Binding;
+        var existingNames = CollectDeclaredMethodNames(decl, binding);
+        var visibilityPrefix = MemberVisibilityPrefix(decl, snapshot.Model.Compilation, ifaceNodes, binding);
+        var text = snapshot.Sources.GetText(snapshot.File);
+
+        var stubs = new List<string>();
+        var queuedNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in ifaceNodes)
+        {
+            if (Conformance.InterfaceOf(node, binding) is not { } direct) continue;
+            var argMap = BuildInterfaceArgMap(direct, node as NamedType, snapshot);
+            foreach (var iface in Conformance.WithParents(direct, binding))
+            {
+                if (iface.Declaration is not InterfaceDecl idecl) continue;
+                foreach (var im in idecl.Members)
+                {
+                    if (im.Body is not null || im.IsPrivateHelper) continue;
+                    if (existingNames.Contains(im.Name) || !queuedNames.Add(im.Name)) continue;
+                    stubs.Add(FormatMethodStub(im, visibilityPrefix, argMap));
+                }
+            }
+        }
+
+        if (stubs.Count == 0) return null;
+
+        var closeBrace = text.LastIndexOf('}', Math.Min(text.Length - 1, Math.Max(0, decl.Span.End - 1)));
+        var openBrace = text.IndexOf('{', decl.Span.Start);
+        if (openBrace < 0 || closeBrace <= openBrace) return null;
+
+        var declIndent = LineIndentAt(text, decl.Span.Start);
+        var memberIndent = DetectMemberIndent(text, decl, declIndent);
+        var edits = new List<TextEdit>();
+
+        if (decl is StructDecl sd)
+        {
+            var fields = sd.Members.OfType<FieldDecl>().ToArray();
+            var declsAfter = sd.Members;
+            if (declsAfter.Length > 0 && declsAfter[^1] is FieldDecl lastField)
+            {
+                var between = text[lastField.Span.End..closeBrace];
+                if (!between.Contains(',', StringComparison.Ordinal))
+                {
+                    var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastField.Span.End);
+                    edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = "," });
+                }
+            }
+        }
+        else if (decl is ClassDecl cd)
+        {
+            if (cd.Members.Length > 0 && cd.Members[^1] is FieldDecl lastField)
+            {
+                var between = text[lastField.Span.End..closeBrace];
+                if (!between.Contains(',', StringComparison.Ordinal))
+                {
+                    var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastField.Span.End);
+                    edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = "," });
+                }
+            }
+        }
+        else if (decl is EnumDecl ed && ed.Methods.Length == 0 && ed.Statics.Length == 0 && ed.Variants.Length > 0)
+        {
+            var lastVariant = ed.Variants[^1];
+            var between = text[lastVariant.Span.End..closeBrace];
+            if (!between.Contains(';', StringComparison.Ordinal))
+            {
+                var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastVariant.Span.End);
+                edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = ";" });
+            }
+        }
+
+        var closeLineStart = LineStartAt(text, closeBrace);
+        var closeLineBefore = text[closeLineStart..closeBrace];
+        var closeOnOwnLine = closeLineBefore.All(c => c is ' ' or '\t');
+        var isMultiline = text.IndexOf('\n', openBrace) is var nl && nl >= 0 && nl < closeBrace;
+
+        var sb = new StringBuilder();
+        if (isMultiline && closeOnOwnLine)
+        {
+            foreach (var stub in stubs)
+                sb.Append(memberIndent).Append(stub).Append('\n');
+            var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, closeLineStart);
+            edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = sb.ToString() });
+        }
+        else
+        {
+            sb.Append('\n');
+            foreach (var stub in stubs)
+                sb.Append(memberIndent).Append(stub).Append('\n');
+            sb.Append(declIndent);
+            var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, closeBrace);
+            edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = sb.ToString() });
+        }
+
+        return new CodeAction
+        {
+            Title = stubs.Count == 1 ? "Implement missing method" : "Implement missing methods",
+            Kind = "quickfix",
+            Diagnostics = [shown],
+            IsPreferred = false,
+            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+        };
+    }
+
+    private static HashSet<string> CollectDeclaredMethodNames(Decl decl, BindingResult binding)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        switch (decl)
+        {
+            case StructDecl s:
+                foreach (var fn in s.Members.OfType<FunctionDecl>()) names.Add(fn.Name);
+                break;
+            case ClassDecl c:
+                foreach (var fn in c.Members.OfType<FunctionDecl>()) names.Add(fn.Name);
+                break;
+            case EnumDecl e:
+                foreach (var fn in e.Methods) names.Add(fn.Name);
+                break;
+            case ExtendDecl x:
+                foreach (var fn in x.Methods) names.Add(fn.Name);
+                if (x.Target is NamedType nt && binding.Resolve(nt) is TypeSymbol targetSym)
+                {
+                    foreach (var sym in targetSym.Members.Symbols)
+                        if (sym is FunctionSymbol) names.Add(sym.Name);
+                }
+                break;
+        }
+        return names;
+    }
+
+    private static string MemberVisibilityPrefix(
+        Decl decl, Compilation compilation, TypeNode[] ifaceNodes, BindingResult binding)
+    {
+        if (decl is ExtendDecl) return "";
+        var declVis = decl switch
+        {
+            StructDecl s => s.Visibility,
+            ClassDecl c => c.Visibility,
+            EnumDecl e => e.Visibility,
+            _ => VisibilityWord.None,
+        };
+        if (declVis == VisibilityWord.Pub)
+        {
+            foreach (var node in ifaceNodes)
+            {
+                if (Conformance.InterfaceOf(node, binding) is { Visibility: Visibility.Public })
+                    return "pub ";
+            }
+        }
+        return "";
+    }
+
+    private static Dictionary<string, string> BuildInterfaceArgMap(
+        TypeSymbol iface, NamedType? written, AnalysisSnapshot snapshot)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (written is not { TypeArguments.Length: > 0 }) return map;
+        for (var i = 0; i < iface.Generics.Length && i < written.TypeArguments.Length; i++)
+            map[iface.Generics[i].Name] = snapshot.Sources.Slice(written.TypeArguments[i].Span).ToString().Trim();
+        return map;
+    }
+
+    private static string FormatMethodStub(FunctionDecl im, string visibilityPrefix, Dictionary<string, string> argMap)
+    {
+        var sb = new StringBuilder();
+        sb.Append(visibilityPrefix);
+        if (im.IsStatic) sb.Append("static ");
+        if (im.IsMut) sb.Append("mut ");
+        sb.Append("fn ").Append(im.Name);
+
+        if (im.Generics.Length > 0)
+        {
+            sb.Append('<');
+            for (var i = 0; i < im.Generics.Length; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                var gp = im.Generics[i];
+                sb.Append(gp.Name);
+                if (gp.Constraints.Length > 0)
+                {
+                    sb.Append(" :: [");
+                    sb.Append(string.Join(" & ", gp.Constraints.Select(c => FormatTypeNode(c, argMap))));
+                    sb.Append(']');
+                }
+            }
+            sb.Append('>');
+        }
+
+        sb.Append('(');
+        for (var i = 0; i < im.Parameters.Length; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            var p = im.Parameters[i];
+            if (p.IsPlace) sb.Append('&');
+            sb.Append(p.Name).Append(": ").Append(FormatTypeNode(p.Type, argMap));
+            if (p.IsEllipsis) sb.Append("...");
+        }
+        sb.Append(')');
+
+        if (im.ReturnType is not null)
+            sb.Append(": ").Append(FormatTypeNode(im.ReturnType, argMap));
+
+        if (im.Throws is { } throws)
+        {
+            sb.Append(" throws");
+            if (throws.Types.Length == 1)
+                sb.Append(' ').Append(FormatTypeNode(throws.Types[0], argMap));
+            else if (throws.Types.Length > 1)
+                sb.Append(" [").Append(string.Join(", ", throws.Types.Select(t => FormatTypeNode(t, argMap)))).Append(']');
+        }
+
+        sb.Append(" { panic(\"not written yet\"); }");
+        return sb.ToString();
+    }
+
+    private static string FormatTypeNode(TypeNode node, Dictionary<string, string> argMap) => node switch
+    {
+        NamedType nt when nt.Path.Length == 1 && nt.TypeArguments.Length == 0 && argMap.TryGetValue(nt.Path[0], out var sub) => sub,
+        NamedType nt => string.Join('.', nt.Path)
+            + (nt.TypeArguments.Length > 0 ? "<" + string.Join(", ", nt.TypeArguments.Select(a => FormatTypeNode(a, argMap))) + ">" : ""),
+        NullableType opt => "?" + FormatTypeNode(opt.Inner, argMap),
+        ArrayType arr => FormatTypeNode(arr.Element, argMap)
+            + (arr.Length is { } len ? $"[{len}]" : "[]"),
+        TupleType tup => "(" + string.Join(", ", tup.Elements.Select(e => FormatTypeNode(e, argMap))) + ")",
+        FunctionType fn => "(" + string.Join(", ", fn.Parameters.Select(p => FormatTypeNode(p, argMap))) + ") -> "
+            + FormatTypeNode(fn.ReturnType, argMap),
+        _ => "any",
+    };
+
+    private static string DetectMemberIndent(string text, Decl decl, string declIndent)
+    {
+        Decl? firstMember = decl switch
+        {
+            StructDecl s when s.Members.Length > 0 => s.Members[0],
+            ClassDecl c when c.Members.Length > 0 => c.Members[0],
+            ExtendDecl x when x.Methods.Length > 0 => x.Methods[0],
+            EnumDecl e when e.Methods.Length > 0 => e.Methods[0],
+            _ => null,
+        };
+        if (firstMember is not null)
+        {
+            var indent = LineIndentAt(text, firstMember.Span.Start);
+            if (indent.Length > declIndent.Length) return indent;
+        }
+        return declIndent + "    ";
+    }
+
+    // ------------------------------------------------------------------ source.organizeImports
+
+    private static CodeAction? OrganizeImportsAction(string uri, AnalysisSnapshot snapshot)
+    {
+        var imports = snapshot.Root.Declarations.OfType<ImportDecl>()
+            .Where(i => i.Span.File == snapshot.File)
+            .ToList();
+        if (imports.Count == 0) return null;
+
+        var text = snapshot.Sources.GetText(snapshot.File);
+        var entries = new List<ImportEntry>(imports.Count);
+
+        for (var i = 0; i < imports.Count; i++)
+        {
+            if (i > 0)
+            {
+                var prevLineEnd = LineEndAt(text, imports[i - 1].Span.End);
+                var curLineStart = LineStartAt(text, imports[i].Span.Start);
+                var gap = curLineStart > prevLineEnd ? text[prevLineEnd..curLineStart] : "";
+                foreach (var rawLine in gap.Split('\n'))
+                {
+                    var trimmed = rawLine.Trim();
+                    if (trimmed.Length > 0 && !trimmed.StartsWith("//", StringComparison.Ordinal))
+                        return null; // non-import statements or non-comment lines sit between imports
+                }
+            }
+
+            var startOffset = LineStartAt(text, imports[i].Span.Start);
+            var endOffset = LineEndAt(text, imports[i].Span.End);
+
+            // Attach contiguous leading single-line '//' comments directly above this import
+            // when they are inside the top-level import header.
+            var commentLines = new List<string>();
+            var cursor = startOffset;
+            while (cursor > 0)
+            {
+                var prevNewline = text.LastIndexOf('\n', cursor - 1);
+                var prevLineStart = prevNewline < 0 ? 0 : text.LastIndexOf('\n', prevNewline - 1) + 1;
+                if (i > 0 && prevLineStart <= imports[i - 1].Span.End) break;
+                var candidate = text[prevLineStart..(prevNewline < 0 ? cursor : prevNewline)].TrimEnd('\r');
+                if (candidate.TrimStart().StartsWith("//", StringComparison.Ordinal))
+                {
+                    commentLines.Add(candidate);
+                    cursor = prevLineStart;
+                    if (prevNewline <= 0) break;
+                    continue;
+                }
+                break;
+            }
+            commentLines.Reverse();
+
+            entries.Add(new ImportEntry(imports[i], cursor, endOffset, commentLines,
+                snapshot.Sources.Slice(imports[i].Span).ToString().Trim()));
+        }
+
+        var blockStart = entries[0].FullStart;
+        var blockEnd = entries[^1].FullEnd;
+        var existingSlice = text[blockStart..blockEnd];
+
+        var rendered = BuildOrganizedImportBlock(entries);
+        if (string.Equals(existingSlice, rendered, StringComparison.Ordinal))
+            return null;
+
+        var blockRange = new Protocol.Range
+        {
+            Start = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockStart),
+            End = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockEnd),
+        };
+        return new CodeAction
+        {
+            Title = "Organize imports",
+            Kind = "source.organizeImports",
+            IsPreferred = false,
+            Edit = Edit(uri, blockRange, rendered),
+        };
+    }
+
+    private sealed record ImportEntry(
+        ImportDecl Decl,
+        int FullStart,
+        int FullEnd,
+        List<string> LeadingComments,
+        string RawStatement);
+
+    private sealed class MergedImport
+    {
+        public required bool IsStd { get; init; }
+        public required string ModuleName { get; init; }
+        public required List<string> Comments { get; init; }
+        public required string Statement { get; set; }
+    }
+
+    private static string BuildOrganizedImportBlock(List<ImportEntry> entries)
+    {
+        var merged = new List<MergedImport>();
+        var selectiveByKey = new Dictionary<(bool Pub, string Module), (MergedImport Item, SortedDictionary<string, string> Specs)>();
+        var seenOpaque = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in entries)
+        {
+            var decl = entry.Decl;
+            var modName = string.Join('.', decl.Path);
+            var isStd = decl.Path is ["std", ..];
+
+            if (decl.Clause is ImportSelective sel && !decl.IsPublic && entry.LeadingComments.Count == 0)
+            {
+                var key = (decl.IsPublic, modName);
+                if (!selectiveByKey.TryGetValue(key, out var bucket))
+                {
+                    var specs = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                    var item = new MergedImport
+                    {
+                        IsStd = isStd,
+                        ModuleName = modName,
+                        Comments = [],
+                        Statement = "",
+                    };
+                    bucket = (item, specs);
+                    selectiveByKey[key] = bucket;
+                    merged.Add(item);
+                }
+                for (var k = 0; k < sel.Names.Length; k++)
+                {
+                    var name = sel.Names[k];
+                    var rename = sel.Renames is { } r && k < r.Length ? r[k] : null;
+                    var spec = rename is not null ? $"{name} as {rename}" : name;
+                    bucket.Specs[spec] = spec;
+                }
+                bucket.Item.Statement = $"import {modName} {{ {string.Join(", ", bucket.Specs.Keys)} }};";
+            }
+            else if (decl.Clause is ImportSelective selPublic)
+            {
+                var specs = new SortedSet<string>(StringComparer.Ordinal);
+                for (var k = 0; k < selPublic.Names.Length; k++)
+                {
+                    var name = selPublic.Names[k];
+                    var rename = selPublic.Renames is { } r && k < r.Length ? r[k] : null;
+                    specs.Add(rename is not null ? $"{name} as {rename}" : name);
+                }
+                var prefix = decl.IsPublic ? "pub import" : "import";
+                var stmt = $"{prefix} {modName} {{ {string.Join(", ", specs)} }};";
+                if (entry.LeadingComments.Count == 0 && !seenOpaque.Add(stmt)) continue;
+                merged.Add(new MergedImport
+                {
+                    IsStd = isStd,
+                    ModuleName = modName,
+                    Comments = entry.LeadingComments,
+                    Statement = stmt,
+                });
+            }
+            else
+            {
+                if (entry.LeadingComments.Count == 0 && !seenOpaque.Add(entry.RawStatement)) continue;
+                merged.Add(new MergedImport
+                {
+                    IsStd = isStd,
+                    ModuleName = modName,
+                    Comments = entry.LeadingComments,
+                    Statement = entry.RawStatement,
+                });
+            }
+        }
+
+        var stdGroup = merged.Where(m => m.IsStd)
+            .OrderBy(m => m.ModuleName, StringComparer.Ordinal)
+            .ThenBy(m => m.Statement, StringComparer.Ordinal)
+            .ToList();
+        var otherGroup = merged.Where(m => !m.IsStd)
+            .OrderBy(m => m.ModuleName, StringComparer.Ordinal)
+            .ThenBy(m => m.Statement, StringComparer.Ordinal)
+            .ToList();
+
+        var lines = new List<string>();
+        void AppendGroup(List<MergedImport> group)
+        {
+            foreach (var item in group)
+            {
+                lines.AddRange(item.Comments);
+                lines.Add(item.Statement);
+            }
+        }
+        AppendGroup(stdGroup);
+        if (stdGroup.Count > 0 && otherGroup.Count > 0)
+            lines.Add("");
+        AppendGroup(otherGroup);
+
+        return string.Join('\n', lines);
+    }
+
+    // ------------------------------------------------------------------ source.removeUnused
+
+    private static CodeAction? RemoveUnusedAction(
+        string path, string uri, SourceManager sources, IReadOnlyList<Diagnostic> findings, AnalysisSnapshot? snapshot)
+    {
+        var edits = new List<TextEdit>();
+        var unusedImportFindings = findings
+            .Where(f => f.Code == "LYR-SEM0072" && f.Span.File.IsValid
+                && DocumentUri.PathComparer.Equals(sources.GetPath(f.Span.File), path))
+            .ToList();
+
+        var coveredImports = new HashSet<ImportDecl>(ReferenceEqualityComparer.Instance);
+        if (snapshot is not null && ReferenceEquals(snapshot.Sources, sources))
+        {
+            foreach (var imp in snapshot.Root.Declarations.OfType<ImportDecl>().Where(i => i.Span.File == snapshot.File))
+            {
+                if (imp.Clause is ImportSelective sel && sel.Names.Length > 1)
+                {
+                    var allUnused = sel.NameSpans.All(ns => unusedImportFindings.Any(f =>
+                        f.Span.Start >= ns.Start && f.Span.End <= ns.End));
+                    if (allUnused)
+                    {
+                        coveredImports.Add(imp);
+                        edits.Add(DeleteWholeLineEdit(sources, snapshot.File, imp.Span));
+                    }
+                }
+            }
+        }
+
+        foreach (var f in unusedImportFindings)
+        {
+            if (coveredImports.Any(imp => f.Span.Start >= imp.Span.Start && f.Span.End <= imp.Span.End))
+                continue;
+            foreach (var note in f.Notes ?? [])
+            {
+                if (note.Fix is not { } fix || !fix.Span.File.IsValid || fix.Applicability != Applicability.Safe)
+                    continue;
+                if (!DocumentUri.PathComparer.Equals(sources.GetPath(fix.Span.File), path))
+                    continue;
+                edits.Add(new TextEdit { Range = SpanMapper.ToRange(sources, fix.Span), NewText = fix.Text });
+                break;
+            }
+        }
+
+        if (snapshot is not null && ReferenceEquals(snapshot.Sources, sources))
+        {
+            foreach (var f in findings)
+            {
+                if (f.Code != "LYR-SEM0071" || f.Span.File != snapshot.File) continue;
+                var decl = NodeFinder.PathAt(snapshot.Root, snapshot.File, f.Span.Start)
+                    .LastOrDefault(n => n is BindingStmt);
+                if (decl is BindingStmt { IsMutable: false, Initializer: { } init } bind
+                    && IsPureExpr(init)
+                    && CanDeleteLineSafely(sources, snapshot.File, bind.Span))
+                {
+                    edits.Add(DeleteWholeLineEdit(sources, snapshot.File, bind.Span));
+                }
+            }
+        }
+
+        var merged = NonOverlappingAny(edits);
+        if (merged.Count == 0) return null;
+
+        return new CodeAction
+        {
+            Title = "Remove unused imports and declarations",
+            Kind = "source.removeUnused",
+            IsPreferred = false,
+            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = merged } },
+        };
+    }
+
+    private static bool IsPureExpr(Expr expr) => expr switch
+    {
+        IntLiteralExpr or FloatLiteralExpr or StringLiteralExpr or CharLiteralExpr or BoolLiteralExpr or NullLiteralExpr or ByteStringExpr => true,
+        IdentifierExpr => true,
+        ImplicitMemberExpr => true,
+        UnaryExpr u => IsPureExpr(u.Operand),
+        BinaryExpr b => IsPureExpr(b.Left) && IsPureExpr(b.Right),
+        TupleLitExpr t => t.Elements.All(IsPureExpr),
+        ArrayLitExpr a => a.Elements.All(IsPureExpr),
+        _ => false,
+    };
+
+    private static bool CanDeleteLineSafely(SourceManager sources, FileId file, Span span)
+    {
+        var text = sources.GetText(file);
+        var lineStart = LineStartAt(text, span.Start);
+        var lineEnd = LineEndAt(text, span.End);
+        return text[lineStart..span.Start].All(c => c is ' ' or '\t')
+            && text[span.End..lineEnd].All(c => c is ' ' or '\t' or ';');
+    }
+
+    private static TextEdit DeleteWholeLineEdit(SourceManager sources, FileId file, Span span)
+    {
+        var text = sources.GetText(file);
+        var lineStart = LineStartAt(text, span.Start);
+        var lineEnd = LineEndAt(text, span.End);
+        if (lineEnd < text.Length && text[lineEnd] == '\r') lineEnd++;
+        if (lineEnd < text.Length && text[lineEnd] == '\n') lineEnd++;
+        return new TextEdit
+        {
+            Range = SpanMapper.ToRange(sources, new Span(file, lineStart, lineEnd)),
+            NewText = "",
+        };
+    }
+
+    // ------------------------------------------------------------------ shared helpers
+
+    private static int LineStartAt(string text, int offset)
+    {
+        if (offset <= 0) return 0;
+        var prev = text.LastIndexOf('\n', Math.Min(offset - 1, text.Length - 1));
+        return prev < 0 ? 0 : prev + 1;
+    }
+
+    private static int LineEndAt(string text, int offset)
+    {
+        var nl = text.IndexOf('\n', Math.Clamp(offset, 0, text.Length));
+        return nl < 0 ? text.Length : nl;
+    }
+
+    private static string LineIndentAt(string text, int offset)
+    {
+        var start = LineStartAt(text, offset);
+        var i = start;
+        while (i < text.Length && text[i] is ' ' or '\t') i++;
+        return text[start..i];
     }
 
     private static Position ImportInsertPosition(SourceManager sources, FileId file, Module? root)
@@ -132,52 +968,7 @@ public static class CodeActionProvider
         return new Position { Line = 0, Character = 0 };
     }
 
-    private static CodeAction? OrganizeImportsAction(string uri, AnalysisSnapshot snapshot)
-    {
-        var imports = snapshot.Root.Declarations.OfType<ImportDecl>()
-            .Where(i => i.Span.File == snapshot.File)
-            .ToList();
-        if (imports.Count < 2) return null;
-
-        var firstSpan = imports[0].Span;
-        var lastSpan = imports[^1].Span;
-        for (var i = 1; i < imports.Count; i++)
-        {
-            // Only rewrite a contiguous top-level import block cleanly.
-            var prevEnd = SpanMapper.ToRange(snapshot.Sources, imports[i - 1].Span).End.Line;
-            var curStart = SpanMapper.ToRange(snapshot.Sources, imports[i].Span).Start.Line;
-            if (curStart - prevEnd > 2) return null;
-        }
-
-        var lines = new List<string>(imports.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var imp in imports)
-        {
-            var raw = snapshot.Sources.Slice(imp.Span).ToString().Trim();
-            if (seen.Add(raw)) lines.Add(raw);
-        }
-
-        var sorted = lines.OrderBy(l => l.Contains("std.", StringComparison.Ordinal) ? 0 : 1)
-            .ThenBy(l => l, StringComparer.Ordinal)
-            .ToList();
-        if (sorted.Count == lines.Count && sorted.SequenceEqual(lines, StringComparer.Ordinal))
-            return null;
-
-        var blockRange = new Protocol.Range
-        {
-            Start = SpanMapper.ToRange(snapshot.Sources, firstSpan).Start,
-            End = SpanMapper.ToRange(snapshot.Sources, lastSpan).End,
-        };
-        return new CodeAction
-        {
-            Title = "Organize imports",
-            Kind = "source.organizeImports",
-            IsPreferred = false,
-            Edit = Edit(uri, blockRange, string.Join('\n', sorted)),
-        };
-    }
-
-    private static List<TextEdit>? NonOverlapping(List<TextEdit> edits)
+    private static List<TextEdit> NonOverlappingAny(List<TextEdit> edits)
     {
         var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character).ToList();
         var kept = new List<TextEdit>(sorted.Count);
@@ -192,6 +983,12 @@ public static class CodeActionProvider
             }
             kept.Add(e);
         }
+        return kept;
+    }
+
+    private static List<TextEdit>? NonOverlapping(List<TextEdit> edits)
+    {
+        var kept = NonOverlappingAny(edits);
         return kept.Count >= 2 ? kept : null;
     }
 

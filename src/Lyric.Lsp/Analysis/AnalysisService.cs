@@ -70,6 +70,7 @@ public sealed class AnalysisService : IDisposable
 
     public LspTelemetry Telemetry { get; } = new();
     public WorkspaceSymbolIndex SymbolIndex { get; } = new();
+    public StdlibCache StdlibCache { get; } = new();
 
     private sealed record CachedUnitEntry(
         PackageUnit? Unit,
@@ -552,6 +553,7 @@ public sealed class AnalysisService : IDisposable
     {
         StdlibRoot = _stdlibRoot ?? unit.StdlibRoot,
         StdlibSeed = _seed.IsCompletedSuccessfully ? _seed.Result : null,
+        StdlibCache = StdlibCache,
         Lower = false,
         EditorBudget = EditorBudget,
         Cancellation = cancellationToken,

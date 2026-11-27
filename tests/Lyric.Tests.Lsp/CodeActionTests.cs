@@ -21,6 +21,7 @@ public sealed class CodeActionTests
 
     /// <summary>The program opened and analysed, its diagnostics and the actions over all of it.</summary>
     private static async Task<(JsonElement Diagnostics, JsonElement[] Actions)> ActionsFor(string program,
+        string[]? only = null,
         [System.Runtime.CompilerServices.CallerMemberName] string name = "")
     {
         var uri = DocumentUri.FromFilePath(BufferPath(name));
@@ -33,10 +34,47 @@ public sealed class CodeActionTests
         {
             textDocument = new { uri },
             range = new { start = new { line = 0, character = 0 }, end = new { line = 99, character = 0 } },
-            context = new { diagnostics = Array.Empty<object>() },
+            context = only is null
+                ? (object)new { diagnostics = Array.Empty<object>() }
+                : new { diagnostics = Array.Empty<object>(), only },
         }));
         var actions = (await harness.ReceiveResponseAsync(id)).GetProperty("result").EnumerateArray().ToArray();
         return (published.GetProperty("params").GetProperty("diagnostics"), actions);
+    }
+
+    private static string ApplyEdits(string text, JsonElement action)
+    {
+        var edits = action.GetProperty("edit").GetProperty("changes").EnumerateObject().Single().Value
+            .EnumerateArray()
+            .Select(e =>
+            {
+                var r = e.GetProperty("range");
+                return (
+                    StartLine: r.GetProperty("start").GetProperty("line").GetInt32(),
+                    StartChar: r.GetProperty("start").GetProperty("character").GetInt32(),
+                    EndLine: r.GetProperty("end").GetProperty("line").GetInt32(),
+                    EndChar: r.GetProperty("end").GetProperty("character").GetInt32(),
+                    NewText: e.GetProperty("newText").GetString()!);
+            })
+            .OrderByDescending(e => e.StartLine)
+            .ThenByDescending(e => e.StartChar)
+            .ToList();
+
+        var lines = text.Split('\n');
+        var lineStarts = new int[lines.Length];
+        for (var i = 1; i < lines.Length; i++)
+            lineStarts[i] = lineStarts[i - 1] + lines[i - 1].Length + 1;
+
+        int Offset(int line, int ch) => line >= lines.Length ? text.Length : lineStarts[line] + ch;
+
+        var result = text;
+        foreach (var e in edits)
+        {
+            var s = Offset(e.StartLine, e.StartChar);
+            var end = Offset(e.EndLine, e.EndChar);
+            result = result[..s] + e.NewText + result[end..];
+        }
+        return result;
     }
 
     private static (int Line, int Character, int EndLine, int EndCharacter, string Text) OnlyEdit(JsonElement action)
@@ -92,5 +130,133 @@ public sealed class CodeActionTests
         var finding = Assert.Single(diagnostics.EnumerateArray());
         Assert.Equal("https://lyriclang.de/5.0/diagnostics/LYR-SEM0001/",
             finding.GetProperty("codeDescription").GetProperty("href").GetString());
+    }
+
+    [Fact]
+    public async Task Missing_match_arms_quickfix_adds_non_preferred_panic_arms_for_enum_optional_and_bool()
+    {
+        const string enumProgram =
+            "enum Shape {\n" +
+            "    Empty,\n" +
+            "    Circle(float),\n" +
+            "    Rect { w: int, h: int }\n" +
+            "}\n" +
+            "fn area(s: Shape): int {\n" +
+            "    return match (s) {\n" +
+            "        .Empty => 0,\n" +
+            "    };\n" +
+            "}\n" +
+            "fn main(): int { return area(.Empty); }\n";
+
+        var (_, enumActions) = await ActionsFor(enumProgram, only: ["quickfix"]);
+        var enumFix = Assert.Single(enumActions, a => a.GetProperty("title").GetString() == "Add missing match arms");
+        Assert.False(enumFix.GetProperty("isPreferred").GetBoolean());
+        var updatedEnum = ApplyEdits(enumProgram, enumFix);
+        Assert.Contains(".Circle(_) => panic(\"not written yet\"),", updatedEnum);
+        Assert.Contains(".Rect { w = _, h = _ } => panic(\"not written yet\"),", updatedEnum);
+
+        const string optAndBoolProgram =
+            "fn check(x: ?bool): int {\n" +
+            "    return match (x) {\n" +
+            "        true => 1\n" +
+            "    };\n" +
+            "}\n" +
+            "fn main(): int { return check(null); }\n";
+
+        var (_, optActions) = await ActionsFor(optAndBoolProgram, only: ["quickfix"]);
+        var optFix = Assert.Single(optActions, a => a.GetProperty("title").GetString() == "Add missing match arms");
+        Assert.False(optFix.GetProperty("isPreferred").GetBoolean());
+        var updatedOpt = ApplyEdits(optAndBoolProgram, optFix);
+        Assert.Contains("true => 1,", updatedOpt);
+        Assert.Contains("null => panic(\"not written yet\"),", updatedOpt);
+        Assert.Contains("false => panic(\"not written yet\"),", updatedOpt);
+    }
+
+    [Fact]
+    public async Task Missing_interface_methods_quickfix_inserts_typed_stubs_for_struct_class_enum_and_extend()
+    {
+        const string program =
+            "interface Worker {\n" +
+            "    mut fn step(delta: int): bool throws;\n" +
+            "    static fn label(): string;\n" +
+            "}\n" +
+            "struct Bot :: [Worker] {\n" +
+            "    id: int\n" +
+            "}\n" +
+            "enum Mode :: [Worker] {\n" +
+            "    Fast\n" +
+            "}\n" +
+            "class Runner :: [Worker] {\n" +
+            "    name: string,\n" +
+            "}\n" +
+            "struct Tag { v: int }\n" +
+            "extend Tag :: [Worker] {\n" +
+            "}\n" +
+            "fn main(): int { return 0; }\n";
+
+        var (_, actions) = await ActionsFor(program, only: ["quickfix"]);
+        var implFixes = actions.Where(a => a.GetProperty("title").GetString() == "Implement missing methods").ToArray();
+        Assert.Equal(4, implFixes.Length);
+        Assert.All(implFixes, a => Assert.False(a.GetProperty("isPreferred").GetBoolean()));
+
+        var botEdited = ApplyEdits(program, implFixes[0]);
+        Assert.Contains("id: int,", botEdited);
+        Assert.Contains("mut fn step(delta: int): bool throws { panic(\"not written yet\"); }", botEdited);
+        Assert.Contains("static fn label(): string { panic(\"not written yet\"); }", botEdited);
+
+        var modeEdited = ApplyEdits(program, implFixes[1]);
+        Assert.Contains("Fast;", modeEdited);
+
+        var runnerEdited = ApplyEdits(program, implFixes[2]);
+        Assert.Contains("name: string,", runnerEdited);
+
+        var extendEdited = ApplyEdits(program, implFixes[3]);
+        Assert.Contains("mut fn step(delta: int): bool throws { panic(\"not written yet\"); }", extendEdited);
+    }
+
+    [Fact]
+    public async Task Source_organizeImports_and_removeUnused_produce_expected_edits()
+    {
+        const string organizeProgram =
+            "import app.helper;\n" +
+            "import std.collections { Set };\n" +
+            "import std.io { println };\n" +
+            "import std.collections { Map };\n" +
+            "fn main(): int {\n" +
+            "    println(\"ok\");\n" +
+            "    return 0;\n" +
+            "}\n";
+
+        var (_, orgActions) = await ActionsFor(organizeProgram, only: ["source.organizeImports"]);
+        var organize = Assert.Single(orgActions);
+        Assert.Equal("source.organizeImports", organize.GetProperty("kind").GetString());
+        var organized = ApplyEdits(organizeProgram, organize);
+        Assert.StartsWith(
+            "import std.collections { Map, Set };\n" +
+            "import std.io { println };\n\n" +
+            "import app.helper;",
+            organized);
+
+        const string removeProgram =
+            "import std.fs { readText };\n" +
+            "import std.collections { Map, Set };\n" +
+            "import std.io { println };\n" +
+            "fn effect(): int { return 1; }\n" +
+            "fn main(): int {\n" +
+            "    let unused = 42;\n" +
+            "    let kept = effect();\n" +
+            "    println(\"ok\");\n" +
+            "    return 0;\n" +
+            "}\n";
+
+        var (_, remActions) = await ActionsFor(removeProgram, only: ["source.removeUnused"]);
+        var remove = Assert.Single(remActions);
+        Assert.Equal("source.removeUnused", remove.GetProperty("kind").GetString());
+        var cleaned = ApplyEdits(removeProgram, remove);
+        Assert.DoesNotContain("std.fs", cleaned);
+        Assert.DoesNotContain("std.collections", cleaned);
+        Assert.DoesNotContain("let unused", cleaned);
+        Assert.Contains("let kept = effect();", cleaned);
+        Assert.Contains("println(\"ok\")", cleaned);
     }
 }
