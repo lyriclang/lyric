@@ -3,6 +3,8 @@
 #include "lyr/gc.h"
 #include "lyr/console.h"
 #include "lyr/init.h"
+#include "lyr/numeric.h"
+#include "lyr/string.h"
 #include "lyr/types.h"
 
 #include <stdarg.h>

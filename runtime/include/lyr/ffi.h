@@ -25,38 +25,38 @@
 
 /* The address of a string's bytes, which a NUL ends: what a `string` handed to a `CStr` parameter
  * is, without a copy. */
-uint64_t lyr_ffi_string_address(const LyrStr *s);
+LYR_RT_API uint64_t lyr_ffi_string_address(const LyrStr *s);
 
 /* The bytes of the C string at `address` before its NUL. */
-int64_t lyr_ffi_cstr_length(uint64_t address);
+LYR_RT_API int64_t lyr_ffi_cstr_length(uint64_t address);
 
 /* The offset of the first byte of the C string at `address` that is no well-formed UTF-8, or -1. */
-int64_t lyr_ffi_cstr_invalid(uint64_t address);
+LYR_RT_API int64_t lyr_ffi_cstr_invalid(uint64_t address);
 
 /* A copy of the C string at `address` as a string; its bytes are well-formed UTF-8. */
-LyrStr *lyr_ffi_cstr_string(uint64_t address);
+LYR_RT_API LyrStr *lyr_ffi_cstr_string(uint64_t address);
 
 /* The tag of an enum value C returned: `value` itself where the enum has a variant for it, a
  * panic (LYR-RT0021) where it has none — a C enum may hold any integer, a Lyric enum holds one
  * of its variants. */
-int64_t lyr_ffi_enum_tag(int64_t value, int64_t variants, const char *enum_name);
+LYR_RT_API int64_t lyr_ffi_enum_tag(int64_t value, int64_t variants, const char *enum_name);
 
 /* The same for an enum whose variants are given C's integers: the index of `value` among
  * `values`, one per variant, or the panic where none is it. */
-int64_t lyr_ffi_enum_index(int64_t value, const int64_t *values, int64_t variants, const char *enum_name);
+LYR_RT_API int64_t lyr_ffi_enum_index(int64_t value, const int64_t *values, int64_t variants, const char *enum_name);
 
 /* std.ffi.alloc: count values of size bytes each, set to zero, from C's heap — never null: a
  * negative count panics (LYR-RT0007), no memory left panics (LYR-RT0005). */
-uint64_t lyr_ffi_alloc(int64_t count, uint64_t size);
+LYR_RT_API uint64_t lyr_ffi_alloc(int64_t count, uint64_t size);
 
 /* std.ffi.free: the memory lyr_ffi_alloc gave, back to C's heap. */
-void lyr_ffi_free(uint64_t address);
+LYR_RT_API void lyr_ffi_free(uint64_t address);
 
 /* A callback's trampoline, around the Lyric function C calls: the frames below are C's, which the
  * running coroutine counts (lyr_coro_enter_foreign). On a thread Lyric does not run — attached to
  * no collector — there is no Lyric to call, and the process ends with a report. */
-void lyr_ffi_callback_enter(void);
-void lyr_ffi_callback_leave(void);
+LYR_RT_API void lyr_ffi_callback_enter(void);
+LYR_RT_API void lyr_ffi_callback_leave(void);
 
 /* What a library's exports run under where its code waits: std.task's side of the embedding. `run`
  * takes an export's context and runs the thread's scheduler until it is done — making the
@@ -78,20 +78,39 @@ typedef struct LyrEmbedding {
  * first call: its globals registered and filled. `start` is NULL in a program, whose main did that.
  * A panic of that task is LYR_PANIC, kept for lyr_take_error, where `throws` — the wrapper can say
  * so —, else the process ends with it. */
-LyrStatus lyr_export_call(void (*start)(void), const LyrEmbedding *embedding, void (*body)(void *frame),
-                          void *frame, int throws);
+/* Per-library descriptor: isolates initialization, global-root registration, and teardown across
+ * multiple loaded Lyric shared libraries sharing one runtime instance. */
+typedef struct LyrModule {
+    int state; /* 0: unstarted, 1: starting, 2: started, 3: stopped */
+    void (*start)(void);
+    void (*stop)(void);
+    void **const *global_slots;
+    size_t global_count;
+    const LyrEmbedding *embedding;
+    const char *name;
+} LyrModule;
+
+LYR_RT_API LyrStatus lyr_module_export_call(LyrModule *module, void (*body)(void *frame),
+                                            void *frame, int throws);
+LYR_RT_API void lyr_module_stop(LyrModule *module);
+
+LYR_RT_API LyrStatus lyr_export_call(void (*start)(void), const LyrEmbedding *embedding, void (*body)(void *frame),
+                                     void *frame, int throws);
 
 /* Keeps the error an export's function threw for lyr_take_error: its type, its message and its
  * causes' through Error's members, which the program defines. Inside the export's task. */
-void lyr_export_keep_error(const LyrErr *err, LyrErrMessage message, LyrErrCause cause);
+LYR_RT_API void lyr_export_keep_error(const LyrErr *err, LyrErrMessage message, LyrErrCause cause);
 
 /* std.ffi.Library (runtime/src/library.c): a shared library loaded while the program runs. The
  * handle, 0 where the loader refused it — lyr_ffi_library_error says why, on the same thread —;
- * a symbol's address, 0 where the library has none; the library given back. */
-uint64_t lyr_ffi_library_open(const struct LyrStr *path);
-struct LyrStr *lyr_ffi_library_error(void);
-uint64_t lyr_ffi_library_symbol(uint64_t handle, const struct LyrStr *name);
-void lyr_ffi_library_close(uint64_t handle);
+ * a symbol's address, 0 where the library has none; resident pinning; cooperative GC-verified
+ * unloading (0 = Unloaded, 1 = StillReferenced, 2 = KeptByPlatform). */
+LYR_RT_API uint64_t lyr_ffi_library_open(const struct LyrStr *path);
+LYR_RT_API uint64_t lyr_ffi_library_open_resident(const struct LyrStr *path);
+LYR_RT_API struct LyrStr *lyr_ffi_library_error(void);
+LYR_RT_API uint64_t lyr_ffi_library_symbol(uint64_t handle, const struct LyrStr *name);
+LYR_RT_API void lyr_ffi_library_close(uint64_t handle);
+LYR_RT_API int64_t lyr_ffi_library_try_unload(uint64_t handle);
 
 /* std.ffi.Callback: a Lyric closure C holds through its userdata — its code and its environment
  * in an object a root keeps alive until the callback is released. The userdata C hands back is the
@@ -105,32 +124,32 @@ typedef struct LyrFfiClosure {
     LyrFfiOwner *owner;  /* the thread that made it, which runs what C calls on a thread of its own */
 } LyrFfiClosure;
 
-uint64_t lyr_ffi_closure_root(void *code, void *env);
+LYR_RT_API uint64_t lyr_ffi_closure_root(void *code, void *env);
 static inline LyrFfiClosure *lyr_ffi_closure_of(void *userdata) {
     return (LyrFfiClosure *)lyr_root_get((const LyrRoot *)userdata);
 }
-void lyr_ffi_closure_release(uint64_t root);
+LYR_RT_API void lyr_ffi_closure_release(uint64_t root);
 
 /* A Callback's end: its root freed, its owner told it has one fewer that a thread of C's may call. */
-void lyr_ffi_callback_release(uint64_t root);
+LYR_RT_API void lyr_ffi_callback_release(uint64_t root);
 
 /* A Callback C calls on a thread Lyric does not run, and which returns nothing: the call — `run`
  * with what C passed, copied into `payload`, malloc'd — goes to its owner, which runs it in its
  * scheduler's next turn and frees the payload; C's thread goes on at once. An owner that never ran
  * a scheduler has no turn to run it in: the process ends (LYR-RT0022). */
-void lyr_ffi_enqueue(LyrFfiOwner *owner, void (*run)(void *), void *payload);
-void *lyr_ffi_call_alloc(size_t size);  /* the payload's memory, never null (LYR-RT0005) */
+LYR_RT_API void lyr_ffi_enqueue(LyrFfiOwner *owner, void (*run)(void *), void *payload);
+LYR_RT_API void *lyr_ffi_call_alloc(size_t size);  /* the payload's memory, never null (LYR-RT0005) */
 
 /* The owner's side, its scheduler's: runs what C's threads handed it, in the order they came. */
-void lyr_ffi_drain(void);
+LYR_RT_API void lyr_ffi_drain(void);
 
 /* How many Callbacks this thread owns, which a thread of C's may still call: while any lives, a
  * scheduler with every task waiting is not deadlocked — a call may come and wake one. */
-int64_t lyr_ffi_callbacks_alive(void);
+LYR_RT_API int64_t lyr_ffi_callbacks_alive(void);
 
 /* std.ffi.GcHandle: the object a root holds, which must be of the class `desc` — a handle made
  * again from C's pointer (GcHandle.from) may be another class's: a panic (LYR-RT0023). A root
  * released is gone with its memory; reading it is the unsafe block's word, not this check's. */
-void *lyr_ffi_rooted(uint64_t root, const LyrDesc *desc);
+LYR_RT_API void *lyr_ffi_rooted(uint64_t root, const LyrDesc *desc);
 
 #endif

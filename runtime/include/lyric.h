@@ -23,6 +23,22 @@ extern "C" {
 #  define LYRIC_API
 #endif
 
+#if defined(LYR_BUILDING_RUNTIME_SHARED)
+#  ifdef _WIN32
+#    define LYRIC_RT_API __declspec(dllexport)
+#  else
+#    define LYRIC_RT_API __attribute__((visibility("default")))
+#  endif
+#elif defined(LYR_USING_RUNTIME_SHARED)
+#  ifdef _WIN32
+#    define LYRIC_RT_API __declspec(dllimport)
+#  else
+#    define LYRIC_RT_API
+#  endif
+#else
+#  define LYRIC_RT_API LYRIC_API
+#endif
+
 /* What an export that throws answers: LYR_OK with its result written through its last
  * parameter, LYR_ERROR where it threw, LYR_PANIC where it panicked — lyr_take_error says what.
  * The runtime goes on after either. */
@@ -48,8 +64,8 @@ typedef struct LyrConfig {
 
 /* One runtime per process, started before the first export is called: a second call answers
  * LYR_ERROR and changes nothing. NULL starts it with zeros. */
-LYRIC_API LyrStatus lyr_init(const LyrConfig *config);
-LYRIC_API void lyr_shutdown(void);
+LYRIC_RT_API LyrStatus lyr_init(const LyrConfig *config);
+LYRIC_RT_API void lyr_shutdown(void);
 
 /* What the last export that answered LYR_ERROR or LYR_PANIC on the calling thread failed with.
  * An error: its type as Lyric names it (`geo.Odd`), its message, the error that caused it down to
@@ -65,18 +81,18 @@ typedef struct LyrError {
 
 /* Takes what the thread's last failed export left into `error`, and answers its status: LYR_OK,
  * with `error` zeroed, where nothing waits — taken already, or nothing failed. */
-LYRIC_API LyrStatus lyr_take_error(LyrError *error);
+LYRIC_RT_API LyrStatus lyr_take_error(LyrError *error);
 
 /* An export runs as a task on the calling thread and returns when that task is done; a task it
  * started with spawnDetached goes on through these. lyr_step runs what is ready or due once,
  * without waiting, and answers whether tasks remain on the thread; lyr_run runs them all to their
  * end, waiting as they wait. */
-LYRIC_API bool lyr_step(void);
-LYRIC_API void lyr_run(void);
+LYRIC_RT_API bool lyr_step(void);
+LYRIC_RT_API void lyr_run(void);
 
 /* The first export a thread calls makes it Lyric's; this gives it back before the thread ends.
  * Its tasks that remain never run again. Nothing on the thread that called lyr_init. */
-LYRIC_API void lyr_detach_thread(void);
+LYRIC_RT_API void lyr_detach_thread(void);
 
 #ifdef __cplusplus
 }

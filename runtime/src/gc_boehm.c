@@ -196,6 +196,22 @@ void lyr_gc_add_globals(void **const *slots, size_t count) {
     (void)slots;
     (void)count;
 }
+void lyr_gc_remove_globals(void **const *slots, size_t count) {
+    (void)slots;
+    (void)count;
+}
+size_t lyr_gc_count_refs_in_range(uintptr_t start, uintptr_t end,
+                                    void **const *ignore_slots, size_t ignore_count,
+                                    const char **out_desc, size_t max_descs) {
+    (void)start;
+    (void)end;
+    (void)ignore_slots;
+    (void)ignore_count;
+    (void)out_desc;
+    (void)max_descs;
+    lyr_gc_collect();
+    return 0;
+}
 void lyr_unregister_stack(void *low, void *high) { GC_remove_roots(low, high); }
 
 /* --- weak references ------------------------------------------------------------------------- */

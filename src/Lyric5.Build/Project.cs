@@ -70,7 +70,7 @@ public sealed record Project(string Source, string Name, string Module, string R
     /// <summary>The library C links, beside where the package's binaries go: <c>lib&lt;name&gt;.a</c>,
     /// or shared — <c>lib&lt;name&gt;.so</c>, <c>lib&lt;name&gt;.dylib</c>, <c>&lt;name&gt;.dll</c>.</summary>
     public string LibraryFile(BuildProfile profile, Target target) =>
-        Path.Combine(OutDir, profile.Name, target.Triple, Library != LibraryKind.Shared ? $"lib{Name}.a" : target.Os switch
+        Path.Combine(OutDir, profile.Name, target.Triple, Library == LibraryKind.Static ? $"lib{Name}.a" : target.Os switch
         {
             TargetOs.Windows => $"{Name}.dll",
             TargetOs.MacOs => $"lib{Name}.dylib",
@@ -285,6 +285,6 @@ public sealed record Project(string Source, string Name, string Module, string R
     }
 }
 
-/// <summary>What <c>lyric build --lib</c> makes: an archive C links into its program, or a library
-/// the system's loader loads.</summary>
-public enum LibraryKind { Static, Shared }
+/// <summary>What <c>lyric build --lib</c> / <c>[lib]</c> makes: a static archive (<c>static</c>),
+/// a standalone C-ABI shared library (<c>cdylib</c>), or a shared library linked against <c>liblyric</c> (<c>shared</c>).</summary>
+public enum LibraryKind { Static, Cdylib, Shared }

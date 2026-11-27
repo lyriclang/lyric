@@ -30,6 +30,9 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     /// with the type and the word. For the toolchain's tests; no profile field sets it.</summary>
     public bool GcVerify { get; init; }
 
+    /// <summary>The runtime linkage mode: statically archived <c>liblyr.a</c> or dynamically linked <c>liblyric</c>.</summary>
+    public RuntimeLinkage Runtime { get; init; } = RuntimeLinkage.Static;
+
     /// <summary>What a library's build adds to every unit, the runtime's among them: code a library
     /// may be loaded anywhere with, and for a shared library every symbol hidden but its API's
     /// (<c>lyric build --lib</c>). Empty for a program.</summary>
@@ -74,6 +77,8 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
             if (Lto) flags.Add("-flto=thin");
             if (Gc == Collector.Boehm) flags.Add("-DLYR_GC_BOEHM");
             if (GcVerify) flags.Add("-DLYR_GC_VERIFY");
+            if (Runtime == RuntimeLinkage.Shared && !Linkage.Contains("-DLYR_BUILDING_RUNTIME_SHARED"))
+                flags.Add("-DLYR_USING_RUNTIME_SHARED");
             flags.AddRange(Linkage);
             return flags;
         }
@@ -86,3 +91,6 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     /// whose formatting of a float stays exact.</summary>
     public IReadOnlyList<string> ProgramFlags => FastMath ? ["-ffast-math", "-ffp-contract=fast"] : [];
 }
+
+/// <summary>Whether compiled Lyric code links the runtime statically or dynamically.</summary>
+public enum RuntimeLinkage { Static, Shared }

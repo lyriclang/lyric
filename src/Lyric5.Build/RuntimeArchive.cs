@@ -55,6 +55,42 @@ public static class RuntimeArchive
         return File.Exists(archive) ? archive : Build();
     }
 
+    /// <summary>The shared runtime artifacts: <paramref name="Linked"/> goes on the link line
+    /// (<c>lyric.lib</c> on Windows, <c>liblyric.so</c>/<c>.dylib</c> on POSIX) while
+    /// <paramref name="RuntimeFile"/> goes beside the binary at runtime.</summary>
+    public sealed record SharedRuntime(string Linked, string RuntimeFile, string? ImportLibrary);
+
+    /// <summary>Builds and caches <c>liblyric.so</c> / <c>liblyric.dylib</c> / <c>lyric.dll</c> +
+    /// <c>lyric.lib</c> for <paramref name="target"/> and <paramref name="profile"/>.</summary>
+    public static SharedRuntime ForShared(CCompiler compiler, Target target, BuildProfile profile, string toolchainVersion)
+    {
+        var root = SourceRoot()
+            ?? throw new CBuildException("this toolchain carries no runtime source (runtime/include/lyr not found above it)");
+        var cache = CacheDir(toolchainVersion);
+        var rtProfile = profile with { Runtime = RuntimeLinkage.Static, Linkage = RuntimeLayout.SharedLinkage(target) };
+        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{rtProfile.Name}|{string.Join(' ', rtProfile.Codegen)}|{SourceStamp(root)}";
+        string Build()
+        {
+            using var step = BuildStatus.Begin("Compiling", $"the shared runtime ({target.Triple}, {rtProfile.Name})");
+            var sharedRoot = Path.Combine(cache, "shared");
+            var rtBuild = new CBuild(compiler, target, rtProfile, cache);
+            var objects = rtBuild.Compile(RuntimeLayout.Units(root, target, rtProfile.Gc));
+            var outFile = Path.Combine(sharedRoot, target.Triple, rtProfile.Name, RuntimeLayout.SharedLibraryName(target));
+            var built = rtBuild.LinkShared(objects, outFile);
+            PruneVersions(Path.Combine(UserCache.Root, "runtime"), toolchainVersion, DateTime.UtcNow - VersionAge);
+            return built;
+        }
+        var runtimeFile = UserCache.Memo("runtime-shared", key, Build);
+        var importLib = target.Os == TargetOs.Windows ? Path.ChangeExtension(runtimeFile, ".lib") : null;
+        if (!File.Exists(runtimeFile) || (importLib is not null && !File.Exists(importLib)))
+        {
+            runtimeFile = Build();
+            importLib = target.Os == TargetOs.Windows ? Path.ChangeExtension(runtimeFile, ".lib") : null;
+        }
+        MarkUsed(cache);
+        return new SharedRuntime(importLib ?? runtimeFile, runtimeFile, importLib);
+    }
+
     /// <summary>The file beside a prebuilt archive that says how it was built.</summary>
     public const string PrebuiltKeyFile = "liblyr.key";
 

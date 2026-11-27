@@ -118,6 +118,17 @@ public static class RuntimeLayout
         return units;
     }
 
+    public static IReadOnlyList<string> SharedLinkage(Target target) => target.Os == TargetOs.Windows
+        ? ["-DLYR_BUILDING_RUNTIME_SHARED"]
+        : ["-fPIC", "-fvisibility=hidden", "-DLYR_BUILDING_RUNTIME_SHARED"];
+
+    public static string SharedLibraryName(Target target) => target.Os switch
+    {
+        TargetOs.Windows => "lyric.dll",
+        TargetOs.MacOs => "liblyric.dylib",
+        _ => "liblyric.so",
+    };
+
     /// <summary>
     /// Builds the runtime archive for the build's target and profile and returns its path — under
     /// <c>&lt;outputDir&gt;/&lt;triple&gt;/&lt;profile&gt;/</c>, named <c>liblyr-&lt;key&gt;.a</c> by its content
@@ -127,5 +138,18 @@ public static class RuntimeLayout
     {
         var objects = build.Compile(Units(root, build.Target, build.Profile.Gc));
         return build.Archive(objects, Path.Combine(outputDir, build.Target.Triple, build.Profile.Name, "liblyr.a"));
+    }
+
+    /// <summary>
+    /// Builds the shared runtime (<c>liblyric.so</c> / <c>liblyric.dylib</c> / <c>lyric.dll</c> +
+    /// <c>lyric.lib</c>) for the build's target and profile and returns its path.
+    /// </summary>
+    public static string BuildShared(CBuild build, string root, string outputDir)
+    {
+        var rtProfile = build.Profile with { Runtime = RuntimeLinkage.Static, Linkage = SharedLinkage(build.Target) };
+        var sharedBuild = new CBuild(build.Compiler, build.Target, rtProfile, Path.GetDirectoryName(build.Archive(Array.Empty<string>(), Path.Combine(outputDir, build.Target.Triple, build.Profile.Name, "tmp.a")))!);
+        var objects = sharedBuild.Compile(Units(root, build.Target, rtProfile.Gc));
+        var output = Path.Combine(outputDir, build.Target.Triple, rtProfile.Name, SharedLibraryName(build.Target));
+        return sharedBuild.LinkShared(objects, output);
     }
 }

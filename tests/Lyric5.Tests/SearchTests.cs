@@ -199,10 +199,20 @@ internal sealed class PagefindIndex
     {
         var word = new string(term.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         var pages = (List<object?>)_meta[1]!;
+        var chunks = (List<object?>)_meta[2]!;
         var urls = new HashSet<string>();
-        foreach (List<object?> chunk in (List<object?>)_meta[2]!)
+        for (var i = 0; i < chunks.Count; i++)
         {
-            if (string.CompareOrdinal(word, (string)chunk[0]!) < 0 || string.CompareOrdinal(word, (string)chunk[1]!) > 0) continue;
+            var chunk = (List<object?>)chunks[i]!;
+            if (string.CompareOrdinal(word, (string)chunk[0]!) < 0) continue;
+            if (i + 1 < chunks.Count)
+            {
+                var nextFrom = (string)((List<object?>)chunks[i + 1]!)[0]!;
+                if (string.CompareOrdinal(word, nextFrom) >= 0) continue;
+            }
+            else if (string.CompareOrdinal(word, (string)chunk[1]!) > 0
+                && !word.StartsWith((string)chunk[1]!, StringComparison.Ordinal))
+                continue;
             var words = (List<object?>)((List<object?>)Cbor.Read(Unpack(Path.Combine(_dir, "index", chunk[2] + ".pf_index"))))[0]!;
             foreach (List<object?> entry in words)
             {

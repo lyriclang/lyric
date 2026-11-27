@@ -52,7 +52,40 @@ void lyr_ffi_callback_enter(void) {
 
 void lyr_ffi_callback_leave(void) { lyr_coro_leave_foreign(); }
 
-/* 0: the library has not started, 1: a thread starts it, 2: started */
+static int library_start_mod(LyrModule *mod) {
+    if (mod == NULL) return 0;
+    int s = __atomic_load_n(&mod->state, __ATOMIC_ACQUIRE);
+    if (s == 2) return 0;
+    if (s == 3) return -1;
+    if (mod->start == NULL) {
+        int expected = 0;
+        if (__atomic_compare_exchange_n(&mod->state, &expected, 2, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return 0;
+        s = __atomic_load_n(&mod->state, __ATOMIC_ACQUIRE);
+        while (s == 1) { lyr_task_spin(); s = __atomic_load_n(&mod->state, __ATOMIC_ACQUIRE); }
+        return s == 3 ? -1 : 0;
+    }
+    int expected = 0;
+    if (__atomic_compare_exchange_n(&mod->state, &expected, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        mod->start();
+        __atomic_store_n(&mod->state, 2, __ATOMIC_RELEASE);
+        return 0;
+    }
+    while ((s = __atomic_load_n(&mod->state, __ATOMIC_ACQUIRE)) == 1) lyr_task_spin();
+    return s == 3 ? -1 : 0;
+}
+
+void lyr_module_stop(LyrModule *mod) {
+    if (mod == NULL) return;
+    int expected = 2;
+    if (__atomic_compare_exchange_n(&mod->state, &expected, 3, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        if (mod->stop != NULL) mod->stop();
+    } else if (__atomic_load_n(&mod->state, __ATOMIC_ACQUIRE) == 0) {
+        expected = 0;
+        __atomic_compare_exchange_n(&mod->state, &expected, 3, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+}
+
+/* Legacy single-module start state kept for direct C callers of lyr_export_call. */
 static atomic_int library_state;
 
 static void library_start(void (*start)(void)) {
@@ -176,24 +209,27 @@ static void export_run(void *arg) {
 
 static const LyrDesc export_desc = { .size = 0, .flags = LYR_DESC_CORO, .name = "<export>" };
 
-LyrStatus lyr_export_call(void (*start)(void), const LyrEmbedding *embedding, void (*body)(void *frame),
-                          void *frame, int throws) {
+static LyrStatus export_call_common(void (*start)(void), LyrModule *module, const LyrEmbedding *embedding,
+                                    void (*body)(void *frame), void *frame, int throws) {
     if (!lyr_started())
         lyr_panic(LYR_RT_FOREIGN_THREAD, "C called an export before lyr_init started the runtime");
     if (!lyr_thread_attached()) {
         if (lyr_thread_attach() != 0) lyr_panic(LYR_RT_SYSTEM, "a thread could not attach to the collector");
         attached_by_export = 1;
     }
+    if (module != NULL) {
+        if (library_start_mod(module) != 0)
+            lyr_panic(LYR_RT_INVARIANT, "called an export of a stopped library module");
+    } else {
+        library_start(start);
+    }
     if (lyr_coro_current() != NULL) {
         /* Lyric below, C between: the task that runs owns the call, and its frames count C's */
         lyr_coro_enter_foreign();
-        library_start(start);
         body(frame);
         lyr_coro_leave_foreign();
         return LYR_OK;
     }
-    /* the globals before the scheduler: std.task's loop reads its module's own */
-    library_start(start);
     if (embedding != NULL) atomic_store_explicit(&embedding_here, embedding, memory_order_release);
     ExportRun run = { body, frame };
     LyrCoro *co = lyr_coro_new(&export_desc, export_run, &run, 0);
@@ -206,6 +242,15 @@ LyrStatus lyr_export_call(void (*start)(void), const LyrEmbedding *embedding, vo
     if (!throws) lyr_coro_repanic(co);
     keep_panic(co);
     return LYR_PANIC;
+}
+
+LyrStatus lyr_export_call(void (*start)(void), const LyrEmbedding *embedding, void (*body)(void *frame),
+                          void *frame, int throws) {
+    return export_call_common(start, NULL, embedding, body, frame, throws);
+}
+
+LyrStatus lyr_module_export_call(LyrModule *module, void (*body)(void *frame), void *frame, int throws) {
+    return export_call_common(NULL, module, module != NULL ? module->embedding : NULL, body, frame, throws);
 }
 
 bool lyr_step(void) {

@@ -254,16 +254,35 @@ public sealed partial class CBuild
         // partial file is new, so appending to it is writing it
         arguments.Add(bundled.Count > 0 ? "qcsL" : "rcs");
         arguments.Add(partial);
-        arguments.AddRange(objects);
-        arguments.AddRange(bundled);
-        var result = Run(tool, arguments, $"archiving {keyed}", partial);
-        if (result.ExitCode != 0)
+        var members = objects.Concat(bundled).ToList();
+        string? responseFile = null;
+        if (Command([.. arguments, .. members]).Length > LongestCommandLine)
         {
-            File.Delete(partial);
-            throw new CBuildException($"archiving {keyed} failed:\n{result.Stderr}");
+            var rspDir = Path.GetDirectoryName(partial) ?? Path.GetTempPath();
+            responseFile = Path.Combine(rspDir, $".ar-{Guid.NewGuid():N}.rsp");
+            File.WriteAllLines(responseFile, members
+                .Select(a => "\"" + a.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
+            arguments.Add($"@{responseFile}");
         }
-        Publish(partial, keyed);
-        return keyed;
+        else
+        {
+            arguments.AddRange(members);
+        }
+        try
+        {
+            var result = Run(tool, arguments, $"archiving {keyed}", partial);
+            if (result.ExitCode != 0)
+            {
+                File.Delete(partial);
+                throw new CBuildException($"archiving {keyed} failed:\n{result.Stderr}");
+            }
+            Publish(partial, keyed);
+            return keyed;
+        }
+        finally
+        {
+            if (responseFile is not null) File.Delete(responseFile);
+        }
     }
 
     /// <summary>

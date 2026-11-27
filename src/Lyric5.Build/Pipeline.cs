@@ -326,9 +326,16 @@ public static class Pipeline
         LinkSite? site = null;
         try
         {
+            var useSharedRuntime = request.Profile.Runtime == RuntimeLinkage.Shared || project.Library == LibraryKind.Shared;
+            var baseProfile = useSharedRuntime ? request.Profile with { Runtime = RuntimeLinkage.Shared } : request.Profile;
             // a library's code, the runtime's too, as a library's must be (LinkageOf)
-            var profile = project.Library is { } kind ? request.Profile with { Linkage = LinkageOf(kind, request.Target) } : request.Profile;
-            var archive = RuntimeArchive.For(request.Compiler, request.Target, profile, request.ToolchainVersion);
+            var profile = project.Library is { } kind ? baseProfile with { Linkage = LinkageOf(kind, request.Target) } : baseProfile;
+            var sharedRt = useSharedRuntime
+                ? RuntimeArchive.ForShared(request.Compiler, request.Target, baseProfile, request.ToolchainVersion)
+                : null;
+            var archive = sharedRt is not null
+                ? sharedRt.Linked
+                : RuntimeArchive.For(request.Compiler, request.Target, profile, request.ToolchainVersion);
             // what fails from here on is the C side's, at no declaration of the program
             Lyric.Core.CompilerPosition.End();
             var build = new CBuild(request.Compiler, request.Target, profile, project.CacheDir);
@@ -337,7 +344,7 @@ public static class Pipeline
             // every unit names its paths by the packages' names, not by where they lie.
             var paths = PathMaps(project, runtimeRoot);
             var units = sources.Select(path => new CUnit(path, [], [RuntimeLayout.IncludeDir(runtimeRoot)],
-                ExtraFlags: [.. request.Profile.ProgramFlags, .. paths])
+                ExtraFlags: [.. profile.ProgramFlags, .. paths])
             {
                 // the cache names a unit by its key; the count by the program, a generic instance as one
                 Shown = Path.GetFileName(path).StartsWith("inst-", StringComparison.Ordinal)
@@ -364,8 +371,10 @@ public static class Pipeline
             var owners = new Dictionary<string, string>(native.FileOwners) { [archive] = "the runtime" };
             for (var i = 0; i < objects.Count; i++) owners[objects[i]] = i < units.Count ? "the program" : native.UnitOwners[i - units.Count];
             site = new LinkSite(owners, native.LibraryOrigins, native.FrameworkOrigins);
-            var linkPaths = new LinkPaths([.. directives.SearchDirs, .. native.SearchDirs], OwnDirFirst: native.Beside.Count > 0,
+            var linkPaths = new LinkPaths([.. directives.SearchDirs, .. native.SearchDirs],
+                OwnDirFirst: native.Beside.Count > 0 || useSharedRuntime,
                 Args: native.Args, Frameworks: native.Frameworks);
+            var beside = sharedRt is not null ? native.Beside.Append(sharedRt.RuntimeFile).ToList() : native.Beside;
             // The packages' archives and shared libraries after the objects that call them, by their
             // paths; the runtime after them all, which their C may call through lyric.h.
             string[] prebuilt = [.. native.Archives, .. native.Dylibs.Select(d => d.Linked)];
@@ -374,7 +383,7 @@ public static class Pipeline
                 // The archive holds the runtime and the packages' archives too: a C program links one
                 // file and what the build says beside it (spec 13 §4 rule 9). A shared library is
                 // linked against all of it itself.
-                var file = project.LibraryFile(request.Profile, request.Target);
+                var file = project.LibraryFile(profile, request.Target);
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 using var step = BuildStatus.Begin(libraryKind == LibraryKind.Static ? "Archiving" : "Linking", Shown(file));
                 if (libraryKind == LibraryKind.Static)
@@ -384,10 +393,12 @@ public static class Pipeline
                         file, overwrite: true);
                 }
                 else build.LinkShared([.. objects, .. prebuilt, archive], file, libraries, linkPaths);
-                File.Copy(header, project.HeaderFile(request.Profile, request.Target), overwrite: true);
+                File.Copy(header, project.HeaderFile(profile, request.Target), overwrite: true);
                 // what the library needs when it runs lies beside it, as beside a program; beside an
                 // archive also what a C program links a shared library by, its import library on Windows
-                PutBeside(native.Beside, file);
+                PutBeside(beside, file);
+                if (libraryKind != LibraryKind.Static && sharedRt?.ImportLibrary is { } rtImport)
+                    PutBeside([rtImport], file);
                 if (libraryKind == LibraryKind.Static)
                 {
                     PutBeside([.. native.Dylibs.Select(d => d.ImportLibrary).OfType<string>()], file);
@@ -402,11 +413,13 @@ public static class Pipeline
                 }
                 return (0, file);
             }
-            var executable = project.Executable(request.Profile, request.Target);
+            var executable = project.Executable(profile, request.Target);
             string[] inputs = [.. objects, .. prebuilt, archive];
             var record = Path.Combine(project.CacheDir, $"{project.BinaryName}-{Key(executable)}.link");
             // a prebuilt file is held by its bytes: one replaced under the same time is a new link
-            var prebuiltFiles = native.Archives.Concat(native.Dylibs.SelectMany(d => d.ImportLibrary is null ? [d.File] : new[] { d.File, d.ImportLibrary }));
+            var prebuiltFiles = native.Archives
+                .Concat(native.Dylibs.SelectMany(d => d.ImportLibrary is null ? [d.File] : new[] { d.File, d.ImportLibrary }))
+                .Concat(sharedRt is not null ? [sharedRt.RuntimeFile] : []);
             var lines = LinkLines(inputs, libraries, linkPaths, prebuiltFiles);
             if (!UpToDate(executable, record, inputs, lines))
             {
@@ -415,7 +428,7 @@ public static class Pipeline
                 File.WriteAllText(record, lines);
             }
             if (File.Exists(names)) File.Copy(names, NamesOf(executable), overwrite: true);
-            PutBeside(native.Beside, executable);
+            PutBeside(beside, executable);
             return (0, executable);
         }
         catch (CBuildException failure)
@@ -436,7 +449,7 @@ public static class Pipeline
     {
         (LibraryKind.Static, TargetOs.Windows) => [],
         (LibraryKind.Static, _) => ["-fPIC"],
-        (LibraryKind.Shared, TargetOs.Windows) => ["-DLYRIC_BUILDING_SHARED"],
+        (LibraryKind.Cdylib or LibraryKind.Shared, TargetOs.Windows) => ["-DLYRIC_BUILDING_SHARED"],
         _ => ["-fPIC", "-fvisibility=hidden", "-DLYRIC_BUILDING_SHARED"],
     };
 

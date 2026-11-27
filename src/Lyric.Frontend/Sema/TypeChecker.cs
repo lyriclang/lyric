@@ -643,7 +643,10 @@ public sealed class TypeChecker
                         : $"'{Word(member.Visibility)}' on '{member.Name}' — an interface's members are as visible as the interface; drop it");
                 }
                 if (module.Members.LookupLocal(i.Name) is TypeSymbol iface)
+                {
                     CheckOverloadSets(iface.Members, $"interface '{i.Name}'", inInterface: true);
+                    CheckLayout(iface);
+                }
                 CheckMethods(i.Name, i.Members, module);
                 break;
             // ExtendDecl goes to CheckExtensionBlocks after all types; GlobalBindingDecl to ComputeGlobals.
@@ -792,6 +795,9 @@ public sealed class TypeChecker
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Enum } e }:
                 if (LayoutOf(e) is null) return $"'{e.Name}' is laid out by the compiler; '@Layout(C)' or '@Layout(uint8)' makes it C's integer";
                 return site == CSite.Field ? "an enum crosses as a parameter or a result; a C struct's enum field is its integer" : null;
+            case NamedRef { Symbol: { Kind: TypeSymbolKind.Interface } iface }:
+                if (LayoutOf(iface) != "C") return $"'{iface.Name}' is laid out by the compiler; '@Layout(C)' gives it a C vtable";
+                return site == CSite.Field ? "an interface crosses as a parameter or a result; a C struct field holds a 'Ptr' or 'GcHandle'" : null;
             case InlineArrayOf ia when site == CSite.Field:
                 return CFault(ia.Element, CSite.Field);
             // a C function's pointer is one word, wherever C holds it
@@ -863,6 +869,7 @@ public sealed class TypeChecker
             StructDecl s => s.Attributes,
             EnumDecl e => e.Attributes,
             ClassDecl c => c.Attributes,
+            InterfaceDecl i => i.Attributes,
             _ => [],
         };
         return attributes.FirstOrDefault(a => a.Path is ["Layout"])?.Positional is IdentifierExpr { Name: var form }
@@ -891,6 +898,7 @@ public sealed class TypeChecker
             StructDecl s => s.Attributes,
             EnumDecl e => e.Attributes,
             ClassDecl c => c.Attributes,
+            InterfaceDecl i => i.Attributes,
             _ => [],
         };
         var layout = attribute.FirstOrDefault(a => a.Path is ["Layout"]);
@@ -904,13 +912,71 @@ public sealed class TypeChecker
         if (type.Kind == TypeSymbolKind.Class)
         {
             _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
-                $"'{type.Name}' is a class, an object behind its header — '@Layout' lays out a struct or an enum");
+                $"'{type.Name}' is a class, an object behind its header — '@Layout' lays out a struct, an enum, or an interface");
             return;
         }
         if (type.Generics.Length > 0)
         {
             _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
                 $"'{type.Name}' is generic — '@Layout' lays out one type, not one per instance");
+            return;
+        }
+        if (type.Kind == TypeSymbolKind.Interface)
+        {
+            var ifaceDecl = (InterfaceDecl)type.Declaration!;
+            if (form != "C")
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"'@Layout({form})' makes an enum an integer — an interface is laid out as C's vtable, '@Layout(C)'");
+            if (ifaceDecl.Interfaces.Length > 0)
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"@Layout(C) interface '{type.Name}' cannot extend super-interfaces");
+            if (ifaceDecl.Types.Length > 0)
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"@Layout(C) interface '{type.Name}' cannot declare associated types");
+            var seenMethods = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var member in ifaceDecl.Members)
+            {
+                if (member.IsPrivateHelper) continue;
+                if (member.IsStatic)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be static");
+                    continue;
+                }
+                if (member.Generics.Length > 0)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be generic");
+                    continue;
+                }
+                if (member.Throws is not null)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.Throws.Span,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot declare 'throws'");
+                }
+                if (!seenMethods.Add(member.Name))
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be overloaded");
+                }
+                if (type.Members.LookupLocal(member.Name) is not FunctionSymbol fnSym) continue;
+                foreach (var p in member.Parameters)
+                {
+                    if (p.IsPlace)
+                        _de.Report("LYR-SEM0099", Severity.Error, p.Span,
+                            $"parameter '{p.Name}' of '@Layout(C)' method '{member.Name}' cannot take '&'");
+                    var pt = ResolveType(p.Type, type.Members);
+                    if (CFault(pt, CSite.Parameter) is { } pFault)
+                        _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
+                            $"parameter '{p.Name}' of '@Layout(C)' interface '{type.Name}.{member.Name}' has type '{TypeFacts.Display(pt)}', "
+                            + $"which C does not hold — {pFault}");
+                }
+                var rt = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
+                if (member.ReturnType is not null && CFault(rt, CSite.Return) is { } rFault)
+                    _de.Report("LYR-SEM0099", Severity.Error, member.ReturnType.Span,
+                        $"return type of '@Layout(C)' interface '{type.Name}.{member.Name}' is '{TypeFacts.Display(rt)}', "
+                        + $"which C does not hold — {rFault}");
+            }
             return;
         }
         if (type.Kind == TypeSymbolKind.Struct)
@@ -1139,6 +1205,25 @@ public sealed class TypeChecker
                 ? $"typedef enum {name} {{ {constants} }} {name};"
                 : $"typedef {CDeclarator(new PrimitiveType(LayoutKind(LayoutOf(type)!)), "")} {name};\nenum {{ {constants} }};";
             _result.CHeaderTypes.Add(definition);
+            return name;
+        }
+        if (type.Kind == TypeSymbolKind.Interface && type.Declaration is InterfaceDecl idecl)
+        {
+            _result.CHeaderTypes.Add($"typedef struct {name} {name};");
+            var slots = new List<string> { "    const void *desc;" };
+            foreach (var member in idecl.Members)
+            {
+                if (member.IsPrivateHelper || member.IsStatic || member.Generics.Length > 0) continue;
+                var mParams = new List<string> { $"{name} self" };
+                foreach (var p in member.Parameters)
+                    mParams.Add(CDeclarator(ResolveType(p.Type, type.Members), CHeaderName(p.Name)));
+                var rType = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
+                slots.Add($"    {CDeclarator(rType, $"(*{CHeaderName(member.Name)})({string.Join(", ", mParams)})")};");
+            }
+            _result.CHeaderTypes.Add(
+                $"typedef struct {name}_vtable {{\n{string.Join('\n', slots)}\n}} {name}_vtable;\n"
+                + $"struct {name} {{\n    void *data;\n    const {name}_vtable *vt;\n}};");
+            _headerTypesDone.Add(type);
             return name;
         }
         var fields = new List<string>();

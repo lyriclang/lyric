@@ -243,16 +243,33 @@ public static partial class Program
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
         if (CompilerFor(profile) is not { } compiler) return 2;
-        var (exit, built, linkArgs) = Pipeline.BuildLibrary(
-            new BuildRequest(project with { LintArgs = lints }, profile, target, compiler, DisplayVersion()), Console.Error);
-        if (exit != 0 || built is null) return exit;
-        Finished(profile, clock, [built]);
-        // what a C program links beside the archive, the target's (spec 13 §4 rule 9)
-        var shared = project.Library == LibraryKind.Shared;
-        if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } events)
-            events.Artifact("library", project.Name, built, shared ? null : linkArgs);
-        else if (!shared && linkArgs.Count > 0)
-            Console.Error.WriteLine($"note: link {built} with {string.Join(' ', linkArgs)}");
+        IReadOnlyList<LibraryKind> kinds = flags.Contains("--shared")
+            ? [profile.Runtime == RuntimeLinkage.Shared ? LibraryKind.Shared : LibraryKind.Cdylib]
+            : project.Manifest?.LibraryKinds is { Count: > 0 } manifestKinds
+                ? manifestKinds
+                : [LibraryKind.Static];
+        var produced = new List<string>();
+        List<string> staticLinkArgs = [];
+        foreach (var kind in kinds)
+        {
+            var reqProfile = kind == LibraryKind.Shared
+                ? profile with { Runtime = RuntimeLinkage.Shared }
+                : kind == LibraryKind.Cdylib && !values.ContainsKey("--runtime")
+                    ? profile with { Runtime = RuntimeLinkage.Static }
+                    : profile;
+            var (exit, built, linkArgs) = Pipeline.BuildLibrary(
+                new BuildRequest(project with { Library = kind, LintArgs = lints }, reqProfile, target, compiler, DisplayVersion()),
+                Console.Error);
+            if (exit != 0 || built is null) return exit;
+            produced.Add(built);
+            var shared = kind is LibraryKind.Shared or LibraryKind.Cdylib;
+            if (!shared) staticLinkArgs.AddRange(linkArgs);
+            if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } events)
+                events.Artifact("library", project.Name, built, shared ? null : linkArgs);
+            else if (!shared && linkArgs.Count > 0)
+                Console.Error.WriteLine($"note: link {built} with {string.Join(' ', linkArgs)}");
+        }
+        Finished(profile, clock, produced);
         return 0;
     }
 
@@ -287,6 +304,21 @@ public static partial class Program
                 return null;
             }
             profile = profile with { Gc = gc };
+        }
+        if (values.TryGetValue("--runtime", out var runtimeName))
+        {
+            var rt = runtimeName switch
+            {
+                "static" => RuntimeLinkage.Static,
+                "shared" => RuntimeLinkage.Shared,
+                _ => (RuntimeLinkage?)null,
+            };
+            if (rt is null)
+            {
+                Unknown($"'--runtime' is static or shared, not '{runtimeName}'");
+                return null;
+            }
+            profile = profile with { Runtime = rt.Value };
         }
         foreach (var (field, set) in FieldFlags)
         {

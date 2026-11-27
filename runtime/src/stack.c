@@ -20,7 +20,15 @@
 #  include <unistd.h>
 #endif
 
+#if defined(LYR_BUILDING_RUNTIME_SHARED) && !defined(_WIN32)
+LYR_RT_API _Thread_local LyrMutator lyr_mutator;
+#else
 _Thread_local LyrMutator lyr_mutator;
+#endif
+
+LyrMutator *lyr_mutator_ptr(void) {
+    return &lyr_mutator;
+}
 
 /* Under ASan (the asan profile) two of its defaults fight a collector that scans stacks
  * conservatively, whichever it is: fake stacks move locals into memory the scan never sees, so

@@ -5,9 +5,12 @@
 #ifndef LYR_TYPES_H
 #define LYR_TYPES_H
 
+#include "lyr/export.h"
+
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <string.h>
 
 /* LyrDesc.flags */
 enum {
@@ -46,11 +49,15 @@ typedef struct LyrItable {
 } LyrItable;
 
 /* `x is Display` on an interface value, and the table a downcast to an interface takes: the
- * conformance list is short and read rarely, a linear search is the whole machinery. */
+ * conformance list is short and read rarely, a linear search is the whole machinery.
+ * Fast-path pointer comparison first; fallback string comparison handles shared libraries with
+ * independent interface ID definitions cleanly. */
 static inline const void *lyr_iface_find(const LyrDesc *desc, const void *iface) {
     const LyrItable *t = (const LyrItable *)desc->itables;
     if (t == NULL) return NULL;
-    for (; t->iface != NULL; t++) if (t->iface == iface) return t->vt;
+    for (; t->iface != NULL; t++) {
+        if (t->iface == iface || strcmp((const char *)t->iface, (const char *)iface) == 0) return t->vt;
+    }
     return NULL;
 }
 
@@ -85,11 +92,20 @@ typedef struct LyrArr {
 #define LYR_ARR_DATA(array, T) ((T *)(array)->data)
 
 /* The descriptors the runtime owns; the compiler emits one per user type. */
-extern const LyrDesc lyr_desc_string;
+LYR_RT_API extern const LyrDesc lyr_desc_string;
 
 /* A string literal as a static object: `static const LyrStaticStr(sizeof("hi")) s = LYR_STR_INIT("hi");`
- * then `(LyrStr *)&s`. Static objects are never collected and never written. */
+ * then `(LyrStr *)&s`. Static objects are never collected and never written.
+ * Under LYR_USING_RUNTIME_SHARED, use a file-local static descriptor so PE-COFF dllimport relocations
+ * are not needed in static const initializers; all runtime checks inspect LYR_DESC_STRING flags. */
 #define LyrStaticStr(capacity) struct { LyrObj header; int64_t len; char bytes[capacity]; }
-#define LYR_STR_INIT(literal) { { &lyr_desc_string }, (int64_t)(sizeof(literal) - 1), literal }
+#ifdef LYR_USING_RUNTIME_SHARED
+static const LyrDesc lyr_local_desc_string = {
+    (uint32_t)offsetof(LyrStr, bytes), LYR_DESC_STRING, 0, 0, NULL, "std.core.string", NULL
+};
+#  define LYR_STR_INIT(literal) { { &lyr_local_desc_string }, (int64_t)(sizeof(literal) - 1), literal }
+#else
+#  define LYR_STR_INIT(literal) { { &lyr_desc_string }, (int64_t)(sizeof(literal) - 1), literal }
+#endif
 
 #endif

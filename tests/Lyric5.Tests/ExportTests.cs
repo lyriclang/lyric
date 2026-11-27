@@ -111,7 +111,7 @@ public class ExportTests
         Assert.True(exit == 0, error);
         var o = OutOf(dir);
         var header = File.ReadAllText(Path.Combine(o, "geo.h"));
-        Assert.Contains("LYRIC_API LyrStatus lyr_init(const LyrConfig *config);", header);
+        Assert.Contains("LYRIC_RT_API LyrStatus lyr_init(const LyrConfig *config);", header);
         Assert.Contains("typedef struct geo_Point {\n    double x;\n    double y;\n} geo_Point;", header);
         Assert.Contains("typedef uint8_t geo_Shape;\nenum { geo_Shape_Square = 0, geo_Shape_Circle = 1 };", header);
         Assert.Contains("LYRIC_API geo_Point geo_mid(geo_Point a, geo_Point b);", header);

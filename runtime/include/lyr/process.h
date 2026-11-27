@@ -36,41 +36,41 @@
  * the parent's environment; its working directory `cwd` where it is not empty; its streams as
  * `modes` says, two bits each (stdin, stdout, stderr). The parent's ends of the piped ones go into
  * `ends` (three: -1 for one not piped), non-blocking and closed on exec. Its process id. */
-int64_t lyr_process_spawn(const LyrStr *program, const uint8_t *args, int64_t argc, const uint8_t *env, int64_t envc,
-                          const LyrStr *cwd, int64_t modes, int64_t *ends, int64_t n);
+LYR_RT_API int64_t lyr_process_spawn(const LyrStr *program, const uint8_t *args, int64_t argc, const uint8_t *env, int64_t envc,
+                                     const LyrStr *cwd, int64_t modes, int64_t *ends, int64_t n);
 
 /* The reaper's pipe (once a process): the SIGCHLD handler installed, the pipe's read end watched by
  * the calling thread's poller (lyr/poll.h: its one watched descriptor, which the poller reads empty
  * as it wakes — so the reaper asks every child it waits for at each wake, and at its start). */
-void lyr_process_attach(void);
+LYR_RT_API void lyr_process_attach(void);
 
 /* The reaper woken as a child's end wakes it, to ask its children again: a child registered after
  * its fork may have ended before, and its end's wake been taken by a look at a list without it. */
-void lyr_process_nudge(void);
+LYR_RT_API void lyr_process_nudge(void);
 
 /* The child's end, where it has ended: its exit code — 0 to 255 on POSIX, any 32 bits on Windows —,
  * or LYR_PROCESS_SIGNALLED plus the number of the signal that ended it; -1 while it runs. The child
  * is reaped then — asked once more it is gone. */
 #define LYR_PROCESS_SIGNALLED (INT64_C(1) << 40)
-int64_t lyr_process_reap(int64_t pid);
+LYR_RT_API int64_t lyr_process_reap(int64_t pid);
 
 /* The signal numbered `number` to the child (SIGKILL for a kill; on Windows a kill alone,
  * TerminateProcess). 0. */
-int64_t lyr_process_signal(int64_t pid, int64_t number);
+LYR_RT_API int64_t lyr_process_signal(int64_t pid, int64_t number);
 
 /* A pipe's end: at most `n` bytes read into `into` — how many, 0 at its end —; at most `n` of
  * `from` written — how many; LYR_NET_WOULD_BLOCK (lyr/net.h) where the call would block, and the
  * caller waits on the poller for the end's readiness; closed. */
-int64_t lyr_process_read(int64_t fd, uint8_t *into, int64_t n);
-int64_t lyr_process_write(int64_t fd, const uint8_t *from, int64_t n);
-int64_t lyr_process_close(int64_t fd);
+LYR_RT_API int64_t lyr_process_read(int64_t fd, uint8_t *into, int64_t n);
+LYR_RT_API int64_t lyr_process_write(int64_t fd, const uint8_t *from, int64_t n);
+LYR_RT_API int64_t lyr_process_close(int64_t fd);
 
 #ifdef _WIN32
 /* The poller's side of a child's pipe on Windows: whether `fd` is one — its readiness comes from its
  * request's completion, not from an AFD poll —; and a completion under the pipes' key, by its
  * OVERLAPPED: the pipe's handle, `writing` set for a write, or -1 where nothing is to fire. */
-int lyr_process_owns(int64_t fd);
-int64_t lyr_process_pipe_completed(void *overlapped, int *writing);
+LYR_RT_API int lyr_process_owns(int64_t fd);
+LYR_RT_API int64_t lyr_process_pipe_completed(void *overlapped, int *writing);
 #endif
 
 #endif

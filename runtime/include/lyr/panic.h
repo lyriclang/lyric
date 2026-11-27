@@ -3,6 +3,8 @@
 #ifndef LYR_PANIC_H
 #define LYR_PANIC_H
 
+#include "lyr/export.h"
+
 #include <stdint.h>
 
 /* The runtime's panic codes (the diagnostics catalogue has each). */
@@ -50,7 +52,7 @@
 
 /* Writes `panic [code]: message` and the backtrace of the calling thread to the configured error
  * writer, calls the hook, and exits with 101. A panic on one thread ends the whole process. */
-LYR_NORETURN LYR_PRINTF(2, 3) void lyr_panic(const char *code, const char *format, ...);
+LYR_RT_API LYR_NORETURN LYR_PRINTF(2, 3) void lyr_panic(const char *code, const char *format, ...);
 
 /* What a host learns about a panic (`Runtime.onPanic`). The strings live until the process
  * ends, which is right after the hook returns. */
@@ -64,29 +66,29 @@ typedef struct LyrPanicInfo {
  * prevent the end: when it returns the process exits with 101. A panic inside the hook ends the
  * process at once. NULL removes it. */
 typedef void (*LyrPanicHook)(const LyrPanicInfo *info, void *context);
-void lyr_set_panic_hook(LyrPanicHook hook, void *context);
+LYR_RT_API void lyr_set_panic_hook(LyrPanicHook hook, void *context);
 
 /* The checks emitted code performs: a compare and a branch that is never taken, and a
  * call without a format string, so a check stays small at every one of its many sites. */
-LYR_NORETURN void lyr_panic_index(int64_t index, int64_t length);
-LYR_NORETURN void lyr_panic_overflow(const char *operation);
-LYR_NORETURN void lyr_panic_division_by_zero(void);
-LYR_NORETURN void lyr_panic_null(void);
+LYR_RT_API LYR_NORETURN void lyr_panic_index(int64_t index, int64_t length);
+LYR_RT_API LYR_NORETURN void lyr_panic_overflow(const char *operation);
+LYR_RT_API LYR_NORETURN void lyr_panic_division_by_zero(void);
+LYR_RT_API LYR_NORETURN void lyr_panic_null(void);
 /* `panic(message)` from the program: the message as written, code RT0008. */
 struct LyrStr;
-LYR_NORETURN void lyr_panic_message(const struct LyrStr *message);
+LYR_RT_API LYR_NORETURN void lyr_panic_message(const struct LyrStr *message);
 /* The catalogue's other three, each under its own code: its WORD first — "assertion
  * failed", "unreachable", "not implemented" —, then the program's message where it gave one; an
  * assertion names its condition as it was written, between the two. */
-LYR_NORETURN void lyr_panic_assert(const struct LyrStr *written, const struct LyrStr *message);
-LYR_NORETURN void lyr_panic_unreachable(const struct LyrStr *message);
-LYR_NORETURN void lyr_panic_todo(const struct LyrStr *message);
+LYR_RT_API LYR_NORETURN void lyr_panic_assert(const struct LyrStr *written, const struct LyrStr *message);
+LYR_RT_API LYR_NORETURN void lyr_panic_unreachable(const struct LyrStr *message);
+LYR_RT_API LYR_NORETURN void lyr_panic_todo(const struct LyrStr *message);
 /* A collection changed while it was walked: "List: changed while it was walked". */
-LYR_NORETURN void lyr_panic_walked(const struct LyrStr *what);
+LYR_RT_API LYR_NORETURN void lyr_panic_walked(const struct LyrStr *what);
 /* A wait nothing can end: the scheduler's, raised in the waiting task. */
-LYR_NORETURN void lyr_panic_deadlock(void);
+LYR_RT_API LYR_NORETURN void lyr_panic_deadlock(void);
 /* An acquire on a poisoned lock: the first panic's code and message. */
-LYR_NORETURN void lyr_panic_poisoned(const struct LyrStr *code, const struct LyrStr *message);
+LYR_RT_API LYR_NORETURN void lyr_panic_poisoned(const struct LyrStr *code, const struct LyrStr *message);
 
 /* Where the compiler knows control cannot arrive — behind a call that does not return, behind a
  * match that covers every case. That knowledge is the compiler's, and a compiler can be wrong: if
@@ -94,7 +96,7 @@ LYR_NORETURN void lyr_panic_poisoned(const struct LyrStr *code, const struct Lyr
  * profile stops at once with the processor's trap, which the runtime reports as a crash. In no
  * profile is the place undefined behaviour, which would let the C compiler assume anything about
  * the code that leads there — and delete it. */
-LYR_NORETURN void lyr_panic_floor(void);
+LYR_RT_API LYR_NORETURN void lyr_panic_floor(void);
 #ifdef NDEBUG
 #  define LYR_UNREACHABLE() __builtin_trap()
 #else
@@ -110,7 +112,7 @@ LYR_NORETURN void lyr_panic_floor(void);
     } while (0)
 
 /* A view's bounds: 0 <= low <= high <= length, or a panic with the same code as an index. */
-LYR_NORETURN void lyr_panic_range(int64_t low, int64_t high, int64_t length);
+LYR_RT_API LYR_NORETURN void lyr_panic_range(int64_t low, int64_t high, int64_t length);
 
 #define LYR_CHECK_RANGE(low, high, length)                                                          \
     do {                                                                                            \

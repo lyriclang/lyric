@@ -1129,6 +1129,12 @@ public sealed partial class CEmitter
     {
         if (_slots.TryGetValue(iface, out var known)) return known;
         var count = _module.Types[iface].MethodSlots.Length;
+        if (_module.Types[iface] is { IsCLayout: true, SlotParamTypes: { } spt, SlotReturnTypes: { } srt })
+        {
+            var clayout = new (IrType[], IrType)[count];
+            for (var k = 0; k < count; k++) clayout[k] = (spt[k], srt[k]);
+            return _slots[iface] = clayout;
+        }
         var sigs = new (IrType[], IrType)[count];
         var found = new bool[count];
         foreach (var row in _module.Impls)
@@ -1164,6 +1170,7 @@ public sealed partial class CEmitter
     /// receiver IS the interface value, and for a thunk around a concrete method.</summary>
     private void DefineInterface(int index, Action<IrType> require)
     {
+        var def = _module.Types[index];
         var sigs = SlotSignatures(index);
         foreach (var (parameters, result) in sigs)
         {
@@ -1172,7 +1179,20 @@ public sealed partial class CEmitter
         }
         _out.AppendLine($"struct {VtType(index)} {{");
         _out.AppendLine("    const LyrDesc *desc;");
-        for (var k = 0; k < sigs.Length; k++) _out.AppendLine($"    {SlotPointer(sigs[k], $"s{k}", SlotThrows(index, k))};");
+        for (var k = 0; k < sigs.Length; k++)
+        {
+            if (def.IsCLayout && def.SlotCParams is { } scp && def.SlotCReturns is { } scr)
+            {
+                var sig = sigs[k];
+                var ret = IsVoid(sig.Return) ? "void" : CAbiType(sig.Return, scr[k]);
+                var parms = string.Concat(sig.Params.Select((p, j) => ", " + CAbiType(p, scp[k][j])));
+                _out.AppendLine($"    {ret} (*s{k})(LyrIface{parms});");
+            }
+            else
+            {
+                _out.AppendLine($"    {SlotPointer(sigs[k], $"s{k}", SlotThrows(index, k))};");
+            }
+        }
         _out.AppendLine("};");
     }
 
@@ -1233,6 +1253,8 @@ public sealed partial class CEmitter
     {
         var text = new StringBuilder();
         var iface = row.Interface.Value;
+        var ifaceDef = _module.Types[iface];
+        var isCLayout = ifaceDef.IsCLayout && ifaceDef.SlotCParams is not null && ifaceDef.SlotCReturns is not null;
         var concrete = row.Type.Value;
         var sigs = SlotSignatures(iface);
         var isClass = _module.Types[concrete].IsClass;
@@ -1245,7 +1267,8 @@ public sealed partial class CEmitter
             // nothing ignores the slot's error parameter; the other way round the sema refused.
             if (f.Throws && !throws)
                 throw new InvalidOperationException($"'{f.Name}' throws, and slot {k} of {Display(new IrInterfaceType(row.Interface))} does not");
-            if (f.ParamCount > 0 && f.Locals[0].Type is IrInterfaceType)
+            var isDefault = f.ParamCount > 0 && f.Locals[0].Type is IrInterfaceType;
+            if (isDefault && !isCLayout)
             {
                 // A default: its receiver IS the interface value, its error slot the slot's own.
                 if (f.Throws != throws)
@@ -1255,12 +1278,29 @@ public sealed partial class CEmitter
             }
             var (parameters, result) = sigs[k];
             var thunk = $"{VtName(concrete, iface)}_s{k}";
-            var receiver = isClass ? $"({CType(new IrRefType(row.Type))})self.data"
+            var receiver = isDefault ? "self"
+                : isClass ? $"({CType(new IrRefType(row.Type))})self.data"
                 : f.ReceiverByRef ? $"&(({BoxName(concrete)} *)self.data)->value"
                 : $"(({BoxName(concrete)} *)self.data)->value";
-            var call = $"{FunctionName(f.Name)}({receiver}{string.Concat(parameters.Select((_, j) => $", a{j}"))}{(f.Throws ? ", lyr_err" : "")})";
-            text.AppendLine($"static {(IsVoid(result) ? "void" : CType(result))} {thunk}(LyrIface self{string.Concat(parameters.Select((p, j) => ", " + Declare(p, $"a{j}")))}{(throws ? ", LyrErr **lyr_err" : "")}) "
-                + $"{{ {(IsVoid(result) ? call + ";" : "return " + call + ";")} }}");
+            if (isCLayout)
+            {
+                var cParams = ifaceDef.SlotCParams![k];
+                var cReturn = ifaceDef.SlotCReturns![k];
+                var declParams = string.Concat(parameters.Select((p, j) => $", {CAbiType(p, cParams[j])} a{j}"));
+                var passArgs = string.Concat(parameters.Select((p, j) => $", {ComingIn($"a{j}", p, cParams[j])}"));
+                var call = $"{FunctionName(f.Name)}({receiver}{passArgs})";
+                var retType = IsVoid(result) ? "void" : CAbiType(result, cReturn);
+                text.AppendLine($"static {retType} {thunk}(LyrIface self{declParams}) "
+                    + (IsVoid(result)
+                        ? $"{{ {call}; }}"
+                        : $"{{ {CType(result)} lyr_r = {call}; return {CrossingOut("lyr_r", cReturn)}; }}"));
+            }
+            else
+            {
+                var call = $"{FunctionName(f.Name)}({receiver}{string.Concat(parameters.Select((_, j) => $", a{j}"))}{(f.Throws ? ", lyr_err" : "")})";
+                text.AppendLine($"static {(IsVoid(result) ? "void" : CType(result))} {thunk}(LyrIface self{string.Concat(parameters.Select((p, j) => ", " + Declare(p, $"a{j}")))}{(throws ? ", LyrErr **lyr_err" : "")}) "
+                    + $"{{ {(IsVoid(result) ? call + ";" : "return " + call + ";")} }}");
+            }
             entries.Add(thunk);
         }
         var desc = isClass ? DescriptorName(row.Type) : BoxDesc(concrete);
@@ -1708,26 +1748,28 @@ public sealed partial class CEmitter
         return register + init;
     }
 
+    private string GlobalStop()
+    {
+        if (_module.Globals.Count == 0) return "";
+        var (words, whole) = GlobalRoots();
+        var unregister = words.Count > 0 ? $"lyr_gc_remove_globals(lyr_global_refs, {words.Count}); " : "";
+        foreach (var global in whole) unregister += $"lyr_unregister_stack((void *)&{global}, (void *)(&{global} + 1)); ";
+        return unregister;
+    }
+
     /// <summary>
     /// The functions C calls by their symbols (<c>@Export</c>): each a wrapper that hands C's values
-    /// to the runtime's call (<c>lyr_export_call</c>), which runs the function as a task where C
+    /// to the runtime's call (<c>lyr_module_export_call</c>), which runs the function as a task where C
     /// called it — under std.task's loop for the embedding where the library waits — and gives its
     /// result back as C's. One that throws answers <c>LyrStatus</c>, keeps its error for
     /// <c>lyr_take_error</c> and writes its result through the last parameter. A library has no
-    /// main to start its globals: the first export's call does.
+    /// main to start its globals: <c>LyrModule</c> runs them once on the first export call and tears
+    /// them down cleanly on cooperative unload.
     /// </summary>
     private string Exports()
     {
-        if (_module.Exports.Count == 0) return "";
+        if (_module.EntryFunction is not null && _module.Exports.Count == 0) return "";
         var text = new StringBuilder();
-        text.AppendLine();
-        text.AppendLine("/* the exports */");
-        var start = "NULL";
-        if (_module.EntryFunction is null)
-        {
-            text.AppendLine($"static void lyr_library_start(void) {{ {GlobalStart()}}}");
-            start = "lyr_library_start";
-        }
         var embedding = "NULL";
         if (_module.Embedding is { } e)
         {
@@ -1735,13 +1777,33 @@ public sealed partial class CEmitter
             text.AppendLine($"static const LyrEmbedding lyr_embedding = {{ {Name(e.Run)}, {Name(e.Step)}, {Name(e.Pump)}, {Name(e.End)} }};");
             embedding = "&lyr_embedding";
         }
-        foreach (var export in _module.Exports) text.Append(Export(export, start, embedding));
+        var isLibrary = _module.EntryFunction is null;
+        if (isLibrary)
+        {
+            var globalSlots = "NULL";
+            var globalCount = 0;
+            if (_module.Globals.Count > 0)
+            {
+                var (words, _) = GlobalRoots();
+                if (words.Count > 0) { globalSlots = "lyr_global_refs"; globalCount = words.Count; }
+            }
+            text.AppendLine();
+            text.AppendLine("/* the module descriptor */");
+            text.AppendLine($"static void lyr_library_start(void) {{ {GlobalStart()}}}");
+            text.AppendLine($"static void lyr_library_stop(void) {{ {GlobalStop()}}}");
+            text.AppendLine($"static LyrModule lyr_module = {{ 0, lyr_library_start, lyr_library_stop, {globalSlots}, {globalCount}, {embedding}, \"library\" }};");
+            text.AppendLine("LYRIC_API LyrModule *lyr_get_module(void) { return &lyr_module; }");
+        }
+        if (_module.Exports.Count == 0) return text.ToString();
+        text.AppendLine();
+        text.AppendLine("/* the exports */");
+        foreach (var export in _module.Exports) text.Append(Export(export, isLibrary, embedding));
         return text.ToString();
     }
 
     /// <summary>One export: its frame — C's values in, the function's result and error out —, the
     /// body its task runs, and the wrapper C calls.</summary>
-    private string Export(IrExport export, string start, string embedding)
+    private string Export(IrExport export, bool isLibrary, string embedding)
     {
         var target = _module.Functions[export.Function.Value];
         var environment = TakesEnvironment(target) ? 1 : 0;
@@ -1769,7 +1831,9 @@ public sealed partial class CEmitter
                         + "}");
         var body = new StringBuilder($"{frame} f = {{0}}; ");
         for (var i = 0; i < parameters.Count; i++) body.Append($"f.a{i} = lyr_a{i}; ");
-        body.Append($"LyrStatus lyr_s = lyr_export_call({start}, {embedding}, lyr_xb_{export.Symbol}, &f, {(export.Throws ? 1 : 0)}); ");
+        body.Append(isLibrary
+            ? $"LyrStatus lyr_s = lyr_module_export_call(&lyr_module, lyr_xb_{export.Symbol}, &f, {(export.Throws ? 1 : 0)}); "
+            : $"LyrStatus lyr_s = lyr_export_call(NULL, {embedding}, lyr_xb_{export.Symbol}, &f, {(export.Throws ? 1 : 0)}); ");
         if (export.Throws)
             body.Append("if (lyr_s != LYR_OK) return lyr_s; if (LYR_UNLIKELY(f.e != NULL)) return LYR_ERROR; "
                         + (returns ? $"*lyr_out = {CrossingOut("f.r", export.Return)}; " : "") + "return LYR_OK; ");
@@ -2057,6 +2121,11 @@ public sealed partial class CEmitter
         MakeInterface m =>
             $"{{ {BoxName(m.Concrete.Value)} *lyr_box = lyr_alloc(&{BoxDesc(m.Concrete.Value)}); lyr_box->value = {Value(m.Value)}; "
             + $"{Temp(m.Dest)} = (LyrIface){{ lyr_box, &{VtName(m.Concrete.Value, m.Interface.Value)} }}; }}",
+        CallVirt c when _module.Types[c.Interface.Value] is { IsCLayout: true, SlotCParams: { } scp, SlotCReturns: { } scr } =>
+            ComingBack(
+                $"((const {VtType(c.Interface.Value)} *){Temp(c.Args[0])}.vt)->s{c.Slot}({Value(c.Args[0])}"
+                + $"{string.Concat(c.Args.Skip(1).Select((arg, idx) => ", " + CrossingOut(Value(arg), scp[c.Slot][idx])))})",
+                c.Dest, scr[c.Slot]),
         CallVirt c => Assign(c.Dest, $"((const {VtType(c.Interface.Value)} *){Temp(c.Args[0])}.vt)->s{c.Slot}({string.Join(", ", c.Args.Select(Value))}"
             + $"{ErrorArgument(SlotThrows(c.Interface.Value, c.Slot), c.Args.Length)})"),
         // The in-flight error's value, and the clause that takes it.
@@ -2212,6 +2281,7 @@ public sealed partial class CEmitter
         IrCKind.Pointer or IrCKind.OptionalPointer or IrCKind.OptionalFunction => "void *",
         IrCKind.CString or IrCKind.OptionalCString => "const char *",
         IrCKind.Enum => form.Integer!,
+        IrCKind.Interface => "LyrIface",
         _ when type is IrScalarType { Kind: IrScalar.Bool } => "bool",
         _ => CType(type),
     };

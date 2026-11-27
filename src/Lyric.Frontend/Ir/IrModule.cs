@@ -144,6 +144,9 @@ public enum IrCKind
 
     /// <summary>An enum with <c>@Layout</c>: the integer of its variant.</summary>
     Enum,
+
+    /// <summary>An interface with <c>@Layout(C)</c>: a C-compatible fat pointer (<c>{ void *data; const vt *vt; }</c>).</summary>
+    Interface,
 }
 
 /// <summary>How one value crosses into C.</summary>
@@ -222,6 +225,21 @@ public record struct IrTypeDef(string Name, IrType[] FieldTypes, string[] FieldN
     /// whose members are all generic, static or typed by an associated type has no
     /// slot, and the empty <c>Any</c> has none either — both are interfaces still.</summary>
     public bool IsInterface { get; init; }
+
+    /// <summary>Whether an interface carries <c>@Layout(C)</c> (deterministic C-ABI vtable).</summary>
+    public bool IsCLayout { get; init; }
+
+    /// <summary>Per-slot parameter types of a <c>@Layout(C)</c> interface, in declaration order.</summary>
+    public IrType[][]? SlotParamTypes { get; init; }
+
+    /// <summary>Per-slot return types of a <c>@Layout(C)</c> interface, in declaration order.</summary>
+    public IrType[]? SlotReturnTypes { get; init; }
+
+    /// <summary>Per-slot C ABI parameter conversions for a <c>@Layout(C)</c> interface.</summary>
+    public IrCForm[][]? SlotCParams { get; init; }
+
+    /// <summary>Per-slot C ABI return conversions for a <c>@Layout(C)</c> interface.</summary>
+    public IrCForm[]? SlotCReturns { get; init; }
 }
 
 /// <summary>

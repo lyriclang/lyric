@@ -853,6 +853,7 @@ internal sealed class TypeTable
         // A table may hold its descriptor only: members without a slot — generic, static, or
         // typed by an associated type — and the empty 'Any', whose values are told
         // apart by 'is' alone.
+        var isCLayout = decl.Attributes.Any(a => a.Path is ["Layout"] && a.Positional is IdentifierExpr { Name: "C" });
         var slots = SlotNames(symbol, decl);
 
         var id = new TypeId(_defs.Count);
@@ -864,11 +865,45 @@ internal sealed class TypeTable
         _defs.Add(new IrTypeDef(name, [], [])
         {
             MethodSlots = slots, IsInterface = true,
+            IsCLayout = isCLayout,
             SlotThrows = slots.Select(slot => SlotThrows(symbol, decl, slot)).ToArray(),
             // Where it is declared, as for a class: a back end finds std.core's Error by it (the
             // report of an error escaping main), not by a name a program may reuse.
             Module = ModuleNameOf(symbol),
         });
+
+        if (isCLayout)
+        {
+            var slotParams = new IrType[slots.Length][];
+            var slotReturns = new IrType[slots.Length];
+            var slotCParams = new IrCForm[slots.Length][];
+            var slotCReturns = new IrCForm[slots.Length];
+            for (var k = 0; k < slots.Length; k++)
+            {
+                var member = decl.Members.First(m => m.Name == slots[k] && !m.IsStatic && !m.IsPrivateHelper && m.Generics.Length == 0);
+                var pts = member.Parameters.Select(p => ValueOf(Lower(p.Type, p.Type.Span))).ToArray();
+                var rt = member.ReturnType is { } r ? ValueOf(Lower(r, r.Span)) : new IrScalarType(IrScalar.Void);
+                slotParams[k] = pts;
+                slotReturns[k] = rt;
+                if (Compilation is { } comp)
+                {
+                    slotCParams[k] = pts.Select(t => ModuleLowerer.CFormOf(t, this, comp)).ToArray();
+                    slotCReturns[k] = ModuleLowerer.CFormOf(rt, this, comp);
+                }
+                else
+                {
+                    slotCParams[k] = pts.Select(_ => IrCForm.Value).ToArray();
+                    slotCReturns[k] = IrCForm.Value;
+                }
+            }
+            _defs[id.Value] = _defs[id.Value] with
+            {
+                SlotParamTypes = slotParams,
+                SlotReturnTypes = slotReturns,
+                SlotCParams = slotCParams,
+                SlotCReturns = slotCReturns,
+            };
+        }
         return id;
     }
 

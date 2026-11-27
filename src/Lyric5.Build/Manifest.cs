@@ -114,6 +114,9 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     /// each package's own, for its own files.</summary>
     public IReadOnlyList<LintSettings.Rule> Lints { get; init; } = [];
 
+    /// <summary><c>[lib]</c>: the library output kinds declared by the package.</summary>
+    public IReadOnlyList<LibraryKind> LibraryKinds { get; init; } = [];
+
     /// <summary><c>[trust] build-scripts</c>: the packages of the graph whose
     /// <c>build.lyr</c> may run — the root manifest's alone count; the root's own script always runs.</summary>
     public IReadOnlyList<string> TrustedScripts { get; init; } = [];
@@ -194,7 +197,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
 
         foreach (var key in document.Keys)
         {
-            if (key is "package" or "dependencies" or "build-dependencies" or "override" or "profile" or "bin" or "native" or "trust" or "lints") continue;
+            if (key is "package" or "dependencies" or "build-dependencies" or "override" or "profile" or "bin" or "native" or "trust" or "lints" or "lib") continue;
             document.TryGet(key, out var section);
             var line = section switch
             {
@@ -256,7 +259,43 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             TrustedScripts = ReadTrust(document, file),
             ComptimeBudget = ReadComptimeBudget(package, file),
             Lints = ReadLints(document, file),
+            LibraryKinds = ReadLibrary(document, file),
         };
+    }
+
+    /// <summary><c>[lib]</c>: <c>kind = ["static" | "cdylib" | "shared"]</c> (or a single string).</summary>
+    private static List<LibraryKind> ReadLibrary(TomlTable document, string file)
+    {
+        var kinds = new List<LibraryKind>();
+        if (!document.TryGet("lib", out var found)) return kinds;
+        if (found is not TomlTable lib)
+            throw new ManifestException("LYR-PKG0002", file, 1, 1, "[lib] is a table: [lib] kind = [\"shared\"]");
+        foreach (var key in lib.Keys)
+            if (key != "kind")
+                throw new ManifestException("LYR-PKG0003", file, lib.Line, 1, $"[lib] has no key '{key}'");
+        if (!lib.TryGet("kind", out var given)) return kinds;
+        static LibraryKind ParseKind(string k, string f, int line) => k switch
+        {
+            "static" => LibraryKind.Static,
+            "cdylib" => LibraryKind.Cdylib,
+            "shared" => LibraryKind.Shared,
+            _ => throw new ManifestException("LYR-PKG0002", f, line, 1,
+                $"[lib] kind '{k}' is unknown — expected \"static\", \"cdylib\", or \"shared\""),
+        };
+        if (given is string single)
+        {
+            kinds.Add(ParseKind(single, file, lib.Line));
+            return kinds;
+        }
+        if (given is not TomlArray list || list.Any(x => x is not string))
+            throw new ManifestException("LYR-PKG0002", file, lib.Line, 1,
+                "[lib] kind is a string or an array of \"static\", \"cdylib\", \"shared\"");
+        foreach (string item in list)
+        {
+            var kind = ParseKind(item, file, lib.Line);
+            if (!kinds.Contains(kind)) kinds.Add(kind);
+        }
+        return kinds;
     }
 
     /// <summary><c>[lints]</c>: <c>allow</c>, <c>warn</c> and <c>deny</c>, each

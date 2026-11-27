@@ -14,11 +14,11 @@
 
 /* A new array of `desc` holding the elements of `a` then those of `b`. Both are arrays of
  * `desc`'s element size. */
-LyrArr *lyr_arr_concat(const LyrDesc *desc, const LyrArr *a, const LyrArr *b);
+LYR_RT_API LyrArr *lyr_arr_concat(const LyrDesc *desc, const LyrArr *a, const LyrArr *b);
 
 /* A new array of `desc` holding the elements of `array` `count` times over. A negative count
  * panics with LYR-RT0007; a size that does not fit with LYR-RT0005. */
-LyrArr *lyr_arr_repeat(const LyrDesc *desc, const LyrArr *array, int64_t count);
+LYR_RT_API LyrArr *lyr_arr_repeat(const LyrDesc *desc, const LyrArr *array, int64_t count);
 
 /* The copy primitive: the first `count` elements of the view `from` into the
  * view `into`, both `lyr_slice_<T>` of one element type (a pointer into an array and a length,

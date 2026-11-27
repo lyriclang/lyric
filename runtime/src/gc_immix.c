@@ -1010,6 +1010,8 @@ void lyr_unregister_stack(void *low, void *high) {
 typedef struct Globals { void **const *slots; size_t count; } Globals;
 static Globals *globals;
 static size_t globals_count;
+static void **const *ignored_global_slots;
+static size_t ignored_global_count;
 
 void lyr_gc_add_globals(void **const *slots, size_t count) {
     lock();
@@ -1020,6 +1022,17 @@ void lyr_gc_add_globals(void **const *slots, size_t count) {
     }
     globals = grown;
     globals[globals_count++] = (Globals){ slots, count };
+    unlock();
+}
+
+void lyr_gc_remove_globals(void **const *slots, size_t count) {
+    lock();
+    for (size_t i = 0; i < globals_count; i++) {
+        if (globals[i].slots == slots && globals[i].count == count) {
+            globals[i] = globals[--globals_count];
+            break;
+        }
+    }
     unlock();
 }
 
@@ -1637,6 +1650,8 @@ static void mark_roots(Thread *t) {
         if (other != t) scan_stopped_thread(other);
     }
     for (size_t i = 0; i < globals_count; i++) {
+        if (ignored_global_slots != NULL && globals[i].slots == ignored_global_slots &&
+            globals[i].count == ignored_global_count) continue;
         for (size_t j = 0; j < globals[i].count; j++) mark_word((uintptr_t)*globals[i].slots[j]);
     }
     for (LyrRoot *root = roots; root != NULL; root = root->next) mark_word((uintptr_t)root->object);
@@ -1948,13 +1963,111 @@ static void restart_the_world(Thread *t) {
 /* A collection with the world stopped, young or full as `need` asks and the old heap's growth
  * decides. A thread that finds one under way waits for it in a safe region and does not
  * collect again — unless it needs a full one and none ran meanwhile. */
+typedef struct RangeAudit {
+    uintptr_t start;
+    uintptr_t end;
+    void **const *ignore_slots;
+    size_t ignore_count;
+    const char **out_descs;
+    size_t max_descs;
+    size_t hits;
+} RangeAudit;
+
+static Lock audit_lock = LOCK_INIT;
+static RangeAudit *active_audit;
+
+static inline bool addr_in_range(uintptr_t addr, uintptr_t start, uintptr_t end) {
+    return addr >= start && addr < end;
+}
+
+LYR_NO_SANITIZE static void audit_record(RangeAudit *audit, const char *name) {
+    if (audit->out_descs != NULL && name != NULL && audit->hits < audit->max_descs) {
+        audit->out_descs[audit->hits] = name;
+    }
+    audit->hits++;
+}
+
+LYR_NO_SANITIZE static void scan_live_refs_in_range(RangeAudit *audit) {
+    const uintptr_t start = audit->start;
+    const uintptr_t end = audit->end;
+    for (size_t c = 0; c < chunks_taken; c++) {
+        const Chunk *chunk = &chunks[c];
+        if (!chunk->committed || chunk->kind == CHUNK_UNUSED) continue;
+        const size_t first_granule = c * (CHUNK / GRANULE);
+        const size_t words_per_chunk = BIT_BYTES_PER_CHUNK / sizeof(uint64_t);
+        const uint64_t *mwords = (const uint64_t *)(const void *)(mark_bits + c * BIT_BYTES_PER_CHUNK);
+        for (size_t w = 0; w < words_per_chunk; w++) {
+            uint64_t bits = mwords[w];
+            while (bits != 0) {
+                unsigned bit_idx = (unsigned)__builtin_ctzll(bits);
+                bits &= bits - 1;
+                size_t g = first_granule + w * 64 + bit_idx;
+                uintptr_t obj_addr = heap_base + g * GRANULE;
+                const LyrObj *obj = (const LyrObj *)obj_addr;
+                const LyrDesc *desc = obj->desc;
+                if (desc == NULL) continue;
+                if (addr_in_range((uintptr_t)desc, start, end)) {
+                    audit_record(audit, desc->name);
+                    continue;
+                }
+                if (desc->flags & LYR_DESC_CORO) {
+                    const LyrCoro *co = (const LyrCoro *)obj;
+                    if (addr_in_range((uintptr_t)co->body, start, end) ||
+                        addr_in_range((uintptr_t)co->yield_key, start, end)) {
+                        audit_record(audit, desc->name != NULL ? desc->name : "<coroutine>");
+                        continue;
+                    }
+                    if (co->mapping != NULL && !co->ctx.on_cpu) {
+                        for (uintptr_t *p = (uintptr_t *)co->ctx.sp; p < (uintptr_t *)co->ctx.base; p++) {
+                            if (addr_in_range(*p, start, end)) {
+                                audit_record(audit, desc->name != NULL ? desc->name : "<coroutine stack>");
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (desc->flags & LYR_DESC_STRING) continue;
+                if ((desc->flags & LYR_DESC_ARRAY) && desc->elem_size < sizeof(uintptr_t)) continue;
+                size_t end_off = (desc->flags & LYR_DESC_ARRAY)
+                    ? offsetof(LyrArr, data) + (size_t)((const LyrArr *)obj)->len * desc->elem_size
+                    : desc->size;
+                size_t first_off = (desc->flags & LYR_DESC_ARRAY) ? offsetof(LyrArr, data) : sizeof(LyrObj);
+                for (size_t off = first_off; off + sizeof(uintptr_t) <= end_off; off += sizeof(uintptr_t)) {
+                    uintptr_t word;
+                    memcpy(&word, (const uint8_t *)obj + off, sizeof word);
+                    if (addr_in_range(word, start, end)) {
+                        audit_record(audit, desc->name);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (const LyrRoot *root = roots; root != NULL; root = root->next) {
+        if (addr_in_range((uintptr_t)root->object, start, end)) {
+            audit_record(audit, "LyrRoot");
+        }
+    }
+    for (size_t i = 0; i < globals_count; i++) {
+        if (audit->ignore_slots != NULL && globals[i].slots == audit->ignore_slots &&
+            globals[i].count == audit->ignore_count) continue;
+        for (size_t j = 0; j < globals[i].count; j++) {
+            if (addr_in_range((uintptr_t)*globals[i].slots[j], start, end)) {
+                audit_record(audit, "global slot");
+            }
+        }
+    }
+}
+
 static void collect(Need need) {
     Thread *t = current();
     size_t seen = atomic_load(&collections), seen_full = atomic_load(&full_collections);
     LYR_GC_ENTER_SAFE();
     take(&collect_lock);
     resume_running(t, SAFE);  /* nobody stops the world while this thread holds the lock */
-    if (need == FULL ? atomic_load(&full_collections) != seen_full : atomic_load(&collections) != seen) {
+    if (active_audit == NULL &&
+        (need == FULL ? atomic_load(&full_collections) != seen_full : atomic_load(&collections) != seen)) {
         give(&collect_lock);
         return;
     }
@@ -1992,7 +2105,14 @@ static void collect(Need need) {
         young_only = true;
         scan_cards();
     }
+    if (active_audit != NULL) {
+        ignored_global_slots = active_audit->ignore_slots;
+        ignored_global_count = active_audit->ignore_count;
+    }
     mark_roots(t);
+    ignored_global_slots = NULL;
+    ignored_global_count = 0;
+    if (active_audit != NULL) scan_live_refs_in_range(active_audit);
     young_only = false;
     live_bytes = collector_marker.live;
 #ifdef LYR_GC_VERIFY
@@ -2264,6 +2384,19 @@ void lyr_thread_detach(void) {
 void lyr_gc_collect(void) {
     collect(FULL);
     run_callbacks();
+}
+
+size_t lyr_gc_count_refs_in_range(uintptr_t start, uintptr_t end,
+                                    void **const *ignore_slots, size_t ignore_count,
+                                    const char **out_desc, size_t max_descs) {
+    RangeAudit audit = { start, end, ignore_slots, ignore_count, out_desc, max_descs, 0 };
+    take(&audit_lock);
+    active_audit = &audit;
+    collect(FULL);
+    active_audit = NULL;
+    give(&audit_lock);
+    run_callbacks();
+    return audit.hits;
 }
 
 void lyr_gc_collect_young(void) {

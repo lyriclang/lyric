@@ -29,10 +29,20 @@ typedef struct LyrMutator {
                                maximum while a collection asks the thread to stop */
 } LyrMutator;
 
-#if defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
+#if defined(LYR_BUILDING_RUNTIME_SHARED) && !defined(_WIN32)
+LYR_RT_API extern _Thread_local LyrMutator lyr_mutator;
+#elif defined(LYR_USING_RUNTIME_SHARED) && !defined(_WIN32)
+extern _Thread_local LyrMutator lyr_mutator;
+#elif !defined(_WIN32) && !defined(LYR_BUILDING_RUNTIME_SHARED) && !defined(LYR_USING_RUNTIME_SHARED) && defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
 extern _Thread_local LyrMutator lyr_mutator __attribute__((tls_model("initial-exec")));
 #else
 extern _Thread_local LyrMutator lyr_mutator;
+#endif
+LYR_RT_API LyrMutator *lyr_mutator_ptr(void);
+#if defined(_WIN32) && defined(LYR_USING_RUNTIME_SHARED)
+#  define LYR_MUTATOR (*lyr_mutator_ptr())
+#else
+#  define LYR_MUTATOR lyr_mutator
 #endif
 
 /* The prologue's check: a function that calls compares its frame with the
@@ -41,7 +51,7 @@ extern _Thread_local LyrMutator lyr_mutator;
  * thread to stop, which it does there. One compare for both. The frame's address, not a local's:
  * a local whose address is taken keeps the C compiler from turning a call in tail position into
  * a jump (measured: clang 21 kept the recursion), and tail recursion would overflow. */
-void lyr_gc_stack_slow(uintptr_t frame);
+LYR_RT_API void lyr_gc_stack_slow(uintptr_t frame);
 
 #define LYR_STACK_CHECK() LYR_STACK_CHECK_FRAME(0)
 
@@ -50,22 +60,22 @@ void lyr_gc_stack_slow(uintptr_t frame);
 #define LYR_STACK_CHECK_FRAME(bytes)                                                     \
     do {                                                                                 \
         uintptr_t lyr_frame_ = (uintptr_t)__builtin_frame_address(0) - (uintptr_t)(bytes); \
-        if (LYR_GC_SLOW(lyr_frame_ < __atomic_load_n(&lyr_mutator.stack_limit, __ATOMIC_RELAXED))) \
+        if (LYR_GC_SLOW(lyr_frame_ < __atomic_load_n(&LYR_MUTATOR.stack_limit, __ATOMIC_RELAXED))) \
             lyr_gc_stack_slow(lyr_frame_);                                                \
     } while (0)
 
 #ifdef LYR_GC_BOEHM
 
 /* A fixed-size object of `desc->size` bytes, zeroed, header set. Never NULL: exhaustion panics. */
-void *lyr_alloc(const LyrDesc *desc);
+LYR_RT_API void *lyr_alloc(const LyrDesc *desc);
 
 /* An array of `count` elements of `desc->elem_size` bytes, zeroed, length set. A negative count
  * panics (a length comes from the program text or is checked before). */
-LyrArr *lyr_alloc_array(const LyrDesc *desc, int64_t count);
+LYR_RT_API LyrArr *lyr_alloc_array(const LyrDesc *desc, int64_t count);
 
 /* A string of `len` bytes, contents unset except the terminating NUL; the caller fills it before
  * anyone else can see it. */
-LyrStr *lyr_alloc_string(int64_t len);
+LYR_RT_API LyrStr *lyr_alloc_string(int64_t len);
 
 #else
 
@@ -77,9 +87,9 @@ LyrStr *lyr_alloc_string(int64_t len);
 /* The slow paths, with `bytes` as asked (not rounded). Each returns its object zeroed with the
  * header set — the array's and the string's length too —, or panics: RT0005 when no memory is
  * left, RT0007 for a negative length. */
-void *lyr_gc_alloc_slow(const LyrDesc *desc, size_t bytes);
-LyrArr *lyr_gc_alloc_array_slow(const LyrDesc *desc, int64_t count);
-LyrStr *lyr_gc_alloc_string_slow(int64_t len);
+LYR_RT_API void *lyr_gc_alloc_slow(const LyrDesc *desc, size_t bytes);
+LYR_RT_API LyrArr *lyr_gc_alloc_array_slow(const LyrDesc *desc, int64_t count);
+LYR_RT_API LyrStr *lyr_gc_alloc_string_slow(int64_t len);
 
 /* Objects lie on 16-byte granules: an array's elements are aligned to 16 (types.h). */
 #define LYR_GC_GRANULE 16
@@ -104,9 +114,9 @@ LyrStr *lyr_gc_alloc_string_slow(int64_t len);
 /* The bump: `rounded` bytes from the buffer, or NULL for the slow path. A load of the two
  * bounds, a compare, a store — with the header, the whole fast path. */
 static inline void *lyr_gc_bump(size_t rounded) {
-    uintptr_t at = lyr_mutator.cursor;
-    if (LYR_GC_SLOW(!LYR_GC_INLINE || rounded > lyr_mutator.limit - at)) return NULL;
-    lyr_mutator.cursor = at + rounded;
+    uintptr_t at = LYR_MUTATOR.cursor;
+    if (LYR_GC_SLOW(!LYR_GC_INLINE || rounded > LYR_MUTATOR.limit - at)) return NULL;
+    LYR_MUTATOR.cursor = at + rounded;
     return (void *)at;
 }
 
@@ -126,7 +136,7 @@ static inline LyrArr *lyr_alloc_array(const LyrDesc *desc, int64_t count) {
     return array;
 }
 
-extern const LyrDesc lyr_desc_string;
+LYR_RT_API extern const LyrDesc lyr_desc_string;
 
 static inline LyrStr *lyr_alloc_string(int64_t len) {
     if (LYR_GC_SLOW((uint64_t)len >= LYR_GC_INLINE_LENGTH)) return lyr_gc_alloc_string_slow(len);
@@ -142,8 +152,8 @@ static inline LyrStr *lyr_alloc_string(int64_t len) {
  * collection makes fail by setting the thread's bound to the maximum. Compiled code polls; the
  * runtime's blocking calls are safe regions instead (below). A loop's head polls every
  * LYR_POLL_EVERY passes (LYR_LOOP_POLL). */
-extern int lyr_gc_stop_requested;
-void lyr_gc_safepoint_slow(void);
+LYR_RT_API extern int lyr_gc_stop_requested;
+LYR_RT_API void lyr_gc_safepoint_slow(void);
 
 #define LYR_SAFEPOINT()                                                                  \
     do {                                                                                 \
@@ -169,8 +179,8 @@ void lyr_gc_safepoint_slow(void);
  * frames begin; leaving waits while a collection runs. Inside, the thread touches no object it
  * does not hold through its frames, and allocates nothing. Used by the runtime around each call
  * that can block. */
-void lyr_gc_enter_safe(void *marker);
-void lyr_gc_leave_safe(void);
+LYR_RT_API void lyr_gc_enter_safe(void *marker);
+LYR_RT_API void lyr_gc_leave_safe(void);
 #define LYR_GC_ENTER_SAFE()                                                              \
     do {                                                                                 \
         volatile char lyr_safe_marker_ = 0;                                              \
@@ -201,8 +211,8 @@ void lyr_gc_leave_safe(void);
 static inline void lyr_gc_card(const void *slot) { (void)slot; }
 static inline void lyr_gc_card_span(const void *at, size_t bytes) { (void)at; (void)bytes; }
 #else
-extern uintptr_t lyr_gc_heap_base, lyr_gc_heap_span;
-extern uint8_t *lyr_gc_cards;
+LYR_RT_API extern uintptr_t lyr_gc_heap_base, lyr_gc_heap_span;
+LYR_RT_API extern uint8_t *lyr_gc_cards;
 
 static inline void lyr_gc_card(const void *slot) {
     uintptr_t off = (uintptr_t)slot - lyr_gc_heap_base;
@@ -233,20 +243,24 @@ static inline void lyr_gc_card_span(const void *at, size_t bytes) {
  * A root keeps its object alive until it is freed. Drop the handle with it: while the collector is
  * conservative (stage 1), a stale handle in scanned memory keeps alive whatever reuses its cell. */
 typedef struct LyrRoot LyrRoot;
-LyrRoot *lyr_root_new(void *object);
-void *lyr_root_get(const LyrRoot *root);
-void lyr_root_set(LyrRoot *root, void *object);
-void lyr_root_free(LyrRoot *root);
+LYR_RT_API LyrRoot *lyr_root_new(void *object);
+LYR_RT_API void *lyr_root_get(const LyrRoot *root);
+LYR_RT_API void lyr_root_set(LyrRoot *root, void *object);
+LYR_RT_API void lyr_root_free(LyrRoot *root);
 
 /* The program's module globals: the addresses of their reference words, a table the
  * emitted program registers before its initializer runs. The own collector reads them as roots;
  * Boehm scans the program's data itself and ignores them. */
-void lyr_gc_add_globals(void **const *slots, size_t count);
+LYR_RT_API void lyr_gc_add_globals(void **const *slots, size_t count);
+LYR_RT_API void lyr_gc_remove_globals(void **const *slots, size_t count);
+LYR_RT_API size_t lyr_gc_count_refs_in_range(uintptr_t start, uintptr_t end,
+                                             void **const *ignore_slots, size_t ignore_count,
+                                             const char **out_desc, size_t max_descs);
 
 /* Memory ranges scanned conservatively besides the thread stacks the collector knows: coroutine
  * stacks and any C memory that holds object pointers. */
-void lyr_register_stack(void *low, void *high);
-void lyr_unregister_stack(void *low, void *high);
+LYR_RT_API void lyr_register_stack(void *low, void *high);
+LYR_RT_API void lyr_unregister_stack(void *low, void *high);
 
 /* Nothing moves, so pinning does nothing. Foreign-code paths call it anyway: the rule
  * "an object passed to C must stay where it is" stays written at the place it applies. */
@@ -262,24 +276,24 @@ void lyr_unregister_stack(void *low, void *high);
  * allocating thread at the next allocation or explicit collection after the object died. */
 typedef struct LyrWeak LyrWeak;
 typedef void (*LyrWeakCallback)(void *context);
-LyrWeak *lyr_weak_new(void *object, LyrWeakCallback on_death, void *context);
-void *lyr_weak_get(const LyrWeak *weak);   /* NULL once the object is dead */
-void lyr_weak_free(LyrWeak *weak);         /* before death: the callback will not run */
+LYR_RT_API LyrWeak *lyr_weak_new(void *object, LyrWeakCallback on_death, void *context);
+LYR_RT_API void *lyr_weak_get(const LyrWeak *weak);   /* NULL once the object is dead */
+LYR_RT_API void lyr_weak_free(LyrWeak *weak);         /* before death: the callback will not run */
 
 /* Threads: a thread touches the heap only while attached. lyr_init attaches the main
  * thread; every other thread calls lyr_thread_attach first and lyr_thread_detach last. */
-int lyr_thread_attach(void);   /* 0 on success */
-void lyr_thread_detach(void);
-int lyr_thread_attached(void); /* whether the calling thread is attached: 1 or 0 */
+LYR_RT_API int lyr_thread_attach(void);   /* 0 on success */
+LYR_RT_API void lyr_thread_detach(void);
+LYR_RT_API int lyr_thread_attached(void); /* whether the calling thread is attached: 1 or 0 */
 
 /* Collects now, then runs the callbacks of what died. For tests and hosts; programs never need it. */
-void lyr_gc_collect(void);
+LYR_RT_API void lyr_gc_collect(void);
 
 /* Bytes the collector currently holds from the operating system. */
-size_t lyr_gc_heap_size(void);
+LYR_RT_API size_t lyr_gc_heap_size(void);
 
 /* Number of collections since start. */
-size_t lyr_gc_collections(void);
+LYR_RT_API size_t lyr_gc_collections(void);
 
 /* The collector's numbers — internal until the header is public to hosts:
  * the collections, young and full; every pause's length, from the stop's request to the
@@ -291,7 +305,7 @@ typedef struct LyrGcStats {
     uint64_t pause_log2[48];                 /* the pauses of 2^i up to 2^(i+1) nanoseconds */
     uint64_t heap_bytes, live_bytes;
 } LyrGcStats;
-void lyr_gc_stats(LyrGcStats *out);
+LYR_RT_API void lyr_gc_stats(LyrGcStats *out);
 
 /* One of the numbers, for a program that reads them through extern "C" (bench/gc). RESET begins
  * anew: the collections and pauses counted after it are those that come after it (a benchmark's
@@ -301,18 +315,18 @@ enum {
     LYR_GC_STAT_PAUSE_MAX_NS, LYR_GC_STAT_PAUSE_P50_NS, LYR_GC_STAT_PAUSE_P99_NS,
     LYR_GC_STAT_HEAP_BYTES, LYR_GC_STAT_LIVE_BYTES, LYR_GC_STAT_RESET,
 };
-int64_t lyr_gc_stat(int64_t which);
+LYR_RT_API int64_t lyr_gc_stat(int64_t which);
 
 /* A young collection now (from the roots and the dirty cards — a coroutine's among them),
  * then the callbacks; a full one where the collector has no generations (Boehm). For the pace of
  * the coroutine stacks (coro.c), tests and measurement. And the young ones among
  * lyr_gc_collections — none under Boehm. */
-void lyr_gc_collect_young(void);
-size_t lyr_gc_young_collections(void);
+LYR_RT_API void lyr_gc_collect_young(void);
+LYR_RT_API size_t lyr_gc_young_collections(void);
 
 /* The allocations the calling thread has made since it started, and their bytes (what a
  * benchmark's run allocates). */
-int64_t lyr_gc_thread_allocations(void);
-int64_t lyr_gc_thread_allocated_bytes(void);
+LYR_RT_API int64_t lyr_gc_thread_allocations(void);
+LYR_RT_API int64_t lyr_gc_thread_allocated_bytes(void);
 
 #endif

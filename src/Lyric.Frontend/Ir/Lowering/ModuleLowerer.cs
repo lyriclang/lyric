@@ -871,6 +871,11 @@ public static class ModuleLowerer
             return new IrCForm(IrCKind.Enum, integer, declared.Variants.Length, typeTable.ModuleNameOf(symbol) + "." + symbol.Name,
                 values.Where((v, i) => v != i).Any() ? values : null);
         }
+        if (type is IrInterfaceType iface && typeTable.SymbolOfId(iface.Type) is { Declaration: InterfaceDecl ifaceDecl }
+            && ifaceDecl.Attributes.Any(a => a.Path is ["Layout"] && a.Positional is IdentifierExpr { Name: "C" }))
+        {
+            return new IrCForm(IrCKind.Interface);
+        }
         return IrCForm.Value;
     }
 

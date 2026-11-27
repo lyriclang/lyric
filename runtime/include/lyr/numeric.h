@@ -19,7 +19,7 @@
  * The count is an integer of ANY type (lyric-spec 03 §1.6 rule 2) and is checked in its own:
  * converted to `T` first, 300 on an 8-bit operand was 44 and passed. Widened to 64 bits it
  * keeps its sign, so the one compare still covers a negative count. */
-LYR_NORETURN void lyr_panic_shift(int64_t count, int bits);
+LYR_RT_API LYR_NORETURN void lyr_panic_shift(int64_t count, int bits);
 #define LYR_CHECKED_SHL(T, U, bits, a, b)                                                           \
     __extension__({                                                                                 \
         T lyr_a_ = (a);                                                                             \
@@ -159,7 +159,7 @@ LYR_SATURATE_(lyr_f64_to_u64, uint64_t, -1.0, 18446744073709551616.0, 0, UINT64_
  * U+10FFFF is refused at the conversion, with RT0009 — the one place a char can come from a
  * number, and therefore the one place the invariant is checked. A macro, as the checked
  * arithmetic is, so the panic's trace starts at the program's line and not in a helper. */
-LYR_NORETURN void lyr_panic_char(uint32_t value);
+LYR_RT_API LYR_NORETURN void lyr_panic_char(uint32_t value);
 #define LYR_CHAR_FROM_U32(v)                                                                            __extension__({                                                                                         uint32_t lyr_c_ = (v);                                                                              if (LYR_UNLIKELY(lyr_c_ > 0x10FFFF || (lyr_c_ >= 0xD800 && lyr_c_ <= 0xDFFF)))                          lyr_panic_char(lyr_c_);                                                                         lyr_c_;                                                                                         })
 
 #endif

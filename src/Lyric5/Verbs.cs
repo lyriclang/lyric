@@ -43,6 +43,7 @@ internal static class Verbs
     [
         new("--opt", "<0-3>", "the profile's optimization level"),
         new("--gc", "<immix|boehm>", "the profile's collector"),
+        new("--runtime", "<static|shared>", "link against the static runtime or shared liblyric"),
         new("--lto", null, "link-time optimization", Negatable: true),
         new("--debug-info", null, "debug information in the binary", Negatable: true),
         new("--deny-warnings", null, "every warning an error", Negatable: true),
