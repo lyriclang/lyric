@@ -186,7 +186,7 @@ public sealed partial class Parser
             {
                 var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                     $"expected field name, got {Shown(_buffer.Current)}");
-                _buffer.Expect(TokenKind.Equal, "LYR-PAR0037",
+                ExpectInitializerEqual(nameTok.Span,
                     "expected '=' in attribute arguments (':' is only for types)");
                 var value = ParseSubExpr();
                 fields.Add(new StructInitField(_sm.Slice(nameTok.Span).ToString(), value,

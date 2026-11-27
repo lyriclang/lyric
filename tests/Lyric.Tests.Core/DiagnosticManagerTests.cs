@@ -244,7 +244,7 @@ public class DiagnosticEngineTests
             "\"notes\":[{\"file\":\"test.lyr\"," +
             "\"start\":{\"line\":1,\"column\":1,\"offset\":0}," +
             "\"end\":{\"line\":1,\"column\":2,\"offset\":1}," +
-            "\"message\":\"here\"}]," +
+            "\"kind\":\"note\",\"message\":\"here\"}]," +
             "\"message\":\"msg\"}" +
             "]}";
         Assert.Equal(expected, sw.ToString());
@@ -257,7 +257,7 @@ public class DiagnosticEngineTests
         de.Report("X", Severity.Error, default, "msg", new DiagnosticNote("bare"));
         var sw = NewWriter();
         de.RenderJson(sw);
-        Assert.Contains("\"notes\":[{\"message\":\"bare\"}]", sw.ToString());
+        Assert.Contains("\"notes\":[{\"kind\":\"note\",\"message\":\"bare\"}]", sw.ToString());
     }
 
     [Fact]
@@ -440,5 +440,59 @@ public class DiagnosticEngineTests
     {
         var de = new DiagnosticEngine(new SourceManager());
         Assert.Throws<ArgumentNullException>(() => de.RenderText(null!));
+    }
+
+    [Fact]
+    public void RenderJson_serializes_primary_label_labels_help_kind_and_fix()
+    {
+        var sm = new SourceManager();
+        var id = sm.AddVirtual("test.lyr", "let x = 1;\nlet y = 2;");
+        var de = new DiagnosticEngine(sm);
+        de.Report(new Diagnostic(
+            "LYR-SEM0001",
+            Severity.Error,
+            new Span(id, 15, 16),
+            "bad value",
+            [
+                DiagnosticNote.Help("try changing it"),
+                DiagnosticNote.Suggest("write '3'", new Replacement(new Span(id, 19, 20), "3", Applicability.Safe)),
+            ])
+        {
+            PrimaryLabel = "here",
+            Labels = [new LabeledSpan(new Span(id, 4, 5), "declared here")],
+        });
+        var sw = NewWriter();
+        de.RenderJson(sw);
+        using var doc = System.Text.Json.JsonDocument.Parse(sw.ToString());
+        var d = doc.RootElement.GetProperty("diagnostics")[0];
+        Assert.Equal("here", d.GetProperty("primaryLabel").GetString());
+        var label = Assert.Single(d.GetProperty("labels").EnumerateArray());
+        Assert.Equal("declared here", label.GetProperty("message").GetString());
+        Assert.Equal("test.lyr", label.GetProperty("file").GetString());
+        Assert.Equal(1, label.GetProperty("start").GetProperty("line").GetInt32());
+        var notes = d.GetProperty("notes").EnumerateArray().ToArray();
+        Assert.Equal("help", notes[0].GetProperty("kind").GetString());
+        Assert.Equal("try changing it", notes[0].GetProperty("message").GetString());
+        Assert.Equal("suggestion", notes[1].GetProperty("kind").GetString());
+        var fix = notes[1].GetProperty("fix");
+        Assert.Equal("3", fix.GetProperty("text").GetString());
+        Assert.Equal("safe", fix.GetProperty("applicability").GetString());
+        Assert.Equal(2, fix.GetProperty("start").GetProperty("line").GetInt32());
+    }
+
+    [Fact]
+    public void DiagnosticsComparer_breaks_ties_deterministically_by_severity_and_message()
+    {
+        var sm = new SourceManager();
+        var id = sm.AddVirtual("t.lyr", "abcdef");
+        var de = new DiagnosticEngine(sm);
+        var span = new Span(id, 1, 2);
+        de.Report("X", Severity.Warning, span, "z-msg");
+        de.Report("X", Severity.Error, span, "b-msg");
+        de.Report("X", Severity.Error, span, "a-msg");
+        var sorted = de.SortedSnapshot();
+        Assert.Equal(
+            [(Severity.Error, "a-msg"), (Severity.Error, "b-msg"), (Severity.Warning, "z-msg")],
+            sorted.Select(d => (d.Severity, d.Message)));
     }
 }

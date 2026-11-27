@@ -355,4 +355,54 @@ public class LintTests
             """;
         Assert.Equal("", Build(App(program: Names)).Err);
     }
+
+    [Fact]
+    public void Stacked_allow_attributes_on_module_suppress_across_doc_comments_imports_and_decls()
+    {
+        var root = App(lints: "warn = [\"missing-module-docs\", \"broken-doc-link\"]", program: """
+            //! See [MissingTarget] for details.
+            @Allow("broken-doc-link")
+            @Allow("naming")
+            @Allow("unused")
+            module;
+
+            import std.io { println };
+
+            fn bad_name(): void {
+                let unused_local = 1;
+            }
+
+            fn main(): void {
+                bad_name();
+            }
+            """);
+        var (exit, error) = Build(root);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("LYR-SEM0068", error);
+        Assert.DoesNotContain("LYR-SEM0224", error);
+        Assert.DoesNotContain("LYR-SEM0215", error);
+        Assert.DoesNotContain("LYR-SEM0071", error);
+        Assert.DoesNotContain("LYR-SEM0072", error);
+    }
+
+    [Fact]
+    public void Stacked_allow_attributes_on_a_function_do_not_trigger_duplicate_attribute_error()
+    {
+        var root = App(program: """
+            @Allow("unused-variable")
+            @Allow("naming")
+            fn helper(): void {
+                let bad_local = 1;
+            }
+
+            fn main(): void {
+                helper();
+            }
+            """);
+        var (exit, error) = Build(root);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("LYR-SEM0068", error);
+        Assert.DoesNotContain("LYR-SEM0071", error);
+        Assert.DoesNotContain("LYR-SEM0215", error);
+    }
 }

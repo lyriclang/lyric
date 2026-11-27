@@ -4105,7 +4105,7 @@ public sealed class TypeChecker
         var type = TypeFacts.Display(returned);
         _de.Report("LYR-SEM0165", Severity.Error, clause.Span,
             $"this 'throws' stands behind '{type}', which may carry a set of its own — it could be the {what}'s or the function's",
-            new DiagnosticNote($"'({type} throws …)' returns a {what} that may end in the error; '({type}) throws …' throws itself"));
+            DiagnosticNote.Help($"'({type} throws …)' returns a {what} that may end in the error; '({type}) throws …' throws itself"));
         return true;
     }
 
@@ -6332,12 +6332,12 @@ public sealed class TypeChecker
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op} null' on '{parameter.Param.Name}' — a bare type parameter is opaque: whether it is "
                 + $"absent is asked of a '?{parameter.Param.Name}'",
-                new DiagnosticNote($"declare the value '?{parameter.Param.Name}' if it may be absent"));
+                DiagnosticNote.Help($"declare the value '?{parameter.Param.Name}' if it may be absent"));
             return;
         }
         _de.Report("LYR-SEM0059", Severity.Error, b.Span,
             $"'{op} null' on '{TypeFacts.Display(value)}' — a value of this type is never null",
-            new DiagnosticNote($"declare it '?{TypeFacts.Display(value)}' if it may be absent"));
+            DiagnosticNote.Help($"declare it '?{TypeFacts.Display(value)}' if it may be absent"));
     }
 
     /// <summary>Can this type conform to an interface at all? Only what can carry a conformance
@@ -7999,6 +7999,8 @@ public sealed class TypeChecker
 
         // Phase B: type arguments from the eagerly typed arguments.
         var substituted = fn;
+        int? missingTypeArgs = null;
+        Span lastWrittenTypeArg = default;
         if (inferable.Length > 0)
         {
             map ??= new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
@@ -8014,17 +8016,8 @@ public sealed class TypeChecker
             {
                 if (written.Length != fsym.Generics.Length)
                 {
-                    // too few: each one left out is a '_' the inference fills — the call it meant
-                    var missing = fsym.Generics.Length - written.Length;
-                    var at = written[^1].Span;
-                    DiagnosticNote[] notes = missing > 0
-                        ? [DiagnosticNote.Suggest(
-                            $"its type parameters are {string.Join(", ", fsym.Generics.Select(g => g.Name))}; '_' leaves one to the inference",
-                            new Replacement(new Span(at.File, at.End, at.End), string.Concat(Enumerable.Repeat(", _", missing)), Applicability.Safe))]
-                        : [];
-                    _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, call.Span,
-                        $"generic function '{fsym.Name}' expects {fsym.Generics.Length} type "
-                        + $"argument(s), got {written.Length}", notes));
+                    missingTypeArgs = fsym.Generics.Length - written.Length;
+                    lastWrittenTypeArg = written[^1].Span;
                 }
 
                 // A placeholder ('collect<_, int>(xs)') is not bound here: it is the one
@@ -8105,6 +8098,29 @@ public sealed class TypeChecker
             // position expects is the one already said ('let xs: List<Equatable> = List.new()',
             // LYR-SEM0126 at the type): it would have determined the argument.
             var faulty = argTypes.Any(t => t is not null && ContainsError(t)) || expected is { IsError: true };
+            if (missingTypeArgs is { } missingCount && fsym is not null)
+            {
+                // too few: each one left out is a '_' the inference fills, safe only when every
+                // omitted parameter actually resolved via inference
+                DiagnosticNote[] notes;
+                if (missingCount > 0)
+                {
+                    var inferableMissing = !faulty
+                        && fsym.Generics.Skip(call.TypeArguments!.Length).All(map.ContainsKey);
+                    notes =
+                    [
+                        DiagnosticNote.Suggest(
+                            $"its type parameters are {string.Join(", ", fsym.Generics.Select(g => g.Name))}; '_' leaves one to the inference",
+                            new Replacement(new Span(lastWrittenTypeArg.File, lastWrittenTypeArg.End, lastWrittenTypeArg.End),
+                                string.Concat(Enumerable.Repeat(", _", missingCount)),
+                                inferableMissing ? Applicability.Safe : Applicability.NeedsReview)),
+                    ];
+                }
+                else notes = [];
+                _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, call.Span,
+                    $"generic function '{fsym.Name}' expects {fsym.Generics.Length} type "
+                    + $"argument(s), got {call.TypeArguments!.Length}", notes));
+            }
             if (!faulty && fsym is not null && _pendingRounds == 0)
                 foreach (var generic in fsym.Generics)
                     if (!map.ContainsKey(generic))
@@ -8333,7 +8349,7 @@ public sealed class TypeChecker
                     _de.Report("LYR-SEM0001", Severity.Error, a.Span,
                         $"'{TypeFacts.Display(handed)}' is one argument here, and '{ps![^1].Name}' takes values of "
                         + $"'{TypeFacts.Display(elem.Element)}'",
-                        new DiagnosticNote("to hand the array on as the rest, spread it: write '...' behind the argument"));
+                        DiagnosticNote.Help("to hand the array on as the rest, spread it: write '...' behind the argument"));
                     continue;
                 }
                 CheckAssignable(a, argTypes[i]!, elem.Element, a.Span);
@@ -11167,8 +11183,11 @@ public sealed class TypeChecker
             var ts = CheckAttribute5(attribute, site, targetIsGeneric, scope, targetDescription);
             if (ts is null) continue;
             if (seen.Contains(ts))
-                _de.Report("LYR-SEM0068", Severity.Error, attribute.PathSpan,
-                    $"'@{ts.Name}' sits on this declaration twice");
+            {
+                if (!IsStackableLintAttribute(ts))
+                    _de.Report("LYR-SEM0068", Severity.Error, attribute.PathSpan,
+                        $"'@{ts.Name}' sits on this declaration twice");
+            }
             else
                 seen.Add(ts);
         }
@@ -11180,6 +11199,12 @@ public sealed class TypeChecker
                 "'@NoInline' contradicts the '@AlwaysInline' beside it — a function takes one of the two hints");
         return seen;
     }
+
+    private bool IsStackableLintAttribute(TypeSymbol ts) =>
+        _coreMembers is { } core
+        && (ReferenceEquals(ts, core.LookupLocal("Allow"))
+            || ReferenceEquals(ts, core.LookupLocal("Warn"))
+            || ReferenceEquals(ts, core.LookupLocal("Deny")));
 
     /// <summary>
     /// A function marked <c>@Test</c>: <c>lyric test</c> calls
@@ -11435,7 +11460,7 @@ public sealed class TypeChecker
                 var names = string.Join(", ", si.Fields.Select(f => f.Name));
                 _de.Report("LYR-SEM0011", Severity.Error, si.Span,
                     $"'{string.Join('.', si.Path)}' is no type, and '{{ {names} }}' reads as an initializer's fields",
-                    new DiagnosticNote($"a trailing block names its parameters before '=>': '{si.Path[^1]} {{ {names} => … }}'"));
+                    DiagnosticNote.Help($"a trailing block names its parameters before '=>': '{si.Path[^1]} {{ {names} => … }}'"));
             }
             // A name that is no type, before braces that read as an initializer's: 'run { x = 5 }'.
             // It said nothing — the error type went on to the lowering, which stopped on it. The
@@ -11444,7 +11469,7 @@ public sealed class TypeChecker
                 _de.Report("LYR-SEM0011", Severity.Error, si.Span,
                     $"'{string.Join('.', si.Path)}' is no type, and '{{ {si.Fields.FirstOrDefault()?.Name ?? "…"} = … }}' "
                     + "reads as an initializer's fields",
-                    new DiagnosticNote("a trailing block that assigns ends the assignment with ';' — "
+                    DiagnosticNote.Help("a trailing block that assigns ends the assignment with ';' — "
                         + $"'{si.Path[^1]} {{ {si.Fields.FirstOrDefault()?.Name ?? "x"} = …; }}'"));
             foreach (var f in si.Fields) CheckExpr(f.Value, scope);
             return LyrType.Error;
@@ -12218,7 +12243,7 @@ public sealed class TypeChecker
         if (_nonExhaustive is { } open)
             _de.Report("LYR-SEM0050", Severity.Error, match.Span,
                 $"match on '{TypeFacts.Display(scrutinee)}' is not exhaustive — {what}",
-                new DiagnosticNote($"'{open.Name}' is '@NonExhaustive': a later version of its package may add to it, "
+                DiagnosticNote.Help($"'{open.Name}' is '@NonExhaustive': a later version of its package may add to it, "
                                    + "so a match outside that package covers it with a '_' or binding arm"));
         else
             _de.Report("LYR-SEM0050", Severity.Error, match.Span,

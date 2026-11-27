@@ -666,7 +666,7 @@ public sealed partial class Parser
                     var field = _buffer.Peek(1).TokenKind == TokenKind.Identifier ? _sm.Slice(_buffer.Peek(1).Span).ToString() : null;
                     _de.Report("LYR-PAR0055", Severity.Error, Span.Union(named.Span, open.Span),
                         $"'{named.Name} {{ … }}' reads as an initializer, and an initializer begins no statement — its value would be dropped",
-                        new DiagnosticNote(field is null
+                        DiagnosticNote.Help(field is null
                             ? $"a call with a trailing block holds a statement: '{named.Name} {{ …; }}'"
                             : $"if '{named.Name}' is called with a trailing block, the block's assignment ends with ';': '{named.Name} {{ {field} = …; }}'"));
                     var behind = AfterGroup(0);
@@ -1256,13 +1256,7 @@ public sealed partial class Parser
                 if (!_buffer.Match(TokenKind.Comma)) break;
                 continue;
             }
-            if (_buffer.Check(TokenKind.Colon))
-            {
-                var colon = _buffer.Advance();
-                _de.Report(new Diagnostic("LYR-PAR0037", Severity.Error, colon.Span, "expected '=' in struct initializer (':' is only for types)",
-                    [DiagnosticNote.Suggest("write '='", new Replacement(colon.Span, " =", Applicability.Safe))]));
-            }
-            else _buffer.Expect(TokenKind.Equal, "LYR-PAR0037", "expected '=' in struct initializer (':' is only for types)");
+            ExpectInitializerEqual(nameTok.Span, "expected '=' in struct initializer (':' is only for types)");
             var value = ParseSubExpr();
             fields.Add(new StructInitField(fieldName, value,
                 Span.Union(nameTok.Span, Whole(value))) { NameSpan = nameTok.Span });
@@ -1270,6 +1264,34 @@ public sealed partial class Parser
         }
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close struct initializer");
         return (fields.ToArray(), rounds.ToArray(), close.Span);
+    }
+
+    private void ExpectInitializerEqual(Span beforeSpan, string message)
+    {
+        if (_buffer.Check(TokenKind.Colon))
+        {
+            var colon = _buffer.Advance();
+            _de.Report(new Diagnostic("LYR-PAR0037", Severity.Error, colon.Span, message,
+                [DiagnosticNote.Suggest("write '='", ReplaceColonWithEquals(colon.Span))]));
+            return;
+        }
+        if (_buffer.Match(TokenKind.Equal)) return;
+
+        var cur = _buffer.Current;
+        DiagnosticNote[]? notes = cur.TokenKind is not (TokenKind.RBrace or TokenKind.Comma or TokenKind.Semicolon or TokenKind.Eof)
+            && beforeSpan.File == cur.Span.File && beforeSpan.End <= cur.Span.Start
+            ? [DiagnosticNote.Suggest("write '='", new Replacement(new Span(beforeSpan.File, beforeSpan.End, cur.Span.Start), " = ", Applicability.Safe))]
+            : null;
+        _de.Report(new Diagnostic("LYR-PAR0037", Severity.Error, cur.Span, message, notes));
+    }
+
+    private Replacement ReplaceColonWithEquals(Span colon)
+    {
+        var text = _sm.GetText(colon.File);
+        var hasBefore = colon.Start > 0 && text[colon.Start - 1] is ' ' or '\t';
+        var hasAfter = colon.End < text.Length && text[colon.End] is ' ' or '\t' or '\r' or '\n';
+        var replacement = (hasBefore ? "" : " ") + "=" + (hasAfter ? "" : " ");
+        return new Replacement(colon, replacement, Applicability.Safe);
     }
 
     /// <summary>
@@ -1352,8 +1374,8 @@ public sealed partial class Parser
     {
         var open = _buffer.Advance(); // '['
         var info = ParseExpr(0);
-        _buffer.Expect(TokenKind.RBracket, "LYR-PAR0003", "expected ']' after the field's info");
-        _buffer.Expect(TokenKind.Equal, "LYR-PAR0037", "expected '=' after '[f]' in the initializer");
+        var closeBracket = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0003", "expected ']' after the field's info");
+        ExpectInitializerEqual(closeBracket.Span, "expected '=' after '[f]' in the initializer");
         var value = ParseSubExpr();
         return new StructInitField("", value, Span.Union(open.Span, Whole(value))) { NameSpan = Span.Union(open.Span, Whole(info)), Info = info };
     }
@@ -2026,7 +2048,7 @@ public sealed partial class Parser
                 _de.Report("LYR-PAR0056", Severity.Error, _buffer.Current.Span,
                     $"this 'throws' stands behind '{written}', a function type that is itself a return type — it could be "
                     + "the set of the function returned or of the one that returns it",
-                    new DiagnosticNote($"'({written} throws …)' is a function that throws; '({written}) throws …' gives the set to the one that returns it"));
+                    DiagnosticNote.Help($"'({written} throws …)' is a function that throws; '({written}) throws …' gives the set to the one that returns it"));
             }
             throws = ParseTypeThrows(_buffer.Advance().Span);
         }

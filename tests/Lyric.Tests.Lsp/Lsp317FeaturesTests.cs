@@ -90,6 +90,20 @@ public sealed class Lsp317FeaturesTests : IDisposable
         var attrItems = CompletionProvider.At(attrPath, attrSrc.Remove(attrOff, 1), attrOff, Single.Options(attrPath));
         Assert.NotNull(attrItems);
         Assert.Contains(attrItems, i => i.Label == "Test");
+
+        // 4. '@' on module header restricts attribute completions to OnModule / OnAny
+        const string modAttrSrc = "@$\nmodule;\nfn helper(): void { }\n";
+        var modAttrOff = modAttrSrc.IndexOf('$');
+        var modAttrPath = Path.Combine(AppContext.BaseDirectory, "modattr.lyr");
+        var modAttrItems = CompletionProvider.At(modAttrPath, modAttrSrc.Remove(modAttrOff, 1), modAttrOff, Single.Options(modAttrPath));
+        Assert.NotNull(modAttrItems);
+        Assert.Contains(modAttrItems, i => i.Label == "Allow");
+        Assert.Contains(modAttrItems, i => i.Label == "Warn");
+        Assert.Contains(modAttrItems, i => i.Label == "Deny");
+        Assert.Contains(modAttrItems, i => i.Label == "Deprecated");
+        Assert.DoesNotContain(modAttrItems, i => i.Label == "Test");
+        Assert.DoesNotContain(modAttrItems, i => i.Label == "MustUse");
+        Assert.DoesNotContain(modAttrItems, i => i.Label == "AlwaysInline");
     }
 
     [Fact]

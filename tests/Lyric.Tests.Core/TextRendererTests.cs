@@ -148,8 +148,10 @@ public class TextRendererTests
     public void A_finding_without_a_place_says_its_notes_as_lines()
     {
         var de = new DiagnosticEngine(new SourceManager());
-        de.Report("X", Severity.Error, default, "no input", new DiagnosticNote("a note"));
-        Assert.Equal("error[X]: no input\n  = note: a note\n\n", Render(de));
+        de.Report("X", Severity.Error, default, "no input",
+            new DiagnosticNote("a note"),
+            DiagnosticNote.Help("try passing a file"));
+        Assert.Equal("error[X]: no input\n  = note: a note\n  = help: try passing a file\n\n", Render(de));
     }
 
     [Fact]

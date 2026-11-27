@@ -352,13 +352,37 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
             if (first) first = false;
             else output.Write(",");
 
-            // A diagnostic without notes serializes exactly as it always did; the key appears only
-            // when there is something to put under it.
+            string optionalPrimaryLabelPart = diagnostic.PrimaryLabel is { } primaryLabel
+                ? $"\"primaryLabel\":\"{JsonEscapedStringHelper(primaryLabel)}\","
+                : "";
+
+            string optionalLabelsPart = "";
+            if (diagnostic.Labels is { Count: > 0 } labels)
+            {
+                var labelParts = labels.Select(label =>
+                    $"{{{JsonPositionPart(label.Span)}\"message\":\"{JsonEscapedStringHelper(label.Label)}\"}}");
+                optionalLabelsPart = $"\"labels\":[{string.Join(",", labelParts)}],";
+            }
+
+            // A diagnostic without notes serializes without the notes key; each note carries its
+            // kind and optional replacement fix.
             string optionalNotesPart = "";
             if (diagnostic.Notes is { Count: > 0 } notes)
             {
                 var parts = notes.Select(note =>
-                    $"{{{JsonPositionPart(note.Location)}\"message\":\"{JsonEscapedStringHelper(note.Message)}\"}}");
+                {
+                    var kind = note.Kind switch
+                    {
+                        NoteKind.Help => "help",
+                        NoteKind.Suggestion => "suggestion",
+                        NoteKind.Category => "category",
+                        _ => "note",
+                    };
+                    var fixPart = note.Fix is { } fix
+                        ? $"\"fix\":{{{JsonPositionPart(fix.Span)}\"text\":\"{JsonEscapedStringHelper(fix.Text)}\",\"applicability\":\"{(fix.Applicability == Applicability.Safe ? "safe" : "needs-review")}\"}},"
+                        : "";
+                    return $"{{{JsonPositionPart(note.Location)}\"kind\":\"{kind}\",{fixPart}\"message\":\"{JsonEscapedStringHelper(note.Message)}\"}}";
+                });
                 optionalNotesPart = $"\"notes\":[{string.Join(",", parts)}],";
             }
 
@@ -366,6 +390,8 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
             (
                 $"{{\"code\":\"{JsonEscapedStringHelper(diagnostic.Code)}\",\"severity\":\"{diagnostic.Severity.ToDisplayString()}\","
                 + JsonPositionPart(diagnostic.Span)
+                + optionalPrimaryLabelPart
+                + optionalLabelsPart
                 + optionalNotesPart
                 + $"\"message\":\"{JsonEscapedStringHelper(diagnostic.Message)}\"}}"
             );

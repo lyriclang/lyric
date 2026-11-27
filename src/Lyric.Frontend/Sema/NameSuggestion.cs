@@ -13,7 +13,7 @@ internal static class NameSuggestion
 {
     /// <summary>The suggestion as a ready note, or <c>null</c> for none.</summary>
     public static DiagnosticNote? Note(string written, IEnumerable<string> candidates) =>
-        For(written, candidates) is { } best ? new DiagnosticNote($"did you mean '{best}'?") : null;
+        For(written, candidates) is { } best ? DiagnosticNote.Help($"did you mean '{best}'?") : null;
 
     /// <summary>The suggestion as a change of the name at <paramref name="at"/> — one a reader
     /// decides on: a close name is a guess.</summary>

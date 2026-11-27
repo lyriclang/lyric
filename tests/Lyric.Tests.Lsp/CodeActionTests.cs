@@ -112,7 +112,42 @@ public sealed class CodeActionTests
     {
         var (_, actions) = await ActionsFor("fn main(): int {\n    let unused = 1;\n    return 0;\n}\n");
         var allow = Assert.Single(actions, a => a.GetProperty("title").GetString()!.StartsWith("allow 'unused-variable'", StringComparison.Ordinal));
-        Assert.Equal((0, 0, 0, 0, "@Allow(\"LYR-SEM0071\")\n"), OnlyEdit(allow));
+        Assert.Equal((0, 0, 0, 0, "@Allow(\"unused-variable\")\n"), OnlyEdit(allow));
+    }
+
+    [Fact]
+    public async Task A_lint_can_be_allowed_above_module_header_using_canonical_lint_name()
+    {
+        var (_, actions) = await ActionsFor("module;\nimport std.io { println };\nfn main(): int { return 0; }\n");
+        var allow = Assert.Single(actions, a => a.GetProperty("title").GetString() == "allow 'unused-import' in this module (@Allow(\"unused-import\"))");
+        Assert.Equal((0, 0, 0, 0, "@Allow(\"unused-import\")\n"), OnlyEdit(allow));
+    }
+
+    [Fact]
+    public async Task Unresolved_generic_type_offers_auto_import_for_stripped_type_name()
+    {
+        var index = new WorkspaceSymbolIndex();
+        var depPath = Path.Combine(AppContext.BaseDirectory, "dep_bucket.lyr");
+        var depText = "pub struct Bucket<K, V> { len: int }\n";
+        var depRes = Lyric.Compiler.SourceCompiler.Check(Lyric.Compiler.ScriptSource.FromBuffer(depPath, depText, "app.collections"), Single.Options(depPath));
+        Assert.NotNull(depRes.Model);
+        index.UpdateCompilation(depRes.Model!, depRes.Sources);
+        Assert.NotEmpty(index.FindExportsByName("Bucket"));
+
+        var path = BufferPath();
+        var uri = DocumentUri.FromFilePath(path);
+        var text = "fn main(): void {\n    let m: ?Bucket<string, int> = null;\n}\n";
+        var res = Lyric.Compiler.SourceCompiler.Check(Lyric.Compiler.ScriptSource.FromBuffer(path, text), Single.Options(path));
+        Assert.NotNull(res.Model);
+        var file = DiagnosticMapper.FindFile(res.Sources, path);
+        var snap = new AnalysisSnapshot(res.Model!, res.Sources, file, res.Model!.Entry, text, 1, false);
+        var diags = res.Diagnostics.SortedSnapshot();
+        Assert.Contains(diags, d => d.Code == "LYR-SEM0011");
+        var actions = CodeActionProvider.At(path, uri,
+            new Lyric.Lsp.Protocol.Range { Start = new Position { Line = 0, Character = 0 }, End = new Position { Line = 3, Character = 0 } },
+            res.Sources, diags, snap, "5.0.0", index);
+        var importAction = Assert.Single(actions, a => a.Title == "Import 'Bucket' from app.collections");
+        Assert.Equal("import app.collections { Bucket };\n", importAction.Edit!.Changes![uri][0].NewText);
     }
 
     [Fact]

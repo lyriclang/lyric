@@ -72,7 +72,7 @@ internal sealed partial class WarningAnalyzer
             if (!named.Contains(g.Name) && !g.Name.StartsWith('_'))
                 _de.Report("LYR-SEM0200", Severity.Warning, g.NameSpan,
                     $"the type parameter '{g.Name}' is never used",
-                    new DiagnosticNote("take it out, or name it where the declaration needs it"));
+                    DiagnosticNote.Help("take it out, or name it where the declaration needs it"));
     }
 
     // ─── a function's lints ───────────────────────────────────────────────
@@ -118,7 +118,7 @@ internal sealed partial class WarningAnalyzer
             if (p.Name.StartsWith('_') || named.Contains(p.Name)) continue;
             if (!_paramSymbols.TryGetValue(p, out var symbol) || _used.Contains(symbol)) continue;
             _de.Report("LYR-SEM0198", Severity.Warning, p.NameSpan, $"the parameter '{p.Name}' is never used",
-                new DiagnosticNote($"name it '_{p.Name}' when it is deliberately unused"));
+                DiagnosticNote.Help($"name it '_{p.Name}' when it is deliberately unused"));
         }
     }
 
@@ -186,7 +186,7 @@ internal sealed partial class WarningAnalyzer
                 if (isImplicit && implicitIt > 0 && Names(lam.Body, "it"))
                     _de.Report("LYR-SEM0209", Severity.Warning, new Span(lam.Span.File, lam.Span.Start, lam.Span.Start + 1),
                         "this block's 'it' hides the 'it' of the block around it",
-                        new DiagnosticNote("name the parameter of one of them: '{ x => … }'"));
+                        DiagnosticNote.Help("name the parameter of one of them: '{ x => … }'"));
                 scopes.Add(lam.Parameters.Where(p => p.Name != "_" && (p.Name != "it" || !isImplicit))
                     .ToDictionary(p => p.Name, p => p.Span, StringComparer.Ordinal));
                 Visit(lam.Body, scopes, modules, isImplicit ? implicitIt + 1 : implicitIt);
@@ -259,7 +259,7 @@ internal sealed partial class WarningAnalyzer
             if (outer >= 0 && text[outer] == '(') return;
         }
         _de.Report("LYR-SEM0202", Severity.Warning, assign.Span, "this condition assigns — was '==' meant?",
-            new DiagnosticNote("write '==' to compare, or '((…))' to assign on purpose"));
+            DiagnosticNote.Help("write '==' to compare, or '((…))' to assign on purpose"));
     }
 
     /// <summary>comparison-always and float-equality.</summary>
@@ -270,7 +270,7 @@ internal sealed partial class WarningAnalyzer
         if (bin.Operator is BinaryOp.Eq or BinaryOp.Ne && TypeFacts.IsFloat(left) && TypeFacts.IsFloat(right))
             _de.Report("LYR-SEM0205", Severity.Warning, bin.Span,
                 $"'{(bin.Operator == BinaryOp.Eq ? "==" : "!=")}' on floats compares the bits a computation happened to round to",
-                new DiagnosticNote("compare the difference with a tolerance"));
+                DiagnosticNote.Help("compare the difference with a tolerance"));
 
         static bool Unsigned(LyrType t) => t is PrimitiveType { Kind: PrimitiveKind.Uint or PrimitiveKind.Uint8 or PrimitiveKind.Uint16 or PrimitiveKind.Uint32 };
         static bool Zero(Expr e) => e is IntLiteralExpr { Value: 0 };
@@ -317,7 +317,7 @@ internal sealed partial class WarningAnalyzer
             if (list.All(n => n is IdentifierExpr id && _writeOnly.Contains(id)))
                 _de.Report("LYR-SEM0199", Severity.Warning, binding.NameSpan,
                     $"'{binding.Name}' is assigned, and no value it holds is ever read",
-                    new DiagnosticNote("take out the assignments, or read what they store"));
+                    DiagnosticNote.Help("take out the assignments, or read what they store"));
         }
     }
 
@@ -354,7 +354,7 @@ internal sealed partial class WarningAnalyzer
                 if (module.Members.LookupLocal(named.Name) is not { } symbol || reached.Contains(symbol)) continue;
                 _de.Report("LYR-SEM0201", Severity.Warning, named.NameSpan,
                     $"'{named.Name}' is never used",
-                    new DiagnosticNote("take it out, or make it 'pub' where another package uses it"));
+                    DiagnosticNote.Help("take it out, or make it 'pub' where another package uses it"));
             }
         }
     }
@@ -383,7 +383,7 @@ internal sealed partial class WarningAnalyzer
                     if (PackageOf(_binding.Resolve(iface) ?? _types.RefOf(iface)) is { } theirs && theirs != own)
                         _de.Report("LYR-SEM0211", Severity.Warning, iface.Span,
                             "this conformance is of another package's type to another package's interface",
-                            new DiagnosticNote("a second package with the same block would claim it as well: conform in the type's or the interface's package"));
+                            DiagnosticNote.Help("a second package with the same block would claim it as well: conform in the type's or the interface's package"));
             }
         }
     }

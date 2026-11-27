@@ -411,7 +411,7 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | # | Entscheidung | Betrifft |
 |---|---|---|
 | A10 | **`config.toml` nennt nur das Default-Toolchain** (C4 setzte es in die Präzedenzleiter): benutzerweite Einstellungen sind eine Tür nach 5.0 | C4, T7 |
-| A11 | **`[lints]` nimmt nur Arrays**, keinen Gruppenschlüssel (`warnings = "deny"`, L2/L3; das Beispiel in W2 hat schon Arrays); `@Allow` steht nur an Deklarationen (das Modul entfiel 2026-10-22, 09 A11). Gruppenschlüssel sind eine Tür nach 5.0; `--deny-warnings` gibt es | L1–L3 |
+| A11 | **`[lints]` nimmt nur Arrays**, keinen Gruppenschlüssel (`warnings = "deny"`, L2/L3; das Beispiel in W2 hat schon Arrays); `@Allow`/`@Warn`/`@Deny` stehen an Deklarationen und am Modulkopf `module;` (07 D6) und dürfen dort gestapelt werden. Gruppenschlüssel sind eine Tür nach 5.0; `--deny-warnings` gibt es | L1–L3 |
 | A12 | **Optionen je Verb, und `test` endet mit 0 oder 1** — die Spec folgt dem Gebauten (Spec 14): jede Option, `-C` und `--json` eingeschlossen, steht in der Tabelle der Verben, die sie nehmen (Spec 14 §5); `lyric test` sagt, ob alle Tests grün sind, nicht wie ein einzelner endete. C3 und C5 sind in diesen Teilen überholt | C3, C5 |
 | B9 | **`lyric doctor` und `lyric demangle` gibt es in 5.0 nicht** (T1, E9): `lyric env` sagt, was `doctor` sagen sollte; die Namen im C sind lesbar. Tür nach 5.0 | T1, E9 |
 | B10 | **`lyric lsp --version`** wird gebaut (T6): die Clients prüfen es. Was `--version` außerdem nennt (`std`) und die Regel zur Deprecation (C10) sind eine Tür nach 5.0. Uhr: M17 S12e | C10, T6 |

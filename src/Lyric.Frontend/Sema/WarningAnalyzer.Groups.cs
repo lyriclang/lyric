@@ -56,7 +56,7 @@ internal sealed partial class WarningAnalyzer
             {
                 _de.Report("LYR-SEM0216", Severity.Warning, new Span(ast.Span.File, 0, 0),
                     $"the module '{module.FullName}' is named '{segment}', a name Windows keeps for a device",
-                    new DiagnosticNote("a file of that name cannot be made on Windows: name the module otherwise"));
+                    DiagnosticNote.Help("a file of that name cannot be made on Windows: name the module otherwise"));
                 return;
             }
     }
@@ -70,14 +70,19 @@ internal sealed partial class WarningAnalyzer
         if (last.Any(char.IsUpper))
             _de.Report("LYR-SEM0215", Severity.Warning, new Span(ast.Span.File, 0, 0),
                 $"the module '{module.FullName}' has capitals in its name: a module is named in lower case",
-                new DiagnosticNote($"'{last.ToLowerInvariant()}'"));
+                DiagnosticNote.Help($"'{last.ToLowerInvariant()}'"));
 
         void Type(string name, Span at) { if (!Pascal(name)) Say(name, at, "a type", ToPascal(name), "PascalCase"); }
         void Value(string name, Span at, string what) { if (!Camel(name)) Say(name, at, what, ToCamel(name), "camelCase"); }
         // the name where it is declared; its uses are the editor's rename, so a reader decides
-        void Say(string name, Span at, string what, string better, string form) =>
-            _de.Report("LYR-SEM0215", Severity.Warning, at, $"'{name}' is {what}, and {what[2..]}s are named in {form}",
-                DiagnosticNote.Suggest($"'{better}'", new Replacement(at, better, Applicability.NeedsReview)));
+        void Say(string name, Span at, string what, string better, string form)
+        {
+            if (string.Equals(better, name, StringComparison.Ordinal))
+                _de.Report("LYR-SEM0215", Severity.Warning, at, $"'{name}' is {what}, and {what[2..]}s are named in {form}");
+            else
+                _de.Report("LYR-SEM0215", Severity.Warning, at, $"'{name}' is {what}, and {what[2..]}s are named in {form}",
+                    DiagnosticNote.Suggest($"'{better}'", new Replacement(at, better, Applicability.NeedsReview)));
+        }
         void Generics(GenericParam[] generics) { foreach (var g in generics) Type(g.Name, g.NameSpan); }
         void Function(FunctionDecl f)
         {
@@ -188,7 +193,7 @@ internal sealed partial class WarningAnalyzer
                 return;
             case WhileStmt { Condition: BoolLiteralExpr { Value: true } } w:
                 _de.Report("LYR-SEM0219", Severity.Warning, new Span(w.Span.File, w.Span.Start, w.Condition.Span.End + 1),
-                    "'while (true)' is a 'loop'", new DiagnosticNote("write 'loop { … }'"));
+                    "'while (true)' is a 'loop'", DiagnosticNote.Help("write 'loop { … }'"));
                 break;
             case CallExpr { Callee: MemberExpr { Member: "clone" } member, Arguments: [] } call:
                 WarnRedundantClone(call, member);
@@ -213,7 +218,7 @@ internal sealed partial class WarningAnalyzer
         if (type is ErrorType || !CopiedWhole(type, [])) return;
         _de.Report("LYR-SEM0217", Severity.Warning, call.Span,
             $"'clone()' of a '{TypeFacts.Display(type)}' makes what a copy makes",
-            new DiagnosticNote("use the value itself: a copy of it is a value of its own"));
+            DiagnosticNote.Help("use the value itself: a copy of it is a value of its own"));
     }
 
     private bool CopiedWhole(LyrType type, HashSet<TypeSymbol> seen)
@@ -251,7 +256,7 @@ internal sealed partial class WarningAnalyzer
             && declared.Span.Start >= loop.Span.Start && declared.Span.End <= loop.Span.End) return;
         _de.Report("LYR-SEM0220", Severity.Warning, assign.Span,
             "this grows a string with '+' in a loop: each round copies all of it",
-            new DiagnosticNote("append to a 'StringBuilder' and take its 'toString()' after the loop"));
+            DiagnosticNote.Help("append to a 'StringBuilder' and take its 'toString()' after the loop"));
     }
 
     /// <summary>boxed-interface-in-hot-loop: in a loop, a value of a struct or a number passed where
@@ -267,7 +272,7 @@ internal sealed partial class WarningAnalyzer
                 || TypeFacts.KindOf(argument) is TypeSymbolKind.Struct or TypeSymbolKind.Enum)
                 _de.Report("LYR-SEM0222", Severity.Warning, call.Arguments[i].Span,
                     $"in a loop, this '{TypeFacts.Display(argument)}' is boxed as a '{TypeFacts.Display(fn.Parameters[i])}' each round",
-                    new DiagnosticNote("take a type parameter constrained by the interface instead, or box it once before the loop"));
+                    DiagnosticNote.Help("take a type parameter constrained by the interface instead, or box it once before the loop"));
         }
     }
 
@@ -283,7 +288,7 @@ internal sealed partial class WarningAnalyzer
             if (size > 64)
                 _de.Report("LYR-SEM0221", Severity.Warning, p.NameSpan,
                     $"'{p.Name}' is a '{TypeFacts.Display(type)}' of at least {size} bytes, copied at each call",
-                    new DiagnosticNote("make the type a class, or pass a smaller part of it"));
+                    DiagnosticNote.Help("make the type a class, or pass a smaller part of it"));
         }
     }
 
@@ -344,7 +349,7 @@ internal sealed partial class WarningAnalyzer
             if (g.Binding.IsMutable)
                 _de.Report("LYR-SEM0213", Severity.Warning, g.NameSpan,
                     $"'{g.Name}' is a module 'var' in a program that starts threads: two of them may write it at once",
-                    new DiagnosticNote("hold it in an 'Atomic' or behind a 'Mutex' (std.sync), or keep it to one thread"));
+                    DiagnosticNote.Help("hold it in an 'Atomic' or behind a 'Mutex' (std.sync), or keep it to one thread"));
     }
 
     // ─── docs ─────────────────────────────────────────────────────────────
@@ -361,7 +366,7 @@ internal sealed partial class WarningAnalyzer
             anyPub = true;
             if (docs.Of(node) is null)
                 _de.Report("LYR-SEM0223", Severity.Warning, at, $"the pub {what} '{name}' has no documentation",
-                    new DiagnosticNote("say what it is in a '///' above it"));
+                    DiagnosticNote.Help("say what it is in a '///' above it"));
         }
         HashSet<string> Answered(TypeNode[] interfaces)
         {
@@ -405,7 +410,7 @@ internal sealed partial class WarningAnalyzer
         if (!text.TrimStart('﻿', ' ', '\t', '\r', '\n').StartsWith("//!", StringComparison.Ordinal))
             _de.Report("LYR-SEM0225", Severity.Warning, new Span(ast.Span.File, 0, 0),
                 $"the module '{module.FullName}' declares pub names and has no documentation",
-                new DiagnosticNote("say what the module is for in '//!' lines at the top of the file"));
+                DiagnosticNote.Help("say what the module is for in '//!' lines at the top of the file"));
     }
 
     /// <summary>broken-doc-link: <c>[Type]</c> or <c>[Type.member]</c> in a <c>///</c> or in the
@@ -419,11 +424,11 @@ internal sealed partial class WarningAnalyzer
                 if (hit is null)
                     _de.Report("LYR-SEM0224", Severity.Warning, new Span(ast.Span.File, 0, 0),
                         $"the documentation of the module '{module.FullName}' links '[{target}]', which names nothing here",
-                        new DiagnosticNote("name a type, a function or a member the module sees, or write it in backticks"));
+                        DiagnosticNote.Help("name a type, a function or a member the module sees, or write it in backticks"));
         foreach (var link in links.Of(module, ast))
             if (link.Hit is null && link.Node is INamedDecl named)
                 _de.Report("LYR-SEM0224", Severity.Warning, named.NameSpan,
                     $"the documentation of '{named.Name}' links '[{link.Target}]', which names nothing here",
-                    new DiagnosticNote("name a type, a function or a member the module sees, or write it in backticks"));
+                    DiagnosticNote.Help("name a type, a function or a member the module sees, or write it in backticks"));
     }
 }

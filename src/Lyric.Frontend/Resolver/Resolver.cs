@@ -601,7 +601,7 @@ public sealed class Resolver
             if (imp.Path is [var package, Compilation.RootModuleFile])
                 _de.Report("LYR-RES0003", Severity.Error, imp.Span,
                     $"cannot find module '{string.Join('.', imp.Path)}'",
-                    new DiagnosticNote($"a package's 'src/{Compilation.RootModuleFile}.lyr' is the module "
+                    DiagnosticNote.Help($"a package's 'src/{Compilation.RootModuleFile}.lyr' is the module "
                         + $"'{package}' itself — import '{package}'"));
             else
             {

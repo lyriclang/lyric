@@ -46,8 +46,9 @@ public static class LintFilter
                 var mark = marks.FirstOrDefault(m => m.Symbol is not null && ReferenceEquals(target, m.Symbol));
                 if (mark.Symbol is null) continue;
                 var selector = fieldsOf(attribute)?.GetValueOrDefault("lint") ?? "";
+                var extent = node is Module m ? new Span(m.Span.File, 0, int.MaxValue) : node.Span;
                 if (DiagnosticCatalog.Select(selector) is { } named)
-                    sites.Add(new Site(node.Span, selector, named.Lints, named.Specificity, mark.Level, mark.Name, attribute));
+                    sites.Add(new Site(extent, selector, named.Lints, named.Specificity, mark.Level, mark.Name, attribute));
                 else
                     diagnostics.Report("LYR-SEM0179", Severity.Error, attribute.Span,
                         $"'@{mark.Name}' names a lint by its name, its group or its code — there is no lint '{selector}'"

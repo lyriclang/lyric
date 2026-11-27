@@ -10,6 +10,10 @@ public class DiagnosticsComparer: IComparer<Diagnostic>
         if (spanStartComparison != 0) return spanStartComparison;
         var spanEndComparison = x.Span.End.CompareTo(y.Span.End);
         if (spanEndComparison != 0) return spanEndComparison;
-        return string.Compare(x.Code, y.Code, StringComparison.Ordinal);
+        var codeComparison = string.Compare(x.Code, y.Code, StringComparison.Ordinal);
+        if (codeComparison != 0) return codeComparison;
+        var severityComparison = x.Severity.CompareTo(y.Severity);
+        if (severityComparison != 0) return severityComparison;
+        return string.Compare(x.Message, y.Message, StringComparison.Ordinal);
     }
 }

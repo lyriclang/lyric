@@ -74,10 +74,10 @@ public static class CodeActionProvider
             }
 
             if (index is not null
-                && finding.Code is "LYR-SEM0002" or "LYR-RES0002"
+                && finding.Code is "LYR-SEM0002" or "LYR-RES0002" or "LYR-SEM0011"
                 && finding.Span.File.IsValid)
             {
-                var unresolved = sources.Slice(finding.Span).ToString().Trim();
+                var unresolved = UnresolvedSymbolName(sources.Slice(finding.Span).ToString());
                 if (unresolved.Length > 0)
                 {
                     foreach (var exp in index.FindExportsByName(unresolved))
@@ -97,22 +97,44 @@ public static class CodeActionProvider
             }
 
             if (DiagnosticCatalog.Entries.TryGetValue(finding.Code, out var entry) && entry.Lint is { } lint
-                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
-                && Allowing(snapshot, finding.Span.Start) is { } declaration)
+                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources))
             {
                 var text = sources.GetText(snapshot.File);
-                var lineStart = text.LastIndexOf('\n', Math.Max(0, declaration.Span.Start - 1)) + 1;
-                var indent = text[lineStart..declaration.Span.Start];
-                if (indent.Any(c => c is not (' ' or '\t'))) continue; // the declaration does not begin its line
-                var where = SpanMapper.ToRange(sources, new Span(snapshot.File, lineStart, lineStart));
-                actions.Add(new CodeAction
+                if (Allowing(snapshot, finding.Span.Start) is { } declaration)
                 {
-                    Title = $"allow '{lint}' in this declaration (@Allow(\"{finding.Code}\"))",
-                    Kind = "quickfix",
-                    Diagnostics = [shown],
-                    IsPreferred = false,
-                    Edit = Edit(uri, where, $"{indent}@Allow(\"{finding.Code}\")\n"),
-                });
+                    var lineStart = text.LastIndexOf('\n', Math.Max(0, declaration.Span.Start - 1)) + 1;
+                    var indent = text[lineStart..declaration.Span.Start];
+                    if (indent.All(c => c is ' ' or '\t'))
+                    {
+                        var where = SpanMapper.ToRange(sources, new Span(snapshot.File, lineStart, lineStart));
+                        actions.Add(new CodeAction
+                        {
+                            Title = $"allow '{lint}' in this declaration (@Allow(\"{lint}\"))",
+                            Kind = "quickfix",
+                            Diagnostics = [shown],
+                            IsPreferred = false,
+                            Edit = Edit(uri, where, $"{indent}@Allow(\"{lint}\")\n"),
+                        });
+                    }
+                }
+                if (snapshot.Root.Header is { } header && finding.Span.File == snapshot.File)
+                {
+                    var moduleTarget = snapshot.Root.Attributes.Length > 0 ? snapshot.Root.Attributes[0].Span : header.Span;
+                    var lineStart = text.LastIndexOf('\n', Math.Max(0, moduleTarget.Start - 1)) + 1;
+                    var indent = text[lineStart..moduleTarget.Start];
+                    if (indent.All(c => c is ' ' or '\t'))
+                    {
+                        var where = SpanMapper.ToRange(sources, new Span(snapshot.File, lineStart, lineStart));
+                        actions.Add(new CodeAction
+                        {
+                            Title = $"allow '{lint}' in this module (@Allow(\"{lint}\"))",
+                            Kind = "quickfix",
+                            Diagnostics = [shown],
+                            IsPreferred = false,
+                            Edit = Edit(uri, where, $"{indent}@Allow(\"{lint}\")\n"),
+                        });
+                    }
+                }
             }
         }
 
@@ -951,6 +973,14 @@ public static class CodeActionProvider
         var i = start;
         while (i < text.Length && text[i] is ' ' or '\t') i++;
         return text[start..i];
+    }
+
+    private static string UnresolvedSymbolName(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.Length == 0) return "";
+        var cut = trimmed.IndexOfAny(['<', '{', '(', ' ', '\t', '\r', '\n']);
+        return cut >= 0 ? trimmed[..cut].Trim() : trimmed;
     }
 
     private static Position ImportInsertPosition(SourceManager sources, FileId file, Module? root)

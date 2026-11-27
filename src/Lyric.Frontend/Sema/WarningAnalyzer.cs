@@ -450,22 +450,73 @@ internal sealed partial class WarningAnalyzer
     }
 
     /// <summary>Where the attribute stands, and what to write instead where it says.</summary>
-    private static DiagnosticNote[] Notes(Deprecation info, Node? use = null)
+    private DiagnosticNote[] Notes(Deprecation info, Node? use = null)
     {
         if (info.Replacement.Length == 0) return [new DiagnosticNote(info.AttributeSpan, "declared deprecated here")];
-        // the name in the use's place: safe where the replacement is a name, to be read where it is more
+        // the name in the use's place: safe where the replacement is a valid identifier that
+        // resolves cleanly in the use's scope, otherwise requiring a reader to confirm
         Span? at = use switch
         {
             IdentifierExpr id => id.Span,
             MemberExpr member => member.MemberSpan,
             _ => null,
         };
+        var applicability = use is not null && IsCleanReplacementIdentifier(use, info.Replacement)
+            ? Applicability.Safe
+            : Applicability.NeedsReview;
         var instead = at is { } place
-            ? DiagnosticNote.Suggest($"write '{info.Replacement}' instead", new Replacement(place, info.Replacement,
-                info.Replacement.All(c => char.IsLetterOrDigit(c) || c == '_') ? Applicability.Safe : Applicability.NeedsReview))
-            : new DiagnosticNote($"write '{info.Replacement}' instead");
+            ? DiagnosticNote.Suggest($"write '{info.Replacement}' instead", new Replacement(place, info.Replacement, applicability))
+            : DiagnosticNote.Help($"write '{info.Replacement}' instead");
         return [new DiagnosticNote(info.AttributeSpan, "declared deprecated here"), instead];
     }
+
+    private bool IsCleanReplacementIdentifier(Node use, string replacement)
+    {
+        if (replacement.Length == 0
+            || !(char.IsLetter(replacement[0]) || replacement[0] == '_')
+            || !replacement.All(c => char.IsLetterOrDigit(c) || c == '_'))
+            return false;
+
+        var from = _comp.Modules.FirstOrDefault(m => _comp.AstOf(m).Span.File == use.Span.File);
+        bool IsUsable(Symbol? symbol)
+        {
+            while (symbol is ImportBindingSymbol shell) symbol = shell.Target;
+            if (symbol is null) return false;
+            if (from is not null && !_comp.Visible(symbol, from)) return false;
+            return symbol.Declaration is not { } decl || !_deprecatedDecls.ContainsKey(decl);
+        }
+
+        switch (use)
+        {
+            case IdentifierExpr:
+                return IsUsable(from?.Members.LookupLocal(replacement))
+                    || IsUsable(_comp.Prelude?.Members.LookupLocal(replacement))
+                    || IsUsable(_comp.Builtins.LookupLocal(replacement));
+            case MemberExpr member:
+                var targetType = _types.TypeOf(member.Target);
+                if (targetType is NonValueType { Symbol: ModuleSymbol mod })
+                    return IsUsable(mod.Members.LookupLocal(replacement));
+                var ts = targetType switch
+                {
+                    NamedRef nr => nr.Symbol,
+                    GenericInstance gi => gi.Definition,
+                    NonValueType { Symbol: TypeSymbol typeSym } => typeSym,
+                    _ => null,
+                };
+                if (ts is null) return false;
+                if (IsUsable(ts.Members.LookupLocal(replacement))) return true;
+                return _comp.Extensions.MethodsFor(ts).Any(ext =>
+                    ext.Symbol.Name == replacement
+                    && (from is null || IsUsable(ext.Symbol))
+                    && (from is null || ReferenceEquals(ext.Module, from) || HasModuleInScope(from, ext.Module)));
+            default:
+                return false;
+        }
+    }
+
+    private bool HasModuleInScope(ModuleSymbol from, ModuleSymbol target) =>
+        _comp.AstOf(from).Declarations.OfType<ImportDecl>()
+            .Any(imp => ReferenceEquals(_comp.FindModule(imp.Path), target));
 
     private static string DeprecationMessage(string what, string message) =>
         message.Length == 0 ? $"{what} is deprecated" : $"{what} is deprecated: {message}";
@@ -528,7 +579,7 @@ internal sealed partial class WarningAnalyzer
                 _ => (node.Span, $"'{local.Name}' is never used"),
             };
             _de.Report("LYR-SEM0071", Severity.Warning, span, message,
-                new DiagnosticNote("name it '_' when the value is deliberately unused"));
+                DiagnosticNote.Help("name it '_' when the value is deliberately unused"));
         }
     }
 
@@ -570,7 +621,7 @@ internal sealed partial class WarningAnalyzer
                             _de.Report("LYR-SEM0144", Severity.Warning, inner.Span,
                                 $"this '{TypeFacts.Display(_types.TypeOf(inner))}' has no name, and closing the "
                                 + $"'{TypeFacts.Display(_types.TypeOf(wrapper))}' around it does not close it",
-                                new DiagnosticNote("bind it with 'using let' and pass the name"));
+                                DiagnosticNote.Help("bind it with 'using let' and pass the name"));
                     break;
                 // 'f.read()': a use that neither closes nor lets the value go.
                 case CallExpr { Callee: MemberExpr { Target: IdentifierExpr receiver, Member: not "close" } } call
@@ -629,7 +680,7 @@ internal sealed partial class WarningAnalyzer
                     && !(call.Callee is MemberExpr { Target: var owner } && TypeFacts.SymbolOf(_types.TypeOf(owner)) is { Name: "TaskScope" }))
                     _de.Report("LYR-SEM0212", Severity.Warning, call.Span,
                         "this task's handle is dropped: nobody awaits it, and its error is lost",
-                        new DiagnosticNote("await it, or start it with 'spawnDetached' to say nobody will"));
+                        DiagnosticNote.Help("await it, or start it with 'spawnDetached' to say nobody will"));
                 else if (callee is FunctionSymbol { Declaration: var declared } function && Marked(declared))
                     _de.Report("LYR-SEM0178", Severity.Warning, call.Span,
                         $"the value of '{function.Name}' is dropped, and '{function.Name}' is '@MustUse' — "

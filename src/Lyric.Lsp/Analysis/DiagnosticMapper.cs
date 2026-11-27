@@ -29,8 +29,9 @@ public static class DiagnosticMapper
         var mapped = new List<LspDiagnostic>();
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Span.File != file) continue;
-            mapped.Add(Map(sources, diagnostic, toolVersion));
+            var resolved = ResolveOrigin(sources, diagnostic);
+            if (resolved.Span.File != file) continue;
+            mapped.Add(Map(sources, resolved, toolVersion));
         }
         return mapped;
     }
@@ -54,8 +55,10 @@ public static class DiagnosticMapper
         return FileId.None;
     }
 
-    public static LspDiagnostic Map(SourceManager sources, Diagnostic diagnostic, string? toolVersion = null) =>
-        new()
+    public static LspDiagnostic Map(SourceManager sources, Diagnostic diagnostic, string? toolVersion = null)
+    {
+        diagnostic = ResolveOrigin(sources, diagnostic);
+        return new()
         {
             // the code's page in the catalog, of this toolchain's version, as 'lyric explain' names it
             CodeDescription = toolVersion is not null && DiagnosticCatalog.Entries.ContainsKey(diagnostic.Code)
@@ -68,6 +71,28 @@ public static class DiagnosticMapper
             RelatedInformation = MapNotes(sources, diagnostic),
             Tags = TagsFor(diagnostic.Code),
         };
+    }
+
+    private static Diagnostic ResolveOrigin(SourceManager sources, Diagnostic diagnostic)
+    {
+        if (!diagnostic.Span.File.IsValid || sources.OriginOf(diagnostic.Span.File) is null)
+            return diagnostic;
+
+        var chain = new List<DiagnosticNote>();
+        var current = diagnostic;
+        while (current.Span.File.IsValid && sources.OriginOf(current.Span.File) is { } origin)
+        {
+            var text = sources.GetText(current.Span.File);
+            var start = Math.Clamp(current.Span.Start, 0, text.Length);
+            var end = Math.Clamp(current.Span.End, start, text.Length);
+            var line = sources.LocateStart(new Span(current.Span.File, start, end)).Line;
+            chain.Add(new($"synthesized as: {sources.GetLineText(current.Span.File, line).Trim()}"));
+            if (origin.Notes is { } carried) chain.AddRange(carried);
+            current = current with { Span = origin.At, Message = $"{origin.Label}: {current.Message}" };
+        }
+        if (current.Notes is { } own) chain.AddRange(own);
+        return current with { Notes = chain };
+    }
 
     /// <summary>
     /// The presentation a code asks for: unused and unreachable code fades, the deprecated
@@ -76,7 +101,8 @@ public static class DiagnosticMapper
     /// </summary>
     private static IReadOnlyList<LspDiagnosticTag>? TagsFor(string code) => code switch
     {
-        "LYR-SEM0071" or "LYR-SEM0072" or "LYR-SEM0073" => [LspDiagnosticTag.Unnecessary],
+        "LYR-SEM0071" or "LYR-SEM0072" or "LYR-SEM0073" or "LYR-SEM0077"
+            or "LYR-SEM0104" or "LYR-SEM0112" or "LYR-SEM0171" or "LYR-SEM0234" => [LspDiagnosticTag.Unnecessary],
         // SEM0074 carried the tag while it was the deprecation warning; since 2.0 it is a plain
         // error and needs no strikethrough.
         "LYR-SEM0076" => [LspDiagnosticTag.Deprecated],
@@ -100,6 +126,8 @@ public static class DiagnosticMapper
         foreach (var note in notes)
         {
             var location = note.Location.File.IsValid ? note.Location : diagnostic.Span;
+            while (location.File.IsValid && sources.OriginOf(location.File) is { } origin)
+                location = origin.At;
             mapped.Add(new LspDiagnosticRelatedInformation
             {
                 Location = new Location

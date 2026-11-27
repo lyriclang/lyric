@@ -58,6 +58,14 @@ public readonly record struct DiagnosticNote(Span Location, string Message)
     /// <summary>The change a <see cref="NoteKind.Suggestion"/> proposes; <c>null</c> otherwise.</summary>
     public Replacement? Fix { get; init; }
 
+    /// <summary>Advice in words: what to do about it, optionally carrying a suggested change.</summary>
+    public static DiagnosticNote Help(string message, Replacement? fix = null) =>
+        new(fix?.Span ?? default, message) { Kind = NoteKind.Help, Fix = fix };
+
+    /// <summary>Advice pointing at a specific location.</summary>
+    public static DiagnosticNote Help(Span location, string message) =>
+        new(location, message) { Kind = NoteKind.Help };
+
     /// <summary>A suggestion: <paramref name="message"/> says it, <paramref name="fix"/> is the change.</summary>
     public static DiagnosticNote Suggest(string message, Replacement fix) =>
         new(fix.Span, message) { Kind = NoteKind.Suggestion, Fix = fix };

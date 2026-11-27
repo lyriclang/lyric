@@ -94,13 +94,41 @@ public sealed class DiagnosticMappingTests
         de.Report("LYR-SEM0073", Severity.Warning, new Span(id, 1, 2), "unreachable");
         de.Report("LYR-SEM0076", Severity.Warning, new Span(id, 2, 3), "deprecated form");
         de.Report("LYR-SEM0074", Severity.Error,   new Span(id, 3, 4), "static extension");
+        de.Report("LYR-SEM0077", Severity.Warning, new Span(id, 0, 1), "shadow");
+        de.Report("LYR-SEM0104", Severity.Warning, new Span(id, 0, 1), "unused label");
+        de.Report("LYR-SEM0112", Severity.Warning, new Span(id, 0, 1), "unreachable pattern");
+        de.Report("LYR-SEM0171", Severity.Warning, new Span(id, 0, 1), "unused result");
+        de.Report("LYR-SEM0234", Severity.Warning, new Span(id, 0, 1), "unused");
 
         var mapped = DiagnosticMapper.ForFile(sm, de.SortedSnapshot(), id);
 
         Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[0].Tags);
         Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[1].Tags);
-        Assert.Equal([LspDiagnosticTag.Deprecated], mapped[2].Tags);
-        Assert.Null(mapped[3].Tags);
+        Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[2].Tags);
+        Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[3].Tags);
+        Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[4].Tags);
+        Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[5].Tags);
+        Assert.Equal([LspDiagnosticTag.Unnecessary], mapped[6].Tags);
+        Assert.Equal([LspDiagnosticTag.Deprecated], mapped[7].Tags);
+        Assert.Null(mapped[8].Tags);
+    }
+
+    [Fact]
+    public void Macro_virtual_file_diagnostics_map_back_to_real_source_file()
+    {
+        var sm = new SourceManager();
+        var userFile = sm.AddVirtual("user.lyr", "@myMacro\nfn main(): void { }");
+        var macroFile = sm.AddSynthesized("<expansion of @myMacro>", "fn broken(): void {\n    let x: int = \"bad\";\n}",
+            new Span(userFile, 0, 8), "in the expansion of '@myMacro'");
+
+        var diag = new Diagnostic("LYR-SEM0001", Severity.Error, new Span(macroFile, 24, 30), "type mismatch");
+        var mapped = Assert.Single(DiagnosticMapper.ForFile(sm, [diag], userFile));
+
+        Assert.Equal("LYR-SEM0001", mapped.Code);
+        Assert.Contains("in the expansion of '@myMacro': type mismatch", mapped.Message);
+        Assert.Equal(0, mapped.Range.Start.Line);
+        Assert.Equal(0, mapped.Range.Start.Character);
+        Assert.Equal(8, mapped.Range.End.Character);
     }
 
     [Fact]

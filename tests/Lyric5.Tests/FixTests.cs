@@ -209,4 +209,38 @@ public class FixTests
             File.ReadAllText(Path.Combine(root, "src", "main.lyr")));
         Assert.Equal(0, RunRaw("check", "-C", root).Exit);
     }
+
+    [Fact]
+    public void Colon_and_missing_equals_fixes_keep_clean_spacing_and_naming_skips_self_replacement()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.core { OnType };
+
+            struct Tag :: [OnType] {
+                order: int = 0,
+            }
+
+            @Tag { order: 1 }
+            struct Point {
+                x: int,
+                y: int,
+            }
+
+            fn main(): void {
+                let a = Point { x: 1, y : 2 };
+                let b = Point { x:3, y 4 };
+                let _1 = a.x + a.y + b.x + b.y;
+                let _ = _1;
+            }
+
+            """));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        var fixedSrc = File.ReadAllText(Path.Combine(root, "src", "main.lyr"));
+        Assert.Contains("@Tag { order = 1 }", fixedSrc);
+        Assert.Contains("let a = Point { x = 1, y = 2 };", fixedSrc);
+        Assert.Contains("let b = Point { x = 3, y = 4 };", fixedSrc);
+        Assert.DoesNotContain("= help: '_1'", error);
+        Assert.Equal(0, RunRaw("check", "-C", root).Exit);
+    }
 }

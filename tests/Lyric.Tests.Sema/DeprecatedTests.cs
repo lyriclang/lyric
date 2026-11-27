@@ -229,4 +229,35 @@ public class DeprecatedTests
         Assert.NotNull(ir);
         Assert.Empty(ir!.Attributes);
     }
+
+    [Fact]
+    public void Deprecated_replacement_is_safe_only_when_resolved_in_scope()
+    {
+        var deClean = Check(Import
+            + "@Deprecated { message = \"use renew\", replacement = \"renew\" }\npub fn old(): int { return 1; }\n"
+            + "pub fn renew(): int { return 2; }\n"
+            + "fn main(): int { return old(); }\n");
+        var cleanWarn = Assert.Single(deClean.Diagnostics, d => d.Code == "LYR-SEM0076");
+        var cleanSuggest = Assert.Single(cleanWarn.Notes!, n => n.Fix is not null);
+        Assert.Equal(Applicability.Safe, cleanSuggest.Fix!.Value.Applicability);
+
+        var deUnresolved = Check(Import
+            + "@Deprecated { message = \"use missing\", replacement = \"missing\" }\npub fn old(): int { return 1; }\n"
+            + "fn main(): int { return old(); }\n");
+        var unresolvedWarn = Assert.Single(deUnresolved.Diagnostics, d => d.Code == "LYR-SEM0076");
+        var unresolvedSuggest = Assert.Single(unresolvedWarn.Notes!, n => n.Fix is not null);
+        Assert.Equal(Applicability.NeedsReview, unresolvedSuggest.Fix!.Value.Applicability);
+    }
+
+    [Fact]
+    public void Type_argument_arity_fix_is_needs_review_when_uninferable()
+    {
+        var de = Check(
+            "fn pair<A, B>(a: A): A { return a; }\n"
+            + "fn main(): int { return pair<int>(1); }\n");
+        var arityErr = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0026");
+        var suggest = Assert.Single(arityErr.Notes!, n => n.Fix is not null);
+        Assert.Equal(", _", suggest.Fix!.Value.Text);
+        Assert.Equal(Applicability.NeedsReview, suggest.Fix!.Value.Applicability);
+    }
 }

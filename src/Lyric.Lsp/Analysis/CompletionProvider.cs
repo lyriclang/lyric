@@ -212,7 +212,8 @@ public static class CompletionProvider
                     markers = ["OnParameter", "OnDecl", "OnAny"];
                     goto done;
                 case Module:
-                    break;
+                    markers = ["OnModule", "OnAny"];
+                    goto done;
             }
         }
         done:
