@@ -231,4 +231,89 @@ public class CommentTests
             }
             """));
     }
+
+    [Fact]
+    public void Match_arms_preserve_leading_block_and_inline_comments_idempotently()
+    {
+        Assert.Equal("""
+            fn f(n: int): int {
+                let base = 10;
+                return match (n) {
+                    // opening comment
+                    /* zero case */
+                    0 => {
+                        // inside block arm
+                        base
+                    } // trailing block arm
+                    1 => 20, // trailing expr arm
+                    // catch-all
+                    _ => 30,
+                };
+            }
+
+            """, Format("""
+            fn f(n: int): int {
+                let base = 10; return match (n) { // opening comment
+                    /* zero case */
+                    0 => {
+                        // inside block arm
+                        base
+                    }, // trailing block arm
+                    1 => 20, // trailing expr arm
+                    // catch-all
+                    _ => 30,
+                };
+            }
+            """));
+    }
+
+    [Fact]
+    public void Comments_in_chained_calls_and_trailing_lambdas_stay()
+    {
+        var source = """
+            struct Box {
+                fn map(f: fn(int) -> int): Box {
+                    let _ = f(1);
+                    return this;
+                }
+
+                fn filter(f: fn(int) -> bool): Box {
+                    let _ = f(1);
+                    return this;
+                }
+
+                fn each(f: fn(int) -> void): Box {
+                    f(1);
+                    return this;
+                }
+            }
+
+            fn main(): void {
+                let b = Box { };
+                let _ = b.map((x) => {
+                        // first map
+                        return x + 1;
+                    })
+                    // between links
+                    .filter((y) => {
+                        // inside filter
+                        return y > 0;
+                    })
+                    .map {
+                        // implicit it
+                        it * 2
+                    };
+                b.each { x =>
+                    // comment-only trailing lambda
+                };
+            }
+
+            """;
+        var formatted = Format(source);
+        Assert.Contains("// first map\n", formatted);
+        Assert.Contains("// between links\n", formatted);
+        Assert.Contains("// inside filter\n", formatted);
+        Assert.Contains("// implicit it\n", formatted);
+        Assert.Contains("// comment-only trailing lambda\n", formatted);
+    }
 }

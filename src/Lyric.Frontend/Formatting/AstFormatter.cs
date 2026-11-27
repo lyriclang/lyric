@@ -46,6 +46,7 @@ public sealed class AstFormatter
     private readonly string _source;
     private readonly bool _synthesized; // the nodes were built, not read: no source to copy a spelling from
     private readonly IReadOnlyList<Trivia> _comments;
+    private readonly bool[] _consumed;
     private readonly int[] _lineStarts;
     private int _next;   // the comment cursor: everything before it is already printed
     private int _lastEnd = -1; // source end of the last element printed at line level
@@ -59,6 +60,7 @@ public sealed class AstFormatter
         _source = source ?? "";
         _synthesized = source is null;
         _comments = comments;
+        _consumed = new bool[comments.Count];
         _grouped = grouped;
 
         var starts = new List<int> { 0 };
@@ -85,7 +87,7 @@ public sealed class AstFormatter
     public static string FormatStatements(IReadOnlyList<Stmt> statements)
     {
         var formatter = new AstFormatter(null, []);
-        return DocRenderer.Render(formatter.SequenceDoc(statements, formatter.StmtDoc, (_, _) => Air.User, 0));
+        return DocRenderer.Render(formatter.SequenceDoc(statements, formatter.StmtDoc, (_, _) => Air.User, 0, 0));
     }
 
     /// <summary>Declarations as a module's, with the blank lines between them — without the
@@ -192,8 +194,34 @@ public sealed class AstFormatter
         _ => [],
     };
 
-    private bool AnyCommentBefore(int position) =>
-        _next < _comments.Count && _comments[_next].Span.Start < position;
+    private int NextCommentIndex(int minStart, int limit)
+    {
+        for (var i = _next; i < _comments.Count; i++)
+        {
+            if (_consumed[i]) continue;
+            var start = _comments[i].Span.Start;
+            if (start >= limit) return -1;
+            if (start >= minStart) return i;
+        }
+        return -1;
+    }
+
+    private bool AnyCommentIn(int minStart, int limit) => NextCommentIndex(minStart, limit) >= 0;
+
+    private Trivia TakeComment(int index)
+    {
+        _consumed[index] = true;
+        while (_next < _comments.Count && _consumed[_next]) _next++;
+        return _comments[index];
+    }
+
+    private int BraceAfter(int offset, int limit)
+    {
+        if (_synthesized) return offset;
+        for (var i = offset; i < limit && i < _source.Length; i++)
+            if (_source[i] == '{') return i;
+        return offset;
+    }
 
     // A multi-line block comment may carry CRLF inside; the output contract is LF-only.
     private string CommentText(Trivia comment) =>
@@ -203,12 +231,12 @@ public sealed class AstFormatter
     /// <summary>A comment on the line the previous element ended on trails it after one
     /// space; several chain. Bounded, so a comment behind the container's closing brace is not
     /// pulled inside.</summary>
-    private void EmitTrailingComments(List<Doc> parts, int limit)
+    private void EmitTrailingComments(List<Doc> parts, int minStart, int limit)
     {
-        while (AnyCommentBefore(limit) && _lastEnd >= 0
-               && LineOf(_comments[_next].Span.Start) == LineOf(_lastEnd))
+        while (NextCommentIndex(minStart, limit) is var idx and >= 0 && _lastEnd >= 0
+               && LineOf(_comments[idx].Span.Start) == LineOf(_lastEnd))
         {
-            var comment = _comments[_next++];
+            var comment = TakeComment(idx);
             parts.Add(Doc.From(" " + CommentText(comment)));
             _lastEnd = comment.Span.End;
         }
@@ -241,17 +269,18 @@ public sealed class AstFormatter
     /// declaration. The container's tail comments follow the last item.</para>
     /// </summary>
     private Doc SequenceDoc<T>(IReadOnlyList<T> items, Func<T, Doc> print,
-        Func<T, T, Air> airOf, int containerEnd) where T : Node
+        Func<T, T, Air> airOf, int containerStart, int containerEnd) where T : Node
     {
         var parts = new List<Doc>();
         T? previous = default;
 
         foreach (var item in items)
         {
-            EmitTrailingComments(parts, item.Span.Start);
+            if (previous is not null) EmitTrailingComments(parts, containerStart, item.Span.Start);
 
             var pending = new List<Trivia>();
-            while (AnyCommentBefore(item.Span.Start)) pending.Add(_comments[_next++]);
+            while (NextCommentIndex(containerStart, item.Span.Start) is var idx and >= 0)
+                pending.Add(TakeComment(idx));
 
             // The glued suffix: walk back from the item while no blank line intervenes.
             var glued = pending.Count;
@@ -287,8 +316,9 @@ public sealed class AstFormatter
             previous = item;
         }
 
-        EmitTrailingComments(parts, containerEnd);
-        while (AnyCommentBefore(containerEnd)) EmitOwnLine(parts, _comments[_next++], Air.User);
+        if (previous is not null) EmitTrailingComments(parts, containerStart, containerEnd);
+        while (NextCommentIndex(containerStart, containerEnd) is var idx and >= 0)
+            EmitOwnLine(parts, TakeComment(idx), Air.User);
         return new Doc.Concat(parts);
     }
 
@@ -322,7 +352,7 @@ public sealed class AstFormatter
             items.Add(decl);
         }
 
-        var content = SequenceDoc(items, ItemDoc, ModuleAir, _source.Length);
+        var content = SequenceDoc(items, ItemDoc, ModuleAir, 0, _source.Length);
         return Doc.Of(content, Doc.NewLine); // the trailing newline of every formatted file
 
         Doc ItemDoc(Node item) => item switch
@@ -346,7 +376,7 @@ public sealed class AstFormatter
         try
         {
             _blockVisibility = block.Visibility;
-            var body = SequenceDoc(block.Members, FunctionDoc, (_, _) => Air.User, block.Span.End);
+            var body = SequenceDoc(block.Members, FunctionDoc, (_, _) => Air.User, block.Span.Start, block.Span.End);
             return Doc.Of(head, Doc.From("{"), Doc.IndentOf(Doc.NewLine, body), Doc.NewLine, Doc.From("}"));
         }
         finally { _inExternBlock = false; }
@@ -568,8 +598,8 @@ public sealed class AstFormatter
             GenericsDoc(generics), InterfaceListDoc(interfaces, delegates, bracketed));
 
         var closing = whole.End - 1;
-        return BracedDoc(head, members.Length == 0 && !AnyCommentBefore(closing),
-            () => SequenceDoc(members, MemberDoc, MemberAir, closing));
+        return BracedDoc(head, members.Length == 0 && !AnyCommentIn(whole.Start, closing),
+            () => SequenceDoc(members, MemberDoc, MemberAir, whole.Start, closing));
     }
 
     private static Air MemberAir(Decl previous, Decl next) =>
@@ -631,7 +661,7 @@ public sealed class AstFormatter
 
         var members = InOrder(decl.Types, decl.Methods, decl.Statics);
         var closing = decl.Span.End - 1;
-        if (decl.Variants.Length == 0 && members.Length == 0 && !AnyCommentBefore(closing))
+        if (decl.Variants.Length == 0 && members.Length == 0 && !AnyCommentIn(decl.Span.Start, closing))
             return Doc.Of(head, Doc.From("{ }"));
 
         return BracedDoc(head, empty: false, () =>
@@ -646,14 +676,14 @@ public sealed class AstFormatter
                 : LineEndOf(decl.Variants[^1].Span.End);
             if (members.Length == 0) variantsEnd = closing;
 
-            parts.Add(SequenceDoc(decl.Variants, Variant, (_, _) => Air.User, variantsEnd));
+            parts.Add(SequenceDoc(decl.Variants, Variant, (_, _) => Air.User, decl.Span.Start, variantsEnd));
 
             if (members.Length > 0)
             {
                 parts.Add(Doc.NewLine);
                 parts.Add(Doc.NewLine);
                 _lastEnd = variantsEnd;
-                parts.Add(SequenceDoc(members, DeclDoc, MemberAir, closing));
+                parts.Add(SequenceDoc(members, DeclDoc, MemberAir, variantsEnd, closing));
             }
 
             return new Doc.Concat(parts);
@@ -710,8 +740,8 @@ public sealed class AstFormatter
     private Doc MethodBodyDoc(Doc head, Decl[] members, Span whole)
     {
         var closing = whole.End - 1;
-        return BracedDoc(head, members.Length == 0 && !AnyCommentBefore(closing),
-            () => SequenceDoc(members, DeclDoc, MemberAir, closing));
+        return BracedDoc(head, members.Length == 0 && !AnyCommentIn(whole.Start, closing),
+            () => SequenceDoc(members, DeclDoc, MemberAir, whole.Start, closing));
     }
 
     // ------------------------------------------------------------------ statements
@@ -793,8 +823,8 @@ public sealed class AstFormatter
     {
         var closing = block.Span.End - 1;
         return BracedDoc(block.Unsafe is null ? Doc.Nil : Doc.From("unsafe "),
-            block.Statements.Length == 0 && !AnyCommentBefore(closing),
-            () => SequenceDoc(block.Statements, StmtDoc, (_, _) => Air.User, closing));
+            block.Statements.Length == 0 && !AnyCommentIn(block.Span.Start, closing),
+            () => SequenceDoc(block.Statements, StmtDoc, (_, _) => Air.User, block.Span.Start, closing));
     }
 
     private Doc BindingDoc(BindingStmt binding)
@@ -946,8 +976,9 @@ public sealed class AstFormatter
     {
         var head = Doc.Of(Doc.From("match ("), ExprDoc(scrutinee, Assign), Doc.From(") "));
         var closing = whole.End - 1;
-        return BracedDoc(head, arms.Length == 0 && !AnyCommentBefore(closing),
-            () => SequenceDoc(arms, ArmDoc, (_, _) => Air.User, closing));
+        var bodyStart = BraceAfter(scrutinee.Span.End, closing);
+        return BracedDoc(head, arms.Length == 0 && !AnyCommentIn(bodyStart, closing),
+            () => SequenceDoc(arms, ArmDoc, (_, _) => Air.User, bodyStart, closing));
     }
 
     private Doc ArmDoc(MatchArm arm)
@@ -1079,7 +1110,7 @@ public sealed class AstFormatter
         UnaryExpr u => Doc.Of(Doc.From(PrefixSymbol(u.Operator)), ExprDoc(u.Operand, Prefix)),
         ComptimeExpr c => Doc.Of(Doc.From("comptime "), ExprDoc(c.Inner, Prefix)),
         QuoteExpr q => Quoted(q, () => Doc.Of(Doc.From("quote "), q.Declarations
-            ? BracedDoc(Doc.Nil, q.Content.Length == 0, () => SequenceDoc(q.Content.Cast<Decl>().ToArray(), DeclDoc, (_, _) => Air.Forced, q.Span.End - 1))
+            ? BracedDoc(Doc.Nil, q.Content.Length == 0, () => SequenceDoc(q.Content.Cast<Decl>().ToArray(), DeclDoc, (_, _) => Air.Forced, q.Span.Start, q.Span.End - 1))
             : BlockDoc(new Block(q.Content.Cast<Stmt>().ToArray(), q.Span)))),
         SpliceExpr sp => Doc.Of(Doc.From("#{"), ExprDoc(sp.Inner, Assign), Doc.From("}")),
         ThrowExpr t => Doc.Of(Doc.From("throw "), ExprDoc(t.Value, Prefix)),
@@ -1322,19 +1353,62 @@ public sealed class AstFormatter
         var next = 0;
         while (next < links.Count && links[next] is MemberExpr) head.Add(LinkDoc(links[next++]));
         if (next == 0 && at is IdentifierExpr or ThisExpr && links[0] is CallExpr) head.Add(LinkDoc(links[next++]));
+        var prevEnd = next > 0 ? links[next - 1].Span.End : at.Span.End;
 
         // A segment ends at a call; fields after the last call go with it.
         var segments = new List<List<Doc>>();
         var open = new List<Doc>();
+        var segStart = true;
         for (; next < links.Count; next++)
         {
+            if (segStart)
+            {
+                var limit = links[next] is CallExpr { Callee: MemberExpr cm } ? cm.Span.End : links[next].Span.End;
+                open.AddRange(ChainComments(prevEnd, limit));
+                segStart = false;
+            }
             open.Add(LinkDoc(links[next]));
-            if (links[next] is CallExpr) { segments.Add(open); open = []; }
+            if (links[next] is CallExpr)
+            {
+                prevEnd = links[next].Span.End;
+                segments.Add(open);
+                open = [];
+                segStart = true;
+            }
         }
         if (open.Count > 0) segments[^1].AddRange(open);
 
         return Doc.GroupOf(Doc.Of([.. head]),
-            Doc.IndentOf([.. segments.SelectMany(s => s.Prepend(Doc.LineOrNothing))]));
+            Doc.IndentOf([.. segments.SelectMany(s => s)]));
+    }
+
+    private List<Doc> ChainComments(int prevEnd, int limit)
+    {
+        if (!AnyCommentIn(prevEnd, limit)) return [Doc.LineOrNothing];
+        var docs = new List<Doc>();
+        _lastEnd = prevEnd;
+        var needNewLine = false;
+        while (NextCommentIndex(prevEnd, limit) is var idx and >= 0 && _lastEnd >= 0
+               && LineOf(_comments[idx].Span.Start) == LineOf(_lastEnd))
+        {
+            var comment = TakeComment(idx);
+            var text = CommentText(comment);
+            docs.Add(Doc.From(" " + text));
+            _lastEnd = comment.Span.End;
+            if (text.StartsWith("//", StringComparison.Ordinal)) needNewLine = true;
+        }
+        while (NextCommentIndex(prevEnd, limit) is var idx and >= 0)
+        {
+            var comment = TakeComment(idx);
+            var text = CommentText(comment);
+            docs.Add(Doc.NewLine);
+            if (BlankBetween(_lastEnd, comment.Span.Start)) docs.Add(Doc.NewLine);
+            docs.Add(Doc.From(text));
+            _lastEnd = comment.Span.End;
+            needNewLine = true;
+        }
+        docs.Add(needNewLine ? Doc.NewLine : Doc.LineOrNothing);
+        return docs;
     }
 
     /// <summary>A call after its callee: the arguments in parentheses that break as a group, and
@@ -1404,16 +1478,28 @@ public sealed class AstFormatter
             var head = Doc.Join(Doc.From(", "), lambda.Parameters.Select(p =>
                 p.Pattern is { } pattern ? PatternDoc(pattern) : Doc.From((p.IsPlace ? "&" : "") + p.Name)).ToArray());
             var closing = withParameters.Span.End - 1;
+            if (withParameters.Statements.Length == 0)
+            {
+                if (!AnyCommentIn(withParameters.Span.Start, closing))
+                    return Doc.Of(Doc.From("{ "), head, Doc.From(" => }"));
+                var commentOnly = SequenceDoc(withParameters.Statements, StmtDoc, (_, _) => Air.User, withParameters.Span.Start, closing);
+                return Doc.Of(Doc.From("{ "), head, Doc.From(" =>"),
+                    Doc.IndentOf(Doc.NewLine, commentOnly), Doc.NewLine, Doc.From("}"));
+            }
             return Doc.GroupOf(Doc.From("{ "), head, Doc.From(" =>"),
-                Doc.IndentOf(Doc.LineOrSpace, SequenceDoc(withParameters.Statements, StmtDoc, (_, _) => Air.User, closing)),
+                Doc.IndentOf(Doc.LineOrSpace, SequenceDoc(withParameters.Statements, StmtDoc, (_, _) => Air.User, withParameters.Span.Start, closing)),
                 Doc.LineOrSpace, Doc.From("}"));
         }
 
         if (lambda.Form == LambdaForm.Trailing)
-            return lambda.Body is Block trailingBlock
-                ? BlockDoc(trailingBlock)
-                : Doc.GroupOf(Doc.From("{"), Doc.IndentOf(Doc.LineOrSpace, ExprDoc((Expr)lambda.Body, Assign)),
-                    Doc.LineOrSpace, Doc.From("}"));
+        {
+            if (lambda.Body is Block trailingBlock) return BlockDoc(trailingBlock);
+            var exprBody = (Expr)lambda.Body;
+            if (!_synthesized && AnyCommentIn(lambda.Span.Start, lambda.Span.End - 1))
+                return BlockDoc(new Block([new TailExprStmt(exprBody, exprBody.Span)], lambda.Span));
+            return Doc.GroupOf(Doc.From("{"), Doc.IndentOf(Doc.LineOrSpace, ExprDoc(exprBody, Assign)),
+                Doc.LineOrSpace, Doc.From("}"));
+        }
 
         if (lambda.Form == LambdaForm.Bare)
             return Doc.Of(Doc.From($"{lambda.Parameters[0].Name} => "),

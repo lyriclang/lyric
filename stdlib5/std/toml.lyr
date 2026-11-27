@@ -1025,6 +1025,9 @@ class Parser {
         }
         while (this.peek() >= 0 && this.peek() != 0x0A) {
             let b = this.peek();
+            if (b == 0x0D && this.peekAt(1) == 0x0A) {
+                break;
+            }
             if (b < 0x20 && b != 0x09) {
                 throw this.fail("a control character stands in a comment");
             }
@@ -1056,8 +1059,11 @@ class Parser {
     mut fn skipSpaceAndComments(): void throws TomlError {
         loop {
             let b = this.peek();
-            if (b == 0x20 || b == 0x09 || b == 0x0D) {
+            if (b == 0x20 || b == 0x09) {
                 this.at = this.at + 1;
+            } else if (b == 0x0D && this.peekAt(1) == 0x0A) {
+                this.at = this.at + 1;
+                this.advance();
             } else if (b == 0x0A) {
                 this.advance();
             } else if (b == 0x23) {
@@ -1341,7 +1347,7 @@ class Parser {
         var runStart = this.at;
         loop {
             let b = this.peek();
-            if (b < 0 || b == 0x0A) {
+            if (b < 0 || b == 0x0A || (b == 0x0D && this.peekAt(1) == 0x0A)) {
                 throw this.fail("the string is not closed");
             }
             if (b == 0x22) {
@@ -1368,7 +1374,7 @@ class Parser {
         let start = this.at;
         loop {
             let b = this.peek();
-            if (b < 0 || b == 0x0A) {
+            if (b < 0 || b == 0x0A || (b == 0x0D && this.peekAt(1) == 0x0A)) {
                 throw this.fail("the string is not closed");
             }
             if (b == 0x27) {
@@ -1410,7 +1416,15 @@ class Parser {
                 this.at = this.at + 3 + extra;
                 return out.toString();
             }
-            if (b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D) {
+            if (b == 0x0D && this.peekAt(1) == 0x0A) {
+                try this.flushRun(out, runStart);
+                out.appendChar('\n');
+                this.at = this.at + 1;
+                this.advance();
+                runStart = this.at;
+                continue;
+            }
+            if (b < 0x20 && b != 0x09 && b != 0x0A) {
                 throw this.fail("a control character stands in a string unescaped");
             }
             if (b == 0x5C) {
@@ -1427,7 +1441,8 @@ class Parser {
     mut fn multilineLiteral(): string throws TomlError {
         this.at = this.at + 3;
         try this.trimFirstNewline();
-        let start = this.at;
+        let out = StringBuilder.new();
+        var runStart = this.at;
         loop {
             let b = this.peek();
             if (b < 0) {
@@ -1438,11 +1453,24 @@ class Parser {
                 while (this.peekAt(3 + extra) == 0x27 && extra < 2) {
                     extra = extra + 1;
                 }
-                let s = try this.utf8(start, this.at + extra);
+                try this.flushRun(out, runStart);
+                var i = 0;
+                while (i < extra) {
+                    out.appendChar('\'');
+                    i = i + 1;
+                }
                 this.at = this.at + 3 + extra;
-                return s;
+                return out.toString();
             }
-            if (b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D) {
+            if (b == 0x0D && this.peekAt(1) == 0x0A) {
+                try this.flushRun(out, runStart);
+                out.appendChar('\n');
+                this.at = this.at + 1;
+                this.advance();
+                runStart = this.at;
+                continue;
+            }
+            if (b < 0x20 && b != 0x09 && b != 0x0A) {
                 throw this.fail("a control character stands in a string");
             }
             this.advance();
@@ -1485,7 +1513,9 @@ class Parser {
                 if (c == 0x0A) {
                     sawNewline = true;
                     this.advance();
-                } else if (c == 0x20 || c == 0x09 || c == 0x0D) {
+                } else if (c == 0x0D && this.peekAt(1) == 0x0A) {
+                    this.at = this.at + 1;
+                } else if (c == 0x20 || c == 0x09) {
                     this.at = this.at + 1;
                 } else {
                     break;

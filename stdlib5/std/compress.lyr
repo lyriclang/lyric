@@ -1081,8 +1081,12 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
         let limit = if (p > windowSize - minLookahead) p - (windowSize - minLookahead) else 0;
         var nice = this.config.niceLength;
         let avail = this.end - p;
-        if (nice > avail) {
-            nice = avail;
+        let most = if (avail < maxMatch) avail else maxMatch;
+        if (bestLen >= most) {
+            return (0, 0);
+        }
+        if (nice > most) {
+            nice = most;
         }
         var cur = this.head[this.hashAt(p)];
         while (cur >= 0 && cur >= limit && chain > 0) {
@@ -1091,14 +1095,13 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
                 if (this.win[cur + bestLen] == this.win[p + bestLen]
                     && this.win[cur] == this.win[p]) {
                     var len = 0;
-                    let most = if (avail < maxMatch) avail else maxMatch;
                     while (len < most && this.win[cur + len] == this.win[p + len]) {
                         len = len + 1;
                     }
                     if (len > bestLen) {
                         bestLen = len;
                         bestDist = p - cur;
-                        if (len >= nice) {
+                        if (len >= nice || bestLen >= most) {
                             break;
                         }
                     }
@@ -1107,8 +1110,8 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
             cur = this.prev[cur & (windowSize - 1)];
             chain = chain - 1;
         }
-        if (bestLen > avail) {
-            bestLen = avail;
+        if (bestLen > most) {
+            bestLen = most;
         }
         return if (bestDist > 0 && bestLen >= minMatch) (bestLen, bestDist) else (0, 0);
     }
@@ -1526,28 +1529,29 @@ fn siftDown(heap: int[], size: int, weight: int[], at: int): void {
 /// out in order of frequency.
 fn limitLengths(lengths: int[], freq: int[], n: int, limit: int): void {
     var blCount = [0] * (limit + 2);
-    var overflow = 0;
+    var kraft = 0;
     var i = 0;
     while (i < n) {
         if (freq[i] > 0) {
             var l = lengths[i];
             if (l > limit) {
-                overflow = overflow + 1;
                 l = limit;
             }
             blCount[l] = blCount[l] + 1;
+            kraft = kraft + (1 << (limit - l));
         }
         i = i + 1;
     }
-    while (overflow > 0) {
+    var debt = kraft - (1 << limit);
+    while (debt > 0) {
         var bits = limit - 1;
-        while (blCount[bits] == 0) {
+        while (bits > 0 && blCount[bits] == 0) {
             bits = bits - 1;
         }
         blCount[bits] = blCount[bits] - 1;
         blCount[bits + 1] = blCount[bits + 1] + 2;
         blCount[limit] = blCount[limit] - 1;
-        overflow = overflow - 2;
+        debt = debt - 1;
     }
     // the leaves sorted by frequency ascending get the longest lengths first (an insertion sort:
     // at most 286 of them)

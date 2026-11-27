@@ -261,9 +261,44 @@ fn aPatternFormatsAndParses(): void throws Error {
         "EEE, d MMM yyyy h:mm:ss a XXX",
         "yyyy-MM-dd'T'HH:mm:ss.SSSxxx",
         "d MMMM yyyy HH:mm ZZZZZ",
+        "d MMMM yyyy HH:mm ZZZZ",
         "yy/M/d H:m:s x",
     ]) {
         let text = try dt.format(p);
         assertEq(try DateTime.parseWith(p, text), dt, p);
+        let utcDt = dt.withZone(Zone.utc);
+        let utcText = try utcDt.format(p);
+        assertEq(try DateTime.parseWith(p, utcText), utcDt, "utc " + p);
     }
+    // ZZZZ variants and negative / signed years
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd ZZZZ", "2026-03-29 GMT")).show(),
+        "2026-03-29T00:00:00Z"
+    );
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd ZZZZ", "2026-03-29 GMT+2")).show(),
+        "2026-03-29T00:00:00+02:00"
+    );
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd ZZZZ", "2026-03-29 GMT-05:30")).show(),
+        "2026-03-29T00:00:00-05:30"
+    );
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd ZZZZ", "2026-03-29 UTC")).show(),
+        "2026-03-29T00:00:00Z"
+    );
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd ZZZZ", "2026-03-29 UTC+02:00")).show(),
+        "2026-03-29T00:00:00+02:00"
+    );
+    assertEq(
+        (try DateTime.parseWith("yyyy-MM-dd'T'HH:mm:ssZZZZZ", "2026-03-29T01:30:00Z")).show(),
+        "2026-03-29T01:30:00Z"
+    );
+    let bce = DateTime.of(try Date.of(-44, 3, 15), try Time.of(12, 0, 0), Zone.utc);
+    let bceText = try bce.format("yyyy-MM-dd HH:mm:ss ZZZZZ");
+    assertEq(bceText, "-0044-03-15 12:00:00 Z");
+    assertEq(try DateTime.parseWith("yyyy-MM-dd HH:mm:ss ZZZZZ", bceText), bce);
+    let future = DateTime.of(try Date.of(12345, 6, 7), try Time.of(8, 9, 10), Zone.utc);
+    assertEq(try DateTime.parseWith("yyyy-MM-dd HH:mm:ss", "+12345-06-07 08:09:10"), future);
 }

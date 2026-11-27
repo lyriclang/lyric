@@ -287,3 +287,17 @@ fn aDocumentNests128LevelsInATask(): void throws Error {
         }
     }
 }
+
+@Test
+fn crlfParsesIdenticallyToLf(): void throws Error {
+    let lf = "# leading comment\nkey = \"val\" # inline comment\nnums = [\n  1, # first\n  2,\n]\nml_basic = \"\"\"\nline one\nline two\ncont \\\n   merged\"\"\"\nml_lit = '''\nraw one\nraw two\n'''\n[section] # section comment\nnested = true\n";
+    let crlf = lf.replace("\n", "\r\n");
+    let a = try toml.parse(lf);
+    let b = try toml.parse(crlf);
+    assertTrue(a == b);
+    assertEq(b.path("key")?.asString(), "val");
+    assertEq(b.path("nums[1]")?.asInt(), 2);
+    assertEq(b.path("ml_basic")?.asString(), "line one\nline two\ncont merged");
+    assertEq(b.path("ml_lit")?.asString(), "raw one\nraw two\n");
+    assertEq(b.path("section.nested")?.asBool(), true);
+}

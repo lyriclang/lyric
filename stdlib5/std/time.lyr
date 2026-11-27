@@ -1575,9 +1575,11 @@ pub struct DateTime :: Display & Parse {
             if (letter == ' ') {
                 try r.literal(literal);
             } else if (letter == 'y') {
-                year = try r.number(if (count == 2) 2 else 1, if (count == 2) 2 else 9);
                 if (count == 2) {
+                    year = try r.number(2, 2);
                     year = year + (if (year < 70) 2000 else 1900);
+                } else {
+                    year = try r.signedNumber(1, 9);
                 }
             } else if (letter == 'M') {
                 if (count >= 3) {
@@ -1601,7 +1603,13 @@ pub struct DateTime :: Display & Parse {
                 pm = try r.amPm();
             } else if (letter == 'E') {
                 let _ = try r.name(weekdayNames(), count <= 3);
-            } else if (letter == 'Z' || letter == 'X' || letter == 'x') {
+            } else if (letter == 'Z') {
+                if (count == 4) {
+                    off = try r.gmtOffset();
+                } else {
+                    off = try r.offset(count >= 5);
+                }
+            } else if (letter == 'X' || letter == 'x') {
                 off = try r.offset(letter == 'X');
             } else {
                 throw ParseError { kind = .Invalid };
@@ -2009,6 +2017,18 @@ struct FieldReader {
         return v;
     }
 
+    /// Reads an optional sign followed by a number of at least `least` and at most `most` digits.
+    mut fn signedNumber(least: int, most: int): int throws ParseError {
+        var sign = 1;
+        if (this.at < this.b.length() && (this.b[this.at] == 45u8 || this.b[this.at] == 43u8)) {
+            if (this.b[this.at] == 45u8) {
+                sign = -1;
+            }
+            this.at = this.at + 1;
+        }
+        return sign * (try this.number(least, most));
+    }
+
     /// Reads digits as nanoseconds; only the first nine count.
     mut fn fraction(): int throws ParseError {
         var v = 0;
@@ -2086,6 +2106,42 @@ struct FieldReader {
         let sign = if (c == 45u8) -1 else 1;
         this.at = this.at + 1;
         let hours = try this.number(2, 2);
+        var minutes = 0;
+        if (this.at < this.b.length() && this.b[this.at] == 58u8) {
+            this.at = this.at + 1;
+            minutes = try this.number(2, 2);
+        } else if (this.at + 2 <= this.b.length()
+            && isDigit(this.b[this.at])
+            && isDigit(this.b[this.at + 1])) {
+            minutes = try this.number(2, 2);
+        }
+        if (hours > 23 || minutes > 59) {
+            throw ParseError { kind = .Invalid };
+        }
+        return sign * (hours * 3600 + minutes * 60);
+    }
+
+    /// Reads `GMT` or `UTC` (without case), optionally followed by `±H[H][:mm]` or `±HHmm`,
+    /// and returns the seconds east.
+    mut fn gmtOffset(): int throws ParseError {
+        if (this.at + 3 > this.b.length()) {
+            throw ParseError { kind = .Invalid };
+        }
+        let a = lowerAscii(this.b[this.at]);
+        let b = lowerAscii(this.b[this.at + 1]);
+        let c = lowerAscii(this.b[this.at + 2]);
+        let isGmt = a == 103u8 && b == 109u8 && c == 116u8;
+        let isUtc = a == 117u8 && b == 116u8 && c == 99u8;
+        if (!isGmt && !isUtc) {
+            throw ParseError { kind = .Invalid };
+        }
+        this.at = this.at + 3;
+        if (this.at >= this.b.length() || (this.b[this.at] != 43u8 && this.b[this.at] != 45u8)) {
+            return 0;
+        }
+        let sign = if (this.b[this.at] == 45u8) -1 else 1;
+        this.at = this.at + 1;
+        let hours = try this.number(1, 2);
         var minutes = 0;
         if (this.at < this.b.length() && this.b[this.at] == 58u8) {
             this.at = this.at + 1;

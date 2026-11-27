@@ -292,3 +292,49 @@ fn whatIsNotTheFormatIsRefused(): void throws Error {
         (try Gzip.compress("x".bytes()[..], 6)).length()
     );
 }
+
+@Test
+fn windowBoundaryAndDeepHuffmanTreesRoundTrip(): void throws Error {
+    // 65536 bytes hits the exact 2 * windowSize buffer end during lazy matching
+    let buf = ByteBuffer.new();
+    let unit = "0123456789abcdef0123456789ABCDEF".bytes();
+    while (buf.length() < 70000) {
+        try! buf.write(unit[..]);
+    }
+    let full = buf.toArray();
+    for (size in [32768, 65535, 65536, 65537, 70000]) {
+        let slice = full[0..size];
+        for (level in [1, 2, 4, 6, 9]) {
+            let packed = try Deflate.compress(slice, level);
+            assertTrue(
+                sameBytes(try Deflate.decompress(packed[..]), slice),
+                f"boundary size {size} at level {level}"
+            );
+        }
+    }
+    // skewed symbol counts over a single dynamic block force Huffman code length limiting (> 15)
+    let skewed = ByteBuffer.new();
+    var sym = 0;
+    while (sym < 24) {
+        var count = 1;
+        var k = 0;
+        while (k < sym && count < 3000) {
+            count = count * 2;
+            k = k + 1;
+        }
+        var j = 0;
+        while (j < count && skewed.length() < 16000) {
+            try! skewed.write([((sym * 7 + 3) & 0xFF) as uint8]);
+            j = j + 1;
+        }
+        sym = sym + 1;
+    }
+    let skewedBytes = skewed.toArray();
+    for (level in [2, 3, 4, 5, 6, 7, 8, 9]) {
+        let packed = try Zlib.compress(skewedBytes[..], level);
+        assertTrue(
+            sameBytes(try Zlib.decompress(packed[..]), skewedBytes[..]),
+            f"skewed dynamic Huffman at level {level}"
+        );
+    }
+}
