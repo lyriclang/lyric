@@ -943,4 +943,106 @@ public class LoweringTests
         Assert.False(de.HasErrors);
         Assert.NotNull(ir);
     }
+
+    [Fact]
+    public void Null_type_block_and_if_branches_lower_with_expected_optional_type()
+    {
+        var (ir, de) = TryLower("""
+            fn blockNull(): ?int {
+                return match (0) {
+                    0 => { null },
+                    _ => { null },
+                };
+            }
+
+            fn ifNull(flag: bool): ?int {
+                return if (flag) { null } else { 1 };
+            }
+
+            fn bothNull(flag: bool): ?int {
+                return if (flag) { null } else { null };
+            }
+
+            fn matchNull(x: int): ?int {
+                return match (x) {
+                    0 => { null },
+                    _ => x,
+                };
+            }
+            """);
+
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.NotNull(ir);
+    }
+
+    [Fact]
+    public void Bare_generic_with_default_type_arg_and_generic_interface_default_lower_cleanly()
+    {
+        var (ir, de) = TryLower("""
+            struct Bag<T = int> {
+                value: T,
+            }
+
+            enum Opt<T = int> {
+                Some(T),
+                None,
+            }
+
+            interface Boxed<T = int> {
+                static fn zero(): int { return 0; }
+                fn identity(x: T): T { return x; }
+            }
+
+            struct IntBox :: [Boxed] { }
+
+            fn f(): int {
+                let b = Bag { value = 3 };
+                let o: Opt = Opt.Some(4);
+                let box = IntBox { };
+                let v = match (o) {
+                    Opt.Some(n) => n,
+                    Opt.None => 0,
+                };
+                return b.value + v + IntBox.zero() + box.identity(5);
+            }
+            """);
+
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.NotNull(ir);
+    }
+
+    [Fact]
+    public void Captured_short_circuit_compound_assigns_and_lambda_addr_this_lower_cleanly()
+    {
+        var (ir, de) = TryLower("""
+            fn bumpCounter(&c: Counter): int {
+                c.n += 1;
+                return c.n;
+            }
+
+            struct Counter {
+                var n: int,
+
+                pub mut fn makeBumper(): fn() -> int {
+                    return (): int => bumpCounter(&this);
+                }
+            }
+
+            fn f(): int {
+                var a = true;
+                var b = false;
+                var c: ?int = null;
+                let g = (): void => {
+                    a &&= false;
+                    b ||= true;
+                    c ??= 42;
+                };
+                g();
+                return c ?? 0;
+            }
+            """);
+
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.NotNull(ir);
+    }
 }

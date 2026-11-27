@@ -287,19 +287,36 @@ internal sealed partial class WarningAnalyzer
         }
     }
 
-    private int SizeFloor(LyrType type, HashSet<TypeSymbol> seen) => type switch
+    private long SizeFloor(LyrType type, HashSet<TypeSymbol> seen) => type switch
     {
         PrimitiveType { Kind: PrimitiveKind.Int or PrimitiveKind.Uint or PrimitiveKind.Float } => 8,
         PrimitiveType { Kind: PrimitiveKind.Int32 or PrimitiveKind.Uint32 or PrimitiveKind.Float32 or PrimitiveKind.Char } => 4,
         PrimitiveType { Kind: PrimitiveKind.Int16 or PrimitiveKind.Uint16 } => 2,
         PrimitiveType { Kind: PrimitiveKind.Int8 or PrimitiveKind.Uint8 or PrimitiveKind.Bool } => 1,
         PrimitiveType { Kind: PrimitiveKind.Void } => 0,
-        TupleOf { Elements: var elements } => elements.Sum(e => SizeFloor(e, seen)),
-        InlineArrayOf { Element: var element, Length: var length } => length * SizeFloor(element, seen),
+        TupleOf { Elements: var elements } => SaturatingSum(elements.Select(e => SizeFloor(e, seen))),
+        InlineArrayOf { Element: var element, Length: var length } => SaturatingMul(length, SizeFloor(element, seen)),
         NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } symbol } when seen.Add(symbol) && _types.MetaFields is { } fields
-            => fields(type, symbol.Home).Sum(f => SizeFloor(f.Type, seen)),
+            => SaturatingSum(fields(type, symbol.Home).Select(f => SizeFloor(f.Type, seen))),
         _ => 8,
     };
+
+    private static long SaturatingSum(IEnumerable<long> values)
+    {
+        long total = 0;
+        foreach (var v in values)
+        {
+            if (v <= 0) continue;
+            total = total > long.MaxValue - v ? long.MaxValue : total + v;
+        }
+        return total;
+    }
+
+    private static long SaturatingMul(long count, long elemSize)
+    {
+        if (count <= 0 || elemSize <= 0) return 0;
+        return count > long.MaxValue / elemSize ? long.MaxValue : count * elemSize;
+    }
 
     // ─── resources ────────────────────────────────────────────────────────
 

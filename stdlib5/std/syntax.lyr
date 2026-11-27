@@ -27,12 +27,15 @@
 
 import std.collections { List };
 
-/// Where a node stands: a file as the diagnostics name it, a line and a column from 1; `""` and
-/// `0` where the node was built, not read.
+/// Where a node stands: a file as the diagnostics name it, a line and a column from 1, plus
+/// optional end line and end column (`0` when omitted or built rather than read); `""` and `0`
+/// where the node was built, not read.
 pub struct Span :: Equatable & Debug {
     pub file: string,
     pub line: int,
     pub column: int,
+    pub endLine: int = 0,
+    pub endColumn: int = 0,
 }
 
 extend Span {

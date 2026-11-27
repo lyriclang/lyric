@@ -182,31 +182,37 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
 
     private Make Sp(Span span) => t =>
     {
-        var (file, line, column) = Locate(span);
-        return Struct(t, ("file", S(file)), ("line", I(line)), ("column", I(column)));
+        var (file, line, column, endLine, endColumn) = Locate(span);
+        return Struct(t, ("file", S(file)), ("line", I(line)), ("column", I(column)),
+            ("endLine", I(endLine)), ("endColumn", I(endColumn)));
     };
 
     /// <summary>Where a span lies, as the diagnostics name it; nothing for a span of nothing, or
     /// of a file the bridge's sources do not hold.</summary>
-    private (string File, int Line, int Column) Locate(Span span)
+    private (string File, int Line, int Column, int EndLine, int EndColumn) Locate(Span span)
     {
-        if (span == default || span.File.Value < 1 || span.File.Value > _sources.FileCount) return ("", 0, 0); // ids count from 1
-        if (span.End > _sources.GetText(span.File).Length) return ("", 0, 0);
+        if (span == default || span.File.Value < 1 || span.File.Value > _sources.FileCount) return ("", 0, 0, 0, 0); // ids count from 1
+        if (span.End > _sources.GetText(span.File).Length) return ("", 0, 0, 0, 0);
         var at = _sources.Locate(span.File, span.Start);
-        return (_sources.GetPath(span.File), at.Line, at.Column);
+        var end = _sources.Locate(span.File, span.End);
+        return (_sources.GetPath(span.File), at.Line, at.Column, end.Line, end.Column);
     }
 
     /// <summary>The span a <c>Span</c> value names, as a span of the program: its file by the
-    /// name the diagnostics use, the place by line and column; none where the program holds no
-    /// such file.</summary>
-    public Span SpanAt(string file, int line, int column)
+    /// name the diagnostics use, the place by line and column (and optional end line/column); none
+    /// where the program holds no such file.</summary>
+    public Span SpanAt(string file, int line, int column, int endLine = 0, int endColumn = 0)
     {
         // the files by their names, once each; a file added since (a synthesized one) is indexed at the next ask
         for (; _indexed < _sources.FileCount; _indexed++)
             _fileIds.TryAdd(_sources.GetPath(new FileId(_indexed + 1)), new FileId(_indexed + 1));
         if (!_fileIds.TryGetValue(file, out var id)) return default;
         var offset = _sources.OffsetAt(id, line, column);
-        return offset < 0 ? default : new Span(id, offset, Math.Min(offset + 1, _sources.GetText(id).Length));
+        if (offset < 0) return default;
+        var end = endLine > 0 && endColumn > 0 && (endLine != line || endColumn != column)
+            ? _sources.OffsetAt(id, endLine, endColumn) : -1;
+        if (end <= offset) end = Math.Min(offset + 1, _sources.GetText(id).Length);
+        return new Span(id, offset, end);
     }
 
     /// <summary>The span a <c>Span</c> value names, as <see cref="SpanAt"/> finds it; none for a
@@ -215,7 +221,10 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
     {
         var file = StrOf(FieldOf(v, t, "file"));
         if (file.Length == 0) return null;
-        var span = SpanAt(file, (int)FieldOf(v, t, "line").AsInt, (int)FieldOf(v, t, "column").AsInt);
+        var def = Def(IdOf(t));
+        var endLine = System.Array.IndexOf(def.FieldNames, "endLine") >= 0 ? (int)FieldOf(v, t, "endLine").AsInt : 0;
+        var endColumn = System.Array.IndexOf(def.FieldNames, "endColumn") >= 0 ? (int)FieldOf(v, t, "endColumn").AsInt : 0;
+        var span = SpanAt(file, (int)FieldOf(v, t, "line").AsInt, (int)FieldOf(v, t, "column").AsInt, endLine, endColumn);
         return span == default ? null : span;
     }
 
@@ -257,10 +266,12 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
     }
 
     /// <summary>The failure <c>error(at, msg)</c> raises.</summary>
-    public ComptimeFailure MacroError(string file, int line, int column, string message) => ComptimeFailure.Macro(SpanAt(file, line, column), message);
+    public ComptimeFailure MacroError(string file, int line, int column, int endLine, int endColumn, string message) =>
+        ComptimeFailure.Macro(SpanAt(file, line, column, endLine, endColumn), message);
 
     /// <summary>Where a <c>Span</c> value of a site points: what <c>warn</c> and <c>note</c> name.</summary>
-    public Span SpanOf(string file, int line, int column) => SpanAt(file, line, column);
+    public Span SpanOf(string file, int line, int column, int endLine = 0, int endColumn = 0) =>
+        SpanAt(file, line, column, endLine, endColumn);
 
     /// <summary>The name <paramref name="name"/> as an <c>Ident</c> value, for a macro's parameter.</summary>
     public Value IdentValue(string name, Span span, IrType t) => Ident(name, span, t);

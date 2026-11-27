@@ -63,21 +63,56 @@ internal sealed class FlowAnalyzer
     {
         switch (decl)
         {
+            case GlobalBindingDecl g:
+                if (g.Binding.Initializer is { } gInit) AnalyzeExpr(gInit, NewSet());
+                break;
             case FunctionDecl fn: AnalyzeFunction(fn); break;
-            case StructDecl s: foreach (var m in s.Members) if (m is FunctionDecl f) AnalyzeFunction(f); break;
-            case ClassDecl c: foreach (var m in c.Members) if (m is FunctionDecl f) AnalyzeFunction(f); break;
-            case EnumDecl e: foreach (var f in e.Methods) AnalyzeFunction(f); break;
-            case InterfaceDecl i: foreach (var f in i.Members) AnalyzeFunction(f); break;
-            case ExtendDecl x: foreach (var f in x.Methods) AnalyzeFunction(f); break;
+            case StructDecl s:
+                foreach (var m in s.Members) AnalyzeMember(m);
+                break;
+            case ClassDecl c:
+                foreach (var m in c.Members) AnalyzeMember(m);
+                break;
+            case EnumDecl e:
+                foreach (var v in e.Variants)
+                    foreach (var sf in v.StructFields ?? [])
+                        if (sf.Default is { } vDef) AnalyzeExpr(vDef, NewSet());
+                foreach (var sb in e.Statics)
+                    if (sb.Binding.Initializer is { } sbInit) AnalyzeExpr(sbInit, NewSet());
+                foreach (var f in e.Methods) AnalyzeFunction(f);
+                break;
+            case InterfaceDecl i:
+                foreach (var sb in i.Statics)
+                    if (sb.Binding.Initializer is { } sbInit) AnalyzeExpr(sbInit, NewSet());
+                foreach (var f in i.Members) AnalyzeFunction(f);
+                break;
+            case ExtendDecl x:
+                foreach (var sb in x.Statics)
+                    if (sb.Binding.Initializer is { } sbInit) AnalyzeExpr(sbInit, NewSet());
+                foreach (var f in x.Methods) AnalyzeFunction(f);
+                break;
+        }
+    }
+
+    private void AnalyzeMember(Decl member)
+    {
+        switch (member)
+        {
+            case FunctionDecl f: AnalyzeFunction(f); break;
+            case FieldDecl fd when fd.Default is { } def: AnalyzeExpr(def, NewSet()); break;
+            case StaticBindingDecl sb when sb.Binding.Initializer is { } init: AnalyzeExpr(init, NewSet()); break;
         }
     }
 
     private void AnalyzeFunction(FunctionDecl fn)
     {
-        if (fn.Body is null) return;
         var assigned = NewSet();
         foreach (var p in fn.Parameters)
+        {
+            if (p.Default is not null) AnalyzeExpr(p.Default, Clone(assigned));
             if (_types.RefOf(p) is { } ps) assigned.Add(ps); // parameters are assigned
+        }
+        if (fn.Body is null) return;
         AnalyzeStatements(fn.Body.Statements, assigned);
     }
 

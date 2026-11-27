@@ -115,6 +115,20 @@ public static class ModuleLowerer
         DiagnosticEngine de, bool? verify = null, bool optimize = true, bool libraryRoots = false,
         IrPasses passes = IrPasses.All, ComptimeTable? comptime = null, LoweringTimings? timings = null)
     {
+        try
+        {
+            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings);
+        }
+        finally
+        {
+            CompilerPosition.End();
+        }
+    }
+
+    private static IrModule? LowerCore(Compilation compilation, BindingResult binding, TypeResult types,
+        DiagnosticEngine de, bool? verify, bool optimize, bool libraryRoots,
+        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings)
+    {
         // Receiver == null means a free function or a 'static fn'. Otherwise the type whose instance is
         // passed as parameter 0.
         var pending = new List<(FunctionDecl Decl, string Name, TypeSymbol? Receiver, TypeNode? ExtendTarget)>();

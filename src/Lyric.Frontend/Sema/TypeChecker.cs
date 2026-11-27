@@ -321,6 +321,10 @@ public sealed class TypeChecker
             _result.NestingExceeded = true;
             return _result;
         }
+        finally
+        {
+            CompilerPosition.End();
+        }
     }
 
     private TypeResult CheckInner()
@@ -12950,8 +12954,8 @@ public sealed class TypeChecker
         // What the site binds itself — the locals of its block, a lambda's parameters, a loop's
         // variable — it may use and assign; what the enclosing function binds has
         // no frame at compile time, and a module's 'var' is the run's, not the build's.
-        bool Own(Symbol symbol) =>
-            symbol.Declaration is { } d && d.Span.File == ct.Inner.Span.File && ct.Inner.Span.Contains(d.Span.Start);
+        var ownNodes = SubtreeNodes(ct.Inner);
+        bool Own(Symbol symbol) => symbol.Declaration is { } d && ownNodes.Contains(d);
         var pure = true;
         void Walk(Node? node)
         {
@@ -14477,6 +14481,20 @@ public sealed class TypeChecker
         _ => AstChildren.Of(node).Any(HasValueReturn),
     };
 
+    private HashSet<Node> SubtreeNodes(Node root)
+    {
+        var nodes = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        void Visit(Node n)
+        {
+            if (!nodes.Add(n)) return;
+            foreach (var child in AstChildren.Of(n)) Visit(child);
+            if (n is ForInStmt fo && _result.MetaRoundsOf(fo) is { } rounds)
+                foreach (var r in rounds) Visit(r.Body);
+        }
+        Visit(root);
+        return nodes;
+    }
+
     private static bool ContainsTypeParam(LyrType t) => t switch
     {
         TypeParamType => true,
@@ -14594,9 +14612,8 @@ public sealed class TypeChecker
             }
         }
 
-        bool DeclaredInside(Symbol sym) =>
-            sym.Declaration is { } d && d.Span.File == lam.Span.File
-            && d.Span.Start >= lam.Span.Start && d.Span.End <= lam.Span.End;
+        var declaredInside = SubtreeNodes(lam);
+        bool DeclaredInside(Symbol sym) => sym.Declaration is { } d && declaredInside.Contains(d);
 
         WalkNode(lam.Body);
         if (captured.Count > 0 || capturesThis)
@@ -15437,7 +15454,7 @@ public sealed class TypeChecker
 
         try
         {
-            var underlying = ResolveType(decl.Aliased, scope);
+            var underlying = ResolveType(decl.Aliased, DeclarationScope(alias));
             if (arguments is not null && !underlying.IsError)
             {
                 underlying = Substitute(underlying, arguments);

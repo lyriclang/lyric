@@ -173,4 +173,11 @@ public class SynthesisTests
             extend<T :: [Default]> Box<T> { static fn empty(): Box<T> { return Box<T> { v = T.default() }; } }
             fn f(): int { let b: Box<int> = Box<int>.empty(); return b.v; }
             """);
+
+    [Fact]
+    public void Large_inline_array_default_synthesizes_without_oom() =>
+        Allowed("""
+            struct Big :: [Default] { data: int[1000000] }
+            fn f(): int { let b: Big = Big.default(); return b.data[0]; }
+            """);
 }

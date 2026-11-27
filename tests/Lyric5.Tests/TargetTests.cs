@@ -172,6 +172,7 @@ public class TargetTests
     [InlineData("@When(target.pointerWidth == 16)\nfn f(): int { return 1; }\n\nfn main(): void {\n    let _ = f();\n}\n", "LYR-CT0006", "'f' is not built for this target")]
     [InlineData("@When(target.pointerWidth == 16)\nstruct Narrow { }\n\nfn take(n: Narrow): void { }\n\nfn main(): void {\n}\n", "LYR-CT0006", "'Narrow' is not built for this target")]
     [InlineData("@When(target.pointerWidth == 16)\nfn f(): int { return 1; }\n\nfn main(): void {\n    comptime if (target.pointerWidth == 16) {\n        let _ = f();\n    }\n}\n", null, null)]
+    [InlineData("@When(target.pointerWidth == 16)\nfn f(): int { return 1; }\n\nfn main(): void {\n    let _ = comptime if (target.pointerWidth == 16) f() else 0;\n}\n", null, null)]
     [InlineData("@When(target.pointerWidth == 16)\nfn f(): int { return \"one\"; }\n\nfn main(): void {\n}\n", "LYR-SEM0001", "")]
     [InlineData("@When(target.pointerWidth == 16)\nfn f(): int { return 1; }\n\n@When(target.pointerWidth != 16)\nfn f(): int { return 2; }\n\nfn main(): void {\n}\n", "LYR-SEM0085", "'f' is declared twice")]
     [InlineData("fn zero(): int { return 0; }\n\n@When(target.pointerWidth == 16)\nfn f(): int { return comptime (1 / zero()); }\n\nfn main(): void {\n}\n", null, null)]

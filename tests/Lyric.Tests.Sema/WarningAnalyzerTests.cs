@@ -376,4 +376,44 @@ public class WarningAnalyzerTests
         var note = Assert.Single(error.Notes!);
         Assert.Equal(first, note.Location.File);
     }
+
+    [Fact]
+    public void Duplicate_discard_parameters_do_not_crash()
+    {
+        var de = Check("""
+            fn take(f: fn(int, int) -> int): int { return f(1, 2); }
+            fn pair(_: int, _: int): int { return 42; }
+            fn main(): int { return take((_, _) => 1) + pair(1, 2); }
+            """);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    [Fact]
+    public void Huge_inline_array_parameter_size_does_not_overflow_to_negative()
+    {
+        var de = Check("""
+            struct Huge { data: int64[500000000] }
+            fn sink(h: Huge): int { return 0; }
+            """);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.DoesNotContain(de.Diagnostics, d => d.Message.Contains("-"));
+    }
+
+    [Fact]
+    public void Comptime_for_field_access_suppresses_false_unused_warnings()
+    {
+        var de = Check("""
+            import std.meta { fields };
+            struct Box { x: int, y: int }
+            fn sum(b: Box): int {
+                var total = 0;
+                comptime for (f in fields<Box>()) {
+                    total += b.[f];
+                }
+                return total;
+            }
+            """, withStdlib: true);
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-SEM0071");
+    }
 }

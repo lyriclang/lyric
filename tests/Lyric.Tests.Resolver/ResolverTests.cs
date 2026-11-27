@@ -153,6 +153,16 @@ public class ResolverTests
         Assert.Contains(de.Diagnostics, d => d.Code == "LYR-RES0005");
     }
 
+    [Fact]
+    public void Duplicate_type_parameters_emit_RES0001()
+    {
+        var (_, sErr, _) = Resolve(("m", "struct Pair<T, T> { a: T }"));
+        Assert.Contains(sErr.Diagnostics, d => d.Code == "LYR-RES0001" && d.Message.Contains("T"));
+
+        var (_, fErr, _) = Resolve(("m", "fn id<T, T>(x: T): T { return x; }"));
+        Assert.Contains(fErr.Diagnostics, d => d.Code == "LYR-RES0001" && d.Message.Contains("T"));
+    }
+
     // --- robustness ---
 
     [Theory]

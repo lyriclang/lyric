@@ -695,6 +695,13 @@ internal sealed class FunctionLowerer
             // 'normalize(&this)' in a 'mut fn': the receiver's place, which is the caller's.
             case ThisExpr when ThisSlot is { } self && ThisType is { } selfType:
                 return Address(selfType, dest => new AddrLocal(dest, self, selfType, span));
+            case ThisExpr when ThisSlot is null && _capturedThisField is { } field && _envSlot is { } envSlot && _envType is { } envType
+                && _thisType is { } captured:
+            {
+                var env = _slots.NewTemp(new IrRefType(envType));
+                _b.Emit(new LoadLocal(env, envSlot, new IrRefType(envType), span));
+                return Address(captured, dest => new AddrField(dest, env, envType, new FieldId(field), captured, span));
+            }
             case ThisExpr:
                 throw NotSupported("'&this' inside a lambda", span);
             case FieldByInfoExpr byInfo:
@@ -1485,12 +1492,12 @@ internal sealed class FunctionLowerer
     /// and gives <c>null</c>, and the expression form asks its clauses, each delivering the value
     /// from its value block. Nothing under it can fail: no dispatch, the operand's value alone.
     /// </summary>
-    private TempId? LowerTryExpr(TryExpr expr) => expr switch
+    private TempId? LowerTryExpr(TryExpr expr, IrType? expected = null) => expr switch
     {
         { Kind: TryKind.Force } => LowerTryForce(expr),
         { Kind: TryKind.Optional } => LowerTryOptional(expr),
-        { Catches.Length: > 0 } => LowerTryCatch(expr),
-        _ => LowerExprOrVoid(expr.Value),
+        { Catches.Length: > 0 } => LowerTryCatch(expr, expected),
+        _ => expected is not null ? LowerExprAs(expr.Value, expected) : LowerExprOrVoid(expr.Value),
     };
 
     /// <summary>The operand under a frame of its own, so its sites land on the frame's dispatch.</summary>
@@ -1586,9 +1593,12 @@ internal sealed class FunctionLowerer
     /// clauses in order as the block form's does, and the clause that takes the error delivers the
     /// value from its value block. No clause takes it: the error goes on to the landing outside.
     /// A form whose every part leaves has the type 'never' and no slot.</summary>
-    private TempId? LowerTryCatch(TryExpr expr)
+    private TempId? LowerTryCatch(TryExpr expr, IrType? expected = null)
     {
-        IrType? type = _types.TypeOf(expr) is NeverType ? null : TypeOfExpr(expr);
+        var sema = _types.TypeOf(expr);
+        IrType? type = sema is NeverType ? null
+            : sema is NullType ? expected ?? throw NotSupported("'null' in a position without an expected type", expr.Span)
+            : TypeOfExpr(expr);
         if (type is not null && IsVoid(type)) type = null;
         LocalId? slot = type is null ? null : _slots.DeclareSynthetic("try", type);
 
@@ -2912,10 +2922,12 @@ internal sealed class FunctionLowerer
     /// merge has the other as its only predecessor. An 'if' nobody takes a value from — both
     /// branches give none, or are worth nothing, as two calls of void functions are —
     /// has no slot.</summary>
-    private TempId? LowerIfExpr(IfExpr expr)
+    private TempId? LowerIfExpr(IfExpr expr, IrType? expected = null)
     {
         var sema = _types.TypeOf(expr);
-        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null : TypeOfExpr(expr);
+        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null
+            : sema is NullType ? expected ?? throw NotSupported("'null' in a position without an expected type", expr.Span)
+            : TypeOfExpr(expr);
         LocalId? slot = type is null ? null : _slots.DeclareSynthetic("if", type);
 
         var condition = LowerExpr(expr.Condition);
@@ -2965,10 +2977,12 @@ internal sealed class FunctionLowerer
     /// nobody takes a value from has no slot: it is worth nothing, or it leaves. One that does
     /// not come out — it leaves, or an operand in it gives no value — ends where it stands.
     /// </summary>
-    private TempId? LowerBlockExpr(BlockExpr expr)
+    private TempId? LowerBlockExpr(BlockExpr expr, IrType? expected = null)
     {
         var sema = _types.TypeOf(expr);
-        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null : TypeOfExpr(expr);
+        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null
+            : sema is NullType ? expected ?? throw NotSupported("'null' in a position without an expected type", expr.Span)
+            : TypeOfExpr(expr);
         LocalId? slot = type is null ? null : _slots.DeclareSynthetic("block", type);
 
         var savedSink = _tailSink;
@@ -3331,7 +3345,14 @@ internal sealed class FunctionLowerer
         }
 
         if (expr.Operator is BinaryOp.Coalesce or BinaryOp.LogicalAnd or BinaryOp.LogicalOr)
-            throw NotSupported($"'{expr.Operator}=' on a captured variable", expr.Span);
+            return LowerShortCircuitAssign(expr, type,
+                () =>
+                {
+                    var loaded = _slots.NewTemp(type);
+                    _b.Emit(new LoadField(loaded, cell, cellType, new FieldId(0), type, expr.Target.Span));
+                    return loaded;
+                },
+                value => _b.Emit(new StoreField(cell, cellType, new FieldId(0), value, expr.Span)));
 
         if (_types.OperatorCallOf(expr) is { } operatorCall)
         {
@@ -4277,10 +4298,12 @@ internal sealed class FunctionLowerer
     /// ('never' — nothing flows out, and 'never' has no IR type to give a slot), or each is worth
     /// nothing, as a call of a void function is. Where no arm comes out, neither does the match.
     /// </summary>
-    private TempId? LowerMatchExpr(MatchExpr expr)
+    private TempId? LowerMatchExpr(MatchExpr expr, IrType? expected = null)
     {
         var sema = _types.TypeOf(expr);
-        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null : TypeOfExpr(expr);
+        var type = sema is NeverType || TypeFacts.IsVoid(sema) ? null
+            : sema is NullType ? expected ?? throw NotSupported("'null' in a position without an expected type", expr.Span)
+            : TypeOfExpr(expr);
         var value = LowerMatch(expr.Scrutinee, expr.Arms, type, expr.Span);
         if (!_matchFellThrough) throw new Diverged();
         return value;
@@ -4318,6 +4341,8 @@ internal sealed class FunctionLowerer
     /// </summary>
     private TempId LowerExprAs(Expr expr, IrType expected)
     {
+        if (_types.RewriteOf(expr) is { } rewritten) return LowerExprAs(rewritten, expected);
+
         // A marked argument (03 §2.3a) is its place, whatever the path to the call wrote down as
         // the parameter's type: the sema let the mark through to a place parameter only.
         if (expr is UnaryExpr { Operator: UnaryOp.Place } mark) return LowerPlace(mark.Operand);
@@ -4330,6 +4355,22 @@ internal sealed class FunctionLowerer
             var none = _slots.NewTemp(expected);
             _b.Emit(new OptNone(none, option.Inner, expr.Span));
             return none;
+        }
+
+        if (_types.TypeOf(expr) is NullType)
+        {
+            if (expected is not IrOptionalType)
+                throw NotSupported("'null' outside an optional context", expr.Span);
+
+            return expr switch
+            {
+                BlockExpr block => LowerBlockExpr(block, expected) ?? throw Bug($"null block at {block.Span} produced no value"),
+                IfExpr iff => LowerIfExpr(iff, expected) ?? throw Bug($"null if at {iff.Span} produced no value"),
+                MatchExpr match => LowerMatchExpr(match, expected) ?? throw Bug($"null match at {match.Span} produced no value"),
+                ComptimeIfExpr cif => LowerComptimeIfExpr(cif, expected) ?? throw Bug($"null comptime if at {cif.Span} produced no value"),
+                TryExpr tr => LowerTryExpr(tr, expected) ?? throw Bug($"null try at {tr.Span} produced no value"),
+                _ => throw NotSupported("'null' in a position without an expected type", expr.Span),
+            };
         }
 
         // A value of type 'void' where a place must hold one (03 §9.1) — passed, stored, wrapped:
@@ -5633,9 +5674,34 @@ internal sealed class FunctionLowerer
             || symbol.Generics.Length == 0)
             throw Bug($"a type path in value position reached lowering at {expr.Span}");
 
-        // A generic native has a row per signature and no code of its own to point at (see
-        // ImportTable.DeclareTemplate); a value needs the code.
-        if (_imports.IsGenericNative(symbol) || declaration.Body is null)
+        if (TypeOfExpr(expr) is not IrFunctionType signature)
+            throw Bug($"an instantiated function without a function type at {expr.Span}");
+
+        // A generic native or compiler-intrinsic generic has no lowered function body of its own, so
+        // using it as a first-class function value produces an eta-wrapper around its import/intrinsic.
+        if (_imports.IsGenericNative(symbol))
+        {
+            var (importName, importDecl, _) = _imports.TemplateOf(symbol);
+            var typeArguments = SubstitutedTypeArguments(expr);
+            var mapping = new Dictionary<string, LyrType>(StringComparer.Ordinal);
+            for (var i = 0; i < Math.Min(symbol.Generics.Length, typeArguments.Length); i++)
+                mapping[symbol.Generics[i].Name] = typeArguments[i];
+            var parameters = importDecl.Parameters
+                .Select(p => p.IsPlace
+                    ? new IrPlaceType(LowerDeclaredUnder(p.Type, mapping, p.Span))
+                    : LowerDeclaredUnder(p.Type, mapping, p.Span))
+                .ToArray();
+            var returnType = importDecl.ReturnType is null
+                ? new IrScalarType(IrScalar.Void)
+                : LowerDeclaredUnder(importDecl.ReturnType, mapping, expr.Span);
+            var importId = _imports.Intern(new IrImport(importName, parameters, returnType));
+            var wrapper = BuildImportEtaWrapper(symbol.Name, signature, importId, expr.Span);
+            var nativeClosure = _slots.NewTemp(signature);
+            _b.Emit(new MakeClosure(nativeClosure, wrapper, null, signature, expr.Span));
+            return nativeClosure;
+        }
+
+        if (declaration.Body is null)
             throw NotSupported($"the native generic '{symbol.Name}' as a value — wrap it in a lambda", expr.Span);
 
         // Without a receiver, as its call requests it: a free function has none, and the sema
@@ -5643,13 +5709,44 @@ internal sealed class FunctionLowerer
         // value and the call are one instance.
         var target = _instances.Request(symbol, declaration, StaticBaseName(symbol, symbol.Name), null,
             SubstitutedTypeArguments(expr), _typeTable, expr.Span);
-        if (TypeOfExpr(expr) is not IrFunctionType signature)
-            throw Bug($"an instantiated function without a function type at {expr.Span}");
 
         var closure = _slots.NewTemp(signature);
         _b.Emit(new MakeClosure(closure, target, null, signature, expr.Span));
         return closure;
     }
+
+    private FunctionId BuildImportEtaWrapper(string symbolName, IrFunctionType signature, ImportId importId, Span span) =>
+        _lambdas.RegisterBuilt(_ =>
+        {
+            var slots = new SlotAllocator();
+            var blocks = new List<IrBlock>();
+            var b = new BlockBuilder(blocks);
+            var argTemps = new TempId[signature.Parameters.Length];
+            for (var i = 0; i < signature.Parameters.Length; i++)
+            {
+                var paramType = signature.Parameters[i];
+                var local = slots.Declare($"p{i}", paramType);
+                var temp = slots.NewTemp(paramType);
+                b.Emit(new LoadLocal(temp, local, paramType, span));
+                argTemps[i] = temp;
+            }
+            if (IsVoid(signature.Return))
+            {
+                b.Emit(new CallImport(null, importId, argTemps, span));
+                b.Seal(new Return(null, span));
+            }
+            else
+            {
+                var dest = slots.NewTemp(signature.Return);
+                b.Emit(new CallImport(dest, importId, argTemps, span));
+                b.Seal(new Return(dest, span));
+            }
+            return new IrFunction(_lambdas.BuiltName(_name, symbolName), signature.Return,
+                signature.Parameters.Length, slots.Locals, slots.Temps, blocks)
+            {
+                Entry = new BlockId(0),
+            };
+        });
 
     /// <summary>
     /// A method call on an instance of a generic type.
@@ -5755,6 +5852,10 @@ internal sealed class FunctionLowerer
 
         if (method.Declaration is not FunctionDecl declaration)
             throw NotSupported($"call to '{name}' (no declaration)", expr.Span);
+
+        if (callee is MemberExpr staticMember && StaticDefault(staticMember) is { } staticDefault
+            && !ReferenceEquals(owner.Definition.Members.LookupLocal(name), staticDefault.Default))
+            return LowerStaticDefaultCall(staticMember, staticDefault, owner, expr);
 
         // A static of a generic 'extend' block: 'Box<int>.default()' from
         // 'extend<T :: [Default]> Box<T>'. The block's parameters are bound by the named instance
@@ -6264,7 +6365,7 @@ internal sealed class FunctionLowerer
     private (FunctionSymbol Default, FunctionDecl Decl, TypeSymbol Iface)? StaticDefault(MemberExpr member) =>
         _types.RefOf(member) is FunctionSymbol { IsStatic: true } promised
         && promised.Declaration is FunctionDecl { Body: not null } decl
-        && TypeTable.InterfaceOwning(promised) is { Generics.Length: 0 } iface
+        && TypeTable.InterfaceOwning(promised) is { } iface
             ? (promised, decl, iface)
             : null;
 
@@ -6273,9 +6374,12 @@ internal sealed class FunctionLowerer
     private TempId? LowerStaticDefaultCall(MemberExpr member, (FunctionSymbol Default, FunctionDecl Decl, TypeSymbol Iface) found,
         LyrType conformer, CallExpr expr)
     {
+        var ifaceArgs = InterfaceArgumentsForDefault(member, found.Iface, conformer, expr.Span);
         var own = found.Default.Generics.Length > 0 ? SubstitutedTypeArguments(expr) : [];
-        var target = _instances.RequestDefault(found.Default, found.Decl, found.Iface, conformer, expr.Span, own);
+        var target = _instances.RequestDefault(found.Default, found.Decl, found.Iface, conformer, expr.Span, own, ifaceArgs);
         var under = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = conformer };
+        for (var i = 0; i < Math.Min(found.Iface.Generics.Length, ifaceArgs.Length); i++)
+            under[found.Iface.Generics[i].Name] = ifaceArgs[i];
         for (var i = 0; i < Math.Min(found.Default.Generics.Length, own.Length); i++)
             under[found.Default.Generics[i].Name] = own[i];
         var passed = MaterializeArguments(found.Decl, ArgumentsOf(expr), member.Member, expr.Span, under);
@@ -6294,9 +6398,19 @@ internal sealed class FunctionLowerer
     private (FunctionSymbol Default, FunctionDecl Decl, TypeSymbol Iface)? DirectDefault(MemberExpr member) =>
         _types.RefOf(member) is FunctionSymbol { IsStatic: false } promised
         && promised.Declaration is FunctionDecl { Body: not null } decl
-        && TypeTable.InterfaceOwning(promised) is { Generics.Length: 0 } iface
+        && TypeTable.InterfaceOwning(promised) is { } iface
             ? (promised, decl, iface)
             : null;
+
+    private LyrType[] InterfaceArgumentsForDefault(MemberExpr member, TypeSymbol iface, LyrType conformer, Span span)
+    {
+        if (iface.Generics.Length == 0) return [];
+        if (ConstraintInstance(member, iface, span) is GenericInstance fromConstraint)
+            return fromConstraint.Arguments;
+        if (_typeTable.InterfaceArgumentsOn(conformer, iface, span) is { } fromConformer)
+            return fromConformer;
+        throw NotSupported($"interface type arguments for '{iface.Name}.{member.Member}' on '{TypeFacts.Display(conformer)}'", span);
+    }
 
     /// <summary>
     /// A call of a member its type leaves to a field, where the type is known: the
@@ -6358,11 +6472,14 @@ internal sealed class FunctionLowerer
     private TempId? LowerDefaultCall(MemberExpr member, (FunctionSymbol Default, FunctionDecl Decl, TypeSymbol Iface) found,
         LyrType conformer, CallExpr expr)
     {
+        var ifaceArgs = InterfaceArgumentsForDefault(member, found.Iface, conformer, expr.Span);
         // A generic default's own arguments beside 'Self': the call's, through this
         // instance's substitution.
         var own = found.Default.Generics.Length > 0 ? SubstitutedTypeArguments(expr) : [];
-        var target = _instances.RequestDefault(found.Default, found.Decl, found.Iface, conformer, expr.Span, own);
+        var target = _instances.RequestDefault(found.Default, found.Decl, found.Iface, conformer, expr.Span, own, ifaceArgs);
         var under = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = conformer };
+        for (var i = 0; i < Math.Min(found.Iface.Generics.Length, ifaceArgs.Length); i++)
+            under[found.Iface.Generics[i].Name] = ifaceArgs[i];
         for (var i = 0; i < Math.Min(found.Default.Generics.Length, own.Length); i++)
             under[found.Default.Generics[i].Name] = own[i];
         var passed = MaterializeArguments(found.Decl, ArgumentsOf(expr), member.Member, expr.Span, under);
@@ -6662,14 +6779,20 @@ internal sealed class FunctionLowerer
     /// evaluator's answer chooses the arm here. Before it has answered — the function is lowered
     /// for the evaluator itself, to compute another site — the condition, a pure expression, is
     /// asked as the run would ask it, and gives the same arm.</summary>
-    private TempId? LowerComptimeIfExpr(ComptimeIfExpr cif)
+    private TempId? LowerComptimeIfExpr(ComptimeIfExpr cif, IrType? expected = null)
     {
         if (cif.Condition is ComptimeExpr site && ComptimeValue(site) is BoolConst chosen)
-            return LowerExprOrVoid(chosen.Value ? cif.Then : cif.Else);
+        {
+            var chosenArm = chosen.Value ? cif.Then : cif.Else;
+            return expected is not null ? LowerExprAs(chosenArm, expected) : LowerExprOrVoid(chosenArm);
+        }
         if (cif.Condition is not ComptimeExpr { Inner: var asked })
             throw Bug($"a 'comptime if' at {cif.Span} without its site");
 
-        var type = TypeOfExpr(cif);
+        var sema = _types.TypeOf(cif);
+        var type = sema is NullType
+            ? expected ?? throw NotSupported("'null' in a position without an expected type", cif.Span)
+            : TypeOfExpr(cif);
         var slot = IsVoid(type) ? (LocalId?)null : _slots.DeclareSynthetic("comptimeIf", type);
         var test = LowerExpr(asked);
         var whenTrue = _b.NewBlock();
@@ -7518,10 +7641,11 @@ internal sealed class FunctionLowerer
             // A static default of an interface reached through the conformer's name,
             // 'E.fromName(s)': the conformer's instance of the default, no receiver.
             case MemberExpr member
-                when _types.TypeOf(member.Target) is Sema.NonValueType { Symbol: TypeSymbol concrete, Instance: null }
+                when _types.TypeOf(member.Target) is Sema.NonValueType { Symbol: TypeSymbol concrete, Instance: var targetInstance }
                      && StaticDefault(member) is { } staticDefault
                      && !ReferenceEquals(concrete.Members.LookupLocal(member.Member), staticDefault.Default):
-                return LowerStaticDefaultCall(member, staticDefault, new NamedRef(concrete), expr);
+                return LowerStaticDefaultCall(member, staticDefault,
+                    targetInstance is not null ? SubstituteType(targetInstance) : new NamedRef(concrete), expr);
 
             case MemberExpr member: // a type or module target: P.new(…), console.println(…)
                 calleeName = member.Member;

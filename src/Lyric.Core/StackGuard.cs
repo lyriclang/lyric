@@ -67,9 +67,26 @@ public static class CompilerPosition
         _at = at;
     }
 
+    /// <summary>Begins a compiler-position scope that clears the active place when disposed.</summary>
+    public static IDisposable Scope(SourceManager sources)
+    {
+        Begin(sources);
+        return new ResetScope();
+    }
+
+    private sealed class ResetScope : IDisposable
+    {
+        public void Dispose() => End();
+    }
+
     /// <summary>The front end is done: what fails after it — the C compiler, the link — is at no
     /// declaration, and says none.</summary>
-    public static void End() => _phase = null;
+    public static void End()
+    {
+        _phase = null;
+        _name = null;
+        _at = default;
+    }
 
     /// <summary>"checking 'total' at src/main.lyr:5:1" — or <c>null</c> before the first
     /// declaration, or where the place cannot be read back.</summary>

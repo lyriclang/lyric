@@ -519,10 +519,15 @@ public sealed class Resolver
     }
 
     // Type parameters go into the member and signature scope so `T` resolves. A collision with a
-    // member name is reported by TryDeclare later.
-    private static void DeclareGenerics(SymbolTable scope, GenericParamSymbol[] generics)
+    // member name is reported by TryDeclare later; a repeated parameter in the list itself is
+    // reported here.
+    private void DeclareGenerics(SymbolTable scope, GenericParamSymbol[] generics)
     {
-        foreach (var g in generics) scope.TryDeclare(g);
+        foreach (var g in generics)
+            if (!scope.TryDeclare(g))
+                _de.Report("LYR-RES0001", Severity.Error, ((GenericParam)g.Declaration!).NameSpan,
+                    $"'{g.Name}' is already declared in this type parameter list",
+                    PreviousDeclaration(scope, g.Name));
     }
 
     private void DeclareTop(ModuleSymbol module, Symbol sym, Node decl)
@@ -918,7 +923,7 @@ public sealed class Resolver
     private static SymbolTable MemberScope(SymbolTable enclosing, string typeName) =>
         (enclosing.LookupLocal(typeName) as TypeSymbol)?.Members ?? enclosing;
 
-    private static SymbolTable WithGenerics(SymbolTable parent, GenericParamSymbol[] generics)
+    private SymbolTable WithGenerics(SymbolTable parent, GenericParamSymbol[] generics)
     {
         var s = new SymbolTable(parent);
         DeclareGenerics(s, generics);

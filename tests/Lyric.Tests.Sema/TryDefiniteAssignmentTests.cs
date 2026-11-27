@@ -113,4 +113,52 @@ public class TryDefiniteAssignmentTests
         var error = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0018");
         Assert.Contains("m", error.Message);
     }
+
+    [Fact]
+    public void Global_and_static_initializers_run_flow_analysis()
+    {
+        var de = Check("""
+            let g: int = if (true) {
+                var x: int;
+                x
+            } else {
+                0
+            };
+            struct Holder {
+                static let s: int = match (0) {
+                    _ => {
+                        var y: int;
+                        y
+                    },
+                };
+            }
+            """);
+        Assert.True(de.Diagnostics.Count(d => d.Code == "LYR-SEM0018") >= 2,
+            string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    [Fact]
+    public void Field_and_parameter_defaults_run_flow_analysis()
+    {
+        var de = Check("""
+            struct Config {
+                port: int = if (true) {
+                    var p: int;
+                    p
+                } else {
+                    0
+                },
+            }
+            fn connect(timeout: int = match (0) {
+                _ => {
+                    var t: int;
+                    t
+                },
+            }): int {
+                return timeout;
+            }
+            """);
+        Assert.True(de.Diagnostics.Count(d => d.Code == "LYR-SEM0018") >= 2,
+            string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+    }
 }

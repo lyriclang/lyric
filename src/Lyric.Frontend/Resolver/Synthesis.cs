@@ -187,10 +187,10 @@ internal static class Synthesis
     /// <summary>The value a field of this type takes in a synthesized <c>default()</c>.</summary>
     private static string? DefaultOf(TypeNode type, Func<TypeNode, string> text) => type switch
     {
-        ArrayType { Length: null } => "[]",
-        // 'T[N] :: [Default]' conditionally: every slot the element's default.
-        ArrayType { Length: { } n, Element: var e } => DefaultOf(e, text) is { } one
-            ? "[" + string.Join(", ", Enumerable.Repeat(one, n)) + "]" : null,
+        ArrayType { Length: null or 0 } => "[]",
+        // 'T[N] :: [Default]' conditionally: repetition keeps large inline arrays O(1) in source.
+        ArrayType { Length: > 0 and var n, Element: var e } => DefaultOf(e, text) is { } one
+            ? $"[{one}] * {n}" : null,
         NullableType => "null",
         AST.TupleType t => t.Elements.Select(e => DefaultOf(e, text)).ToArray() is var parts && parts.All(p => p is not null)
             ? "(" + string.Join(", ", parts) + ")" : null,

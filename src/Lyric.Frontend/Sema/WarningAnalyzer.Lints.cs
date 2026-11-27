@@ -305,6 +305,7 @@ internal sealed partial class WarningAnalyzer
         var uses = new Dictionary<Symbol, List<Node>>(ReferenceEqualityComparer.Instance);
         foreach (var (node, symbol) in _types.AllReferences)
         {
+            if (_reparsed.Contains(node)) continue;
             if (symbol is not LocalSymbol { IsMutable: true } || ReferenceEquals(symbol.Declaration, node)) continue;
             if (!uses.TryGetValue(symbol, out var list)) uses[symbol] = list = [];
             list.Add(node);

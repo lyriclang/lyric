@@ -71,4 +71,19 @@ public class StackGuardTests
         Assert.Null(elsewhere);
         Assert.Equal("checking 'a' at a.lyr:1:1", CompilerPosition.Describe());
     }
+
+    [Fact]
+    public void Scope_resets_the_position_when_disposed()
+    {
+        var sources = new SourceManager();
+        var file = sources.AddVirtual("a.lyr", "fn a(): void { }\n");
+
+        using (CompilerPosition.Scope(sources))
+        {
+            CompilerPosition.At("checking", "a", new Span(file, 0, 16));
+            Assert.Equal("checking 'a' at a.lyr:1:1", CompilerPosition.Describe());
+        }
+
+        Assert.Null(CompilerPosition.Describe());
+    }
 }

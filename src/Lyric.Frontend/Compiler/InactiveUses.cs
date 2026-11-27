@@ -32,6 +32,11 @@ internal static class InactiveUses
                 if (!taken.Value) untaken.Add(choice.Then.Span);
                 else if (choice.Else is { } otherwise) untaken.Add(otherwise.Span);
             }
+            else if (node is ComptimeIfExpr { Condition: ComptimeExpr exprSite } exprChoice
+                && values.GetValueOrDefault(types.ComptimeSites.IndexOf(exprSite)) is BoolConst exprTaken)
+            {
+                untaken.Add(exprTaken.Value ? exprChoice.Else.Span : exprChoice.Then.Span);
+            }
             foreach (var child in AstChildren.Of(node)) Walk(child);
         }
         foreach (var module in compilation.Modules)

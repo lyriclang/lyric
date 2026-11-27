@@ -130,8 +130,8 @@ public static class MacroExpander
             }
             if (round == MaxRounds)
             {
-                diagnostics.Report("LYR-CT0007", Severity.Error, sites[0].Call.Span,
-                    $"the expansion of '{sites[0].Call.Name}!' did not end after {MaxRounds} rounds: a macro's result holds a site again and again");
+                diagnostics.Report("LYR-CT0007", Severity.Error, sites[0].Span,
+                    $"the expansion of '{sites[0].Written}' did not end after {MaxRounds} rounds: a macro's result holds a site again and again");
                 return null;
             }
 
@@ -171,8 +171,8 @@ public static class MacroExpander
             if (ready.Count == 0)
             {
                 var first = planned[0];
-                diagnostics.Report("LYR-CT0007", Severity.Error, first.Site.Call.Span,
-                    $"'{first.Macro.Name}!' cannot be expanded: its module '{first.Home.FullName}' holds sites of macros whose modules wait for it in turn");
+                diagnostics.Report("LYR-CT0007", Severity.Error, first.Site.Span,
+                    $"'{first.Site.Written}' cannot be expanded: its module '{first.Home.FullName}' holds sites of macros whose modules wait for it in turn");
                 return null;
             }
 

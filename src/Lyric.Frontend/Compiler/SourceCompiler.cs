@@ -132,7 +132,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Load);
         var resolveStarted = Stopwatch.GetTimestamp();
-        CompilerPosition.Begin(sources);
+        using var positionScope = CompilerPosition.Scope(sources);
         var binding = compilation.Resolve(options.Cancellation);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
@@ -497,20 +497,12 @@ public static class SourceCompiler
         var sources = SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
-        var loader = BuildModuleLoader(sources, diagnostics, options,
+        var baseLoader = BuildModuleLoader(sources, diagnostics, options,
             roots.Count > 0 ? roots[0].BaseDirectory : Directory.GetCurrentDirectory());
-
-        var compilation = new Compilation(sources, diagnostics)
-        {
-            ModuleLoader = loader,
-            WarnNative = options.WarnDeps,
-            PackageDependencies = options.PackageDependencies,
-            ModuleOnDisk = ModuleProbe(options),
-        };
 
         var times = new PhaseClock();
         var report = options.Progress;
-        Module? entry = null;
+        var parsedRoots = new List<(ParsedModule Parsed, string? Name)>(roots.Count);
         report?.BeginPhase(Phase.Parse, $"{roots.Count} modules");
         foreach (var root in roots)
         {
@@ -518,31 +510,72 @@ public static class SourceCompiler
             if (root.Open(sources, diagnostics) is not { } id) continue;
 
             var parsed = ParsedModule.Parse(sources, id, diagnostics);
-
-            // The header wins over the caller's derivation. A file whose header disagrees with its
-            // path registers under the name it claims; an import of the path-derived name then
-            // reloads the file and reports the mismatch (LYR-RES0006), the same way it would were
-            // the file not a root.
-            // Lyric 5's names its module by the path alone, a header or none
-            var name = root.ModuleName;
-
-            compilation.AddModule(parsed.Ast, name, documentation: parsed.Documentation);
-            entry ??= parsed.Ast;
+            parsedRoots.Add((parsed, root.ModuleName));
         }
 
         // No root could even be opened. The diagnostics say why, and there is no module to hang a
         // model on.
         report?.EndPhase();
-        if (entry is null) return new CompileResult(sources, diagnostics, null);
+        if (parsedRoots.Count == 0) return new CompileResult(sources, diagnostics, null);
         times.Mark(PhaseClock.Parse);
         options.Cancellation.ThrowIfCancellationRequested();
 
-        CompilerPosition.Begin(sources);
+        var parsedModules = new Dictionary<string, LoadedModule>(StringComparer.Ordinal);
+        Compilation Build(IReadOnlyDictionary<string, Module>? trees, out ModuleSymbol? entrySymbol)
+        {
+            var built = new Compilation(sources, diagnostics)
+            {
+                ModuleLoader = modulePath =>
+                {
+                    var name = string.Join('.', modulePath);
+                    if (parsedModules.TryGetValue(name, out var again))
+                        return trees is not null && trees.TryGetValue(name, out var expanded) ? again with { Ast = expanded } : again;
+                    var loaded = baseLoader(modulePath);
+                    if (loaded is not null) parsedModules[name] = loaded;
+                    return loaded;
+                },
+                WarnNative = options.WarnDeps,
+                PackageDependencies = options.PackageDependencies,
+                ModuleOnDisk = ModuleProbe(options),
+            };
+            entrySymbol = null;
+            foreach (var (parsed, name) in parsedRoots)
+            {
+                var tree = name is not null && trees is not null && trees.TryGetValue(name, out var expandedRoot)
+                    ? expandedRoot : parsed.Ast;
+                var added = built.AddModule(tree, name, documentation: parsed.Documentation);
+                entrySymbol ??= added;
+            }
+            return built;
+        }
+
+        var compilation = Build(null, out var entryModule);
+        var entry = compilation.AstOf(entryModule!);
+
+        using var positionScope = CompilerPosition.Scope(sources);
         report?.BeginPhase(Phase.Resolve);
         var binding = compilation.Resolve(options.Cancellation);
         report?.EndPhase();
         times.Mark(PhaseClock.Resolve);
         options.Cancellation.ThrowIfCancellationRequested();
+
+        var embed = EmbedReaderFor(sources, options);
+        if (!diagnostics.HasErrors && MacroExpander.Sites(compilation).Count > 0)
+        {
+            report?.BeginPhase(Phase.Check, MacrosDetail);
+            var expanded = MacroExpander.Expand(compilation, binding, diagnostics, sources, options, embed, trees =>
+            {
+                var again = Build(trees, out var nextEntry);
+                entryModule = nextEntry;
+                CompilerPosition.Begin(sources);
+                return (again, again.Resolve(options.Cancellation));
+            });
+            report?.EndPhase();
+            if (expanded is null) return new CompileResult(sources, diagnostics, null) { Times = times.Phases };
+            (compilation, binding) = expanded.Value;
+            entry = compilation.AstOf(entryModule!);
+        }
+
         report?.BeginPhase(Phase.Check, $"{compilation.Modules.Count} modules");
         var types = Semantics.Analyze(compilation, binding, diagnostics, singleProgram: false,
             ideQuery: options.IdeQuery, cancellation: options.Cancellation);
@@ -557,7 +590,6 @@ public static class SourceCompiler
 
         // Every build that lowers evaluates — a library by itself too; an
         // attribute's value is read from here ('lyric test' its '@Test').
-        var embed = EmbedReaderFor(sources, options);
         types.SourcePlace = SourcePlaceFor(sources, options);
         if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
         var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out var comptime);

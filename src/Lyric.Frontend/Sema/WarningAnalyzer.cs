@@ -48,11 +48,23 @@ internal sealed partial class WarningAnalyzer
         _de = de;
     }
 
+    private readonly HashSet<Node> _reparsed = new(ReferenceEqualityComparer.Instance);
+    private bool _inReparsed;
+
     public void Run()
     {
         foreach (var module in _comp.Modules)
             if (_comp.Unwatched(module))
                 _nativeFiles.Add(_comp.AstOf(module).Span.File);
+
+        // what was parsed again is tracked so mutation/use walks cover reparsed rounds without
+        // repeating warnings on the declarations those rounds duplicate
+        void CollectReparsed(Node node)
+        {
+            if (!_reparsed.Add(node)) return;
+            foreach (var child in AstChildren.Of(node)) CollectReparsed(child);
+        }
+        foreach (var root in _types.ReparsedRoots) CollectReparsed(root);
 
         // Both tables: the checker's references carry expression uses, the resolver's carry the
         // type names of annotations and conformance lists. An import used only in an annotation
@@ -72,6 +84,13 @@ internal sealed partial class WarningAnalyzer
             foreach (var decl in _comp.AstOf(module).Declarations)
                 WalkDecl(decl);
         }
+        _inReparsed = true;
+        foreach (var root in _types.ReparsedRoots)
+        {
+            if (root is Decl decl) WalkDecl(decl);
+            else if (root is Stmt stmt) WalkStmt(stmt);
+        }
+        _inReparsed = false;
 
         WarnUnusedLocals();
         WarnNeverClosed();
@@ -482,6 +501,7 @@ internal sealed partial class WarningAnalyzer
     {
         foreach (var (node, symbol) in _types.AllReferences)
         {
+            if (_reparsed.Contains(node)) continue;
             if (symbol is not LocalSymbol local) continue;
             if (!ReferenceEquals(symbol.Declaration, node)) continue;
             if (local.Name == "_") continue;
@@ -564,6 +584,7 @@ internal sealed partial class WarningAnalyzer
             if (_comp.Unwatched(module)) continue;
             foreach (var decl in _comp.AstOf(module).Declarations) Visit(decl);
         }
+        foreach (var root in _types.ReparsedRoots) Visit(root);
         foreach (var (local, binding) in bound)
             if (called.Contains(local) && !otherwise.Contains(local))
                 _de.Report("LYR-SEM0144", Severity.Warning, binding.NameSpan,
@@ -636,18 +657,9 @@ internal sealed partial class WarningAnalyzer
     /// </summary>
     private void HintNeverReassigned()
     {
-        // what was parsed again is read at the declaration it repeats
-        var reparsed = new HashSet<Node>(ReferenceEqualityComparer.Instance);
-        void Collect(Node node)
-        {
-            if (!reparsed.Add(node)) return;
-            foreach (var child in AstChildren.Of(node)) Collect(child);
-        }
-        foreach (var root in _types.ReparsedRoots) Collect(root);
-
         foreach (var (node, symbol) in _types.AllReferences)
         {
-            if (reparsed.Contains(node)) continue;
+            if (_reparsed.Contains(node)) continue;
             if (symbol is not LocalSymbol { IsMutable: true } local) continue;
             if (!ReferenceEquals(symbol.Declaration, node)) continue;
             if (node is not BindingStmt { Initializer: not null } binding) continue;
@@ -869,6 +881,7 @@ internal sealed partial class WarningAnalyzer
     {
         foreach (var (node, symbol) in _types.AllReferences)
         {
+            if (_reparsed.Contains(node)) continue;
             if (!ReferenceEquals(symbol.Declaration, node) || symbol.Name == "_") continue;
             if (_nativeFiles.Contains(node.Span.File)) continue;
             switch (node, symbol)
@@ -930,7 +943,7 @@ internal sealed partial class WarningAnalyzer
         for (var i = 0; i < block.Statements.Length; i++)
         {
             var stmt = block.Statements[i];
-            if (!reported && i + 1 < block.Statements.Length && Flow.AlwaysExits(stmt, _types))
+            if (!_inReparsed && !reported && i + 1 < block.Statements.Length && Flow.AlwaysExits(stmt, _types))
             {
                 _de.Report("LYR-SEM0073", Severity.Warning, block.Statements[i + 1].Span,
                     "unreachable statement",
@@ -1112,6 +1125,7 @@ internal sealed partial class WarningAnalyzer
     /// </summary>
     private void CheckLiteralInRange(IntLiteralExpr lit, bool negative)
     {
+        if (_inReparsed) return;
         if (lit.Suffix is not null) return;
         if (_types.TypeOf(lit) is not PrimitiveType { Kind: PrimitiveKind.Int }) return;
         if (TypeFacts.IntLiteralFits(negative, lit.Value, PrimitiveKind.Int)) return;

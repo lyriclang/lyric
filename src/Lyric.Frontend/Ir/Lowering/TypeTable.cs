@@ -468,15 +468,100 @@ internal sealed class TypeTable
     /// </summary>
     public IrInterfaceType InterfaceOf(TypeNode node, Core.Span span)
     {
-        if (node is NamedType { TypeArguments.Length: > 0 } written
-            && Conformance.InterfaceOf(node, _binding) is { } definition)
-            return new IrInterfaceType(Intern(definition,
-                written.TypeArguments.Select(a => Resolve(a, span)).ToArray()));
+        if (node is NamedType written && Conformance.InterfaceOf(node, _binding) is { } definition)
+        {
+            if (written.TypeArguments.Length > 0 || definition.Generics.Length > 0)
+            {
+                var resolved = written.TypeArguments.Select(a => Resolve(a, span)).ToList();
+                return new IrInterfaceType(Intern(definition, WithDefaults(definition, resolved, span)));
+            }
+            return InterfaceOf(definition);
+        }
 
-        return Conformance.InterfaceOf(node, _binding) is { } plain
-            ? InterfaceOf(plain)
-            : throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
-                "a constraint that is not an interface reached the lowering", span);
+        throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
+            "a constraint that is not an interface reached the lowering", span);
+    }
+
+    /// <summary>Finds the concrete type arguments of generic interface <paramref name="iface"/>
+    /// as implemented by <paramref name="conformer"/>, or <c>null</c> if none is found.</summary>
+    public LyrType[]? InterfaceArgumentsOn(LyrType conformer, TypeSymbol iface, Core.Span span)
+    {
+        if (iface.Generics.Length == 0) return [];
+
+        LyrType[]? MatchNode(TypeNode node)
+        {
+            var resolved = Resolve(node, span);
+            if (resolved is GenericInstance inst && ReferenceEquals(inst.Definition, iface))
+                return inst.Arguments;
+            if (resolved is GenericInstance parentInst && parentInst.Definition.Declaration is InterfaceDecl parentDecl)
+            {
+                var map = new Dictionary<string, LyrType>(StringComparer.Ordinal);
+                for (var i = 0; i < Math.Min(parentInst.Definition.Generics.Length, parentInst.Arguments.Length); i++)
+                    map[parentInst.Definition.Generics[i].Name] = parentInst.Arguments[i];
+                using var _ = PushSubstitution(map);
+                foreach (var gp in parentDecl.Interfaces)
+                    if (MatchNode(gp) is { } found) return found;
+            }
+            else if (resolved is NamedRef { Symbol: { Kind: TypeSymbolKind.Interface, Declaration: InterfaceDecl plainDecl } })
+            {
+                foreach (var gp in plainDecl.Interfaces)
+                    if (MatchNode(gp) is { } found) return found;
+            }
+            return null;
+        }
+
+        LyrType[]? SearchType(TypeSymbol symbol)
+        {
+            var declared = symbol.Declaration switch
+            {
+                ClassDecl c => c.Interfaces,
+                StructDecl s => s.Interfaces,
+                EnumDecl e => e.Interfaces,
+                InterfaceDecl i => i.Interfaces,
+                _ => (TypeNode[])[],
+            };
+            foreach (var n in declared)
+                if (MatchNode(n) is { } found) return found;
+            if (Compilation is { } comp)
+                foreach (var block in comp.Extensions.Blocks)
+                    if (ReferenceEquals(block.Target, symbol))
+                        foreach (var n in block.Decl.Interfaces)
+                            if (MatchNode(n) is { } found) return found;
+            return null;
+        }
+
+        switch (conformer)
+        {
+            case NamedRef nr:
+                return SearchType(nr.Symbol);
+            case GenericInstance gi:
+            {
+                var map = new Dictionary<string, LyrType>(StringComparer.Ordinal);
+                for (var i = 0; i < Math.Min(gi.Definition.Generics.Length, gi.Arguments.Length); i++)
+                    map[gi.Definition.Generics[i].Name] = gi.Arguments[i];
+                using var _ = PushSubstitution(map);
+                if (SearchType(gi.Definition) is { } direct) return direct;
+                break;
+            }
+        }
+
+        if (BuiltinSymbolOf(conformer) is { } builtin && SearchType(builtin) is { } fromBuiltin)
+            return fromBuiltin;
+
+        if (Compilation is { } compilation)
+            foreach (var block in compilation.Extensions.Blocks)
+            {
+                if (block.TargetType is not { } pattern) continue;
+                var matched = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                if (!TypeFacts.Match(pattern, conformer, matched)) continue;
+                var map = new Dictionary<string, LyrType>(StringComparer.Ordinal);
+                foreach (var kv in matched) map[kv.Key.Name] = kv.Value;
+                using var _ = PushSubstitution(map);
+                foreach (var n in block.Decl.Interfaces)
+                    if (MatchNode(n) is { } found) return found;
+            }
+
+        return null;
     }
 
     /// <summary>The type of a <c>struct</c> value: the same layout as a class, but value
@@ -1242,7 +1327,7 @@ internal sealed class TypeTable
             // Written type arguments ('Box<int>' as a field or parameter type) are lowered BEFORE the
             // instance is interned: an argument may itself be a type parameter of the surrounding
             // instance ('Box<T>' in 'Pair<T>').
-            if (named.TypeArguments.Length > 0 && bound is TypeSymbol generic)
+            if (bound is TypeSymbol generic && (named.TypeArguments.Length > 0 || generic.Generics.Length > 0))
             {
                 var id = Intern(generic, WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span));
                 return generic.Kind switch
@@ -1301,12 +1386,23 @@ internal sealed class TypeTable
 
     /// <summary>The generic alias a written name is bound to — not a type parameter of the
     /// substitution that shares its name, which is asked first everywhere else too.</summary>
-    private TypeSymbol? GenericAliasOf(NamedType named)
+    private TypeSymbol? GenericAliasOf(NamedType named, SymbolTable? fallbackScope = null)
     {
         if (named.TypeArguments.Length == 0 && _substitutions.Count > 0 && _substitutions.Peek().ContainsKey(named.Path[^1])) return null;
-        var bound = _binding.Resolve(named);
+        var bound = _binding.Resolve(named) ?? LookupInScope(named, fallbackScope);
         if (bound is ImportBindingSymbol import) bound = import.Target;
         return bound is TypeSymbol { Kind: TypeSymbolKind.Alias, Generics.Length: > 0 } alias ? alias : null;
+    }
+
+    private Symbol? LookupInScope(NamedType named, SymbolTable? scope)
+    {
+        if (scope is null || named.Path.Length == 0) return null;
+        var current = scope.Lookup(named.Path[0]);
+        if (current is null && named.Path.Length == 1)
+            current = Compilation?.FindModule(["std", "core"])?.Members.LookupLocal(named.Path[0]);
+        for (var i = 1; i < named.Path.Length && current is ImportBindingSymbol { Target: ModuleSymbol mod }; i++)
+            current = mod.Members.LookupLocal(named.Path[i]);
+        return current;
     }
 
     /// <summary>A generic alias's parameters by name, at the arguments of a use: written, or the
@@ -1443,20 +1539,22 @@ internal sealed class TypeTable
         {
             if (generic.Generics[i].Declaration is not GenericParam { Default: { } fallback }) break;
             var earlier = new Dictionary<string, LyrType>(StringComparer.Ordinal);
+            if (_substitutions.Count > 0 && _substitutions.Peek().TryGetValue("Self", out var selfType))
+                earlier["Self"] = selfType;
             for (var j = 0; j < i; j++) earlier[generic.Generics[j].Name] = arguments[j];
             _substitutions.Push(earlier);
-            try { arguments.Add(Resolve(fallback, span)); }
+            try { arguments.Add(Resolve(fallback, span, generic.Members)); }
             finally { _substitutions.Pop(); }
         }
         return arguments;
     }
 
-    private LyrType Resolve(TypeNode node, Core.Span span)
+    private LyrType Resolve(TypeNode node, Core.Span span, SymbolTable? fallbackScope = null)
     {
         // A generic alias, as in Lower.
-        if (node is NamedType aliasUse && GenericAliasOf(aliasUse) is { Declaration: TypeAliasDecl generalized } aliasSymbol)
+        if (node is NamedType aliasUse && GenericAliasOf(aliasUse, fallbackScope) is { Declaration: TypeAliasDecl generalized } aliasSymbol)
             using (PushSubstitution(AliasArguments(aliasSymbol, aliasUse, span)))
-                return Resolve(generalized.Aliased, span);
+                return Resolve(generalized.Aliased, span, aliasSymbol.Members);
 
         if (node is NamedType { TypeArguments.Length: 0 } named)
         {
@@ -1468,16 +1566,19 @@ internal sealed class TypeTable
 
             if (TypeFacts.FromBuiltinName(named.Path[^1]) is { } primitive) return primitive;
 
-            var bound = _binding.Resolve(named);
+            var bound = _binding.Resolve(named) ?? LookupInScope(named, fallbackScope);
             if (bound is ImportBindingSymbol import) bound = import.Target;
             if (bound is TypeSymbol { Kind: TypeSymbolKind.Builtin, Name: "StringView" }) return LyrType.StringView;
 
             // As in Lower: an alias stands for what it names, here as a type ARGUMENT — 'List<Id>'
             // has to key the same instance as 'List<int>', or the two would intern separately.
-            if (bound is TypeSymbol { Kind: TypeSymbolKind.Alias, Declaration: TypeAliasDecl aliased })
-                return Resolve(aliased.Aliased, span);
+            if (bound is TypeSymbol { Kind: TypeSymbolKind.Alias, Declaration: TypeAliasDecl aliased } plainAlias)
+                return Resolve(aliased.Aliased, span, plainAlias.Members);
 
-            if (bound is TypeSymbol symbol) return new NamedRef(symbol);
+            if (bound is TypeSymbol symbol)
+                return symbol.Generics.Length > 0
+                    ? new GenericInstance(symbol, WithDefaults(symbol, [], span).ToArray())
+                    : new NamedRef(symbol);
         }
 
         // A generic type as a type argument or return type: 'fn empty<T>(): List<T>'. The arguments run
@@ -1485,20 +1586,20 @@ internal sealed class TypeTable
         // 'List<int>' inside the instance.
         if (node is NamedType { TypeArguments.Length: > 0 } generic)
         {
-            var definition = _binding.Resolve(generic);
+            var definition = _binding.Resolve(generic) ?? LookupInScope(generic, fallbackScope);
             if (definition is ImportBindingSymbol imported) definition = imported.Target;
 
             // 'List<Coroutine<int>>': the builtin has no definition to intern an instance of, so it
             // becomes the sema's CoroutineOf here, the same normalization ResolveType applies.
             if (definition is TypeSymbol { Kind: TypeSymbolKind.Builtin, Name: "Coroutine" }
                 && generic.TypeArguments.Length is 1 or 2)
-                return new CoroutineOf(Resolve(generic.TypeArguments[0], span))
+                return new CoroutineOf(Resolve(generic.TypeArguments[0], span, fallbackScope))
                 {
-                    Result = generic.TypeArguments.Length == 2 ? Resolve(generic.TypeArguments[1], span) : LyrType.Void,
+                    Result = generic.TypeArguments.Length == 2 ? Resolve(generic.TypeArguments[1], span, fallbackScope) : LyrType.Void,
                 };
             if (definition is TypeSymbol { Kind: TypeSymbolKind.Builtin, Name: "Slice" }
                 && generic.TypeArguments.Length == 1)
-                return new SliceOf(Resolve(generic.TypeArguments[0], span));
+                return new SliceOf(Resolve(generic.TypeArguments[0], span, fallbackScope));
 
             // 'Iterator<Item = int>': a named argument of an interface fixes its
             // associated type, as the sema resolves it.
@@ -1509,7 +1610,7 @@ internal sealed class TypeTable
                 var fixations = new List<(AssociatedTypeSymbol Member, LyrType Type)>();
                 for (var i = 0; i < generic.TypeArguments.Length; i++)
                 {
-                    var resolved = Resolve(generic.TypeArguments[i], span);
+                    var resolved = Resolve(generic.TypeArguments[i], span, fallbackScope);
                     if (i < argumentNames.Length && argumentNames[i] is { } fixedName
                         && Conformance.WithParents(fixedInterface, _binding)
                             .SelectMany(part => part.Members.Symbols.OfType<AssociatedTypeSymbol>())
@@ -1525,30 +1626,30 @@ internal sealed class TypeTable
             // same instance as the 'Map<string, int, DefaultHasher>' a field of its own type keys.
             if (definition is TypeSymbol generictype)
                 return new GenericInstance(generictype,
-                    WithDefaults(generictype, generic.TypeArguments.Select(argument => Resolve(argument, span)).ToList(), span).ToArray());
+                    WithDefaults(generictype, generic.TypeArguments.Select(argument => Resolve(argument, span, fallbackScope)).ToList(), span).ToArray());
         }
 
-        if (node is ArrayType { Length: { } n } inline) return new InlineArrayOf(Resolve(inline.Element, span), n);
-        if (node is ArrayType array) return new ArrayOf(Resolve(array.Element, span));
-        if (node is NullableType option) return new Optional(Resolve(option.Inner, span));
-        if (node is ThrowingType throwing) return Resolve(throwing.Inner, span);
+        if (node is ArrayType { Length: { } n } inline) return new InlineArrayOf(Resolve(inline.Element, span, fallbackScope), n);
+        if (node is ArrayType array) return new ArrayOf(Resolve(array.Element, span, fallbackScope));
+        if (node is NullableType option) return new Optional(Resolve(option.Inner, span, fallbackScope));
+        if (node is ThrowingType throwing) return Resolve(throwing.Inner, span, fallbackScope);
 
         // A tuple as a type argument: 'Iterator<(int, T)>'. That is the signature of 'enumerate' and
         // 'zip'.
         if (node is AST.TupleType tuple)
-            return new TupleOf(tuple.Elements.Select(e => Resolve(e, span)).ToArray()) { Labels = tuple.Labels };
+            return new TupleOf(tuple.Elements.Select(e => Resolve(e, span, fallbackScope)).ToArray()) { Labels = tuple.Labels };
 
         // 'fn(A) -> B' as a type argument. No known case needs it today; it stands here so the list is
         // not a partial copy of the others — the set included, which is part of the type
         // and so of the instance's name.
         if (node is FunctionType fn)
-            return new FnType(fn.Parameters.Select(p => Resolve(p, span)).ToArray(),
-                Resolve(fn.ReturnType, span))
+            return new FnType(fn.Parameters.Select(p => Resolve(p, span, fallbackScope)).ToArray(),
+                Resolve(fn.ReturnType, span, fallbackScope))
             {
                 Places = fn.Places,
                 IsC = fn.Abi is not null,
                 Throws = fn.Throws is not { } thrown ? []
-                    : thrown.Types.Length > 0 ? TypeChecker.ThrownAfter(thrown.Types.Select(t => Resolve(t, span)))
+                    : thrown.Types.Length > 0 ? TypeChecker.ThrownAfter(thrown.Types.Select(t => Resolve(t, span, fallbackScope)))
                     : Compilation.FindModule(["std", "core"])?.Members.LookupLocal("Error") is TypeSymbol root ? [new NamedRef(root)] : [],
             };
 
