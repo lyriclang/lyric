@@ -279,16 +279,21 @@ public class SharedLibraryTests
                 pub interface Accum {
                     fn add(delta: Vec2): Vec2;
                     fn total(): int;
+                    fn bump(delta: int): void;
                 }
 
                 class SumAccum :: [Accum] {
-                    sx: int,
+                    var sx: int,
                     sy: int,
                     pub fn add(delta: Vec2): Vec2 {
                         return Vec2 { x = this.sx + delta.x, y = this.sy + delta.y };
                     }
                     pub fn total(): int {
                         return this.sx + this.sy;
+                    }
+                    pub fn bump(delta: int): void {
+                        var me = this;
+                        me.sx += delta;
                     }
                 }
 
@@ -307,6 +312,7 @@ public class SharedLibraryTests
                     ifacec_Accum acc = ifacec_create(1, 2);
                     ifacec_Vec2 d = { 4, 5 };
                     ifacec_Vec2 r = acc.vt->add(acc, d);
+                    acc.vt->bump(acc, 10);
                     int64_t t = acc.vt->total(acc);
                     printf("%lld %lld %lld\n", (long long)r.x, (long long)r.y, (long long)t);
                     lyr_shutdown();
@@ -321,11 +327,12 @@ public class SharedLibraryTests
         var header = File.ReadAllText(Path.Combine(outDir, "ifacec.h"));
         Assert.Contains("typedef struct ifacec_Accum_vtable {", header);
         Assert.Contains("ifacec_Vec2 (*add)(ifacec_Accum self, ifacec_Vec2 delta);", header);
+        Assert.Contains("void (*bump)(ifacec_Accum self, int64_t delta);", header);
         Assert.Contains("LYRIC_API ifacec_Accum ifacec_create(int64_t x, int64_t y);", header);
 
         var ran = ExportTests.BuildHost(libDir, [Path.Combine(outDir, "libifacec.a"), .. ExportTests.LinkArgs(libDir)]);
         Assert.True(ran.ExitCode == 0, ran.Stderr);
-        Assert.Equal("5 7 3\n", ran.Stdout.Replace("\r\n", "\n"));
+        Assert.Equal("5 7 13\n", ran.Stdout.Replace("\r\n", "\n"));
     }
 
     [Theory]

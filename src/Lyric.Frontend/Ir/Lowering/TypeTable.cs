@@ -882,7 +882,7 @@ internal sealed class TypeTable
             {
                 var member = decl.Members.First(m => m.Name == slots[k] && !m.IsStatic && !m.IsPrivateHelper && m.Generics.Length == 0);
                 var pts = member.Parameters.Select(p => ValueOf(Lower(p.Type, p.Type.Span))).ToArray();
-                var rt = member.ReturnType is { } r ? ValueOf(Lower(r, r.Span)) : new IrScalarType(IrScalar.Void);
+                var rt = member.ReturnType is { } r ? Lower(r, r.Span) : new IrScalarType(IrScalar.Void);
                 slotParams[k] = pts;
                 slotReturns[k] = rt;
                 if (Compilation is { } comp)
