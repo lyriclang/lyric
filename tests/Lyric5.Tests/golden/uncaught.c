@@ -276,11 +276,11 @@ bb0:;
 #line 9 "programs/uncaught.lyr"
 lyr_opt_iface14_std_core_Error lyr_app_main_Wrap_cause(lyr_ty_app_main_Wrap *this) {
 #line 9
+    lyr_opt_iface14_std_core_Error t2_s = {0};
+#line 9
     lyr_ty_app_main_Wrap *t0 = NULL;
 #line 9
     LyrIface t1 = {0};
-#line 9
-    lyr_opt_iface14_std_core_Error t2_s = {0};
 #line 9
     lyr_opt_iface14_std_core_Error *t2 = &t2_s;
 bb0:;

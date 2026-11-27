@@ -8221,11 +8221,11 @@ internal sealed class FunctionLowerer
         result = null;
         var ffi = _typeTable.Compilation?.FindModule(["std", "ffi"])?.Members;
         // where elements begin is std.core's, which every module of std may ask without std.ffi
-        var host = symbol.Name is "dataAddress" or "sliceAddress" or "byteSizeOf" or "byteAlignOf"
+        var host = symbol.Name is "dataAddress" or "sliceAddress" or "byteSizeOf" or "byteAlignOf" or "enumTag"
             ? _typeTable.Compilation?.FindModule(["std", "core"])?.Members
             : ffi;
         if (host is null || symbol.Name is not ("load" or "store" or "sizeOf" or "dataAddress" or "sliceAddress"
-                or "rootObject" or "rootedObject" or "byteSizeOf" or "byteAlignOf")
+                or "rootObject" or "rootedObject" or "byteSizeOf" or "byteAlignOf" or "enumTag" or "abiName" or "abiHash")
             || !ReferenceEquals(host.LookupLocal(symbol.Name), symbol))
             return false;
         result = FfiMemory(symbol.Name, expr);
@@ -8275,6 +8275,31 @@ internal sealed class FunctionLowerer
                 _b.Emit(new SizeOf(size, LowerType(SubstituteType(_types.TypeArgumentsOf(expr)[0]), span), span,
                     Align: name == "byteAlignOf"));
                 return size;
+            }
+            case "enumTag":
+            {
+                var tag = _slots.NewTemp(new IrScalarType(IrScalar.I64));
+                _b.Emit(new EnumTag(tag, LowerExpr(expr.Arguments[0]), span));
+                return tag;
+            }
+            case "abiName":
+            {
+                var iface = LowerType(SubstituteType(_types.TypeArgumentsOf(expr)[0]), span);
+                if (iface is not IrInterfaceType ifaceType)
+                    throw Bug($"abiName expects a @Layout(C) interface, got {iface} at {span}");
+                var str = new IrScalarType(IrScalar.String);
+                var dest = _slots.NewTemp(str);
+                _b.Emit(new Const(dest, str, new StringConst(_typeTable.Defs[ifaceType.Type.Value].Name), span));
+                return dest;
+            }
+            case "abiHash":
+            {
+                var iface = LowerType(SubstituteType(_types.TypeArgumentsOf(expr)[0]), span);
+                if (iface is not IrInterfaceType ifaceType)
+                    throw Bug($"abiHash expects a @Layout(C) interface, got {iface} at {span}");
+                var dest = _slots.NewTemp(u64);
+                _b.Emit(new Const(dest, u64, new IntConst(AbiStamp.HashInterface(_typeTable.Defs, ifaceType.Type.Value)), span));
+                return dest;
             }
             default:
             {

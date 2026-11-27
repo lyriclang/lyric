@@ -190,3 +190,45 @@ int64_t lyr_ffi_library_try_unload(uint64_t handle) {
     lyr_ffi_library_close(handle);
     return 0;
 }
+
+int64_t lyr_ffi_library_check_abi(uint64_t handle, const LyrStr *iface_name, uint64_t expected_hash) {
+    last_error[0] = '\0';
+    typedef LyrModule *(*GetModuleFn)(void);
+    GetModuleFn get_mod = NULL;
+#ifdef _WIN32
+    get_mod = (GetModuleFn)(uintptr_t)GetProcAddress((HMODULE)(uintptr_t)handle, "lyr_get_module");
+#else
+    get_mod = (GetModuleFn)dlsym((void *)(uintptr_t)handle, "lyr_get_module");
+#endif
+    if (get_mod == NULL) {
+        snprintf(last_error, sizeof last_error, "library exports no Lyric module metadata");
+        return 1;
+    }
+    LyrModule *mod = get_mod();
+    if (mod == NULL || mod->abi_version != LYR_ABI_VERSION) {
+        unsigned lib_ver = mod != NULL ? (unsigned)mod->abi_version : 0u;
+        snprintf(last_error, sizeof last_error, "ABI version mismatch: host v%u, library v%u",
+                 (unsigned)LYR_ABI_VERSION, lib_ver);
+        return 2;
+    }
+    if (iface_name != NULL && iface_name->len > 0) {
+        size_t want_len = (size_t)iface_name->len;
+        const char *want = (const char *)iface_name->bytes;
+        for (size_t i = 0; i < mod->iface_count; i++) {
+            const char *name = mod->ifaces[i].name;
+            if (name != NULL && strlen(name) == want_len && memcmp(name, want, want_len) == 0) {
+                if (mod->ifaces[i].abi_hash != expected_hash) {
+                    snprintf(last_error, sizeof last_error,
+                             "interface '%.*s' ABI mismatch: host 0x%016llx, library 0x%016llx",
+                             (int)want_len, want, (unsigned long long)expected_hash,
+                             (unsigned long long)mod->ifaces[i].abi_hash);
+                    return 4;
+                }
+                return 0;
+            }
+        }
+        snprintf(last_error, sizeof last_error, "library does not export interface '%.*s'", (int)want_len, want);
+        return 3;
+    }
+    return 0;
+}

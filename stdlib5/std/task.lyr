@@ -273,6 +273,16 @@ pub fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
     return launch(body);
 }
 
+/// Starts `body` as a task of the running thread with a custom stack size in bytes (at least
+/// the runtime minimum when positive, or the profile default when `0`), and returns its handle.
+@MustUse
+pub fn spawnWithStack<T, E :: [Error]>(
+    stackBytes: int,
+    body: fn() -> T throws E
+): (Task<T> throws E) {
+    return launchOn(here(), body, null, stackBytes);
+}
+
 /// The error [withTimeout] throws when its time ran out before the body ended.
 pub class TimedOut :: [Error] {
     pub fn message(): string {
@@ -1237,7 +1247,7 @@ pub class TaskScope :: [Closeable] {
 /// Creates a task around `body`, ready to run, and returns its handle: what `spawn` and
 /// `TaskScope.spawn` share.
 fn launch<T, E :: [Error]>(body: fn() -> T throws E): Task<T> {
-    return launchOn(here(), body, null);
+    return launchOn(here(), body, null, 0);
 }
 
 /// Creates a task around `body` on the scheduler `s` — another thread's, for `Thread.spawn` and
@@ -1245,7 +1255,8 @@ fn launch<T, E :: [Error]>(body: fn() -> T throws E): Task<T> {
 fn launchOn<T, E :: [Error]>(
     s: Scheduler,
     body: fn() -> T throws E,
-    ended: ?fn() -> void
+    ended: ?fn() -> void,
+    stackBytes: int = 0
 ): Task<T> {
     let task = Task<T> { };
     let run = () => {
@@ -1259,7 +1270,7 @@ fn launchOn<T, E :: [Error]>(
             f();
         }
     };
-    let c = Context { body = startContext(run, 0), home = s };
+    let c = Context { body = startContext(run, if (stackBytes > 0) stackBytes else 0), home = s };
     c.onPanic = (info: PanicInfo) => {
         task.panicked(info);
         if (let f = ended) {

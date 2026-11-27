@@ -314,13 +314,13 @@ void lyr_app_main_bodyFails(LyrErr **lyr_err) {
 #line 32
     LyrErr *lyr_s0 = NULL;
 #line 32
+    lyr_opt_iface14_std_core_Error t3_s = {0};
+#line 32
     LyrStr *t0 = NULL;
 #line 32
     lyr_ty_app_main_Res *t1 = NULL;
 #line 32
     LyrStr *t2 = NULL;
-#line 32
-    lyr_opt_iface14_std_core_Error t3_s = {0};
 #line 32
     lyr_opt_iface14_std_core_Error *t3 = &t3_s;
 #line 32
@@ -383,6 +383,8 @@ void lyr_app_main_wrapped(LyrErr **lyr_err) {
 #line 37
     LyrErr *lyr_e = NULL;
 #line 37
+    lyr_opt_iface14_std_core_Error t5_s = {0};
+#line 37
     LyrIface t0 = {0};
 #line 37
     lyr_ty_std_core_Exception *t1 = NULL;
@@ -392,8 +394,6 @@ void lyr_app_main_wrapped(LyrErr **lyr_err) {
     lyr_ty_std_core_Exception *t3 = NULL;
 #line 37
     LyrIface t4 = {0};
-#line 37
-    lyr_opt_iface14_std_core_Error t5_s = {0};
 #line 37
     lyr_opt_iface14_std_core_Error *t5 = &t5_s;
 #line 37
@@ -463,6 +463,8 @@ LYR_NOINLINE void lyr_app_main_main(void) {
     lyr_ty_std_core_StringBuilder *l6__fstring = NULL;
 #line 42
     LyrErr *lyr_e = NULL;
+#line 42
+    lyr_opt_iface14_std_core_Error t39_s = {0};
 #line 42
     LyrIface t0 = {0};
 #line 42
@@ -541,8 +543,6 @@ LYR_NOINLINE void lyr_app_main_main(void) {
     lyr_ty_std_core_Exception *t37 = NULL;
 #line 42
     lyr_ty_std_core_Exception *t38 = NULL;
-#line 42
-    lyr_opt_iface14_std_core_Error t39_s = {0};
 #line 42
     lyr_opt_iface14_std_core_Error *t39 = &t39_s;
 #line 42
@@ -839,6 +839,8 @@ void lyr_app_main_Res_close(lyr_ty_app_main_Res *this, LyrErr **lyr_err) {
 #line 11
     LyrErr *lyr_e = NULL;
 #line 11
+    lyr_opt_iface14_std_core_Error t37_s = {0};
+#line 11
     int64_t t0 = 0;
 #line 11
     lyr_ty_std_core_StringBuilder *t1 = NULL;
@@ -912,8 +914,6 @@ void lyr_app_main_Res_close(lyr_ty_app_main_Res *this, LyrErr **lyr_err) {
     lyr_ty_std_core_StringBuilder *t35 = NULL;
 #line 11
     LyrStr *t36 = NULL;
-#line 11
-    lyr_opt_iface14_std_core_Error t37_s = {0};
 #line 11
     lyr_opt_iface14_std_core_Error *t37 = &t37_s;
 #line 11
@@ -1107,9 +1107,7 @@ lyr_opt_iface14_std_core_Error lyr_std_core_Exception_cause(lyr_ty_std_core_Exce
 #line _
     lyr_ty_std_core_Exception *t0 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t1_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t1 = &t1_s;
+    lyr_opt_iface14_std_core_Error *t1 = NULL;
 bb0:;
 #line _
     t0 = this;

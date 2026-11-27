@@ -92,9 +92,11 @@ public class BuildTests
         Assert.Equal(linked, File.GetLastWriteTimeUtc(exe));
 
         // A changed program is a new key: the old C stays (the cache is by content), a new one appears.
-        File.AppendAllText(Path.Combine(dir, "fib.lyr"), "\n// changed\n");
-        Assert.Equal(0, Run("build", Path.Combine(dir, "fib.lyr"), "--profile", "release").Exit);
-        Assert.Equal(before.Count(f => f.Key.EndsWith(".c")) + 1, Directory.GetFiles(cache, "*.c").Length);
+        var fibPath = Path.Combine(dir, "fib.lyr");
+        File.WriteAllText(fibPath, File.ReadAllText(fibPath).Replace("return fib(n - 1) + fib(n - 2);", "return fib(n - 2) + fib(n - 1);"));
+        Assert.Equal(0, Run("build", fibPath, "--profile", "release").Exit);
+        Assert.Equal(before.Count(f => f.Key.EndsWith(".c")) + 1,
+            Directory.GetFiles(cache, "*.c", SearchOption.AllDirectories).Length);
     }
 
     [Fact]
@@ -137,5 +139,133 @@ public class BuildTests
         var (exit, _, err) = Run("build", Path.Combine(dir, "hello.lyr"), "--", "x");
         Assert.Equal(2, exit);
         Assert.Contains("only 'run'", err);
+    }
+
+    [Fact]
+    public void Word_enum_with_reference_and_small_payload_survives_release_gc()
+    {
+        var dir = PackageFixture.Package(
+            ("lyric.toml", PackageFixture.AppManifest),
+            ("src/main.lyr", """
+                import std.io { println };
+
+                enum Item {
+                    Small(uint8),
+                    Tagged(uint8, string),
+                    Text(string),
+                }
+
+                fn make(i: int): Item {
+                    return if (i % 3 == 0) {
+                        Item.Small((i % 200) as uint8)
+                    } else if (i % 3 == 1) {
+                        Item.Tagged((i % 250) as uint8, f"tag-{i}")
+                    } else {
+                        Item.Text(f"txt-{i}")
+                    };
+                }
+
+                fn main(): void {
+                    var kept: Item[] = [];
+                    var i = 0;
+                    while (i < 150000) {
+                        let tmp = make(i);
+                        let _ = match (tmp) {
+                            Item.Small(b) => b as int,
+                            Item.Tagged(b, s) => (b as int) + s.length(),
+                            Item.Text(s) => s.length(),
+                        };
+                        if (i % 1000 == 1) {
+                            kept = kept + [Item.Tagged((i % 250) as uint8, f"keep-{i}")];
+                        }
+                        i += 1;
+                    }
+                    var sum = 0;
+                    for (item in kept) {
+                        sum += match (item) {
+                            Item.Tagged(b, s) => (b as int) + s.length(),
+                            _ => -1000,
+                        };
+                    }
+                    let last = match (kept[kept.length() - 1]) {
+                        Item.Tagged(b, s) => f"{b}:{s}",
+                        _ => "bad",
+                    };
+                    println(f"{kept.length()}|{sum}|{last}");
+                }
+
+                """));
+
+        var (exit, _, err) = Run("build", "-C", dir, "--profile", "release");
+        Assert.True(exit == 0, err);
+        var exe = Path.Combine(dir, "out", "release", Target.Host.Triple, "app" + Target.Host.ExecutableSuffix);
+        var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+        Assert.True(ran.ExitCode == 0, ran.Stderr);
+        var expectedSum = Enumerable.Range(0, 150)
+            .Select(k => 1 + k * 1000)
+            .Sum(i => (i % 250) + $"keep-{i}".Length);
+        Assert.Equal($"150|{expectedSum}|{149001 % 250}:keep-149001\n", ran.Stdout.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void SpawnWithStack_handles_large_match_inside_spawn_under_release()
+    {
+        var arms = string.Join("\n", Enumerable.Range(0, 60).Select(i => $"                    {i} => \"arm-{i}\","));
+        var dir = PackageFixture.Package(
+            ("lyric.toml", PackageFixture.AppManifest),
+            ("src/main.lyr", $$"""
+                import std.io { println };
+                import std.task { spawn, spawnWithStack };
+
+                fn classify(n: int): string {
+                    return match (n) {
+                {{arms}}
+                        _ => "other",
+                    };
+                }
+
+                fn main(): void {
+                    var t1 = spawnWithStack(262144, () => {
+                        var outer = spawn(() => classify(42) + ":" + classify(59));
+                        return try! outer.await();
+                    });
+                    let res = try! t1.await();
+                    println(res);
+                }
+
+                """));
+
+        var (exit, _, err) = Run("build", "-C", dir, "--profile", "release");
+        Assert.True(exit == 0, err);
+        var exe = Path.Combine(dir, "out", "release", Target.Host.Triple, "app" + Target.Host.ExecutableSuffix);
+        var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+        Assert.True(ran.ExitCode == 0, ran.Stderr);
+        Assert.Equal("arm-42:arm-59\n", ran.Stdout.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void Derive_debug_on_65_field_struct_compiles_and_prints()
+    {
+        var fields = string.Join("\n", Enumerable.Range(0, 65).Select(i => $"    f{i}: int,"));
+        var init = string.Join(", ", Enumerable.Range(0, 65).Select(i => $"f{i} = {i}"));
+        var dir = PackageFixture.Package(
+            ("lyric.toml", PackageFixture.AppManifest),
+            ("src/main.lyr", $$"""
+                import std.io { println };
+
+                struct Big65 :: [Debug] {
+                {{fields}}
+                }
+
+                fn main(): void {
+                    let v = Big65 { {{init}} };
+                    println(v.debug());
+                }
+
+                """));
+
+        var stdout = PackageFixture.BuildAndRun(dir, "app", "build", "-C", dir);
+        Assert.StartsWith("Big65 { f0 = 0, f1 = 1,", stdout);
+        Assert.Contains("f64 = 64 }", stdout);
     }
 }

@@ -85,15 +85,11 @@ LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this);
 #line 13 "programs/ranges.lyr"
 int64_t lyr_app_main_width(lyr_ty_std_core_Range_int__b9a3a6ed r) {
 #line 13
-    lyr_ty_std_core_Range_int__b9a3a6ed t0_s = {0};
-#line 13
-    lyr_ty_std_core_Range_int__b9a3a6ed *t0 = &t0_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t0 = NULL;
 #line 13
     int64_t t1 = 0;
 #line 13
-    lyr_ty_std_core_Range_int__b9a3a6ed t2_s = {0};
-#line 13
-    lyr_ty_std_core_Range_int__b9a3a6ed *t2 = &t2_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t2 = NULL;
 #line 13
     int64_t t3 = 0;
 #line 13
@@ -148,6 +144,10 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_Range_int__b9a3a6ed t0_s = {0};
 #line 16
+    lyr_ty_std_core_RangeInclusive_int__0e19a463 t32_s = {0};
+#line 16
+    lyr_ty_app_main_Window t58_s = {0};
+#line 16
     lyr_ty_std_core_Range_int__b9a3a6ed *t0 = &t0_s;
 #line 16
     int64_t t1 = 0;
@@ -170,9 +170,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t10 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t11_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t11 = &t11_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t11 = NULL;
 #line 16
     int64_t t12 = 0;
 #line 16
@@ -188,9 +186,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t18 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t19_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t19 = &t19_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t19 = NULL;
 #line 16
     int64_t t20 = 0;
 #line 16
@@ -206,21 +202,15 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t26 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t27_s = {0};
+    lyr_ty_std_core_Range_int__b9a3a6ed *t27 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t27 = &t27_s;
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t28_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t28 = &t28_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t28 = &t0_s;
 #line 16
     int64_t t29 = 0;
 #line 16
     lyr_ty_std_core_StringBuilder *t30 = NULL;
 #line 16
     LyrStr *t31 = NULL;
-#line 16
-    lyr_ty_std_core_RangeInclusive_int__0e19a463 t32_s = {0};
 #line 16
     lyr_ty_std_core_RangeInclusive_int__0e19a463 *t32 = &t32_s;
 #line 16
@@ -244,9 +234,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t42 = NULL;
 #line 16
-    lyr_ty_std_core_RangeInclusive_int__0e19a463 t43_s = {0};
-#line 16
-    lyr_ty_std_core_RangeInclusive_int__0e19a463 *t43 = &t43_s;
+    lyr_ty_std_core_RangeInclusive_int__0e19a463 *t43 = NULL;
 #line 16
     int64_t t44 = 0;
 #line 16
@@ -262,9 +250,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t50 = NULL;
 #line 16
-    lyr_ty_std_core_RangeInclusive_int__0e19a463 t51_s = {0};
-#line 16
-    lyr_ty_std_core_RangeInclusive_int__0e19a463 *t51 = &t51_s;
+    lyr_ty_std_core_RangeInclusive_int__0e19a463 *t51 = NULL;
 #line 16
     int64_t t52 = 0;
 #line 16
@@ -272,15 +258,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     LyrStr *t54 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t55_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t55 = &t55_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t55 = &t0_s;
 #line 16
     int64_t t56 = 0;
 #line 16
     int64_t t57 = 0;
-#line 16
-    lyr_ty_app_main_Window t58_s = {0};
 #line 16
     lyr_ty_app_main_Window *t58 = &t58_s;
 #line 16
@@ -300,13 +282,9 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t66 = NULL;
 #line 16
-    lyr_ty_app_main_Window t67_s = {0};
+    lyr_ty_app_main_Window *t67 = NULL;
 #line 16
-    lyr_ty_app_main_Window *t67 = &t67_s;
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t68_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t68 = &t68_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t68 = NULL;
 #line 16
     int64_t t69 = 0;
 #line 16
@@ -322,13 +300,9 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t75 = NULL;
 #line 16
-    lyr_ty_app_main_Window t76_s = {0};
+    lyr_ty_app_main_Window *t76 = NULL;
 #line 16
-    lyr_ty_app_main_Window *t76 = &t76_s;
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t77_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t77 = &t77_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t77 = NULL;
 #line 16
     int64_t t78 = 0;
 #line 16
@@ -344,17 +318,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     lyr_ty_std_core_StringBuilder *t84 = NULL;
 #line 16
-    lyr_ty_app_main_Window t85_s = {0};
+    lyr_ty_app_main_Window *t85 = NULL;
 #line 16
-    lyr_ty_app_main_Window *t85 = &t85_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t86 = NULL;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t86_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t86 = &t86_s;
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t87_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t87 = &t87_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t87 = &t0_s;
 #line 16
     int64_t t88 = 0;
 #line 16
@@ -364,15 +332,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 16
     int64_t t91 = 0;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t92_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t92 = &t92_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t92 = NULL;
 #line 16
     int64_t t93 = 0;
 #line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed t94_s = {0};
-#line 16
-    lyr_ty_std_core_Range_int__b9a3a6ed *t94 = &t94_s;
+    lyr_ty_std_core_Range_int__b9a3a6ed *t94 = NULL;
 #line 16
     int64_t t95 = 0;
 #line 16
@@ -517,7 +481,7 @@ bb0:;
 #line 17
     t27 = &r;
 #line 17
-    t28_s = *t27; t28 = &t28_s;
+    t0_s = *t27; t28 = &t0_s;
 #line 17
     t29 = lyr_app_main_width(*t28);
 #line 17
@@ -593,7 +557,7 @@ bb0:;
 #line 19
     lyr_std_io_println_string__d598c8ee(t54);
 #line 20
-    t55_s = (lyr_ty_std_core_Range_int__b9a3a6ed){0}; t55 = &t55_s;
+    t0_s = (lyr_ty_std_core_Range_int__b9a3a6ed){0}; t55 = &t0_s;
 #line 20
     t56 = (int64_t)INT64_C(2);
 #line 20
@@ -677,7 +641,7 @@ bb0:;
 #line 21
     t86 = &t85->span;
 #line 21
-    t87_s = *t86; t87 = &t87_s;
+    t0_s = *t86; t87 = &t0_s;
 #line 21
     t88 = lyr_app_main_width(*t87);
 #line 21

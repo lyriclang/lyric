@@ -183,6 +183,8 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 35
     lyr_ty_std_core_StringBuilder *l5__fstring = NULL;
 #line 35
+    lyr_ty_app_main_Point t89_s = {0};
+#line 35
     int64_t t0 = 0;
 #line 35
     lyr_ty_std_core_StringBuilder *t1 = NULL;
@@ -315,9 +317,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 35
     lyr_ty_std_core_StringBuilder *t65 = NULL;
 #line 35
-    lyr_ty_app_main_Point t66_s = {0};
-#line 35
-    lyr_ty_app_main_Point *t66 = &t66_s;
+    lyr_ty_app_main_Point *t66 = NULL;
 #line 35
     int64_t t67 = 0;
 #line 35
@@ -333,9 +333,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 35
     lyr_ty_std_core_StringBuilder *t73 = NULL;
 #line 35
-    lyr_ty_app_main_Point t74_s = {0};
-#line 35
-    lyr_ty_app_main_Point *t74 = &t74_s;
+    lyr_ty_app_main_Point *t74 = NULL;
 #line 35
     int64_t t75 = 0;
 #line 35
@@ -364,8 +362,6 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     LyrArr *t87 = NULL;
 #line 35
     int64_t t88 = 0;
-#line 35
-    lyr_ty_app_main_Point t89_s = {0};
 #line 35
     lyr_ty_app_main_Point *t89 = &t89_s;
 #line 35
@@ -429,9 +425,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 35
     int64_t t119 = 0;
 #line 35
-    lyr_ty_app_main_Point t120_s = {0};
-#line 35
-    lyr_ty_app_main_Point *t120 = &t120_s;
+    lyr_ty_app_main_Point *t120 = &t89_s;
 #line 35
     int64_t t121 = 0;
 #line 35
@@ -451,9 +445,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 35
     int64_t t129 = 0;
 #line 35
-    lyr_ty_app_main_Point t130_s = {0};
-#line 35
-    lyr_ty_app_main_Point *t130 = &t130_s;
+    lyr_ty_app_main_Point *t130 = &t89_s;
 #line 35
     int64_t t131 = 0;
 #line 35
@@ -1766,11 +1758,11 @@ void lyr__globals__9ee5f9b5(void) {
 #line 14
     LYR_STACK_CHECK();
 #line 14
+    lyr_ty_app_main_Point t2_s = {0};
+#line 14
     int64_t t0 = 0;
 #line 14
     int64_t t1 = 0;
-#line 14
-    lyr_ty_app_main_Point t2_s = {0};
 #line 14
     lyr_ty_app_main_Point *t2 = &t2_s;
 #line 14
@@ -1800,9 +1792,7 @@ void lyr__globals__9ee5f9b5(void) {
 #line 14
     int64_t t15 = 0;
 #line 14
-    lyr_ty_app_main_Point t16_s = {0};
-#line 14
-    lyr_ty_app_main_Point *t16 = &t16_s;
+    lyr_ty_app_main_Point *t16 = &t2_s;
 #line 14
     LyrArr *t17 = NULL;
 #line 14
@@ -1863,7 +1853,7 @@ bb0:;
 #line 25
     t15 = (int64_t)INT64_C(2);
 #line 25
-    t16_s = (lyr_ty_app_main_Point){0}; t16 = &t16_s;
+    t2_s = (lyr_ty_app_main_Point){0}; t16 = &t2_s;
 #line 25
     t16->x = t14;
 #line 25

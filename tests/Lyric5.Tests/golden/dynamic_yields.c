@@ -527,17 +527,15 @@ LyrStr * lyr_app_main_collect(LyrCoro *c) {
 #line 69
     lyr_ty_std_core_StringBuilder *l3__fstring = NULL;
 #line 69
+    lyr_opt_i64 t2_s = {0};
+#line 69
     LyrStr *t0 = NULL;
 #line 69
     LyrCoro *t1 = NULL;
 #line 69
-    lyr_opt_i64 t2_s = {0};
-#line 69
     lyr_opt_i64 *t2 = &t2_s;
 #line 69
-    lyr_opt_i64 t3_s = {0};
-#line 69
-    lyr_opt_i64 *t3 = &t3_s;
+    lyr_opt_i64 *t3 = NULL;
 #line 69
     uint8_t t4 = 0;
 #line 69
@@ -561,9 +559,7 @@ LyrStr * lyr_app_main_collect(LyrCoro *c) {
 #line 69
     lyr_ty_std_core_StringBuilder *t14 = NULL;
 #line 69
-    lyr_opt_i64 t15_s = {0};
-#line 69
-    lyr_opt_i64 *t15 = &t15_s;
+    lyr_opt_i64 *t15 = NULL;
 #line 69
     int64_t t16 = 0;
 #line 69
@@ -575,9 +571,7 @@ LyrStr * lyr_app_main_collect(LyrCoro *c) {
 #line 69
     LyrCoro *t20 = NULL;
 #line 69
-    lyr_opt_i64 t21_s = {0};
-#line 69
-    lyr_opt_i64 *t21 = &t21_s;
+    lyr_opt_i64 *t21 = &t2_s;
 #line 69
     LyrStr *t22 = NULL;
 #line 69
@@ -655,7 +649,7 @@ bb5:;
 #line 74
     t20 = c;
 #line 74
-    if (lyr_coro_status(t20) != LYR_CORO_DONE) lyr_coro_resume(t20); if (lyr_coro_status(t20) == LYR_CORO_DONE) { t21_s = (lyr_opt_i64){0}; t21 = &t21_s; } else { t21_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t20), .has = 1 }; t21 = &t21_s; }
+    if (lyr_coro_status(t20) != LYR_CORO_DONE) lyr_coro_resume(t20); if (lyr_coro_status(t20) == LYR_CORO_DONE) { t2_s = (lyr_opt_i64){0}; t21 = &t2_s; } else { t2_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t20), .has = 1 }; t21 = &t2_s; }
 #line 74
     v = *t21;
 #line 71
@@ -807,6 +801,8 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 91
     lyr_ty_std_core_StringBuilder *l13__fstring = NULL;
 #line 91
+    lyr_opt_i64 t32_s = {0};
+#line 91
     int64_t t0 = 0;
 #line 91
     lyr_ty_std_core_StringBuilder *t1 = NULL;
@@ -871,8 +867,6 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 91
     LyrCoro *t31 = NULL;
 #line 91
-    lyr_opt_i64 t32_s = {0};
-#line 91
     lyr_opt_i64 *t32 = &t32_s;
 #line 91
     uint8_t t33 = 0;
@@ -885,9 +879,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 91
     LyrCoro *t37 = NULL;
 #line 91
-    lyr_opt_i64 t38_s = {0};
-#line 91
-    lyr_opt_i64 *t38 = &t38_s;
+    lyr_opt_i64 *t38 = &t32_s;
 #line 91
     uint8_t t39 = 0;
 #line 91
@@ -939,9 +931,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 91
     LyrCoro *t63 = NULL;
 #line 91
-    lyr_opt_i64 t64_s = {0};
-#line 91
-    lyr_opt_i64 *t64 = &t64_s;
+    lyr_opt_i64 *t64 = &t32_s;
 #line 91
     uint8_t t65 = 0;
 #line 91
@@ -953,9 +943,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 91
     LyrCoro *t69 = NULL;
 #line 91
-    lyr_opt_i64 t70_s = {0};
-#line 91
-    lyr_opt_i64 *t70 = &t70_s;
+    lyr_opt_i64 *t70 = &t32_s;
 #line 91
     uint8_t t71 = 0;
 #line 91
@@ -1131,7 +1119,7 @@ bb3:;
 #line 96
     t37 = o;
 #line 96
-    if (lyr_coro_status(t37) != LYR_CORO_DONE) lyr_coro_resume(t37); if (lyr_coro_status(t37) == LYR_CORO_DONE) { t38_s = (lyr_opt_i64){0}; t38 = &t38_s; } else { t38_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t37), .has = 1 }; t38 = &t38_s; }
+    if (lyr_coro_status(t37) != LYR_CORO_DONE) lyr_coro_resume(t37); if (lyr_coro_status(t37) == LYR_CORO_DONE) { t32_s = (lyr_opt_i64){0}; t38 = &t32_s; } else { t32_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t37), .has = 1 }; t38 = &t32_s; }
 #line 96
     t39 = t38->has;
 #line 96
@@ -1214,7 +1202,7 @@ bb6:;
 #line 101
     t63 = t;
 #line 101
-    if (lyr_coro_status(t63) != LYR_CORO_DONE) lyr_coro_resume(t63); if (lyr_coro_status(t63) == LYR_CORO_DONE) { t64_s = (lyr_opt_i64){0}; t64 = &t64_s; } else { t64_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t63), .has = 1 }; t64 = &t64_s; }
+    if (lyr_coro_status(t63) != LYR_CORO_DONE) lyr_coro_resume(t63); if (lyr_coro_status(t63) == LYR_CORO_DONE) { t32_s = (lyr_opt_i64){0}; t64 = &t32_s; } else { t32_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t63), .has = 1 }; t64 = &t32_s; }
 #line 101
     t65 = t64->has;
 #line 101
@@ -1241,7 +1229,7 @@ bb9:;
 #line 102
     t69 = t;
 #line 102
-    if (lyr_coro_status(t69) != LYR_CORO_DONE) lyr_coro_resume(t69); if (lyr_coro_status(t69) == LYR_CORO_DONE) { t70_s = (lyr_opt_i64){0}; t70 = &t70_s; } else { t70_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t69), .has = 1 }; t70 = &t70_s; }
+    if (lyr_coro_status(t69) != LYR_CORO_DONE) lyr_coro_resume(t69); if (lyr_coro_status(t69) == LYR_CORO_DONE) { t32_s = (lyr_opt_i64){0}; t70 = &t32_s; } else { t32_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t69), .has = 1 }; t70 = &t32_s; }
 #line 102
     t71 = t70->has;
 #line 102

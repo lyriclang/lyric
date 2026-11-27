@@ -162,16 +162,23 @@ internal static class Synthesis
                 sb.Append("    fn show(): string { return this.debug(); }\n");
                 break;
             case "Debug":
-                sb.Append("    fn debug(): string {\n        return ");
-                if (fields.Length == 0) sb.Append($"\"{name} {{ }}\"");
+                sb.Append("    fn debug(): string {\n");
+                if (fields.Length == 0)
+                    sb.Append($"        return \"{name} {{ }}\";\n");
                 else
                 {
-                    sb.Append($"\"{name} {{ \"\n");
+                    sb.Append("        let lyr_sb = StringBuilder.new();\n");
+                    sb.Append($"        lyr_sb.appendStr(\"{name} {{ \");\n");
                     for (var i = 0; i < fields.Length; i++)
-                        sb.Append($"            + \"{(i > 0 ? ", " : "")}{fields[i].Name} = \" + {DebugOf($"this.{fields[i].Name}", fields[i].Type)}\n");
-                    sb.Append("            + \" }\"");
+                    {
+                        var prefix = i > 0 ? ", " : "";
+                        sb.Append($"        lyr_sb.appendStr(\"{prefix}{fields[i].Name} = \");\n");
+                        sb.Append($"        lyr_sb.appendStr({DebugOf($"this.{fields[i].Name}", fields[i].Type)});\n");
+                    }
+                    sb.Append("        lyr_sb.appendStr(\" }\");\n");
+                    sb.Append("        return lyr_sb.toString();\n");
                 }
-                sb.Append(";\n    }\n");
+                sb.Append("    }\n");
                 break;
         }
         return sb.ToString();

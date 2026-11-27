@@ -176,13 +176,13 @@ int64_t lyr_app_main_work(int64_t n, LyrErr **lyr_err) {
 #line 11
     LyrErr *lyr_e = NULL;
 #line 11
+    lyr_ty_app_main_ParseError t3_s = {0};
+#line 11
     int64_t t0 = 0;
 #line 11
     int64_t t1 = 0;
 #line 11
     uint8_t t2 = 0;
-#line 11
-    lyr_ty_app_main_ParseError t3_s = {0};
 #line 11
     lyr_ty_app_main_ParseError *t3 = &t3_s;
 #line 11
@@ -3338,9 +3338,7 @@ LyrStr * lyr_app_main__extend__ParseError_debug_1fe8213f(lyr_ty_app_main_ParseEr
 #line 3
     int64_t a_1 = 0;
 #line 3
-    lyr_ty_app_main_ParseError t0_s = {0};
-#line 3
-    lyr_ty_app_main_ParseError *t0 = &t0_s;
+    lyr_ty_app_main_ParseError *t0 = NULL;
 #line 3
     int64_t t1 = 0;
 #line 3

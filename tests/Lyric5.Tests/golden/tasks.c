@@ -644,7 +644,7 @@ lyr_ty_std_task_Channel_void__be27c1cc * lyr_std_task_Channel_void__new_a3483870
 void lyr_std_thread_Worker_start__lambda21__6a1aefd0(void *lyr_env, LyrErr **lyr_err);
 void lyr__globals__9ee5f9b5(void);
 LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this);
-lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended);
+lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended, int64_t stackBytes);
 void lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451(void *lyr_env, LyrErr **lyr_err);
 void lyr_std_task_WaitQueue_void__remove_00bbabf7(lyr_ty_std_task_WaitQueue_void__203987a7 *this, lyr_ty_std_task_Waiting_void__01584d38 *w);
 void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env, LyrErr **lyr_err);
@@ -810,6 +810,10 @@ LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
 #line 32
     LyrErr *lyr_e = NULL;
 #line 32
+    lyr_ty_std_time_Duration t8_s = {0};
+#line 32
+    lyr_opt_i64 t24_s = {0};
+#line 32
     lyr_fn_to_void t0 = {0};
 #line 32
     lyr_fn_to_void t1 = {0};
@@ -826,8 +830,6 @@ LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
 #line 32
     int64_t t7 = 0;
 #line 32
-    lyr_ty_std_time_Duration t8_s = {0};
-#line 32
     lyr_ty_std_time_Duration *t8 = &t8_s;
 #line 32
     LyrStr *t9 = NULL;
@@ -840,9 +842,7 @@ LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
 #line 32
     int64_t t13 = 0;
 #line 32
-    lyr_ty_std_time_Duration t14_s = {0};
-#line 32
-    lyr_ty_std_time_Duration *t14 = &t14_s;
+    lyr_ty_std_time_Duration *t14 = &t8_s;
 #line 32
     LyrStr *t15 = NULL;
 #line 32
@@ -850,9 +850,7 @@ LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
 #line 32
     int64_t t17 = 0;
 #line 32
-    lyr_ty_std_time_Duration t18_s = {0};
-#line 32
-    lyr_ty_std_time_Duration *t18 = &t18_s;
+    lyr_ty_std_time_Duration *t18 = &t8_s;
 #line 32
     LyrStr *t19 = NULL;
 #line 32
@@ -863,8 +861,6 @@ LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
     LyrCoro *t22 = NULL;
 #line 32
     LyrCoro *t23 = NULL;
-#line 32
-    lyr_opt_i64 t24_s = {0};
 #line 32
     lyr_opt_i64 *t24 = &t24_s;
 #line 32
@@ -958,7 +954,7 @@ bb3:;
 #line 66
     t13 = (int64_t)INT64_C(200);
 #line 66
-    t14_s = lyr_std_time_Duration_ofMillis(t13); t14 = &t14_s;
+    t8_s = lyr_std_time_Duration_ofMillis(t13); t14 = &t8_s;
 #line 66
     lyr_std_task_sleep(*t14, &lyr_e);
 #line 66
@@ -975,7 +971,7 @@ bb4:;
 #line 70
     t17 = (int64_t)INT64_C(0);
 #line 70
-    t18_s = lyr_std_time_Duration_ofNanos(t17); t18 = &t18_s;
+    t8_s = lyr_std_time_Duration_ofNanos(t17); t18 = &t8_s;
 #line 70
     lyr_std_task_sleep(*t18, &lyr_e);
 #line 70
@@ -2131,9 +2127,7 @@ void lyr_std_task_sleep(lyr_ty_std_time_Duration d, LyrErr **lyr_err) {
 #line _
     lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_time_Duration t1_s = {0};
-#line _
-    lyr_ty_std_time_Duration *t1 = &t1_s;
+    lyr_ty_std_time_Duration *t1 = NULL;
 #line _
     int64_t t2 = 0;
 bb0:;
@@ -2187,6 +2181,10 @@ void lyr_std_task_spawnDetached(lyr_fn_to_void body) {
 #line _
     lyr_ty_std_task_Scheduler *s = NULL;
 #line _
+    lyr_opt_iface14_std_core_Error t23_s = {0};
+#line _
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t24_s = {0};
+#line _
     lyr_fn_to_void t0 = {0};
 #line _
     lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *t1 = NULL;
@@ -2233,11 +2231,7 @@ void lyr_std_task_spawnDetached(lyr_fn_to_void body) {
 #line _
     uint8_t t22 = 0;
 #line _
-    lyr_opt_iface14_std_core_Error t23_s = {0};
-#line _
     lyr_opt_iface14_std_core_Error *t23 = &t23_s;
-#line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t24_s = {0};
 #line _
     lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t24 = &t24_s;
 #line _
@@ -3229,6 +3223,10 @@ void lyr_std_task_runMain(LyrCoro *l0_main) {
 #line _
     lyr_ty_std_task_Scheduler *s = NULL;
 #line _
+    lyr_opt_iface14_std_core_Error t51_s = {0};
+#line _
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t52_s = {0};
+#line _
     lyr_ty_std_task_Context *t0 = NULL;
 #line _
     lyr_ty_std_task_Context *t1 = NULL;
@@ -3331,11 +3329,7 @@ void lyr_std_task_runMain(LyrCoro *l0_main) {
 #line _
     uint8_t t50 = 0;
 #line _
-    lyr_opt_iface14_std_core_Error t51_s = {0};
-#line _
     lyr_opt_iface14_std_core_Error *t51 = &t51_s;
-#line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t52_s = {0};
 #line _
     lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t52 = &t52_s;
 #line _
@@ -3980,6 +3974,8 @@ void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_ta
 #line _
     uint8_t l10__and2 = 0;
 #line _
+    lyr_opt_iface14_std_core_Error t64_s = {0};
+#line _
     lyr_ty_std_task_Context *t0 = NULL;
 #line _
     lyr_ty_std_task_Context *t1 = NULL;
@@ -4056,9 +4052,7 @@ void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_ta
 #line _
     lyr_ty_std_task_TaskScope *t37 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t38_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t38 = &t38_s;
+    lyr_opt_iface14_std_core_Error *t38 = NULL;
 #line _
     uint8_t t39 = 0;
 #line _
@@ -4074,9 +4068,7 @@ void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_ta
 #line _
     lyr_ty_std_task_TaskScope *t45 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t46_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t46 = &t46_s;
+    lyr_opt_iface14_std_core_Error *t46 = NULL;
 #line _
     uint8_t t47 = 0;
 #line _
@@ -4092,9 +4084,7 @@ void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_ta
 #line _
     lyr_ty_std_task_TaskScope *t53 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t54_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t54 = &t54_s;
+    lyr_opt_iface14_std_core_Error *t54 = NULL;
 #line _
     uint8_t t55 = 0;
 #line _
@@ -4113,8 +4103,6 @@ void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_ta
     lyr_ty_std_task_TaskScope *t62 = NULL;
 #line _
     LyrIface t63 = {0};
-#line _
-    lyr_opt_iface14_std_core_Error t64_s = {0};
 #line _
     lyr_opt_iface14_std_core_Error *t64 = &t64_s;
 #line _
@@ -7140,9 +7128,7 @@ void lyr_std_task_Scheduler_panicked(lyr_ty_std_task_Scheduler *this, lyr_ty_std
 #line _
     lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t26_s = {0};
-#line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t26 = &t26_s;
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t26 = NULL;
 #line _
     uint8_t t27 = 0;
 #line _
@@ -9109,9 +9095,9 @@ bb3:;
 #line _ "stdlib5/std/time.lyr"
 lyr_ty_std_time_Duration lyr_std_time_Duration_ofNanos(int64_t n) {
 #line _
-    int64_t t0 = 0;
-#line _
     lyr_ty_std_time_Duration t1_s = {0};
+#line _
+    int64_t t0 = 0;
 #line _
     lyr_ty_std_time_Duration *t1 = &t1_s;
 bb0:;
@@ -9128,13 +9114,13 @@ bb0:;
 #line _ "stdlib5/std/time.lyr"
 lyr_ty_std_time_Duration lyr_std_time_Duration_ofMillis(int64_t n) {
 #line _
+    lyr_ty_std_time_Duration t3_s = {0};
+#line _
     int64_t t0 = 0;
 #line _
     int64_t t1 = 0;
 #line _
     int64_t t2 = 0;
-#line _
-    lyr_ty_std_time_Duration t3_s = {0};
 #line _
     lyr_ty_std_time_Duration *t3 = &t3_s;
 bb0:;
@@ -9155,13 +9141,13 @@ bb0:;
 #line _ "stdlib5/std/time.lyr"
 lyr_ty_std_time_Duration lyr_std_time_Duration_ofSecs(int64_t n) {
 #line _
+    lyr_ty_std_time_Duration t3_s = {0};
+#line _
     int64_t t0 = 0;
 #line _
     int64_t t1 = 0;
 #line _
     int64_t t2 = 0;
-#line _
-    lyr_ty_std_time_Duration t3_s = {0};
 #line _
     lyr_ty_std_time_Duration *t3 = &t3_s;
 bb0:;
@@ -9182,9 +9168,7 @@ bb0:;
 #line _ "stdlib5/std/time.lyr"
 int64_t lyr_std_time_Duration_nanos(lyr_ty_std_time_Duration *this) {
 #line _
-    lyr_ty_std_time_Duration t0_s = {0};
-#line _
-    lyr_ty_std_time_Duration *t0 = &t0_s;
+    lyr_ty_std_time_Duration *t0 = NULL;
 #line _
     int64_t t1 = 0;
 bb0:;
@@ -10047,6 +10031,8 @@ void lyr_app_main_numbers__body__12de241d(LyrErr **lyr_err) {
 #line 26
     LyrErr *lyr_e = NULL;
 #line 26
+    lyr_ty_std_time_Duration t5_s = {0};
+#line 26
     int64_t t0 = 0;
 #line 26
     uint8_t t1 = 0;
@@ -10056,8 +10042,6 @@ void lyr_app_main_numbers__body__12de241d(LyrErr **lyr_err) {
     LyrIface t3 = {0};
 #line 26
     int64_t t4 = 0;
-#line 26
-    lyr_ty_std_time_Duration t5_s = {0};
 #line 26
     lyr_ty_std_time_Duration *t5 = &t5_s;
 #line 26
@@ -10437,9 +10421,9 @@ void lyr_app_main_main__lambda5__8440bf64(LyrErr **lyr_err) {
 #line 55
     LyrErr *lyr_e = NULL;
 #line 55
-    int64_t t0 = 0;
-#line 55
     lyr_ty_std_time_Duration t1_s = {0};
+#line 55
+    int64_t t0 = 0;
 #line 55
     lyr_ty_std_time_Duration *t1 = &t1_s;
 #line 55
@@ -10472,9 +10456,9 @@ void lyr_app_main_main__lambda6__863e83f3(LyrErr **lyr_err) {
 #line 59
     LyrErr *lyr_e = NULL;
 #line 59
-    int64_t t0 = 0;
-#line 59
     lyr_ty_std_time_Duration t1_s = {0};
+#line 59
+    int64_t t0 = 0;
 #line 59
     lyr_ty_std_time_Duration *t1 = &t1_s;
 #line 59
@@ -10507,9 +10491,9 @@ void lyr_app_main_main__lambda7__843c4236(LyrErr **lyr_err) {
 #line 63
     LyrErr *lyr_e = NULL;
 #line 63
-    int64_t t0 = 0;
-#line 63
     lyr_ty_std_time_Duration t1_s = {0};
+#line 63
+    int64_t t0 = 0;
 #line 63
     lyr_ty_std_time_Duration *t1 = &t1_s;
 #line 63
@@ -10557,9 +10541,9 @@ void lyr_app_main_main__lambda9__044a8340(LyrErr **lyr_err) {
 #line 75
     LyrErr *lyr_e = NULL;
 #line 75
-    int64_t t0 = 0;
-#line 75
     lyr_ty_std_time_Duration t1_s = {0};
+#line 75
+    int64_t t0 = 0;
 #line 75
     lyr_ty_std_time_Duration *t1 = &t1_s;
 #line 75
@@ -10592,9 +10576,9 @@ void lyr_app_main_main__lambda10__d888f8d4(LyrErr **lyr_err) {
 #line 86
     LyrErr *lyr_e = NULL;
 #line 86
-    int64_t t0 = 0;
-#line 86
     lyr_ty_std_time_Duration t1_s = {0};
+#line 86
+    int64_t t0 = 0;
 #line 86
     lyr_ty_std_time_Duration *t1 = &t1_s;
 #line 86
@@ -11393,6 +11377,8 @@ lyr_ty_std_task_Channel_void__be27c1cc * lyr_std_task_Channel_void__new_a3483870
 #line _
     int64_t l1__if0 = 0;
 #line _
+    lyr_opt_fn_to_void t23_s = {0};
+#line _
     int64_t t0 = 0;
 #line _
     int64_t t1 = 0;
@@ -11438,8 +11424,6 @@ lyr_ty_std_task_Channel_void__be27c1cc * lyr_std_task_Channel_void__new_a3483870
     lyr_ty_std_task_Item_void__9fb99b22 *t21 = NULL;
 #line _
     uint8_t t22 = 0;
-#line _
-    lyr_opt_fn_to_void t23_s = {0};
 #line _
     lyr_opt_fn_to_void *t23 = &t23_s;
 #line _
@@ -11557,6 +11541,8 @@ void lyr_std_task_Channel_void__close_8df29e02(lyr_ty_std_task_Channel_void__be2
 #line _
     lyr_fn_to_void f = {0};
 #line _
+    lyr_opt_fn_to_void t30_s = {0};
+#line _
     lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
     lyr_ty_std_task_Channel_void__be27c1cc *t1 = NULL;
@@ -11613,13 +11599,9 @@ void lyr_std_task_Channel_void__close_8df29e02(lyr_ty_std_task_Channel_void__be2
 #line _
     lyr_ty_std_task_Channel_void__be27c1cc *t27 = NULL;
 #line _
-    lyr_opt_fn_to_void t28_s = {0};
-#line _
-    lyr_opt_fn_to_void *t28 = &t28_s;
+    lyr_opt_fn_to_void *t28 = NULL;
 #line _
     lyr_ty_std_task_Channel_void__be27c1cc *t29 = NULL;
-#line _
-    lyr_opt_fn_to_void t30_s = {0};
 #line _
     lyr_opt_fn_to_void *t30 = &t30_s;
 #line _
@@ -11627,9 +11609,7 @@ void lyr_std_task_Channel_void__close_8df29e02(lyr_ty_std_task_Channel_void__be2
 #line _
     lyr_ty_std_task_SpinLock *t32 = NULL;
 #line _
-    lyr_opt_fn_to_void t33_s = {0};
-#line _
-    lyr_opt_fn_to_void *t33 = &t33_s;
+    lyr_opt_fn_to_void *t33 = NULL;
 #line _
     uint8_t t34 = 0;
 #line _
@@ -12143,9 +12123,7 @@ int64_t lyr_std_task_Task_int__awaitThrough_329c560e(lyr_ty_std_task_Task_int__8
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t37 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t38_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t38 = &t38_s;
+    lyr_opt_iface14_std_core_Error *t38 = NULL;
 #line _
     uint8_t t39 = 0;
 #line _
@@ -12155,9 +12133,7 @@ int64_t lyr_std_task_Task_int__awaitThrough_329c560e(lyr_ty_std_task_Task_int__8
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t42 = NULL;
 #line _
-    lyr_opt_i64 t43_s = {0};
-#line _
-    lyr_opt_i64 *t43 = &t43_s;
+    lyr_opt_i64 *t43 = NULL;
 #line _
     int64_t t44 = 0;
 #line _
@@ -12367,9 +12343,7 @@ void lyr_std_task_Task_int__finish_1db712ce(lyr_ty_std_task_Task_int__80e7f155 *
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t10 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error t11_s = {0};
-#line _
-    lyr_opt_iface14_std_core_Error *t11 = &t11_s;
+    lyr_opt_iface14_std_core_Error *t11 = NULL;
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t12 = NULL;
 #line _
@@ -13312,14 +13286,14 @@ extern const LyrDesc lyr_desc_arr_i64;
 /* prototypes */
 lyr_ty_std_task_Scheduler * lyr_std_task_here(void);
 void lyr_std_task_Scheduler_post(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c);
-lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended);
+lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended, int64_t stackBytes);
 void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env, LyrErr **lyr_err);
 void lyr_std_task_launchOn_int__never___lambda25__e56ca6e4(void *lyr_env, lyr_ty_std_task_PanicInfo *info, LyrErr **lyr_err);
 void lyr_std_task_Task_int__finish_1db712ce(lyr_ty_std_task_Task_int__80e7f155 *this);
 void lyr_std_task_Task_int__panicked_ba7ea2a8(lyr_ty_std_task_Task_int__80e7f155 *this, lyr_ty_std_task_PanicInfo *info);
 
 #line _ "stdlib5/std/task.lyr"
-lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended) {
+lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended, int64_t stackBytes) {
 #line _
     LYR_STACK_CHECK();
 #line _
@@ -13329,13 +13303,17 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(
 #line _
     lyr_ty_std_task_Context *c = NULL;
 #line _
-    uint8_t t0 = 0;
+    int64_t l7__if0 = 0;
 #line _
     lyr_opt_i64 t1_s = {0};
 #line _
-    lyr_opt_i64 *t1 = &t1_s;
-#line _
     lyr_opt_iface14_std_core_Error t2_s = {0};
+#line _
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t40_s = {0};
+#line _
+    uint8_t t0 = 0;
+#line _
+    lyr_opt_i64 *t1 = &t1_s;
 #line _
     lyr_opt_iface14_std_core_Error *t2 = &t2_s;
 #line _
@@ -13359,9 +13337,7 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(
 #line _
     lyr_fn_to_i64 t12 = {0};
 #line _
-    lyr_opt_fn_to_void t13_s = {0};
-#line _
-    lyr_opt_fn_to_void *t13 = &t13_s;
+    lyr_opt_fn_to_void *t13 = NULL;
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t14 = NULL;
 #line _
@@ -13371,95 +13347,97 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(
 #line _
     int64_t t17 = 0;
 #line _
-    LyrCoro *t18 = NULL;
+    int64_t t18 = 0;
 #line _
-    lyr_ty_std_task_Scheduler *t19 = NULL;
+    uint8_t t19 = 0;
 #line _
-    lyr_ty_std_task_Context *t20 = NULL;
+    int64_t t20 = 0;
 #line _
-    lyr_ty_std_task_Context *t21 = NULL;
+    int64_t t21 = 0;
 #line _
     int64_t t22 = 0;
 #line _
-    uint8_t t23 = 0;
+    LyrCoro *t23 = NULL;
 #line _
-    lyr_ty_std_task_Context *t24 = NULL;
+    lyr_ty_std_task_Scheduler *t24 = NULL;
 #line _
     lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    uint8_t t26 = 0;
+    lyr_ty_std_task_Context *t26 = NULL;
 #line _
     int64_t t27 = 0;
 #line _
-    int64_t t28 = 0;
+    uint8_t t28 = 0;
 #line _
     lyr_ty_std_task_Context *t29 = NULL;
 #line _
     lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    lyr_ty_std_task_Context *t31 = NULL;
+    uint8_t t31 = 0;
 #line _
     int64_t t32 = 0;
 #line _
-    uint8_t t33 = 0;
+    int64_t t33 = 0;
 #line _
-    lyr_opt_iface14_std_core_Error t34_s = {0};
+    lyr_ty_std_task_Context *t34 = NULL;
 #line _
-    lyr_opt_iface14_std_core_Error *t34 = &t34_s;
+    lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t35_s = {0};
+    lyr_ty_std_task_Context *t36 = NULL;
 #line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t35 = &t35_s;
+    int64_t t37 = 0;
 #line _
-    lyr_ty_std_task_TaskScope *t36 = NULL;
+    uint8_t t38 = 0;
 #line _
-    lyr_ty_std_task_Context *t37 = NULL;
+    lyr_opt_iface14_std_core_Error *t39 = &t2_s;
 #line _
-    lyr_ty_std_task_Context *t38 = NULL;
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t40 = &t40_s;
 #line _
-    uint8_t t39 = 0;
+    lyr_ty_std_task_TaskScope *t41 = NULL;
 #line _
-    lyr_ty_std_task_Context *t40 = NULL;
+    lyr_ty_std_task_Context *t42 = NULL;
 #line _
-    lyr_ty_std_task_Context *t41 = NULL;
+    lyr_ty_std_task_Context *t43 = NULL;
 #line _
-    uint8_t t42 = 0;
+    uint8_t t44 = 0;
 #line _
-    uint8_t t43 = 0;
-#line _
-    lyr_ty_std_task_Hold *t44 = NULL;
-#line _
-    lyr_ty_std_task_Hold *t45 = NULL;
+    lyr_ty_std_task_Context *t45 = NULL;
 #line _
     lyr_ty_std_task_Context *t46 = NULL;
 #line _
-    lyr_ty_std_task_Context *t47 = NULL;
+    uint8_t t47 = 0;
 #line _
-    lyr_ty_std_task_Task_int__80e7f155 *t48 = NULL;
+    uint8_t t48 = 0;
 #line _
-    lyr_opt_fn_to_void t49_s = {0};
+    lyr_ty_std_task_Hold *t49 = NULL;
 #line _
-    lyr_opt_fn_to_void *t49 = &t49_s;
+    lyr_ty_std_task_Hold *t50 = NULL;
 #line _
-    lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *t50 = NULL;
+    lyr_ty_std_task_Context *t51 = NULL;
 #line _
-    lyr_fn_ref18_std_task_PanicInfo_to_void t51 = {0};
-#line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void t52_s = {0};
-#line _
-    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t52 = &t52_s;
+    lyr_ty_std_task_Context *t52 = NULL;
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t53 = NULL;
 #line _
-    lyr_ty_std_task_Context *t54 = NULL;
+    lyr_opt_fn_to_void *t54 = NULL;
 #line _
-    lyr_ty_std_task_Context *t55 = NULL;
+    lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *t55 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *t56 = NULL;
+    lyr_fn_ref18_std_task_PanicInfo_to_void t56 = {0};
 #line _
-    lyr_ty_std_task_Context *t57 = NULL;
+    lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t57 = &t40_s;
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t58 = NULL;
+#line _
+    lyr_ty_std_task_Context *t59 = NULL;
+#line _
+    lyr_ty_std_task_Context *t60 = NULL;
+#line _
+    lyr_ty_std_task_Scheduler *t61 = NULL;
+#line _
+    lyr_ty_std_task_Context *t62 = NULL;
+#line _
+    lyr_ty_std_task_Task_int__80e7f155 *t63 = NULL;
 bb0:;
 #line _
     t0 = 0;
@@ -13526,159 +13504,182 @@ bb0:;
 #line _
     t16 = run;
 #line _
-    t17 = (int64_t)INT64_C(0);
+    t17 = stackBytes;
 #line _
-    t18 = LYR_TASK_START(t16, t17);
+    t18 = (int64_t)INT64_C(0);
 #line _
-    t19 = s;
+    t19 = (uint8_t)(t17 > t18);
 #line _
-    t20 = NULL;
+    if (t19) goto bb1; else goto bb2;
+bb1:;
 #line _
-    t21 = NULL;
+    t20 = stackBytes;
 #line _
-    t22 = (int64_t)INT64_C(0);
+    l7__if0 = t20;
 #line _
-    t23 = 0;
+    goto bb3;
+bb2:;
 #line _
-    t24 = NULL;
+    t21 = (int64_t)INT64_C(0);
+#line _
+    l7__if0 = t21;
+#line _
+    goto bb3;
+bb3:;
+#line _
+    t22 = l7__if0;
+#line _
+    t23 = LYR_TASK_START(t16, t22);
+#line _
+    t24 = s;
 #line _
     t25 = NULL;
 #line _
-    t26 = 0;
+    t26 = NULL;
 #line _
     t27 = (int64_t)INT64_C(0);
 #line _
-    t28 = (int64_t)INT64_C(0);
+    t28 = 0;
 #line _
     t29 = NULL;
 #line _
     t30 = NULL;
 #line _
-    t31 = NULL;
+    t31 = 0;
 #line _
     t32 = (int64_t)INT64_C(0);
 #line _
-    t33 = 0;
+    t33 = (int64_t)INT64_C(0);
 #line _
-    t34_s = (lyr_opt_iface14_std_core_Error){0}; t34 = &t34_s;
+    t34 = NULL;
 #line _
-    t35_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){0}; t35 = &t35_s;
+    t35 = NULL;
 #line _
     t36 = NULL;
 #line _
-    t37 = NULL;
+    t37 = (int64_t)INT64_C(0);
 #line _
-    t38 = NULL;
+    t38 = 0;
 #line _
-    t39 = 0;
+    t2_s = (lyr_opt_iface14_std_core_Error){0}; t39 = &t2_s;
 #line _
-    t40 = NULL;
+    t40_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){0}; t40 = &t40_s;
 #line _
     t41 = NULL;
 #line _
-    t42 = 0;
+    t42 = NULL;
 #line _
-    t43 = 0;
+    t43 = NULL;
 #line _
-    t44 = NULL;
+    t44 = 0;
 #line _
     t45 = NULL;
 #line _
-    t46 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context);
+    t46 = NULL;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->body, t18);
+    t47 = 0;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->home, t19);
+    t48 = 0;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->next, t20);
+    t49 = NULL;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->prev, t21);
+    t50 = NULL;
 #line _
-    t46->state = t22;
+    t51 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context);
 #line _
-    t46->listed = t23;
+    LYR_WRITE_BARRIER(t51, &t51->body, t23);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->listNext, t24);
+    LYR_WRITE_BARRIER(t51, &t51->home, t24);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->listPrev, t25);
+    LYR_WRITE_BARRIER(t51, &t51->next, t25);
 #line _
-    t46->asleep = t26;
+    LYR_WRITE_BARRIER(t51, &t51->prev, t26);
 #line _
-    t46->deadline = t27;
+    t51->state = t27;
 #line _
-    t46->order = t28;
+    t51->listed = t28;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->left, t29);
+    LYR_WRITE_BARRIER(t51, &t51->listNext, t29);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->right, t30);
+    LYR_WRITE_BARRIER(t51, &t51->listPrev, t30);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->up, t31);
+    t51->asleep = t31;
 #line _
-    t46->rank = t32;
+    t51->deadline = t32;
 #line _
-    t46->cancelled = t33;
+    t51->order = t33;
 #line _
-    LYR_WRITE_BARRIER_VALUE(t46, &t46->stashed, *t34);
+    LYR_WRITE_BARRIER(t51, &t51->left, t34);
 #line _
-    LYR_WRITE_BARRIER_VALUE(t46, &t46->onPanic, *t35);
+    LYR_WRITE_BARRIER(t51, &t51->right, t35);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->scope, t36);
+    LYR_WRITE_BARRIER(t51, &t51->up, t36);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->nextChild, t37);
+    t51->rank = t37;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->prevChild, t38);
+    t51->cancelled = t38;
 #line _
-    t46->live = t39;
+    LYR_WRITE_BARRIER_VALUE(t51, &t51->stashed, *t39);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->liveNext, t40);
+    LYR_WRITE_BARRIER_VALUE(t51, &t51->onPanic, *t40);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->livePrev, t41);
+    LYR_WRITE_BARRIER(t51, &t51->scope, t41);
 #line _
-    t46->stuck = t42;
+    LYR_WRITE_BARRIER(t51, &t51->nextChild, t42);
 #line _
-    t46->awaits = t43;
+    LYR_WRITE_BARRIER(t51, &t51->prevChild, t43);
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->holds, t44);
+    t51->live = t44;
 #line _
-    LYR_WRITE_BARRIER(t46, &t46->spareHold, t45);
+    LYR_WRITE_BARRIER(t51, &t51->liveNext, t45);
 #line _
-    c = t46;
+    LYR_WRITE_BARRIER(t51, &t51->livePrev, t46);
 #line _
-    t47 = c;
+    t51->stuck = t47;
 #line _
-    t48 = task;
+    t51->awaits = t48;
 #line _
-    t49 = &ended;
+    LYR_WRITE_BARRIER(t51, &t51->holds, t49);
 #line _
-    t50 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2);
+    LYR_WRITE_BARRIER(t51, &t51->spareHold, t50);
 #line _
-    LYR_WRITE_BARRIER(t50, &t50->task, t48);
+    c = t51;
 #line _
-    LYR_WRITE_BARRIER_VALUE(t50, &t50->ended, *t49);
-#line _
-    t51 = (lyr_fn_ref18_std_task_PanicInfo_to_void){ lyr_std_task_launchOn_int__never___lambda25__e56ca6e4, t50 };
-#line _
-    t52_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){ .value = t51, .has = 1 }; t52 = &t52_s;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t47, &t47->onPanic, *t52);
+    t52 = c;
 #line _
     t53 = task;
 #line _
-    t54 = c;
+    t54 = &ended;
 #line _
-    t55 = t54;
+    t55 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2);
 #line _
-    LYR_WRITE_BARRIER(t53, &t53->context, t55);
+    LYR_WRITE_BARRIER(t55, &t55->task, t53);
 #line _
-    t56 = lyr_std_task_here();
+    LYR_WRITE_BARRIER_VALUE(t55, &t55->ended, *t54);
 #line _
-    t57 = c;
+    t56 = (lyr_fn_ref18_std_task_PanicInfo_to_void){ lyr_std_task_launchOn_int__never___lambda25__e56ca6e4, t55 };
 #line _
-    lyr_std_task_Scheduler_post(t56, t57);
+    t40_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){ .value = t56, .has = 1 }; t57 = &t40_s;
+#line _
+    LYR_WRITE_BARRIER_VALUE(t52, &t52->onPanic, *t57);
 #line _
     t58 = task;
 #line _
-    return t58;
+    t59 = c;
+#line _
+    t60 = t59;
+#line _
+    LYR_WRITE_BARRIER(t58, &t58->context, t60);
+#line _
+    t61 = lyr_std_task_here();
+#line _
+    t62 = c;
+#line _
+    lyr_std_task_Scheduler_post(t61, t62);
+#line _
+    t63 = task;
+#line _
+    return t63;
 }
 
 #line _ "stdlib5/std/task.lyr"
@@ -13692,6 +13693,8 @@ void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env, LyrErr
 #line _
     lyr_fn_to_void f = {0};
 #line _
+    lyr_opt_i64 t5_s = {0};
+#line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t0 = NULL;
 #line _
     lyr_ty_std_task_Task_int__80e7f155 *t1 = NULL;
@@ -13702,8 +13705,6 @@ void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env, LyrErr
 #line _
     int64_t t4 = 0;
 #line _
-    lyr_opt_i64 t5_s = {0};
-#line _
     lyr_opt_i64 *t5 = &t5_s;
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t6 = NULL;
@@ -13712,9 +13713,7 @@ void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env, LyrErr
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t8 = NULL;
 #line _
-    lyr_opt_fn_to_void t9_s = {0};
-#line _
-    lyr_opt_fn_to_void *t9 = &t9_s;
+    lyr_opt_fn_to_void *t9 = NULL;
 #line _
     uint8_t t10 = 0;
 #line _
@@ -13794,9 +13793,7 @@ void lyr_std_task_launchOn_int__never___lambda25__e56ca6e4(void *lyr_env, lyr_ty
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *t3 = NULL;
 #line _
-    lyr_opt_fn_to_void t4_s = {0};
-#line _
-    lyr_opt_fn_to_void *t4 = &t4_s;
+    lyr_opt_fn_to_void *t4 = NULL;
 #line _
     uint8_t t5 = 0;
 #line _
@@ -14212,7 +14209,7 @@ void lyr_std_task_SpinLock_acquire(lyr_ty_std_task_SpinLock *this);
 void lyr_std_task_SpinLock_release(lyr_ty_std_task_SpinLock *this);
 lyr_ty_std_thread_Worker * lyr_std_thread_Pool_pick(lyr_ty_std_thread_Pool *this);
 lyr_ty_std_task_Task_int__80e7f155 * lyr_std_thread_Pool_spawn_int__never__f1cbb194(lyr_ty_std_thread_Pool *this, lyr_fn_to_i64 body);
-lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended);
+lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended, int64_t stackBytes);
 void lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451(void *lyr_env, LyrErr **lyr_err);
 
 #line _ "stdlib5/std/thread.lyr"
@@ -14221,6 +14218,8 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_thread_Pool_spawn_int__never__f1cbb
     LYR_STACK_CHECK();
 #line _
     lyr_ty_std_thread_Worker *w = NULL;
+#line _
+    lyr_opt_fn_to_void t21_s = {0};
 #line _
     lyr_ty_std_thread_Pool *t0 = NULL;
 #line _
@@ -14264,11 +14263,11 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_thread_Pool_spawn_int__never__f1cbb
 #line _
     lyr_fn_to_void t20 = {0};
 #line _
-    lyr_opt_fn_to_void t21_s = {0};
-#line _
     lyr_opt_fn_to_void *t21 = &t21_s;
 #line _
-    lyr_ty_std_task_Task_int__80e7f155 *t22 = NULL;
+    int64_t t22 = 0;
+#line _
+    lyr_ty_std_task_Task_int__80e7f155 *t23 = NULL;
 bb0:;
 #line _
     t0 = this;
@@ -14332,10 +14331,12 @@ bb2:;
     t20 = (lyr_fn_to_void){ lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451, t19 };
 #line _
     t21_s = (lyr_opt_fn_to_void){ .value = t20, .has = 1 }; t21 = &t21_s;
+#line _ "stdlib5/std/task.lyr"
+    t22 = (int64_t)INT64_C(0);
+#line _ "stdlib5/std/thread.lyr"
+    t23 = lyr_std_task_launchOn_int__never__edb6a202(t16, t17, *t21, t22);
 #line _
-    t22 = lyr_std_task_launchOn_int__never__edb6a202(t16, t17, *t21);
-#line _
-    return t22;
+    return t23;
 }
 
 #line _ "stdlib5/std/thread.lyr"

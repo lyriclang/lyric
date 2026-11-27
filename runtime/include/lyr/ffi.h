@@ -78,8 +78,15 @@ typedef struct LyrEmbedding {
  * first call: its globals registered and filled. `start` is NULL in a program, whose main did that.
  * A panic of that task is LYR_PANIC, kept for lyr_take_error, where `throws` — the wrapper can say
  * so —, else the process ends with it. */
+#define LYR_ABI_VERSION 1u
+
+typedef struct LyrIfaceStamp {
+    const char *name;
+    uint64_t abi_hash;
+} LyrIfaceStamp;
+
 /* Per-library descriptor: isolates initialization, global-root registration, and teardown across
- * multiple loaded Lyric shared libraries sharing one runtime instance. */
+ * multiple loaded Lyric shared libraries sharing one runtime instance, and carries ABI metadata. */
 typedef struct LyrModule {
     int state; /* 0: unstarted, 1: starting, 2: started, 3: stopped */
     void (*start)(void);
@@ -88,6 +95,9 @@ typedef struct LyrModule {
     size_t global_count;
     const LyrEmbedding *embedding;
     const char *name;
+    uint32_t abi_version;
+    size_t iface_count;
+    const LyrIfaceStamp *ifaces;
 } LyrModule;
 
 LYR_RT_API LyrStatus lyr_module_export_call(LyrModule *module, void (*body)(void *frame),
@@ -104,13 +114,14 @@ LYR_RT_API void lyr_export_keep_error(const LyrErr *err, LyrErrMessage message, 
 /* std.ffi.Library (runtime/src/library.c): a shared library loaded while the program runs. The
  * handle, 0 where the loader refused it — lyr_ffi_library_error says why, on the same thread —;
  * a symbol's address, 0 where the library has none; resident pinning; cooperative GC-verified
- * unloading (0 = Unloaded, 1 = StillReferenced, 2 = KeptByPlatform). */
+ * unloading (0 = Unloaded, 1 = StillReferenced, 2 = KeptByPlatform); ABI verification (0 = match). */
 LYR_RT_API uint64_t lyr_ffi_library_open(const struct LyrStr *path);
 LYR_RT_API uint64_t lyr_ffi_library_open_resident(const struct LyrStr *path);
 LYR_RT_API struct LyrStr *lyr_ffi_library_error(void);
 LYR_RT_API uint64_t lyr_ffi_library_symbol(uint64_t handle, const struct LyrStr *name);
 LYR_RT_API void lyr_ffi_library_close(uint64_t handle);
 LYR_RT_API int64_t lyr_ffi_library_try_unload(uint64_t handle);
+LYR_RT_API int64_t lyr_ffi_library_check_abi(uint64_t handle, const struct LyrStr *iface_name, uint64_t expected_hash);
 
 /* std.ffi.Callback: a Lyric closure C holds through its userdata — its code and its environment
  * in an object a root keeps alive until the callback is released. The userdata C hands back is the

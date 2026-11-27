@@ -87,9 +87,9 @@ public class DriverTests
         Assert.Contains("return lyr_fib_main(); }", output);
     }
 
-    /// <summary>The module's C is one unit, every generic instance another, named by its
-    /// content under 'cache/units/'; the list of them is the build's record, and a second build
-    /// of the same program compiles nothing.</summary>
+    /// <summary>The program's C is split into an entry unit, one unit per source module, and one
+    /// content-addressed unit per generic instance under 'cache/units/'; the list of them is the
+    /// build's record, and a second build of the same program compiles nothing.</summary>
     [Fact]
     public void A_build_writes_one_cache_unit_per_generic_instance()
     {
@@ -100,9 +100,11 @@ public class DriverTests
         var manifest = Directory.EnumerateFiles(project.CacheDir, "generics-*.units")
             .OrderByDescending(File.GetLastWriteTimeUtc).First();
         var units = File.ReadAllLines(manifest).Where(line => line.Length > 0).ToList();
-        Assert.Equal(9, units.Count); // the module, six instances, println<string> and its byte view's extend
-        Assert.StartsWith("generics-", Path.GetFileName(units[0]));
-        Assert.All(units.Skip(1), unit => Assert.StartsWith("inst-", Path.GetFileName(unit)));
+        var names = units.Select(Path.GetFileName).ToList();
+        Assert.Equal(1, names.Count(n => n!.StartsWith("entry-", StringComparison.Ordinal)));
+        Assert.Equal(3, names.Count(n => n!.StartsWith("mod-", StringComparison.Ordinal)));
+        Assert.Equal(8, names.Count(n => n!.StartsWith("inst-", StringComparison.Ordinal)));
+        Assert.Equal(12, units.Count);
         Assert.All(units, unit => Assert.True(File.Exists(unit), unit));
 
         var executable = project.Executable(Profile.Debug, Target.Host);
@@ -110,6 +112,56 @@ public class DriverTests
         var (again, _, err2) = Run("build", Program_("generics.lyr"));
         Assert.True(again == 0, err2);
         Assert.Equal(linked, File.GetLastWriteTimeUtc(executable));
+    }
+
+    [Fact]
+    public void Per_module_c_caching_recompiles_only_edited_module()
+    {
+        var dir = PackageFixture.Package(
+            ("lyric.toml", PackageFixture.AppManifest),
+            ("src/helper.lyr", """
+                pub fn compute(x: int): int {
+                    return x * 2 + 1;
+                }
+
+                """),
+            ("src/main.lyr", """
+                import std.io { println };
+                import app.helper { compute };
+
+                fn main(): void {
+                    println(f"{compute(10)}");
+                }
+
+                """));
+
+        var (exit1, _, err1) = Run("build", "-C", dir, "-v", "--color", "never");
+        Assert.True(exit1 == 0, err1);
+        Assert.Contains("Compiled app (helper)", err1);
+        Assert.Contains("Compiled app (main)", err1);
+
+        File.WriteAllText(Path.Combine(dir, "src", "helper.lyr"), """
+            pub fn compute(x: int): int {
+                return x * 3 + 7;
+            }
+
+            """);
+
+        var (exit2, _, err2) = Run("build", "-C", dir, "-v", "--color", "never");
+        Assert.True(exit2 == 0, err2);
+        var compiledLines = err2.Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => l.Contains("Compiled ", StringComparison.Ordinal))
+            .ToList();
+        var only = Assert.Single(compiledLines);
+        Assert.Contains("app (helper)", only);
+        Assert.DoesNotContain("app (main)", err2);
+        Assert.DoesNotContain("a generic instance", err2);
+
+        var exe = Path.Combine(dir, "out", "debug", Target.Host.Triple, "app" + Target.Host.ExecutableSuffix);
+        var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+        Assert.True(ran.ExitCode == 0, ran.Stderr);
+        Assert.Equal("37\n", ran.Stdout.Replace("\r\n", "\n"));
     }
 
     [Fact]

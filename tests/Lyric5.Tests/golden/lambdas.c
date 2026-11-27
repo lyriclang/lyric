@@ -411,6 +411,8 @@ int64_t lyr_app_main_pairs(LyrArr *ps, lyr_fn_i64_ty12_0tup_i64_i64_to_i64 f) {
 #line 23
     int64_t i = 0;
 #line 23
+    lyr_ty_0tup_i64_i64 t11_s = {0};
+#line 23
     int64_t t0 = 0;
 #line 23
     int64_t t1 = 0;
@@ -433,13 +435,9 @@ int64_t lyr_app_main_pairs(LyrArr *ps, lyr_fn_i64_ty12_0tup_i64_i64_to_i64 f) {
 #line 23
     int64_t t10 = 0;
 #line 23
-    lyr_ty_0tup_i64_i64 t11_s = {0};
-#line 23
     lyr_ty_0tup_i64_i64 *t11 = &t11_s;
 #line 23
-    lyr_ty_0tup_i64_i64 t12_s = {0};
-#line 23
-    lyr_ty_0tup_i64_i64 *t12 = &t12_s;
+    lyr_ty_0tup_i64_i64 *t12 = &t11_s;
 #line 23
     int64_t t13 = 0;
 #line 23
@@ -492,7 +490,7 @@ bb2:;
 #line 24
     LYR_CHECK_INDEX(t10, t9->len); t11 = &LYR_ARR_DATA(t9, lyr_ty_0tup_i64_i64)[t10];
 #line 24
-    t12_s = *t11; t12 = &t12_s;
+    t11_s = *t11; t12 = &t11_s;
 #line 24
     t13 = t7.fn(t7.env, t8, *t12, NULL);
 #line 24
@@ -563,6 +561,12 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     lyr_ty_std_core_StringBuilder *l19__fstring = NULL;
 #line 29
     lyr_ty_app_main_Pt l20__receiver = {0};
+#line 29
+    lyr_ty_0tup_i64_i64 t94_s = {0};
+#line 29
+    lyr_ty_0tup_i64_i64 t97_s = {0};
+#line 29
+    lyr_ty_app_main_Pt t127_s = {0};
 #line 29
     lyr_fn_i64_to_i64 t0 = {0};
 #line 29
@@ -752,15 +756,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 29
     LyrStr *t93 = NULL;
 #line 29
-    lyr_ty_0tup_i64_i64 t94_s = {0};
-#line 29
     lyr_ty_0tup_i64_i64 *t94 = &t94_s;
 #line 29
     int64_t t95 = 0;
 #line 29
     int64_t t96 = 0;
-#line 29
-    lyr_ty_0tup_i64_i64 t97_s = {0};
 #line 29
     lyr_ty_0tup_i64_i64 *t97 = &t97_s;
 #line 29
@@ -822,21 +822,13 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 29
     int64_t t126 = 0;
 #line 29
-    lyr_ty_app_main_Pt t127_s = {0};
-#line 29
     lyr_ty_app_main_Pt *t127 = &t127_s;
 #line 29
-    lyr_ty_app_main_Pt t128_s = {0};
+    lyr_ty_app_main_Pt *t128 = NULL;
 #line 29
-    lyr_ty_app_main_Pt *t128 = &t128_s;
+    lyr_ty_app_main_Pt *t129 = &t127_s;
 #line 29
-    lyr_ty_app_main_Pt t129_s = {0};
-#line 29
-    lyr_ty_app_main_Pt *t129 = &t129_s;
-#line 29
-    lyr_ty_app_main_Pt t130_s = {0};
-#line 29
-    lyr_ty_app_main_Pt *t130 = &t130_s;
+    lyr_ty_app_main_Pt *t130 = NULL;
 #line 29
     lyr_ty_0_env_app_main_main__51456d2d_2 *t131 = NULL;
 #line 29
@@ -878,17 +870,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 29
     int64_t t150 = 0;
 #line 29
-    lyr_ty_app_main_Pt t151_s = {0};
+    lyr_ty_app_main_Pt *t151 = NULL;
 #line 29
-    lyr_ty_app_main_Pt *t151 = &t151_s;
+    lyr_ty_app_main_Pt *t152 = &t127_s;
 #line 29
-    lyr_ty_app_main_Pt t152_s = {0};
-#line 29
-    lyr_ty_app_main_Pt *t152 = &t152_s;
-#line 29
-    lyr_ty_app_main_Pt t153_s = {0};
-#line 29
-    lyr_ty_app_main_Pt *t153 = &t153_s;
+    lyr_ty_app_main_Pt *t153 = NULL;
 #line 29
     lyr_ty_0_env_app_main_main__51456d2d_3 *t154 = NULL;
 #line 29
@@ -1257,7 +1243,7 @@ bb0:;
 #line 47
     t128 = &pt;
 #line 47
-    t129_s = *t128; t129 = &t129_s;
+    t127_s = *t128; t129 = &t127_s;
 #line 47
     l18__receiver = *t129;
 #line 47
@@ -1317,7 +1303,7 @@ bb0:;
 #line 48
     t151 = &pt;
 #line 48
-    t152_s = *t151; t152 = &t152_s;
+    t127_s = *t151; t152 = &t127_s;
 #line 48
     l20__receiver = *t152;
 #line 48
@@ -1347,9 +1333,7 @@ bb0:;
 #line 12 "programs/lambdas.lyr"
 int64_t lyr_app_main_Pt_scaled(lyr_ty_app_main_Pt *this, int64_t k) {
 #line 12
-    lyr_ty_app_main_Pt t0_s = {0};
-#line 12
-    lyr_ty_app_main_Pt *t0 = &t0_s;
+    lyr_ty_app_main_Pt *t0 = NULL;
 #line 12
     int64_t t1 = 0;
 #line 12
@@ -1357,9 +1341,7 @@ int64_t lyr_app_main_Pt_scaled(lyr_ty_app_main_Pt *this, int64_t k) {
 #line 12
     int64_t t3 = 0;
 #line 12
-    lyr_ty_app_main_Pt t4_s = {0};
-#line 12
-    lyr_ty_app_main_Pt *t4 = &t4_s;
+    lyr_ty_app_main_Pt *t4 = NULL;
 #line 12
     int64_t t5 = 0;
 #line 12
@@ -2442,9 +2424,7 @@ int64_t lyr_app_main_main__lambda7__843c4236(int64_t acc, lyr_ty_0tup_i64_i64 l1
 #line 43
     int64_t n = 0;
 #line 43
-    lyr_ty_0tup_i64_i64 t0_s = {0};
-#line 43
-    lyr_ty_0tup_i64_i64 *t0 = &t0_s;
+    lyr_ty_0tup_i64_i64 *t0 = NULL;
 #line 43
     int64_t t1 = 0;
 #line 43
@@ -2491,9 +2471,7 @@ int64_t lyr_app_main_main__lambda8__864d8e7d(int64_t acc, lyr_ty_0tup_i64_i64 l1
 #line 44
     int64_t n = 0;
 #line 44
-    lyr_ty_0tup_i64_i64 t0_s = {0};
-#line 44
-    lyr_ty_0tup_i64_i64 *t0 = &t0_s;
+    lyr_ty_0tup_i64_i64 *t0 = NULL;
 #line 44
     int64_t t1 = 0;
 #line 44
@@ -2544,9 +2522,7 @@ int64_t lyr_app_main_main__lambda9__044a8340(void *lyr_env, int64_t l1__p0, LyrE
 #line 47
     lyr_ty_0_env_app_main_main__51456d2d_2 *t0 = NULL;
 #line 47
-    lyr_ty_app_main_Pt t1_s = {0};
-#line 47
-    lyr_ty_app_main_Pt *t1 = &t1_s;
+    lyr_ty_app_main_Pt *t1 = NULL;
 #line 47
     int64_t t2 = 0;
 #line 47
@@ -2575,9 +2551,7 @@ int64_t lyr_app_main_main__lambda10__d888f8d4(void *lyr_env, int64_t l1__p0, Lyr
 #line 48
     lyr_ty_0_env_app_main_main__51456d2d_3 *t0 = NULL;
 #line 48
-    lyr_ty_app_main_Pt t1_s = {0};
-#line 48
-    lyr_ty_app_main_Pt *t1 = &t1_s;
+    lyr_ty_app_main_Pt *t1 = NULL;
 #line 48
     int64_t t2 = 0;
 #line 48

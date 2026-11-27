@@ -654,20 +654,22 @@ pub interface Equatable {
     /// for an enum, the same variant with equal payloads.
     fn equals(o: Self): bool {
         comptime if (isEnum<Self>()) {
+            if (enumTag(this) != enumTag(o)) {
+                return false;
+            }
             comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    if (!(o is v)) {
-                        return false;
-                    }
-                    comptime for (p in v.payload) {
-                        if (!(this.[v, p] == o.[v, p])) {
-                            return false;
+                comptime if (v.payload.length() > 0) {
+                    if (this is v) {
+                        comptime for (p in v.payload) {
+                            if (!(this.[v, p] == o.[v, p])) {
+                                return false;
+                            }
                         }
+                        return true;
                     }
-                    return true;
                 }
             }
-            return false;
+            return true;
         } else {
             comptime for (f in fields<Self>()) {
                 if (!(this.[f] == o.[f])) {
@@ -699,17 +701,8 @@ pub interface Ordered :: [Equatable] {
     /// then its payload.
     fn compare(o: Self): ?Ordering {
         comptime if (isEnum<Self>()) {
-            // the two positions first (one test per variant each), the payload only where they meet
-            var a = 0;
-            var b = 0;
-            comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    a = v.index;
-                }
-                if (o is v) {
-                    b = v.index;
-                }
-            }
+            let a = enumTag(this);
+            let b = enumTag(o);
             if (a < b) {
                 return Ordering.Less;
             }
@@ -717,20 +710,22 @@ pub interface Ordered :: [Equatable] {
                 return Ordering.Greater;
             }
             comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    comptime for (p in v.payload) {
-                        let c = this.[v, p].compare(o.[v, p]);
-                        if (c == null) {
-                            return null;
-                        }
-                        match (c) {
-                            .Equal => { }
-                            _ => {
-                                return c;
+                comptime if (v.payload.length() > 0) {
+                    if (this is v) {
+                        comptime for (p in v.payload) {
+                            let c = this.[v, p].compare(o.[v, p]);
+                            if (c == null) {
+                                return null;
+                            }
+                            match (c) {
+                                .Equal => { }
+                                _ => {
+                                    return c;
+                                }
                             }
                         }
+                        return Ordering.Equal;
                     }
-                    return Ordering.Equal;
                 }
             }
             return Ordering.Equal;
@@ -760,16 +755,8 @@ pub interface TotalOrder :: [Ordered] {
     /// Synthesized as `compare` is, every field compared totally.
     fn totalCompare(o: Self): Ordering {
         comptime if (isEnum<Self>()) {
-            var a = 0;
-            var b = 0;
-            comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    a = v.index;
-                }
-                if (o is v) {
-                    b = v.index;
-                }
-            }
+            let a = enumTag(this);
+            let b = enumTag(o);
             if (a < b) {
                 return Ordering.Less;
             }
@@ -777,17 +764,19 @@ pub interface TotalOrder :: [Ordered] {
                 return Ordering.Greater;
             }
             comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    comptime for (p in v.payload) {
-                        let c = this.[v, p].totalCompare(o.[v, p]);
-                        match (c) {
-                            .Equal => { }
-                            _ => {
-                                return c;
+                comptime if (v.payload.length() > 0) {
+                    if (this is v) {
+                        comptime for (p in v.payload) {
+                            let c = this.[v, p].totalCompare(o.[v, p]);
+                            match (c) {
+                                .Equal => { }
+                                _ => {
+                                    return c;
+                                }
                             }
                         }
+                        return Ordering.Equal;
                     }
-                    return Ordering.Equal;
                 }
             }
             return Ordering.Equal;
@@ -852,11 +841,14 @@ pub interface Hashable :: [Equatable] {
     /// the payload.
     fn hash<H :: [Hasher]>(&h: H): void {
         comptime if (isEnum<Self>()) {
+            h.writeInt(enumTag(this));
             comptime for (v in variants<Self>()) {
-                if (this is v) {
-                    h.writeInt(v.index);
-                    comptime for (p in v.payload) {
-                        this.[v, p].hash(&h);
+                comptime if (v.payload.length() > 0) {
+                    if (this is v) {
+                        comptime for (p in v.payload) {
+                            this.[v, p].hash(&h);
+                        }
+                        return;
                     }
                 }
             }
@@ -6280,6 +6272,11 @@ fn byteSizeOf<T>(): uint {
 @Allow("unused")
 fn byteAlignOf<T>(): uint {
     unreachable("std.core's byteAlignOf is the compiler's");
+}
+
+@Allow("unused")
+fn enumTag<E>(e: E): int {
+    unreachable("std.core's enumTag is the compiler's");
 }
 
 /// Builds the declaration only where `cond` holds: `@When(cond)`.

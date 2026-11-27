@@ -286,7 +286,7 @@ bb2:;
 #line 31 "programs/arrays.lyr"
 LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
-    LYR_STACK_CHECK_FRAME(12576);
+    LYR_STACK_CHECK_FRAME(12224);
 #line 31
     LyrArr *xs = NULL;
 #line 31
@@ -327,6 +327,10 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     LyrArr *some = NULL;
 #line 31
     LyrArr *none = NULL;
+#line 31
+    lyr_ty_app_main_Point t182_s = {0};
+#line 31
+    lyr_ty_app_main_Point t185_s = {0};
 #line 31
     int64_t t0 = 0;
 #line 31
@@ -692,15 +696,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     int64_t t181 = 0;
 #line 31
-    lyr_ty_app_main_Point t182_s = {0};
-#line 31
     lyr_ty_app_main_Point *t182 = &t182_s;
 #line 31
     int64_t t183 = 0;
 #line 31
     int64_t t184 = 0;
-#line 31
-    lyr_ty_app_main_Point t185_s = {0};
 #line 31
     lyr_ty_app_main_Point *t185 = &t185_s;
 #line 31
@@ -710,21 +710,15 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     int64_t t188 = 0;
 #line 31
-    lyr_ty_app_main_Point t189_s = {0};
+    lyr_ty_app_main_Point *t189 = &t182_s;
 #line 31
-    lyr_ty_app_main_Point *t189 = &t189_s;
-#line 31
-    lyr_ty_app_main_Point t190_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t190 = &t190_s;
+    lyr_ty_app_main_Point *t190 = &t182_s;
 #line 31
     LyrArr *t191 = NULL;
 #line 31
     int64_t t192 = 0;
 #line 31
-    lyr_ty_app_main_Point t193_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t193 = &t193_s;
+    lyr_ty_app_main_Point *t193 = &t182_s;
 #line 31
     int64_t t194 = 0;
 #line 31
@@ -732,17 +726,11 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     int64_t t196 = 0;
 #line 31
-    lyr_ty_app_main_Point t197_s = {0};
+    lyr_ty_app_main_Point *t197 = &t182_s;
 #line 31
-    lyr_ty_app_main_Point *t197 = &t197_s;
+    lyr_ty_app_main_Point *t198 = &t182_s;
 #line 31
-    lyr_ty_app_main_Point t198_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t198 = &t198_s;
-#line 31
-    lyr_ty_app_main_Point t199_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t199 = &t199_s;
+    lyr_ty_app_main_Point *t199 = NULL;
 #line 31
     int64_t t200 = 0;
 #line 31
@@ -762,9 +750,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     lyr_ty_std_core_StringBuilder *t208 = NULL;
 #line 31
-    lyr_ty_app_main_Point t209_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t209 = &t209_s;
+    lyr_ty_app_main_Point *t209 = NULL;
 #line 31
     int64_t t210 = 0;
 #line 31
@@ -780,9 +766,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     lyr_ty_std_core_StringBuilder *t216 = NULL;
 #line 31
-    lyr_ty_app_main_Point t217_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t217 = &t217_s;
+    lyr_ty_app_main_Point *t217 = NULL;
 #line 31
     int64_t t218 = 0;
 #line 31
@@ -802,9 +786,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     int64_t t226 = 0;
 #line 31
-    lyr_ty_app_main_Point t227_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t227 = &t227_s;
+    lyr_ty_app_main_Point *t227 = &t182_s;
 #line 31
     int64_t t228 = 0;
 #line 31
@@ -820,9 +802,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     lyr_ty_std_core_StringBuilder *t234 = NULL;
 #line 31
-    lyr_ty_app_main_Point t235_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t235 = &t235_s;
+    lyr_ty_app_main_Point *t235 = NULL;
 #line 31
     int64_t t236 = 0;
 #line 31
@@ -842,9 +822,7 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 31
     int64_t t244 = 0;
 #line 31
-    lyr_ty_app_main_Point t245_s = {0};
-#line 31
-    lyr_ty_app_main_Point *t245 = &t245_s;
+    lyr_ty_app_main_Point *t245 = &t182_s;
 #line 31
     int64_t t246 = 0;
 #line 31
@@ -1587,7 +1565,7 @@ bb0:;
 #line 44
     LYR_CHECK_INDEX(t188, t187->len); t189 = &LYR_ARR_DATA(t187, lyr_ty_app_main_Point)[t188];
 #line 44
-    t190_s = *t189; t190 = &t190_s;
+    t182_s = *t189; t190 = &t182_s;
 #line 44
     p = *t190;
 #line 45
@@ -1607,7 +1585,7 @@ bb0:;
 #line 46
     LYR_CHECK_INDEX(t196, t195->len); t197 = &LYR_ARR_DATA(t195, lyr_ty_app_main_Point)[t196];
 #line 46
-    t198_s = *t197; t198 = &t198_s;
+    t182_s = *t197; t198 = &t182_s;
 #line 46
     q = *t198;
 #line 47

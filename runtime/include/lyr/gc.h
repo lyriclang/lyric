@@ -222,8 +222,15 @@ static inline void lyr_gc_card(const void *slot) {
 static inline void lyr_gc_card_span(const void *at, size_t bytes) {
     uintptr_t off = (uintptr_t)at - lyr_gc_heap_base;
     if (bytes == 0 || off >= lyr_gc_heap_span) return;
+    uint8_t *cards = lyr_gc_cards;
+    /* Small value stores (interfaces, two-word structs) touch at most two cards. */
+    if (bytes <= 256) {
+        __atomic_store_n(&cards[off >> 8], (uint8_t)1, __ATOMIC_RELAXED);
+        __atomic_store_n(&cards[(off + bytes - 1) >> 8], (uint8_t)1, __ATOMIC_RELAXED);
+        return;
+    }
     for (uintptr_t line = off >> 8, last = (off + bytes - 1) >> 8; line <= last; line++) {
-        __atomic_store_n(&lyr_gc_cards[line], (uint8_t)1, __ATOMIC_RELAXED);
+        __atomic_store_n(&cards[line], (uint8_t)1, __ATOMIC_RELAXED);
     }
 }
 #endif

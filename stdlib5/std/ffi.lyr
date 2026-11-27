@@ -366,6 +366,44 @@ pub class Library :: [Closeable] {
         return .KeptByPlatform;
     }
 
+    /// Verifies that the loaded Lyric shared library matches this host's runtime ABI version.
+    ///
+    /// # Panics
+    /// Where the library was closed.
+    ///
+    /// # Errors
+    /// Throws [IoError] where the library exports no Lyric module stamp or uses another ABI version.
+    pub fn verifyAbi(): void throws IoError {
+        try this.checkInterfaceAbi("", 0);
+    }
+
+    /// Verifies that the loaded Lyric shared library matches this host's runtime ABI version and
+    /// exports the same `@Layout(C)` interface layout for `I`.
+    ///
+    /// # Panics
+    /// Where the library was closed.
+    ///
+    /// # Errors
+    /// Throws [IoError] where the library exports no Lyric module stamp, uses another ABI version,
+    /// does not export `I`, or exposes an incompatible layout for `I`.
+    pub fn verifyInterface<I>(): void throws IoError {
+        try this.checkInterfaceAbi(abiName<I>(), abiHash<I>());
+    }
+
+    fn checkInterfaceAbi(name: string, hash: uint64): void throws IoError {
+        if (this.closed) {
+            panic("ABI check on a library closed already");
+        }
+        if (lyr_ffi_library_check_abi(this.handle, name, hash) != 0) {
+            throw IoError {
+                kind = .InvalidData,
+                path = "",
+                detail = lyr_ffi_library_error(),
+                inner = null,
+            };
+        }
+    }
+
     /// Gives the library back to the system; its functions are not called again. A second close
     /// does nothing. Resident libraries stay mapped safely in memory.
     pub fn close(): void {
@@ -414,6 +452,16 @@ fn stringAsCStr(s: string): CStr {
     return CStr { address = lyr_ffi_string_address(s) };
 }
 
+@Allow("unused")
+fn abiName<I>(): string {
+    unreachable("std.ffi's abiName is the compiler's");
+}
+
+@Allow("unused")
+fn abiHash<I>(): uint64 {
+    unreachable("std.ffi's abiHash is the compiler's");
+}
+
 extern "C" fn lyr_ffi_cstr_length(address: uint): int;
 extern "C" fn lyr_ffi_cstr_invalid(address: uint): int;
 extern "C" fn lyr_ffi_cstr_string(address: uint): string;
@@ -425,6 +473,7 @@ extern "C" fn lyr_ffi_library_open_resident(path: string): uint;
 extern "C" fn lyr_ffi_library_error(): string;
 extern "C" fn lyr_ffi_library_symbol(handle: uint, name: string): uint;
 extern "C" fn lyr_ffi_library_try_unload(handle: uint): int;
+extern "C" fn lyr_ffi_library_check_abi(handle: uint, iface_name: string, expected_hash: uint64): int;
 extern "C" fn lyr_ffi_library_close(handle: uint): void;
 extern "C" fn lyr_ffi_closure_release(root: uint): void;
 extern "C" fn lyr_ffi_callback_release(root: uint): void;

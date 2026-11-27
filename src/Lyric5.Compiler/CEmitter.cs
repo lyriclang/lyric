@@ -41,7 +41,7 @@ public sealed partial class CEmitter
 
     /// <summary>Part of every build cache key: a change in emission is a change in the C, and the
     /// cache must not hand out the old C for it. Bump it with the emission.</summary>
-    public const string Version = "r1h";
+    public const string Version = "r1i";
 
     private readonly IrModule _module;
     private readonly SourceManager _sources;
@@ -52,6 +52,7 @@ public sealed partial class CEmitter
     private int _data;
     private StringBuilder _fn = null!;
     private IrFunction _function = null!;
+    private string[] _storageNames = [];
     private readonly Dictionary<IrFunction, string[]> _localNames = new(ReferenceEqualityComparer.Instance);
     private FileId? _file;
 
@@ -76,21 +77,28 @@ public sealed partial class CEmitter
     /// module's own unit; <see cref="_scope"/> are the functions that belong to it.</summary>
     private readonly string? _instance;
     private readonly bool _main;
+    private readonly EmitKind _kind;
     private readonly List<int> _scope;
+
+    private enum EmitKind { FullMain, Instance, Header, Module, Entry }
 
     /// <summary>Whether <c>+ - *</c> and negation panic on overflow — or wrap, where a
     /// profile says so.</summary>
     private readonly bool _overflowChecks;
+    private readonly bool _optimized;
 
-    private CEmitter(IrModule module, SourceManager sources, string? stdlibRoot, string? instance, bool overflowChecks)
+    private CEmitter(IrModule module, SourceManager sources, string? stdlibRoot, string? instance, bool overflowChecks, bool optimized,
+        EmitKind kind = EmitKind.FullMain, List<int>? scope = null)
     {
         _module = module;
         _sources = sources;
         _overflowChecks = overflowChecks;
+        _optimized = optimized;
         _stdlibRoot = stdlibRoot is null ? null : Path.GetFullPath(stdlibRoot).TrimEnd('/', '\\');
         _instance = instance;
-        _main = instance is null;
-        _scope = Enumerable.Range(0, module.Functions.Count)
+        _kind = instance is not null ? EmitKind.Instance : kind;
+        _main = _kind is EmitKind.FullMain or EmitKind.Entry;
+        _scope = scope ?? Enumerable.Range(0, module.Functions.Count)
             .Where(i => InstanceOf(module.Functions[i].Name) == instance).ToList();
         for (var i = 0; i < module.Types.Count; i++)
             for (var tag = 0; tag < module.Types[i].Variants.Length; tag++)
@@ -106,7 +114,7 @@ public sealed partial class CEmitter
         }
         _globalNames = module.Globals
             .Select(g => "lyr_g_" + Token(g.Module.Length > 0 ? $"{g.Module}.{g.Name}" : g.Name)).ToArray();
-        if (_main) RequireDistinctNames();
+        if (_kind is EmitKind.FullMain or EmitKind.Header) RequireDistinctNames();
     }
 
     /// <summary>
@@ -135,6 +143,13 @@ public sealed partial class CEmitter
     /// is <c>null</c>) or the cache unit of one generic instance, named by it.</summary>
     public sealed record Unit(string? Instance, string Text);
 
+    /// <summary>One source module's C translation unit, including <see cref="HeaderText"/>.</summary>
+    public sealed record ModuleUnit(string Module, string Text);
+
+    /// <summary>Per-module C emission: a shared program header, one translation unit per source module,
+    /// an entry/runtime-data unit, and self-contained units per generic instance.</summary>
+    public sealed record UnitSet(string HeaderText, IReadOnlyList<ModuleUnit> Modules, string EntryText, IReadOnlyList<Unit> Instances);
+
     /// <summary>
     /// The C of the module, as units: the module's own — its types, descriptors, globals and
     /// every function that is no generic instance — and one per generic instance, holding the
@@ -148,14 +163,70 @@ public sealed partial class CEmitter
     /// the build cache keys on it.</param>
     /// <param name="overflowChecks">Whether integer overflow panics, as every profile has
     /// it unless it says otherwise: without, <c>+ - *</c> and negation wrap.</param>
-    public static IReadOnlyList<Unit> Emit(IrModule module, SourceManager sources, string? stdlibRoot = null, bool overflowChecks = true)
+    public static IReadOnlyList<Unit> Emit(IrModule module, SourceManager sources, string? stdlibRoot = null, bool overflowChecks = true, bool optimized = false)
     {
-        var units = new List<Unit> { new(null, new CEmitter(module, sources, stdlibRoot, null, overflowChecks).Text()) };
+        var units = new List<Unit> { new(null, new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized).Text()) };
         var instances = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         foreach (var instance in instances)
-            units.Add(new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks).Text()));
+            units.Add(new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()));
         return units;
+    }
+
+    /// <summary>
+    /// Splits the program's C into a shared program header (<paramref name="headerInclude"/>),
+    /// one translation unit per origin source file, an entry unit holding runtime descriptors,
+    /// vtables, globals, <c>main</c>, and exports, plus self-contained generic instance units.
+    /// </summary>
+    public static UnitSet EmitUnits(IrModule module, SourceManager sources, string? stdlibRoot = null,
+        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h")
+    {
+        var headerText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Header, []).HeaderUnitText();
+
+        var byFile = new Dictionary<int, List<int>>();
+        var entryScope = new List<int>();
+        for (var i = 0; i < module.Functions.Count; i++)
+        {
+            var f = module.Functions[i];
+            if (InstanceOf(f.Name) is not null) continue;
+            if (f.Name == "<globals>" || f.Name.StartsWith("<globals>.", StringComparison.Ordinal))
+            {
+                entryScope.Add(i);
+                continue;
+            }
+            var origin = FirstFileId(f);
+            if (origin is { IsValid: true } file)
+            {
+                while (sources.OriginOf(file) is { At.File.IsValid: true } o) file = o.At.File;
+                if (!byFile.TryGetValue(file.Value, out var list)) byFile[file.Value] = list = [];
+                list.Add(i);
+            }
+            else
+            {
+                entryScope.Add(i);
+            }
+        }
+
+        var moduleUnits = byFile
+            .Select(kv =>
+            {
+                var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, kv.Value);
+                var modName = emitter.ModuleUnitName(new FileId(kv.Key));
+                return (SortKey: (modName, kv.Key), Unit: new ModuleUnit(modName, emitter.ModuleUnitText(headerInclude)));
+            })
+            .OrderBy(x => x.SortKey.modName, StringComparer.Ordinal)
+            .ThenBy(x => x.SortKey.Key)
+            .Select(x => x.Unit)
+            .ToList();
+
+        var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope).EntryUnitText(headerInclude);
+
+        var instances = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()))
+            .ToList();
+
+        return new UnitSet(headerText, moduleUnits, entryText, instances);
     }
 
     /// <summary>
@@ -194,7 +265,7 @@ public sealed partial class CEmitter
     /// </summary>
     public static IReadOnlyList<string> DebugNames(IrModule module, SourceManager sources)
     {
-        var emitter = new CEmitter(module, sources, null, null, true);
+        var emitter = new CEmitter(module, sources, null, null, true, false);
         var lines = new List<string>();
         foreach (var function in module.Functions.DistinctBy(f => FunctionName(f.Name)))
             lines.Add($"{FunctionName(function.Name)}\t{function.Name}");
@@ -764,13 +835,256 @@ public sealed partial class CEmitter
     };
 
     /// <summary>The storage beside a struct-typed temp, for the values it makes fresh.</summary>
-    private static string Storage(TempId temp) => $"t{temp.Value}_s";
+    private string Storage(TempId temp) => _storageNames.Length > temp.Value && _storageNames[temp.Value] is { } name
+        ? name : $"t{temp.Value}_s";
 
     // --- the unit --------------------------------------------------------------------------------
 
     private IEnumerable<IrFunction> Scope() => _scope.Select(i => _module.Functions[i]);
 
     private IEnumerable<IrOp> ScopeOps() => Scope().SelectMany(f => f.Blocks).SelectMany(b => b.Insts);
+
+    private IEnumerable<IrOp> AllOps() => _module.Functions.SelectMany(f => f.Blocks).SelectMany(b => b.Insts);
+
+    private static FileId? FirstFileId(IrFunction function)
+    {
+        foreach (var block in function.Blocks)
+        {
+            foreach (var inst in block.Insts)
+                if (inst.Span != default && inst.Span.File.IsValid)
+                    return inst.Span.File;
+            if (block.Terminator is { } t && t.Span != default && t.Span.File.IsValid)
+                return t.Span.File;
+        }
+        return null;
+    }
+
+    private string ModuleUnitName(FileId file)
+    {
+        var p = SourcePath(file).Replace('\\', '/');
+        if (p.StartsWith("stdlib5/", StringComparison.Ordinal))
+            p = p["stdlib5/".Length..];
+        else if (p.LastIndexOf("/src/", StringComparison.Ordinal) is >= 0 and var src)
+            p = p[(src + 5)..];
+        else if (p.StartsWith("src/", StringComparison.Ordinal))
+            p = p[4..];
+        if (p.EndsWith(".lyr", StringComparison.OrdinalIgnoreCase))
+            p = p[..^4];
+        return p.Length > 0 ? p : "module";
+    }
+
+    private void AppendForeignImports(IEnumerable<IrImport> foreign)
+    {
+        var list = foreign.ToList();
+        foreach (var import in list)
+        {
+            var parameters = import.ParamTypes.Length == 0 ? "void"
+                : string.Join(", ", import.ParamTypes.Select((t, i) => CAbiType(t, import.CParams?[i])))
+                  + (import.CVariadic ? ", ..." : "");
+            var symbol = import.Name[2..];
+            _out.AppendLine($"extern {CAbiType(import.ReturnType, import.CReturn)} {ForeignName(symbol)}({parameters}) "
+                + $"__asm__(LYR_C_SYMBOL(\"{symbol}\"));");
+        }
+        if (list.Count > 0) _out.AppendLine();
+    }
+
+    private void AppendScopeHelpers(StringBuilder dst)
+    {
+        // A function used as a value without an environment gets a thunk that takes and drops
+        // one, so every function value is called the same way — and takes the error slot,
+        // forwarded where the function throws. Static, in every unit that makes the value:
+        // two thunks of one function are two spellings of the same call.
+        var thunked = ScopeOps()
+            .OfType<MakeClosure>().Where(m => m.Environment is null).Select(m => m.Target.Value).Distinct().Order().ToList();
+        if (thunked.Count > 0)
+        {
+            if (dst.Length > 0) dst.AppendLine();
+            dst.AppendLine("/* thunks: a function as a value, without an environment */");
+            foreach (var index in thunked)
+            {
+                var target = _module.Functions[index];
+                var parameters = target.Locals.Take(target.ParamCount).ToList();
+                var signature = string.Concat(parameters.Select(p => ", " + Declare(p.Type, LocalName(target, p))));
+                var arguments = parameters.Select(p => LocalName(target, p)).Concat(target.Throws ? ["lyr_err"] : []);
+                var call = $"{FunctionName(target.Name)}({string.Join(", ", arguments)})";
+                dst.AppendLine($"static {CType(target.ReturnType)} {CodeOf(target)}(void *lyr_env{signature}, LyrErr **lyr_err) {{ (void)lyr_env; "
+                    + (target.Throws ? "" : "(void)lyr_err; ")
+                    + (IsVoid(target.ReturnType) ? $"{call}; }}" : $"return {call}; }}"));
+            }
+        }
+
+        // A function C calls gets a trampoline, static in every unit that takes its address.
+        var callbacks = ScopeOps().OfType<CCallback>().DistinctBy(c => c.Function.Value).OrderBy(c => c.Function.Value).ToList();
+        if (callbacks.Count > 0)
+        {
+            if (dst.Length > 0) dst.AppendLine();
+            dst.AppendLine("/* trampolines: a Lyric function as C calls it */");
+            foreach (var callback in callbacks) dst.AppendLine(Trampoline(callback));
+        }
+        var closures = ScopeOps().OfType<CClosureCallback>().DistinctBy(ClosureTrampolineName).ToList();
+        if (closures.Count > 0)
+        {
+            if (dst.Length > 0) dst.AppendLine();
+            dst.AppendLine("/* trampolines: a Lyric closure as C calls it, found through its userdata */");
+            foreach (var callback in closures) dst.AppendLine(ClosureTrampoline(callback));
+        }
+
+        // A coroutine starts from an environment — the arguments it was called with and the
+        // place its body leaves the result, on the heap, where the coroutine keeps it alive — and
+        // runs a C body around the IR one: the call, then the result or the error left on the
+        // coroutine for the pull that ran into the end. Static, in every unit that makes
+        // one, as the thunks are.
+        var started = ScopeOps().OfType<MakeCoroutine>().DistinctBy(m => m.Body.Value).OrderBy(m => m.Body.Value).ToList();
+        if (started.Count > 0)
+        {
+            if (dst.Length > 0) dst.AppendLine();
+            dst.AppendLine("/* coroutines: the environment a body starts from, and the body as the runtime runs it */");
+            foreach (var type in started.Select(m => m.Type).DistinctBy(t => Mangle(t)))
+                dst.AppendLine($"static const LyrDesc {CoroutineDesc(type)} = {{ 0, LYR_DESC_CORO, 0, 0, NULL, \"{Display(type).Replace("\\", "\\\\").Replace("\"", "\\\"")}\", NULL }};");
+            foreach (var made in started) dst.Append(CoroutineBody(made.Body.Value, made.Type));
+        }
+    }
+
+    private void AppendGlobalDefinitions()
+    {
+        if (_module.Globals.Count == 0) return;
+        _out.AppendLine("/* module-level bindings */");
+        for (var i = 0; i < _module.Globals.Count; i++)
+            _out.AppendLine($"{Declare(_module.Globals[i].Type, GlobalName(i))} = {Zero(_module.Globals[i].Type)};");
+        _out.AppendLine();
+        var (words, _) = GlobalRoots();
+        if (words.Count > 0)
+        {
+            _out.AppendLine("/* the globals' reference words, the collector's roots */");
+            _out.AppendLine("static void **const lyr_global_refs[] = {");
+            foreach (var word in words) _out.AppendLine($"    {word},");
+            _out.AppendLine("};");
+            _out.AppendLine();
+        }
+    }
+
+    private void AppendConstants()
+    {
+        if (_constants.Length > 0)
+            _out.AppendLine(_data > 0 ? "/* string literals, comptime data */" : "/* string literals */").Append(_constants).AppendLine();
+    }
+
+    private string HeaderUnitText()
+    {
+        _out.AppendLine("/* Generated by lyric5 from the IR of this module. Do not edit: the source is the .lyr. */");
+        _out.AppendLine("#ifndef LYR_PROG_H");
+        _out.AppendLine("#define LYR_PROG_H");
+        _out.AppendLine();
+        _out.AppendLine("#include \"lyr/lyr.h\"");
+        _out.AppendLine("#include <stdint.h>");
+        _out.AppendLine("#include <math.h>");
+        _out.AppendLine();
+
+        Structs(programTypes: true, defineData: false);
+        AppendForeignImports(_module.Imports.Where(i => Intrinsics.IsForeign(i.Name)));
+
+        if (_module.Globals.Count > 0)
+        {
+            _out.AppendLine("/* module-level bindings */");
+            for (var i = 0; i < _module.Globals.Count; i++)
+                _out.AppendLine($"extern {Declare(_module.Globals[i].Type, GlobalName(i))};");
+            _out.AppendLine();
+        }
+
+        if (_module.Impls.Count > 0)
+        {
+            _out.AppendLine("/* interface tables */");
+            foreach (var row in _module.Impls)
+                _out.AppendLine($"extern const {VtType(row.Interface.Value)} {VtName(row.Type.Value, row.Interface.Value)};");
+            foreach (var group in _module.Impls.GroupBy(r => r.Type.Value).OrderBy(g => g.Key))
+                _out.AppendLine($"extern const LyrItable {ItableName(group.Key)}[];");
+            _out.AppendLine();
+        }
+
+        _out.AppendLine("/* prototypes */");
+        for (var i = 0; i < _module.Functions.Count; i++)
+            _out.Append(Signature(_module.Functions[i])).AppendLine(";");
+
+        if (ErrorsEndTheProgram() || _module.Exports.Any(e => e.Throws))
+        {
+            _out.AppendLine();
+            _out.Append(ReportAdapters(define: false));
+        }
+
+        _out.AppendLine();
+        _out.AppendLine("#endif");
+        return _out.ToString();
+    }
+
+    private string ModuleUnitText(string headerInclude)
+    {
+        _out.AppendLine("/* Generated by lyric5 from the IR of this module. Do not edit: the source is the .lyr. */");
+        _out.AppendLine($"#include \"{headerInclude}\"");
+        _out.AppendLine();
+
+        var helpers = new StringBuilder();
+        AppendScopeHelpers(helpers);
+        var body = new StringBuilder();
+        foreach (var function in Scope()) body.Append(Function(function));
+
+        AppendConstants();
+        if (helpers.Length > 0) _out.Append(helpers).AppendLine();
+        _out.Append(body);
+        return _out.ToString();
+    }
+
+    private string EntryUnitText(string headerInclude)
+    {
+        _out.AppendLine("/* Generated by lyric5 from the IR of this module. Do not edit: the source is the .lyr. */");
+        _out.AppendLine($"#include \"{headerInclude}\"");
+        _out.AppendLine();
+
+        var (indices, _, elements) = CollectTypes(programTypes: true);
+        var boxed = Boxed(programTypes: true).ToList();
+        if (indices.Any(i => _module.Types[i].IsInterface || _module.Types[i].IsClass) || elements.Count > 0 || boxed.Count > 0)
+        {
+            _out.AppendLine("/* runtime type identities and descriptors */");
+            foreach (var i in indices)
+                if (_module.Types[i].IsInterface)
+                    _out.AppendLine($"const char {IfaceId(i)}[] = \"{Qualified(_module.Types[i]).Replace("\\", "\\\\").Replace("\"", "\\\"")}\";");
+            foreach (var i in indices)
+                if (_module.Types[i].IsClass)
+                    EmitClassDescriptorDef(new TypeId(i), _module.Types[i]);
+            foreach (var element in elements)
+                EmitArrayDescriptorDef(element);
+            foreach (var type in boxed)
+                EmitBoxDescriptorDef(type);
+            _out.AppendLine();
+        }
+
+        AppendGlobalDefinitions();
+
+        if (_module.Impls.Count > 0)
+        {
+            _out.AppendLine("/* interface tables: the descriptor, then the implementation of every slot */");
+            foreach (var row in _module.Impls) _out.Append(Table(row));
+            foreach (var group in _module.Impls.GroupBy(r => r.Type.Value).OrderBy(g => g.Key))
+                _out.AppendLine($"const LyrItable {ItableName(group.Key)}[] = {{ "
+                    + string.Join(", ", group.Select(r => $"{{ {IfaceId(r.Interface.Value)}, &{VtName(r.Type.Value, r.Interface.Value)} }}"))
+                    + " , { NULL, NULL } };");
+            _out.AppendLine();
+        }
+
+        if (ErrorsEndTheProgram() || _module.Exports.Any(e => e.Throws))
+            _out.Append(ReportAdapters(define: true)).AppendLine();
+
+        var helpers = new StringBuilder();
+        AppendScopeHelpers(helpers);
+        var body = new StringBuilder();
+        foreach (var function in Scope()) body.Append(Function(function));
+        if (_module.EntryFunction is { } entry) body.Append(Entry(_module.Functions[entry.Value]));
+        body.Append(Exports());
+
+        AppendConstants();
+        if (helpers.Length > 0) _out.Append(helpers).AppendLine();
+        _out.Append(body);
+        return _out.ToString();
+    }
 
     private string Text()
     {
@@ -782,7 +1096,7 @@ public sealed partial class CEmitter
         _out.AppendLine("#include <math.h>");
         _out.AppendLine();
 
-        Structs();
+        Structs(programTypes: _main, defineData: _main);
 
         // The C functions the program declares (extern "C"): a prototype each, in the
         // platform's C ABI, under a name of the program's own bound to the C symbol by an asm
@@ -790,36 +1104,14 @@ public sealed partial class CEmitter
         // linker finds the symbol in the native part or a library. They follow the types, which a
         // struct by value names; an instance's unit declares the ones it calls.
         var called = _main ? null : ScopeOps().OfType<CallImport>().Select(c => c.Target.Value).ToHashSet();
-        var foreign = _module.Imports.Where((i, n) => Intrinsics.IsForeign(i.Name) && (called is null || called.Contains(n))).ToList();
-        foreach (var import in foreign)
-        {
-            var parameters = import.ParamTypes.Length == 0 ? "void"
-                : string.Join(", ", import.ParamTypes.Select((t, i) => CAbiType(t, import.CParams?[i])))
-                  + (import.CVariadic ? ", ..." : "");
-            var symbol = import.Name[2..];
-            _out.AppendLine($"extern {CAbiType(import.ReturnType, import.CReturn)} {ForeignName(symbol)}({parameters}) "
-                + $"__asm__(LYR_C_SYMBOL(\"{symbol}\"));");
-        }
-        if (foreign.Count > 0) _out.AppendLine();
+        AppendForeignImports(_module.Imports.Where((i, n) => Intrinsics.IsForeign(i.Name) && (called is null || called.Contains(n))));
 
         // The module's globals: variables of the module's unit, filled by the initializer
         // before the entry runs; an instance's unit declares the ones it touches. They are roots of
         // the collector: the table of their reference words follows them.
         if (_main && _module.Globals.Count > 0)
         {
-            _out.AppendLine("/* module-level bindings */");
-            for (var i = 0; i < _module.Globals.Count; i++)
-                _out.AppendLine($"{Declare(_module.Globals[i].Type, GlobalName(i))} = {Zero(_module.Globals[i].Type)};");
-            _out.AppendLine();
-            var (words, whole) = GlobalRoots();
-            if (words.Count > 0)
-            {
-                _out.AppendLine("/* the globals' reference words, the collector's roots */");
-                _out.AppendLine("static void **const lyr_global_refs[] = {");
-                foreach (var word in words) _out.AppendLine($"    {word},");
-                _out.AppendLine("};");
-                _out.AppendLine();
-            }
+            AppendGlobalDefinitions();
         }
         else if (!_main)
         {
@@ -853,60 +1145,7 @@ public sealed partial class CEmitter
         var prototypes = new StringBuilder();
         prototypes.AppendLine("/* prototypes */");
         foreach (var index in declared) prototypes.Append(Signature(_module.Functions[index])).AppendLine(";");
-
-        // A function used as a value without an environment gets a thunk that takes and drops
-        // one, so every function value is called the same way — and takes the error slot,
-        // forwarded where the function throws. Static, in every unit that makes the value:
-        // two thunks of one function are two spellings of the same call.
-        var thunked = ScopeOps()
-            .OfType<MakeClosure>().Where(m => m.Environment is null).Select(m => m.Target.Value).Distinct().Order().ToList();
-        if (thunked.Count > 0)
-        {
-            prototypes.AppendLine();
-            prototypes.AppendLine("/* thunks: a function as a value, without an environment */");
-            foreach (var index in thunked)
-            {
-                var target = _module.Functions[index];
-                var parameters = target.Locals.Take(target.ParamCount).ToList();
-                var signature = string.Concat(parameters.Select(p => ", " + Declare(p.Type, LocalName(target, p))));
-                var arguments = parameters.Select(p => LocalName(target, p)).Concat(target.Throws ? ["lyr_err"] : []);
-                var call = $"{FunctionName(target.Name)}({string.Join(", ", arguments)})";
-                prototypes.AppendLine($"static {CType(target.ReturnType)} {CodeOf(target)}(void *lyr_env{signature}, LyrErr **lyr_err) {{ (void)lyr_env; "
-                    + (target.Throws ? "" : "(void)lyr_err; ")
-                    + (IsVoid(target.ReturnType) ? $"{call}; }}" : $"return {call}; }}"));
-            }
-        }
-
-        // A function C calls gets a trampoline, static in every unit that takes its address.
-        var callbacks = ScopeOps().OfType<CCallback>().DistinctBy(c => c.Function.Value).OrderBy(c => c.Function.Value).ToList();
-        if (callbacks.Count > 0)
-        {
-            prototypes.AppendLine();
-            prototypes.AppendLine("/* trampolines: a Lyric function as C calls it */");
-            foreach (var callback in callbacks) prototypes.AppendLine(Trampoline(callback));
-        }
-        var closures = ScopeOps().OfType<CClosureCallback>().DistinctBy(ClosureTrampolineName).ToList();
-        if (closures.Count > 0)
-        {
-            prototypes.AppendLine();
-            prototypes.AppendLine("/* trampolines: a Lyric closure as C calls it, found through its userdata */");
-            foreach (var callback in closures) prototypes.AppendLine(ClosureTrampoline(callback));
-        }
-
-        // A coroutine starts from an environment — the arguments it was called with and the
-        // place its body leaves the result, on the heap, where the coroutine keeps it alive — and
-        // runs a C body around the IR one: the call, then the result or the error left on the
-        // coroutine for the pull that ran into the end. Static, in every unit that makes
-        // one, as the thunks are.
-        var started = ScopeOps().OfType<MakeCoroutine>().DistinctBy(m => m.Body.Value).OrderBy(m => m.Body.Value).ToList();
-        if (started.Count > 0)
-        {
-            prototypes.AppendLine();
-            prototypes.AppendLine("/* coroutines: the environment a body starts from, and the body as the runtime runs it */");
-            foreach (var type in started.Select(m => m.Type).DistinctBy(t => Mangle(t)))
-                prototypes.AppendLine($"static const LyrDesc {CoroutineDesc(type)} = {{ 0, LYR_DESC_CORO, 0, 0, NULL, \"{Display(type).Replace("\\", "\\\\").Replace("\"", "\\\"")}\", NULL }};");
-            foreach (var made in started) prototypes.Append(CoroutineBody(made.Body.Value, made.Type));
-        }
+        AppendScopeHelpers(prototypes);
 
         // The interface tables: one per (type, interface) row, defined in the module's
         // unit with the thunks they point at, declared in an instance's unit that lifts a value.
@@ -943,7 +1182,7 @@ public sealed partial class CEmitter
         if (_main && _module.EntryFunction is { } entry) body.Append(Entry(_module.Functions[entry.Value]));
         if (_main) body.Append(Exports());
 
-        if (_constants.Length > 0) _out.AppendLine(_data > 0 ? "/* string literals, comptime data */" : "/* string literals */").Append(_constants).AppendLine();
+        AppendConstants();
         _out.Append(prototypes).AppendLine();
         if (tables.Length > 0) _out.Append(tables).AppendLine();
         if (adapters.Length > 0) _out.Append(adapters).AppendLine();
@@ -951,34 +1190,18 @@ public sealed partial class CEmitter
         return _out.ToString();
     }
 
-    /// <summary>
-    /// The types: every struct and class named first, so a field may point at any of them, then
-    /// each defined after the structs it holds by value (a field by value needs a complete
-    /// type). A class begins with the object header and is followed by its descriptor.
-    /// </summary>
-    private void Structs()
+    private (List<int> Indices, List<IrType> Used, List<IrType> Elements) CollectTypes(bool programTypes)
     {
-        // The module's unit defines every type the PROGRAM reaches and its descriptor, whichever
-        // unit uses them; an instance's unit defines the types its functions reach — the same
-        // text, since a C struct may be defined in every translation unit that needs it — and
-        // declares the descriptors, whose addresses are the identities and are defined once, in
-        // the module's unit. A type nothing reaches is in neither: the type table holds every type
-        // the lowering came across, and a program that prints one line carried the string
-        // builder's struct and the hashers' descriptors.
-        var reachable = _main ? ReachedByProgram() : Reachable();
+        var reachable = programTypes ? ReachedByProgram() : Reachable();
         var indices = Enumerable.Range(0, _module.Types.Count)
             .Where(i => (_module.Types[i].IsStruct || _module.Types[i].IsClass || _module.Types[i].IsEnum || _module.Types[i].IsInterface)
                         && reachable.Contains(i)).ToList();
-        // Every type a function names, for the optionals among them: an optional outside the
-        // niche is a C struct of its own and is defined once, wherever it is first needed.
-        var named = (_main ? _module.Functions : Scope())
+        var named = (programTypes ? _module.Functions : Scope())
             .SelectMany(f => f.Locals.Select(l => l.Type).Concat(f.Temps.Select(t => t.Type)).Append(f.ReturnType))
             .Concat(indices.SelectMany(i => _module.Types[i].FieldTypes))
             .ToList();
         var used = named.Select(t => t is IrPlaceType p ? p.Value : t)
             .Where(t => (t is IrOptionalType && !IsNiche(t)) || t is IrSliceType or IrInlineArrayType or IrFunctionType).ToList();
-        // Every element type an array is made of, the array's own element type included when it
-        // is itself an array: each gets a descriptor, after the structs it may hold.
         var elements = new List<IrType>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         void Element(IrType type)
@@ -992,6 +1215,17 @@ public sealed partial class CEmitter
             else if (type is IrPlaceType p) Element(p.Value);
         }
         foreach (var type in named) Element(type);
+        return (indices, used, elements);
+    }
+
+    /// <summary>
+    /// The types: every struct and class named first, so a field may point at any of them, then
+    /// each defined after the structs it holds by value (a field by value needs a complete
+    /// type). A class begins with the object header and is followed by its descriptor.
+    /// </summary>
+    private void Structs(bool programTypes, bool defineData)
+    {
+        var (indices, used, elements) = CollectTypes(programTypes);
         if (indices.Count == 0 && used.Count == 0 && elements.Count == 0) return;
 
         _out.AppendLine("/* types: a struct is a value, a class an object behind its header, an enum a tag and a union */");
@@ -1002,7 +1236,7 @@ public sealed partial class CEmitter
             if (_module.Types[i].IsInterface)
             {
                 _out.AppendLine($"typedef struct {VtType(i)} {VtType(i)};");
-                _out.AppendLine(_main
+                _out.AppendLine(defineData
                     ? $"const char {IfaceId(i)}[] = \"{Qualified(_module.Types[i]).Replace("\\", "\\\\").Replace("\"", "\\\"")}\";"
                     : $"extern const char {IfaceId(i)}[];");
                 continue;
@@ -1073,17 +1307,17 @@ public sealed partial class CEmitter
             for (var i = 0; i < def.FieldTypes.Length; i++)
                 _out.AppendLine($"    {Declare(def.FieldTypes[i], FieldName(def.FieldNames[i]))};");
             _out.AppendLine("};");
-            if (def.IsClass) Descriptor(new TypeId(index), def);
+            if (def.IsClass) Descriptor(new TypeId(index), def, defineData);
         }
         foreach (var i in indices) Define(i);
         foreach (var type in used) Require(type);
-        foreach (var element in elements) { Require(element); ArrayDescriptorOf(element); }
+        foreach (var element in elements) { Require(element); ArrayDescriptorOf(element, defineData); }
         // The boxes: a value type copied to the heap at its transition to an interface
         // value, behind a header, with a descriptor of its own that maps the value's references.
-        foreach (var boxed in Boxed())
+        foreach (var boxed in Boxed(programTypes))
         {
             Require(_module.Types[boxed].IsEnum ? new IrEnumType(new TypeId(boxed)) : new IrStructType(new TypeId(boxed)));
-            DefineBox(boxed);
+            DefineBox(boxed, defineData);
         }
         _out.AppendLine();
     }
@@ -1198,17 +1432,18 @@ public sealed partial class CEmitter
 
     /// <summary>The value types boxed in this unit: lifted by one of its functions, and — in the
     /// module's unit, where the tables are defined — every one a table row names.</summary>
-    private IEnumerable<int> Boxed()
+    private IEnumerable<int> Boxed(bool programTypes)
     {
         bool IsValue(int type) => _module.Types[type].IsStruct || _module.Types[type].IsEnum;
-        var lifted = ScopeOps().OfType<MakeInterface>().Select(m => m.Concrete.Value).Where(IsValue);
-        var tested = ScopeOps().Select(op => op switch { TypeTest t => t.Target.Value, Downcast d => d.Target.Value, _ => -1 })
+        var ops = _kind is EmitKind.Header or EmitKind.Entry ? AllOps() : ScopeOps();
+        var lifted = ops.OfType<MakeInterface>().Select(m => m.Concrete.Value).Where(IsValue);
+        var tested = ops.Select(op => op switch { TypeTest t => t.Target.Value, Downcast d => d.Target.Value, _ => -1 })
             .Where(t => t >= 0 && IsValue(t));
-        var rows = _main ? _module.Impls.Select(r => r.Type.Value).Where(IsValue) : [];
+        var rows = programTypes ? _module.Impls.Select(r => r.Type.Value).Where(IsValue) : [];
         return lifted.Concat(tested).Concat(rows).Distinct().Order();
     }
 
-    private void DefineBox(int type)
+    private void DefineBox(int type, bool defineData)
     {
         var def = _module.Types[type];
         // A built-in's box holds the value itself: its one field's type, an 'int64_t' or a
@@ -1222,8 +1457,18 @@ public sealed partial class CEmitter
         _out.AppendLine($"typedef struct {{ LyrObj header; {Declare(inner, "value")}; }} {name};");
         _out.AppendLine($"_Static_assert(sizeof({name}) == {total}, \"layout of {name}\");");
         _out.AppendLine($"_Static_assert(offsetof({name}, value) == 8, \"layout of {name}\");");
-        if (!_main) { _out.AppendLine($"extern const LyrDesc {BoxDesc(type)};"); return; }
+        if (!defineData) { _out.AppendLine($"extern const LyrDesc {BoxDesc(type)};"); return; }
+        EmitBoxDescriptorDef(type);
+    }
 
+    private void EmitBoxDescriptorDef(int type)
+    {
+        var def = _module.Types[type];
+        var inner = def.IsBuiltinBox ? def.FieldTypes[0]
+            : def.IsEnum ? (IrType)new IrEnumType(new TypeId(type)) : new IrStructType(new TypeId(type));
+        var (size, _) = LayoutOf(inner);
+        var total = 8 + (size + 7) / 8 * 8;
+        var name = BoxName(type);
         var words = new List<int>();
         var ambiguous = false;
         ReferenceWords(inner, 8, words, ref ambiguous);
@@ -1545,13 +1790,21 @@ public sealed partial class CEmitter
     /// the element type is — the reference map describes ONE element. An element that is an
     /// enum holding references makes the whole array conservative, as it does an object.
     /// </summary>
-    private void ArrayDescriptorOf(IrType element)
+    private void ArrayDescriptorOf(IrType element, bool defineData)
     {
         var name = ArrayDescriptor(element);
         var (size, _) = LayoutOf(element);
         var c = CType(element);
         _out.AppendLine($"_Static_assert(sizeof({c}) == {size}, \"layout of {Display(element)}[]\");");
-        if (!_main) { _out.AppendLine($"extern const LyrDesc {name};"); return; }
+        if (!defineData) { _out.AppendLine($"extern const LyrDesc {name};"); return; }
+        EmitArrayDescriptorDef(element);
+    }
+
+    private void EmitArrayDescriptorDef(IrType element)
+    {
+        var name = ArrayDescriptor(element);
+        var (size, _) = LayoutOf(element);
+        var c = CType(element);
         var words = new List<int>();
         var ambiguous = false;
         ReferenceWords(element, 0, words, ref ambiguous);
@@ -1575,6 +1828,10 @@ public sealed partial class CEmitter
     /// variant without a payload is a tag value and nothing else; its struct exists so the IR's
     /// reference to it has a type, and holds one unused byte because C has no empty struct.
     /// </summary>
+    private bool IsWordEnum(int index) =>
+        _module.Types[index] is { IsEnum: true, Variants: var vs }
+        && vs.Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences));
+
     private void DefineEnum(int index, IrTypeDef def, Action<IrType> require)
     {
         foreach (var variant in def.Variants)
@@ -1593,8 +1850,24 @@ public sealed partial class CEmitter
             if (variant.FieldTypes.Length > 1) members.Add($"{name} v{tag};");
         }
 
-        var (total, _) = EnumLayout(def);
+        var (total, unionOffset) = EnumLayout(def);
         var self = StructName(new TypeId(index));
+        if (members.Count > 0 && IsWordEnum(index))
+        {
+            var words = (total.Size - unionOffset + 7) / 8;
+            _out.AppendLine($"struct {self} {{ uint32_t tag; uintptr_t as[{words}]; }};");
+            _out.AppendLine($"_Static_assert(sizeof({self}) == {total.Size}, \"layout of {self}\");");
+            for (var tag = 0; tag < def.Variants.Length; tag++)
+            {
+                var variant = _module.Types[def.Variants[tag].Value];
+                if (variant.FieldTypes.Length <= 1) continue;
+                var vname = StructName(def.Variants[tag]);
+                var vtok = TypeToken(def.Variants[tag].Value);
+                _out.AppendLine($"static inline {self} lyr_mk_{vtok}({vname} v) {{ union {{ {vname} v; uintptr_t w[{words}]; }} u = {{0}}; u.v = v; {self} r = {{ .tag = {tag} }}; for (int i = 0; i < {words}; i++) r.as[i] = u.w[i]; return r; }}");
+                _out.AppendLine($"static inline {vname} lyr_as_{vtok}(const {self} *e) {{ union {{ uintptr_t w[{words}]; {vname} v; }} u; for (int i = 0; i < {words}; i++) u.w[i] = e->as[i]; return u.v; }}");
+            }
+            return;
+        }
         _out.AppendLine(members.Count == 0
             ? $"struct {self} {{ uint32_t tag; }};"
             : $"struct {self} {{ uint32_t tag; union {{ {string.Join(" ", members)} }} as; }};");
@@ -1607,7 +1880,7 @@ public sealed partial class CEmitter
     /// unit and declared in every other; its address is the type's identity. The asserts hold
     /// the emitter's layout against the compiler's.
     /// </summary>
-    private void Descriptor(TypeId id, IrTypeDef def)
+    private void Descriptor(TypeId id, IrTypeDef def, bool defineData)
     {
         var name = StructName(id);
         var (offsets, total) = Fields(def, 8);
@@ -1615,7 +1888,14 @@ public sealed partial class CEmitter
         for (var i = 0; i < offsets.Length; i++)
             _out.AppendLine($"_Static_assert(offsetof({name}, {FieldName(def.FieldNames[i])}) == {offsets[i]}, \"layout of {name}\");");
 
-        if (!_main) { _out.AppendLine($"extern const LyrDesc {DescriptorName(id)};"); return; }
+        if (!defineData) { _out.AppendLine($"extern const LyrDesc {DescriptorName(id)};"); return; }
+        EmitClassDescriptorDef(id, def);
+    }
+
+    private void EmitClassDescriptorDef(TypeId id, IrTypeDef def)
+    {
+        var name = StructName(id);
+        var (_, total) = Fields(def, 8);
         var words = new List<int>();
         var ambiguous = false;
         ReferenceWords(def, 8, words, ref ambiguous);
@@ -1787,11 +2067,30 @@ public sealed partial class CEmitter
                 var (words, _) = GlobalRoots();
                 if (words.Count > 0) { globalSlots = "lyr_global_refs"; globalCount = words.Count; }
             }
+            var cIfaces = Enumerable.Range(0, _module.Types.Count)
+                .Where(i => _module.Types[i].IsInterface && _module.Types[i].IsCLayout)
+                .OrderBy(i => _module.Types[i].Name, StringComparer.Ordinal)
+                .ThenBy(i => i)
+                .ToList();
             text.AppendLine();
             text.AppendLine("/* the module descriptor */");
             text.AppendLine($"static void lyr_library_start(void) {{ {GlobalStart()}}}");
             text.AppendLine($"static void lyr_library_stop(void) {{ {GlobalStop()}}}");
-            text.AppendLine($"static LyrModule lyr_module = {{ 0, lyr_library_start, lyr_library_stop, {globalSlots}, {globalCount}, {embedding}, \"library\" }};");
+            if (cIfaces.Count > 0)
+            {
+                text.AppendLine("static const LyrIfaceStamp lyr_iface_stamps[] = {");
+                foreach (var i in cIfaces)
+                {
+                    var def = _module.Types[i];
+                    var escaped = def.Name.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                    var hash = AbiStamp.HashInterface(_module.Types, i);
+                    text.AppendLine($"    {{ \"{escaped}\", UINT64_C(0x{hash:x16}) }},");
+                }
+                text.AppendLine("};");
+            }
+            var ifaceCount = cIfaces.Count;
+            var ifaceStampsExpr = cIfaces.Count > 0 ? "lyr_iface_stamps" : "NULL";
+            text.AppendLine($"static LyrModule lyr_module = {{ 0, lyr_library_start, lyr_library_stop, {globalSlots}, {globalCount}, {embedding}, \"library\", LYR_ABI_VERSION, {ifaceCount}, {ifaceStampsExpr} }};");
             text.AppendLine("LYRIC_API LyrModule *lyr_get_module(void) { return &lyr_module; }");
         }
         if (_module.Exports.Count == 0) return text.ToString();
@@ -1900,57 +2199,185 @@ public sealed partial class CEmitter
 
     // --- functions -------------------------------------------------------------------------------
 
+    private List<IrTemp> CoalesceStorage(IrFunction function)
+    {
+        var n = function.Temps.Count;
+        _storageNames = new string[n];
+        var isStorage = new bool[n];
+        var aliasSource = new int[n];
+        Array.Fill(aliasSource, -1);
+
+        foreach (var block in function.Blocks)
+        {
+            foreach (var op in block.Insts)
+            {
+                if (op is LoadField lf) aliasSource[lf.Dest.Value] = lf.Object.Value;
+                else if (op is OptGet og) aliasSource[og.Dest.Value] = og.Option.Value;
+                else if (op is AddrField af) aliasSource[af.Dest.Value] = af.Object.Value;
+                else if (op is LoadPlace lp) aliasSource[lp.Dest.Value] = lp.Place.Value;
+                else if (op is MakeSlice ms) aliasSource[ms.Dest.Value] = ms.Array.Value;
+                else if (op is AddrElem ae) aliasSource[ae.Dest.Value] = ae.Array.Value;
+                else if (op is DataAddress da) aliasSource[da.Dest.Value] = da.Value.Value;
+                else if (op is EnumAs ea && !(_variants.TryGetValue(ea.Variant.Value, out var vi) && IsWordEnum(vi.Enum)))
+                    aliasSource[ea.Dest.Value] = ea.Value.Value;
+
+                if (IrShape.DestOf(op) is { } dest && IsAggregate(TypeOf(dest))
+                    && op is not (LoadLocal or LoadField or LoadGlobal or LoadPlace or OptGet))
+                    isStorage[dest.Value] = true;
+            }
+        }
+
+        int RootAlias(int id)
+        {
+            var cur = id;
+            var steps = 0;
+            while (cur >= 0 && aliasSource[cur] >= 0 && steps++ < n) cur = aliasSource[cur];
+            return cur;
+        }
+
+        var blockIndex = new Dictionary<int, int>(function.Blocks.Count);
+        for (var i = 0; i < function.Blocks.Count; i++) blockIndex[function.Blocks[i].Id.Value] = i;
+        var liveIn = Enumerable.Range(0, function.Blocks.Count).Select(_ => new HashSet<int>()).ToArray();
+        var liveOut = Enumerable.Range(0, function.Blocks.Count).Select(_ => new HashSet<int>()).ToArray();
+        var interfere = Enumerable.Range(0, n).Select(_ => new HashSet<int>()).ToArray();
+
+        bool changed;
+        do
+        {
+            changed = false;
+            for (var bi = function.Blocks.Count - 1; bi >= 0; bi--)
+            {
+                var block = function.Blocks[bi];
+                liveOut[bi].Clear();
+                if (block.Terminator is { } term)
+                    foreach (var succ in IrShape.SuccessorsOf(term))
+                        if (blockIndex.TryGetValue(succ.Value, out var si))
+                            liveOut[bi].UnionWith(liveIn[si]);
+
+                var live = new HashSet<int>(liveOut[bi]);
+                if (block.Terminator is { } t)
+                    foreach (var opnd in IrShape.OperandsOf(t))
+                    {
+                        var r = RootAlias(opnd.Value);
+                        if (r >= 0 && isStorage[r]) live.Add(r);
+                    }
+                for (var ii = block.Insts.Count - 1; ii >= 0; ii--)
+                {
+                    var op = block.Insts[ii];
+                    if (IrShape.DestOf(op) is { } d && isStorage[d.Value]) live.Remove(d.Value);
+                    foreach (var opnd in IrShape.OperandsOf(op))
+                    {
+                        var r = RootAlias(opnd.Value);
+                        if (r >= 0 && isStorage[r]) live.Add(r);
+                    }
+                }
+                if (!live.SetEquals(liveIn[bi]))
+                {
+                    liveIn[bi] = live;
+                    changed = true;
+                }
+            }
+        } while (changed);
+
+        for (var bi = 0; bi < function.Blocks.Count; bi++)
+        {
+            var block = function.Blocks[bi];
+            var live = new HashSet<int>(liveOut[bi]);
+            if (block.Terminator is { } t)
+                foreach (var opnd in IrShape.OperandsOf(t))
+                {
+                    var r = RootAlias(opnd.Value);
+                    if (r >= 0 && isStorage[r]) live.Add(r);
+                }
+            for (var ii = block.Insts.Count - 1; ii >= 0; ii--)
+            {
+                var op = block.Insts[ii];
+                if (IrShape.DestOf(op) is { } d && isStorage[d.Value])
+                {
+                    foreach (var other in live)
+                        if (other != d.Value) { interfere[d.Value].Add(other); interfere[other].Add(d.Value); }
+                    live.Remove(d.Value);
+                }
+                foreach (var opnd in IrShape.OperandsOf(op))
+                {
+                    var r = RootAlias(opnd.Value);
+                    if (r >= 0 && isStorage[r]) live.Add(r);
+                }
+            }
+        }
+
+        var slots = new List<IrTemp>();
+        var slotMembers = new List<List<int>>();
+        var byType = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < n; i++)
+        {
+            if (!isStorage[i]) continue;
+            var ctype = CType(function.Temps[i].Type);
+            if (!byType.TryGetValue(ctype, out var candidates)) byType[ctype] = candidates = [];
+            var chosen = -1;
+            foreach (var slotIdx in candidates)
+            {
+                if (!slotMembers[slotIdx].Any(m => interfere[i].Contains(m))) { chosen = slotIdx; break; }
+            }
+            if (chosen < 0)
+            {
+                chosen = slots.Count;
+                slots.Add(function.Temps[i]);
+                slotMembers.Add([]);
+                candidates.Add(chosen);
+            }
+            slotMembers[chosen].Add(i);
+            _storageNames[i] = $"t{slots[chosen].Id.Value}_s";
+        }
+        return slots;
+    }
+
     private string Function(IrFunction function)
     {
         _function = function;
         _file = null;
         _fn = new StringBuilder();
-        // The definition itself under #line as well, at the function's first statement: a debugger
-        // places the function in the .lyr, and DbgHelp keeps the inline sites of a function whose
-        // definition and body are in one file — with the definition left in the C, the inlined
-        // frames of a Windows backtrace went missing (measured).
         Line(FirstSpan(function));
         _fn.Append(Signature(function)).AppendLine(" {");
         var prologue = _fn.Length;
 
-        // The prologue's check of the stack — the first statement, before the
-        // locals are zeroed: a function that calls compares its frame with the thread's bound; one
-        // whose locals reach past the reserve below the bound (an inline array) does so with their
-        // size, whether it calls or not. It is the safepoint at a function's entry too.
-        var frameBytes = function.Locals.Select(l => l.Type).Concat(function.Temps.Select(t => t.Type))
+        var storageSlots = CoalesceStorage(function);
+        var wordEnumReads = function.Blocks.SelectMany(b => b.Insts).OfType<EnumAs>()
+            .Where(a => _variants.TryGetValue(a.Variant.Value, out var vi)
+                        && IsWordEnum(vi.Enum)
+                        && _module.Types[a.Variant.Value].FieldTypes.Length > 1)
+            .ToList();
+
+        var frameBytes = function.Locals.Select(l => l.Type)
+            .Concat(storageSlots.Select(s => s.Type))
+            .Concat(wordEnumReads.Select(a => (IrType)new IrStructType(a.Variant)))
+            .Concat(function.Temps.Where(t => !IsAggregate(t.Type)).Select(t => t.Type))
             .Where(t => !IsVoid(t))
             .Sum(t => t is IrInlineArrayType or IrStructType or IrEnumType or IrOptionalType ? (long)LayoutOf(t).Size : 16);
-        // Twice the locals: an unoptimized build keeps copies of large values the IR does not name
-        // (measured: a 32 KiB repetition literal took 160 KiB of frame where 128 KiB were counted).
         if (frameBytes > StackCheckedFrame)
-            _fn.AppendLine($"    LYR_STACK_CHECK_FRAME({frameBytes * 2});");
+            _fn.AppendLine($"    LYR_STACK_CHECK_FRAME({(_optimized ? frameBytes : frameBytes * 2)});");
         else if (function.Blocks.Any(b => b.Insts.Any(i => i is Call or CallImport or CallIndirect or CallVirt)))
             _fn.AppendLine("    LYR_STACK_CHECK();");
 
-        // The environment arrives as 'void *' — one code pointer type per function type, whatever
-        // the environment's own type — and is cast to it once, here.
         if (TakesEnvironment(function))
         {
             _fn.AppendLine($"    {Declare(function.Locals[0].Type, LocalName(function, function.Locals[0]))} = ({CType(function.Locals[0].Type)})lyr_env;");
-            // A closure's code that cannot throw has the slot every function value takes, unused.
             if (!function.Throws) _fn.AppendLine("    (void)lyr_err;");
         }
         foreach (var local in function.Locals.Skip(function.ParamCount))
             _fn.AppendLine($"    {Declare(local.Type, LocalName(function, local))} = {Zero(local.Type)};");
-        // The in-flight error: what a throw sets, what a call that failed wrote, what a
-        // catch reads and clears.
         if (UsesErrors(function)) _fn.AppendLine("    LyrErr *lyr_e = NULL;");
-        // The errors set aside while a defer body runs with one in flight.
         foreach (var stash in function.Blocks.SelectMany(b => b.Insts).OfType<StashError>().Select(s => s.Stash).Distinct().Order())
             _fn.AppendLine($"    LyrErr *lyr_s{stash} = NULL;");
+        foreach (var slot in storageSlots)
+            _fn.AppendLine($"    {CType(slot.Type)} {Storage(slot.Id)} = {{0}};");
+        foreach (var read in wordEnumReads)
+            _fn.AppendLine($"    {StructName(read.Variant)} t{read.Dest.Value}_v = {{0}};");
         foreach (var temp in function.Temps)
         {
             if (IsVoid(temp.Type)) continue;
             if (IsAggregate(temp.Type))
-            {
-                _fn.AppendLine($"    {CType(temp.Type)} {Storage(temp.Id)} = {{0}};");
-                _fn.AppendLine($"    {CType(temp.Type)} *{Temp(temp.Id)} = &{Storage(temp.Id)};");
-            }
+                _fn.AppendLine($"    {CType(temp.Type)} *{Temp(temp.Id)} = {(_storageNames[temp.Id.Value] is not null ? $"&{Storage(temp.Id)}" : "NULL")};");
             else _fn.AppendLine($"    {Declare(temp.Type, Temp(temp.Id))} = {Zero(temp.Type)};");
         }
 
@@ -2202,10 +2629,12 @@ public sealed partial class CEmitter
         StoreElem s => StoreElement(s),
         ArrayConcat c => $"{Temp(c.Dest)} = lyr_arr_concat(&{ArrayDescriptor(c.Element)}, {Temp(c.Left)}, {Temp(c.Right)});",
         ArrayRepeat r => $"{Temp(r.Dest)} = lyr_arr_repeat(&{ArrayDescriptor(r.Element)}, {Temp(r.Array)}, {Temp(r.Count)});",
-        // The variant of a value whose tag was tested: its payload, in place. A variant without
-        // one has nothing to point at, and nothing reads through the pointer.
+        // The variant of a value whose tag was tested: its payload, in place or copied by word. A
+        // variant without one has nothing to point at, and nothing reads through the pointer.
         EnumAs a => _module.Types[a.Variant.Value].FieldTypes.Length > 1
-            ? $"{Temp(a.Dest)} = &{Temp(a.Value)}->as.v{_variants[a.Variant.Value].Tag};"
+            ? (_variants.TryGetValue(a.Variant.Value, out var vi) && IsWordEnum(vi.Enum)
+                ? $"t{a.Dest.Value}_v = lyr_as_{TypeToken(a.Variant.Value)}({Temp(a.Value)}); {Temp(a.Dest)} = &t{a.Dest.Value}_v;"
+                : $"{Temp(a.Dest)} = &{Temp(a.Value)}->as.v{_variants[a.Variant.Value].Tag};")
             : $"{Temp(a.Dest)} = ({StructName(a.Variant)} *)(void *){Temp(a.Value)};",
         // A coroutine: made over its environment, pulled, asked whether it is done and
         // what its body returned. A yield hands the resumer the value's address in the frame —
@@ -2266,6 +2695,13 @@ public sealed partial class CEmitter
     {
         var variant = _module.Types[v.Variant.Value];
         var tag = _variants[v.Variant.Value].Tag;
+        if (_variants.TryGetValue(v.Variant.Value, out var info) && IsWordEnum(info.Enum))
+        {
+            if (v.Fields.Length == 0)
+                return $"{Storage(v.Dest)} = ({CType(TypeOf(v.Dest))}){{ .tag = {tag} }}; {Temp(v.Dest)} = &{Storage(v.Dest)};";
+            var fs = string.Join(", ", v.Fields.Select((f, i) => $".{FieldName(variant.FieldNames[i + 1])} = {Value(f)}"));
+            return $"{Storage(v.Dest)} = lyr_mk_{TypeToken(v.Variant.Value)}(({StructName(v.Variant)}){{ {fs} }}); {Temp(v.Dest)} = &{Storage(v.Dest)};";
+        }
         var fields = string.Join(", ", v.Fields.Select((f, i) => $".{FieldName(variant.FieldNames[i + 1])} = {Value(f)}"));
         var payload = v.Fields.Length == 0 ? "" : $", .as.v{tag} = {{ {fields} }}";
         return $"{Storage(v.Dest)} = ({CType(TypeOf(v.Dest))}){{ .tag = {tag}{payload} }}; {Temp(v.Dest)} = &{Storage(v.Dest)};";

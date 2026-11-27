@@ -227,6 +227,47 @@ static const char *keep(const char *text) {
     return kept;
 }
 
+static int eq_slash(char a, char b) {
+    if (a == '\\') a = '/';
+    if (b == '\\') b = '/';
+    if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+    if (b >= 'A' && b <= 'Z') b = (char)(b + ('a' - 'A'));
+    return a == b;
+}
+
+/* DbgHelp resolves relative PDB source paths (from -ffile-prefix-map or #line) against the drive
+ * root or working directory, producing non-existent paths like C:/<pkg>/... or <cwd>/stdlib5/...
+ * Strip those synthetic prefixes when the resolved path does not exist on disk. */
+static const char *keep_file(const char *text) {
+    if (text == NULL) return NULL;
+    char buf[MAX_PATH + 4];
+    size_t n = strlen(text);
+    if (n >= sizeof buf) n = sizeof buf - 1;
+    for (size_t i = 0; i < n; i++) buf[i] = text[i] == '\\' ? '/' : text[i];
+    buf[n] = '\0';
+    if (GetFileAttributesA(buf) == INVALID_FILE_ATTRIBUTES) {
+        const char *std = strstr(buf, "/stdlib5/");
+        if (std != NULL) return keep(std + 1);
+        char cwd[MAX_PATH + 4];
+        DWORD clen = GetCurrentDirectoryA(MAX_PATH, cwd);
+        if (clen > 0 && clen < MAX_PATH && n > clen && buf[clen] == '/') {
+            int same = 1;
+            for (DWORD i = 0; i < clen; i++) {
+                if (!eq_slash(buf[i], cwd[i])) {
+                    same = 0;
+                    break;
+                }
+            }
+            if (same) return keep(buf + clen + 1);
+        }
+        if (((buf[0] >= 'A' && buf[0] <= 'Z') || (buf[0] >= 'a' && buf[0] <= 'z')) &&
+            buf[1] == ':' && buf[2] == '/' && buf[3] != '\0') {
+            return keep(buf + 3);
+        }
+    }
+    return keep(buf);
+}
+
 static int symbols_ready;
 
 /* DbgHelp is loaded here, at the first trace, and never through the import table: as an import
@@ -312,7 +353,7 @@ static void name_pcs(const uintptr_t *pcs, int count, uintptr_t fault_pc) {
                 line.SizeOfStruct = sizeof line;
                 DWORD column = 0;
                 if (inline_line(process, address, context + n, 0, &column, &line)) {
-                    add_frame(pc, function, keep(line.FileName), (int)line.LineNumber);
+                    add_frame(pc, function, keep_file(line.FileName), (int)line.LineNumber);
                 } else {
                     add_frame(pc, function, NULL, 0);
                 }
@@ -330,7 +371,7 @@ static void name_pcs(const uintptr_t *pcs, int count, uintptr_t fault_pc) {
         line.SizeOfStruct = sizeof line;
         DWORD column = 0;
         if (sym_line && sym_line(process, address, &column, &line)) {
-            add_frame(pc, function, keep(line.FileName), (int)line.LineNumber);
+            add_frame(pc, function, keep_file(line.FileName), (int)line.LineNumber);
         } else {
             add_frame(pc, function, NULL, 0);
         }

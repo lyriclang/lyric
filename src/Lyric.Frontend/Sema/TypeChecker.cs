@@ -3444,8 +3444,22 @@ public sealed class TypeChecker
     /// function's type, which the address of the symbol is a value of.</summary>
     private void CheckLibrarySymbol(FnType fn, FunctionDecl? decl, CallExpr call)
     {
-        if (decl is null || _comp.FindModule(["std", "ffi"])?.Members.LookupLocal("Library") is not TypeSymbol library
-            || !ReferenceEquals(library.Members.LookupLocal("symbol")?.Declaration, decl)
+        if (decl is null || _comp.FindModule(["std", "ffi"])?.Members.LookupLocal("Library") is not TypeSymbol library)
+            return;
+        if (ReferenceEquals(library.Members.LookupLocal("verifyInterface")?.Declaration, decl))
+        {
+            var targs = _result.TypeArgumentsOf(call);
+            if (targs.Length == 1 && !targs[0].IsError && !MentionsTypeParam(targs[0]))
+            {
+                if (targs[0] is not NamedRef { Symbol: { Kind: TypeSymbolKind.Interface } iface }
+                    || iface.Declaration is not InterfaceDecl ifaceDecl
+                    || !ifaceDecl.Attributes.Any(a => a.Path is ["Layout"] && a.Positional is IdentifierExpr { Name: "C" }))
+                    _de.Report("LYR-SEM0099", Severity.Error, call.Span,
+                        $"ABI verification expects a '@Layout(C)' interface, not '{TypeFacts.Display(targs[0])}'");
+            }
+            return;
+        }
+        if (!ReferenceEquals(library.Members.LookupLocal("symbol")?.Declaration, decl)
             || fn.Return is not Optional { Inner: var f } || f.IsError || MentionsTypeParam(f))
             return;
         if (f is FnType { IsC: true })

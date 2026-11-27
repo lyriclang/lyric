@@ -264,6 +264,8 @@ LYR_NOINLINE void lyr_app_main_main(void) {
 #line 33
     LyrErr *lyr_e = NULL;
 #line 33
+    lyr_opt_i64 t99_s = {0};
+#line 33
     lyr_fn_i64_to_i64 t0 = {0};
 #line 33
     lyr_fn_i64_to_i64 t1 = {0};
@@ -462,21 +464,13 @@ LYR_NOINLINE void lyr_app_main_main(void) {
 #line 33
     int64_t t98 = 0;
 #line 33
-    lyr_opt_i64 t99_s = {0};
-#line 33
     lyr_opt_i64 *t99 = &t99_s;
 #line 33
-    lyr_opt_i64 t100_s = {0};
+    lyr_opt_i64 *t100 = &t99_s;
 #line 33
-    lyr_opt_i64 *t100 = &t100_s;
+    lyr_opt_i64 *t101 = NULL;
 #line 33
-    lyr_opt_i64 t101_s = {0};
-#line 33
-    lyr_opt_i64 *t101 = &t101_s;
-#line 33
-    lyr_opt_i64 t102_s = {0};
-#line 33
-    lyr_opt_i64 *t102 = &t102_s;
+    lyr_opt_i64 *t102 = NULL;
 #line 33
     uint8_t t103 = 0;
 #line 33
@@ -796,7 +790,7 @@ bb13:;
 #line 47
     lyr_e = NULL;
 #line 47
-    t100_s = (lyr_opt_i64){0}; t100 = &t100_s;
+    t99_s = (lyr_opt_i64){0}; t100 = &t99_s;
 #line 47
     l14__try0 = *t100;
 #line 47

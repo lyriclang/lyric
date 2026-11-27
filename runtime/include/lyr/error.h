@@ -23,25 +23,25 @@ typedef struct LyrErr {
 LYR_RT_API extern const LyrDesc lyr_desc_err;
 
 /* The record for a value thrown here. */
-LYR_RT_API LyrErr *lyr_err_new(LyrIface value);
+LYR_RT_API LYR_NOINLINE LYR_COLD LyrErr *lyr_err_new(LyrIface value);
 
 /* The same, keeping where it was thrown: the program counters of the throw, named only if
  * the error is ever reported. The debug profile's — emitted code compiled without NDEBUG calls it
  * under the plain name. */
-LYR_RT_API LyrErr *lyr_err_new_traced(LyrIface value);
+LYR_RT_API LYR_NOINLINE LYR_COLD LyrErr *lyr_err_new_traced(LyrIface value);
 #ifndef NDEBUG
 #define lyr_err_new(value) lyr_err_new_traced(value)
 #endif
 
 /* A defer body failed while `into` was in flight: the first error wins, and the body's is
  * appended to its suppressed errors. */
-LYR_RT_API void lyr_err_suppress(LyrErr *into, const LyrErr *err);
+LYR_RT_API LYR_NOINLINE LYR_COLD void lyr_err_suppress(LyrErr *into, const LyrErr *err);
 
 /* `close()` drops the Cancelled a coroutine's body ended with; what a defer threw on the
  * way out was suppressed into it and would go with it. The FIRST of those goes on instead,
  * as a record of its own with the rest suppressed into it and the dropped
  * record's trace; NULL where nothing was suppressed. */
-LYR_RT_API LyrErr *lyr_err_unsuppress(const LyrErr *dropped);
+LYR_RT_API LYR_NOINLINE LYR_COLD LyrErr *lyr_err_unsuppress(const LyrErr *dropped);
 
 /* `main`'s report: `error: <message>`, then `  caused by: <message>` for each cause and
  * `  suppressed: <message>` for each suppressed error, on the error writer; the answer is the exit
