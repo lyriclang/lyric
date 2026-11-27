@@ -115,6 +115,7 @@ public class SharedLibraryTests
             ("lyric.toml", AppManifest),
             ("src/main.lyr", $$"""
                 import std.io { println };
+                import std.math { pow };
                 import std.ffi { Library, CStr };
 
                 @Layout(C)
@@ -130,7 +131,8 @@ public class SharedLibraryTests
                     let addOne = a.symbol<extern "C" fn(int) -> int>("liba_add_one")!;
                     let mul = b.symbol<extern "C" fn(int) -> int>("libb_mul")!;
                     let g = make(5);
-                    println(f"{g.greet(4) + addOne(0)}|{g.offset()}|{mul(7)}");
+                    let p = pow(2.0, 3.0) as int;
+                    println(f"{g.greet(4) + addOne(0)}|{g.offset()}|{mul(7)}|{p}");
                 }
 
                 """));
@@ -140,7 +142,7 @@ public class SharedLibraryTests
         var hostExe = Path.Combine(OutOf(hostDir), "app" + Target.Host.ExecutableSuffix);
         var run = ProcessRunner.Run(hostExe, [], TimeSpan.FromMinutes(1));
         Assert.True(run.ExitCode == 0, run.Stderr);
-        Assert.Equal("10|8|28\n", run.Stdout.Replace("\r\n", "\n"));
+        Assert.Equal("10|8|28|8\n", run.Stdout.Replace("\r\n", "\n"));
     }
 
     [Fact]
@@ -381,5 +383,140 @@ public class SharedLibraryTests
         Assert.True(File.Exists(Path.Combine(winOut, "multilib.dll")));
         Assert.True(File.Exists(Path.Combine(winOut, "lyric.dll")));
         Assert.True(File.Exists(Path.Combine(winOut, "lyric.lib")));
+    }
+
+    [Fact]
+    public void Verify_interface_accepts_matching_abi_and_rejects_mismatched_abi()
+    {
+        string BuildSharedLib(string name, string src)
+        {
+            var dir = Package(
+                ("lyric.toml", $"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[lib]\nkind = [\"shared\"]\n"),
+                ("src/lib.lyr", src));
+            var (exit, _, err) = Run("build", "-C", dir, "--lib");
+            Assert.True(exit == 0, err);
+            var file = Target.Host.Os switch
+            {
+                TargetOs.Windows => $"{name}.dll",
+                TargetOs.MacOs => $"lib{name}.dylib",
+                _ => $"lib{name}.so",
+            };
+            return Path.Combine(OutOf(dir), file).Replace("\\", "\\\\");
+        }
+
+        var okPath = BuildSharedLib("abiok", """
+            @Layout(C)
+            pub interface Greeter {
+                fn greet(delta: int): int;
+                fn offset(): int;
+            }
+
+            class Impl :: [Greeter] {
+                bonus: int,
+                pub fn greet(delta: int): int { return delta + this.bonus; }
+                pub fn offset(): int { return this.bonus; }
+            }
+
+            @Export("abiok_make")
+            pub fn make(bonus: int): Greeter {
+                return Impl { bonus = bonus };
+            }
+
+            """);
+
+        var badSigPath = BuildSharedLib("abibadsig", """
+            @Layout(C)
+            pub interface Greeter {
+                fn greet(delta: uint8): int;
+                fn offset(): int;
+            }
+
+            class Impl :: [Greeter] {
+                bonus: int,
+                pub fn greet(delta: uint8): int { return (delta as int) + this.bonus; }
+                pub fn offset(): int { return this.bonus; }
+            }
+
+            @Export("abibadsig_make")
+            pub fn make(bonus: int): Greeter {
+                return Impl { bonus = bonus };
+            }
+
+            """);
+
+        var badNamePath = BuildSharedLib("abibadname", """
+            @Layout(C)
+            pub interface Greeter {
+                fn salute(delta: int): int;
+                fn offset(): int;
+            }
+
+            class Impl :: [Greeter] {
+                bonus: int,
+                pub fn salute(delta: int): int { return delta + this.bonus; }
+                pub fn offset(): int { return this.bonus; }
+            }
+
+            @Export("abibadname_make")
+            pub fn make(bonus: int): Greeter {
+                return Impl { bonus = bonus };
+            }
+
+            """);
+
+        var missingPath = BuildSharedLib("abimissing", """
+            @Export("abimissing_ping")
+            pub fn ping(): int { return 1; }
+
+            """);
+
+        var hostDir = Package(
+            ("lyric.toml", AppManifest),
+            ("src/main.lyr", $$"""
+                import std.io { println, IoError };
+                import std.ffi { Library };
+
+                @Layout(C)
+                pub interface Greeter {
+                    fn greet(delta: int): int;
+                    fn offset(): int;
+                }
+
+                fn runVerify(lib: Library): string throws IoError {
+                    try lib.verifyAbi();
+                    try lib.verifyInterface<Greeter>();
+                    return "ok";
+                }
+
+                fn checkMismatch(path: string): string {
+                    using let lib = try! Library.open(path);
+                    return try runVerify(lib) catch (e: IoError) { e.detail };
+                }
+
+                fn main(): void {
+                    using let okLib = try! Library.open("{{okPath}}");
+                    try! okLib.verifyAbi();
+                    try! okLib.verifyInterface<Greeter>();
+                    let make = okLib.symbol<extern "C" fn(int) -> Greeter>("abiok_make")!;
+                    let g = make(5);
+                    let sigErr = checkMismatch("{{badSigPath}}");
+                    let nameErr = checkMismatch("{{badNamePath}}");
+                    let missErr = checkMismatch("{{missingPath}}");
+                    println(f"{g.greet(4)}|{sigErr}|{nameErr}|{missErr}");
+                }
+
+                """));
+
+        var (buildExit, _, buildErr) = Run("build", "-C", hostDir, "--runtime", "shared");
+        Assert.True(buildExit == 0, buildErr);
+        var hostExe = Path.Combine(OutOf(hostDir), "app" + Target.Host.ExecutableSuffix);
+        var run = ProcessRunner.Run(hostExe, [], TimeSpan.FromMinutes(1));
+        Assert.True(run.ExitCode == 0, run.Stderr);
+        var parts = run.Stdout.Replace("\r\n", "\n").Trim().Split('|');
+        Assert.Equal(4, parts.Length);
+        Assert.Equal("9", parts[0]);
+        Assert.Contains("interface 'Greeter' ABI mismatch", parts[1]);
+        Assert.Contains("interface 'Greeter' ABI mismatch", parts[2]);
+        Assert.Contains("does not export interface 'Greeter'", parts[3]);
     }
 }

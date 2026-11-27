@@ -49,25 +49,39 @@
 #define __log2_data lyr_libm_log2_data
 #define __pow_log_data lyr_libm_pow_log_data
 
+/* Export the 19 lyr_* symbols when building liblyric.so / lyric.dll so shared-runtime consumers
+ * link std.math functions under -fvisibility=hidden. */
+#if defined(LYR_BUILDING_RUNTIME_SHARED)
+#  if defined(_WIN32) || defined(__CYGWIN__)
+#    define LYR_MATH_API __declspec(dllexport)
+#  elif defined(__GNUC__) || defined(__clang__)
+#    define LYR_MATH_API __attribute__((visibility("default")))
+#  else
+#    define LYR_MATH_API
+#  endif
+#else
+#  define LYR_MATH_API
+#endif
+
 /* The prototypes under the new names (the system's header declared the old ones only). */
-double exp(double);
-double log(double);
-double log2(double);
-double log10(double);
-double pow(double, double);
-double sin(double);
-double cos(double);
-double tan(double);
-double asin(double);
-double acos(double);
-double atan(double);
-double atan2(double, double);
-double sinh(double);
-double cosh(double);
-double tanh(double);
-double cbrt(double);
-double hypot(double, double);
-double expm1(double);
-double scalbn(double, int);
+LYR_MATH_API double exp(double);
+LYR_MATH_API double log(double);
+LYR_MATH_API double log2(double);
+LYR_MATH_API double log10(double);
+LYR_MATH_API double pow(double, double);
+LYR_MATH_API double sin(double);
+LYR_MATH_API double cos(double);
+LYR_MATH_API double tan(double);
+LYR_MATH_API double asin(double);
+LYR_MATH_API double acos(double);
+LYR_MATH_API double atan(double);
+LYR_MATH_API double atan2(double, double);
+LYR_MATH_API double sinh(double);
+LYR_MATH_API double cosh(double);
+LYR_MATH_API double tanh(double);
+LYR_MATH_API double cbrt(double);
+LYR_MATH_API double hypot(double, double);
+LYR_MATH_API double expm1(double);
+LYR_MATH_API double scalbn(double, int);
 
 #endif
