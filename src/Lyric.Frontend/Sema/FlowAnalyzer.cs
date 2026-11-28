@@ -274,10 +274,21 @@ internal sealed class FlowAnalyzer
 
     private HashSet<Symbol> AnalyzeIf(IfStmt f, HashSet<Symbol> assigned)
     {
-        AnalyzeExpr(f.Condition, assigned);
+        HashSet<Symbol> thenStart;
+        if (f.Condition is LetCondExpr lc)
+        {
+            AnalyzeExpr(lc.Initializer, assigned);
+            thenStart = Clone(assigned);
+            AddPatternBindings(lc.Pattern, thenStart);
+        }
+        else
+        {
+            AnalyzeExpr(f.Condition, assigned);
+            thenStart = Clone(assigned);
+        }
         // A branch that does not complete — it returns, throws, jumps or gives 'never' — adds
         // nothing to what follows: its jump carried its set where it went (07 §1.5).
-        var thenSet = AnalyzeStatements(f.Then.Statements, Clone(assigned));
+        var thenSet = AnalyzeStatements(f.Then.Statements, thenStart);
         var thenExits = Flow.AlwaysExits(f.Then, _types);
 
         if (f.Else is null)
@@ -393,8 +404,18 @@ internal sealed class FlowAnalyzer
                 // and behind the 'if' what BOTH assigned — or what the one assigned that
                 // completes, where the other gives 'never'. (Both ran on one set before, so
                 // what only one branch assigned counted behind the 'if'.)
-                AnalyzeExpr(iff.Condition, assigned);
-                var thenSet = Clone(assigned);
+                HashSet<Symbol> thenSet;
+                if (iff.Condition is LetCondExpr lc)
+                {
+                    AnalyzeExpr(lc.Initializer, assigned);
+                    thenSet = Clone(assigned);
+                    AddPatternBindings(lc.Pattern, thenSet);
+                }
+                else
+                {
+                    AnalyzeExpr(iff.Condition, assigned);
+                    thenSet = Clone(assigned);
+                }
                 AnalyzeExpr(iff.Then, thenSet);
                 var elseSet = Clone(assigned);
                 AnalyzeExpr(iff.Else, elseSet);

@@ -352,7 +352,10 @@ public sealed partial class Parser
     {
         var kw = _buffer.Advance(); // 'if'
         _buffer.Expect(TokenKind.LParen, "LYR-PAR0019", "expected '(' after 'if'");
-        var cond = ParseExpr(0);
+        var savedStructInit = _allowStructInit;
+        _allowStructInit = true;
+        var cond = ParseCondition();
+        _allowStructInit = savedStructInit;
         _buffer.Expect(TokenKind.RParen, "LYR-PAR0008", "expected ')' after if-condition");
         var then = ParseBranch();
         _buffer.Expect(TokenKind.Else, "LYR-PAR0036", "if-expression requires an 'else' branch");

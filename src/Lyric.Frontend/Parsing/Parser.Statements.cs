@@ -481,8 +481,7 @@ public sealed partial class Parser
     /// stands last in the block — the block's value.
     ///
     /// <para>A statement, as in every other block: an 'if' without a final 'else' (it gives no
-    /// value on the other path), one with more of the block behind it, and one whose condition
-    /// binds, 'if (let …)' — the names it binds are a statement's.</para>
+    /// value on the other path), and one with more of the block behind it.</para>
     ///
     /// <para>A token scan, as the other lookaheads are: nothing is parsed twice and nothing is
     /// reported.</para>
@@ -493,7 +492,6 @@ public sealed partial class Parser
         while (true)
         {
             if (_buffer.Peek(i + 1).TokenKind != TokenKind.LParen) return false;
-            if (_buffer.Peek(i + 2).TokenKind is TokenKind.Let or TokenKind.Var) return false;
             i = AfterGroup(i + 1);
             if (i < 0) return false;
             if (_buffer.Peek(i).TokenKind != TokenKind.LBrace) return true;   // 'if (c) a else b'

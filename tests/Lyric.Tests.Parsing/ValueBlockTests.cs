@@ -125,13 +125,24 @@ public class ValueBlockTests
         Assert.Null(block.Tail);
     }
 
-    /// <summary>A condition that binds makes the 'if' a statement: the names it binds are a
-    /// statement's (09 §if-let).</summary>
+    /// <summary>An 'if (let ...)' without an 'else' is a statement even at the end of a value
+    /// block; with an 'else' standing last it is the block's value.</summary>
     [Fact]
-    public void An_if_that_binds_is_a_statement()
+    public void An_if_that_binds_without_else_is_a_statement()
     {
-        var block = LambdaBlock("run((n: ?int) => { if (let v = n) { a(v); } else { b(); } })");
+        var block = LambdaBlock("run((n: ?int) => { if (let v = n) { a(v); } })");
         Assert.IsType<IfStmt>(Assert.Single(block.Statements));
+        Assert.Null(block.Tail);
+    }
+
+    [Fact]
+    public void An_if_that_binds_with_else_standing_last_is_the_blocks_value()
+    {
+        var block = LambdaBlock("run((n: ?int) => { if (let v = n) { v + 1 } else { 0 } })");
+        var iff = Assert.IsType<IfExpr>(block.Tail!.Expr);
+        Assert.IsType<LetCondExpr>(iff.Condition);
+        Assert.IsType<BlockExpr>(iff.Then);
+        Assert.IsType<BlockExpr>(iff.Else);
     }
 
     /// <summary>The form without braces is a statement nowhere (08 Y5 S1): in a value block it is

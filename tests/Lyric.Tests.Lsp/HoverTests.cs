@@ -131,6 +131,13 @@ public sealed class HoverTests
     }
 
     [Fact]
+    public void If_let_expression_binding_shows_unwrapped_type()
+    {
+        var text = Text("fn main(opt: ?int): int {\n    return if (let v = opt) v$ else 0;\n}\n");
+        Assert.Contains("let v: int", text);
+    }
+
+    [Fact]
     public void A_generic_call_shows_the_declared_signature_with_its_type_parameters()
     {
         // A LIMIT, written down as what it is. At this call site 'T' is 'int', and showing that

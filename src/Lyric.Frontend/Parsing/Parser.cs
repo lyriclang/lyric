@@ -1795,7 +1795,7 @@ public sealed partial class Parser
     private bool HoldsStatements()
     {
         if (_buffer.Peek(1).TokenKind == TokenKind.RBrace) return true;
-        // An 'if' that is a statement — no final 'else', a binding condition, more behind it —
+        // An 'if' that is a statement — no final 'else', more behind it —
         // makes the braces a block; one that is an expression is the ONE expression they hold.
         if (_buffer.Peek(1).TokenKind == TokenKind.If && !IfIsExpression(1)) return true;
         if (_buffer.Peek(1).TokenKind is TokenKind.Let or TokenKind.Var or TokenKind.Return

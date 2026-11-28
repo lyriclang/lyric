@@ -64,6 +64,38 @@ public class FormatterTests
             """, Format("fn f(c: bool): int { let x = if (c) { 1 } else if (!c) { 2 } else { 3 }; return x; }"));
     }
 
+    [Fact]
+    public void An_if_let_expression_formats_idempotently_with_comments()
+    {
+        var single = """
+            fn f(opt: ?int): int {
+                let y = if (let v = opt) v else 0;
+                return y;
+            }
+
+            """;
+        Assert.Equal(single, Format(single));
+
+        var blockAndChain = """
+            fn g(opt: ?int, opt2: ?int): int {
+                let y = if (let v = opt) {
+                    // matched first
+                    v + 1
+                } else if (let w = opt2) {
+                    // matched second
+                    w
+                } else {
+                    0
+                };
+                return y;
+            }
+
+            """;
+        var formatted = Format(blockAndChain);
+        Assert.Equal(blockAndChain, formatted);
+        Assert.Equal(formatted, Format(formatted));
+    }
+
     /// <summary>The tail of a value block keeps no ';' — an 'if', a 'match' or a 'loop' standing
     /// last is the block's value, and a ';' behind it would make it a statement.</summary>
     [Fact]

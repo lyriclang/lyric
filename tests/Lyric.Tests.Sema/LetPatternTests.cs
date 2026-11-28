@@ -144,4 +144,102 @@ public class LetPatternTests
         // The initializer is a throwing call, and it is seen: unmarked, as the missing 'try'.
         Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0138" && d.Message.Contains("risky"));
     }
+
+    [Fact]
+    public void If_let_expression_accepts_single_block_and_chained_forms()
+    {
+        var de = Check("""
+            enum Res { Ok(int), Fallback(int), Err }
+            fn f(opt: ?int, r: Res, r2: Res, c: bool): int {
+                let a = if (let v = opt) v else 0;
+                let b = if (let v = opt) { v + 1 } else { 0 };
+                let d = if (let .Ok(x) = r) x else if (let .Fallback(z) = r2) z else 0;
+                let e = if (c) 1 else if (let v = opt) v else 0;
+                return a + b + d + e;
+            }
+            """);
+        AssertClean(de);
+    }
+
+    [Fact]
+    public void If_let_expression_does_not_leak_bindings_to_else_or_after()
+    {
+        var inElse = Check("fn f(o: ?int): int { return if (let x = o) x else x; }");
+        Assert.Contains(inElse.Diagnostics, d => d.Code == "LYR-SEM0002" && d.Message.Contains("'x'"));
+
+        var after = Check("fn f(o: ?int): int { let y = if (let x = o) x else 0; return x + y; }");
+        Assert.Contains(after.Diagnostics, d => d.Code == "LYR-SEM0002" && d.Message.Contains("'x'"));
+    }
+
+    [Fact]
+    public void If_let_expression_warns_on_irrefutable_pattern()
+    {
+        var de = Check("fn f(n: int): int { return if (let x = n) x else 0; }");
+        AssertClean(de);
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0104" && d.Message.Contains("'if let'"));
+    }
+
+    [Fact]
+    public void If_let_expression_unifies_never_null_and_numeric_literals()
+    {
+        var de = Check("""
+            fn f(opt: ?int, small: ?uint8): int {
+                let a = if (let v = opt) v else panic("none");
+                let b: ?int = if (let v = opt) v + 1 else null;
+                let c = if (let v = small) v else 0;
+                return a + (b ?? 0) + (c as int);
+            }
+            """);
+        AssertClean(de);
+    }
+
+    [Fact]
+    public void If_let_expression_tracks_definite_assignment_and_unused_bindings()
+    {
+        var bothAssigned = Check("""
+            fn f(opt: ?int): int {
+                var x: int;
+                let y = if (let v = opt) { x = v; 1 } else { x = 2; 0 };
+                return x + y;
+            }
+            """);
+        AssertClean(bothAssigned);
+
+        var elseLeaves = Check("""
+            fn f(opt: ?int): int {
+                var x: int;
+                let y = if (let v = opt) { x = v; 1 } else { return 0; };
+                return x + y;
+            }
+            """);
+        AssertClean(elseLeaves);
+
+        var missingInElse = Check("""
+            fn f(opt: ?int): int {
+                var x: int;
+                let y = if (let v = opt) { x = v; 1 } else { 0 };
+                return x + y;
+            }
+            """);
+        Assert.Contains(missingInElse.Diagnostics, d => d.Code == "LYR-SEM0018");
+
+        var unused = Check("fn f(opt: ?int): int { return if (let v = opt) 1 else 0; }");
+        AssertClean(unused);
+        Assert.Contains(unused.Diagnostics, d => d.Code == "LYR-SEM0071" && d.Message.Contains("'v'"));
+
+        var wildcard = Check("fn f(opt: ?int): int { return if (let _ = opt) 1 else 0; }");
+        AssertClean(wildcard);
+        Assert.DoesNotContain(wildcard.Diagnostics, d => d.Code == "LYR-SEM0071");
+    }
+
+    [Fact]
+    public void If_let_expression_checks_throwing_scrutinee()
+    {
+        var de = Check("""
+            class Oops :: [Error] { fn message(): string { return "oops"; } }
+            fn risky(): ?int throws Oops { return 1; }
+            fn f(): int { return if (let v = risky()) v else 0; }
+            """);
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0138" && d.Message.Contains("risky"));
+    }
 }

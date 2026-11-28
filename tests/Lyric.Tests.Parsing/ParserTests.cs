@@ -840,6 +840,38 @@ public class ParserTests
         Assert.Contains(Parse("if (a) 1").diag.Diagnostics, d => d.Code == "LYR-PAR0036");
     }
 
+    [Fact]
+    public void If_let_expression_parses_single_block_and_chained_forms()
+    {
+        var (e1, de1) = Parse("if (let Some(v) = opt) v else 0");
+        Assert.False(de1.HasErrors);
+        var if1 = Assert.IsType<IfExpr>(e1);
+        Assert.IsType<LetCondExpr>(if1.Condition);
+        Assert.IsType<IdentifierExpr>(if1.Then);
+        Assert.IsType<IntLiteralExpr>(if1.Else);
+
+        var (e2, de2) = Parse("if (let v = opt) { v + 1 } else { 0 }");
+        Assert.False(de2.HasErrors);
+        var if2 = Assert.IsType<IfExpr>(e2);
+        Assert.IsType<LetCondExpr>(if2.Condition);
+        Assert.IsType<BlockExpr>(if2.Then);
+        Assert.IsType<BlockExpr>(if2.Else);
+
+        var (e3, de3) = Parse("if (let .Ok(x) = r) x else if (let .Fallback(z) = r2) z else 0");
+        Assert.False(de3.HasErrors);
+        var if3 = Assert.IsType<IfExpr>(e3);
+        Assert.IsType<LetCondExpr>(if3.Condition);
+        var nested = Assert.IsType<IfExpr>(if3.Else);
+        Assert.IsType<LetCondExpr>(nested.Condition);
+
+        var (e4, de4) = Parse("if (c) a else if (let v = opt) v else b");
+        Assert.False(de4.HasErrors);
+        var if4 = Assert.IsType<IfExpr>(e4);
+        Assert.IsType<LetCondExpr>(Assert.IsType<IfExpr>(if4.Else).Condition);
+
+        Assert.Contains(Parse("if (let Some(v) = opt) v").diag.Diagnostics, d => d.Code == "LYR-PAR0036");
+    }
+
     [Theory]
     [InlineData("(")]
     [InlineData("Circle(")]

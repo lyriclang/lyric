@@ -87,6 +87,7 @@ public class SyntaxTests
     [InlineData("while (x < 3) { x++; }")]
     [InlineData("let (a, b) = pair;")]
     [InlineData("if (let .Some(v) = opt) { use(v); } else if (c) { other(); } else { last(); }")]
+    [InlineData("let y = if (let .Some(v) = opt) v else 0;")]
     [InlineData("outer: for ((k, v) in m) { if (k == 0) { continue outer; } total += v; }")]
     [InlineData("let r = match (s) { .Circle(r) if r > 0.0 => r * r, Rect { w, h = 2 } => w, _ => 0.0 };")]
     [InlineData("let f = (a: int, &b: int): int throws E => a + b;")]

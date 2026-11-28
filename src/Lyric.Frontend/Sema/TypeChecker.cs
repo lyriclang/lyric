@@ -12152,19 +12152,31 @@ public sealed class TypeChecker
     /// </remarks>
     private LyrType CheckIfExpr(IfExpr iff, SymbolTable scope, LyrType? expected = null)
     {
-        CheckCondition(iff.Condition, scope);
-
-        var (thenFacts, elseFacts) = NarrowingFacts(iff.Condition);
         var snapshot = new Dictionary<Symbol, LyrType>(_narrowed, ReferenceEqualityComparer.Instance);
+        LyrType thenT;
+        LyrType elseT;
 
-        Apply(thenFacts);
-        var thenT = CheckExpr(iff.Then, scope, expected);
+        if (iff.Condition is LetCondExpr letCond)
+        {
+            var thenScope = BindLetCondition(letCond, scope, "'if let'");
+            thenT = CheckExpr(iff.Then, thenScope, expected);
+            _narrowed = new Dictionary<Symbol, LyrType>(snapshot, ReferenceEqualityComparer.Instance);
+            elseT = CheckExpr(iff.Else, scope, expected);
+        }
+        else
+        {
+            CheckCondition(iff.Condition, scope);
 
-        // Back to the state BEFORE the then branch: what held there is precisely what does not hold
-        // in the else branch.
-        _narrowed = new Dictionary<Symbol, LyrType>(snapshot, ReferenceEqualityComparer.Instance);
-        Apply(elseFacts);
-        var elseT = CheckExpr(iff.Else, scope, expected);
+            var (thenFacts, elseFacts) = NarrowingFacts(iff.Condition);
+            Apply(thenFacts);
+            thenT = CheckExpr(iff.Then, scope, expected);
+
+            // Back to the state BEFORE the then branch: what held there is precisely what does not hold
+            // in the else branch.
+            _narrowed = new Dictionary<Symbol, LyrType>(snapshot, ReferenceEqualityComparer.Instance);
+            Apply(elseFacts);
+            elseT = CheckExpr(iff.Else, scope, expected);
+        }
 
         _narrowed = snapshot;
 

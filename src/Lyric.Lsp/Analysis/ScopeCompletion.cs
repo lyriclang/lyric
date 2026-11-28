@@ -45,7 +45,7 @@ public static class ScopeCompletion
             var band = nodes[i] switch
             {
                 Block => "0",
-                ForInStmt or CatchClause or MatchArm or IfStmt or WhileStmt or LambdaExpr => "0",
+                ForInStmt or CatchClause or MatchArm or IfStmt or IfExpr or WhileStmt or LambdaExpr => "0",
                 _ => "1",
             };
             foreach (var symbol in Declared(model, nodes[i], offset))
@@ -181,6 +181,9 @@ public static class ScopeCompletion
             // An if-let binds into its then branch, a while-let into its body.
             case IfStmt { Condition: LetCondExpr ifLet } iff when Covers(iff.Then, offset):
                 foreach (var symbol in PatternNames(model, ifLet.Pattern)) yield return symbol;
+                break;
+            case IfExpr { Condition: LetCondExpr ifLetExpr } iffExpr when Covers(iffExpr.Then, offset):
+                foreach (var symbol in PatternNames(model, ifLetExpr.Pattern)) yield return symbol;
                 break;
             case WhileStmt { Condition: LetCondExpr whileLet } loopLet when Covers(loopLet.Body, offset):
                 foreach (var symbol in PatternNames(model, whileLet.Pattern)) yield return symbol;

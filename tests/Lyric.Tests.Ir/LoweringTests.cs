@@ -1238,4 +1238,23 @@ public class LoweringTests
         Assert.Contains(ops, op => op is PlaceAddress);
         Assert.Contains(ops, op => op is CallCPointer);
     }
+
+    [Fact]
+    public void Lowers_if_let_expression_variants_and_verifies()
+    {
+        var ir = Lower("""
+            enum Res { Ok(int), Err(string) }
+
+            fn f(opt: ?int, r: Res, flag: bool): int {
+                let a = if (let v = opt) v else 0;
+                let b = if (let .Ok(x) = r) { x + 1 } else { 0 };
+                let c: ?int = if (let v = opt) v else null;
+                let d = if (let v = opt) v else { return -1; };
+                let e = if (let x = 42) x else 0;
+                let g = if (flag) 1 else if (let v = opt) v else 2;
+                return a + b + (c ?? 0) + d + e + g;
+            }
+            """);
+        Assert.NotNull(ir);
+    }
 }

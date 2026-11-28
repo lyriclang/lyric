@@ -224,4 +224,20 @@ public sealed class ScopeCompletionTests
 
         Assert.Equal("Does the thing.", Assert.Single(items, i => i.Label == "helper").Documentation?.Value);
     }
+
+    [Fact]
+    public void If_let_expression_binding_is_offered_in_then_only()
+    {
+        var inThenExpr = Labels("fn main(opt: ?int): int {\n    return if (let bound = opt) $ else 0;\n}\n");
+        Assert.Contains("bound", inThenExpr);
+
+        var inThenBlock = Labels("fn main(opt: ?int): int {\n    return if (let bound = opt) { $ } else { 0 };\n}\n");
+        Assert.Contains("bound", inThenBlock);
+
+        var inElse = Labels("fn main(opt: ?int): int {\n    return if (let bound = opt) 1 else $;\n}\n");
+        Assert.DoesNotContain("bound", inElse);
+
+        var inScrutinee = Labels("fn main(opt: ?int): int {\n    return if (let bound = $) 1 else 0;\n}\n");
+        Assert.DoesNotContain("bound", inScrutinee);
+    }
 }

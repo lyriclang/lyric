@@ -2932,6 +2932,33 @@ internal sealed class FunctionLowerer
             : TypeOfExpr(expr);
         LocalId? slot = type is null ? null : _slots.DeclareSynthetic("if", type);
 
+        if (expr.Condition is LetCondExpr letCond)
+        {
+            var initType = TypeOfExpr(letCond.Initializer);
+            var initVal = LowerExpr(letCond.Initializer);
+
+            BlockId? onFail = null;
+            BlockId Fail() => onFail ??= _b.NewBlock();
+            LowerPattern(letCond.Pattern, initVal, initType, Fail, assumeMatch: false);
+
+            var letThenBlock = _b.NewBlock();
+            _b.Seal(new Branch(letThenBlock, expr.Span));
+            _b.SwitchTo(letThenBlock);
+            var letThenExit = Lowered(expr.Then);
+
+            // The pattern cannot fail (the sema warned): the else branch is dead and gets no block,
+            // because a block nobody can reach is what the verifier refuses.
+            if (onFail is not { } failBlock)
+            {
+                if (letThenExit is null) throw new Diverged();
+                return LoadResult();
+            }
+
+            _b.SwitchTo(failBlock);
+            var letElseExit = Lowered(expr.Else);
+            return Merge(letThenExit, letElseExit);
+        }
+
         var condition = LowerExpr(expr.Condition);
         var thenBlock = _b.NewBlock();
         var elseBlock = _b.NewBlock();
@@ -2942,19 +2969,29 @@ internal sealed class FunctionLowerer
         _b.SwitchTo(elseBlock);
         var elseExit = Lowered(expr.Else);
 
-        // Neither branch comes out: no merge — it would have no predecessor — and the expression
-        // ends where it stands.
-        if (thenExit is null && elseExit is null) throw new Diverged();
+        return Merge(thenExit, elseExit);
 
-        var mergeBlock = _b.NewBlock();
-        if (thenExit is { } t) _b.SealBlock(t, new Branch(mergeBlock, expr.Then.Span));
-        if (elseExit is { } e) _b.SealBlock(e, new Branch(mergeBlock, expr.Else.Span));
+        TempId? Merge(BlockId? tExit, BlockId? eExit)
+        {
+            // Neither branch comes out: no merge — it would have no predecessor — and the expression
+            // ends where it stands.
+            if (tExit is null && eExit is null) throw new Diverged();
 
-        _b.SwitchTo(mergeBlock);
-        if (slot is not { } result || type is null) return null;
-        var dest = _slots.NewTemp(type);
-        _b.Emit(new LoadLocal(dest, result, type, expr.Span));
-        return dest;
+            var mergeBlock = _b.NewBlock();
+            if (tExit is { } t) _b.SealBlock(t, new Branch(mergeBlock, expr.Then.Span));
+            if (eExit is { } e) _b.SealBlock(e, new Branch(mergeBlock, expr.Else.Span));
+
+            _b.SwitchTo(mergeBlock);
+            return LoadResult();
+        }
+
+        TempId? LoadResult()
+        {
+            if (slot is not { } result || type is null) return null;
+            var dest = _slots.NewTemp(type);
+            _b.Emit(new LoadLocal(dest, result, type, expr.Span));
+            return dest;
+        }
 
         // A branch, where the builder stands: the block control leaves it from, or null.
         //
