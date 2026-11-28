@@ -1,47 +1,56 @@
 # A first program
 
-This chapter writes a small calculator: it reads lines like `6 * 7` and prints what they come to.
-On the way it meets values and functions, an enum, a struct, and how a function says that it can
-fail.
+The best way to get comfortable with a language is to build something complete enough to exercise its core ideas. In this chapter, we will build a small command-line **expression calculator**: it parses lines like `6 * 7`, evaluates them, reports invalid input cleanly using typed errors, prints formatted results, and verifies its own behavior with tests.
 
-## Values
+Along the way, you will see how Lyric handles bindings (`let` and `var`), functions, `enum` and `struct` types, `match` expressions, explicit error propagation with `throws` and `try`, standard library helpers, and interactive standard input.
 
-A few statements are a program already. `let` names a value; an f-string puts values into text
-between braces:
+## Bindings: `let` and `var`
+
+Start with a minimal calculation. `let` introduces an immutable binding whose value cannot be reassigned, and an **f-string** (`f"..."`) embeds expressions inside `{...}`:
 
 ```lyric
 import std.io { println };
 
-let answer = 6 * 7;
-println(f"6 * 7 = {answer}");
+fn main(): void {
+    let answer = 6 * 7;
+    println(f"6 * 7 = {answer}");
+}
 ```
 
 ```output
 6 * 7 = 42
 ```
 
-`answer` is an `int`: the compiler knows it from `6 * 7`, so nothing has to say so. A `let` never
-changes; `var` names a value that does:
+Notice we did not have to write `: int` on `answer` — Lyric infers its type from `6 * 7`. Because `answer` is bound with `let`, attempting to reassign it is a compile-time error. When a variable genuinely needs to change over time — such as an accumulator in a loop — declare it with `var`:
 
 ```lyric
 import std.io { println };
 
-var total = 0;
-for (n in 1..5) {
-    total += n;
+fn main(): void {
+    var total = 0;
+    for (n in 1..5) {
+        total += n;
+    }
+    println(f"1 + 2 + 3 + 4 = {total}");
 }
-println(f"1 + 2 + 3 + 4 = {total}");
 ```
 
 ```output
 1 + 2 + 3 + 4 = 10
 ```
 
-`1..5` is the range from 1 up to 5, without the 5.
+Here `1..5` is a half-open range covering `1`, `2`, `3`, and `4`, stopping before `5`.
+
+| Keyword | Reassignable? | Mutating methods / element writes? | When to use |
+|---|---|---|---|
+| `let` | No | No (on value types such as scalars, structs, and arrays) | Default choice for almost every binding |
+| `var` | Yes (`x = ...`) | Yes (e.g. `total += n`, `scores[0] = 5`) | Loop counters, accumulators, and mutable local state |
+
+> **Tip:** Prefer `let` everywhere unless you actually reassign or mutate the variable. If you mark a local `var` and never mutate it, the compiler will politely suggest changing it to `let` (and `lyric fix` can do it for you).
 
 ## Functions
 
-A function names its parameters' types and the type it returns:
+A calculator needs reusable operations. A function declares the types of its parameters and its return type after `:`. A function that performs an action without returning a value declares `: void`:
 
 ```lyric
 import std.io { println };
@@ -59,13 +68,11 @@ fn main(): void {
 5
 ```
 
-`void` is the type of nothing: `main` returns no value. Its program declares a function of its
-own, so it writes its `main` too.
+Every execution path in a function returning a non-`void` type must produce a value via `return` — the compiler checks all branches statically so you can never accidentally fall off the end of a function.
 
-## An enum for the operator
+## Modeling operators with `enum` and `match`
 
-The calculator knows four operators. An **enum** is a type whose values are a list of cases, and
-`match` takes a value apart case by case:
+Our calculator supports four arithmetic operators: `+`, `-`, `*`, and `/`. Rather than passing raw characters or magic numbers around, we define an **enum** whose variants name the exact four possibilities, and use `match` to handle each variant:
 
 ```lyric
 import std.io { println };
@@ -92,13 +99,14 @@ fn main(): void {
 -1
 ```
 
-A `match` names every case, or the compiler says which one it misses. Where the type is clear —
-`apply` takes an `Op` — a case is written `.Sub` without the enum's name.
+Two details stand out here:
 
-## A struct for the line
+1. **`match` is exhaustive.** If you omit `.Div`, the compiler refuses to build and tells you which case is missing.
+2. **Shorthand variants.** When the compiler already knows the enum type from context — inside `match (op)` or when calling `apply(.Sub, 6, 7)` — you can write `.Sub` instead of `Op.Sub`.
 
-A line of input is three things: a number, an operator, a number. A **struct** holds them together,
-and its fields are given by name:
+## Grouping an expression with `struct`
+
+A parsed line has three parts: a left integer, an operator, and a right integer. A **struct** bundles those fields into a single value, constructed by naming each field inside `{ ... }`:
 
 ```lyric
 import std.io { println };
@@ -121,16 +129,18 @@ fn main(): void {
 6 and 7
 ```
 
-## Errors
+## Handling errors explicitly
 
-Not every line is a sum: `2 ^ 8` has an operator the calculator does not know, `seven` is no number,
-and `1 / 0` has no answer. A function that can fail says so in its signature with `throws`, and
-names what it throws. An error is a type that conforms to `Error` — it has a `message()`:
+Real user input is messy: someone might type `2 ^ 8` (an unknown operator), `seven` (not enough tokens or not a number), or `1 / 0` (division by zero). Instead of crashing or returning sentinel values like `-1`, Lyric functions declare the errors they can throw in their signature using `throws`.
+
+An error type is any struct, class, or enum conforming to `Error` using `:: Error`. A type conforming to `Error` implements `fn message(): string`:
 
 ```lyric
+import std.io { println };
+
 enum Op { Add, Sub, Mul, Div }
 
-struct CalcError :: [Error] {
+struct CalcError :: Error {
     text: string,
 
     fn message(): string {
@@ -145,10 +155,24 @@ fn opOf(word: StringView): Op throws CalcError {
     if (word == "/") { return .Div; }
     throw CalcError { text = f"unknown operator '{word}'" };
 }
+
+fn main(): void {
+    try {
+        let _ = opOf("*");
+        println("parsed *");
+        let _ = opOf("^");
+    } catch (err) {
+        println(f"error: {err.message()}");
+    }
+}
 ```
 
-A call to a function that throws is marked with `try`: the error, if one comes, goes on to the
-caller — whose own `throws` must name it. A call without the mark does not compile:
+```output
+parsed *
+error: unknown operator '^'
+```
+
+When you call a throwing function *outside* a `try { ... } catch` block, Lyric requires you to mark the call with `try` so error propagation is always visible at the call site. Forgetting `try` is a compile-time error:
 
 ```lyric,compile_fail=LYR-SEM0138
 import std.core { ParseError };
@@ -170,10 +194,7 @@ error[LYR-SEM0138]: the call to 'parse' throws 'ParseError' — mark it 'try', s
   |            ^^^^^^^^^^^^^^^
 ```
 
-`main` marks its call to `twice`, but line 4 does not mark the call to `int.parse`: it throws a
-`ParseError` for text that is no number, and `twice`'s `throws` lets the error go on — yet the
-compiler wants to see, at the call itself, that it may. The fix is the missing `try` in front of
-`int.parse`; with the mark in both places the program compiles:
+`main` marks its call to `twice`, but `twice` forgot `try` before `int.parse(text)`. Adding `try` makes the propagation explicit, and the program compiles and runs:
 
 ```lyric
 import std.core { ParseError };
@@ -192,9 +213,18 @@ fn main(): void throws ParseError {
 42
 ```
 
-`try … catch` handles an error where it happens instead.
+> **Note:** Inside a `try { ... } catch (err) { ... }` block, throwing calls do not need individual `try` keywords because the surrounding `try` block catches any error they throw. You can also use `try? expr` to turn an error into `null` (returning `?T`) or `try! expr` when an error should panic. See [Errors](errors.md) for the full picture.
 
-Here is the whole calculator, run over four lines:
+| Form | Meaning |
+|---|---|
+| `try call()` | Propagate any thrown error to the enclosing `throws` function |
+| `try { ... } catch (e) { ... }` | Catch and handle errors locally |
+| `try? call()` | Convert a thrown error into `null` (produces `?T`) |
+| `try! call()` | Panic at run time if `call()` throws |
+
+## Putting the calculator together
+
+Now we can assemble parsing, evaluation, and error handling into one clean program and test it against four sample lines:
 
 ```lyric
 import std.core { ParseError };
@@ -208,7 +238,7 @@ struct Expr {
     right: int,
 }
 
-struct CalcError :: [Error] {
+struct CalcError :: Error {
     text: string,
 
     fn message(): string {
@@ -225,7 +255,7 @@ fn opOf(word: StringView): Op throws CalcError {
 }
 
 fn parse(line: string): Expr throws [CalcError, ParseError] {
-    let words = line.split(' ').toArray();
+    let words = line.trim().split(' ').toArray();
     if (words.length() != 3) {
         throw CalcError { text = "write: number operator number" };
     }
@@ -241,7 +271,11 @@ fn eval(e: Expr): int throws CalcError {
         .Add => e.left + e.right,
         .Sub => e.left - e.right,
         .Mul => e.left * e.right,
-        .Div => if (e.right == 0) throw CalcError { text = "division by zero" } else e.left / e.right,
+        .Div => if (e.right == 0) {
+            throw CalcError { text = "division by zero" };
+        } else {
+            e.left / e.right
+        },
     };
 }
 
@@ -264,18 +298,13 @@ fn main(): void {
 seven: write: number operator number
 ```
 
-`parse` throws two kinds of error, so its `throws` lists both. Inside the `try` block every call
-that throws is covered, and `catch (err)` takes whichever comes; `err.message()` says what it was.
-`throw` is an expression too: the `.Div` arm is a value or an error.
+Notice how `parse` declares `throws [CalcError, ParseError]` because it can fail with either `opOf`'s `CalcError` or `int.parse`'s `ParseError`. In `eval`, `throw` acts as an expression of type `never` inside the `.Div` arm's `if` branch.
 
-## Where a function lives
+## Where standard library functions live
 
-`split` is no member of `string`. On a type stands what describes a value — `length()`,
-`bytes()`, `chars()`, `isEmpty()` —; what searches in it, takes it apart or computes with it
-stands in the module of its subject: text in `std.string`, numbers in `std.math`, collections in
-`std.collections`. Text and collection operations are written as methods there and the prelude
-passes them on, so `line.split(' ')` needs no import. `std.math`'s functions are free and
-imported by name:
+You might wonder why `line.trim()` and `line.split(' ')` work without importing `std.string`, while [`println`](../std/io/) needed `import std.io { println };`.
+
+In Lyric, methods describing a value's own representation (`length()`, `isEmpty()`, `chars()`, `bytes()`) live directly on the type. Higher-level operations live in topic modules: text helpers in `std.string`, math functions in `std.math`, and collections in `std.collections`. The prelude automatically brings string and iterator extension methods into scope everywhere, whereas free math functions from `std.math` and I/O functions from [`std.io`](../std/io/) are imported explicitly by name:
 
 ```lyric
 import std.io { println };
@@ -283,27 +312,54 @@ import std.math { clamp, pow };
 
 fn main(): void {
     let line = "  6 * 7  ";
-    println(f"{line.trim()} {line.length()} {line.find("*")!}");
+    println(f"{line.trim()} | len={line.length()} | star={line.find("*")!}");
     println(f"{clamp(12, 0, 10)} {pow(2, 10)}");
 }
 ```
 
 ```output
-6 * 7 9 4
+6 * 7 | len=9 | star=4
 10 1024
 ```
 
-`find` gives an index wherever it stands — the byte of a text, the place in an array or of an
-iterator's value —, or `null` where there is none; `firstWhere` gives the value itself.
+Here `find` returns `?int` — the byte index of `"*"` or `null` if missing — and `!` unwraps it when we know it is present.
 
-A method that an `extend` block adds is there wherever the block's module is imported, whatever the
-import names. `std.io` adds `writeAll` to everything that is a `Writer`, a `File` among them, so a
-file that only calls it writes `import std.io;`. Without the import, the error names the module.
+## Testing and formatting
 
-## Reading input
+Before moving on, it is good practice to format your code and add unit tests using `@Test` and `std.test`. Put `@Test` functions in `src/main.lyr` or in `tests/` and run `lyric test`:
 
-The last step reads the lines from the standard input instead of an array. `stdin().lines()` gives
-them one by one until the input ends; reading can fail, so the loop is marked `try` too:
+```lyric
+import std.io { println };
+import std.test { assertEq };
+
+fn add(a: int, b: int): int {
+    return a + b;
+}
+
+@Test
+fn addsTwoNumbers() {
+    assertEq(add(6, 7), 13);
+}
+
+fn main(): void {
+    println(f"6 + 7 = {add(6, 7)}");
+}
+```
+
+```output
+6 + 7 = 13
+```
+
+Run `lyric fmt` to apply canonical formatting and `lyric test` to execute every `@Test` in the package:
+
+```sh
+lyric fmt
+lyric test
+```
+
+## Reading interactive input
+
+To turn the calculator into an interactive program that reads lines typed by the user until EOF, swap the test array for `stdin().lines()` from [`std.io`](../std/io/). Reading from standard input can fail with `IoError`, so the loop marks `try stdin().lines()`:
 
 ```lyric,no_run
 import std.io { println, stdin, IoError };
@@ -315,7 +371,7 @@ fn main(): void throws IoError {
 }
 ```
 
-Put the calculator's `main` loop over `stdin().lines()` and it answers what you type:
+Put your `parse` and `eval` calls inside that loop and run `lyric run`:
 
 ```text
 $ lyric run
@@ -323,5 +379,4 @@ $ lyric run
 6 * 7 = 42
 ```
 
-The next chapter, [Values and types](values-and-types.md), looks closer at the values this one
-used: the numbers, the text, the values that may be missing.
+Now that you have built and run a real Lyric program, the next chapter, [Values and types](values-and-types.md), dives into Lyric's complete type tower — numbers, text, optionals, arrays, slices, tuples, and conversions.

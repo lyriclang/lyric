@@ -1,469 +1,357 @@
 # C libraries
 
-Lyric compiles through C, and C is the one language it talks to directly. This chapter shows how a
-package calls C, brings C of its own, compiles a C library from its source, and links one — prebuilt,
-from the system, or from an SDK that lies somewhere on your machine. Three complete packages go
-along: [`examples/ffi`](../../examples/ffi) calls C of its own, [`examples/native-prebuilt`](../../examples/native-prebuilt)
-links prebuilt archives and a macOS framework, and [`examples/raylib`](../../examples/raylib) builds a real library
-from its source and calls it through bindings made from its header.
+Lyric compiles through C, and C is the one foreign language it talks to directly. This chapter
+covers declaring and calling C functions, sharing structs, enums, interfaces, strings, pointers,
+callbacks, and GC handles across the boundary, loading shared libraries dynamically, generating
+bindings from headers, and linking native code in `lyric.toml` and `build.lyr`.
 
-## Calling C
+Complete working packages live in [`examples/ffi`](../../examples/ffi),
+[`examples/native-prebuilt`](../../examples/native-prebuilt), and
+[`examples/raylib`](../../examples/raylib).
 
-A C function is declared with `extern "C"` and called like any other. The C library is always
-there, so a program can call `abs` right away:
+## Calling C with `extern "C"`
+
+Declare a C function with `extern "C" fn` (or group several inside an `extern "C" { ... }` block).
+Because the C standard library is always linked, libc functions like `abs`, `strlen`, or `printf`
+can be called right away:
 
 ```lyric
-import std.io { println };
+import std { ffi { CStr }, io { println } };
 
-extern "C" fn abs(n: int32): int32;
+extern "C" {
+    fn abs(n: int32): int32;
+    fn strlen(s: CStr): uint;
+}
 
 fn main(): void {
-    println(f"{abs(-7)}");
+    println(f"{abs(-7)} {strlen("hello")}");
 }
 ```
 
 ```output
-7
+7 5
 ```
 
-The declaration has to say what C says: C's `int` is 32 bits, so the parameter is an `int32`, not
-Lyric's 64-bit `int`. The compiler checks that every type of an `extern "C"` function can cross into
-C — integers by their width, `float`, `bool`, `Ptr<T>`, `CStr`, structs marked `@Layout(C)` — and
-refuses the others. `std.ffi` has the types for pointers, C strings and callbacks.
+Match C's exact ABI types in `extern "C"` signatures: C's `int` is `int32` (32 bits), whereas
+Lyric's `int` is `int64` (64 bits). You can also rename a symbol with `= "c_name"`, or accept C
+variadic arguments with a trailing `, ...` (where `float32` promotes to `float` and smaller integers
+and `bool` promote to `int` according to C's default argument promotions).
 
-An enum C knows is marked `@Layout(C)` — C's `int` — or with its integer type, `@Layout(uint8)`.
-Its variants are the integers C gives its constants: written after `=`, else one more than the
-variant before, the first 0, as C counts them:
+> **Note:** Calling an `extern "C"` function is **not** `unsafe` by itself; the compiler enforces
+> at compile time (`LYR-SEM0099`) that every parameter and return type can cross into C (`int*`,
+> `uint*`, `float`, `float32`, `bool`, `char`, `Ptr<T>`, `?Ptr<T>`, `CStr`, `?CStr`,
+> `extern "C" fn(...)`, `?extern "C" fn(...)`, `@Layout(C)` structs/enums, and `@Layout(C)`
+> interfaces). Managed Lyric types such as `string`, `T[]`, `Slice<T>`, `throws` clauses, and
+> regular classes are refused.
 
-```text
+## C strings (`CStr`) and function-pointer coercions
+
+`CStr` (`std.ffi.CStr`) represents a borrowed NUL-terminated `const char *`; `?CStr` represents one
+that may be `NULL`. Call `cstr.length()` to count bytes before NUL or `try cstr.toString()` to
+decode UTF-8 into a Lyric `string` (throwing `Utf8Error` on invalid bytes).
+
+Passing a Lyric `string` where C expects `CStr` or `?CStr` converts without copying for the duration
+of the call — and this coercion works identically for **both** `extern "C"` declarations and
+`extern "C" fn(...)` function-pointer values (including `null` for `?CStr`):
+
+```lyric
+import std { ffi { CStr }, io { println } };
+
+fn measure(s: ?CStr): int {
+    if (let text = s) {
+        return text.length();
+    }
+    return -1;
+}
+
+fn main(): void {
+    let fnPtr: extern "C" fn(?CStr) -> int = measure;
+    println(f"{fnPtr("lyric")} {fnPtr(null)}");
+}
+```
+
+```output
+5 -1
+```
+
+## `@Layout(C)` structs, enums, and interfaces
+
+### Structs
+
+By default, the compiler is free to reorder or optimize struct fields. Mark a struct `@Layout(C)` to
+keep its fields in declaration order using the target's C ABI alignment and padding rules. Use `var`
+on fields that C or Lyric mutates in place.
+
+### Enums and `CEnum`
+
+An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width
+integer type) crosses C by value as that integer. Variants count up from `0`, or from any explicit
+integer literal after `=`:
+
+```lyric,no_run
+import std.ffi { CEnum };
+
 @Layout(C)
-enum Mode :: [CEnum] { Read = 1, Write = 2, Exec = 4, After }
+enum Mode :: CEnum {
+    Read = 1,
+    Write = 2,
+    Exec = 4,
+    After,
+}
 ```
 
-Such an enum crosses as its integer, both ways; an integer C hands back that no variant is gives a
-panic, `LYR-RT0021`, before any `match` could miss it. Where C keeps the integer as a plain `int` —
-a struct's field, a constant of a binding —, `std.ffi`'s `CEnum` reads it: `Mode.from(n)` is the
-variant or `null`, and `m.value()` gives the integer back.
+If C returns an integer that matches no variant, Lyric panics immediately with `LYR-RT0021`. Where
+a C struct stores an enum as a plain integer field, conform the enum to `CEnum` to get `Mode.from(n)`
+(returning `?Mode`) and `mode.value()`.
 
-## C in the package
+### `@Layout(C)` interfaces (ABI-stable vtables)
 
-C sources of your own go into the package and are named in the manifest's `[native]` section:
+For plugin boundaries between a Lyric host and a Lyric-built shared library (`--lib --shared`), you
+can mark a `pub interface` with `@Layout(C)`. The compiler fixes its vtable layout in declaration
+order and records a layout hash that `Library.verifyInterface<I>()` checks at load time.
+
+### Nullable C function pointers (`?extern "C" fn(...)`)
+
+A C struct of optional callbacks can use `?extern "C" fn(...)` directly as a field type. It occupies
+one C function pointer with `NULL` representing `null`, and narrows cleanly with `if (let cb = ...)`:
+
+```lyric
+import std.io { println };
+
+@Layout(C)
+struct Hooks {
+    onDone: ?extern "C" fn(int) -> int,
+}
+
+fn double(x: int): int {
+    return x * 2;
+}
+
+fn main(): void {
+    let empty = Hooks { onDone = null };
+    let active = Hooks { onDone = double };
+    let r1 = if (let f = empty.onDone) f(21) else -1;
+    let r2 = if (let f = active.onDone) f(21) else -1;
+    println(f"{r1} {r2}");
+}
+```
+
+```output
+-1 42
+```
+
+## `unsafe { ... }` and `Ptr<T>`
+
+`Ptr<T>` (`std.ffi.Ptr`) is a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
+dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
+`unsafe { ... }` statement block, where you take responsibility for pointer validity, alignment, and
+lifetimes:
+
+- **`Ptr.of(&place)`**: takes a pointer to a mutable local `var`, a `var` struct field, or an array
+  element `&xs[i]` (must not outlive the storage).
+- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`.
+- **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
+- **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
+  is safe; `fromAddress` is `unsafe`).
+- **`alloc<T>(count)` / `free(p)` / `copyBytes(dst, src, count)`**: zero-initialized C heap
+  allocation (`calloc`), deallocation (`free`), and overlap-safe byte copying (`memmove`).
+- **Safe array/slice pointers**: `xs.asPtr()` and `slice.asPtr()` obtain a `Ptr<T>` without `unsafe`
+  (the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).
+- **Equality & hashing**: `Ptr<T>` conforms to `Equatable & Hashable`, so pointers can be compared
+  with `==` and used as keys in `Map` or `Set`.
+
+```lyric
+import std {
+    ffi { Ptr, alloc, copyBytes, free },
+    io { println },
+};
+
+@Layout(C)
+struct Pair {
+    var a: int,
+    var b: int,
+}
+
+fn main(): void {
+    var pair = Pair { a = 10, b = 20 };
+    let xs = [1, 2, 3];
+    let seen = Map<Ptr<int>, string>.new();
+
+    unsafe {
+        let pb = Ptr.of(&pair.b);
+        pb.write(99);
+        let pSame = Ptr<int>.fromAddress(pb.address());
+        seen.insert(pb, "pair-b");
+
+        let px = Ptr.of(&xs[1]);
+        px.write(77);
+
+        let buf = alloc<uint8>(4);
+        buf.write(65u8);
+        buf.offset(1).write(66u8);
+        copyBytes(buf.offset(2), buf, 2);
+        println(f"{pair.b} {xs[1]} {pb == pSame} {seen.get(pSame) ?? "-"} {buf.offset(2).read()} {buf.offset(3).read()}");
+        free(buf);
+    }
+}
+```
+
+```output
+99 77 true pair-b 65 66
+```
+
+Calling `Ptr.of`, `Ptr.read`, `Ptr.write`, `Ptr.offset`, `Ptr.cast`, `Ptr.fromAddress`, `alloc`,
+`free`, `copyBytes`, or `GcHandle.from` outside `unsafe { ... }` is rejected with `LYR-SEM0233`:
+
+```lyric,compile_fail=LYR-SEM0233
+import std.ffi { Ptr };
+
+fn main(): void {
+    var x = 1;
+    let _ = Ptr.of(&x);
+}
+```
+
+> **Warning:** `unsafe { ... }` is a **statement block**, not an expression (`LYR-PAR0067`), so
+> assign to an outer `var` instead of writing `let x = unsafe { ... };`. An `unsafe` block that
+> contains no memory operation triggers the `unused-unsafe` warning (`LYR-SEM0234`).
+
+## Callbacks, `GcHandle<T>`, and errors across C
+
+- **Stateless function pointers**: a top-level `fn` or non-capturing lambda converts directly to
+  `extern "C" fn(...)` (for example, passing a comparator to `qsort`).
+- **Capturing closures (`Callback<C>`)**: when a C API takes a function pointer plus `void *userdata`
+  (either as the first or last parameter), wrap a capturing closure in
+  `Callback<extern "C" fn(Ptr<void>, ...) -> ...>.new((...) => { ... })`, pass `cb.function` and
+  `cb.userdata` to C, and call `cb.release()` once C will no longer invoke it.
+  - A `void`-returning `Callback` invoked from an external OS thread created by C safely marshals the
+    call back to the Lyric thread that created the callback.
+  - Calling a non-`void` callback from a non-Lyric thread panics with `LYR-RT0022`.
+- **Pinning Lyric class objects (`GcHandle<T>`)**: use `GcHandle.pin(obj)` to obtain a `Ptr<void>`
+  via `handle.asPtr()` that keeps `obj` alive across GC cycles while C holds it. Inside a callback,
+  recover the object inside `unsafe` via `GcHandle<MyClass>.from(userdata).get()` (`LYR-RT0023` on
+  type mismatch), and call `handle.release()` when done.
+- **Errors across C (`stash` / `takeStashed`)**: `extern "C"` callbacks cannot `throw` through C
+  stack frames. Instead, call `stash(err)` inside the callback and check `if (let e = takeStashed())
+  { throw e; }` right after the C call returns.
+
+## Dynamic shared libraries (`Library`)
+
+`std.ffi.Library` loads `.so`, `.dylib`, or `.dll` plugins at runtime (`Library` conforms to
+`Closeable`, so `using let lib = ...` closes it on scope exit):
+
+- `Library.open(path)` / `Library.openResident(path)` (pins permanently with `RTLD_NODELETE` /
+  `GET_MODULE_HANDLE_EX_FLAG_PIN`).
+- `lib.symbol<extern "C" fn(...)>(name)` looks up a symbol and returns `?F`.
+- `try lib.verifyAbi()` checks that a Lyric-built shared library matches the host runtime ABI
+  version; `try lib.verifyInterface<I>()` additionally verifies that the plugin exports `@Layout(C)`
+  interface `I` with an identical vtable layout (throwing `IoError` on mismatch).
+- `lib.tryUnload()` runs a cooperative GC pass and unmaps the library only if no live objects,
+  vtables, callbacks, or coroutine stacks still reference it, returning `UnloadResult` (`.Unloaded`,
+  `.StillReferenced(reason)`, or `.KeptByPlatform`).
+
+```lyric,no_run
+import std { ffi { Library }, io { println } };
+
+@Layout(C)
+pub interface Greeter {
+    fn greet(delta: int): int;
+}
+
+fn loadPlugin(path: string): void throws Error {
+    using let lib = try Library.open(path);
+    try lib.verifyAbi();
+    try lib.verifyInterface<Greeter>();
+    if (let make = lib.symbol<extern "C" fn(int) -> Greeter>("greeter_make")) {
+        let g = make(5);
+        println(g.greet(4));
+    }
+    let _ = lib.tryUnload();
+}
+```
+
+## C in the package (`[native]` and `[native.vendor]`)
+
+Your own C sources live in the package and are compiled alongside your Lyric code via `lyric.toml`:
 
 ```toml
 [native]
 sources = ["native/*.c"]
 include = ["native/include"]
-```
-
-The build compiles them with the program, under its profile, and links them in; an `extern "C"`
-declaration in any module of the package calls them. A dependency's native part comes along with
-the dependency.
-
-`defines` gives the sources their preprocessor definitions — the manifest's way of saying `-D`:
-
-```toml
-[native]
-sources = ["native/*.c"]
 defines = ["RAYLIB_STATIC", "LEVEL=2"]
 ```
 
-Besides the directories of `include`, every source finds `<lyric.h>`, the toolchain's header for C
-that works with Lyric, and the `include` directories of each package your package names under
-`[dependencies]` — so a package that wraps a C library shares its headers with the packages that
-use it. Only direct dependencies count: a package does not see the headers of a package it never
-named.
-
-## Prebuilt libraries
-
-A library you already have built goes into the package and is named by its path. A static library
-is an **archive**:
-
-```toml
-[native.x86_64-linux-gnu]
-archives = ["native/lib/x86_64-linux-gnu/libraylib.a"]
-
-[native.x86_64-windows-gnu]
-archives = ["native/lib/x86_64-windows-gnu/libraylib.a"]
-```
-
-An archive is built for one target, so it goes into the table of that target's triple. The tables
-layer: `[native]` holds for every build, `[native.linux]` and its siblings add to it for one system,
-and `[native.x86_64-linux-gnu]` and its siblings add to that for one target. Because the archive is
-named by its path, a build for another target links it from any machine:
-`lyric build --target x86_64-windows-gnu` on Linux links the Windows archive. On Windows the
-archive must be built for the GNU ABI — by MinGW or `zig cc`; one built by MSVC does not link.
-
-A **shared library** is a `.so`, a `.dylib` or a DLL, named in `dylibs`:
+Every C source automatically sees `<lyric.h>` and the `include` directories of direct dependencies.
+Per-OS and per-target tables layer on top of `[native]`:
 
 ```toml
 [native.linux]
-dylibs = ["native/linux/libgreet.so"]
+libs = ["X11"]
+pkgConfig = ["sdl2", "zlib"]
 
 [native.macos]
-dylibs = ["native/macos/libgreet.dylib"]
+frameworks = ["Cocoa", "IOKit", "CoreVideo"]
+
+[native.x86_64-linux-gnu]
+archives = ["native/lib/x86_64-linux-gnu/libraylib.a"]
 
 [native.windows]
 dylibs = [{ dll = "native/windows/greet.dll", lib = "native/windows/libgreet.dll.a" }]
 ```
 
-On Windows the link reads the DLL's import library, so an entry names both. The build puts every
-shared library beside each binary it makes — `lyric build`, `run`, `test` and `bench` — and the
-binary looks there first: copy the directory, and the program runs anywhere. For that the library
-has to name itself by its file name, which most do; one that names the directory it was built in is
-refused with `LYR-BLD0006`, and the message says how to rename it.
-
-A prebuilt file has to be part of the package — under `native/`, or named in `[package] include` —
-because that is what the package is when someone else gets it from git, and what the lock holds
-the bytes of. When you replace one, the next build links again, even if the file kept its time.
-
-## C from its source
-
-Most C libraries are easiest to build from their own source, with the program. You don't copy the
-source into your package: `[native.vendor]` names it as a **source tree**, and the native part's
-paths reach into it with `@name/`:
+External C sources do not need to be copied into your repo: `[native.vendor]` fetches git tags/revs
+or SHA-256-pinned `.tar.gz`/`.zip` archives into the user cache, pins them in `lyric.lock`, and
+exposes them under `@name/` paths (add them cleanly with `lyric add <name> --vendor ...`):
 
 ```toml
 [native.vendor]
 raylib = { git = "https://github.com/raysan5/raylib", tag = "5.5" }
 
 [native]
-sources = ["@raylib/src/rcore.c", "@raylib/src/rshapes.c", "@raylib/src/utils.c"]
+sources = ["@raylib/src/rcore.c", "@raylib/src/utils.c"]
 include = ["@raylib/src"]
-defines = ["PLATFORM_DESKTOP"]
 ```
 
-A tree from git names its revision as a dependency does — `tag`, `branch`, `rev`, or none for the
-default branch. It is no package: it needs no `lyric.toml`, and every file of the revision is part
-of it. The build fetches it into your user cache, once for every project, and `lyric.lock` holds
-the commit and a hash of its content with `kind = "native"`; check the lock in, and every build reads
-the same C. `lyric update raylib` moves the tree to its branch's head or its tag's new commit, as
-it does a package.
+## Bindings from headers (`lyric bindgen`)
 
-A tree can also be a release file — a `.tar.gz` or a `.zip` — at a URL, pinned by its SHA-256:
-
-```toml
-[native.vendor]
-sqlite = { url = "https://www.sqlite.org/2024/sqlite-amalgamation-3460000.zip", hash = "sha256:…" }
-```
-
-The build loads the file once, checks its hash, and unpacks it, leaving out the single top directory
-most release files have. You don't compute the hash yourself: `lyric add` loads the file and writes
-the line with it,
-
-```sh
-lyric add sqlite --vendor --url https://www.sqlite.org/2024/sqlite-amalgamation-3460000.zip
-lyric add raylib --vendor --git https://github.com/raysan5/raylib --tag 5.5
-```
-
-and a URL written without its hash is refused, the message giving the hash of what it loaded. A
-`.tar.xz` is not unpacked; take such a library from git.
-
-A tree is read only when a build needs it: one named only in `[native.windows]` is never fetched
-by a build for Linux. `--offline` reads the cache alone, and `--locked` refuses a tree the lock
-does not hold. Compiling a tree runs nothing of it — there is no script in it to trust.
-
-A tree belongs to the package that names it. If two packages of a program compile the same C, its
-symbols are defined twice and the link fails, naming both (`LYR-LNK0003`) — share a C library by wrapping it in one package
-that the others depend on.
-
-## Bindings from the header
-
-Declaring every function by hand is where binding C gets tedious. A library's header already says
-what it has, so the build can write the declarations for you:
+Rather than transcribing hundreds of `extern "C"` declarations by hand, let the build generate a
+target-accurate module from a C header:
 
 ```toml
 [native]
-sources  = ["@raylib/src/rcore.c", "@raylib/src/rshapes.c", "@raylib/src/utils.c"]
-include  = ["@raylib/src"]
 bindings = [{ header = "@raylib/src/raylib.h", module = "rl" }]
 ```
 
-The build reads `raylib.h` with the C compiler, as your package's sources see it — the same
-`include` and `defines`, for the target you build for — and makes the module `rl` of your package:
-in a package `game`, `game.rl`. You import it like any module you wrote:
-
-```lyric,ignore
-import game.rl { InitWindow, WindowShouldClose, BeginDrawing, EndDrawing, CloseWindow };
-
-fn main(): void {
-    InitWindow(800, 450, "hello");
-    while (!WindowShouldClose()) {
-        BeginDrawing();
-        EndDrawing();
-    }
-    CloseWindow();
-}
-```
-
-The module holds the header's functions as `extern "C"` declarations — a variadic one with its
-`...` —, its structs as `@Layout(C)` structs, its enums as constants with the enum's name as their
-type, its typedefs as aliases, its pointers to functions as `extern "C" fn` types, and every
-`#define` that is one number or one string as a constant. Names stay C's: `InitWindow`, not
-`initWindow`. A name Lyric reserves gets a `_` after it — a parameter `in` is `in_`, a type
-`string` is `string_` — and no lint looks at the module, since you did not write it.
-
-The types are what each C type is **on your target**: a `long` is `int` on Linux and macOS and
-`int32` on Windows, a `char` is `uint8` on Linux for Arm, so the module is made for every target
-you build for. A pointer may be null, so `const char *` is `?CStr` — a string goes in as it is —
-and `T *` is `?Ptr<T>`, as a parameter, as a result and as a struct's field: a `?Ptr` is one word,
-C's pointer, and a null C left in a struct reads as `null`. A pointer to a function is its type in a
-field, never optional, and a null there is yours to look for. A struct the header names without its
-fields is a `Ptr<void>` behind its pointer.
-
-A struct's fields are `var`, as C's are: write them in place.
-
-```lyric,ignore
-var at = Vector2 { x = 400.0, y = 225.0 };
-at.x += 240.0 * GetFrameTime();
-```
-
-What the module cannot hold is left out and listed at its end, with the place in the header and why:
-
-```text
-// Left out:
-// - union Any (geo.h:16): a union does not cross
-// - geo_twice (geo.h:27): a static or inline function has no symbol to link
-// - GEO_SQ (geo.h:10): a function-like macro is no declaration
-```
-
-Unions, bit fields, function-like macros, `static inline` functions and variables are not in it;
-for one of those, write the declaration yourself, or a small C function in your package that wraps
-it. The module is made again only when the header, a header it includes, `include`, `defines`, the
-target or the toolchain changes.
-
-To see the module — or to keep it in your package instead of making it every build —, write it
-out:
+Or write the generated module directly to stdout so you can inspect or check it in:
 
 ```sh
-lyric bindgen native/geo.h > src/geo.lyr
+lyric bindgen native/geo.h --target x86_64-linux-gnu > src/geo.lyr
 ```
 
-`lyric bindgen` uses the package's `include` and `defines`, `--target` picks another target, and a
-path `@name/…` reads a header of a source tree. A header that does not compile stops the build with
-`LYR-BLD0005` and what the C compiler said; a module that also lies under `src/` is
-`LYR-RES0016`.
+`bindgen` maps `const char *` to `?CStr`, `T *` to `?Ptr<T>`, C structs to `@Layout(C)` structs
+with `var` fields, function pointers to `extern "C" fn(...)`, enums to integer constants, and simple
+numeric/string `#define`s to constants, while listing unsupported constructs (unions, bitfields,
+`static inline` functions, function-like macros) in a comment at the bottom.
 
-## Libraries of the system
+## Custom builds (`build.lyr`) and exporting to C (`--lib`)
 
-`libs` links libraries by name — `"m"` is `-lm`. What a build needs only on one system goes into a
-table for that system:
+- **Build scripts (`build.lyr`)**: place a `build.lyr` at the package root importing `std.build`
+  when linking depends on environment variables, SDK paths, or target checks:
+  - `build.target()` (`triple`, `os`, `arch`, `isHost`), `build.rerunIfEnvChanged(...)`,
+    `build.rerunIfChanged(...)`.
+  - `build.cLibrary(name).sources(...).include(...).define(...).flags(...).compile()`.
+  - `build.linkSearch(dir)`, `build.linkLib(name)`, `build.linkArchive(path)`,
+    `build.linkFramework(name)`, `build.pkgConfig(name)`, `build.besideBinary(paths...)`.
+  - `build.cEnv()` (`CC`, `AR`, `CFLAGS`) and `build.vendorDir(name)` for driving CMake/Make via
+    `std.process.Command`.
+  - Dependency build scripts run only when opted in via `[trust] build-scripts = ["dep"]` in
+    `lyric.toml`.
+- **Exporting Lyric to C**: mark `pub fn`s with `@Export` (or `@Export("c_symbol")`) in
+  `src/lib.lyr` and run `lyric build --lib` (or `--shared`) to emit `lib<name>.a` / shared library +
+  `<name>.h` (see [`examples/embedded-host`](../../examples/embedded-host)).
+- **Linker diagnostics**: `LYR-LNK0001` flags missing symbols at their `extern "C"` declaration,
+  `LYR-LNK0002` flags missing libraries/frameworks in `lyric.toml`, and `LYR-LNK0003` flags
+  duplicate symbols across packages. Build with `-v` to inspect exact `zig cc` invocations.
 
-```toml
-[native.linux]
-libs = ["X11"]
-
-[native.windows]
-libs = ["gdi32", "winmm"]
-```
-
-`[native.linux]`, `[native.windows]` and `[native.macos]` add to `[native]` for a build for that
-system. A build for Windows links Windows' system libraries from any machine; a library of a Linux
-system is found only when you build on Linux.
-
-A library installed on the machine often knows best how it is linked, and tells `pkg-config`.
-`pkgConfig` asks it:
-
-```toml
-[native.linux]
-pkgConfig = ["sdl2", "zlib"]
-```
-
-The build runs `pkg-config --cflags --libs sdl2 zlib`; the include directories and definitions it
-answers go to your package's C sources (and to its bindings), the libraries and flags to the link.
-`PKG_CONFIG` names another `pkg-config`. Its answer is about this machine, so it holds for a build
-for this machine only: a build for another target stops with `LYR-BLD0004`.
-
-On macOS, system libraries come as **frameworks**:
-
-```toml
-[native.macos]
-frameworks = ["Cocoa", "IOKit", "CoreVideo"]
-```
-
-Each is linked as `-framework Cocoa`. A framework is part of the macOS SDK, which only a Mac has,
-and the C compiler finds it for the Mac it runs on: a build for macOS from Linux or Windows — or
-for an Intel Mac from an Apple-silicon one — stops with `LYR-BLD0004`; build it on the Mac it is
-for. `frameworks`
-belongs in `[native.macos]` or a macOS triple's table; anywhere else it is refused.
-
-## A library from an SDK
-
-Many libraries come as an SDK you unpack somewhere: SDL3 for Windows, say, with the import library
-`libSDL3.dll.a` under `lib/` and `SDL3.dll` under `bin/`. Where that lies differs from machine to
-machine, so the manifest cannot name it. A **build script** can: `build.lyr` at the package's root
-is a program that runs before the package compiles, and `std.build` is how it talks to the build.
-
-```lyric,ignore
-// build.lyr
-import std.build;
-import std.os;
-
-fn main(): void {
-    build.rerunIfEnvChanged("SDL3_DIR");
-    if (let sdk = os.env("SDL3_DIR")) {
-        build.linkSearch(f"{sdk}/x86_64-w64-mingw32/lib");
-        build.linkLib("SDL3");
-        build.besideBinary(f"{sdk}/x86_64-w64-mingw32/bin/SDL3.dll");
-    } else {
-        build.warn("set SDL3_DIR to the SDL3 SDK");
-    }
-}
-```
-
-- **`linkSearch(dir)`** tells the link where to look for the libraries of `linkLib` and of `libs`,
-  before the linker's own directories. For Windows it finds a MinGW SDK's `libX.dll.a` too. The
-  directory is never written into the program: the binary does not depend on where the build found
-  the library.
-- **`besideBinary(paths…)`** copies files into the directory of every binary the build makes — of
-  `lyric build` and `lyric run`, of `lyric test` and `lyric bench`. A binary looks for shared
-  libraries in its own directory first, so the program starts from wherever you copy it, as long as
-  `SDL3.dll` comes along. A file that is not there, or two files with one name, stop the build with
-  `LYR-BLD0006` — `lyric explain LYR-BLD0006` says more.
-- **`rerunIfEnvChanged(names…)`** runs the script again when `SDL3_DIR` changes. A script runs only
-  when something it depends on changed; without this line, a new value would keep what the last run
-  asked.
-
-The root package's build script always runs. A dependency's runs only where your manifest trusts
-it, under `[trust] build-scripts = ["name"]`: a build script is a program, and you decide whose
-programs run on your machine.
-
-## C a build script compiles
-
-The manifest says what is always so. A build script decides what depends on the build — the target,
-the profile, the environment. `build.target()` tells it what the build is for:
-
-```lyric,ignore
-// build.lyr
-import std.build;
-
-fn main(): void {
-    let target = build.target();
-    let lua = build.cLibrary("lua").sources("@lua/src/*.c").include("@lua/src").flags("-O2");
-    if (target.os == .Windows) {
-        lua.define("LUA_USE_WINDOWS");
-    } else {
-        lua.define("LUA_USE_POSIX");
-    }
-    lua.compile();
-    if (target.os == .MacOS) {
-        build.linkFramework("Accelerate");
-    }
-}
-```
-
-**`cLibrary(name)`** is a C library the script compiles with the program. Its `define`s and
-`flags` are its own — your package's other C does not see them, so a flag one library needs does
-not change another. Its sources see their own `include` first, then what the package's sources see.
-Its paths are your package's or a source tree's, as in the manifest.
-
-`target()` holds the `triple`, the `os` and `arch` as `Platform` and `Arch` name them, and whether
-the build `isHost`. The script also has the manifest's keys as calls — `linkLib`, `linkArchive`,
-`linkFramework`, `pkgConfig` —, for what it decides while it runs.
-
-Some libraries are built by their own build system — CMake, a `configure` script. **`cEnv()`**
-gives the environment they compile C under with Lyric's C compiler, for the build's target: `CC`,
-`AR` and `CFLAGS`, to hand to a `std.process.Command`. Run the library's build into `outDir()`,
-then link what it made with `linkArchive`. **`vendorDir("name")`** is where a source tree lies —
-the tree is fetched when the script first asks, and the script runs again from its start, so ask
-before doing anything you would not do twice.
-
-## A library for C
-
-The other way round: **`lyric build --lib`** builds a package's `src/lib.lyr` as a library a C
-program links. Its `@Export` functions are C functions, declared in the header beside it. Under
-`out/<profile>/<target>/` it writes `lib<name>.a` and `<name>.h`, and with `--shared` a shared library
-instead of the archive. [`examples/embedded-host`](../../examples/embedded-host) is such a C program.
-
-The archive holds the library, the runtime and the **archives of the packages' native parts**, so a C
-program links one file. What it links beside that file, the build says once the archive is written:
-
-```text
-note: link out/debug/x86_64-linux-gnu/libcalc.a with out/debug/x86_64-linux-gnu/libgreet.so -lrt -lpthread -lm -ldl -lunwind
-```
-
-That covers the packages' shared libraries (`dylibs`), which lie beside the archive, and their
-libraries by name with the directories they are searched in. It also covers what `pkg-config` gave,
-the frameworks, and the system's libraries the runtime calls. Hand those words to the C compiler after the
-archive, in that order. They are the target's: a build for Windows says `-lshell32 -lws2_32`, and one
-for macOS often says nothing. `--json` gives the same words as the artifact's `linkArgs`, for a
-script or a build system to take:
-
-```text
-{"type":"artifact","version":1,"kind":"library","name":"calc","path":"…/libcalc.a","linkArgs":["…/libgreet.so","-lrt","-lpthread","-lm","-ldl","-lunwind"]}
-```
-
-Where the C program finds a shared library while it runs is the program's own choice. Put the
-files beside it and give it a run path of its own directory (`-Wl,-rpath,$ORIGIN`, on macOS
-`-Wl,-rpath,@executable_path`); Windows looks there first anyway. A shared library made with
-`--shared` is linked against all of this itself, so nothing is said beside it, and only the packages'
-shared libraries lie beside it.
-
-## When the link fails
-
-The compiler trusts an `extern` declaration; the linker checks it. When the link fails, the
-build reads what the linker said and points where the fix belongs:
-
-```text
-error[LYR-LNK0001]: nothing the link takes defines 'sqlite3_libversion'
- --> src/main.lyr:1:1
-  |
-1 | extern "C" fn sqlite3_libversion(): CStr;
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here, and defined nowhere the link looks
-  |
-  = help: name the library that defines it in the package's [native] — 'libs', 'archives', 'frameworks' or 'pkgConfig' — or link it from the build script
-```
-
-- **`LYR-LNK0001`** — a symbol nothing defines, at the `extern` line that declares it. Most often
-  the library is not named yet; else the name differs from the header's.
-- **`LYR-LNK0002`** — a library or framework the linker does not find, at the manifest line that
-  names it (or naming the build script or `pkgConfig` that did). Install its development package,
-  or let `pkgConfig` say where it lies.
-- **`LYR-LNK0003`** — a symbol two packages define, naming both.
-
-Anything else the linker says comes as it is (`LYR-BLD0001`). A C source whose `#include` finds
-nothing also says which directories were searched — the package's `include`, then its
-dependencies'.
-
-A build says its steps as it goes: `Fetching raylib` the first time a source tree is read from git,
-`Binding` a module made from a header, `Compiling 7 of 9 C units of app` — those whose object is
-not cached yet; on a terminal a counter under it names each unit as it finishes — and `Linking`.
-To see the commands themselves, build with **`-v`**: each run of the C compiler, the archiver and
-the linker is said as it starts, `running: zig cc …`. What is up to date runs nothing, and says
-nothing.
-
-## Loading a library while the program runs
-
-A library the program picks while it runs — a plugin — is not linked at all: `std.ffi`'s `Library`
-opens it by its path and looks up its functions by name. [`examples/ffi`](../../examples/ffi) shows
-both, a library linked into the program and one loaded while it runs.
-
-## Two packages to read
-
-**[`examples/native-prebuilt`](../../examples/native-prebuilt)** brings a CRC-32 library prebuilt: one archive for
-each target under `native/lib/<triple>/`, named in the table of its triple, and the script that made them,
-`native/make-archives.sh` — the same zig makes the same bytes on any machine, so an archive in the package is one
-anybody can make again. On macOS it counts a text with CoreFoundation, a framework; elsewhere a few lines of C do
-it. The Lyric side declares one `extern` and never asks which.
-
-**[`examples/raylib`](../../examples/raylib)** is a window with a bouncing ball. Its whole C side is a manifest and
-a short build script:
-
-```toml
-[native.vendor]
-raylib = { url = "https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz", hash = "sha256:aea98ecf…" }
-
-[native]
-bindings = [{ header = "@raylib/src/raylib.h", module = "rl" }]
-
-[native.linux]
-libs = ["GL", "X11", "m", "pthread", "dl", "rt"]
-```
-
-The build fetches raylib's release once, checks its hash, compiles its sources as a `cLibrary` with the
-definitions raylib's own Makefile uses, and makes `bounce.rl` from `raylib.h` — `import bounce.rl { InitWindow,
-DrawCircleV, Color, Vector2 }`, and the program draws. raylib's colours are macros, which no binding holds: the
-example writes them out. It builds for Linux on Linux (X11 and OpenGL come from the system), for Windows from any
-machine, and for macOS on a Mac.
-
-The next chapter is about the work a program can do while it is compiled: [comptime and
-macros](comptime-and-macros.md).
+The next chapter explores compile-time computation and metaprogramming:
+[Comptime and macros](comptime-and-macros.md).

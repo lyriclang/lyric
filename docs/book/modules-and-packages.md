@@ -1,100 +1,203 @@
 # Modules and packages
 
-A program grows past one file. In Lyric every file is a **module**, every directory under `src/`
-groups modules, and a **package** — a directory with a `lyric.toml` — is what you build, publish
-and depend on. This chapter is about how modules name each other, what one module lets the others
-see, and how a package takes in another.
+As a program grows beyond a single file, Lyric organizes code into **modules** and **packages**. Every `.lyr` file is one module, directories group modules hierarchically, and a **package** — a directory containing `lyric.toml` — is the unit of compilation, visibility, and dependencies.
 
-## A file is a module
+## One file, one module (`module;` header)
 
-A module's name is its file's path below `src/`, without `.lyr`, with the package's name in front.
-In a package named `shop`:
+A module's full path is derived automatically from its file path under `src/`, without `.lyr`, prefixed by the package name from `lyric.toml`. In a package named `shop`:
 
 ```text
 shop/
   lyric.toml
   src/
-    main.lyr          the module shop.main — the program starts at its main
-    cart.lyr          shop.cart
+    lib.lyr           shop (library root module)
+    main.lyr          shop.main (executable entry point)
+    utils.lyr         shop.utils
     pricing/
       tax.lyr         shop.pricing.tax
 ```
 
-A file writes no module header: where it lies is what it is called. A directory is no module of
-its own, only the place its files' names go through.
+Because file paths determine module names, most files do not need a module declaration at all. When you want to attach **module-level attributes** (such as `@ForbidImport(...)` or `@When(...)`), write a bare `module;` header at the top of the file:
 
-## Importing
+```lyric,no_run
+@ForbidImport("std.fs")
+module;
 
-An `import` names a module and what the file takes from it. The forms are the same for the
-standard library, for your own modules and for another package's:
-
-```lyric
-import std.io { println, print as write };
-import std.io;
-import std.math as m;
+import std.io { println };
 
 fn main(): void {
-    write("6 * 7 = ");
-    println(f"{m.pow(6, 2) + 6}");
-    io.println("done");
+    println("sandboxed module");
+}
+```
+
+## Visibility: `pub`, `internal`, and `private`
+
+Every top-level declaration, struct/class field, and method carries one of three visibility levels:
+
+| Modifier | Who can access it |
+|---|---|
+| **`pub`** | Any module in this package *and* any external package depending on it |
+| **no modifier** or **`internal`** | Any module within the *same* package (package-internal default) |
+| **`private`** | Only the file (module) where it is declared |
+
+```lyric
+import std.io { println };
+
+pub struct Receipt {
+    pub total: int,
+    internal taxCents: int,
+    private auditId: int,
+
+    pub static fn create(subtotal: int): Receipt {
+        let tax = computeTax(subtotal);
+        return Receipt { total = subtotal + tax, taxCents = tax, auditId = 42 };
+    }
+}
+
+internal fn formatCents(cents: int): string {
+    return f"{cents}c";
+}
+
+private fn computeTax(amount: int): int {
+    return amount / 10;
+}
+
+fn main(): void {
+    let r = Receipt.create(100);
+    println(f"total={r.total} tax={formatCents(r.taxCents)}");
 }
 ```
 
 ```output
-6 * 7 = 42
-done
+total=110 tax=10c
 ```
 
-- **Selective**, `import std.io { println }`, takes the names in braces; `as` renames one.
-- **Qualified**, `import std.io;`, takes the module under its last name: `io.println`.
-- **Aliased**, `import std.math as m;`, takes it under another name: `m.pow`.
+Keeping a `pub struct`'s sensitive fields `private` (or `internal`) forces external callers to go through a `pub static fn` constructor that enforces your invariants.
 
-The forms can stand side by side for one module, but each name is imported once: the same import
-written twice is an error. An import nothing uses is a warning, so a file's imports say what it
-really uses. There is no import of everything a module has.
+> **Note:** Remember that the **prelude** (`std.prelude`) is imported automatically in every module: `panic`, `assert`, `Error`, `Result`, `Box`, `List`, `Map`, `Set`, core interfaces, and attributes. Side-effecting modules such as `std.io` or `std.fs` always require explicit `import`s.
 
-The **prelude** is imported everywhere without a line: `List`, `Map`, `Set`, `Result`, `Error`,
-`assert`, `panic` and the interfaces the language itself uses. `println` is not in it — writing to
-the console is something a file says it does.
+## Imports: selective, grouped trees, `self.`, and `as`
 
-## What a module shows
-
-A declaration is seen by every module of its own package. A word in front changes that:
+Lyric imports are always explicit — there is no wildcard `*` import, and unused imports trigger a compiler warning (`LYR-SEM0072`). You can import items individually, qualify a module, rename bindings with `as`, or combine nested modules into a **grouped import tree**:
 
 ```lyric
-pub fn total(prices: int[]): int {
-    var sum = 0;
-    for (p in prices) {
-        sum += p;
-    }
-    return sum + tax(sum);
-}
+import std {
+    io { println, print as write },
+    math as m,
+    fs { self, readText },
+};
 
-private fn tax(amount: int): int {
-    return amount / 10;
+fn main(): void {
+    write("sqrt(81) = ");
+    println(f"{m.sqrt(81.0)}");
+    println(f"cwd exists: {fs.exists(".")}");
+    let _ = try? readText("missing.txt");
 }
 ```
 
-- **`pub`** — every package may use it: it is the package's surface.
-- no word — every module of this package, and no other package.
-- **`private`** — this module alone.
+```output
+sqrt(81) = 9.0
+cwd exists: true
+```
 
-A field or a method takes the same words: a `pub struct` may keep some fields `private`, so that
-only its own module can build it or change them.
+In a grouped tree, `self` inside braces (`fs { self, readText }`) binds the module itself (`fs`) alongside individual members (`readText`).
 
-A package's **root module**, `src/lib.lyr`, is the name the package has for others: `import shop`
-reads it. With `pub import` it passes on what its modules declare, so that a user of the package
-writes `import shop { total }` without knowing which file `total` lives in:
+### Package-root prefix `self.`
+
+Inside a multi-file package, avoid hardcoding your own package name in imports by starting the path with `self.`. Whether your package is named `shop` or renamed later in `lyric.toml`, `import self.utils { helper };` always resolves from the package's `src/` root:
+
+```text
+// Inside src/main.lyr of any package:
+import self.utils { helper };
+import self.pricing.tax as tax;
+```
+
+## Local block-scoped `import` statements
+
+An `import` does not have to sit at the top of the file: you can place an `import` inside any `{ ... }` block (a function body, `if` branch, or inner block). Local imports are **lexically scoped** and **order-sensitive**:
+
+1. Neither imported symbols nor `extend` methods brought in by that module are visible before the `import` statement or after its enclosing `{ ... }` block closes.
+2. Sibling blocks stay completely isolated from each other's extensions and names.
+3. Visibility modifiers (`pub import`, `internal import`, `private import`) are forbidden on local imports (`LYR-PAR0053`) — only top-level module headers (such as `src/lib.lyr`) may re-export with `pub import`.
+
+```lyric
+import std.io { println };
+
+fn compute(): int {
+    import std.math { abs };
+    return abs(-42);
+}
+
+fn main(): void {
+    let value = if (true) {
+        import std.collections { Deque };
+        let q = Deque<int>.new();
+        q.pushBack(compute());
+        q.popFront() ?? 0
+    } else {
+        0
+    };
+    println(f"{value}");
+}
+```
+
+```output
+42
+```
+
+> **Note:** Combining local imports with `extend` blocks gives you surgical extension isolation: helper methods from an internal extension module only exist inside the exact block that imported them.
+
+## Capability guards with `@ForbidImport`
+
+Large codebases often want architectural boundaries — for example, keeping domain logic pure by forbidding filesystem or network imports across an entire module, while granting an explicit exception to one boundary function.
+
+Place `@ForbidImport("module.prefix")` on `module;` to ban importing that module or any of its submodules anywhere in the file. Violating it fails the build with `LYR-SEM0239`:
+
+```lyric,compile_fail=LYR-SEM0239
+@ForbidImport("std.fs")
+module;
+
+import std.fs { exists };
+
+fn main(): void {
+    let _ = exists(".");
+}
+```
+
+When a single function genuinely needs to cross that boundary, keep the module-wide guard in place and opt that one function in with `@Allow("forbidden-import")` plus a local `import`:
+
+```lyric
+@ForbidImport("std.fs")
+module;
+
+import std.io { println };
+
+@Allow("forbidden-import")
+fn checkWorkspace(): bool {
+    import std.fs { exists };
+    return exists(".");
+}
+
+fn main(): void {
+    println(f"{checkWorkspace()}");
+}
+```
+
+```output
+true
+```
+
+## Re-exports and package dependencies
+
+A library package exposes its public API from `src/lib.lyr` using `pub import` so callers write `import shop { Receipt };` without depending on internal file layout:
 
 ```text
 // src/lib.lyr
-pub import shop.cart { total };
+pub import self.cart { Receipt };
+pub import self.pricing.tax { computeRate };
 ```
 
-## Depending on another package
-
-A package names the packages it uses under `[dependencies]` in its manifest — by a directory, or by
-a git repository and a tag:
+To depend on other packages, declare them under `[dependencies]` in `lyric.toml` using a local `path` or a `git` repository and `tag` (or run `lyric add`):
 
 ```toml
 [package]
@@ -106,12 +209,7 @@ money = { path = "../money" }
 http = { git = "https://github.com/example/http", tag = "v1.2.0" }
 ```
 
-`lyric add` writes such a line for you. The first build reads the git repositories, keeps them in
-the user's cache and writes `lyric.lock`: the exact commit of each, so that the next build — on
-another machine, in CI — reads the same code. `lyric update` reads the tags anew and moves the lock.
+- On the first build, Lyric fetches remote git dependencies into the user cache and pins exact commits in `lyric.lock` for reproducible builds (`lyric update` refreshes locked versions).
+- Dependencies are **not transitive**: your modules can only import from `self`, `std`, and packages explicitly listed in your own `lyric.toml`.
 
-A module imports from its own package, from `std`, and from the packages its manifest names — not
-from the packages those depend on. What a package uses, its manifest says.
-
-The next chapter puts the parts so far together in a whole program: [a command-line
-tool](project-cli-tool.md).
+The next chapter puts Part I and Part II together in a complete program: [A command-line tool](project-cli-tool.md).

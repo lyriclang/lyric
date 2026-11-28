@@ -1,13 +1,26 @@
 # Structs, classes and enums
 
-A program's own types give its values a shape and its functions a home. Lyric has three kinds:
-a **struct** is a value made of named fields, a **class** is an object that several places can
-share, and an **enum** is a value that is one of a list of cases. Each can carry methods.
+A program's own types give its values a shape and its methods a home. Lyric offers three user-defined type kinds: a **struct** models a plain value copied when passed around, a **class** models an object on the heap with a shared identity, and an **enum** models a choice among a fixed set of variants. Each can carry fields (or variant payloads) and methods.
+
+## Choosing between struct, class and enum
+
+Start from *how the data should behave* when you assign it to a new variable or pass it to a function:
+
+| Feature | `struct` | `class` | `enum` |
+|---|---|---|---|
+| **Semantics** | Value (copied on assign / call) | Reference (GC heap identity) | Value (tagged union) |
+| **Storage** | Stack / inline friendly | Heap-allocated object | Inline tag + payload |
+| **Sharing** | Independent copies | Shared across every binding | Independent copies |
+| **Mutating `this` in a method** | Requires `mut fn` + `var` receiver | Allowed directly inside `fn` on `var` fields | Requires `mut fn` + `var` receiver |
+| **Immutable `let` binding** | Freezes the value and all its fields | Fixes which object it points to; `var` fields can still change | Freezes the value |
+| **Copy-update syntax** | `p with { y = 7 }` | Not applicable (mutate or construct) | Not applicable |
+| **Best for** | Coordinates, dates, config records, small values | Accounts, sockets, caches, graphs, mutable state | Tokens, AST nodes, states, errors, `Result` |
+
+> **Note:** When in doubt, reach for a `struct` or an `enum`. Value types are cheap to copy, easy to reason about, and cannot be mutated behind your back through an alias. Use a `class` when sharing one mutable identity across multiple places is the point.
 
 ## Structs
 
-A struct names its fields and their types. A value of it is written with the type's name and its
-fields in braces; a field with a default may be left out:
+A `struct` groups named fields. You construct one by writing the type's name and its fields in braces; any field with a default value can be omitted:
 
 ```lyric
 import std.io { println };
@@ -28,8 +41,7 @@ fn main(): void {
 3 4 0
 ```
 
-A field is read-only unless it is declared `var`. `with` makes a copy with some fields changed,
-and leaves the original as it was:
+Fields are read-only by default. Only fields declared with `var` can be mutated, and only through a mutable (`var`) binding. When you want a slightly modified copy of an immutable struct, `with` builds a new value with the listed fields replaced and leaves the original untouched:
 
 ```lyric
 import std.io { println };
@@ -50,12 +62,13 @@ fn main(): void {
 2 7
 ```
 
-### Methods
+### Methods, `mut fn`, and constructors
 
-Functions declared inside the type are its **methods**. A method reads the value it is called on
-as `this`; a method that writes to `this` says so with `mut fn`, and only a `var` field can be
-written. A `static fn` belongs to the type and has no `this` — the usual place for a function that
-makes a value:
+Functions declared inside a type are its **methods**. Inside an instance method, `this` refers to the value it was called on:
+
+- A plain `fn` reads `this` without modifying it and can be called on `let` or `var` bindings.
+- A `mut fn` is allowed to mutate `var` fields on `this` (or replace `this` as a whole) and can only be called on a mutable place, such as a `var` variable.
+- A `static fn` belongs to the type itself rather than an instance and has no `this` — the idiomatic place for constructors and factory functions.
 
 ```lyric
 import std.io { println };
@@ -87,10 +100,9 @@ fn main(): void {
 5 10
 ```
 
-### A struct is a value
+### Value semantics in practice
 
-Assigning a struct, passing it to a function or storing it copies it: each place has its own.
-Changing one copy leaves the others alone:
+Assigning a struct to another variable or passing it to a function copies its fields. Mutating one copy never affects the other:
 
 ```lyric
 import std.io { println };
@@ -115,44 +127,53 @@ fn main(): void {
 1 11
 ```
 
-That is why `moveBy` needs `b` to be a `var`: it changes the value that `b` holds.
+Because `a` is a `let`, calling `a.moveBy(10)` would be rejected by the compiler: a `let` struct is frozen down to its fields.
 
 ## Classes
 
-A class looks like a struct, but its value is a reference to one object. Two names that hold the
-same object see each other's changes:
+A `class` looks like a struct in its declaration, but a value of a class is a **reference** to an object allocated on the garbage-collected heap. Copying a class variable copies the reference, not the object, so two bindings pointing to the same instance observe each other's changes.
+
+Because `this` in a class method is already a reference to that heap object, a plain `fn` on a class can mutate the object's `var` fields directly without needing `mut fn` — and callers can invoke that method even through a `let` binding:
 
 ```lyric
 import std.io { println };
 
 class Account {
+    pub owner: string,
     var balance: int,
 
-    mut fn deposit(amount: int): void {
+    static fn open(owner: string, initial: int = 0): Account {
+        return Account { owner = owner, balance = initial };
+    }
+
+    fn deposit(amount: int): void {
         this.balance += amount;
+    }
+
+    fn summary(): string {
+        return f"{this.owner}: {this.balance}";
     }
 }
 
 fn main(): void {
-    let mine = Account { balance = 10 };
+    let mine = Account.open("Ada", initial: 10);
     let shared = mine;
     shared.deposit(5);
-    println(f"{mine.balance}");
+    println(mine.summary());
 }
 ```
 
 ```output
-15
+Ada: 15
 ```
 
-A `let` holding a class keeps naming the same object; the object itself can still change through
-its `mut fn`s. Use a class for something that has an identity — an account, a connection, a node
-that several others point to — and a struct for a value, like a point or a date. When in doubt, a
-struct: copying it is cheap, and nobody changes it behind your back.
+A `let` holding a class prevents rebinding the variable `mine` to a *different* `Account`, while the object behind `mine` remains mutable through its `var` fields. Fields without `var` (like `owner` above) stay immutable for the lifetime of the object.
+
+> **Note:** When you need to check whether two class variables refer to the exact same object on the heap (reference identity), conform the class to `Identity` or compare with `same(a, b)`.
 
 ## Enums
 
-An enum is a value that is exactly one of its **variants**. The simplest have no data:
+An `enum` defines a type whose value is always exactly one of its listed **variants**. Simple enums carry no extra data:
 
 ```lyric
 import std.io { println };
@@ -178,13 +199,17 @@ green
 blue
 ```
 
-Where the type is known, `.Blue` is enough: the compiler knows which enum it is. A `match` must
-cover every variant; one that forgets a variant does not compile.
+Where the compiler already knows the expected enum type — such as an argument to `name` or a `let c: Color = .Red;` binding — you can omit the enum name and write `.Blue`. Every `match` on a standard enum must cover all of its variants or the build fails.
 
-### Variants that carry data
+### Unit, tuple, and struct variants
 
-A variant can carry values — by position in parentheses, or by name in braces. An enum's own
-methods follow its variants, after a `;`:
+Variants can carry data in two forms alongside plain unit variants:
+
+- **Tuple variants** carry positional values in parentheses: `Circle(float)`.
+- **Struct variants** carry named fields in braces: `Rect { width: float, height: float }`.
+- **Unit variants** carry no payload: `Empty`.
+
+When an enum also declares methods or `static fn` factories, a semicolon `;` separates the variant list from the members:
 
 ```lyric
 import std.io { println };
@@ -193,6 +218,10 @@ enum Shape {
     Circle(float),
     Rect { width: float, height: float },
     Empty;
+
+    static fn unitSquare(): Shape {
+        return .Rect { width = 1.0, height = 1.0 };
+    }
 
     fn area(): float {
         return match (this) {
@@ -204,7 +233,12 @@ enum Shape {
 }
 
 fn main(): void {
-    let shapes = [Shape.Circle(1.0), Shape.Rect { width = 2.0, height = 3.0 }, Shape.Empty];
+    let shapes = [
+        Shape.Circle(1.0),
+        Shape.Rect { width = 2.0, height = 3.0 },
+        Shape.unitSquare(),
+        Shape.Empty,
+    ];
     for (s in shapes) {
         println(f"{s.area()}");
     }
@@ -214,12 +248,46 @@ fn main(): void {
 ```output
 3.0
 6.0
+1.0
 0.0
 ```
 
-In a pattern, a variant is written with its dot. A bare name there is a new binding that matches
-anything — the compiler says so where a variant of that name exists.
+> **Warning:** In a `match` pattern, a variant always needs a leading dot (`.Empty`) or its enum prefix (`Shape.Empty`). A bare identifier like `Empty => ...` is a variable binding that matches *anything* — and the compiler rejects it (`LYR-SEM0111`) whenever a variant of that name exists on the enum.
 
-An enum is how Lyric says "one of these": a result that is a value or an error, a token of a
-parser, a command a program reads. The next chapter, [Patterns](patterns.md), shows everything
-`match` can take apart.
+### Recursive enums with `Box<T>`
+
+Because an enum is a value type stored inline, a variant cannot directly contain another value of the same enum — its size in memory would be infinite. To build recursive data structures like expression trees or linked lists, wrap the recursive child in `Box<T>` (a prelude class that holds a single `value: T` field behind a heap reference):
+
+```lyric
+import std.io { println };
+
+enum Expr {
+    Num(int),
+    Add(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>);
+
+    fn eval(): int {
+        return match (this) {
+            .Num(n) => n,
+            .Add(left, right) => left.value.eval() + right.value.eval(),
+            .Neg(inner) => -inner.value.eval(),
+        };
+    }
+}
+
+fn boxExpr(e: Expr): Box<Expr> {
+    return Box { value = e };
+}
+
+fn main(): void {
+    // -(2 + 5)
+    let expr = Expr.Neg(boxExpr(.Add(boxExpr(.Num(2)), boxExpr(.Num(5)))));
+    println(f"{expr.eval()}");
+}
+```
+
+```output
+-7
+```
+
+An enum is Lyric's primary tool for modeling alternatives — parser tokens, AST nodes, state machines, and structured errors. The next chapter, [Patterns](patterns.md), explores everything you can do when taking values apart.

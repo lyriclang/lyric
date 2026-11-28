@@ -1,14 +1,12 @@
 # Getting started
 
-This chapter installs the toolchain, makes a package and runs it. Lyric compiles a program through
-C into one native binary, so besides the toolchain you need a C compiler.
+This chapter walks through installing the Lyric toolchain, creating a package, and running, checking, formatting, and testing your code. Lyric compiles programs through C into a single native binary, so alongside the Lyric toolchain you will have a C compiler ready to produce executables for your machine.
 
-## Installing
+## Installing the toolchain
 
-Lyric 5 is in development; nothing is released yet. Every change to `main` is built into the `dev`
-prerelease on GitHub: <https://github.com/lyriclang/lyric/releases/tag/dev>. Take the archive for
-your system — Linux (x64 or ARM64), macOS (ARM64 or x64) or Windows (x64) — and unpack it where you keep
-tools:
+Lyric 5 is in active preview (`5.0 preview`). Rolling development builds for Linux (`x64` and `ARM64`), macOS (`ARM64` and `x64`), and Windows (`x64`) are published on the [Download](../download/) page and in the [`dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev).
+
+Download the archive for your platform and unpack it into a directory on your `PATH`, for example `~/.local/lyric`:
 
 ```sh
 mkdir -p ~/.local/lyric
@@ -16,14 +14,15 @@ tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
 export PATH="$HOME/.local/lyric:$PATH"
 ```
 
-The archive holds the command `lyric5`, the standard library and the runtime's C source. Until the
-first release the command is called `lyric5`; this Book writes `lyric`, and every `lyric` here is
-`lyric5` for now.
+> **Note:** Preview archives name the binary `lyric5` until the `5.0.0` release. Throughout this book, examples write `lyric` — if you installed a preview build, substitute `lyric5` (or alias `lyric=lyric5` in your shell).
 
-The C compiler is `zig`, version 0.16.0. `lyric5 toolchain install zig` fetches it from zig's
-mirrors, checks zig's signature and puts it under `~/.lyric`, where `lyric` looks before your
-`PATH`; a zig, clang or gcc on the `PATH` works too, and `LYRIC_CC` names one over both.
-`lyric5 --version` says which one it found:
+The archive contains the compiler CLI, the standard library (`std`), and the C runtime source. To turn emitted C into native machine code, Lyric uses `zig` (`0.16.0`) by default. Install the pinned `zig` toolchain directly with:
+
+```sh
+lyric5 toolchain install zig
+```
+
+Lyric stores managed compilers under `~/.lyric`, checking there before your `PATH`. An existing `zig`, `clang`, or `gcc` on your `PATH` also works, and setting `LYRIC_CC` overrides both. Verify your setup with `--version`:
 
 ```text
 $ lyric5 --version
@@ -32,24 +31,20 @@ lyric 5.0.0-dev.20261023+6d7bd38
   c compiler  zig 0.16.0 (/usr/bin/zig)
 ```
 
-The runtime comes prebuilt for your system. A build with another C compiler than zig 0.16.0, for another
-target, or with another collector or a sanitizer builds it from its source first, once; that build
-takes a little longer than the ones after it.
+The runtime is shipped prebuilt for tier-1 targets. The first time you build with a different C compiler, target triple, or sanitizer profile, Lyric compiles the runtime from C once and caches it for subsequent builds.
 
-## Several toolchains
+## Managing multiple toolchains
 
-`lyric toolchain` keeps toolchains side by side under `~/.lyric` (`LYRIC_HOME` puts them elsewhere)
-and checks each before it is in place: the channel's list is signed, and every archive is checked
-against it. `~/.lyric/bin` on your `PATH` runs the default:
+`lyric toolchain` keeps multiple compiler versions side by side under `~/.lyric` (override with `LYRIC_HOME`) and verifies cryptographic signatures and hashes before activating any download. Put `~/.lyric/bin` on your `PATH` to run your chosen default:
 
 ```sh
-lyric toolchain install stable     # or dev, or a version such as 5.0.0
-lyric toolchain list               # the installed ones; --available, what the channels offer
+lyric toolchain install stable     # or dev, or an explicit version such as 5.0.0
+lyric toolchain list               # installed toolchains (--available lists remote channels)
 lyric toolchain default 5.0.0
-lyric toolchain update             # the newest of the default's channel, beside it
+lyric toolchain update             # fetch the newest build on the active channel
 ```
 
-A package can name the least toolchain it needs, in `lyric.toml`:
+A package can also declare the minimum toolchain version it requires inside `lyric.toml`:
 
 ```toml
 [package]
@@ -58,22 +53,9 @@ version = "0.1.0"
 toolchain = "5.1"
 ```
 
-A command in that package then runs with an installed toolchain that is 5.1 or later — the default
-where it is — whichever one you started; at a terminal, one is offered for installing where none
-is. `LYRIC_TOOLCHAIN=local` runs the one you started, and `LYRIC_TOOLCHAIN=5.1.0` a version.
+Inside that package, `lyric` automatically selects an installed toolchain matching `5.1` or newer (or prompts to install one in an interactive terminal). You can override that selection at any time with `LYRIC_TOOLCHAIN=local` or `LYRIC_TOOLCHAIN=5.1.0`. Where a package needs a fix from a specific development snapshot, pin the date tag such as `toolchain = "5.0.0-dev.20261119"`.
 
-A development build of 5.1 counts as 5.1 for that pin. Where a package needs a fix that only a
-newer development build has, it names that build by its day, `toolchain = "5.0.0-dev.20261119"`:
-the development build of that day or a later one meets it, and so does every release of 5.0.0 or
-after. At a terminal the newest development build is offered.
-
-`lyric toolchain` asks the mirror first and GitHub after it. What one of them serves wrongly is said
-in a warning and the other asked: only a signature and a hash make anything acceptable, wherever it
-came from. `LYRIC_MIRROR` names a mirror of your own in place of both, with its key in
-`LYRIC_MIRROR_KEY`.
-
-To check a first download by hand, before you have a `lyric` to do it for you, use
-[minisign](https://jedisct1.github.io/minisign/) and the key of its channel:
+`lyric toolchain` queries the primary mirror first and falls back to GitHub if needed, validating signatures against embedded channel keys. (`LYRIC_MIRROR` and `LYRIC_MIRROR_KEY` configure a custom mirror.) To verify an initial download manually before you have `lyric` installed, use [minisign](https://jedisct1.github.io/minisign/) with the channel public key:
 
 ```text
 dev      RWQM0eXpRYf8iCHBHUgYJPQOdE1oXy+fpGIov6Kz1PlP7Wp2llW+CCOv
@@ -81,32 +63,25 @@ stable   RWRzuPHBZrHnLIGQOgkuBJqmlH9C0P5rHYKFHlPd/8S1dreWrbTox657
 reserve  RWShnZuifvfSSrKoQURRq3baivxxQTHuAXLJxOgsLU0Sz/R1JJ1P8RTH
 ```
 
-A signature says that a file came out of the project's release pipeline. It says nothing about
-whether the code is good, and a toolchain trusts the keys it was built with for as long as it runs.
+To inspect every active setting — the chosen C compiler, target, profile, and lint levels together with where each setting came from — run `lyric env`.
 
-`lyric env` says what a build here reads and where each value comes from — the C compiler and zig
-(`installed` or `PATH`), the profile, and each lint's level with who set it (`-D`, `[lints]`).
+## Creating your first package
 
-## Coming from Lyric 4
+Every Lyric program lives in a **package**: a directory containing a `lyric.toml` manifest and source files under `src/`. Create a new binary package with `lyric new`:
 
-`lyric fix --from-4` migrates a Lyric 4 program: run it in the directory of its `lyric.json`, or name one
-file. It reads the program with Lyric 4.6's own checker, so the program has to check with 4.6 first, then
-rewrites the files in place — the module headers go, the imports name Lyric 5's modules, `lyric.json`
-becomes `lyric.toml`, `resume c` becomes `c.next()!`, `{avg:N2}` becomes `{avg:,.2f}` — and lists in
-`fix-from-4.txt` what it leaves to you. `--dry-run` shows the changes
-as a diff first. Then `lyric check` says what is left.
-
-## A package
-
-A program lives in a **package**: a directory with a manifest, `lyric.toml`, and its source under
-`src/`. `lyric new` makes one:
+```sh
+lyric new hello
+```
 
 ```text
-$ lyric new hello
 created program package 'hello' in /home/you/hello
 ```
 
-The manifest names the package and its version:
+> **Tip:** Use `lyric init` to turn an existing directory into a package, or add `--lib` to create a library package instead of an executable program.
+
+Inside `hello/`, you will find two files and a `.gitignore`:
+
+1. **`lyric.toml`** — the package manifest, declaring the package name, version, dependencies, profiles, and lint settings:
 
 ```toml
 [package]
@@ -114,7 +89,7 @@ name = "hello"
 version = "0.1.0"
 ```
 
-and `src/main.lyr` is the program:
+2. **`src/main.lyr`** — the entry point of your program:
 
 ```lyric
 import std.io { println };
@@ -128,12 +103,11 @@ fn main(): void {
 Hello, world!
 ```
 
-A program starts at `main`. `println` comes from the standard library's module `std.io`, and the
-`import` at the top names what the file takes from it. A statement ends with `;`.
+Every program begins at `fn main(): void`. Statements end with `;`, and `import std.io { println };` brings the [`println`](../std/io/) function from the standard library's I/O module into scope.
 
-## Building and running
+## Running, building, and checking
 
-In the package's directory, `lyric run` builds the program and runs it:
+Move into the package directory and run `lyric run` to compile and execute the program:
 
 ```text
 $ cd hello
@@ -152,17 +126,9 @@ $ lyric run
 Hello, world!
 ```
 
-The lines before the greeting are the build's, on the standard error: each step that does work
-says what it works on and, when it is done, how long it took; `Finished` says how long it all took,
-`Produced` what came of it. Run it again and nothing has changed — no step is said, and a `Summary`
-says the C units came from the cache. In a log, where a line cannot be finished later, each step
-says its line as it starts and a `Timings` line gives the times at the end. The first build of a
-profile also compiles the runtime, once for every program on the machine. `-v` says more: each
-package, each C unit with its time, each command; `-q` says none of these lines, only the findings.
+The build pipeline prints its progress to standard error and caches compiled C units aggressively — run `lyric run` again without editing any files and cached units are reused immediately. Pass `-v` to inspect each C unit and command line, or `-q` to suppress progress lines and show only diagnostics and program output.
 
-`lyric build` builds without running; the binary lands under `out/`, by profile and target —
-`out/debug/x86_64-linux-gnu/hello` on Linux. The default profile is `debug`: quick to build, with
-checks and debug information. `--profile release` builds the optimized program:
+When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release`:
 
 ```text
 $ lyric build --profile release
@@ -170,21 +136,52 @@ $ ./out/release/x86_64-linux-gnu/hello
 Hello, world!
 ```
 
-`lyric check` says what a build would say about the program, without making a binary — the
-quickest way to hear about a mistake. The chapter [What the compiler tells you](diagnostics.md)
-reads what it says.
+| Profile | Optimization | Debug Info | Overflow Checks | Typical Use |
+|---|---|---|---|---|
+| `debug` (default) | None (`opt 0`) | Included (DWARF / PDB) | Enabled | Everyday development, fast rebuilds, debugging |
+| `release` | Optimized | Stripped or minimal | Enabled | Production binaries and performance measurements |
 
-## Debugging
+> **Note:** Integer overflow checks stay enabled in both `debug` and `release` profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in [Values and types](values-and-types.md).
 
-A debug build carries debug information, and its C names a field and a local as the program
-does, so a debugger shows `p.x`, not a name the compiler made. `lyric dap` is the debug adapter
-an editor starts: it builds the program and hands it to LLVM's `lldb-dap`, which you install
-beside the toolchain (`LYRIC_LLDB_DAP` names one that is not on the `PATH`); a panic stops the
-program where it happens. In plain lldb, `command source lldb/lyric.lldbinit` from the
-toolchain's directory shows Lyric's strings, arrays and enums.
+During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
 
-On Windows `lyric dap` is measured, not promised: LLVM 20's `lldb-dap.exe` needs the Python its
-lldb was built with (`python310.dll`) and, on the machines measured, ends as it starts even
-then. The program carries a PDB there, which Visual Studio's debugger reads.
+```sh
+lyric check
+```
 
-Next, [a first program](first-program.md) that does a little more than greet.
+If the compiler rejects something, [What the compiler tells you](diagnostics.md) explains how to read diagnostics, and `lyric explain <CODE>` prints detailed help for any diagnostic code right in your terminal.
+
+## Testing and formatting
+
+Lyric ships with a built-in test runner and canonical code formatter so every project follows the same conventions out of the box:
+
+- **`lyric test`** compiles all `@Test` functions (in `src/` and `tests/`) as well as runnable documentation examples (`/// ```lyric`) and runs each test in isolation. Filter tests by name with `lyric test -f <pattern>`.
+- **`lyric fmt`** formats every `.lyr` file in the package in place. Use `lyric fmt --check` (or `lyric fmt --check --diff`) in CI to verify formatting without modifying files.
+- **`lyric fix`** automatically applies safe compiler suggestions (such as removing unused imports or changing unmutated `var` bindings to `let`).
+
+See [Testing and tools](testing-and-tools.md) for a complete tour of writing tests, benchmarks, and doc tests.
+
+## Toolchain command reference
+
+| Command | Purpose |
+|---|---|
+| `lyric new <name>` | Create a new package directory (`--lib` for a library) |
+| `lyric init` | Initialize a package inside the current directory |
+| `lyric run` | Build and run the current package |
+| `lyric build` | Build an executable or library (`--profile release`) |
+| `lyric check` | Type-check and run `comptime` checks without linking |
+| `lyric test` | Run `@Test` unit tests and doc-comment examples |
+| `lyric fmt` | Format Lyric source files (`--check`, `--diff`) |
+| `lyric fix` | Apply safe automated fixes (`--from-4` for Lyric 4 migration) |
+| `lyric explain <code>` | Explain a compiler error or lint code |
+| `lyric toolchain` | Install, list, update, and select compiler toolchains |
+| `lyric env` | Display resolved toolchain, C compiler, profile, and lint settings |
+| `lyric lsp` / `lyric dap` | Start the Language Server or Debug Adapter for editors |
+
+## Debugging and migrating from Lyric 4
+
+Debug builds preserve source names in emitted C (`p.x` rather than mangled temporaries) and include full debug symbols. `lyric dap` launches LLVM's `lldb-dap` debugger (`LYRIC_LLDB_DAP` sets a custom path), stopping right where a panic occurs. In plain `lldb`, load `lldb/lyric.lldbinit` from the toolchain directory to pretty-print Lyric strings, arrays, and enums. On Windows, debug builds generate a PDB for Visual Studio's debugger (`lyric dap` is experimental on Windows because `lldb-dap.exe` depends on a matching `python310.dll`).
+
+If you have existing Lyric 4 code, `lyric fix --from-4` upgrades your package in place — rewriting module headers, updating imports to Lyric 5 modules, converting `lyric.json` to `lyric.toml`, updating `resume c` to `c.next()!`, and adjusting format strings — while writing remaining manual items to `fix-from-4.txt`. Preview changes first with `--dry-run`, or read [Coming from Lyric 4](coming-from-lyric-4.md).
+
+Next, let's put this toolchain to work by building [A first program](first-program.md).

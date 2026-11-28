@@ -1,165 +1,130 @@
-# Coming from Lyric 4
+# Coming from Lyric 4 (and other languages)
 
-Lyric 5 is a new language with an old name. Lyric 4 ran on a virtual machine on .NET; Lyric 5
-compiles through C to a native binary, with a runtime of its own, a collector, and tasks on
-stacks of their own. The surface kept much of what worked, and changed what the design round
-found wrong. This chapter is for a reader who knows Lyric 4: what to unlearn, and why.
+Lyric 5 keeps the surface ergonomics of Lyric 4 while compiling natively through C with a
+non-moving tracing collector, stackful cooperative tasks, and first-class C interop. The first half
+of this chapter covers what changed from Lyric 4; the second half gives quick mental-model maps for
+developers arriving from **Rust**, **Go**, **C / Zig**, and **C# / TypeScript**.
 
-Much stays as it was: `?T` and `x!`, `throws T` and `catch (e: T)`, `Coroutine<T>` with
-`next()`, `List<int>.of`, `push`, interfaces with `::`, `@Test` and `assertEq`.
+## Coming from Lyric 4
 
-**Several interfaces after `::` are joined with `&`**: `struct Item :: Codable & Equatable`, and
-`<T :: Ordered & Display>`. Lyric 4 wrote them as a list, `:: [Codable, Equatable]`; in Lyric 5 a
-list of types in brackets is a set — one of them, as in `throws [A, B]` — so a conformance is not
-written that way. One interface may still stand in brackets, `:: [Codable]`.
+Much remains familiar: `?T`, `x!`, `throws`, `catch (e: T)`, `Coroutine<T>` with `next()`,
+`List<T>`, `@Test`, and `assertEq`. Here are the key differences to unlearn:
 
-## The first hour
+1. **Interfaces join with `&`**: write `struct Item :: Codable & Equatable` and
+   `<T :: Ordered & Display>`. In Lyric 5, square brackets denote a *type set* (as in
+   `throws [A, B]`), so `:: A` or `:: A & B` replaces `:: [A, B]`.
+2. **Module paths and grouped imports**: `println` lives in `std.io` (not `std.io.console`), and
+   you can group imports (`import std { io { println }, fs };`), prefix intra-package imports with
+   `self.` (`import self.helpers { compute };`), or place `import` statements inside a block or
+   function. Use `@ForbidImport("std.fs")` on `module;` to enforce architectural boundaries.
+3. **No `module ...;` header**: file paths under `src/` name modules automatically. A bare `module;`
+   appears only when attaching module-level attributes (`@When`, `@Allow`, `@ForbidImport`).
+4. **`main` takes no parameters and may throw**: read CLI arguments with `std.os.args()`. An
+   uncaught `Error` leaving `main` prints its message and exits with `1`; a panic exits with `101`.
+5. **Manifest is `lyric.toml`**: declarative TOML replaces `lyric.json`.
+6. **Fields are immutable by default**: only fields declared `var` can be reassigned. `class`
+   methods can mutate `this` fields directly, whereas `struct` methods that mutate `this` must be
+   marked `mut fn`.
+7. **Checked arithmetic**: signed and unsigned overflow panics in every build profile (`LYR-RT0002`);
+   wrapping arithmetic is explicit via `+%`, `-%`, `*%`. `int` and `int64` are the same 64-bit type.
+8. **Strings, f-strings, and lengths**: `s.length()` returns UTF-8 byte count in $O(1)$ (`s.chars()`
+   walks Unicode scalar values), and `length()` is a method on arrays too. F-strings use Python/Rust
+   format specs (`{pi:.2f}`, `{n:>5}`) instead of .NET format strings (`{pi:N2}`).
+9. **Patterns and `if let` expressions**: enum variants in patterns carry a leading dot (`.Red =>`)
+   so typos never become wildcard bindings, and `if (let pat = expr) thenExpr else elseExpr` works
+   directly as an expression.
+10. **Explicit `try` marks**: every call that can `throw` requires `try`, `try?`, or `try!` (or an
+    enclosing `try { ... }` block). The error root is `Error` (replacing `Throwable`).
+11. **Tasks replace `Coroutine<Wait>`**: `main` runs inside a task scheduler automatically. Use
+    `std.task.spawn` / `TaskScope` for concurrent tasks, `Coroutine<T>` (`next()`) for synchronous
+    generators, and `std.thread` + `std.sync` for multi-core OS threads.
+12. **Visibility & hashing**: top-level declarations default to **internal** (package-wide) instead
+    of file-private; use `private` for module-private and `pub` for cross-package exports. Hashing
+    uses `Hasher` (`hash(&h: Hasher)`) with SipHash (`Map` iteration order varies per run).
+13. **Tooling & FFI**: one `lyric` CLI replaces `lyrc`/`lyrvm`; `extern "dotnet"` and `--grant` are
+    gone, replaced by `extern "C"` (`std.ffi`) and OS-level sandboxing. Run `lyric fix --from-4` to
+    automate most syntactic rewrites, then inspect remaining diagnostics with `lyric check`.
 
-**Imports name the module, not a submodule.** `println` is `std.io`'s:
+Here is a quick Lyric 4 -> Lyric 5 comparison in code:
 
 ```text
-import std.io.console { println };     // Lyric 4
+// Lyric 4:
+module app.main;
+import std.io.console { println };
+struct Pair :: [Equatable, Display] { x: int, y: int }
 ```
 
 ```lyric
 import std.io { println };
 
+struct Pair :: Equatable & Display {
+    var x: int,
+    y: int,
+
+    fn show(): string {
+        return f"({this.x}, {this.y})";
+    }
+}
+
 fn main(): void {
-    println("hello");
+    var p = Pair { x = 1, y = 2 };
+    p.x += 1;
+    let parsed = try? int.parse("42");
+    let doubled = if (let n = parsed) n * 2 else 0;
+    println(f"{p} -> {doubled}");
 }
 ```
 
 ```output
-hello
+(2, 2) -> 84
 ```
 
-**No module header.** A file's path names its module; `module app.geometry;` is gone. A bare
-`module;` remains only as a place for attributes that concern the whole module.
+---
 
-**`main` takes no arguments and may throw.** The command line is `std.os.args()`, and an error
-that leaves `main` ends the program with its message and the exit code 1 (a panic ends it with
-101):
+## Mental-model guides for other languages
 
-```lyric,no_run
-import std.io { println };
-import std.os { args };
+### Coming from Rust
 
-fn main(): int throws Error {
-    let given = args();
-    println(f"{given.length() - 1} arguments");
-    return 0;
-}
-```
+| Concept | Rust | Lyric 5 |
+|---|---|---|
+| **Memory & lifetimes** | Ownership, move semantics, borrow checker (`'a`, `&mut`). | Value-semantic `struct`s (stack/inline) + reference `class`es managed by a non-moving tracing GC. Scoped places (`&x`) cannot escape into closures/fields. |
+| **Nullability** | `Option<T>` (`Some`/`None`). | `?T` (`T` or `null`), `??`, `?.`, flow-sensitive narrowing (`if (x != null)`), `if (let v = x) a else b`, `!`. |
+| **Errors** | `Result<T, E>` + `?`; `panic!`. | Checked `throws E` / `throws [A, B]` + `try`, `try?`, `try!`, `try { ... } catch`, `using let` (`Closeable`), `panic(...)`. |
+| **Polymorphism** | `trait` + `impl Trait for Type` + `dyn Trait`. | `interface` + `:: A & B` + `extend Type :: A`. Generic bounds monomorphize; interface types dispatch dynamically. |
+| **Concurrency** | `async`/`await` + Tokio (`Send`/`Sync`) or `std::thread`. | Stackful cooperative tasks (`std.task`, `TaskScope`, `Channel<T>`) with no function-coloring (`async` not needed) + OS threads (`std.thread`, `std.sync`). |
+| **C FFI** | `extern "C"`, `#[repr(C)]`, `unsafe`, `*mut T`, `CStr`, `bindgen`. | `extern "C"`, `@Layout(C)`, `unsafe { ... }`, `Ptr<T>`, `CStr` (zero-copy `string` coercion), `Callback<C>`, `GcHandle<T>`, built-in `lyric bindgen`. |
 
-**The manifest is `lyric.toml`**, read and never run, where Lyric 4 had `lyric.json`.
+### Coming from Go
 
-## Values
+| Concept | Go | Lyric 5 |
+|---|---|---|
+| **Memory** | Garbage-collected structs & pointers. | Value `struct`s (copied on assignment; `mut fn` for `this` mutation) + GC-managed `class` references (direct `this` mutation). |
+| **Nullability** | Any pointer/interface/slice/map can be `nil`. | Non-null by default; only `?T` can be `null`, enforced statically. |
+| **Errors** | Multiple return `(T, error)` + `if err != nil`. | Typed `throws [A, B]` clauses checked by the compiler; call sites marked `try`, `try?`, or `try expr catch fallback`; `defer` and `using let` run on unwind. |
+| **Interfaces** | Structural (implicit satisfaction). | Nominal (`:: Interface` on type or via `extend Type :: Interface`, even for third-party types in your package). |
+| **Concurrency** | M:N goroutines + channels + `select` + `sync`. | Cooperative `std.task` tasks + `TaskScope` (structured concurrency) + `Channel<T>` + `Select` + explicit `std.thread` (`Thread`, `Pool`, `parallelMap`) and `std.sync` (`Mutex<T>`, `RwLock<T>`, `Atomic<T>`). |
+| **C FFI** | `cgo` (`import "C"`). | Direct C emission: `extern "C"`, `@Layout(C)`, `Ptr<T>`, `[native]` / `[native.vendor]` in `lyric.toml`, `build.lyr`, `lyric bindgen`. |
 
-**A field is written only where it says `var`.** In Lyric 4 every field was writable. Now `var`
-means the same in a field as in a local — it may change:
+### Coming from C and Zig
 
-```lyric
-import std.io { println };
+| Concept | C / Zig | Lyric 5 |
+|---|---|---|
+| **Memory** | Manual `malloc`/`free` or allocators. | Automatic Immix tracing GC for `class`es, arrays, and strings; stack/inline `struct`s; explicit `alloc`/`free` only inside `unsafe` for C interop. |
+| **Safety & bounds** | UB on out-of-bounds / signed overflow (C), runtime safety modes (Zig). | Bounds-checked indexing and overflow-checked integer arithmetic (`LYR-RT0002`) in every profile; explicit wrapping via `+%`, `-%`, `*%`; `unsafe { ... }` isolated to `std.ffi` memory ops. |
+| **Errors** | Sentinel/errno (C) or `!T` error unions + `try`/`errdefer` (Zig). | Typed `throws [A, B]`, `try` / `try?` / `try!`, `defer`, `using let`. |
+| **Metaprogramming** | C preprocessor (`#ifdef`, macros) or Zig `comptime` / `@import`. | Typed `comptime` + `comptime if` + `@When`, `std.meta` (`fields<T>()`, `variants<E>()`), and hygienic AST macros (`quote { ... }`). |
+| **C FFI** | Native headers / `@cImport`. | `bindings = [{ header = "...", module = "..." }]` in `lyric.toml` or `lyric bindgen`, `@Layout(C)` structs/enums/vtables, `Ptr.of(&x)`, `copyBytes`. |
 
-struct Counter {
-    var count: int = 0,
-    name: string,
-}
+### Coming from C# and TypeScript
 
-fn main(): void {
-    var c = Counter { name = "clicks" };
-    c.count += 1;
-    println(f"{c.name}: {c.count}");
-}
-```
+| Concept | C# / TypeScript | Lyric 5 |
+|---|---|---|
+| **Runtime & build** | CLR JIT/AOT (C#) or V8/Node/Bun (TS). | Compiles ahead-of-time via C to a native single binary (or `--lib` / `--shared`) with no VM. |
+| **Values vs references** | `struct` vs `class` (C#), objects by ref (TS). | `struct` (value, immutable unless `var` / `mut fn`, updated with `with`) vs `class` (GC reference, direct `this` mutation). |
+| **Nullability** | Nullable ref types / `T \| null \| undefined`. | Sound `?T` checked everywhere; `??`, `?.`, flow narrowing, `if (let v = x) ... else ...`. |
+| **Errors** | Unchecked exceptions (`throw`/`try`/`catch`). | Typed checked `throws E` clauses with explicit `try` at throwing calls (zero hidden control flow). |
+| **Concurrency** | `async`/`await` (`Task<T>` / `Promise<T>`). | `std.task.spawn` -> `Task<T> throws E` + `await()`, **without** `async` coloring on intermediate functions; `TaskScope` prevents orphaned tasks. |
+| **Interop** | P/Invoke / N-API. | `extern "C"`, `@Layout(C)`, `CStr` zero-copy `string` coercion, `Callback<C>`, `Library.open` + `verifyInterface<I>()`. |
 
-```output
-clicks: 1
-```
-
-**Overflow panics**, in every profile, where Lyric 4 wrapped silently. A wrap you want is
-spelled: `+%`, `-%`, `*%`. **`int` is `int64`**, one type with two names; Lyric 4 kept them apart.
-
-**A string's `length()` is its bytes**, in constant time; `charCount()` counts characters.
-`length()` takes parentheses on everything — arrays too, which had a field `length` in Lyric 4.
-
-**Numbers become text through an f-string**, `f"{n}"`, and are formatted there with one small
-language of its own — `{pi:.2f}` instead of .NET's `{pi:N2}`:
-
-```lyric
-import std.io { println };
-
-fn main(): void {
-    let pi = 3.14159;
-    let n = 42;
-    println(f"{pi:.2f} {n} {n:>5}|");
-}
-```
-
-```output
-3.14 42    42|
-```
-
-**A variant in a pattern has a dot**: `.Red =>`. A bare name in a pattern always binds a new
-variable, so a misspelled variant can no longer turn into a catch-all. **Varargs** are
-`values: int...`, and an array is spread into them as `f(xs...)`. String escapes are `\u{…}`;
-`\xNN` stays for byte strings.
-
-## Errors
-
-**Every call that can throw is marked `try`.** Lyric 4 let throwing calls stand unmarked; now the
-reader sees each place an error can come from, and the compiler refuses the call without it. The
-twin functions `text` and `textOrThrow` are one function again: it throws, and `try?` makes an
-absent value of the error where that is what you want:
-
-```lyric
-import std.io { println };
-
-fn main(): void {
-    let n = try? int.parse("twelve");
-    println(n == null);
-}
-```
-
-```output
-true
-```
-
-The root of what is thrown is `Error`, where Lyric 4 had `Throwable`. A function may name several:
-`throws [ParseError, IoError]`, and `catch (e in [A, B])` takes either.
-
-## Tasks
-
-Lyric 4 ran coroutines of `Coroutine<Wait>` under a `run()` loop. In Lyric 5, `spawn` starts a
-task and returns its handle — `Task<T> throws E` —, `await()` gives its result, and `main` is
-itself a task: there is no loop to start. A task may wait anywhere, in any function, without that
-function being marked. A coroutine is still a `Coroutine<T>`, resumed with `next()`; `resume` is
-gone. [Tasks and coroutines](tasks-and-coroutines.md) has the whole story.
-
-## Visibility
-
-A declaration without `pub` is **internal**: seen in the whole package, not only in its own
-module as in Lyric 4. `private` keeps it to its module.
-
-## What is gone
-
-- **The virtual machine and its tools.** There is no bytecode file and no `lyrc`, `lyrvm` and the
-  others beside it: one `lyric` command with its verbs builds, runs, tests, formats and serves the
-  editor.
-- **`extern "dotnet"`.** C is the one foreign language (`extern "C"`; see [C
-  libraries](c-libraries.md)).
-- **Capabilities and `--grant`.** A native program has the rights its process has; a sandbox is
-  the operating system's job, or the job of the embedding host.
-- **Hashing by `hash(): int`.** A type hashes by feeding a `Hasher` (`hash(&h: Hasher)`), and a
-  `Map` is SipHash — which also means its order differs from run to run. Never rely on it.
-
-## Moving a program
-
-`lyric fix --from-4` rewrites what can be rewritten mechanically — imports, the module header,
-fields that are written, `try` marks, patterns, interfaces joined with `&` — and leaves a note for what needs a person: a
-place where wrapping arithmetic was relied on, a string indexed by character. The result is a
-start, not a promise; build it and read what `lyric check` says next. [What the compiler tells
-you](diagnostics.md) explains how.
-
-This is the Book's last chapter. From here, the standard library's reference has every module —
-on the website, or for a package of your own from `lyric doc` — and the specification every rule.
+This is the final chapter of the narrative guide. Keep the [Quick-reference cheat sheet](cheat-sheet.md)
+bookmarked alongside `lyric doc`, `lyric explain`, and the standard library reference.

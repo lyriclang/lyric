@@ -1,15 +1,17 @@
 # Testing and tools
 
-A program that works today should still work after the next change. This chapter is about the
-tests that make sure of it, and the other tools `lyric` brings along: the formatter, the fixer, the
-documentation, the editor support.
+A program that works today should still work after the next refactor. This chapter covers writing
+and organizing tests with `@Test` and [`std.test`](../std/test/), benchmarking with `@Bench`,
+formatting, static checks and automated fixes, lint control with attributes and `lyric.toml`,
+documentation and public API diffing, and editor/debugger support.
 
-## Tests
+## Writing tests (`@Test` and `std.test`)
 
-A test is a function marked `@Test`: no parameters, returning nothing, allowed to throw. It
-checks with the assertions of `std.test`, and fails when one does not hold:
+A test is a non-private function marked `@Test` with no parameters and a `void` return type (it may
+declare `throws`). Assertions live in [`std.test`](../std/test/), and any failed assertion or
+unhandled error fails the test:
 
-```lyric
+```lyric,no_run
 import std.test { assertEq, assertTrue };
 
 fn discounted(cents: int, percent: int): int {
@@ -17,89 +19,122 @@ fn discounted(cents: int, percent: int): int {
 }
 
 @Test
-fn aFifthOffAHundred() {
+fn aFifthOffAHundred(): void {
     assertEq(discounted(10000, 20), 8000);
 }
 
 @Test
-fn nothingOffIsTheSame() {
+fn nothingOffIsTheSame(): void {
     let price = 999;
     assertEq(discounted(price, 0), price);
     assertTrue(discounted(price, 100) == 0);
 }
+
+fn main(): void {}
 ```
 
-Tests can stand beside the code they test, in a module under `src/`, or in modules of their own
-under `tests/`. A module under `tests/` is part of the package: it imports the package's modules by
-their names, and sees what is not private. A package `prices` with its code in `src/discount.lyr`
-has its tests in, say, `tests/discount.lyr`:
+### Assertions and subtests
+
+[`std.test`](../std/test/) provides expressive assertions whose failure messages include the actual
+expression text (via `@callerExpr`), the actual and expected `Debug` values, and — for long strings
+or multi-line output — the exact line or character where they first diverge:
+
+| Assertion | What it checks |
+|---|---|
+| `assertEq(actual, expected)` / `assertNotEq` | Equality / inequality (`Equatable & Debug`) |
+| `assertTrue(cond)` / `assertFalse(cond)` | Boolean condition |
+| `assertNull(opt)` / `assertNotNull(opt)` | Optional presence (`assertNotNull` unwraps and returns `T`) |
+| `assertClose(actual, expected, tol)` | Floating-point comparison within `tol` |
+| `assertLess(a, b)` / `assertGreater(a, b)` | Ordering (`Ordered & Debug`) |
+| `assertContains(container, item)` | Membership via `Contains` |
+| `assertEmpty(iterable)` | Empty collection or iterator |
+| `assertThrows<E>(fn)` | Runs `fn`, fails if `E` is not thrown, returns the caught `E` |
+| `assertPanics(fn)` | Runs `fn` in an isolated task, fails unless it panics, returns `PanicInfo` |
+| `fail(message)` | Unconditional failure (`never`) |
+| `subtest(name, fn)` | Runs a named sub-case inside a sequential test (`parent/name`) |
+
+In addition, `assert(cond)` is in the prelude for general invariants (panicking with `LYR-RT0011`).
+
+Here `assertThrows` and `assertPanics` verify failure paths directly:
+
+```lyric
+import std.core { ParseError };
+import std.io { println };
+import std.test { assertEq, assertPanics, assertThrows, assertTrue };
+
+fn main(): void {
+    let err = assertThrows<ParseError>(() => {
+        let _ = try int.parse("seven");
+    });
+    assertTrue(err.message().length() > 0);
+
+    let p = assertPanics(() => {
+        let xs = [10, 20];
+        let _ = xs[5];
+    });
+    assertEq(p.code, "LYR-RT0003");
+    println(f"caught expected {p.code}");
+}
+```
+
+```output
+caught expected LYR-RT0003
+```
+
+`@Test` also accepts optional fields:
+
+- `@Test { skip = "needs network" }` — records the test as skipped with the given reason.
+- `@Test { timeout = 10 }` — sets the watchdog deadline in seconds (default is 60s).
+- `@Test { parallel = true }` — runs alongside other `parallel` tests on a thread pool after
+  sequential tests finish. Keep shared state (working directory, environment variables, global `var`)
+  out of `parallel` tests, and note that `subtest(...)` is only allowed in sequential tests.
+
+### Organizing `src/` and `tests/`
+
+Unit tests can live right beside the code they test in `src/`, where they can see `private` helpers
+in the same module. Integration tests live under `tests/`, which are part of the same package and
+import its modules by package name (`import prices.discount { discounted };`):
 
 ```text
 prices/
 ├── lyric.toml
 ├── src/
-│   ├── discount.lyr      fn discounted(…)
+│   ├── discount.lyr      pub fn discounted(...)
 │   └── main.lyr
 └── tests/
     └── discount.lyr      import prices.discount { discounted };
 ```
 
-`lyric test` builds every `@Test` of the package into one program and runs it. Each test runs in a
-task of its own, so one that panics fails and the others still run:
+### Running `lyric test` and doc-tests
+
+`lyric test` compiles every `@Test` in `src/` and `tests/`, plus every runnable ` ```lyric ` code
+fence inside `///` and `//!` documentation comments, into one test binary and runs each test in its
+own task:
 
 ```sh
 lyric test
+lyric test -f discount
+lyric test --no-run
+lyric test --json
 ```
 
-```text
-ok    prices.tests.discount.aFifthOffAHundred
-ok    prices.tests.discount.nothingOff
-FAIL  prices.tests.discount.halfOfAnOddPrice
-      panic [LYR-RT0008]: discounted(999, 50) = 500, expected 499
+- `-f <text>` / `--filter <text>` runs only tests whose full name contains `<text>`.
+- `--no-run` compiles the test binary and prints its path without executing it (useful under a
+  debugger).
+- `--json` emits one JSON object per test (`{"type":"test",...}`) and a closing summary line.
 
-3 tests: 2 passed, 1 failed, 0 skipped
-```
+Any ` ```lyric ` block inside a doc comment is compiled and run by `lyric test`, with its stdout
+checked against the ` ```output ` block right below it:
 
-A failed assertion says what it got, from which expression, and what it expected — the actual
-value first — and a backtrace below it says where. The exit code is 1 when a test failed, so a CI
-job fails with it. `lyric test -f discount` runs only the tests whose name holds `discount`.
-
-The other assertions follow the same pattern: `assertNotEq`, `assertLess`, `assertContains`,
-`assertClose` for floats, `assertNull`. `assertThrows` runs a function and expects an error of a
-type, which it returns for a closer look:
-
-```lyric
-import std.core { ParseError };
-import std.test { assertThrows, assertTrue };
-
-@Test
-fn aWordIsNoNumber() {
-    let e = assertThrows<ParseError>(() => {
-        let _ = try int.parse("seven");
-    });
-    assertTrue(e.message().length() > 0);
-}
-```
-
-A test the attribute gives fields to can be skipped with a reason, given a time limit in seconds,
-or run beside the other parallel ones: `@Test { skip = "needs a network" }`,
-`@Test { timeout = 10 }`, `@Test { parallel = true }`. Parallel is a choice, not the default:
-tests share the working directory, the environment and the globals, as threads do.
-
-## Examples in documentation are tests
-
-A ` ```lyric ` block in a documentation comment is a test too. `lyric test` builds and runs it,
-and compares what it prints with the ` ```output ` block below it — the same rules as this Book's
-snippets. Its line names the element it documents, `ok    doc: prices.discount.discounted
-(src/discount.lyr:3)`, so an example in the documentation cannot go stale unnoticed:
-
-```lyric
-/// The price with the discount taken off, in cents.
+```lyric,no_run
+/// Returns the discounted price in cents.
 ///
 /// ```lyric
 /// import std.io { println };
 ///
-/// println(discounted(1000, 15));
+/// fn main(): void {
+///     println(discounted(1000, 15));
+/// }
 /// ```
 ///
 /// ```output
@@ -108,14 +143,19 @@ snippets. Its line names the element it documents, `ok    doc: prices.discount.d
 pub fn discounted(cents: int, percent: int): int {
     return cents - cents * percent / 100;
 }
+
+fn main(): void {}
 ```
 
-## Benchmarks
+## Benchmarks (`@Bench`)
 
-A function marked `@Bench` takes a `Bench` and gives it the code to time. `lyric bench` builds the
-benchmarks in the release profile and runs each many times over:
+A function marked `@Bench` takes `&b: Bench`, runs its timed body inside `b.iter { ... }`, and
+optionally records bytes processed per iteration with `b.bytes(n)` so `lyric bench` reports
+throughput in MB/s. Use `blackBox(x)` from `std.core` so the optimizer does not discard unused work:
 
-```lyric
+```lyric,no_run
+import std.core { blackBox };
+
 @Bench
 fn sumAThousand(&b: Bench): void {
     b.iter {
@@ -123,53 +163,128 @@ fn sumAThousand(&b: Bench): void {
         for (i in 0..1000) {
             total += i;
         }
+        let _ = blackBox(total);
     }
+}
+
+fn main(): void {}
+```
+
+```sh
+lyric bench
+lyric bench --save base.txt
+lyric bench --compare base.txt
+```
+
+`lyric bench` builds with the `release` profile by default and reports nanoseconds, allocations, and
+bytes allocated per iteration.
+
+## Formatting (`lyric fmt`)
+
+`lyric fmt` formats all Lyric source files in `src/`, `tests/`, and `build.lyr` (or specific paths
+passed as arguments) into a single canonical layout with zero configuration options:
+
+```sh
+lyric fmt
+lyric fmt --check
+lyric fmt --check --diff
+```
+
+In CI, run `lyric fmt --check` (and optionally `--diff`) to reject unformatted code with exit code 1
+without modifying any files.
+
+## Static checking and automatic fixes (`lyric check`, `lyric fix`)
+
+`lyric check` runs the full front end — parsing, resolution, type checking, lints, and `comptime` /
+macro evaluation — without generating C or linking a binary, making it fast enough to run on every
+save.
+
+Many diagnostics carry machine-applicable `help:` suggestions. `lyric fix` applies safe fixes in
+place across your package's own files (removing unused imports, turning unmodified `var` bindings into
+`let`, removing redundant `try` marks, updating deprecated names) and prints any remaining findings
+that need human judgment:
+
+```sh
+lyric check
+lyric fix --dry-run
+lyric fix
+```
+
+## Controlling lints (`@Allow`, `@Warn`, `@Deny`, `module;`)
+
+Lints are configured in three places, from broadest to narrowest:
+
+1. **Command line:** `-A <lint>`, `-W <lint>`, `-D <lint>`, or `--deny-warnings` (same as
+   `-D warnings`).
+2. **Package manifest (`lyric.toml`):**
+   ```toml
+   [lints]
+   deny = ["unused-import", "closeable-never-closed"]
+   warn = ["missing-docs"]
+   allow = ["shadowed-local"]
+   ```
+3. **In source code:** `@Allow("...")`, `@Warn("...")`, and `@Deny("...")` on any declaration — or on
+   the module header `module;` to apply to an entire file.
+
+Attributes can be **stacked** cleanly on both declarations and `module;`:
+
+```lyric,no_run
+@Allow("naming")
+@Allow("unused-variable")
+module;
+
+@Warn("needless-return")
+@Deny("string-concat-in-loop")
+fn buildBanner(): void {
+    let raw_count = 1;
+}
+
+fn main(): void {
+    buildBanner();
 }
 ```
 
-Each prints its nanoseconds and allocations per run. `--save base.txt` keeps the numbers and
-`--compare base.txt` shows the change against them — run before and after an optimization.
+Two rules keep lint suppression honest:
 
-## The formatter
+- An `@Allow` that suppresses nothing inside its scope triggers the `useless-allow` warning
+  ([`LYR-SEM0180`](../diagnostics/LYR-SEM0180/)) so stale suppressions are cleaned up.
+- Capability boundaries pair `@ForbidImport("...")` on `module;` with `@Allow("forbidden-import")`
+  on the narrow boundary functions permitted to perform that import (see
+  [Project: a command-line tool](project-cli-tool.md)).
 
-`lyric fmt` puts the package's files into the one form: indentation, spaces, where lines break.
-There are no settings, so every Lyric program looks the same and a diff shows only what changed.
-`lyric fmt --check` changes nothing and fails where a file is not in form — the line for a CI job.
+## Documentation and public API surface (`lyric doc`, `lyric api`)
 
-## Check, fix, explain
+`lyric doc` generates the package's HTML reference site under `out/doc/` from its `pub` modules,
+types, functions, and `///` / `//!` doc comments:
 
-`lyric check` says everything `build` would say, without making a binary — fast enough to run on
-every save. Many findings come with a suggested change, shown as `help:` with the fixed line;
-`lyric fix` applies the ones that are safe and says what is left. Each finding has a code, and the
-[diagnostics chapter](diagnostics.md) shows how to read them and where each code is explained.
-
-Lints are warnings about code that works but is likely not what was meant — an unused import, a
-string grown with `+` in a loop. They are set in `lyric.toml`, per package:
-
-```toml
-[lints]
-deny = ["unused-import"]
-allow = ["string-concat-in-loop"]
+```sh
+lyric doc
+lyric doc --out site/api
+lyric doc --std
 ```
 
-and one place in the code can allow a lint with an attribute, `@Allow("unused-variable")`, on the
-declaration it concerns.
+`lyric api` prints the public surface of your package (one line per exported type, field, function,
+variant, or conformance), and `--diff <rev>` compares the current surface against any git revision
+or tag, categorizing additions, removals, and signature changes and exiting with code 1 when any
+breaking change is found:
 
-## Documentation
+```sh
+lyric api
+lyric api --diff v1.0.0
+lyric api --diff main --json
+```
 
-`lyric doc` writes the package's reference under `out/doc/`: every `pub` module, type and function
-with its documentation comment, linked to each other — the standard library's reference is made
-the same way. `lyric api` prints the public surface, one line per element; `lyric api --diff v1.0.0`
-shows what changed against a git tag, which is how a library sees a breaking change before its
-users do.
+> **Tip:** Adding a `pub` function or an enum variant? `lyric api --diff` catches breaking changes
+> automatically — for example, adding a required struct field without a default value, removing a
+> `pub` member, or adding a new variant to an exhaustive `enum`.
 
-## In the editor
+## Editor and debugger (`lyric lsp`, `lyric dap`)
 
-`lyric lsp` is a language server: an editor that speaks LSP gets the diagnostics as you type, go
-to definition, hover with the type and the documentation, completion, rename, and the fixes of
-`lyric fix` as code actions. `lyric dap` is a debug adapter with lldb behind it: breakpoints in
-Lyric source, stepping, and the values of variables. The extensions for VS Code and the JetBrains
-IDEs start both.
+- `lyric lsp` runs the Language Server Protocol server over stdio (`--stdio`), providing live
+  diagnostics, hover types and docs, go-to-definition, completion, rename, and `lyric fix` code
+  actions.
+- `lyric dap` runs the Debug Adapter Protocol server backed by `lldb-dap`, supporting source-level
+  breakpoints, stepping, and variable inspection.
 
-The next chapter is about what the compiler says when a program is not right yet: [What the
-compiler tells you](diagnostics.md).
+Next, learn how to read compiler diagnostics, query any error code, and troubleshoot common failures:
+[What the compiler tells you](diagnostics.md).

@@ -1,73 +1,28 @@
 # Errors
 
-A function that can fail says so in its signature: `throws` and the errors it may throw. Every
-call of it is marked `try`, so that a reader sees where a function can stop early, and every error
-is either handled or passed on by a function that says so in turn. [A first
-program](first-program.md#errors) met the basics; this chapter makes errors of its own, handles
-them by kind, and cleans up on the way out.
+Lyric separates **recoverable errors** from **unrecoverable bugs**. Recoverable errors — a missing file, malformed input, a timed-out request — are declared in function signatures with `throws` and checked by the compiler. Bugs — out-of-bounds indexing, integer overflow, failed assertions — trigger panics that abort the task or process.
 
-## An error of your own
+## Why checked `throws`?
 
-An error is a value of a type that conforms to `Error`: it says what went wrong in `message()`, and
-carries whatever else the handler may need:
+Different languages handle failures in different ways. Lyric's `throws` system gives you the static guarantees of `Result` types without obscuring the happy path:
 
-```lyric
-struct NotFound :: [Error] {
-    name: string,
+| Approach | Compiler checks handling? | Happy-path clutter | Control flow & propagation |
+|---|---|---|---|
+| **Lyric `throws` + `try`** | Yes (exact error set in signature) | Minimal (`try` marks call sites) | Typed `throws [A, B]` + `try` / `catch` + `defer` |
+| **`Result<T, E>` values** | Yes (must unwrap) | Verbose chaining or `?` wrapping | Value returned explicitly; Lyric also provides `Result<T, E>` |
+| **Unchecked exceptions** (Python, C#) | No | None, but failure sites are invisible | Invisible unwinding; easy to forget handlers |
+| **Go `(T, err)` tuples** | Partial (easy to ignore `err`) | Repeated `if err != nil` boilerplate | Manual returns |
 
-    fn message(): string {
-        return f"no user '{this.name}'";
-    }
-}
+Every call that can throw must be marked with `try` (or sit inside a `try { ... }` block), so anyone reading a function sees immediately where control flow can exit early.
 
-struct Locked :: [Error] {
-    fn message(): string {
-        return "the account is locked";
-    }
-}
-```
+## Defining errors and `throws` sets
 
-`throw` ends the function with the error. A function that throws more than one kind lists them:
-
-```lyric
-struct NotFound :: [Error] {
-    name: string,
-
-    fn message(): string {
-        return f"no user '{this.name}'";
-    }
-}
-
-struct Locked :: [Error] {
-    fn message(): string {
-        return "the account is locked";
-    }
-}
-
-fn find(name: string): int throws [NotFound, Locked] {
-    if (name == "root") {
-        throw Locked {};
-    }
-    if (name != "ada") {
-        throw NotFound { name = name };
-    }
-    return 7;
-}
-```
-
-The list is part of the signature. A caller knows from it exactly what can come out, and the
-compiler holds the body to it: a `throw` of anything else, or a call that throws something the
-list leaves out, does not compile.
-
-## Handling by kind
-
-`try { … } catch …` runs the block and, where an error comes out of it, the first `catch` whose
-type fits. Inside the block, the `try` marks are not needed: the block is the mark.
+Any `struct`, `class`, or `enum` that conforms to `Error` can be thrown. `Error` requires `fn message(): string` and has a default `fn cause(): ?Error { return null; }` for chaining underlying causes:
 
 ```lyric
 import std.io { println };
 
-struct NotFound :: [Error] {
+struct NotFound :: Error {
     name: string,
 
     fn message(): string {
@@ -75,15 +30,21 @@ struct NotFound :: [Error] {
     }
 }
 
-struct Locked :: [Error] {
+enum AuthError :: Error {
+    Locked,
+    Expired(int);
+
     fn message(): string {
-        return "the account is locked";
+        return match (this) {
+            .Locked => "account is locked",
+            .Expired(days) => f"expired {days} days ago",
+        };
     }
 }
 
-fn find(name: string): int throws [NotFound, Locked] {
+fn findUser(name: string): int throws [NotFound, AuthError] {
     if (name == "root") {
-        throw Locked {};
+        throw AuthError.Locked;
     }
     if (name != "ada") {
         throw NotFound { name = name };
@@ -94,11 +55,11 @@ fn find(name: string): int throws [NotFound, Locked] {
 fn main(): void {
     for (name in ["ada", "bob", "root"]) {
         try {
-            println(f"{name}: {find(name)}");
+            println(f"{name}: {findUser(name)}");
         } catch (e: NotFound) {
             println(f"missing: {e.message()} ({e.name})");
-        } catch (e: Locked) {
-            println(f"locked: {e.message()}");
+        } catch (e: AuthError) {
+            println(f"auth: {e.message()}");
         }
     }
 }
@@ -107,40 +68,67 @@ fn main(): void {
 ```output
 ada: 7
 missing: no user 'bob' (bob)
-locked: the account is locked
+auth: account is locked
 ```
 
-`catch (e: Error)` takes any error. A `main` whose `try` leaves something uncaught must say
-`throws` itself; an error that leaves `main` ends the program with its message and exit code 1:
+Notice that a function throwing one error writes `throws NotFound`, while a function throwing multiple distinct errors lists them as a set: `throws [NotFound, AuthError]`.
 
-```lyric,no_run
-struct Broke :: [Error] {
-    fn message(): string {
-        return "it broke";
+If a function marks a throwing call with `try` but neither catches the error nor declares it in its `throws` clause, the compiler rejects the code with `LYR-SEM0034` (and forgetting `try` itself triggers `LYR-SEM0138`):
+
+```lyric,compile_fail=LYR-SEM0034
+struct BadInput :: Error {
+    fn message(): string { return "bad input"; }
+}
+
+fn validate(n: int): int throws BadInput {
+    if (n < 0) {
+        throw BadInput {};
     }
+    return n;
 }
 
-fn main(): void throws Broke {
-    throw Broke {};
+fn main(): void {
+    let _ = try validate(-1);
 }
 ```
 
-```text
-error: it broke
+## Handling and converting errors: `try`, `try?`, `try!`, and `catch`
+
+Lyric provides four ways to respond at a throwing call site:
+
+- **`try expr`** propagates the error to the enclosing `throws` signature (or `try { ... }` block).
+- **`try? expr`** converts a throwing expression of type `T` into an optional `?T` — returning `null` if an error was thrown.
+- **`try! expr`** asserts the call cannot fail here and converts any thrown error into a **panic**, stopping the program (or task).
+- **`try expr catch (e) fallback`** or **`try { ... } catch ...`** handles errors inline.
+
+```lyric
+import std.core { ParseError };
+import std.io { println };
+
+fn main(): void {
+    let maybePort = try? int.parse("not-a-number");
+    let port = try! int.parse("8080");
+    let safe = try int.parse("bad") catch (_: ParseError) -1;
+    println(f"{maybePort ?? 0} {port} {safe}");
+}
 ```
 
-The line below it names the place the error was thrown, as a panic's trace does.
+```output
+0 8080 -1
+```
 
-## Errors as values
+Inside a `catch`, you can match a specific error type (`catch (e: NotFound)`), several types at once (`catch (e in [NotFound, AuthError])`), or every error (`catch (e: Error)` or `catch (e)`).
 
-Sometimes an error is not to be handled right away but kept — gathered from many calls, sent to
-another task, returned in a list. `Result<T, E>` is the value of a call that gave a `T` or threw an
-`E`; `Result.of` runs a function and catches what it throws into one:
+When `main` itself declares `throws Error` (or a specific error) and an error escapes `main`, Lyric prints `error: <message>` (plus any cause/suppressed chain and a debug backtrace) and exits with code `1`.
+
+## Errors as values: `Result<T, E>`
+
+When you want to store outcomes in a collection or pass them between tasks before deciding what to do, use the prelude's `Result<T, E>` enum (`Ok(T)` or `Err(E)`). `Result.of` captures a throwing lambda into a `Result`, and `.get()` re-throws it:
 
 ```lyric
 import std.io { println };
 
-struct Odd :: [Error] {
+struct Odd :: Error {
     n: int,
 
     fn message(): string {
@@ -171,72 +159,132 @@ fn main(): void {
 7: 7 is odd
 ```
 
-`get()` turns a `Result` back into a call: the value, or the error thrown again.
+## Error causes, backtraces, and suppression chains
 
-## Where an error cannot happen
+Errors often happen in layers or during cleanup. Lyric preserves the full story without losing secondary failures:
 
-Now and then a call can throw by its signature but not with the arguments you give it — a parse of
-a constant you wrote yourself. `try!` takes the value and turns an error into a panic, which stops
-the program with the error's message and where it came from:
-
-```lyric
-import std.io { println };
-
-let port = try! int.parse("8080");
-println(f"{port}");
-```
-
-```output
-8080
-```
-
-Use it where an error would be a bug in the program, not a thing that happens to it.
-
-## Cleaning up
-
-A function that returns early — with `return`, or because an error came out of a call — still has
-to put things back. `defer` runs a statement when the scope is left, whichever way it is left.
-`using let` does the same for a value that must be closed: it calls the value's `close()` at the end
-of the scope. Both run in the reverse of the order they were written, the last first:
+- **Cause chains (`cause()`):** Wrap an underlying error when translating to a higher-level error (for instance with the prelude's `Exception.new("...", cause: e)` or a custom `fn cause(): ?Error`).
+- **Suppressed errors (`e.suppressed()`):** If the body of a scope is already unwinding with an error and a `defer` or `using let` cleanup throws a *second* error, the original error wins and the cleanup error is attached to `e.suppressed()`.
+- **Backtraces (`e.backtrace()`):** In `debug` builds, a caught error binding carries the call stack where it was thrown (`null` in `release` builds).
 
 ```lyric
 import std.io { println };
 
-class Log :: [Closeable] {
+class Step :: Closeable {
+    type Error = Exception;
     name: string,
 
-    fn close(): void {
-        println(f"closed {this.name}");
+    fn close(): void throws Exception {
+        throw Exception.new(f"close {this.name} failed");
     }
 }
 
-fn work(): void {
-    defer println("deferred");
-    using let log = Log { name = "log" };
-    println(f"working with {log.name}");
+fn work(): void throws Exception {
+    using let a = Step { name = "first" };
+    using let b = Step { name = "second" };
+    throw Exception.new("work failed", cause: Exception.new("bad packet"));
 }
 
 fn main(): void {
-    work();
+    try {
+        work();
+    } catch (e) {
+        println(f"error: {e.message()}");
+        if (let inner = e.cause()) {
+            println(f"caused by: {inner.message()}");
+        }
+        for (s in e.suppressed()) {
+            println(f"suppressed: {s.message()}");
+        }
+    }
 }
 ```
 
 ```output
-working with log
-closed log
+error: work failed
+caused by: bad packet
+suppressed: close second failed
+suppressed: close first failed
+```
+
+Notice the LIFO cleanup order: `second` was closed before `first`.
+
+## Cleanup with `defer` and `using let` (`Closeable`)
+
+Functions with multiple `return` paths or `try` calls must still release resources cleanly:
+
+- **`defer stmt;`** schedules a statement or block to run when the enclosing scope exits — normally, via `return`, or via a thrown error.
+- **`using let x = expr;`** binds a `Closeable` resource and automatically calls `x.close()` when the enclosing scope exits.
+
+`defer` and `using let` share a single LIFO stack per scope (last declared runs first).
+
+### Infallible vs. fallible `Closeable`
+
+The `Closeable` interface in `std.core` declares an associated error type that defaults to `never`:
+
+```lyric,ignore
+pub interface Closeable {
+    type Error :: Error = never;
+    mut fn close(): void throws Self.Error;
+}
+```
+
+Because `Self.Error` defaults to `never`:
+
+- **Infallible resources** (locks, memory buffers, timers) write `fn close(): void { ... }` with no `throws`. A `using let` on them **never forces the enclosing function to declare `throws`**!
+- **Fallible resources** (like `std.fs.File` or `std.io.BufWriter`, where flushing to disk can fail with `IoError`) declare `fn close(): void throws IoError` (or `type Error = IoError;`), so `using let` propagates or handles `IoError` just like an explicit `try f.close()`.
+
+```lyric
+import std.io { println };
+
+class Guard :: Closeable {
+    label: string,
+
+    // Infallible: Self.Error defaults to `never`, so callers need no `throws`.
+    fn close(): void {
+        println(f"closed {this.label}");
+    }
+}
+
+fn run(): void {
+    defer println("deferred");
+    using let g = Guard { label = "guard" };
+    println(f"inside {g.label}");
+}
+
+fn main(): void {
+    run();
+}
+```
+
+```output
+inside guard
+closed guard
 deferred
 ```
 
-Files, sockets and locks of the library are `Closeable`; `using let` is how a program holds one
-without leaking it when an error passes through.
+> **Note:** When you need `close()` to mutate a `struct` resource, implement `mut fn close(): void` (or `mut fn close(): void throws ...`). For a `class`, `fn close()` can mutate `this` fields directly or be marked `mut fn`.
 
-## Errors and panics
+## Panics and unrecoverable bugs
 
-An **error** is something that happens to a correct program: a file that is not there, a number a
-user mistyped, a server that does not answer. The program is expected to deal with it, and the
-types make sure it does. A **panic** is a bug: an index past the end, an overflow, a `!` on
-`null`, an `assert` that does not hold. It stops the program — or, in a program with tasks, the
-task it happened in — with a message and the place, and is not caught.
+Unlike checked errors, a **panic** means a broken invariant or bug in the program. Panics cannot be caught with `catch`; they immediately unwind the current task (or exit the process with code `101`, printing the panic code, message, and backtrace).
 
-The next chapter, [Interfaces and generics](interfaces-and-generics.md), is about code that works
-for many types at once.
+Lyric provides four prelude functions that return `never`:
+
+- `panic(message)` — unconditionally aborts with `LYR-RT0008`.
+- `assert(condition)` / `assert(condition) { "detail" }` — aborts with `LYR-RT0011` if `condition` is false (the message closure is only evaluated on failure).
+- `unreachable(message)` — marks a code path proved impossible (`LYR-RT0012`).
+- `todo(message)` — placeholder for unfinished code (`LYR-RT0013`).
+
+```lyric,should_panic=LYR-RT0011
+fn main(): void {
+    let items = 0;
+    assert(items > 0) { "expected at least one item" };
+}
+```
+
+```text
+panic [LYR-RT0011]: assertion failed: items > 0: expected at least one item
+```
+
+The next chapter, [Interfaces and generics](interfaces-and-generics.md), explains how Lyric writes code that works across many types at once.

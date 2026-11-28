@@ -1,14 +1,18 @@
 # Comptime and macros
 
-Some work is better done once, while the program is compiled, than every time it runs: a table
-computed from a formula, a choice between platforms, code that would be the same for every field
-of a struct. Lyric does this work in Lyric — the same language, run by the compiler — and in three
-steps, from the plainest to the most powerful: `comptime`, type information, and macros.
+Some work belongs at compile time rather than at runtime: precomputing lookup tables, embedding
+static assets, specializing code per target OS or build profile, generating serialization from a
+struct's fields, or introducing syntax that a regular function cannot express. Lyric performs all of
+this in Lyric itself through three progressively more powerful tools:
 
-## `comptime`
+1. **`comptime`** expressions and blocks (plus `embed` for static files)
+2. **Compile-time conditions and structural reflection** (`comptime if`, `@When`, `comptime for`, `std.meta`)
+3. **Macros** over `std.syntax` ASTs and `quote { ... }`
 
-`comptime e` evaluates `e` while the program is compiled; the site stands for the value as if it
-had been written there. The functions it calls are ordinary functions:
+## `comptime` values and blocks
+
+`comptime e` evaluates `e` while compiling and embeds the resulting constant directly into the
+program. Any ordinary pure function can run at compile time:
 
 ```lyric
 import std.io { println };
@@ -31,24 +35,103 @@ fn main(): void {
 49
 ```
 
-The binary holds the eight numbers; `squares` never runs in it. The evaluation is pure: code at
-compile time may compute anything, but may not print, read a file, look at the clock or start a
-task — a call that reaches the world is an error at the site, naming the call. That keeps a build
-the same on every machine. A panic during the evaluation is a compile error too, and a site that
-computes too long hits a budget instead of hanging the build.
+For multi-step setup with temporary locals, use a block: `comptime { ... }`, whose trailing
+expression is the result:
 
-A value made at compile time is of a value type: a number, a string, an array, a struct, an enum,
-a tuple. An object of a class is not — it has an identity that belongs to a run.
+```lyric
+import std.io { println };
 
-`comptime { … }` evaluates a whole block, its last expression the value — the place for a few
-`let`s that only the computation needs.
+fn main(): void {
+    let mask = comptime {
+        var m = 0u32;
+        for (bit in [0, 2, 5]) {
+            m |= 1u32 << bit;
+        }
+        m
+    };
+    println(mask);
+}
+```
 
-## Choosing by target
+```output
+37
+```
 
-`target` and `profile` are constants of the build: the operating system, the architecture, the
-pointer width and the byte order it is built for (`target.endian`), whether the profile is a debug
-one and the profile's name (`profile.name`). `comptime if` chooses by them; every branch is
-checked, only the chosen one is built:
+### Purity, value types, and budgets
+
+Compile-time evaluation is strictly deterministic so every build produces the same result on every
+machine:
+
+- **No I/O or ambient state (`LYR-CT0003`)**: compile-time code cannot print, read files via
+  `std.fs`, check the clock, read environment variables, or spawn tasks.
+- **No captured locals or global mutation (`LYR-SEM0100`)**: a `comptime` block cannot read locals
+  from the surrounding runtime function or mutate module globals.
+- **Value types only (`LYR-SEM0100`)**: the result of a `comptime` expression must be a value type
+  — integers, floats, `bool`, `char`, `string`, arrays, tuples, structs, enums (including recursive
+  enums via `Box<T>`), or optionals of those. Class instances, slices/views, closures, and
+  interface values cannot cross from compile time into the binary.
+- **Panics and step budgets (`LYR-CT0001`, `LYR-CT0002`)**: panics (such as division by zero or
+  overflow when `overflowChecks` is enabled) become compile errors with a backtrace. Infinite or
+  excessive loops stop at the site's step budget (configurable via `comptimeBudget` under
+  `[package]` in `lyric.toml`).
+
+The program below is rejected at compile time because it tries to read a file via `std.fs` inside a
+`comptime` block:
+
+```lyric,compile_fail=LYR-CT0003
+import std.fs { readText };
+
+fn load(): string {
+    return try! readText("notes.txt");
+}
+
+fn main(): void {
+    let _ = comptime load();
+}
+```
+
+> **Note:** An array of scalars produced by `comptime` (such as `uint32[]` or `int[]`) is emitted
+> into C static read-only data and copied into each fresh array, and helper functions called **only**
+> from `comptime` sites are omitted from the compiled binary.
+
+## Embedding files with `embed`
+
+To bake a static file (a lookup table, SQL template, or icon bytes) directly into the binary as a
+`uint8[]`, use `embed` from `std.core` inside a `comptime` expression. The path is resolved
+relative to the module that calls `embed` and must stay inside the package directory:
+
+```lyric,ignore
+import std.core { embed };
+import std.io { println };
+
+fn main(): void {
+    let bytes = comptime embed("../assets/banner.txt");
+    println(string.fromUtf8Lossy(bytes[..]));
+}
+```
+
+Calling `embed` outside `comptime` — or passing a missing file or a path escaping the package — fails
+at compile time with `LYR-CT0004`:
+
+```lyric,compile_fail=LYR-CT0004
+import std.core { embed };
+
+fn main(): void {
+    let _ = embed("banner.txt");
+}
+```
+
+## Conditional compilation: `comptime if` and `@When`
+
+The prelude provides two compile-time constants describing the target being built (not necessarily
+the host running the compiler) and the build profile:
+
+- **`target`**: `os: Platform` (`.Linux`, `.MacOS`, `.Windows`, `.Other`), `arch: Arch` (`.X86_64`,
+  `.Aarch64`, `.Other`), `pointerWidth: int`, and `endian: Endian` (`.Little`, `.Big`).
+- **`profile`**: `debug: bool` and `name: string`.
+
+`comptime if` selects a branch at compile time. All branches are type-checked, while only the chosen
+branch is lowered and compiled:
 
 ```lyric
 import std.io { println };
@@ -62,26 +145,66 @@ fn lineEnd(): string {
 }
 
 fn main(): void {
-    println(lineEnd().length() > 0);
+    println(f"bits={target.pointerWidth} debug={profile.debug} eol={lineEnd().length() > 0}");
 }
 ```
 
 ```output
-true
+bits=64 debug=true eol=true
 ```
 
-`@When(cond)` does the same for a whole declaration at a module's top level — a function that
-exists on one system only.
+For whole top-level declarations — or an entire module via `@When(...) module;` — use `@When(cond)`:
 
-## Type information
+```lyric,no_run
+import std.io { println };
 
-`std.meta` answers questions about a type, as constants: `fields<T>()` lists a struct's fields,
-`variants<E>()` an enum's variants, `typeName<T>()` its name. `comptime for` walks such a list,
-its body once per element, and `e.[f]` is the field of `e` that the info `f` names:
+@When(target.os == .Windows)
+fn winLabel(): string {
+    return "win";
+}
+
+@When(target.os != .Windows)
+fn posixLabel(): string {
+    return "posix";
+}
+
+fn main(): void {
+    comptime if (target.os == .Windows) {
+        println(winLabel());
+    } else {
+        println(posixLabel());
+    }
+}
+```
+
+Only the matching declaration is emitted for any given target, and `@When` suppresses the
+unused-branch declaration from being built. Each `@When` declaration keeps its own name within a
+module (selected at call sites with `comptime if`), and calling a declaration whose `@When`
+condition is false outside an untaken `comptime if` branch is a compile error (`LYR-CT0006`).
+
+## Structural reflection with `std.meta` and `comptime for`
+
+`std.meta` exposes compile-time information about types, fields, enum variants, members,
+conformances, and attributes:
+
+| Function | Returns / Purpose |
+|---|---|
+| `fields<T>()` | `FieldInfo[]` (`name`, `index`, `isVar`, `hasDefault`, `type`, visibility) for visible fields of `T` |
+| `variants<E>()` | `VariantInfo[]` (`name`, `index`, `value`, `payload`) for an enum `E` |
+| `members<T>()` | `MemberInfo[]` (`name`, `kind`, `isStatic`, `isMut`, `parameters`, `returnType`) |
+| `typeName<T>()`, `isStruct<T>()`, `isClass<T>()`, `isEnum<T>()`, `isInterface<T>()` | Type name and kind queries |
+| `conformances<T>()`, `hasConformance<T, I>()` | Interfaces `T` conforms to |
+| `attribute<A>(f)`, `variantAttribute<A>(v)`, `memberAttribute<A>(m)`, `parameterAttribute<A>(p)`, `typeAttribute<T, A>()` | Inspect custom attributes attached to declarations |
+| `sizeOf<T>()`, `alignOf<T>()` | C ABI size and alignment in bytes on the target (constants in C codegen; not callable inside pure `comptime` sites) |
+
+`comptime for` unrolls a loop over a compile-time array (such as `fields<T>()` or `variants<E>()`)
+into separate, statically typed statements per element. Inside the loop:
+- `x.[f]` reads or writes field `f` of `x` with that field's exact static type.
+- `x is v` tests whether enum value `x` is variant `v`, `E.[v]` constructs a unit variant, and
+  `x.[v, p]` reads payload field `p` of variant `v`.
 
 ```lyric
-import std.io { println };
-import std.meta { fields };
+import std { io { println }, meta { fields, typeName, variants } };
 
 struct Config {
     host: string,
@@ -89,43 +212,74 @@ struct Config {
     verbose: bool,
 }
 
-fn describe(c: Config): void {
+enum Event {
+    Ping,
+    Resize { w: int, h: int },
+}
+
+fn describeConfig(c: Config): void {
+    println(typeName<Config>());
     comptime for (f in fields<Config>()) {
-        println(f"{f.name} = {c.[f]}");
+        println(f"  {f.name} = {c.[f]}");
+    }
+}
+
+fn describeEvent(ev: Event): void {
+    comptime for (v in variants<Event>()) {
+        if (ev is v) {
+            println(f"variant {v.name}:");
+            comptime for (p in v.payload) {
+                println(f"  {p.name} = {ev.[v, p]}");
+            }
+        }
     }
 }
 
 fn main(): void {
-    describe(Config { host = "localhost", port = 8080, verbose = false });
+    describeConfig(Config { host = "localhost", port = 8080, verbose = false });
+    describeEvent(Event.Resize { w = 1280, h = 720 });
 }
 ```
 
 ```output
-host = localhost
-port = 8080
-verbose = false
+Config
+  host = localhost
+  port = 8080
+  verbose = false
+variant Resize:
+  w = 1280
+  h = 720
 ```
 
-The loop is unrolled: the compiled `describe` is three `println`s, each reading its field
-directly, with its own type — nothing is looked up at run time. This is how the standard library
-writes `Debug`, `Equatable` and the JSON codec for any struct: a default method of an interface
-that walks `Self`'s fields.
+> **Note:** `fields<T>()` respects visibility from the asking module: inside a generic or default
+> interface method defined in another package, it yields only `T`'s `pub` fields. This is also how
+> `std.core` and `std.json` synthesize `Debug`, `Equatable`, `Hashable`, and `Codable` without
+> runtime reflection.
 
-`sizeOf<T>()` and `alignOf<T>()` give the size and the alignment of a type in bytes as C lays it
-out — what a buffer for a C library is measured in. The C compiler answers them, so they are
-constants in the binary, but not something a `comptime` site can ask.
+## Macros and `std.syntax`
 
-## Macros
+A `macro` is a compile-time function over syntax trees (`std.syntax`). Unlike `comptime` functions
+that compute values, a macro runs before type checking and transforms AST nodes (`Expr`, `Stmt`,
+`Decl`, `Type`, `Pattern`, `Block`) at the call site.
 
-A macro is a function over syntax. It takes pieces of the program — expressions, blocks,
-declarations, as values of `std.syntax` — and gives back new ones, which stand in the place of the
-site before the module is checked. `quote { … }` writes the code it gives back, and `#{e}` puts a
-piece into it:
+> **Important:** A macro **cannot** be invoked in the same module that defines it (`LYR-SEM0189`).
+> Define macros in a helper module (such as `app.macros`) and import them where they are used.
 
-```lyric
+### Function macros vs attribute macros
+
+Lyric supports two macro invocation styles depending on the macro's signature:
+
+| Kind | Signature shape | Invocation syntax | Typical use |
+|---|---|---|---|
+| **Function / statement macro** | `macro name(arg: Expr, body: Block): Expr` or `Stmt[]` | `name!(arg)` or `name!(arg) { ... }` | New control-flow forms, DSLs, custom expressions |
+| **Attribute macro** | `macro Name(target: StructDecl, ...): Decl` or `Decl[]` (first parameter is a `Decl` struct such as `StructDecl`, `ClassDecl`, `EnumDecl`, or `FnDecl`) | `@Name` or `@Name(arg)` placed on the target declaration | Deriving sibling structs/builders, wrapping function bodies |
+
+Here is a statement macro using `quote { ... }` and `#{...}` splicing:
+
+```lyric,no_run
 import std.syntax { Block, Expr, Stmt };
 
-/// `retry!(n) { body }` runs the body up to n times, until it does not throw.
+/// `retry!(n) { body }` runs `body` up to `n` times until it does not throw.
 pub macro retry(n: Expr, body: Block): Stmt[] {
     return quote {
         var attempts = 0;
@@ -144,38 +298,62 @@ pub macro retry(n: Expr, body: Block): Stmt[] {
 }
 ```
 
-A macro expands in the modules that import it, not in its own — so it lives in a module of its own,
-and a site calls it with a `!`:
+And here is an attribute macro that prepends logging to any function it decorates (using `with` on
+`FnDecl` from `std.syntax`):
 
-```text
-import app.tools { retry };
+```lyric,no_run
+import std { collections { List }, io { println }, syntax { Block, Decl, Expr, FnDecl, Literal, Span, Stmt } };
 
-retry!(3) {
-    result = try fetch();
-};
+/// `@Logged fn f() { ... }` prints the function's name on entry.
+pub macro Logged(target: FnDecl): Decl {
+    let msg = Expr.Literal(Literal.Str("enter " + target.name.name), Span.none());
+    let pre: Stmt[] = quote { println(#{msg}); };
+    let stmts = List<Stmt>.new();
+    stmts.pushAll(pre);
+    stmts.pushAll(target.body!.stmts);
+    return Decl.Fn(target with { body = Block { stmts = stmts.toArray(), span = target.span } });
+}
 ```
 
-The quote is hygienic: `attempts` and `e` are the macro's own, fresh at every site, so a variable
-`attempts` the caller has beside the site is not touched. `lyric expand` prints a module with its
-macros replaced by what they gave, which is the way to see what a site turned into. A macro can
-also be an attribute — `@Builder struct Point { … }` adding a `PointBuilder` beside the struct —
-and an expression macro can take a little language of its own in a string.
+### Hygiene, `std.syntax`, and `Span`
 
-A macro speaks to its user through `std.syntax`: `error(at, message)` refuses the site, at the
-node `at` names; `warn(at, message)` says something worth a look and lets the expansion stand — a
-warning like the compiler's own, the lint `macro-warning`; `note(at, message)` adds a hint, such
-as which of two forms the macro took. Each points at the node and at the site's `!`.
+- **Hygiene by default**: identifiers bound inside `quote { ... }` (like `attempts` and `e` in
+  `retry!`) are fresh per expansion and resolved in the macro's own module (so `println` in
+  `Logged` resolves to `std.io.println` even if the caller did not import `println`). Spliced
+  fragments (`#{n}`, `#{body}`) keep the caller's scope. If you construct AST nodes manually without
+  `quote`, use `Ident.fresh("tmp")` to avoid variable capture.
+- **`std.syntax` toolkit**:
+  - `parseExpr(s)`, `parseStmts(s)`, `parseDecls(s)` parse Lyric source strings into AST values.
+  - `.toSource()` formats any `Expr`, `Stmt`, `Block`, `Decl`, `Type`, or `Pattern` back to source.
+  - `.children()` and `Node.walk(f)` traverse syntax trees in source order.
+  - `Span` carries `file`, `line`, `column`, `endLine`, and `endColumn` (`Span.none()` has `""` and
+    `0`s for synthesized nodes).
+  - `error(at, msg)`, `warn(at, msg)`, and `note(at, msg)` emit compiler diagnostics anchored at a
+    `Span` (for example `e.span()`), pointing at the offending argument and the macro invocation's
+    `!`.
 
-[`examples/macros`](../../examples/macros/src/main.lyr) has all three kinds at work, and the test
-suite builds it and compares what `lyric expand` prints.
+### Inspecting macro expansions with `lyric expand`
+
+To see the exact Lyric code produced by all function and attribute macros in a module, run:
+
+```sh
+lyric expand src/main.lyr
+```
+
+`examples/macros` demonstrates statement macros (`retry!`), attribute macros (`@Builder`), and an
+expression DSL (`formula!`) together in [`examples/macros/src/main.lyr`](../../examples/macros/src/main.lyr).
 
 ## Which to reach for
 
-The order of this chapter is the order to try them in. A plain function first; `comptime` when its
-result is the same on every run; type information when the same code would be written once per
-field; a macro only when the code must take a shape a function cannot — a new kind of statement, a
-declaration made from another. A macro is the hardest of the three to read, to debug and to change,
-and the compiler can say least about what it will produce.
+Reach for the simplest mechanism that solves the problem:
 
-The next chapter is for readers who know the language this one replaces: [Coming from Lyric
-4](coming-from-lyric-4.md).
+1. **Plain function / generic**: best readability, full IDE support, zero compile-time surprise.
+2. **`comptime` / `embed` / `comptime if` / `@When`**: precompute pure tables, embed assets, or
+   specialize by `target` and `profile`.
+3. **`std.meta` + `comptime for`**: write one generic algorithm or interface default over arbitrary
+   structs and enums (`fields<T>()`, `variants<E>()`).
+4. **Macros (`std.syntax` + `quote`)**: only when you need new statement shapes, custom compile-time
+   string DSLs, or generated declarations that `std.meta` cannot produce.
+
+The next chapter translates Lyric 5's concepts for readers arriving from Lyric 4 and other
+languages: [Coming from Lyric 4 (and other languages)](coming-from-lyric-4.md).

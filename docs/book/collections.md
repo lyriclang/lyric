@@ -1,180 +1,199 @@
 # Collections and iterators
 
-An array holds a fixed number of values. The library's three collections grow and shrink: a
-**List** keeps values in order, a **Map** finds a value by its key, a **Set** knows whether it holds
-a value. All three are in the prelude, and all three are walked by **iterators** — the same small
-set of steps for every collection, for a range, for the lines of a file.
+An array `T[]` holds a fixed number of elements. When a program needs to grow, search by key, deduplicate, or stream values lazily without allocating intermediate buffers, it uses `Slice<T>`, the containers of `std.collections` (`List`, `Deque`, `Map`, `Set`, `Heap`), `StringBuilder`, and the `Iterator` / `Coroutine` protocols.
 
-## List
+## Arrays (`T[]`) and views (`Slice<T>`)
 
-A `List<T>` is an array that grows. `push` adds at the end, `pop` takes from the end, and the rest
-works as on an array — an index, a length, a `for` loop:
+A plain array `T[]` is reference-counted/GC-managed on the heap with a fixed length. A `Slice<T>` is a lightweight, zero-copy **view** into an array (or a `List<T>`):
 
-```lyric
-import std.io { println };
-
-let xs = List<int>.new();
-xs.push(3);
-xs.push(1);
-xs.push(2);
-println(f"{xs} {xs.length()} {xs[0]} {xs.contains(2)}");
-xs.insert(0, 9);
-let removed = xs.removeAt(1);
-println(f"{xs} {removed}");
-```
-
-```output
-[3, 1, 2] 3 3 true
-[9, 1, 2] 3
-```
-
-`List.of([…])` makes a list from an array's elements. A `List` is a class: two names that hold one
-list see the same elements, which is why a `let` list can still be pushed onto.
-
-Sorting works on a **view** of the elements, the list's `asSlice()`, and sorts them in place:
+- `xs[a..b]` creates a `Slice<T>` covering indices `a` through `b - 1` (use `xs[..]` for the whole array).
+- Writes through a slice write directly into the underlying array.
+- In-place algorithms (`sort()`, `reverse()`, `swap(i, j)`), binary search (`binarySearch(x)`), `find(x)`, and `reversed()` live on `Slice<T>` and automatically reach `T[]` as well.
 
 ```lyric
 import std.io { println };
 
-let xs = List.of([3, 1, 2]);
-xs.asSlice().sort();
-println(f"{xs}");
-```
-
-```output
-[1, 2, 3]
-```
-
-## Map
-
-A `Map<K, V>` holds a value for each key. Reading `map[key]` gives a `?V` — the key may not be
-there —, so a read is usually followed by a `??`. Writing `null` to a key removes it:
-
-```lyric
-import std.io { println };
-
-let ages = Map<string, int>.new();
-ages["ada"] = 36;
-ages["bob"] = 25;
-println(f"{ages["ada"] ?? 0} {ages["zoe"] ?? -1} {ages.length()} {ages.containsKey("bob")}");
-ages["bob"] = null;
-println(f"{ages.length()}");
-```
-
-```output
-36 -1 2 true
-1
-```
-
-A key's type must be `Hashable` — the integers, `string`, and your own types that
-conform. A map promises no order of its keys: a program that prints them sorts them first, as the
-next example does.
-
-## Set
-
-A `Set<T>` holds each value once; `insert` of a value it holds already changes nothing:
-
-```lyric
-import std.io { println };
-
-let seen = Set<string>.new();
-seen.insert("a");
-seen.insert("a");
-seen.insert("b");
-println(f"{seen.length()} {seen.contains("b")}");
-```
-
-```output
-2 true
-```
-
-## Iterators
-
-`iter()` gives an **iterator** over a collection, a range or an array: something that hands out one
-value at a time. On it stand the **adapters**, which make another iterator — `map`, `filter`, `take`,
-`skip`, `enumerate` —, and the **terminators**, which pull the values through and give a result —
-`collect`, `sum`, `count`, `fold`, `any`, `all`, `find`, `firstWhere`, `maxBy`. Nothing happens until
-a terminator pulls:
-
-```lyric
-import std.io { println };
-
-let words = ["pear", "fig", "apple", "kiwi"];
-let lengths = words.iter().map((w) => w.length()).collect<List<int>>();
-let total = words.iter().map((w) => w.length()).sum();
-let longest = words.iter().maxBy((w) => w.length());
-let firstLong = words.iter().firstWhere((w) => w.length() > 3);
-println(f"{lengths} {total} {longest ?? "-"} {firstLong ?? "-"}");
-println(f"{words.iter().any((w) => w == "fig")} {words.iter().count()}");
-```
-
-```output
-[4, 3, 5, 4] 16 apple pear
-true 4
-```
-
-`maxBy` and `firstWhere` give an optional: an empty input has no answer. A range is walked the same
-way, and `fold` carries a value through the walk:
-
-```lyric
-import std.io { println };
-
-let evens = (1..=10).iter().filter((n) => n % 2 == 0).take(3).collect<List<int>>();
-let sum = (1..=4).iter().fold(0, (acc, n) => acc + n);
-println(f"{evens} {sum}");
-```
-
-```output
-[2, 4, 6] 10
-```
-
-`enumerate` pairs each value with its place, and a `for` loop takes the pair apart:
-
-```lyric
-import std.io { println };
-
-for ((i, w) in ["pear", "fig"].iter().enumerate()) {
-    println(f"{i}: {w}");
+fn main(): void {
+    var nums = [40, 10, 30, 20];
+    let middle = nums[1..3];
+    middle.sort();
+    println(f"{nums} | sorted={nums[..].reversed()} | found={middle.find(30) ?? -1}");
 }
 ```
 
 ```output
-0: pear
-1: fig
+[40, 10, 30, 20] | sorted=[20, 30, 10, 40] | found=1
 ```
 
-## Putting them together
+## Choosing a collection in `std.collections`
 
-A map from a word's length to the words of that length, printed in the order of the lengths —
-`sorted()` collects an iterator into a sorted list. A list of text prints its elements in quotes,
-as `Debug` writes them, so that an empty text or one with a comma in it can be told apart:
+`List`, `Map`, and `Set` are re-exported in the prelude so you can use them without an import; `Deque` and `Heap` are imported from `std.collections`. All five are **classes** (shared reference semantics) and are **not thread-safe** on their own (wrap shared mutations in a `std.sync.Mutex`):
+
+| Type | Mental model | Key operations | Ordering / Constraints |
+|---|---|---|---|
+| **`List<T>`** | Growable dynamic array (like a `Vec`) | `push`, `pop`, `insert`, `removeAt`, `asSlice()` | Insertion order; `O(1)` amortized `push`/`pop` |
+| **`Deque<T>`** | Double-ended ring buffer | `pushFront`, `pushBack`, `popFront`, `popBack`, `peekFront` | Insertion order; `O(1)` amortized at both ends |
+| **`Map<K, V>`** | Swiss-table hash map | `map[k]`, `map[k] = v`, `getOr`, `getOrInsert`, `remove` | Unordered; `K :: Hashable` |
+| **`Set<T>`** | Hash set (`Map<T, bool>` keys) | `insert`, `remove`, `contains` (`x in set`), `union`, `intersect`, `difference` | Unordered; `T :: Hashable` |
+| **`Heap<T>`** | Binary min-heap | `push`, `pop`, `peek` | Least element first; `T :: TotalOrder` |
+
+> **Warning:** Modifying a `List`, `Deque`, `Map`, or `Set` (inserting, removing, or clearing) while an iterator is walking it triggers a fail-fast panic (`LYR-RT0016`) on the next pull.
+
+### `List<T>` and `Deque<T>`
+
+`List<T>` replaces fixed arrays whenever elements are added or removed. `Deque<T>` supports fast queue/BFS workflows from both ends:
+
+```lyric
+import std { io { println }, collections { Deque } };
+
+fn main(): void {
+    let xs = List.of([3, 1, 2]);
+    xs.push(4);
+    xs.asSlice().sort();
+    println(f"list={xs} pop={xs.pop() ?? -1}");
+
+    let q = Deque<string>.new();
+    q.pushBack("second");
+    q.pushFront("first");
+    q.pushBack("third");
+    println(f"front={q.popFront() ?? "-"} back={q.popBack() ?? "-"} rest={q}");
+}
+```
+
+```output
+list=[1, 2, 3, 4] pop=4
+front=first back=third rest=["second"]
+```
+
+### `Map<K, V>` and `Set<T>`
+
+Reading `map[key]` returns `?V` because the key may be absent. Assigning `map[key] = null` removes the entry. Both `Map` and `Set` use randomized SipHash (`DefaultHasher`) per process, so iteration order varies between runs — sort keys first whenever deterministic output matters:
 
 ```lyric
 import std.io { println };
 
-let words = ["pear", "fig", "apple", "kiwi"];
-let byLength = Map<int, List<string>>.new();
-for (w in words) {
-    let key = w.length();
-    if (byLength[key] == null) {
-        byLength[key] = List<string>.new();
+fn main(): void {
+    let ages = Map<string, int>.new();
+    ages["ada"] = 36;
+    ages["bob"] = 25;
+    println(f"{ages["ada"] ?? 0} {ages["zoe"] ?? -1} hasBob={"bob" in ages}");
+    ages["bob"] = null;
+    println(f"after remove: {ages.length()}");
+
+    let a = Set.of(["fig", "pear", "fig"]);
+    let b = Set.of(["pear", "plum"]);
+    println(f"union={a.union(b).length()} inter={"pear" in a.intersect(b)} diff={a.difference(b).length()}");
+}
+```
+
+```output
+36 -1 hasBob=true
+after remove: 1
+union=3 inter=true diff=1
+```
+
+## `StringBuilder`
+
+Repeatedly concatenating strings in a loop with `+` allocates a new string every iteration. `StringBuilder` (in `std.core` / `std.string`) appends into a growing byte buffer and builds the final `string` once with `toString()`:
+
+```lyric
+import std.core { StringBuilder };
+import std.io { println };
+
+fn main(): void {
+    let sb = StringBuilder.new();
+    for (i in 1..=4) {
+        if (i > 1) {
+            sb.appendStr(", ");
+        }
+        sb.appendChar('#');
+        sb.append(i);
     }
-    byLength[key]!.push(w);
+    println(sb.toString());
 }
-for (k in byLength.keys().sorted()) {
-    println(f"{k}: {byLength[k]!}");
-}
-println(words.join(", "));
 ```
 
 ```output
-3: ["fig"]
-4: ["pear", "kiwi"]
-5: ["apple"]
-pear, fig, apple, kiwi
+#1, #2, #3, #4
 ```
 
-The `!` after `byLength[key]` says that the key is there: the line before put it there. `join`
-writes an array's elements with a separator between them.
+## `Iterator`, `Iterable`, and lazy pipelines
 
-The next chapter, [Modules and packages](modules-and-packages.md), splits a program into files.
+Iteration in Lyric is built on two core interfaces in `std.core`:
+
+- **`Iterator`** defines `type Item;`, `type Error :: Error = never;`, and `mut fn next(): ?Self.Item throws Self.Error;`. It yields `null` once exhausted.
+- **`Iterable`** defines `type Iter :: Iterator;` and `fn iter(): Self.Iter;`, allowing any collection, range, array, or slice to be walked by `for (x in xs)`.
+
+Every iterator is automatically `Iterable` and receives the lazy **adapters** and eager **terminators** from `std.iter` (in the prelude):
+
+- **Lazy adapters** do zero work until pulled: `map`, `filter`, `take`, `skip`, `takeWhile`, `skipWhile`, `enumerate`, `zip`, `chain`, `flatMap`, `flatten`, `dedup`, `scan`, `peekable`, `rev`, `cycle`.
+- **Eager terminators** drive the pipeline and produce a result: `collect`, `toList`, `toArray`, `toSet`, `toMap`, `fold`, `reduce`, `sum`, `product`, `count`, `any`, `all`, `none`, `firstWhere`, `min`, `max`, `minBy`, `maxBy`, `join`, `sorted`, `groupBy`, `partition`.
+
+```lyric
+import std.io { println };
+
+fn main(): void {
+    let words = ["pear", "fig", "apple", "kiwi"];
+    let summary = words.iter()
+        .filter((w) => w.length() >= 4)
+        .map((w) => w.toUpper())
+        .enumerate()
+        .map((pair) => f"{pair.0}:{pair.1}")
+        .join(", ");
+    println(summary);
+
+    let keys = ["a", "b", "c"];
+    let vals = [10, 20, 30];
+    let total = keys.iter()
+        .zip(vals)
+        .fold(0, (acc, pair) => acc + pair.1);
+    let picked = (1..=10).iter().filter((n) => n % 2 == 0).take(3).toList();
+    println(f"total={total} picked={picked}");
+}
+```
+
+```output
+0:PEAR, 1:APPLE, 2:KIWI
+total=60 picked=[2, 4, 6]
+```
+
+## Custom generators with `yield` and `co.close()`
+
+When writing a state-machine `Iterator` struct by hand is awkward, write a **generator function** returning `Coroutine<T>`. Calling a generator does not run its body yet; each `.next()` resumes execution until the next `yield` (or returns `null` when the function ends). Because every `Coroutine<T>` implements `Iterator`, all adapters (`map`, `filter`, `take`, `zip`, `for`) work on it directly.
+
+If a consumer stops pulling early (for example after `.take(2)`), any `defer` or `using let` inside the generator would remain suspended unless you close it. Calling `co.close()` (or binding the generator with `using let co = ...`) unwinds a suspended coroutine — raising `std.task.Cancelled` at the suspended `yield` so its cleanup runs cleanly — and is a safe no-op if the coroutine never started or already finished:
+
+```lyric
+import std.io { println };
+
+fn fibonacci(): Coroutine<int> {
+    defer println("generator cleaned up");
+    var a = 0;
+    var b = 1;
+    while (true) {
+        yield a;
+        let next = a + b;
+        a = b;
+        b = next;
+    }
+}
+
+fn main(): void {
+    {
+        using let fibs = fibonacci();
+        let firstFive = fibs.take(5).toArray();
+        println(f"{firstFive}");
+    }
+    println("after scope");
+}
+```
+
+```output
+[0, 1, 1, 2, 3]
+generator cleaned up
+after scope
+```
+
+> **Note:** Generator functions can also declare `throws` (`fn lines(): Coroutine<string> throws IoError`). The errors belong to `.next()` pulls (and `.close()` if cleanup throws), not to the initial call that creates the coroutine. See [Tasks and coroutines](tasks-and-coroutines.md) for concurrent tasks and `Channel<T>`.
+
+The final chapter of Part II, [Modules and packages](modules-and-packages.md), shows how to organize code across files, visibility boundaries, capability guards, and external packages.

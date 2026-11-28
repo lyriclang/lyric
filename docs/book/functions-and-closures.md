@@ -1,11 +1,12 @@
 # Functions and closures
 
-A function names its parameters and their types, the type it gives back, and a body. Lyric
-reads a function's signature as its promise: callers are checked against it, and the body is
-checked against it once, where it is written. This chapter goes from plain functions to the
-functions that are values — lambdas, and the closures they make.
+Functions are the building blocks of every Lyric program. A function's signature is a strict contract: callers are checked against the declared parameter and return types, and the body is checked once against those same declarations.
 
-## Parameters and results
+In this chapter, we move from plain functions—parameters, return types, defaults, overloading, and `&` mutable place parameters—to functions as first-class values: function types, lambdas, trailing blocks, closures, and local helper functions.
+
+## Parameters and return types
+
+A function declares each parameter's name and type, followed by `:` and its return type. Functions that perform an action without producing a value return `void`:
 
 ```lyric
 import std.io { println };
@@ -14,49 +15,104 @@ fn area(width: int, height: int): int {
     return width * height;
 }
 
+fn printArea(width: int, height: int): void {
+    println(f"{width}x{height} = {area(width, height)}");
+}
+
 fn main(): void {
-    println(f"{area(3, 4)}");
+    printArea(3, 4);
 }
 ```
 
 ```output
-12
+3x4 = 12
 ```
 
-A function that gives nothing back declares no result type, or `void`; `main` is one. A
-`return` may stand anywhere in a body, and every way through a function that gives a value must
-end in one: the compiler checks that none falls off the end.
+Every execution path in a non-`void` function must end in a `return` (or diverge via `throw` or `panic`); falling off the end of a value-returning function is caught at compile time.
 
-## Defaults and names
+## Default arguments and named calls
 
-A parameter may have a default, used where the call leaves it out. Every parameter can be named
-at the call, which helps where two arguments of one type would be easy to swap. The positional
-arguments come first; the named ones follow in any order:
+Parameters at the end of a parameter list may specify default values with `=`. Callers can omit defaulted parameters or pass any parameter by name (`name: value`). Positional arguments always come first, while named arguments can follow in any order:
 
 ```lyric
 import std.io { println };
 
-fn greet(name: string, greeting: string = "Hello"): string {
-    return f"{greeting}, {name}!";
+fn greet(name: string, greeting: string = "Hello", punctuation: string = "!"): string {
+    return f"{greeting}, {name}{punctuation}";
 }
 
 fn main(): void {
     println(greet("Ada"));
     println(greet("Ada", greeting: "Hi"));
-    println(greet(greeting: "Hey", name: "Bo"));
+    println(greet(punctuation: ".", greeting: "Hey", name: "Bo"));
 }
 ```
 
 ```output
 Hello, Ada!
 Hi, Ada!
-Hey, Bo!
+Hey, Bo.
 ```
 
-## One name, several counts
+Named arguments make call sites self-documenting whenever several parameters share the same type (such as `copy(from: src, to: dst)`).
 
-Two functions may share a name when they take different numbers of arguments — the call picks
-by its count:
+## Parameter passing: value, `&` place parameters, and classes
+
+Value types in Lyric—integers, floats, `bool`, `char`, `struct`, `enum`, and inline arrays `T[N]`—are passed **by value**: modifying a normal parameter inside a function would not affect the caller's variable (in fact, normal parameters are immutable).
+
+When you *want* a function to mutate a caller's variable in place, mark the parameter with **`&`** before its name (`&x: T`) and pass **`&`** at the call site (`&x`). Requiring `&` at *both* the definition and the call site ensures a reader can see at a glance when a function call may modify a variable.
+
+| Passing form | Declaration | Call site | Who sees mutations? |
+|---|---|---|---|
+| Value (`x: T`) | `fn f(x: int)` | `f(n)` | Parameter is immutable; caller's variable is untouched |
+| Place (`&x: T`) | `fn f(&x: int)` | `f(&n)` | Caller's variable (`var`) is mutated directly in place |
+| Reference (`c: Class`) | `fn f(c: Buffer)` | `f(buf)` | `buf` and `c` refer to the same heap object |
+
+```lyric
+import std.io { println };
+
+fn swap(&a: int, &b: int): void {
+    let tmp = a;
+    a = b;
+    b = tmp;
+}
+
+fn main(): void {
+    var left = 10;
+    var right = 25;
+    swap(&left, &right);
+    println(f"left={left} right={right}");
+}
+```
+
+```output
+left=25 right=10
+```
+
+Passing a `let` binding to a `&` place parameter, or forgetting `&` at the call site, is a compile-time error:
+
+```lyric,compile_fail=LYR-SEM0157
+fn bump(&x: int): void {
+    x += 1;
+}
+
+fn main(): void {
+    var count = 0;
+    bump(count);
+}
+```
+
+```diagnostic
+error[LYR-SEM0157]: parameter 'x' takes a place: hand it one with '&', so the call shows what it may write
+ --> src/main.lyr:7:10
+  |
+7 |     bump(count);
+  |          ^^^^^
+```
+
+## Overloading by arity
+
+Two functions in the same scope may share a name **only if they take different numbers of arguments**. Call sites pick the overload strictly by argument count:
 
 ```lyric
 import std.io { println };
@@ -78,17 +134,13 @@ fn main(): void {
 9 12
 ```
 
-That is the only overloading there is: never by the parameters' types. A name means at most one
-function per count, so a call never needs the arguments' types to know which function it calls.
-Named without a call, such a name has no count to pick by: the function type it is wanted as
-picks instead, `let h: fn(int, int) -> int = area;`, and where nothing says which the compiler
-refuses (`LYR-SEM0089`). A name reached through a value, a type or a module picks the same way.
+> **Note:** Lyric **never** overloads functions by parameter types. Each `(name, arity)` pair refers to at most one function, so overload resolution never depends on argument type inference. If you reference an overloaded function *without* calling it, supply an expected function type (such as `let f: fn(int, int) -> int = area;`); otherwise the compiler rejects the ambiguity (`LYR-SEM0089`).
 
-## Functions are values
+## Functions as values and lambdas
 
-A function's type is written `fn(int) -> int`: what it takes and what it gives. A function by
-its name is a value of such a type, and so is a **lambda**, a function written where it is used —
-its parameters in parentheses, then `=>` and its result:
+Function types are written `fn(ParamTypes) -> ReturnType` (or `fn(ParamTypes) -> ReturnType throws ErrorType` for throwing callbacks). Named functions and anonymous **lambdas**—written `(params) => expr` or `(params) => { ... }`—are both values of function type.
+
+When a lambda is passed where its target function type is already known, you can omit the parameter types:
 
 ```lyric
 import std.io { println };
@@ -111,62 +163,29 @@ fn main(): void {
 42 2 25
 ```
 
-Where the lambda goes to a parameter whose type is known, its own parameters need no types:
-`(x) => x * x` is a `fn(int) -> int` because `apply` asks for one. A lambda's body may also be a
-block, with a `return` of its own:
+A lambda body can also be a value block `{ stmts; tailExpr }` or use explicit `return`:
 
 ```lyric
 import std.io { println };
 
-let clamp = (x: int): int => {
-    if (x < 0) {
-        return 0;
-    }
-    return x;
-};
-println(f"{clamp(-5)} {clamp(5)}");
+fn main(): void {
+    let clampNonNeg = (x: int): int => {
+        if (x < 0) {
+            return 0;
+        }
+        return x;
+    };
+    println(f"{clampNonNeg(-5)} {clampNonNeg(5)}");
+}
 ```
 
 ```output
 0 5
 ```
 
-## Closures
+## Trailing lambdas (blocks after a call)
 
-A lambda sees the names around it. It **captures** them: a `let` by its value, a `var` as the
-variable itself, so that a change on either side is seen on the other. Here the counter's `n`
-lives on in the closure after `counter` has returned:
-
-```lyric
-import std.io { println };
-
-fn counter(): fn() -> int {
-    var n = 0;
-    return () => {
-        n += 1;
-        return n;
-    };
-}
-
-fn main(): void {
-    let next = counter();
-    let _ = next();
-    let _ = next();
-    println(f"{next()}");
-}
-```
-
-```output
-3
-```
-
-Each call of `counter` makes a closure of its own, with an `n` of its own.
-
-## Blocks after a call
-
-A function whose last parameter is a function can take it as a block after the call's
-parentheses, or without them where it is the only argument. That is how code reads that runs a
-body for you — twice here, and in the library a test, a benchmark's loop or a task:
+When a function's last parameter is a function type, you can pass the lambda as a trailing block right after the call's parentheses—or omit the parentheses altogether if the lambda is the only argument. This makes control abstractions, tests, benchmarks, and `assert(cond) { message }` read naturally:
 
 ```lyric
 import std.io { println };
@@ -176,24 +195,6 @@ fn twice(body: fn() -> void): void {
     body();
 }
 
-fn main(): void {
-    twice {
-        println("again");
-    }
-}
-```
-
-```output
-again
-again
-```
-
-The block follows the parentheses where there are other arguments, and names its own parameters
-before a `=>` where the function it stands for takes some:
-
-```lyric
-import std.io { println };
-
 fn repeat(times: int, body: fn(int) -> void): void {
     for (i in 0..times) {
         body(i);
@@ -201,6 +202,10 @@ fn repeat(times: int, body: fn(int) -> void): void {
 }
 
 fn main(): void {
+    twice {
+        println("again");
+    }
+
     repeat(2) { round =>
         println(f"round {round}");
     }
@@ -208,30 +213,99 @@ fn main(): void {
 ```
 
 ```output
+again
+again
 round 0
 round 1
 ```
 
-## Lambdas over collections
+## Closures and capture semantics
 
-Most lambdas are short and go to a library function that calls them for each element. An array's
-`iter()` walks it, `filter` keeps what a lambda says yes to, `map` turns each element into another,
-and `collect` gathers what comes out:
+A lambda (or local function) is a **closure**: it can reference variables from its enclosing scope. Lyric captures variables according to how they were declared:
+
+- A **`let` binding** is captured **by value**, keeping a snapshot of that value.
+- A **`var` binding** is captured **by reference** (in a shared heap cell), so mutations inside the closure and in the enclosing scope observe each other—and the variable stays alive even after the creating function returns:
 
 ```lyric
 import std.io { println };
 
-let numbers = [1, 2, 3, 4, 5, 6];
-let tens = numbers.iter().filter((x) => x % 2 == 0).map((x) => x * 10).collect<List<int>>();
-println(f"{tens}");
+fn makeCounter(start: int): fn() -> int {
+    var n = start;
+    return () => {
+        n += 1;
+        return n;
+    };
+}
+
+fn main(): void {
+    let counterA = makeCounter(0);
+    let counterB = makeCounter(10);
+    println(f"{counterA()} {counterA()} {counterB()} {counterA()}");
+}
+```
+
+```output
+1 2 11 3
+```
+
+Each call to `makeCounter` allocates a fresh `n`, so `counterA` and `counterB` advance independently.
+
+## Local helper functions and recursion
+
+Functions can call themselves recursively, and you can also declare a **local `fn`** inside another function. A local `fn` behaves like a named closure: it can capture surrounding `let` and `var` bindings *and* call itself recursively by name, making recursive helpers clean without polluting the module's top-level namespace:
+
+```lyric
+import std.io { println };
+
+fn sumDigits(n: int): int {
+    var steps = 0;
+
+    fn loopDigits(rest: int): int {
+        if (rest == 0) {
+            return 0;
+        }
+        steps += 1;
+        return (rest % 10) + loopDigits(rest / 10);
+    }
+
+    let sum = loopDigits(n);
+    println(f"steps={steps}");
+    return sum;
+}
+
+fn main(): void {
+    println(f"sum={sumDigits(4729)}");
+}
+```
+
+```output
+steps=4
+sum=22
+```
+
+> **Note:** Local functions are single closures, so they cannot declare generic type parameters, default values, or variadic parameters (`LYR-PAR0060`).
+
+## Lambdas over collections
+
+In everyday Lyric code, most lambdas are short predicates or transforms handed to lazy iterator adapters: `iter()` walks a collection, `filter` keeps matching elements, `map` transforms each item, and `collect` materializes the result:
+
+```lyric
+import std.io { println };
+
+fn main(): void {
+    let numbers = [1, 2, 3, 4, 5, 6];
+    let tens = numbers.iter()
+        .filter((x) => x % 2 == 0)
+        .map((x) => x * 10)
+        .collect<List<int>>();
+    println(f"{tens}");
+}
 ```
 
 ```output
 [20, 40, 60]
 ```
 
-Nothing is copied along the way: the iterator pulls one element at a time through the chain. The
-collections and their iterators have a chapter of their own later in the Book.
+Nothing allocates an intermediate list during `filter` and `map`—each element flows one by one through the pipeline until `collect` builds the final `List<int>`.
 
-The next chapter, [Structs, classes and enums](structs-classes-enums.md), gives values a shape and
-functions a home: the methods of a type.
+Next, in [Structs, classes and enums](structs-classes-enums.md), we give values their own structure and attach methods directly to types.

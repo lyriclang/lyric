@@ -1,14 +1,10 @@
 # Interfaces and generics
 
-Some code does not care which type it works on, as long as the type can do certain things: sort
-anything that can be compared, total the area of anything that has one. An **interface** names
-what a type must be able to do; a type **conforms** by doing it. A **generic** function or type
-takes the type as a parameter, bounded by the interfaces it needs.
+Interfaces let you describe *what* a type can do without naming a concrete struct, class, or enum. Generics let functions and types work over any type that satisfies those interface bounds — compiled to specialized machine code with zero boxing overhead.
 
-## Interfaces
+## Defining and implementing interfaces
 
-An interface lists methods. A type names the interfaces it conforms to after `::` and implements
-their methods; a method the interface writes out itself is a **default** the type may replace:
+An `interface` lists method signatures, optional default implementations, and optional associated types or `static` requirements. A type declares conformance after `::`, joining multiple interfaces with `&`:
 
 ```lyric
 import std.io { println };
@@ -17,19 +13,27 @@ interface Shape {
     fn area(): float;
 
     fn describe(): string {
-        return f"a shape of area {this.area()}";
+        return f"shape of area {this.area()}";
     }
 }
 
-struct Circle :: [Shape] {
+interface Labelled {
+    fn label(): string;
+}
+
+struct Circle :: Shape & Labelled {
     r: float,
 
     fn area(): float {
         return 3.0 * this.r * this.r;
     }
+
+    fn label(): string {
+        return f"circle(r={this.r})";
+    }
 }
 
-struct Square :: [Shape] {
+struct Square :: Shape {
     side: float,
 
     fn area(): float {
@@ -37,190 +41,114 @@ struct Square :: [Shape] {
     }
 
     fn describe(): string {
-        return f"a square of side {this.side}";
+        return Shape.describe(this) + f", square of side {this.side}";
     }
 }
 
 fn main(): void {
-    let shapes: Shape[] = [Circle { r = 1.0 }, Square { side = 2.0 }];
-    for (s in shapes) {
-        println(s.describe());
-    }
+    let c = Circle { r = 2.0 };
+    let s = Square { side = 3.0 };
+    println(f"{c.label()}: {c.describe()}");
+    println(s.describe());
 }
 ```
 
 ```output
-a shape of area 3.0
-a square of side 2.0
+circle(r=2.0): shape of area 12.0
+shape of area 9.0, square of side 3.0
 ```
 
-A value of type `Shape` holds any value that conforms, and a call on it reaches that value's own
-method — the circle's `area`, the square's `describe`. Which method runs is decided by the value,
-while the program runs; a call of a method on a struct or a class of known type is decided by the
-compiler.
+Notice how `Square.describe()` calls `Shape.describe(this)` to reuse and extend the interface's default method instead of duplicating the formula.
 
-An implementation that adds to the default, rather than replacing it, calls it by the interface's
-name. In the type's own `describe`, `Shape.describe(this)` is the default; anywhere else
-`Shape.describe(x)` is the method `x`'s type has:
+> **Warning:** Always join multiple conformances with `&` (`:: Shape & Labelled`), never commas or brackets. In Lyric, `[A, B]` denotes an error union *set* (as in `throws [A, B]`), whereas `&` means *all of these interfaces*.
+
+## Automatic conformance synthesis
+
+For core structural interfaces, you do not have to write boilerplate field-by-field implementations by hand. Simply naming `Equatable`, `Hashable`, `Ordered`, `TotalOrder`, `Clone`, `Default`, `Display`, or `Debug` after `::` without defining its method tells the compiler to synthesize the implementation automatically from the type's fields or enum variants:
+
+- **`Equatable`** compares every field in declaration order (or enum variant tag and payload) with `==`.
+- **`Hashable`** hashes every field (or tag + payload) into a `Hasher` (implies `Equatable`).
+- **`Ordered` / `TotalOrder`** compares lexicographically by fields or variant order.
+- **`Clone`** deep-clones fields (fields marked `@Shared` keep their reference).
+- **`Default`** constructs a struct or class using `0`, `""`, `[]`, `null`, field defaults, or nested `.default()` calls (available on structs/classes, not enums).
+- **`Debug`** is synthesized automatically for *every* struct, class, and enum unless you write your own `debug()`.
+- **`Display`** delegates `show()` to `debug()` if omitted (write your own `show()` when you want custom formatting for `f"{x}"`).
 
 ```lyric
 import std.io { println };
 
-interface Shape {
-    fn area(): float;
-
-    fn describe(): string {
-        return f"a shape of area {this.area()}";
-    }
-}
-
-struct Square :: [Shape] {
-    side: float,
-
-    fn area(): float {
-        return this.side * this.side;
-    }
-
-    fn describe(): string {
-        return Shape.describe(this) + f", a square of side {this.side}";
-    }
+struct Point :: Equatable & Hashable & Default & Clone {
+    x: int = 1,
+    y: int = 2,
 }
 
 fn main(): void {
-    println(Square { side = 2.0 }.describe());
+    let a = Point.default();
+    let b = a.clone();
+    let seen = Set<Point>.new();
+    let _ = seen.insert(a);
+    println(f"{a:?} eq={a == b} inSet={seen.contains(b)}");
 }
 ```
 
 ```output
-a shape of area 4.0, a square of side 2.0
+Point { x = 1, y = 2 } eq=true inSet=true
 ```
 
-### Which one is it?
+If you write a custom method (for example, your own `equals` or `show`), your implementation wins while any remaining listed interfaces are still synthesized. For classes that should compare and hash by heap reference address rather than field contents, conform to `Identity` instead of field-wise `Equatable & Hashable`.
 
-A `match` can ask an interface value for its type. `c: Circle` matches a circle and binds it as
-one, with its fields:
+> **Note:** Lyric 5 synthesizes these implementations directly from `::` conformance — there is no separate `@Derive(...)` attribute needed.
+
+## Extending types with `extend`
+
+`extend` adds methods or new interface conformances to an existing type, even a type defined in another module or the standard library. There are three forms:
+
+1. **Concrete `extend`**: adds methods or conformances to one type (`extend Point :: Display { ... }`).
+2. **Generic `extend`**: conditionally extends a generic type when its type parameters meet bounds (`extend<T :: Display> Box<T> :: Display { ... }`).
+3. **Blanket `extend`**: adds methods or conformances to *every* type satisfying a bound (`extend<T :: Display> T { ... }` or `std.core`'s `extend<T, U :: From<T>> T :: Into<U>`).
 
 ```lyric
 import std.io { println };
 
-interface Shape {
-    fn area(): float;
+struct Meters {
+    value: float,
 }
 
-struct Circle :: [Shape] {
-    r: float,
-
-    fn area(): float {
-        return 3.0 * this.r * this.r;
-    }
-}
-
-struct Square :: [Shape] {
-    side: float,
-
-    fn area(): float {
-        return this.side * this.side;
-    }
-}
-
-fn kind(s: Shape): string {
-    return match (s) {
-        c: Circle => f"circle of radius {c.r}",
-        _: Square => "square",
-        _ => "something else",
-    };
-}
-
-fn main(): void {
-    println(kind(Circle { r = 1.0 }));
-    println(kind(Square { side = 2.0 }));
-}
-```
-
-```output
-circle of radius 1.0
-square
-```
-
-Asking a value its type is a fallback. Where each type should behave in its own way, a method of
-the interface says it better: the next type added cannot forget to implement it.
-
-## The library's interfaces
-
-Much of the language works through interfaces of the standard library. A type that conforms to
-`Display` is written by an f-string through its `show()`. `extend` adds a conformance to a type
-after the fact — your own type, or one of the library's:
-
-```lyric
-import std.io { println };
-
-struct Point :: [Equatable] {
-    x: int,
-    y: int,
-}
-
-extend Point :: [Display] {
+extend Meters :: Display {
     fn show(): string {
-        return f"({this.x}, {this.y})";
+        return f"{this.value}m";
+    }
+}
+
+extend<T :: Display> T {
+    fn banner(): string {
+        return f"[{this}]";
     }
 }
 
 fn main(): void {
-    let a = Point { x = 1, y = 2 };
-    println(f"{a} {a == Point { x = 1, y = 2 }}");
+    let d = Meters { value = 42.5 };
+    println(d.banner());
+    println(99.banner());
 }
 ```
 
 ```output
-(1, 2) true
+[42.5m]
+[99]
 ```
 
-A type that conforms to several interfaces joins them with `&`: `struct Point :: Equatable &
-Display { … }` is an `Equatable` and a `Display`. Brackets would say something else — `[A, B]` is
-one of them, as in `throws [A, B]` — so a conformance is never written as a list.
+### Coherence and orphan rules
 
-`Equatable` gives `==` and `!=`. For a struct whose fields are all equatable, naming the interface
-is enough: the comparison is field by field, and nothing has to be written. `Ordered` gives `<` and
-the other comparisons, `Hashable` makes a value a key of a `Map`, and `Closeable` is what
-[`using let`](errors.md#cleaning-up) closes.
+Many languages forbid implementing a foreign interface for a foreign type (an "orphan rule") because separate crates could collide. Lyric takes a different approach: **there is no orphan rule**, so you *can* extend a standard-library or dependency type with a foreign interface in your own module.
 
-## Generic functions
+In exchange, Lyric enforces **whole-program coherence**: across the entire compiled program, there can be at most **one** conformance for any `(Type, Interface)` pair (and no overlapping generic/concrete specializations). If two `extend` blocks or a type's declaration and an `extend` block implement the same interface for overlapping types, the compiler rejects the build with `LYR-SEM0133`.
 
-A function takes type parameters in angle brackets. A **bound** after `::` says which interfaces
-an argument's type must conform to, and only what those interfaces give can be used in the body:
+Conformance `extend` blocks also cannot carry `pub`, `internal`, or `private` visibility modifiers (`LYR-SEM0150`): a conformance is visible everywhere both the type and the interface are visible, ensuring `Set<Foo>` or `==` behaves identically throughout the entire program.
 
-```lyric
-import std.io { println };
+## Generic functions and generic types
 
-fn largest<T :: [Ordered]>(xs: T[]): T {
-    var best = xs[0];
-    for (x in xs) {
-        if (x > best) {
-            best = x;
-        }
-    }
-    return best;
-}
-
-fn main(): void {
-    println(f"{largest([3, 9, 2])} {largest(["pear", "apple"])}");
-}
-```
-
-```output
-9 pear
-```
-
-The call does not name `T`: the compiler finds it from the argument. The body is checked once,
-against the bound — `>` is there because `Ordered` gives it — and the compiler then makes a copy of
-the function for each type it is called with, so a generic call costs what a plain one costs.
-
-Several bounds are joined with `&` as well: `<T :: Ordered & Display>` takes a type that conforms
-to both.
-
-## Generic types
-
-A struct, a class, an enum or an interface can take type parameters too:
+Functions, structs, classes, enums, and interfaces can take type parameters in `<...>`, bounded with `::` and `&`. Only operations guaranteed by the bounds are allowed inside the generic body, and the compiler monomorphizes a specialized copy for each concrete type argument:
 
 ```lyric
 import std.io { println };
@@ -230,18 +158,135 @@ struct Pair<A, B> {
     second: B,
 }
 
+fn printMax<T :: Ordered & Display>(xs: T[]): void {
+    var best = xs[0];
+    for (x in xs) {
+        if (x > best) {
+            best = x;
+        }
+    }
+    println(f"max = {best}");
+}
+
 fn main(): void {
     let p = Pair { first = 1, second = "one" };
-    println(f"{p.first} {p.second}");
+    println(f"{p.first}: {p.second}");
+    printMax([3, 9, 2]);
+    printMax(["pear", "plum", "apple"]);
 }
 ```
 
 ```output
-1 one
+1: one
+max = 9
+max = plum
 ```
 
-`List<T>`, `Map<K, V>` and `Result<T, E>` of the library are generic types of this kind. There is no
-relation between `Pair<int, string>` and `Pair<int8, string>`: they are two types, as `List<Circle>`
-and `List<Shape>` are.
+Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>` and `Pair<int, string>` is unrelated to `Pair<int8, string>`.
 
-The next chapter, [Collections and iterators](collections.md), puts those library types to work.
+## Associated types and `type` aliases
+
+An interface can declare **associated types** (`type Item;`, `type Error :: Error = never;`) when each conforming type determines an output or error type of its own. Standard library interfaces rely on this heavily:
+
+- `Iterator` declares `type Item;` and `type Error :: Error = never;` — every iterator chooses what element it yields and whether `next()` can fail.
+- `Closeable` declares `type Error :: Error = never;` — infallible closers omit `Error` and default to `never`.
+
+When implementing such an interface, bind the associated type with `type Name = ConcreteType;`. Outside interfaces, `type Alias = ...;` also defines concrete module-level type aliases to give complex or domain types readable names:
+
+```lyric
+import std.io { println };
+
+type UserId = int;
+type Transform = fn(int) -> int;
+
+interface Container {
+    type Item;
+    fn first(): ?Self.Item;
+}
+
+struct Bag<T> :: Container {
+    type Item = T;
+    items: T[],
+
+    fn first(): ?T {
+        if (this.items.isEmpty()) {
+            return null;
+        }
+        return this.items[0];
+    }
+}
+
+fn apply(id: UserId, f: Transform): int {
+    return f(id);
+}
+
+fn main(): void {
+    let bag = Bag { items = [10, 20] };
+    let head = bag.first() ?? 0;
+    println(f"{head} {apply(head, (n) => n + 5)}");
+}
+```
+
+```output
+10 15
+```
+
+## Static generic bounds vs. dynamic interface values
+
+You can accept any conformer to `Shape` in two ways: as a **generic type parameter** `<T :: Shape>`, or as a **dynamic interface value** of type `Shape`:
+
+| Aspect | Generic bound `<T :: Shape>` | Dynamic interface value `Shape` |
+|---|---|---|
+| **Dispatch** | Static (monomorphized per concrete type) | Dynamic (virtual dispatch at runtime) |
+| **Memory** | Direct value / inline where `T` is a struct | Boxed interface value on heap when holding values |
+| **Heterogeneous collections** | No (`T[]` holds one concrete `T`) | Yes (`Shape[]` mixes `Circle`, `Square`, ...) |
+| **Self / associated types** | Full access (`Equatable`, `Add`, `Iterator.Item`) | Restricted to object-safe methods without bare `Self` |
+| **Runtime type recovery** | Not needed (`T` is statically known) | `is` / `match` (`c: Circle => ...`) |
+
+```lyric
+import std.io { println };
+
+interface Shape {
+    fn area(): float;
+}
+
+struct Circle :: Shape {
+    r: float,
+    fn area(): float { return 3.0 * this.r * this.r; }
+}
+
+struct Square :: Shape {
+    side: float,
+    fn area(): float { return this.side * this.side; }
+}
+
+// Statically dispatched, monomorphized for each T:
+fn printArea<T :: Shape>(s: T): void {
+    println(f"static: {s.area()}");
+}
+
+// Dynamically dispatched over a heterogeneous array:
+fn totalArea(shapes: Shape[]): float {
+    var sum = 0.0;
+    for (s in shapes) {
+        sum += s.area();
+    }
+    return sum;
+}
+
+fn main(): void {
+    let c = Circle { r = 2.0 };
+    printArea(c);
+    let mixed: Shape[] = [c, Square { side = 3.0 }];
+    println(f"total: {totalArea(mixed)}");
+}
+```
+
+```output
+static: 12.0
+total: 21.0
+```
+
+> **Note:** Prefer generic bounds `<T :: Shape>` in hot loops and libraries where every element has the same concrete type or when you need `Self` / associated types (`Equatable`, `Ordered`, `Iterator`). Reach for interface values `Shape` when you intentionally need heterogeneous collections like `Shape[]` or plugin-style polymorphism at runtime.
+
+The next chapter, [Collections and iterators](collections.md), puts these interfaces and generics to work across Lyric's standard containers.

@@ -1,15 +1,18 @@
 # Tasks and coroutines
 
-A program often waits: for a file, a socket, a timer, another part of itself. Lyric lets it wait
-without blocking everything else. Two things do that, and they are different: a **task** runs at
-the same time as the code that started it, a **coroutine** runs only when its caller asks it for the
-next value.
+A program often waits: for a file, a socket, a timer, or another part of itself. Lyric lets it wait
+without blocking everything else, and separates two tools that are easy to confuse:
+
+- A **coroutine** runs synchronously on its caller's stack and pauses only when it `yield`s a value.
+- A **task** runs concurrently beside the code that started it, switching at wait points.
+- An **OS thread** (`std.thread`) runs in parallel on its own core with its own task scheduler,
+  coordinating through `std.sync` primitives and channels.
 
 ## Coroutines
 
 A function whose return type is `Coroutine<T>` may `yield` values. Calling it runs nothing yet; it
-gives a coroutine, and each `next()` runs the body up to its next `yield` and returns that value —
-or `null` once the body has run through:
+returns a coroutine handle, and each `next()` runs the body up to its next `yield` and returns that
+value — or `null` once the body has finished:
 
 ```lyric
 import std.io { println };
@@ -38,8 +41,9 @@ fn main(): void {
 liftoff
 ```
 
-The local `n` survives each `yield`: the body continues where it paused. A coroutine is an
-iterator, so `for` walks it too, and it may be endless — the caller decides how much it takes:
+The local `n` survives each `yield`: the body resumes right where it paused. A coroutine conforms
+to `Iterator` and `Closeable`, so `for` walks it directly, iterator adapters compose over it, and it
+may be endless — the caller decides when to stop pulling:
 
 ```lyric
 import std.io { println };
@@ -62,20 +66,19 @@ fn main(): void {
 0, 1, 4, 9, 16
 ```
 
-A coroutine runs on its caller's thread, in its caller's time. Nothing happens in it between two
-`next()` calls. Its members are methods like any other: of a coroutine `c`, `let pull = c.next;`
-is a function that pulls `c` when it is called, and what a pull throws is in its type.
+A coroutine runs on its caller's thread, in its caller's time: nothing happens inside it between
+two `next()` calls. When a `for` loop breaks early (or you call `c.close()`), the coroutine unwinds
+with `Cancelled` so `using let` and `defer` clean up any resources it holds.
 
-A coroutine function's `throws` belongs to its pulls, not to the call that makes the coroutine:
-the call runs nothing. Of `fn read(): Coroutine<Row> throws [IoError, ParseError]` each pull may
-throw either, and a `catch` for each covers it, as for a function of that clause. A field or a
-parameter that holds such a coroutine writes the set the same way,
-`Coroutine<Row> throws [IoError, ParseError]`.
+A coroutine function's `throws` clause belongs to its pulls (`next()` and `close()`), not to the
+call that creates the coroutine: `fn read(): Coroutine<Row> throws [IoError, ParseError]` creates a
+value of type `Coroutine<Row> throws [IoError, ParseError]`, and each pull is marked `try`.
 
-## Tasks
+## Cooperative tasks
 
-`spawn` from `std.task` starts a function as a task and returns its handle at once. The task runs
-beside the code that started it; `await()` waits until it has ended and gives its result:
+`spawn` from `std.task` starts a function as a task on the current thread's scheduler and returns
+its `Task<T>` handle immediately. `await()` suspends the caller until the task completes and
+returns its result:
 
 ```lyric
 import std.io { println };
@@ -86,8 +89,8 @@ fn slowSquare(n: int): int {
 }
 
 fn main(): void throws Error {
-    var a = spawn(() => slowSquare(6));
-    var b = spawn(() => slowSquare(7));
+    let a = spawn(() => slowSquare(6));
+    let b = spawn(() => slowSquare(7));
     let first = try a.await();
     let second = try b.await();
     println(first + second);
@@ -98,14 +101,16 @@ fn main(): void throws Error {
 85
 ```
 
-The tasks of a thread take turns: one runs until it waits — for a timer, a socket, a channel, a
-child process —, and then another one runs. Waiting is what lets the others go, so a task that
-computes for a long time without waiting holds the thread; `yieldNow()` gives it away on purpose.
-Tasks are cheap — a server can have one per connection. For work that should
-run on several cores at once, `std.thread` has threads and a pool.
+> **Note:** Tasks on a thread are **cooperatively scheduled** and never migrate between threads. A
+> task runs until it hits a wait point — `sleep`, `await`, a channel, a lock, or I/O — or calls
+> `yieldNow()`. Because `spawn` carries `@MustUse`, dropping its handle without awaiting it warns;
+> use `TaskScope` for structured lifetimes or `spawnDetached` for intentional fire-and-forget work.
 
-A task's errors come back through `await()`. The type of the handle carries them — the lambda here
-can throw a `ParseError`, so `await()` can too:
+When you need a larger or smaller task stack (for deep recursion or many tiny tasks),
+`spawnWithStack(stackBytes, body)` from `std.task` creates a task with a custom stack size in bytes.
+
+A task's errors come back through `await()`. The handle's type carries the thrown error set — here
+the lambda can throw `ParseError`, so `await()` can too:
 
 ```lyric
 import std.core { ParseError };
@@ -113,7 +118,7 @@ import std.io { println };
 import std.task { spawn };
 
 fn main(): void {
-    var parsing = spawn(() => try int.parse("forty-two"));
+    let parsing = spawn(() => try int.parse("forty-two"));
     try {
         println(parsing.await());
     } catch (e: ParseError) {
@@ -126,16 +131,15 @@ fn main(): void {
 the task failed: the text is not a value of the type
 ```
 
-A body that can throw several types makes a handle that throws all of them: its type is
-`Task<Row> throws [IoError, ParseError]`, written that way where it is named, and a `catch` for
-each covers `await()`. The same holds wherever a generic function takes what its argument throws,
-`throws E`: several types bind `E` to their set, so the call throws each of them, not just
-`Error`.
+You can also inspect a task without blocking via `isDone()` or `status()`, which returns a
+`TaskStatus<T>` (`Running`, `Done(T)`, `Failed(Error)`, `Cancelled`, or `Panicked(PanicInfo)`). If
+a task panics, `await()` re-raises that panic in the awaiting task rather than crashing unrelated
+tasks; `status()` lets a supervisor inspect `Panicked(info)` without re-panicking.
 
-## Sleeping and timeouts
+## Sleeping, cancellation, and timeouts
 
-`sleep` waits for a `Duration`, and lets the other tasks run meanwhile. `withTimeout` runs a body
-and gives up on it after a time, with a `TimedOut` error:
+`sleep` parks the current task for a `Duration` while other tasks on the thread run. `withTimeout`
+runs a body in its own task and cancels it if the deadline expires first, throwing `TimedOut`:
 
 ```lyric
 import std.io { println };
@@ -164,14 +168,16 @@ in time
 too slow
 ```
 
-Giving up cancels the body: its waiting `sleep` throws `Cancelled`, the body unwinds — `using` and
-`defer` run as usual — and only then does `withTimeout` return. A task can be cancelled from its
-handle too, with `cancel()`. Cancelling is a request: it takes effect when the task next waits.
+Cancellation is cooperative: calling `task.cancel()` (or timing out in `withTimeout`) marks the
+task as cancelled so its current or next wait throws `Cancelled`. The body unwinds cleanly — running
+`using let` and `defer` — before `withTimeout` returns or throws `TimedOut`.
 
-## Channels
+## Channels and `Select`
 
-Tasks talk through a `Channel<T>`. `send` puts a value in, `recv` takes the next one out — waiting
-for it if there is none yet — and gives `null` once the channel is closed and empty:
+Tasks communicate through `Channel<T>`, which works both within a single thread and across OS
+threads. An unbuffered channel (`Channel<T>.new()`) pairs each `send` directly with a `recv`; a
+buffered channel (`Channel<T>.new(capacity)`) holds up to `capacity` values before `send` waits.
+`recv()` returns `null` once the channel is closed and drained:
 
 ```lyric
 import std.io { println };
@@ -179,7 +185,7 @@ import std.task { spawn, Channel };
 
 fn main(): void throws Error {
     let words = Channel<string>.new();
-    var producer = spawn(() => {
+    let producer = spawn(() => {
         for (w in ["one", "two", "three"]) {
             try words.send(w);
         }
@@ -198,14 +204,55 @@ fn main(): void throws Error {
 11 letters
 ```
 
-A channel works between threads as well as between the tasks of one thread. `Select` waits on
-several channels at once and takes whichever is ready first, with an optional timeout.
+To wait on multiple channels at once — or race a channel against a deadline — use `Select` and
+`Timer.after(d)`:
 
-## Scopes
+```lyric
+import std.io { println };
+import std.task { spawn, Channel, Select, Timer };
+import std.time { Duration };
 
-A task started with `spawn` lives on its own: if nothing awaits it, nothing notices how it ended. A
-`TaskScope` ties tasks to a block. Its `close()` — run by `using` at the end of the block — waits for
-every task it started, and the first that fails cancels the others and makes `close()` throw:
+fn main(): void throws Error {
+    let fast = Channel<string>.new();
+    let slow = Channel<string>.new();
+    let p1 = spawn(() => { try fast.send("ready"); });
+    let p2 = spawn(() => {
+        try sleepOrCancel(slow);
+    });
+
+    try Select.on(fast, (v) => {
+        println(f"fast: {v ?? "closed"}");
+    }).on(slow, (v) => {
+        println(f"slow: {v ?? "closed"}");
+    }).timeout(Duration.ofMillis(500), () => {
+        println("timed out");
+    }).run();
+
+    slow.close();
+    try p1.await();
+    try p2.await();
+}
+
+fn sleepOrCancel(ch: Channel<string>): void throws Error {
+    let _ = try Timer.after(Duration.ofMillis(50)).recv();
+    try {
+        ch.send("late");
+    } catch (_: Error) { }
+}
+```
+
+```output
+fast: ready
+```
+
+## Structured concurrency with `TaskScope`
+
+A task started with bare `spawn` lives independently; if you forget to await it, errors can go
+unobserved and tasks can outlive the work that started them. A `TaskScope` binds child tasks to a
+lexical block. Because `TaskScope` conforms to `Closeable`, `using let scope = TaskScope.new();`
+automatically waits for every spawned child when the block exits. If any child throws an error
+(other than `Cancelled`) or panics, the scope cancels its remaining children, waits for all of them
+to finish unwinding, and rethrows the first failure:
 
 ```lyric
 import std.io { println };
@@ -231,10 +278,92 @@ fn main(): void throws Error {
 6
 ```
 
-When the block ends, all three tasks have ended: none outlives the code that started it. That is
-the shape to reach for when a piece of work splits into parts — a request that asks three services,
-a directory read file by file — because an error in one part cannot be lost and no part keeps
-running after the whole has given up.
+Reach for `TaskScope` whenever a piece of work fans out into subtasks — querying multiple services,
+processing files concurrently, or running a background listener alongside a client — so no subtask
+can silently leak or outlive its parent.
 
-The next chapter puts tasks to work on files, processes and the network: [Files, processes, the
-network](files-processes-network.md).
+## OS threads and synchronization (`std.thread` and `std.sync`)
+
+Light tasks on one thread share one CPU core. For CPU-bound computation across multiple cores, or
+work that calls blocking C code without yielding to Lyric's scheduler, `std.thread` provides real OS
+threads, each running its own `std.task` scheduler:
+
+- **`Thread.spawn(body)`** starts a new OS thread and returns a `Task<T> throws E` handle that you
+  `await()` from any thread.
+- **`Pool.new(n)`** (`Closeable`) maintains a fixed pool of `n` worker threads; `pool.spawn(body)`
+  distributes tasks round-robin across the workers and `close()` waits for all queued work to finish.
+- **`parallelMap(xs, f)`** runs `f` across a shared pool sized to the machine's CPU cores and
+  returns the mapped results in original order.
+
+Because OS threads execute truly in parallel, mutable state shared across threads **must** be
+synchronized via `Channel<T>` or `std.sync`:
+
+- **`Atomic<T>`** (`int`, `bool`, or any class / optional class reference) provides sequentially
+  consistent atomic operations (`load`, `store`, `exchange`, `compareAndSet`, plus `fetchAndAdd` /
+  `addAndFetch` on `Atomic<int>`).
+- **`Mutex<T>`** protects a value `T` inside a scoped closure: `try m.lock { &val => ... }`. The
+  mutable place `&val` cannot escape the closure, the lock releases automatically on return or
+  `throw`, and a waiting task parks cooperatively on its scheduler rather than stalling other tasks
+  on that thread.
+- **`RwLock<T>`** allows concurrent readers (`rw.read { val => ... }`) and exclusive,
+  writer-preferring writers (`rw.write { &val => ... }`).
+- **`Once`** runs initialization at most once across any number of threads (`once.run { ... }`), and
+  **`Semaphore`** bounds concurrent access with `acquire()`, `tryAcquire()`, and `release()`.
+
+```lyric
+import std.io { println };
+import std.sync { Atomic, Mutex };
+import std.thread { Pool, Thread, parallelMap };
+
+fn main(): void throws Error {
+    let hits = Atomic<int>.new(0);
+    let total = Mutex<int>.new(0);
+
+    let t1 = Thread.spawn(() => {
+        hits.fetchAndAdd(1);
+        try total.lock { &n => n += 10; };
+    });
+    let t2 = Thread.spawn(() => {
+        hits.fetchAndAdd(1);
+        try total.lock { &n => n += 32; };
+    });
+    try t1.await();
+    try t2.await();
+
+    var pooled = 0;
+    {
+        using let pool = Pool.new(2);
+        let a = pool.spawn(() => 20);
+        let b = pool.spawn(() => 22);
+        pooled = (try a.await()) + (try b.await());
+    }
+
+    let squares = try parallelMap([1, 2, 3, 4], (x) => x * x);
+    let sum = try total.lock { &n => n };
+    println(f"hits={hits.load()} sum={sum} pooled={pooled} squares={squares.iter().join(",")}");
+}
+```
+
+```output
+hits=2 sum=42 pooled=42 squares=1,4,9,16
+```
+
+> **Warning:** Unsynchronized mutation of shared globals or class fields from multiple OS threads is
+> a **data race** (`@Allow("global-var-without-sync")` suppresses the compiler check only when you
+> guard the global yourself). Also remember lock **poisoning**: if a task panics while holding a
+> `Mutex`, `RwLock`, or `Once`, the scheduler automatically unlocks it and marks it poisoned so any
+> subsequent acquirer panics instead of observing torn invariants.
+
+## Tasks (`std.task`) vs OS threads (`std.thread` + `std.sync`)
+
+| Dimension | Cooperative tasks (`std.task`) | OS threads (`std.thread` + `std.sync`) |
+|---|---|---|
+| **Execution model** | Multiplexed on the current thread's scheduler; switches only at wait points (`sleep`, `await`, I/O, channels, locks, `yieldNow()`). | Scheduled preemptively by the OS kernel across multiple CPU cores; each thread runs its own `std.task` scheduler. |
+| **Per-unit cost** | Very cheap (a stackful context on the thread); a server can hold thousands of tasks per thread. | OS thread stack & kernel resources; use `Pool.new(n)` or `parallelMap` rather than spawning thousands of threads. |
+| **Shared state & safety** | Tasks on one thread never run simultaneously; state shared within one thread cannot race between wait points. | Threads run simultaneously; shared mutable state **must** go through `Channel<T>`, `Atomic<T>`, `Mutex<T>`, or `RwLock<T>`. |
+| **Blocking calls** | A CPU loop or blocking C call without a wait point stalls all other tasks on the same thread. | Blocking one thread does not stall tasks on other threads. |
+| **Structured lifetime** | `using let scope = TaskScope.new();` cancels siblings on error and awaits every child. | `Thread.spawn` returns a `Task<T>` to `await()`; `using let pool = Pool.new(n);` drains workers on `close()`. |
+| **Best suited for** | Network servers, concurrent I/O, timers, pipelines, fan-out requests. | CPU-bound work (`parallelMap`), parallel pipelines, wrapping blocking native C libraries. |
+
+The next chapter puts cooperative tasks to work on files, processes, and sockets:
+[Files, processes, the network](files-processes-network.md).

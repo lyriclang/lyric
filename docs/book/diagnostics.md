@@ -1,170 +1,250 @@
 # What the compiler tells you
 
-A compiler that refuses a program owes its writer more than "no". This chapter is about what Lyric
-says when something is wrong, how to read it, which of it you decide, and the verbs of the `lyric`
-command that work with it.
+A compiler that rejects a program owes its writer more than "no". Every diagnostic in Lyric carries
+a structured code, exact source spans, secondary context pointing to related declarations or calls,
+and concrete suggestions. This chapter explains how to read compiler output, navigate diagnostic
+categories, use `lyric explain`, `lyric fix`, and `--json`, and resolve the most common compile-time
+and runtime failures.
 
-## Reading a diagnostic
+## Anatomy of a diagnostic
 
-Here is a program with a mistake in it:
+Consider a program that divides two integers and assigns the result to a `float`:
 
 ```lyric,compile_fail=LYR-SEM0001
 fn main(): void {
-    let count: int = "three";
-    let _ = count;
+    let count = 3;
+    let half: float = count / 2;
 }
 ```
 
-`lyric build` answers:
-
-```text
-error[LYR-SEM0001]: cannot assign 'string' to 'int'
- --> src/main.lyr:2:5
+```diagnostic
+error[LYR-SEM0001]: cannot assign 'int' to 'float'
+ --> src/main.lyr:3:23
   |
-2 |     let count: int = "three";
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+3 |     let half: float = count / 2;
+  |               -----   ^^^^^^^^^
+  |               |
+  |               expected 'float' here
+  |
+  = help: cast explicitly with 'as float'
 ```
 
-Every finding has the same parts. Its **severity** — `error`, which stops the build, or `warning`,
-which does not. Its **code**, `LYR-SEM0001`: the prefix says which part of the toolchain found it
-(`LEX` the lexer, `PAR` the parser, `RES` names and modules, `SEM` the checker, `PKG` the manifest,
-`CLI` the command line, `RT` a panic at run time). The **message** says what is wrong in one
-sentence. The **place**, a file, a line and a column, and under it the line itself with the part that
-is wrong marked.
+Every diagnostic has the same parts:
 
-Below the source, a finding may carry **notes**: `note:` another place that belongs to the finding,
-`help:` what to do about it. A `help:` that shows the line as it would read is a **suggestion** — a
-change the compiler can make for you (see `lyric fix` below).
+1. **Severity and code:** `error[LYR-SEM0001]` (stops the build) or `warning[LYR-SEM0071]` (builds
+   and runs unless denied).
+2. **Primary location (`-->`):** file, line, and column, with `^^^` underlining the offending
+   expression.
+3. **Secondary spans (`---` and `:::`):** related places on the same or earlier lines (`---`) or in
+   another file (`:::`, for instance a `std` signature or another module's definition).
+4. **Notes and suggestions (`= note:` / `= help:`):** explanations or a concrete edit. Suggestions
+   marked safe can be applied automatically by `lyric fix`.
 
-A mistake is said once. What follows from it — the next statement that uses the broken value, the
-parser's way back into the file — is not reported again: when a build says three errors, there are
-three things to fix.
+Lyric suppresses cascading errors from broken values and parser recovery: if `lyric check` reports
+three errors, there are three distinct mistakes to fix.
 
-## Every code is explained
+## Diagnostic categories
 
-`lyric explain` prints what a code means, why it is a rule, and a wrong and a right program:
+The prefix between `LYR-` and the four-digit number tells you which stage of the toolchain produced
+the finding:
 
-```text
-$ lyric explain LYR-SEM0001
+| Prefix | Stage | What goes wrong here | Example codes |
+|---|---|---|---|
+| `LYR-CLI` | Command line | Unknown verb/option, missing directory or `lyric.toml` | [`LYR-CLI0001`](../diagnostics/LYR-CLI0001/), [`LYR-CLI0003`](../diagnostics/LYR-CLI0003/), [`LYR-CLI0004`](../diagnostics/LYR-CLI0004/) |
+| `LYR-PKG` | Manifest & lock | Invalid `lyric.toml` / `lyric.lock`, missing dependency tag, lock mismatch | [`LYR-PKG0001`](../diagnostics/LYR-PKG0001/), [`LYR-PKG0002`](../diagnostics/LYR-PKG0002/), [`LYR-PKG0008`](../diagnostics/LYR-PKG0008/) |
+| `LYR-LEX` | Lexer | Non-ASCII identifier, unclosed `/*` block comment, invalid numeric literal | [`LYR-LEX0001`](../diagnostics/LYR-LEX0001/), [`LYR-LEX0002`](../diagnostics/LYR-LEX0002/), [`LYR-LEX0004`](../diagnostics/LYR-LEX0004/) |
+| `LYR-PAR` | Parser | Missing `;`, malformed expression, legacy `:: [A, B]` conformance list | [`LYR-PAR0002`](../diagnostics/LYR-PAR0002/), [`LYR-PAR0016`](../diagnostics/LYR-PAR0016/), [`LYR-PAR0066`](../diagnostics/LYR-PAR0066/) |
+| `LYR-RES` | Name & module resolution | Duplicate declaration, unknown type, missing module or imported symbol | [`LYR-RES0001`](../diagnostics/LYR-RES0001/), [`LYR-RES0002`](../diagnostics/LYR-RES0002/), [`LYR-RES0003`](../diagnostics/LYR-RES0003/) |
+| `LYR-SEM` | Type & semantic checker | Type mismatches, missing `try`, ownership/resource & style lints | [`LYR-SEM0001`](../diagnostics/LYR-SEM0001/), [`LYR-SEM0138`](../diagnostics/LYR-SEM0138/), [`LYR-SEM0239`](../diagnostics/LYR-SEM0239/) |
+| `LYR-CT` | Compile-time evaluator | Panic inside `comptime` or macro expansion, `std.syntax` parse failure | [`LYR-CT0001`](../diagnostics/LYR-CT0001/), [`LYR-CT0002`](../diagnostics/LYR-CT0002/) |
+| `LYR-BLD` / `CG` / `LNK` | Build & native link | Build script failure, C codegen or native linker error | [`LYR-BLD0001`](../diagnostics/LYR-BLD0001/), [`LYR-LNK0001`](../diagnostics/LYR-LNK0001/) |
+| `LYR-RT` | Runtime panic | Division by zero, integer overflow, out-of-bounds, `null!`, `try!` error (exit 101) | [`LYR-RT0001`](../diagnostics/LYR-RT0001/), [`LYR-RT0002`](../diagnostics/LYR-RT0002/), [`LYR-RT0004`](../diagnostics/LYR-RT0004/) |
+
+## Querying, fixing, and streaming diagnostics
+
+### `lyric explain`
+
+Every code and every lint has built-in documentation with a wrong program and a fixed version. Codes
+are case-insensitive and the `LYR-` prefix is optional; lints can be queried by name:
+
+```sh
+lyric explain LYR-SEM0001
+lyric explain sem0138
+lyric explain unused-import
+lyric explain LYR-RT0004
 ```
 
-The same text is in the reference of diagnostics on the website, one page a code. A code is
-written as you like — `sem0001`, `LYR-SEM0001` — and a lint (below) by its name.
+### `lyric fix` and `lyric check`
 
-## Warnings are lints
+`lyric fix` applies safe automated edits (removing unused imports, replacing `var` with `let` when
+never reassigned, dropping redundant `try` marks, rewriting deprecated symbols) and leaves anything
+ambiguous for you to review:
 
-A warning does not stop the build, and every warning is a **lint**: it has a name, a group, and a
-level of its own. This program builds, and says so:
+```sh
+lyric check
+lyric fix --dry-run
+lyric fix
+```
 
-```lyric
+Helpful rendering flags shared by `build`, `run`, `check`, `test`, and `fix`:
+
+- `--color auto|always|never` — control ANSI colors on diagnostics.
+- `--max-errors N` — cap the number of printed errors (`0` prints all; default is `50`).
+- `--absolute-paths` — emit full file paths instead of package-relative paths.
+
+### Machine-readable `--json` output
+
+Pass `--json` to `build`, `run`, `check`, `test`, or `fix` to stream one JSON object per line
+(NDJSON) on stdout: each diagnostic with its code, spans, notes, and suggested replacements,
+followed by a closing summary line. Editors, CI reporters, and build scripts can read findings
+incrementally without scraping terminal text.
+
+## Lint levels and precedence
+
+Every warning is a named **lint** belonging to one of the groups `unused`, `correctness`,
+`resources`, `concurrency`, `deprecation`, `style`, `perf`, or `docs` (with `warnings` selecting all
+active warnings). A lint's level is `allow`, `warn`, or `deny`.
+
+When multiple rules apply, the narrowest scope wins:
+
+1. Innermost `@Allow` / `@Warn` / `@Deny` attribute on a declaration or `module;`
+2. Command-line flags (`-A`, `-W`, `-D`, `--deny-warnings`)
+3. `[lints]` in `lyric.toml`
+4. The lint's built-in default (`warn`, `allow` for opt-in lints like `float-equality` or
+   `missing-docs`, and `deny` for `reserved-device-name` and `forbidden-import`)
+
+Dependencies and `std` are silenced by default so you only see warnings you can fix; pass
+`--warn-deps` to inspect them at warning level.
+
+## Troubleshooting gallery
+
+Each example below is verified against the compiler or runtime so you can see the exact trigger and
+fix for common pitfalls.
+
+### Non-ASCII identifier ([`LYR-LEX0001`](../diagnostics/LYR-LEX0001/))
+
+Identifiers must use ASCII letters, digits, and `_`. Non-ASCII text belongs in strings, chars, and
+comments:
+
+```lyric,compile_fail=LYR-LEX0001
 fn main(): void {
-    let unused = 1;
+    let größe = 3;
+    let _ = größe;
 }
 ```
 
-```text
-warning[LYR-SEM0071]: 'unused' is never used
- --> src/main.lyr:2:9
-  |
-2 |     let unused = 1;
-  |         ^^^^^^
-  |
-  = note: name it '_' when the value is deliberately unused
-```
+### Missing expression ([`LYR-PAR0002`](../diagnostics/LYR-PAR0002/))
 
-The lint is `unused-variable`, in the group `unused`. The groups are `unused`, `correctness`,
-`resources`, `concurrency`, `deprecation`, `style`, `perf` and `docs`; `warnings` names them all.
+A semicolon or closing delimiter where an expression is expected stops the parser cleanly at that
+token:
 
-A lint's **level** is `allow` (not said), `warn` (said as a warning) or `deny` (said as an error: the
-build fails). Most lints warn; a few are allowed until you ask for them — `float-equality`,
-`shadowed-local`, `needless-return`, the documentation lints — and one, `reserved-device-name`,
-denies.
-
-## Setting a lint's level
-
-There are three places to set a level, and they work the same way.
-
-**On a declaration**, with an attribute. It holds for what the declaration contains:
-
-```lyric
-@Allow("unused-variable")
+```lyric,compile_fail=LYR-PAR0002
 fn main(): void {
-    let unused = 1;
+    let a = ;
 }
 ```
 
-`@Warn` and `@Deny` take a lint, a group or a code the same way. An `@Allow` that decides nothing
-— no such warning inside — is itself warned of (`useless-allow`), so that stale ones do not pile up.
+### Unknown type ([`LYR-RES0002`](../diagnostics/LYR-RES0002/))
 
-**For the package**, in `lyric.toml`:
+Types outside the prelude must be declared in the module or imported explicitly:
 
-```toml
-[lints]
-deny = ["unused"]
-allow = ["shadowed-local"]
+```lyric,compile_fail=LYR-RES0002
+fn area(s: Shape): int {
+    return s.side * s.side;
+}
+
+fn main(): void {}
 ```
 
-**For one command**, on the command line: `-A`, `-W` and `-D` with a lint, a group, a code or
-`warnings`:
+### Missing `try` on a throwing call ([`LYR-SEM0138`](../diagnostics/LYR-SEM0138/))
 
-```text
-$ lyric build -D warnings
+Even when the enclosing function already declares `throws`, every call site that can throw must be
+marked `try`, `try?`, `try!`, or placed inside a `try { ... }` block:
+
+```lyric,compile_fail=LYR-SEM0138
+import std.core { ParseError };
+
+fn twice(text: string): int throws ParseError {
+    return int.parse(text) * 2;
+}
+
+fn main(): void throws ParseError {
+    let _ = try twice("21");
+}
 ```
 
-The narrowest attribute around a finding decides. Without one, the command line decides over the
-manifest, and the manifest over the lint's own level; within one place a lint decides over its group,
-and its group over `warnings`.
+### Forbidden module import ([`LYR-SEM0239`](../diagnostics/LYR-SEM0239/))
 
-`warnings` stands for what warns: `-D warnings` makes each warning an error, and a lint that is
-allowed, such as `missing-docs`, stays silent. `--deny-warnings`, and a profile's
-`denyWarnings = true`, are `-D warnings`: the setting for a continuous build that must stay clean,
-and a build that checks without a warning passes it. A denied finding says who denied it.
+`@ForbidImport` on `module;` rejects direct or submodule imports everywhere in the file except
+functions annotated with `@Allow("forbidden-import")`:
 
-The warnings of your dependencies, and of the standard library, are not said: they are theirs to
-fix. `--warn-deps` says them, at their own levels, and never as errors.
+```lyric,compile_fail=LYR-SEM0239
+@ForbidImport("std.fs")
+module;
 
-## Letting the compiler fix it
+import std.fs { exists };
 
-Many findings know their remedy. `lyric fix` makes the safe ones in your package's files — an
-import taken out, `var` written as `let`, a `try` nothing under it throws, a deprecated name replaced
-by its successor — and then says what is left:
-
-```text
-$ lyric fix
-       Fixed src/main.lyr (3 changes)
-warning[LYR-SEM0215]: 'my_val' is a local, and locals are named in camelCase
-...
-help: 'myVal'
+fn main(): void {
+    let _ = exists(".");
+}
 ```
 
-A suggestion that needs a reader — a new name, a guess at what was meant — is shown and not made.
-`lyric fix --dry-run` prints the changes as a diff and writes nothing. A second `lyric fix` changes
-nothing.
+### Panic during `comptime` evaluation ([`LYR-CT0001`](../diagnostics/LYR-CT0001/))
 
-## Checking without building
+A `comptime` expression runs with the same runtime checks as compiled code; any panic at compile
+time becomes a compile error naming the underlying `LYR-RT` code:
 
-`lyric check` takes the program through everything a build does before the machine code — the
-build scripts, the checker and its lints, what runs at compile time — and stops there. It says what
-`build` would say, faster, and writes no binary: the verb for an editor's save or a pre-commit hook.
+```lyric,compile_fail=LYR-CT0001
+fn ratio(a: int, b: int): int {
+    return a / b;
+}
 
-## The findings as data
+fn main(): void {
+    let r = comptime ratio(1, 0);
+    assert(r == 0);
+}
+```
 
-`--json` on `build`, `run`, `test`, `check` and `fix` writes one JSON object a line instead of the
-text: every finding with its code, places, notes and suggested changes, what the build wrote, and a
-closing count. A tool reads a line at a time while the command runs.
+### Runtime panics (`LYR-RT...`)
 
-## A package's first files, and the settings
+Unlike typed `throws` errors, panics indicate bugs or broken preconditions. They unwind the current
+task (or exit the process with code `101` and a backtrace on stderr):
 
-`lyric new <name>` makes a directory with a package in it — `lyric.toml`, `src/main.lyr` printing
-`Hello, world!`, a `.gitignore` — and `lyric init` makes the package in the directory you are in.
-`--lib` makes a library instead, `--git` a git repository with it (or set `LYRIC_GIT_ON_NEW=1` once
-for every new package).
+```lyric,should_panic=LYR-RT0001
+fn ratio(a: int, b: int): int {
+    return a / b;
+}
 
-`lyric env` lists every setting a build reads — the toolchain, the C compiler, the profile and each
-of its fields, the target — and where each value comes from: the command line, an environment
-variable, `lyric.toml`, or the default.
+fn main(): void {
+    let _ = ratio(1, 0);
+}
+```
 
-`lyric help` lists the verbs, `lyric help <verb>` a verb's options, and
-`lyric completions bash|zsh|fish|pwsh` prints a script that teaches your shell all of them.
+```lyric,should_panic=LYR-RT0003
+fn at(xs: int[], i: int): int {
+    return xs[i];
+}
 
-The next chapter is about the one language Lyric talks to directly: [C libraries](c-libraries.md).
+fn main(): void {
+    let _ = at([10, 20, 30], 5);
+}
+```
+
+```lyric,should_panic=LYR-RT0004
+fn main(): void {
+    let name: ?string = null;
+    let _ = name!;
+}
+```
+
+```lyric,should_panic=LYR-RT0010
+fn main(): void {
+    let _ = try! int.parse("not-a-number");
+}
+```
+
+> **Tip:** Replace `x!` with `x ?? default` or `if (let v = x)`, and reserve `try!` for constants
+> or invariants where failure genuinely means a bug.
+
+With testing and diagnostics under your belt, you are ready to assemble everything from Parts I–III
+into a complete application: [Project: a command-line tool](project-cli-tool.md).

@@ -3,15 +3,16 @@
 The Book teaches Lyric from the first program on. Read it front to back: each chapter builds on
 the ones before it.
 
-## Part I: Getting started
+## Part I: Getting started and foundations
 
 - [Getting started](getting-started.md)
 - [A first program](first-program.md)
-
-## Part II: The language
-
 - [Values and types](values-and-types.md)
+- [Control flow](control-flow.md)
 - [Functions and closures](functions-and-closures.md)
+
+## Part II: Data, behavior and modularity
+
 - [Structs, classes and enums](structs-classes-enums.md)
 - [Patterns](patterns.md)
 - [Errors](errors.md)
@@ -19,17 +20,22 @@ the ones before it.
 - [Collections and iterators](collections.md)
 - [Modules and packages](modules-and-packages.md)
 
-## Part III: Concurrency, systems and projects
+## Part III: Standard library, tools and projects
 
-- [Project: a command-line tool](project-cli-tool.md)
-- [Tasks and coroutines](tasks-and-coroutines.md)
-- [Files, processes, the network](files-processes-network.md)
-- [Project: a server](project-server.md)
-
-## Part IV: Tools, FFI and metaprogramming
-
+- [Files, processes, the network, and the terminal](files-processes-network.md)
+- [Data, formats, and time](data-and-formats.md)
 - [Testing and tools](testing-and-tools.md)
 - [What the compiler tells you](diagnostics.md)
-- [C libraries](c-libraries.md)
+- [Project: a command-line tool](project-cli-tool.md)
+
+## Part IV: Concurrency, metaprogramming and C interop
+
+- [Tasks and coroutines](tasks-and-coroutines.md)
+- [Project: a server](project-server.md)
 - [Comptime and macros](comptime-and-macros.md)
-- [Coming from Lyric 4](coming-from-lyric-4.md)
+- [C libraries](c-libraries.md)
+
+## Part V: Transition and quick reference
+
+- [Coming from Lyric 4 (and other languages)](coming-from-lyric-4.md)
+- [Cheat sheet](cheat-sheet.md)
