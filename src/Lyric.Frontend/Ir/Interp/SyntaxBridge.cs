@@ -516,6 +516,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             case MatchStmt m: return Variant(t, "Match", et => Expr(m.Scrutinee, et), Arms(m.Arms), sp);
             case TryStmt tr: return Variant(t, "Try", bt => BlockValue(tr.Body, bt), Catches(tr.Catches), sp);
             case Block b: return Variant(t, "Block", bt => BlockValue(b, bt), sp);
+            case ImportStmt: throw ComptimeFailure.NotYet("std.syntax: a local import statement has no form in the compiler yet");
             default:
                 throw NoForm(s);
         }

@@ -186,9 +186,9 @@ public static class NavigationProviders
     {
         var links = new List<DocumentLink>();
         var module = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), root));
-        foreach (var decl in root.Declarations)
+        foreach (var import in Compilation.AllImports(root))
         {
-            if (decl is not ImportDecl import || import.Span.File != file) continue;
+            if (import.Span.File != file) continue;
             var basePath = module is not null && model.Compilation.TryResolveImportPath(module, import.Path, out var bp)
                 ? bp : import.Path;
             var target = model.Compilation.FindModule(basePath);

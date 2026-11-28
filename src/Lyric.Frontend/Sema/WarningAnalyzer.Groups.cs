@@ -20,7 +20,7 @@ internal sealed partial class WarningAnalyzer
         {
             if (_comp.Unwatched(module) || module.Path.Length == 0) continue;
             var ast = _comp.AstOf(module);
-            if (ast.Declarations.OfType<ImportDecl>().Any(i => _comp.ImportedModules(module, i).Any(m => m.Path is ["std", "thread"]))) threaded = true;
+            if (Compilation.AllImports(ast).Any(i => _comp.ImportedModules(module, i).Any(m => m.Path is ["std", "thread"]))) threaded = true;
         }
         foreach (var module in _comp.Modules)
         {

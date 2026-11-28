@@ -246,8 +246,10 @@ public static class SourceCompiler
     private static void WarnDeprecated(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine diagnostics, CompilerOptions options, ComptimeTable? comptime)
     {
-        new WarningAnalyzer(compilation, binding, types, diagnostics)
-            .RunDeprecated(StringFieldsOf(types, comptime), options.ToolchainVersion ?? ToolchainVersion.Value);
+        var fieldsOf = StringFieldsOf(types, comptime);
+        var analyzer = new WarningAnalyzer(compilation, binding, types, diagnostics);
+        analyzer.RunDeprecated(fieldsOf, options.ToolchainVersion ?? ToolchainVersion.Value);
+        analyzer.RunForbidImports(fieldsOf);
     }
 
     /// <summary>An attribute's string fields by name, as the compiler computed its value.</summary>

@@ -86,9 +86,9 @@ public static class SemanticTokensProvider
         // The import clauses, as in the rename: 'import util { value }' declares a binding rather
         // than using the target, so no table carries it — but the name deserves the target's
         // color, or every import list reads as plain text.
-        foreach (var decl in root.Declarations)
+        foreach (var import in Compilation.AllImports(root))
         {
-            if (decl is not ImportDecl { Clause: ImportSelective selective } import) continue;
+            if (import.Clause is not ImportSelective selective) continue;
             if (ModuleOf(model, root) is not { } module) continue;
 
             var basePath = model.Compilation.TryResolveImportPath(module, import.Path, out var bp) ? bp : import.Path;
@@ -105,8 +105,10 @@ public static class SemanticTokensProvider
                             break;
                         case ImportLeaf leaf:
                             var boundName = leaf.BoundName(prefix);
-                            if (module.Members.LookupLocal(boundName) is not ImportBindingSymbol binding) break;
-                            if (!ReferenceEquals(binding.Declaration, import)) break;
+                            var binding = module.Members.LookupLocal(boundName) as ImportBindingSymbol;
+                            if (binding is null || !ReferenceEquals(binding.Declaration, import))
+                                binding = model.Types.LocalImportBindings(import).FirstOrDefault(b => b.Name == boundName);
+                            if (binding is null) break;
 
                             var target = ReferenceProvider.Target(binding);
                             if (Classify(target, methods) is not { } type) break;

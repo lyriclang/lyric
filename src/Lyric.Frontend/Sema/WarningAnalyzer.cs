@@ -27,6 +27,7 @@ internal sealed partial class WarningAnalyzer
     private readonly HashSet<FileId> _nativeFiles = [];
     private readonly HashSet<Symbol> _used = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FileId, HashSet<Symbol>> _usedByFile = [];
+    private readonly Dictionary<FileId, List<(Span At, Symbol Symbol)>> _useSpansByFile = [];
     private readonly HashSet<Symbol> _mutated = new(ReferenceEqualityComparer.Instance);
 
     private readonly Dictionary<Node, Deprecation> _deprecatedDecls =
@@ -124,6 +125,50 @@ internal sealed partial class WarningAnalyzer
         _toolchain = toolchain;
         CollectDeprecated();
         WarnDeprecatedUses();
+    }
+
+    /// <summary>Checks <c>@ForbidImport</c> rules on every module header against both top-level and
+    /// block-scoped imports in that module.</summary>
+    public void RunForbidImports(Func<AttributeNode, IReadOnlyDictionary<string, string>?> fieldsOf)
+    {
+        if (_comp.FindModule(["std", "core"])?.Members.LookupLocal("ForbidImport") is not TypeSymbol canonical) return;
+
+        foreach (var module in _comp.Modules)
+        {
+            if (_comp.Unwatched(module)) continue;
+            var ast = _comp.AstOf(module);
+            var rules = new List<(AttributeNode Attr, string Raw, string Prefix)>();
+            foreach (var attr in ast.Attributes)
+            {
+                if (!ReferenceEquals(_types.RefOf(attr), canonical)) continue;
+                var raw = fieldsOf(attr)?.GetValueOrDefault("module")?.Trim() ?? "";
+                var prefix = raw.EndsWith(".*", StringComparison.Ordinal) ? raw[..^2] : raw;
+                if (prefix.Length > 0) rules.Add((attr, raw, prefix));
+            }
+            if (rules.Count == 0) continue;
+
+            foreach (var import in Compilation.AllImports(ast))
+            {
+                var targets = _comp.ImportedModules(module, import).Select(m => m.FullName).ToList();
+                if (targets.Count == 0)
+                {
+                    var resolved = _comp.TryResolveImportPath(module, import.Path, out var bp) ? bp : import.Path;
+                    targets.Add(string.Join('.', resolved));
+                }
+                foreach (var target in targets)
+                {
+                    var match = rules.FirstOrDefault(r =>
+                        string.Equals(target, r.Prefix, StringComparison.Ordinal)
+                        || target.StartsWith(r.Prefix + ".", StringComparison.Ordinal));
+                    if (match.Attr is null) continue;
+                    _de.Report("LYR-SEM0239", Severity.Warning, import.Span,
+                        $"import of '{target}' is forbidden by '@ForbidImport(\"{match.Raw}\")' on this module",
+                        new DiagnosticNote(match.Attr.Span, $"forbidden here by '@ForbidImport(\"{match.Raw}\")'"),
+                        DiagnosticNote.Help("remove this import, or annotate the enclosing declaration with '@Allow(\"forbidden-import\")'"));
+                    break;
+                }
+            }
+        }
     }
 
     private Func<AttributeNode, IReadOnlyDictionary<string, string>?>? _fieldsOf;
@@ -291,9 +336,8 @@ internal sealed partial class WarningAnalyzer
         foreach (var module in _comp.Modules)
         {
             if (_comp.Unwatched(module)) continue;
-            foreach (var decl in _comp.AstOf(module).Declarations)
+            foreach (var import in Compilation.AllImports(_comp.AstOf(module)))
             {
-                if (decl is not ImportDecl import) continue;
                 switch (import.Clause)
                 {
                     case null when import.Path.Length > 0:
@@ -472,9 +516,8 @@ internal sealed partial class WarningAnalyzer
         foreach (var module in _comp.Modules)
         {
             if (_comp.Unwatched(module)) continue;
-            foreach (var decl in _comp.AstOf(module).Declarations)
+            foreach (var import in Compilation.AllImports(_comp.AstOf(module)))
             {
-                if (decl is not ImportDecl import) continue;
                 foreach (var imported in _comp.ImportedModules(module, import))
                 {
                     if (!_deprecatedModules.TryGetValue(imported, out var info)) continue;
@@ -572,16 +615,22 @@ internal sealed partial class WarningAnalyzer
             if (symbol.Declaration is not null && ReferenceEquals(symbol.Declaration, node))
                 continue;
 
-            MarkUsed(node.Span.File, symbol);
+            MarkUsed(node.Span.File, symbol, node.Span);
         }
     }
 
-    private void MarkUsed(FileId file, Symbol symbol)
+    private void MarkUsed(FileId file, Symbol symbol, Span at = default)
     {
         _used.Add(symbol);
         if (!_usedByFile.TryGetValue(file, out var inFile))
             _usedByFile[file] = inFile = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
         inFile.Add(symbol);
+        if (at.File.IsValid)
+        {
+            if (!_useSpansByFile.TryGetValue(file, out var spans))
+                _useSpansByFile[file] = spans = [];
+            spans.Add((at, symbol));
+        }
     }
 
     // ─── unused locals ─────────────────────────────────────────────────────
@@ -791,13 +840,20 @@ internal sealed partial class WarningAnalyzer
 
             var ast = _comp.AstOf(module);
             var inFile = _usedByFile.GetValueOrDefault(ast.Span.File);
+            var fileSpans = _useSpansByFile.GetValueOrDefault(ast.Span.File);
             // The imports told to go, in source order: of two that bring one module's blocks, the
             // first may go only while the second stays, and the second then has to.
             var going = new HashSet<ImportDecl>(ReferenceEqualityComparer.Instance);
 
-            foreach (var decl in ast.Declarations)
+            var allImports = new List<(Block? Enclosing, ImportDecl Import)>();
+            CollectBlockImports(ast, null, allImports);
+
+            foreach (var (enclosing, import) in allImports)
             {
-                if (decl is not ImportDecl { IsPublic: false } import) continue;
+                if (import.IsPublic) continue;
+                var localBindings = enclosing is null ? null : _types.LocalImportBindings(import);
+                var usedHere = UsedInImportScope(enclosing, import, inFile, fileSpans, localBindings);
+                var otherLocalMods = enclosing is null ? null : ActiveLocalModulesAround(allImports, enclosing, import, going);
                 var basePath = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
                 switch (import.Clause)
                 {
@@ -819,7 +875,7 @@ internal sealed partial class WarningAnalyzer
                                         if (!subUnused) allUnused = false;
                                         break;
                                     case ImportLeaf leaf:
-                                        var u = IsUnusedImport(module, leaf.BoundName(prefix), inFile);
+                                        var u = IsUnusedImport(module, leaf.BoundName(prefix), usedHere, localBindings);
                                         leafUnused[leaf] = u;
                                         if (!u) allUnused = false;
                                         break;
@@ -830,8 +886,8 @@ internal sealed partial class WarningAnalyzer
 
                         var noneUsed = MarkUnused(basePath, rootItems);
                         var brought = _comp.ImportedModules(module, import).ToArray();
-                        var called = noneUsed ? BlockMethodOnlyItBrings(module, import, brought, inFile, going) : null;
-                        var gives = noneUsed && called is null && GivesConformanceOnlyItBrings(module, import, brought, going);
+                        var called = noneUsed ? BlockMethodOnlyItBrings(module, import, brought, usedHere, going, otherLocalMods) : null;
+                        var gives = noneUsed && called is null && GivesConformanceOnlyItBrings(module, import, brought, going, otherLocalMods);
                         if (noneUsed && called is null) going.Add(import);
 
                         var whole = !noneUsed ? null
@@ -856,8 +912,8 @@ internal sealed partial class WarningAnalyzer
                                         if (subRemoval is null && !noneUsed && groupAllUnused[sub])
                                         {
                                             var subMods = SubgroupModules([.. prefix, .. sub.Path], sub.Items);
-                                            var subCalled = BlockMethodOnlyItBrings(module, import, subMods, inFile, going);
-                                            var subGives = subCalled is null && GivesConformanceOnlyItBrings(module, import, subMods, going);
+                                            var subCalled = BlockMethodOnlyItBrings(module, import, subMods, usedHere, going, otherLocalMods);
+                                            var subGives = subCalled is null && GivesConformanceOnlyItBrings(module, import, subMods, going, otherLocalMods);
                                             if (subCalled is null && !subGives && items.Count > 1)
                                                 subRemoval = ItemOutOf(items, i);
                                         }
@@ -868,7 +924,7 @@ internal sealed partial class WarningAnalyzer
                                         if (!leafUnused[leaf]) break;
                                         var fix = noneUsed ? whole
                                             : subtreeRemoval ?? (items.Count == 1 ? null : ItemOutOf(items, i));
-                                        WarnIfUnusedImport(module, bound, leaf.NameSpan, inFile, fix, noneUsed ? help : "take it out");
+                                        WarnIfUnusedImport(module, bound, leaf.NameSpan, usedHere, localBindings, fix, noneUsed ? help : "take it out");
                                         break;
                                 }
                             }
@@ -878,14 +934,71 @@ internal sealed partial class WarningAnalyzer
                         break;
                     }
                     case ImportAlias alias:
-                        WarnIfUnusedImport(module, alias.Alias, alias.Span, inFile, WholeImport(import));
+                        WarnIfUnusedImport(module, alias.Alias, alias.Span, usedHere, localBindings, WholeImport(import));
                         break;
                     case null when basePath.Length > 0:
-                        WarnIfUnusedImport(module, basePath[^1], import.Span, inFile, WholeImport(import));
+                        WarnIfUnusedImport(module, basePath[^1], import.Span, usedHere, localBindings, WholeImport(import));
                         break;
                 }
             }
         }
+    }
+
+    private static void CollectBlockImports(Node node, Block? enclosing, List<(Block? Enclosing, ImportDecl Import)> found)
+    {
+        switch (node)
+        {
+            case Module m:
+                foreach (var d in m.Declarations) CollectBlockImports(d, null, found);
+                break;
+            case Block b:
+                foreach (var s in b.Statements) CollectBlockImports(s, b, found);
+                break;
+            case ImportDecl imp:
+                found.Add((enclosing, imp));
+                break;
+            case ImportStmt impStmt:
+                found.Add((enclosing, impStmt.Import));
+                break;
+            default:
+                foreach (var child in AstChildren.Of(node)) CollectBlockImports(child, enclosing, found);
+                break;
+        }
+    }
+
+    private static HashSet<Symbol>? UsedInImportScope(
+        Block? enclosing, ImportDecl import, HashSet<Symbol>? inFile,
+        List<(Span At, Symbol Symbol)>? fileSpans, IReadOnlyList<ImportBindingSymbol>? localBindings)
+    {
+        if (enclosing is null) return inFile;
+        var used = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        if (fileSpans is not null)
+        {
+            foreach (var (at, symbol) in fileSpans)
+                if (at.Start >= enclosing.Span.Start && at.End <= enclosing.Span.End)
+                    used.Add(symbol);
+        }
+        if (inFile is not null && localBindings is not null)
+        {
+            foreach (var binding in localBindings)
+                if (ReferenceEquals(binding.Declaration, import) && inFile.Contains(binding))
+                    used.Add(binding);
+        }
+        return used;
+    }
+
+    private List<ModuleSymbol> ActiveLocalModulesAround(
+        List<(Block? Enclosing, ImportDecl Import)> allImports, Block enclosing, ImportDecl self, HashSet<ImportDecl> going)
+    {
+        var active = new List<ModuleSymbol>();
+        foreach (var (block, imp) in allImports)
+        {
+            if (block is null || ReferenceEquals(imp, self) || going.Contains(imp)) continue;
+            if (block.Span.File == enclosing.Span.File
+                && enclosing.Span.Start >= block.Span.Start && enclosing.Span.End <= block.Span.End)
+                active.AddRange(_types.LocalImportModules(imp));
+        }
+        return active;
     }
 
     private ModuleSymbol[] SubgroupModules(string[] prefix, IReadOnlyList<ImportNode> items)
@@ -920,25 +1033,25 @@ internal sealed partial class WarningAnalyzer
     /// module's or of one it passes on, which nothing else here brings: not another import that
     /// stays, not the prelude.</summary>
     private string? BlockMethodOnlyItBrings(ModuleSymbol module, ImportDecl import, IReadOnlyList<ModuleSymbol> broughtModules,
-        HashSet<Symbol>? usedInFile, HashSet<ImportDecl> going)
+        HashSet<Symbol>? usedInFile, HashSet<ImportDecl> going, IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         if (usedInFile is null || broughtModules.Count == 0) return null;
         var without = new HashSet<ImportDecl>(going, ReferenceEqualityComparer.Instance) { import };
         return usedInFile
             .Where(used => _comp.Extensions.BlockOf(used) is { } block && LeavesWithItsModule(block)
                 && broughtModules.Any(brought => _comp.Brings(brought, block.Module))
-                && !_comp.Sees(module, block.Module, without))
+                && !_comp.Sees(module, block.Module, without, localImports))
             .Select(used => used.Name).Order(StringComparer.Ordinal).FirstOrDefault();
     }
 
     /// <summary>Whether the imported module gives a conformance that may stand on this import alone:
     /// no use of it can be told from the file, as a constraint it satisfies names nothing of it.</summary>
     private bool GivesConformanceOnlyItBrings(ModuleSymbol module, ImportDecl import, IReadOnlyList<ModuleSymbol> broughtModules,
-        HashSet<ImportDecl> going)
+        HashSet<ImportDecl> going, IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         if (broughtModules.Count == 0) return false;
         var without = new HashSet<ImportDecl>(going, ReferenceEqualityComparer.Instance) { import };
-        return broughtModules.Any(brought => !_comp.Sees(module, brought, without) && _comp.Extensions.Blocks
+        return broughtModules.Any(brought => !_comp.Sees(module, brought, without, localImports) && _comp.Extensions.Blocks
             .Any(block => ReferenceEquals(block.Module, brought) && IsOrphanConformance(block)));
     }
 
@@ -982,15 +1095,34 @@ internal sealed partial class WarningAnalyzer
     }
 
     private void WarnIfUnusedImport(ModuleSymbol module, string name, Span span,
-        HashSet<Symbol>? usedInFile, Replacement? fix, string help = "take it out")
+        HashSet<Symbol>? usedInFile, IReadOnlyList<ImportBindingSymbol>? localBindings, Replacement? fix, string help = "take it out")
     {
-        if (IsUnusedImport(module, name, usedInFile))
+        if (IsUnusedImport(module, name, usedInFile, localBindings))
             _de.Report("LYR-SEM0072", Severity.Warning, span, $"import '{name}' is never used",
                 fix is { } change ? [DiagnosticNote.Suggest(help, change)] : []);
     }
 
-    private bool IsUnusedImport(ModuleSymbol module, string name, HashSet<Symbol>? usedInFile)
+    private bool IsUnusedImport(ModuleSymbol module, string name, HashSet<Symbol>? usedInFile,
+        IReadOnlyList<ImportBindingSymbol>? localBindings = null)
     {
+        if (localBindings is not null)
+        {
+            var matched = localBindings.Where(b => b.Name == name).ToList();
+            if (matched.Count == 0) return false;
+            foreach (var b in matched)
+            {
+                if (usedInFile is not null && (usedInFile.Contains(b) || usedInFile.Contains(b.Target)))
+                    return false;
+                if (b.Target is ModuleSymbol tm && usedInFile is not null)
+                    foreach (var used in usedInFile)
+                        if (ExtensionOwners.TryGetValue(used, out var owner) && _comp.Brings(tm, owner))
+                            return false;
+                if (b.Target is ModuleSymbol br && _comp.AstOf(br).Declarations.Any(d => d is ExtendDecl { Interfaces.Length: > 0 }))
+                    return false;
+            }
+            return true;
+        }
+
         // An unresolvable import already has the resolver's error; nothing to add.
         if (module.Members.LookupLocal(name) is not { } binding) return false;
 

@@ -221,6 +221,10 @@ public static class ScopeCompletion
             case LetPatternStmt letPattern:
                 foreach (var symbol in PatternNames(model, letPattern.Pattern)) yield return symbol;
                 break;
+
+            case ImportStmt importStmt:
+                foreach (var binding in model.Types.LocalImportBindings(importStmt.Import)) yield return binding;
+                break;
         }
     }
 

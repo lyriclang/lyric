@@ -166,6 +166,10 @@ public static class AstChildren
                 yield return t.Expr;
                 break;
 
+            case ImportStmt i:
+                yield return i.Import;
+                break;
+
             case BindingStmt b:
                 if (b.Type is not null) yield return b.Type;
                 if (b.Initializer is not null) yield return b.Initializer;

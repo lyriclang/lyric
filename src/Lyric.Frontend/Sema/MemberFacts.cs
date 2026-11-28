@@ -46,7 +46,8 @@ public static class MemberFacts
     /// can see the one declaring it — the same rule the lookup applies, read from the same place.
     /// <c>null</c> asks without a module and sees every extension.</param>
     public static IEnumerable<MemberCandidate> OfInstance(
-        Compilation compilation, BindingResult binding, TypeSymbol type, ModuleSymbol? from)
+        Compilation compilation, BindingResult binding, TypeSymbol type, ModuleSymbol? from,
+        IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -59,7 +60,7 @@ public static class MemberFacts
             if (seen.Add(symbol.Name)) yield return new MemberCandidate(symbol, MemberSource.Own);
         }
 
-        foreach (var extension in VisibleExtensions(compilation, type, from))
+        foreach (var extension in VisibleExtensions(compilation, type, from, localImports))
         {
             // Static extensions belong to the type. The lookup is more permissive here — its
             // instance path falls through to the extension without checking, so a static one is
@@ -73,7 +74,7 @@ public static class MemberFacts
                 yield return new MemberCandidate(extension, MemberSource.Extension);
         }
 
-        foreach (var iface in Interfaces(compilation, binding, type, from))
+        foreach (var iface in Interfaces(compilation, binding, type, from, localImports))
             foreach (var member in iface.Members.Symbols)
             {
                 // Defaults only. An abstract member has no body and is provided by the type itself,
@@ -89,7 +90,8 @@ public static class MemberFacts
     /// and static extension methods.
     /// </summary>
     public static IEnumerable<MemberCandidate> OfType(
-        Compilation compilation, TypeSymbol type, ModuleSymbol? from)
+        Compilation compilation, TypeSymbol type, ModuleSymbol? from,
+        IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -101,7 +103,7 @@ public static class MemberFacts
             if (seen.Add(symbol.Name)) yield return new MemberCandidate(symbol, MemberSource.Own);
         }
 
-        foreach (var extension in VisibleExtensions(compilation, type, from))
+        foreach (var extension in VisibleExtensions(compilation, type, from, localImports))
             if (extension.IsStatic && seen.Add(extension.Name))
                 yield return new MemberCandidate(extension, MemberSource.Extension);
     }
@@ -138,9 +140,9 @@ public static class MemberFacts
     };
 
     private static IEnumerable<FunctionSymbol> VisibleExtensions(
-        Compilation compilation, TypeSymbol type, ModuleSymbol? from) =>
+        Compilation compilation, TypeSymbol type, ModuleSymbol? from, IReadOnlyList<ModuleSymbol>? localImports = null) =>
         compilation.Extensions.MethodsFor(type)
-            .Where(extension => compilation.Reaches(from, extension))
+            .Where(extension => compilation.Reaches(from, extension, localImports))
             .Select(extension => extension.Symbol);
 
     /// <summary>
@@ -148,14 +150,14 @@ public static class MemberFacts
     /// <c>extend</c> block adds — the same two sources the lookup walks.
     /// </summary>
     private static IEnumerable<TypeSymbol> Interfaces(
-        Compilation compilation, BindingResult binding, TypeSymbol type, ModuleSymbol? from)
+        Compilation compilation, BindingResult binding, TypeSymbol type, ModuleSymbol? from, IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         foreach (var iface in Conformance.DeclaredInterfaces(type, binding)) yield return iface;
 
         foreach (var block in compilation.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, type)) continue;
-            if (!compilation.Reaches(from, block)) continue;
+            if (!compilation.Reaches(from, block, localImports)) continue;
 
             foreach (var node in block.Decl.Interfaces)
                 if (Conformance.InterfaceOf(node, binding) is { } iface)

@@ -56,7 +56,7 @@ public static class CompletionProvider
         if (ImplicitMemberContext(nodes, offset) is { } implicitMember)
         {
             if (ResolveExpectedEnumOrStaticType(model, nodes, implicitMember, from) is { } expectedType)
-                return Items(model, MemberFacts.OfType(model.Compilation, expectedType, from), expectedType.Name, snippetSupport, isMember: true);
+                return Items(model, MemberFacts.OfType(model.Compilation, expectedType, from, LocalImportsAt(model, nodes, offset)), expectedType.Name, snippetSupport, isMember: true);
             return Array.Empty<CompletionItem>();
         }
 
@@ -90,17 +90,18 @@ public static class CompletionProvider
         // 3. After a dot ('.'), offer members of receiver type/module/value.
         if (MemberContext(nodes, offset) is { } member)
         {
+            var localImports = LocalImportsAt(model, nodes, offset);
             var receiver = model.Types.TypeOf(member.Target);
             return receiver switch
             {
                 NonValueType { Symbol: TypeSymbol type } =>
-                    Items(model, MemberFacts.OfType(model.Compilation, type, from), type.Name, snippetSupport, isMember: true),
+                    Items(model, MemberFacts.OfType(model.Compilation, type, from, localImports), type.Name, snippetSupport, isMember: true),
 
                 NonValueType { Symbol: ModuleSymbol module } =>
                     Items(model, MemberFacts.OfModule(module, from).Select(
                         s => new MemberCandidate(s, MemberSource.Own)), module.FullName, snippetSupport, isMember: false),
 
-                _ => InstanceItems(model, receiver, from, snippetSupport),
+                _ => InstanceItems(model, receiver, from, snippetSupport, localImports),
             };
         }
 
@@ -761,8 +762,29 @@ public static class CompletionProvider
         return sym as TypeSymbol;
     }
 
+    private static IReadOnlyList<ModuleSymbol>? LocalImportsAt(
+        SemanticModel model, IReadOnlyList<Node> nodes, int offset)
+    {
+        List<ModuleSymbol>? mods = null;
+        foreach (var node in nodes)
+        {
+            if (node is not Block block) continue;
+            foreach (var stmt in block.Statements)
+            {
+                if (stmt.Span.End > offset) break;
+                if (stmt is ImportStmt imp)
+                {
+                    mods ??= [];
+                    mods.AddRange(model.Types.LocalImportModules(imp.Import));
+                }
+            }
+        }
+        return mods;
+    }
+
     private static IReadOnlyList<CompletionItem>? InstanceItems(
-        SemanticModel model, LyrType receiver, ModuleSymbol? from, bool snippetSupport)
+        SemanticModel model, LyrType receiver, ModuleSymbol? from, bool snippetSupport,
+        IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         var definition = receiver switch
         {
@@ -777,7 +799,7 @@ public static class CompletionProvider
 
         return Items(
             model,
-            MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from),
+            MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from, localImports),
             definition.Name,
             snippetSupport,
             isMember: true);

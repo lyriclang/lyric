@@ -42,7 +42,7 @@ internal static class InactiveUses
         foreach (var module in compilation.Modules)
         {
             var ast = compilation.AstOf(module);
-            imports.AddRange(ast.Declarations.OfType<ImportDecl>().Select(d => d.Span));
+            imports.AddRange(Compilation.AllImports(ast).Select(d => d.Span));
             if (!inactive.Covers(ast.Span)) Walk(ast);
         }
         bool Within(List<Span> extents, Span use) =>

@@ -556,6 +556,15 @@ pub struct Deny :: [OnAny] {
     pub lint: string,
 }
 
+/// Forbids imports of a module or its submodules within the annotated module.
+///
+/// `@ForbidImport("std.fs")` on `module;` causes any `import std.fs` or `import std.fs.path` in
+/// the module to fail with `forbidden-import`, unless an enclosing declaration opts in with
+/// `@Allow("forbidden-import")`.
+pub struct ForbidImport :: [OnModule] {
+    pub module: string,
+}
+
 /// A resource that a `using let` binding closes when its scope is left.
 ///
 /// `close()` may throw `Self.Error`: on a normal exit the error leaves like any other; while

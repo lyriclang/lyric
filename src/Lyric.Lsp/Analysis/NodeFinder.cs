@@ -107,8 +107,8 @@ public static class NodeFinder
 
             var prefix = ResolvePrefix(model, module, import, path);
             var boundName = leaf.BoundName(prefix);
-            if (module.Members.LookupLocal(boundName) is not ImportBindingSymbol binding
-                || !ReferenceEquals(binding.Declaration, import)) return null;
+            var binding = LookupImportBinding(model, module, import, boundName);
+            if (binding is null) return null;
 
             name = span;
             return binding;
@@ -119,14 +119,22 @@ public static class NodeFinder
             var span = selective.NameSpans[i];
             if (span.File != file || offset < span.Start || offset > span.End) continue;
 
-            if (module.Members.LookupLocal(selective.BoundName(i)) is not ImportBindingSymbol binding
-                || !ReferenceEquals(binding.Declaration, import)) return null;
+            var binding = LookupImportBinding(model, module, import, selective.BoundName(i));
+            if (binding is null) return null;
 
             name = span;
             return binding;
         }
 
         return null;
+    }
+
+    private static ImportBindingSymbol? LookupImportBinding(
+        SemanticModel model, ModuleSymbol module, ImportDecl import, string boundName)
+    {
+        if (module.Members.LookupLocal(boundName) is ImportBindingSymbol top && ReferenceEquals(top.Declaration, import))
+            return top;
+        return model.Types.LocalImportBindings(import).FirstOrDefault(b => b.Name == boundName);
     }
 
     /// <summary>

@@ -222,9 +222,8 @@ public static class HierarchyProviders
 
                 var fileText = snap.Sources.GetText(ast.Span.File);
                 var uri = DocumentUri.FromFilePath(snap.Sources.GetPath(ast.Span.File));
-                foreach (var decl in ast.Declarations)
+                foreach (var imp in Compilation.AllImports(ast))
                 {
-                    if (decl is not ImportDecl imp) continue;
                     var written = string.Join('.', imp.Path);
                     var resolved = snap.Model.Compilation.TryResolveImportPath(mod, imp.Path, out var rp)
                         ? string.Join('.', rp) : written;

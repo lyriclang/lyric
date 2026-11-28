@@ -311,6 +311,16 @@ public sealed class TypeChecker
     /// (<c>LYR-SEM0236</c>). -1 outside a <c>defer</c> body; a lambda's body starts outside one.</summary>
     private int _deferFloor = -1;
 
+    /// <summary>Modules imported by active <see cref="ImportStmt"/>s in enclosing lexical blocks,
+    /// pushed on encounter and popped when leaving their <see cref="Block"/>.</summary>
+    private readonly List<ModuleSymbol> _activeLocalImports = [];
+
+    private bool Reaches(ExtensionBlock block) =>
+        _comp.Reaches(_currentModule, block, _activeLocalImports.Count > 0 ? _activeLocalImports : null);
+
+    private bool Reaches(ExtensionMethod method) =>
+        _comp.Reaches(_currentModule, method, _activeLocalImports.Count > 0 ? _activeLocalImports : null);
+
     public TypeResult Check()
     {
         var previousTypes = t_activeTypes;
@@ -563,7 +573,7 @@ public sealed class TypeChecker
 
         foreach (var block in _comp.Extensions.Blocks)
         {
-            if (!ReferenceEquals(block.Target, owner) || !_comp.Reaches(_currentModule, block)) continue;
+            if (!ReferenceEquals(block.Target, owner) || !Reaches(block)) continue;
             if (receiver is not null && block.Decl.Target is NamedType { TypeArguments.Length: > 0 }
                 && BlockSubstitution(block, receiver, open: true) is null)
                 continue;
@@ -1580,7 +1590,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, type) || block.Decl.Generics.Length > 0) continue;
-            if (seen && !_comp.Reaches(_currentModule, block)) continue;
+            if (seen && !Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(name) is GlobalSymbol added) return added;
         }
         return null;
@@ -1593,7 +1603,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, type) || block.Decl.Generics.Length == 0) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(name) is GlobalSymbol added) return (block, added);
         }
         return null;
@@ -3477,6 +3487,7 @@ public sealed class TypeChecker
     {
         var scope = new SymbolTable(parent);
         var savedNarrowed = new Dictionary<Symbol, LyrType>(_narrowed, ReferenceEqualityComparer.Instance);
+        var savedLocalImports = _activeLocalImports.Count;
         _walked.Add(new Dictionary<Symbol, Span>(ReferenceEqualityComparer.Instance));
         if (block.Unsafe is { } word)
         {
@@ -3493,6 +3504,8 @@ public sealed class TypeChecker
         }
         finally
         {
+            if (_activeLocalImports.Count > savedLocalImports)
+                _activeLocalImports.RemoveRange(savedLocalImports, _activeLocalImports.Count - savedLocalImports);
             if (block.Unsafe is { } closing)
             {
                 _unsafeDepth--;
@@ -3650,6 +3663,19 @@ public sealed class TypeChecker
         switch (stmt)
         {
             case Block b: CheckBlock(b, scope); break;
+            case ImportStmt impStmt:
+                if (_currentModule is not null)
+                {
+                    Lyric.Resolver.Resolver.ResolveLocalImport(_comp, _comp.Sources, _de, _currentModule, impStmt.Import, scope,
+                        binding => _result.RecordLocalImportBinding(impStmt.Import, binding));
+                    var importedMods = _comp.ImportedModules(_currentModule, impStmt.Import).ToList();
+                    if (importedMods.Count > 0)
+                    {
+                        _activeLocalImports.AddRange(importedMods);
+                        _result.RecordLocalImportModules(impStmt.Import, importedMods);
+                    }
+                }
+                break;
             // The tail of a value block: checked against the context the block stands in, so a
             // literal tail adapts like an expression arm would (§3.1). Its type is read back by
             // whoever owns the block — a match arm, a lambda — through the side table.
@@ -5438,7 +5464,7 @@ public sealed class TypeChecker
         var scoped = ConformanceBlocksNaming(ts, member, receiver) > 1 && !InstancesOfOneInterface(ts, member, receiver);
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
             if (ext.Symbol.Name == member
-                && _comp.Reaches(_currentModule, ext)
+                && Reaches(ext)
                 && MayName(ext.Symbol)
                 && (receiver is null || ext.Block.Generics.Length > 0
                     || ext.Block.Decl.Target is not NamedType { TypeArguments.Length: > 0 }
@@ -5520,7 +5546,7 @@ public sealed class TypeChecker
         var found = new List<OverloadCandidate>();
         if (!IsShape(receiver)) return found;
         foreach (var block in _comp.Extensions.Blocks)
-            if (IsShapeBlock(block) && _comp.Reaches(_currentModule, block)
+            if (IsShapeBlock(block) && Reaches(block)
                 && block.MethodScope.OverloadsLocal(member) is { Count: > 0 } named
                 && BlockSubstitution(block, receiver) is not null)
                 found.AddRange(named.Where(MayName).Select(f => new OverloadCandidate(f, FromExtension: true)));
@@ -6767,7 +6793,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, ts)) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             var map = ofInstance;
             if (block.Generics.Length > 0)
             {
@@ -6806,7 +6832,7 @@ public sealed class TypeChecker
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
         {
             if (ext.Symbol.Name != method) continue;
-            if (!_comp.Reaches(_currentModule, ext)) continue;
+            if (!Reaches(ext)) continue;
             if (Substitute(FnTypeOf(ext.Symbol), ofInstance) is FnType { Parameters.Length: 1 } fn
                 && LyrType.Equal(fn.Parameters[0], parameter))
                 return ext.Symbol;
@@ -8993,7 +9019,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!IsShapeBlock(block)) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(mem.Member) is not FunctionSymbol found) continue;
             if (BlockSubstitution(block, receiver) is not { } map)
             {
@@ -9033,7 +9059,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!block.IsBlanketTarget) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(member) is not FunctionSymbol found || !MayName(found)) continue;
             // A parameter only the conformance names stays open; the call binds it (05 §13 rule 9).
             if (BlockSubstitution(block, receiver, open: true) is not { } map) continue;
@@ -9053,7 +9079,7 @@ public sealed class TypeChecker
     private bool BlocksGive(TypeSymbol builtin, string member) =>
         builtin.Members.LookupLocal(member) is not null
         || _comp.Extensions.Blocks.Any(block => ReferenceEquals(block.Target, builtin)
-            && _comp.Reaches(_currentModule, block)
+            && Reaches(block)
             && block.MethodScope.LookupLocal(member) is FunctionSymbol);
 
     // Members on a type parameter T: what its constraint interfaces provide — the closure, since
@@ -10419,7 +10445,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, ts)) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 })
             {
                 foreach (var node in block.Decl.Interfaces)
@@ -10491,7 +10517,7 @@ public sealed class TypeChecker
             if (block.Decl.Interfaces.Length == 0) continue;
             if (!(block.IsBlanketTarget || (shapes && IsShapeBlock(block))))
                 continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             if (!CouldGive(block, iface)) continue;
             var probe = (block, TypeFacts.Display(type));
             if (!_blockProbes.Add(probe)) continue;
@@ -10768,7 +10794,7 @@ public sealed class TypeChecker
         {
             if (ext.Symbol.Name != member) continue;
             var at = ext.Symbol.Declaration is FunctionDecl f ? f.NameSpan : default;
-            if (!_comp.Reaches(_currentModule, ext))
+            if (!Reaches(ext))
                 return new DiagnosticNote(at, $"'{member}' is added to '{ts.Name}' in module '{ext.Module.FullName}', which this module does not import");
             if (!MayName(ext.Symbol))
                 return new DiagnosticNote(at, $"'{member}' is added to '{ts.Name}' in module '{ext.Module.FullName}' and kept there: {_comp.Hidden(ext.Symbol)}");
@@ -10784,7 +10810,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!block.IsBlanketTarget && !IsShapeBlock(block)) continue;
-            if (_comp.Reaches(_currentModule, block)) continue;
+            if (Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(member) is not FunctionSymbol found || !MayName(found)) continue;
             using (_de.Mute())
                 if (BlockSubstitution(block, receiver, open: true) is null
@@ -10811,7 +10837,7 @@ public sealed class TypeChecker
                 foreach (var ext in _comp.Extensions.MethodsFor(owner))
                     if (ext.Symbol.Name == name && Takes(ext.Symbol, count))
                     {
-                        if (!_comp.Reaches(_currentModule, ext))
+                        if (!Reaches(ext))
                             return new DiagnosticNote(NameSpanOf(ext.Symbol), $"the one that takes {DisplayArity(ext.Symbol)} is added to "
                                 + $"'{owner.Name}' in module '{ext.Module.FullName}', which this module does not import");
                         if (!MayName(ext.Symbol))
@@ -10993,7 +11019,7 @@ public sealed class TypeChecker
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
         {
             if (ext.Symbol.Name != member) continue;
-            if (!_comp.Reaches(_currentModule, ext)) continue;
+            if (!Reaches(ext)) continue;
             if (receiver is not null && ext.Block.Generics.Length == 0
                 && ext.Block.Decl.Target is NamedType { TypeArguments.Length: > 0 }
                 && BlockSubstitution(ext.Block, receiver, open: true) is null)
@@ -11082,7 +11108,7 @@ public sealed class TypeChecker
         foreach (var block in _comp.Extensions.Blocks)
         {
             if (!ReferenceEquals(block.Target, ts)) continue;
-            if (!_comp.Reaches(_currentModule, block)) continue;
+            if (!Reaches(block)) continue;
             foreach (var node in block.Decl.Interfaces)
                 foreach (var r in ClosureOfNode(node, seen)) yield return r;
         }
@@ -11440,7 +11466,8 @@ public sealed class TypeChecker
         _coreMembers is { } core
         && (ReferenceEquals(ts, core.LookupLocal("Allow"))
             || ReferenceEquals(ts, core.LookupLocal("Warn"))
-            || ReferenceEquals(ts, core.LookupLocal("Deny")));
+            || ReferenceEquals(ts, core.LookupLocal("Deny"))
+            || ReferenceEquals(ts, core.LookupLocal("ForbidImport")));
 
     /// <summary>
     /// A function marked <c>@Test</c>: <c>lyric test</c> calls

@@ -968,6 +968,7 @@ internal sealed class FunctionLowerer
             // A nested block is a scope of its own: its defers run at its end rather than only at the
             // end of the function.
             case Block b: return LowerScope(b);
+            case ImportStmt: return true;
             case BindingStmt b: return LowerBinding(b);
             case DestructuringStmt d: return LowerDestructuring(d);
             case LetPatternStmt lp: return LowerLetPattern(lp);

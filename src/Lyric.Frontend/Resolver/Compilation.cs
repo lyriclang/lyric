@@ -414,18 +414,39 @@ public sealed class Compilation
     /// block asked <see cref="Sees"/>, and a type reached through a re-export, a return value or
     /// a field came without the conformances its own module gave it.
     /// </summary>
-    public bool Reaches(ModuleSymbol? from, ExtensionBlock block) =>
-        block.Decl.Interfaces.Length > 0 || from is null || Sees(from, block.Module);
+    /// <summary>Every <see cref="ImportDecl"/> in <paramref name="root"/> in source order,
+    /// including top-level declarations and block-scoped <see cref="ImportStmt"/>s.</summary>
+    public static IEnumerable<ImportDecl> AllImports(Node root)
+    {
+        var list = new List<ImportDecl>();
+        Collect(root, list);
+        return list;
+
+        static void Collect(Node node, List<ImportDecl> found)
+        {
+            if (node is ImportDecl imp)
+            {
+                found.Add(imp);
+                return;
+            }
+            foreach (var child in AstChildren.Of(node))
+                Collect(child, found);
+        }
+    }
+
+    public bool Reaches(ModuleSymbol? from, ExtensionBlock block, IReadOnlyList<ModuleSymbol>? localImports = null) =>
+        block.Decl.Interfaces.Length > 0 || from is null || Sees(from, block.Module, without: null, localImports);
 
     /// <summary>Whether a block's method reaches the code of <paramref name="from"/>: with its
-    /// block (<see cref="Reaches(ModuleSymbol?, ExtensionBlock)"/>).</summary>
-    public bool Reaches(ModuleSymbol? from, ExtensionMethod method) =>
-        method.InConformanceBlock || from is null || Sees(from, method.Module);
+    /// block (<see cref="Reaches(ModuleSymbol?, ExtensionBlock, IReadOnlyList{ModuleSymbol}?)"/>).</summary>
+    public bool Reaches(ModuleSymbol? from, ExtensionMethod method, IReadOnlyList<ModuleSymbol>? localImports = null) =>
+        method.InConformanceBlock || from is null || Sees(from, method.Module, without: null, localImports);
 
     /// <summary>Does module <paramref name="from"/> see declarations from <paramref name="to"/>?
     /// The same module, or an import of <paramref name="to"/> other than those in
     /// <paramref name="without"/> — the answer the module would get with them taken out.</summary>
-    public bool Sees(ModuleSymbol from, ModuleSymbol to, IReadOnlySet<ImportDecl>? without = null)
+    public bool Sees(ModuleSymbol from, ModuleSymbol to, IReadOnlySet<ImportDecl>? without = null,
+        IReadOnlyList<ModuleSymbol>? localImports = null)
     {
         if (ReferenceEquals(from, to)) return true;
 
@@ -445,6 +466,10 @@ public sealed class Compilation
                 foreach (var t in ImportedModules(from, imp))
                     if (Brings(t, to))
                         return true;
+        if (localImports is not null)
+            foreach (var local in localImports)
+                if (Brings(local, to))
+                    return true;
         return false;
     }
 
@@ -585,9 +610,8 @@ public sealed class Compilation
         for (var i = from; i < _modules.Count; i++)
         {
             var importer = _modules[i];
-            foreach (var decl in AstOf(importer).Declarations)
+            foreach (var import in AllImports(AstOf(importer)))
             {
-                if (decl is not ImportDecl import) continue;
                 foreach (var path in CandidateModulePaths(importer, import))
                 {
                     if (FindModule(path) is not null) continue;
@@ -654,10 +678,9 @@ public sealed class Compilation
             // reason this is an Add-once guard rather than a three-colour walk.
             if (!seen.Add(module)) return;
 
-            foreach (var decl in AstOf(module).Declarations)
-                if (decl is ImportDecl import)
-                    foreach (var imported in ImportedModules(module, import))
-                        Visit(imported);
+            foreach (var import in AllImports(AstOf(module)))
+                foreach (var imported in ImportedModules(module, import))
+                    Visit(imported);
 
             order.Add(module);
         }

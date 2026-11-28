@@ -122,6 +122,14 @@ public static class RenameProvider
                 FindLeafSpan(basePath, selective.EffectiveItems(), binding.Name, symbol.Name, edits);
             }
         }
+        foreach (var binding in model.Types.AllLocalImportBindings)
+        {
+            if (!ReferenceEquals(ReferenceProvider.Target(binding), symbol)) continue;
+            if (binding.Declaration is not ImportDecl { Clause: ImportSelective selective } import) continue;
+            var owner = binding.Home;
+            var basePath = owner is not null && model.Compilation.TryResolveImportPath(owner, import.Path, out var bp) ? bp : import.Path;
+            FindLeafSpan(basePath, selective.EffectiveItems(), binding.Name, symbol.Name, edits);
+        }
 
         static void FindLeafSpan(string[] prefix, IReadOnlyList<ImportNode> items, string boundName, string targetName, List<ReferenceSite> edits)
         {

@@ -183,9 +183,10 @@ public partial class CatalogTests
             var said = Reported(wrong);
             var mine = said.Where(d => d.Code == code).ToList();
             Assert.True(mine.Count > 0, $"{code}: 'wrong' does not report it; it reports {string.Join(", ", said.Select(d => d.Code))}");
-            Assert.All(mine, d => Assert.Equal(entry.Severity, d.Severity));
+            var expectedSeverity = entry.Level == LintLevel.Deny ? "error" : entry.Severity;
+            Assert.All(mine, d => Assert.Equal(expectedSeverity, d.Severity));
             foreach (var d in mine) HouseStyle(code, d.Message);
-            if (entry.Severity == "error")
+            if (expectedSeverity == "error")
             {
                 var others = said.Where(d => d.Severity == "error" && d.Code != code).Select(d => d.Code).Distinct().ToList();
                 Assert.True(others.Count == 0, $"{code}: 'wrong' reports other errors too: {string.Join(", ", others)}");

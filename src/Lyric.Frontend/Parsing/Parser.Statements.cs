@@ -60,6 +60,9 @@ public sealed partial class Parser
         // 'unsafe { … }': contextual as 'loop' is; a statement, and the block it stands before
         TokenKind.Identifier when AtContextual("unsafe") && _buffer.Peek(1).TokenKind == TokenKind.LBrace => ParseUnsafe(),
         TokenKind.LBrace => ParseBlock(),
+        TokenKind.Import => ParseLocalImport(VisibilityWord.None, _buffer.Current.Span),
+        TokenKind.Pub or TokenKind.Internal or TokenKind.Private when _buffer.Peek(1).TokenKind == TokenKind.Import
+            => ParseLocalVisibilityImport(),
         TokenKind.Let or TokenKind.Var => ParseBinding(),
         // a local 'fn'
         TokenKind.Fn when _buffer.Peek(1).TokenKind == TokenKind.Identifier => ParseLocalFunction(),
@@ -158,6 +161,21 @@ public sealed partial class Parser
             // from the name on: the parameters lie within the lambda, the binding (from 'fn') does not
             fn.ReturnType, body, Span.Union(fn.NameSpan, body.Span));
         return new BindingStmt(false, fn.Name, type, lambda, fn.Span) { NameSpan = fn.NameSpan, LocalFunction = true };
+    }
+
+    /// <summary>A block-scoped <c>import</c> inside a statement block.</summary>
+    private Stmt ParseLocalImport(VisibilityWord word, Span start)
+    {
+        var import = (ImportDecl)ParseImport(word, _buffer.Current.Span);
+        return new ImportStmt(import, Span.Union(start, import.Span));
+    }
+
+    private Stmt ParseLocalVisibilityImport()
+    {
+        var word = _buffer.Advance();
+        _de.Report("LYR-PAR0053", Severity.Error, word.Span,
+            $"a local import cannot carry '{_sm.Slice(word.Span)}' — remove '{_sm.Slice(word.Span)}' or move it to the top of the module");
+        return ParseLocalImport(VisibilityWord.None, word.Span);
     }
 
     /// <summary>The labels of the loops around what is being parsed, innermost last: a name after

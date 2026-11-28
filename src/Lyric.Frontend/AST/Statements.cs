@@ -23,6 +23,10 @@ public sealed record Block(Stmt[] Statements, Span Span) : Stmt(Span)
 /// but as the last statement of a <see cref="Block"/> in value position.</summary>
 public sealed record TailExprStmt(Expr Expr, Span Span) : Stmt(Span);
 
+/// <summary>A block-scoped <c>import</c> statement inside <c>{ ... }</c>: binds its names and
+/// extension visibility into the enclosing block from this statement until the closing brace.</summary>
+public sealed record ImportStmt(ImportDecl Import, Span Span) : Stmt(Span);
+
 // let (immutable) / var (mutable); type and initializer each optional.
 public sealed record BindingStmt(bool IsMutable, string Name, TypeNode? Type, Expr? Initializer, Span Span) : Stmt(Span), INamedDecl
 {

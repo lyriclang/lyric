@@ -60,6 +60,22 @@ public class Lyric5FormatterTests
     }
 
     [Fact]
+    public void Block_scoped_imports_format_cleanly_and_idempotently()
+    {
+        Keeps("""
+            fn main(): void {
+                import std.math;
+                import std.io { println, print as p };
+                {
+                    import self.helpers { sub { Item, self } };
+                    let _ = Item;
+                }
+            }
+
+            """);
+    }
+
+    [Fact]
     public void A_variant_keeps_the_integer_it_is_given()
     {
         Keeps("""

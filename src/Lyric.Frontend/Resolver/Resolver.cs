@@ -21,6 +21,7 @@ public sealed class Resolver
 
     private readonly SourceManager _sm;
     private readonly CancellationToken _cancellation;
+    private readonly ImportBinder _importBinder;
 
     /// <summary>The module whose declarations pass 3 binds: where a type path is named FROM.</summary>
     private ModuleSymbol? _module;
@@ -33,6 +34,7 @@ public sealed class Resolver
         _sm = sm;
         _cancellation = cancellation;
         _binding = new BindingResult(cachedBinding);
+        _importBinder = new ImportBinder(comp, sm, de, ResolveImports, onBinding: null, isLocalScope: false);
     }
 
     /// <summary>Tight identifier span for a declaration when available.</summary>
@@ -623,324 +625,322 @@ public sealed class Resolver
         if (_comp.IsCached(module) || !_importsResolved.Add(module)) return;
         foreach (var decl in _comp.AstOf(module).Declarations)
             if (decl is ImportDecl imp)
-                ResolveImport(module, imp);
+                _importBinder.Resolve(module, imp, module.Members);
     }
 
-    private void ResolveImport(ModuleSymbol module, ImportDecl imp)
+    /// <summary>Binds a block-scoped <c>import</c> statement into <paramref name="blockScope"/>,
+    /// reporting each bound <see cref="ImportBindingSymbol"/> through <paramref name="onBinding"/>.</summary>
+    public static void ResolveLocalImport(
+        Compilation comp, SourceManager sm, DiagnosticEngine de,
+        ModuleSymbol module, ImportDecl imp, SymbolTable blockScope,
+        Action<ImportBindingSymbol>? onBinding = null)
     {
-        if (!_comp.TryResolveImportPath(module, imp.Path, out var basePath))
-        {
-            _de.Report("LYR-RES0003", Severity.Error, imp.Span,
-                $"cannot find module '{string.Join('.', imp.Path)}'",
-                DiagnosticNote.Help("a leading 'self' in an import names the current package root, which requires a package"));
-            BindUnresolvedImport(module, imp, imp.Path);
-            return;
-        }
-
-        var checkedDeps = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
-        switch (imp.Clause)
-        {
-            case null: // import a.b; binds 'b' to the module
-            {
-                var target = _comp.FindModule(basePath);
-                if (target is null) ReportMissingModule(basePath, imp.Path, imp.Span);
-                else CheckPackageDependency(module, target, imp.Span, checkedDeps);
-                var name = basePath[^1];
-                DeclareImport(module, target is not null
-                    ? new ImportBindingSymbol(name, target, imp)
-                    : new ExternalSymbol(name, basePath, imp), imp);
-                break;
-            }
-            case ImportAlias alias: // import a.b as C;
-            {
-                var target = _comp.FindModule(basePath);
-                if (target is null) ReportMissingModule(basePath, imp.Path, imp.Span);
-                else CheckPackageDependency(module, target, imp.Span, checkedDeps);
-                DeclareImport(module, target is not null
-                    ? new ImportBindingSymbol(alias.Alias, target, imp)
-                    : new ExternalSymbol(alias.Alias, basePath, imp), imp);
-                break;
-            }
-            case ImportSelective sel: // import a.b { x, y as z, d { E }, self };
-                ResolveImportGroup(module, imp, basePath, imp.Path, sel.EffectiveItems(), isTopFlat: sel.Items.All(i => i is ImportLeaf { Path.Length: 1 }), checkedDeps);
-                break;
-        }
+        new ImportBinder(comp, sm, de, ensureResolved: null, onBinding: onBinding, isLocalScope: true)
+            .Resolve(module, imp, blockScope);
     }
 
-    private void BindUnresolvedImport(ModuleSymbol module, ImportDecl imp, string[] basePath)
+    private sealed class ImportBinder(
+        Compilation comp, SourceManager sm, DiagnosticEngine de,
+        Action<ModuleSymbol>? ensureResolved, Action<ImportBindingSymbol>? onBinding, bool isLocalScope)
     {
-        switch (imp.Clause)
+        private readonly HashSet<(ImportDecl, string)> _importedAgain = new();
+
+        public void Resolve(ModuleSymbol module, ImportDecl imp, SymbolTable scope)
         {
-            case null:
-                DeclareImport(module, new ExternalSymbol(basePath[^1], basePath, imp), imp);
-                break;
-            case ImportAlias alias:
-                DeclareImport(module, new ExternalSymbol(alias.Alias, basePath, imp), imp);
-                break;
-            case ImportSelective sel:
-                BindGroup(basePath, sel.EffectiveItems());
-                break;
+            if (!comp.TryResolveImportPath(module, imp.Path, out var basePath))
+            {
+                de.Report("LYR-RES0003", Severity.Error, imp.Span,
+                    $"cannot find module '{string.Join('.', imp.Path)}'",
+                    DiagnosticNote.Help("a leading 'self' in an import names the current package root, which requires a package"));
+                BindUnresolved(module, imp, scope, imp.Path);
+                return;
+            }
+
+            var checkedDeps = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
+            switch (imp.Clause)
+            {
+                case null: // import a.b; binds 'b' to the module
+                {
+                    var target = comp.FindModule(basePath);
+                    if (target is null) ReportMissingModule(basePath, imp.Path, imp.Span);
+                    else CheckPackageDependency(module, target, imp.Span, checkedDeps);
+                    var name = basePath[^1];
+                    DeclareImport(module, scope, target is not null
+                        ? new ImportBindingSymbol(name, target, imp)
+                        : new ExternalSymbol(name, basePath, imp), imp);
+                    break;
+                }
+                case ImportAlias alias: // import a.b as C;
+                {
+                    var target = comp.FindModule(basePath);
+                    if (target is null) ReportMissingModule(basePath, imp.Path, imp.Span);
+                    else CheckPackageDependency(module, target, imp.Span, checkedDeps);
+                    DeclareImport(module, scope, target is not null
+                        ? new ImportBindingSymbol(alias.Alias, target, imp)
+                        : new ExternalSymbol(alias.Alias, basePath, imp), imp);
+                    break;
+                }
+                case ImportSelective sel: // import a.b { x, y as z, d { E }, self };
+                    ResolveGroup(module, scope, imp, basePath, imp.Path, sel.EffectiveItems(), isTopFlat: sel.Items.All(i => i is ImportLeaf { Path.Length: 1 }), checkedDeps);
+                    break;
+            }
         }
 
-        void BindGroup(string[] prefix, IReadOnlyList<ImportNode> items)
+        private void BindUnresolved(ModuleSymbol module, ImportDecl imp, SymbolTable scope, string[] basePath)
         {
+            switch (imp.Clause)
+            {
+                case null:
+                    DeclareImport(module, scope, new ExternalSymbol(basePath[^1], basePath, imp), imp);
+                    break;
+                case ImportAlias alias:
+                    DeclareImport(module, scope, new ExternalSymbol(alias.Alias, basePath, imp), imp);
+                    break;
+                case ImportSelective sel:
+                    BindGroup(basePath, sel.EffectiveItems());
+                    break;
+            }
+
+            void BindGroup(string[] prefix, IReadOnlyList<ImportNode> items)
+            {
+                foreach (var item in items)
+                {
+                    switch (item)
+                    {
+                        case ImportSubgroup sub:
+                            BindGroup([.. prefix, .. sub.Path], sub.Items);
+                            break;
+                        case ImportLeaf leaf:
+                        {
+                            var path = leaf.IsSelf ? prefix : [.. prefix, .. leaf.Path];
+                            var bound = leaf.BoundName(prefix);
+                            var at = leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan;
+                            DeclareImport(module, scope, new ExternalSymbol(bound, path, imp), imp, at);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ResolveGroup(ModuleSymbol module, SymbolTable scope, ImportDecl imp, string[] prefix, string[] writtenPrefix,
+            IReadOnlyList<ImportNode> items, bool isTopFlat, HashSet<ModuleSymbol> checkedDeps)
+        {
+            var prefixModule = comp.FindModule(prefix);
+            if (prefixModule is not null)
+            {
+                ensureResolved?.Invoke(prefixModule);
+                CheckPackageDependency(module, prefixModule, imp.Span, checkedDeps);
+            }
+
+            var reportedMissingPrefix = false;
             foreach (var item in items)
             {
                 switch (item)
                 {
                     case ImportSubgroup sub:
-                        BindGroup([.. prefix, .. sub.Path], sub.Items);
+                        ResolveGroup(module, scope, imp, [.. prefix, .. sub.Path], [.. writtenPrefix, .. sub.Path],
+                            sub.Items, isTopFlat: false, checkedDeps);
                         break;
-                    case ImportLeaf leaf:
+                    case ImportLeaf leaf when leaf.IsSelf:
                     {
-                        var path = leaf.IsSelf ? prefix : [.. prefix, .. leaf.Path];
-                        var bound = leaf.BoundName(prefix);
-                        var at = leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan;
-                        DeclareImport(module, new ExternalSymbol(bound, path, imp), imp, at);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    private void ResolveImportGroup(ModuleSymbol module, ImportDecl imp, string[] prefix, string[] writtenPrefix,
-        IReadOnlyList<ImportNode> items, bool isTopFlat, HashSet<ModuleSymbol> checkedDeps)
-    {
-        var prefixModule = _comp.FindModule(prefix);
-        if (prefixModule is not null)
-        {
-            ResolveImports(prefixModule);
-            CheckPackageDependency(module, prefixModule, imp.Span, checkedDeps);
-        }
-
-        var reportedMissingPrefix = false;
-        foreach (var item in items)
-        {
-            switch (item)
-            {
-                case ImportSubgroup sub:
-                    ResolveImportGroup(module, imp, [.. prefix, .. sub.Path], [.. writtenPrefix, .. sub.Path],
-                        sub.Items, isTopFlat: false, checkedDeps);
-                    break;
-                case ImportLeaf leaf when leaf.IsSelf:
-                {
-                    var boundName = leaf.BoundName(prefix);
-                    var bindSpan = leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan;
-                    if (prefixModule is null)
-                    {
-                        if (!reportedMissingPrefix)
-                        {
-                            ReportMissingModule(prefix, writtenPrefix, leaf.Span);
-                            reportedMissingPrefix = true;
-                        }
-                        DeclareImport(module, new ExternalSymbol(boundName, prefix, imp), imp, bindSpan);
-                    }
-                    else
-                    {
-                        DeclareImport(module, new ImportBindingSymbol(boundName, prefixModule, imp), imp, bindSpan);
-                    }
-                    break;
-                }
-                case ImportLeaf leaf:
-                {
-                    var parentPath = leaf.Path.Length == 1 ? prefix : [.. prefix, .. leaf.Path[..^1]];
-                    var writtenParentPath = leaf.Path.Length == 1 ? writtenPrefix : [.. writtenPrefix, .. leaf.Path[..^1]];
-                    var parentMod = leaf.Path.Length == 1 ? prefixModule : _comp.FindModule(parentPath);
-                    if (parentMod is not null && !ReferenceEquals(parentMod, prefixModule))
-                        ResolveImports(parentMod);
-
-                    var memberName = leaf.Path[^1];
-                    var boundName = leaf.BoundName(prefix);
-                    var subPath = (string[])[.. parentPath, memberName];
-                    var writtenSubPath = (string[])[.. writtenParentPath, memberName];
-                    var subMod = _comp.FindModule(subPath);
-                    var found = parentMod?.Members.LookupLocal(memberName);
-
-                    if (subMod is not null && (found is null || found is ImportBindingSymbol { Target: ModuleSymbol reexp } && reexp.Path.SequenceEqual(subPath)))
-                    {
-                        CheckPackageDependency(module, subMod, leaf.Span, checkedDeps);
+                        var boundName = leaf.BoundName(prefix);
                         var bindSpan = leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan;
-                        DeclareImport(module, new ImportBindingSymbol(boundName, subMod, imp), imp, bindSpan);
-                    }
-                    else if (parentMod is not null)
-                    {
-                        CheckPackageDependency(module, parentMod, leaf.Span, checkedDeps);
-                        foreach (var imported in ResolveSelective(module, memberName, boundName, leaf.NameSpan, parentMod, imp))
-                            DeclareImport(module, imported, imp, leaf.NameSpan);
-                    }
-                    else
-                    {
-                        string[] externalPath;
-                        if (IsNamespacePrefix(parentPath) || leaf.Path.Length > 1)
+                        if (prefixModule is null)
                         {
-                            externalPath = subPath;
-                            ReportMissingModule(subPath, writtenSubPath, leaf.Span);
+                            if (!reportedMissingPrefix)
+                            {
+                                ReportMissingModule(prefix, writtenPrefix, leaf.Span);
+                                reportedMissingPrefix = true;
+                            }
+                            DeclareImport(module, scope, new ExternalSymbol(boundName, prefix, imp), imp, bindSpan);
                         }
                         else
                         {
-                            externalPath = parentPath;
-                            if (!reportedMissingPrefix)
-                            {
-                                ReportMissingModule(parentPath, writtenParentPath, isTopFlat ? imp.Span : leaf.Span);
-                                reportedMissingPrefix = true;
-                            }
+                            DeclareImport(module, scope, new ImportBindingSymbol(boundName, prefixModule, imp), imp, bindSpan);
                         }
-                        DeclareImport(module, new ExternalSymbol(boundName, externalPath, imp), imp, leaf.NameSpan);
+                        break;
                     }
-                    break;
+                    case ImportLeaf leaf:
+                    {
+                        var parentPath = leaf.Path.Length == 1 ? prefix : [.. prefix, .. leaf.Path[..^1]];
+                        var writtenParentPath = leaf.Path.Length == 1 ? writtenPrefix : [.. writtenPrefix, .. leaf.Path[..^1]];
+                        var parentMod = leaf.Path.Length == 1 ? prefixModule : comp.FindModule(parentPath);
+                        if (parentMod is not null && !ReferenceEquals(parentMod, prefixModule))
+                            ensureResolved?.Invoke(parentMod);
+
+                        var memberName = leaf.Path[^1];
+                        var boundName = leaf.BoundName(prefix);
+                        var subPath = (string[])[.. parentPath, memberName];
+                        var writtenSubPath = (string[])[.. writtenParentPath, memberName];
+                        var subMod = comp.FindModule(subPath);
+                        var found = parentMod?.Members.LookupLocal(memberName);
+
+                        if (subMod is not null && (found is null || found is ImportBindingSymbol { Target: ModuleSymbol reexp } && reexp.Path.SequenceEqual(subPath)))
+                        {
+                            CheckPackageDependency(module, subMod, leaf.Span, checkedDeps);
+                            var bindSpan = leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan;
+                            DeclareImport(module, scope, new ImportBindingSymbol(boundName, subMod, imp), imp, bindSpan);
+                        }
+                        else if (parentMod is not null)
+                        {
+                            CheckPackageDependency(module, parentMod, leaf.Span, checkedDeps);
+                            foreach (var imported in ResolveSelective(module, memberName, boundName, leaf.NameSpan, parentMod, imp))
+                                DeclareImport(module, scope, imported, imp, leaf.NameSpan);
+                        }
+                        else
+                        {
+                            string[] externalPath;
+                            if (IsNamespacePrefix(parentPath) || leaf.Path.Length > 1)
+                            {
+                                externalPath = subPath;
+                                ReportMissingModule(subPath, writtenSubPath, leaf.Span);
+                            }
+                            else
+                            {
+                                externalPath = parentPath;
+                                if (!reportedMissingPrefix)
+                                {
+                                    ReportMissingModule(parentPath, writtenParentPath, isTopFlat ? imp.Span : leaf.Span);
+                                    reportedMissingPrefix = true;
+                                }
+                            }
+                            DeclareImport(module, scope, new ExternalSymbol(boundName, externalPath, imp), imp, leaf.NameSpan);
+                        }
+                        break;
+                    }
                 }
             }
         }
-    }
 
-    private bool IsNamespacePrefix(string[] path) =>
-        _comp.Modules.Any(m => m.Path.Length > path.Length && m.Path.Take(path.Length).SequenceEqual(path, StringComparer.Ordinal))
-        || (path.Length == 1 && _comp.KnownPackages?.Contains(path[0]) == true);
+        private bool IsNamespacePrefix(string[] path) =>
+            comp.Modules.Any(m => m.Path.Length > path.Length && m.Path.Take(path.Length).SequenceEqual(path, StringComparer.Ordinal))
+            || (path.Length == 1 && comp.KnownPackages?.Contains(path[0]) == true);
 
-    private void ReportMissingModule(string[] resolvedPath, string[] writtenPath, Span at)
-    {
-        // 'geo.lib' is what the root module's file looks like and what it is not called.
-        if (resolvedPath is [var package, Compilation.RootModuleFile])
+        private void ReportMissingModule(string[] resolvedPath, string[] writtenPath, Span at)
         {
-            var hint = writtenPath[0] == "self" ? $"import 'self' or '{package}'" : $"import '{package}'";
-            _de.Report("LYR-RES0003", Severity.Error, at,
-                $"cannot find module '{string.Join('.', resolvedPath)}'",
-                DiagnosticNote.Help($"a package's 'src/{Compilation.RootModuleFile}.lyr' is the module "
-                    + $"'{package}' itself — {hint}"));
-            return;
-        }
-
-        // A module path a typo away from one there is: the path changed, for a reader to take.
-        var candidate = string.Join('.', resolvedPath);
-        var written = string.Join('.', writtenPath);
-        var text = _sm.GetText(at.File);
-        var foundAt = text.IndexOf(written, at.Start, at.End - at.Start, StringComparison.Ordinal);
-        var near = Lyric.Sema.NameSuggestion.For(candidate, _comp.Modules.Where(m => m.Path.Length > 0).Select(m => m.FullName));
-        if (near is not null && writtenPath[0] == "self" && near.StartsWith(resolvedPath[0] + ".", StringComparison.Ordinal))
-            near = "self." + near[(resolvedPath[0].Length + 1)..];
-        if (near is not null && foundAt >= 0)
-            _de.Report("LYR-RES0003", Severity.Error, at, $"cannot find module '{candidate}'",
-                DiagnosticNote.Suggest($"did you mean '{near}'?",
-                    new Replacement(new Span(at.File, foundAt, foundAt + written.Length), near, Applicability.NeedsReview)));
-        else
-            _de.Report("LYR-RES0003", Severity.Error, at, $"cannot find module '{candidate}'");
-    }
-
-    private void CheckPackageDependency(ModuleSymbol from, ModuleSymbol target, Span at, HashSet<ModuleSymbol> checkedDeps)
-    {
-        if (_comp.PackageDependencies is not { } declared || !checkedDeps.Add(target)) return;
-        var pkgFrom = Compilation.PackageOf(from);
-        var pkgTo = Compilation.PackageOf(target);
-        if (pkgFrom != pkgTo && pkgTo != "std" && !(declared.TryGetValue(pkgFrom, out var own) && own.Contains(pkgTo)))
-            _de.Report("LYR-RES0014", Severity.Error, at,
-                $"package '{pkgTo}' is no dependency of '{pkgFrom}' — a package imports what its lyric.toml declares");
-    }
-
-    /// <returns>One binding, or SEVERAL when the name is an overload set: importing a name
-    /// imports what it means, and since 3.0 a name may mean more than one function. The set stays
-    /// a set here, so the call site chooses among the same candidates it would have at home.
-    /// </returns>
-    private IReadOnlyList<Symbol> ResolveSelective(ModuleSymbol module, string name, string bound, Span at,
-        ModuleSymbol? target, ImportDecl imp)
-    {
-        if (target is null) return [new ExternalSymbol(bound, imp.Path, imp)]; // extern/opak
-
-        var found = target.Members.LookupLocal(name);
-        if (found is null)
-        {
-            // a module whose file the parser could not read holds nothing, and its importers are not told so again
-            if (!_de.IsUnparsed(new Span(_comp.AstOf(target).Span.File, 0, 0)))
+            // 'geo.lib' is what the root module's file looks like and what it is not called.
+            if (resolvedPath is [var package, Compilation.RootModuleFile])
             {
-                var near = Lyric.Sema.NameSuggestion.Note(
-                    name,
-                    target.Members.Symbols.Where(s => _comp.Visible(s, module)).Select(s => s.Name),
-                    at);
-                _de.Report("LYR-RES0004", Severity.Error, at,
-                    $"module '{target.FullName}' has no exported '{name}'",
-                    near is { } n ? [n] : []);
+                var hint = writtenPath[0] == "self" ? $"import 'self' or '{package}'" : $"import '{package}'";
+                de.Report("LYR-RES0003", Severity.Error, at,
+                    $"cannot find module '{string.Join('.', resolvedPath)}'",
+                    DiagnosticNote.Help($"a package's 'src/{Compilation.RootModuleFile}.lyr' is the module "
+                        + $"'{package}' itself — {hint}"));
+                return;
             }
-            return [new ErrorSymbol(name)];
+
+            // A module path a typo away from one there is: the path changed, for a reader to take.
+            var candidate = string.Join('.', resolvedPath);
+            var written = string.Join('.', writtenPath);
+            var text = sm.GetText(at.File);
+            var foundAt = text.IndexOf(written, at.Start, at.End - at.Start, StringComparison.Ordinal);
+            var near = Lyric.Sema.NameSuggestion.For(candidate, comp.Modules.Where(m => m.Path.Length > 0).Select(m => m.FullName));
+            if (near is not null && writtenPath[0] == "self" && near.StartsWith(resolvedPath[0] + ".", StringComparison.Ordinal))
+                near = "self." + near[(resolvedPath[0].Length + 1)..];
+            if (near is not null && foundAt >= 0)
+                de.Report("LYR-RES0003", Severity.Error, at, $"cannot find module '{candidate}'",
+                    DiagnosticNote.Suggest($"did you mean '{near}'?",
+                        new Replacement(new Span(at.File, foundAt, foundAt + written.Length), near, Applicability.NeedsReview)));
+            else
+                de.Report("LYR-RES0003", Severity.Error, at, $"cannot find module '{candidate}'");
         }
 
-        // Another module's own import is no name of it (04 §3 rule 4): what it imported is imported
-        // from where it is declared, unless a 'pub import' passed it on.
-        if (found is ImportBindingSymbol or ExternalSymbol && !_comp.Visible(found, module))
+        private void CheckPackageDependency(ModuleSymbol from, ModuleSymbol target, Span at, HashSet<ModuleSymbol> checkedDeps)
         {
-            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, _comp.Hidden(found))
-            {
-                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
-            });
-            return [new ErrorSymbol(name)];
+            if (comp.PackageDependencies is not { } declared || !checkedDeps.Add(target)) return;
+            var pkgFrom = Compilation.PackageOf(from);
+            var pkgTo = Compilation.PackageOf(target);
+            if (pkgFrom != pkgTo && pkgTo != "std" && !(declared.TryGetValue(pkgFrom, out var own) && own.Contains(pkgTo)))
+                de.Report("LYR-RES0014", Severity.Error, at,
+                    $"package '{pkgTo}' is no dependency of '{pkgFrom}' — a package imports what its lyric.toml declares");
         }
 
-        // Lyric 5: the import asks the question every route asks. Of an overload set
-        // only the visible functions come along — a private overload beside a 'pub' one is not
-        // imported, and none visible is the one error. Bound all the same, as recovery.
-        var set = target.Members.OverloadsLocal(name);
-        var visible = set.Where(f => _comp.Visible(f, module)).ToArray();
-        if (visible.Length > 0 && visible.Length < set.Count)
-            return visible.Select(Symbol (fn) => new ImportBindingSymbol(bound, fn, imp)).ToArray();
-        if (visible.Length == 0 && !_comp.Visible(found, module))
-            _de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, _comp.Hidden(found))
-            {
-                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
-            });
-        // A re-export passes on what is 'pub' and nothing narrower: what the
-        // module may name itself is not therefore every package's.
-        else if (imp.IsPublic && !_comp.Exported(found))
-            _de.Report(new Diagnostic("LYR-RES0010", Severity.Error, at,
-                $"'{name}' is not pub, and 'pub import' passes on what is pub — mark it 'pub' where it is declared")
-            {
-                Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
-            });
-
-        var overloads = target.Members.OverloadsLocal(name);
-        if (overloads.Count < 2)
-            return [new ImportBindingSymbol(bound, PassedOn(found), imp)]; // recovery: bind even when not public
-
-        // A non-public member of the set is reported once, above, and imported all the same: the
-        // recovery is the same one a single import gets.
-        return overloads.Select(Symbol (fn) => new ImportBindingSymbol(bound, fn, imp)).ToArray();
-    }
-
-    /// <summary>What a name a <c>pub import</c> passed on stands for, through every
-    /// re-export; anything else is itself.</summary>
-    private static Symbol PassedOn(Symbol symbol)
-    {
-        while (symbol is ImportBindingSymbol { Reexported: true } binding) symbol = binding.Target;
-        return symbol;
-    }
-
-    /// <summary>The names an import bound a second time, said once each (<c>LYR-RES0001</c>).</summary>
-    private readonly HashSet<(ImportDecl, string)> _importedAgain = new();
-
-    /// <param name="at">Where the name stands, for a selective import's: the import itself otherwise.</param>
-    private void DeclareImport(ModuleSymbol module, Symbol sym, ImportDecl imp, Span? at = null)
-    {
-        sym.Home = module;
-        if (sym is ImportBindingSymbol binding) binding.Reexported = imp.IsPublic;
-        // A function imported again under the name it already has here is no overload of itself:
-        // the second binding is the same import written twice, refused as a qualified or
-        // an aliased import written twice is. The prelude is no import, and stays out of this.
-        if (sym is ImportBindingSymbol { Target: FunctionSymbol again }
-            && module.Members.OverloadsLocal(sym.Name).Any(f => ReferenceEquals(f, again)))
+        private IReadOnlyList<Symbol> ResolveSelective(ModuleSymbol module, string name, string bound, Span at,
+            ModuleSymbol? target, ImportDecl imp)
         {
-            // an overload set is one binding per function, and one name to report
-            if (_importedAgain.Add((imp, sym.Name)))
-                _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? imp.Span,
-                    $"'{sym.Name}' is already imported here — an import is written once")
+            if (target is null) return [new ExternalSymbol(bound, imp.Path, imp)];
+
+            var found = target.Members.LookupLocal(name);
+            if (found is null)
+            {
+                if (!de.IsUnparsed(new Span(comp.AstOf(target).Span.File, 0, 0)))
                 {
-                    Labels = PreviousDeclarationLabels(module.Members, sym.Name),
-                });
-            return;
-        }
-        if (!module.Members.TryDeclare(sym))
-            _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? NameSpanOf(imp),
-                $"'{sym.Name}' is already declared in this module")
+                    var near = Lyric.Sema.NameSuggestion.Note(
+                        name,
+                        target.Members.Symbols.Where(s => comp.Visible(s, module)).Select(s => s.Name),
+                        at);
+                    de.Report("LYR-RES0004", Severity.Error, at,
+                        $"module '{target.FullName}' has no exported '{name}'",
+                        near is { } n ? [n] : []);
+                }
+                return [new ErrorSymbol(name)];
+            }
+
+            if (found is ImportBindingSymbol or ExternalSymbol && !comp.Visible(found, module))
             {
-                Labels = PreviousDeclarationLabels(module.Members, sym.Name),
-            });
+                de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, comp.Hidden(found))
+                {
+                    Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+                });
+                return [new ErrorSymbol(name)];
+            }
+
+            var set = target.Members.OverloadsLocal(name);
+            var visible = set.Where(f => comp.Visible(f, module)).ToArray();
+            if (visible.Length > 0 && visible.Length < set.Count)
+                return visible.Select(Symbol (fn) => new ImportBindingSymbol(bound, fn, imp)).ToArray();
+            if (visible.Length == 0 && !comp.Visible(found, module))
+                de.Report(new Diagnostic("LYR-RES0009", Severity.Error, at, comp.Hidden(found))
+                {
+                    Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+                });
+            else if (imp.IsPublic && !comp.Exported(found))
+                de.Report(new Diagnostic("LYR-RES0010", Severity.Error, at,
+                    $"'{name}' is not pub, and 'pub import' passes on what is pub — mark it 'pub' where it is declared")
+                {
+                    Labels = Compilation.HiddenLabel(found) is { } hl ? [hl] : null,
+                });
+
+            var overloads = target.Members.OverloadsLocal(name);
+            if (overloads.Count < 2)
+                return [new ImportBindingSymbol(bound, PassedOn(found), imp)];
+
+            return overloads.Select(Symbol (fn) => new ImportBindingSymbol(bound, fn, imp)).ToArray();
+        }
+
+        private static Symbol PassedOn(Symbol symbol)
+        {
+            while (symbol is ImportBindingSymbol { Reexported: true } binding) symbol = binding.Target;
+            return symbol;
+        }
+
+        private void DeclareImport(ModuleSymbol module, SymbolTable scope, Symbol sym, ImportDecl imp, Span? at = null)
+        {
+            sym.Home = module;
+            if (sym is ImportBindingSymbol binding)
+            {
+                binding.Reexported = imp.IsPublic;
+                onBinding?.Invoke(binding);
+            }
+            if (sym is ImportBindingSymbol { Target: FunctionSymbol again }
+                && scope.OverloadsLocal(sym.Name).Any(f => ReferenceEquals(f, again)))
+            {
+                if (_importedAgain.Add((imp, sym.Name)))
+                    de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? imp.Span,
+                        $"'{sym.Name}' is already imported here — an import is written once")
+                    {
+                        Labels = PreviousDeclarationLabels(scope, sym.Name),
+                    });
+                return;
+            }
+            if (!scope.TryDeclare(sym))
+                de.Report(new Diagnostic("LYR-RES0001", Severity.Error, at ?? NameSpanOf(imp),
+                    $"'{sym.Name}' is already declared in this {(isLocalScope ? "scope" : "module")}")
+                {
+                    Labels = PreviousDeclarationLabels(scope, sym.Name),
+                });
+        }
     }
 
     /// <summary>
@@ -985,9 +985,8 @@ public sealed class Resolver
             if (_comp.IsCached(m)) { state[idx[m]] = 2; return; }
             state[idx[m]] = 1;
             stack.Add(m);
-            foreach (var decl in _comp.AstOf(m).Declarations)
+            foreach (var imp in Compilation.AllImports(_comp.AstOf(m)))
             {
-                if (decl is not ImportDecl imp) continue;
                 foreach (var t in _comp.ImportedModules(m, imp))
                 {
                     if (state[idx[t]] == 1)

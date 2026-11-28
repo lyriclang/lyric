@@ -72,6 +72,7 @@ pub import std.core {
     Allow,
     Warn,
     Deny,
+    ForbidImport,
     When,
     Shared,
     SeesConformer,

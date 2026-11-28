@@ -903,7 +903,7 @@ public static class CodeActionProvider
         var coveredImports = new HashSet<ImportDecl>(ReferenceEqualityComparer.Instance);
         if (snapshot is not null && ReferenceEquals(snapshot.Sources, sources))
         {
-            foreach (var imp in snapshot.Root.Declarations.OfType<ImportDecl>().Where(i => i.Span.File == snapshot.File))
+            foreach (var imp in Compilation.AllImports(snapshot.Root).Where(i => i.Span.File == snapshot.File))
             {
                 if (imp.Clause is ImportSelective sel)
                 {

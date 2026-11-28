@@ -339,7 +339,7 @@ public class CompilerInstructionTests
         Assert.Equal(1, exit);
         var refused = Assert.Single(error.Split('\n'), l => l.Contains("error["));
         Assert.Contains("error[LYR-SEM0050]: match on 'Shape' is not exhaustive", refused);
-        Assert.Contains("note: 'Shape' is '@NonExhaustive'", error);
+        Assert.Contains("help: 'Shape' is '@NonExhaustive'", error);
 
         File.WriteAllText(Path.Combine(app, "src", "main.lyr"),
             complete.Replace(".Line => \"l\",", ".Line => \"l\",\n        _ => \"?\","));

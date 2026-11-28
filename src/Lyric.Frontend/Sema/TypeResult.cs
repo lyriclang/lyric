@@ -109,6 +109,36 @@ public sealed class TypeResult
 
     public void BindRef(Node node, Symbol symbol) => _refs[node] = symbol;
 
+    private readonly Dictionary<ImportDecl, List<ImportBindingSymbol>> _localImportBindings = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ImportDecl, List<ModuleSymbol>> _localImportModules = new(ReferenceEqualityComparer.Instance);
+
+    public void RecordLocalImportBinding(ImportDecl import, ImportBindingSymbol binding)
+    {
+        if (!_localImportBindings.TryGetValue(import, out var list))
+            _localImportBindings[import] = list = [];
+        list.Add(binding);
+    }
+
+    public IReadOnlyList<ImportBindingSymbol> LocalImportBindings(ImportDecl import) =>
+        _localImportBindings.TryGetValue(import, out var list) ? list : (_parent?.LocalImportBindings(import) ?? []);
+
+    public IEnumerable<ImportBindingSymbol> AllLocalImportBindings =>
+        _parent is null
+            ? _localImportBindings.Values.SelectMany(x => x)
+            : _localImportBindings.Values.SelectMany(x => x).Concat(_parent.AllLocalImportBindings);
+
+    public void RecordLocalImportModules(ImportDecl import, IEnumerable<ModuleSymbol> modules)
+    {
+        if (!_localImportModules.TryGetValue(import, out var list))
+            _localImportModules[import] = list = [];
+        foreach (var m in modules)
+            if (!list.Any(existing => ReferenceEquals(existing, m)))
+                list.Add(m);
+    }
+
+    public IReadOnlyList<ModuleSymbol> LocalImportModules(ImportDecl import) =>
+        _localImportModules.TryGetValue(import, out var list) ? list : (_parent?.LocalImportModules(import) ?? []);
+
     /// <summary>The parameters <c>@callerExpr</c> sits on, each with the
     /// parameter whose argument's text it gives, and where that text comes from.</summary>
     private readonly Dictionary<Param, string> _callerExpr = new(ReferenceEqualityComparer.Instance);

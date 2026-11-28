@@ -213,6 +213,58 @@ public class ResolverTests
         Assert.Contains(cycDe.Diagnostics, d => d.Code == "LYR-RES0005");
     }
 
+    [Fact]
+    public void Local_block_imports_load_target_modules_and_detect_cycles()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de)
+        {
+            ModuleLoader = path =>
+            {
+                var name = string.Join('.', path);
+                if (name == "app.helper")
+                {
+                    var hid = sm.AddVirtual("helper.lyr", "pub fn val(): int { return 7; }");
+                    return new LoadedModule(new Parser(sm, hid, de).ParseModule(), false, new DocumentationTable());
+                }
+                if (name == "app.sub")
+                {
+                    var sid = sm.AddVirtual("sub.lyr", "import app.leaf;\npub fn get(): int { return leaf.n(); }");
+                    return new LoadedModule(new Parser(sm, sid, de).ParseModule(), false, new DocumentationTable());
+                }
+                if (name == "app.leaf")
+                {
+                    var lid = sm.AddVirtual("leaf.lyr", "pub fn n(): int { return 9; }");
+                    return new LoadedModule(new Parser(sm, lid, de).ParseModule(), false, new DocumentationTable());
+                }
+                return null;
+            },
+        };
+        var mainId = sm.AddVirtual("main.lyr", """
+            let fnFromGlobal: fn() -> int = () => {
+                import self.helper { val };
+                return val();
+            };
+
+            fn main(): int {
+                import self.sub { get };
+                return get();
+            }
+            """);
+        comp.AddModule(new Parser(sm, mainId, de).ParseModule(), "app.main");
+        comp.Resolve();
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+        Assert.NotNull(comp.FindModule(["app", "helper"]));
+        Assert.NotNull(comp.FindModule(["app", "sub"]));
+        Assert.NotNull(comp.FindModule(["app", "leaf"]));
+
+        var (_, cycDe, _) = Resolve(
+            ("a", "fn f(): void { import b; }"),
+            ("b", "import a;"));
+        Assert.Contains(cycDe.Diagnostics, d => d.Code == "LYR-RES0005");
+    }
+
     // --- robustness ---
 
     [Theory]

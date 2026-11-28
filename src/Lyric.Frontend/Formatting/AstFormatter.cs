@@ -794,6 +794,7 @@ public sealed class AstFormatter
     private Doc StmtDoc(Stmt stmt) => stmt switch
     {
         Block b => BlockDoc(b),
+        ImportStmt i => ImportDoc(i.Import),
         BindingStmt b => BindingDoc(b),
         DestructuringStmt d => DestructuringDoc(d),
         LetPatternStmt lp => LetPatternDoc(lp),
