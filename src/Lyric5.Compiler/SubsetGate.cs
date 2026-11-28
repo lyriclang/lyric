@@ -212,7 +212,7 @@ public static class SubsetGate
                     break;
                 case BlackBox:
                     break;
-                case PlaceAt or SizeOf or DataAddress or CCallback or CallCPointer or RootClosure or CClosureCallback or RootObject or RootedObject:
+                case PlaceAt or PlaceAddress or SizeOf or DataAddress or CCallback or CallCPointer or RootClosure or CClosureCallback or RootObject or RootedObject:
                     break;
                 case LoadGlobal or StoreGlobal:
                     break;

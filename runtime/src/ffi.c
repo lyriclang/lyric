@@ -43,6 +43,12 @@ uint64_t lyr_ffi_alloc(int64_t count, uint64_t size) {
 
 void lyr_ffi_free(uint64_t address) { free((void *)(uintptr_t)address); }
 
+void lyr_ffi_copy_bytes(uint64_t dst, uint64_t src, int64_t count) {
+    if (count < 0)
+        lyr_panic(LYR_RT_ARGUMENT, "copyBytes of %lld bytes: a count is never negative", (long long)count);
+    if (count > 0) memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, (size_t)count);
+}
+
 void lyr_ffi_callback_enter(void) {
     if (!lyr_thread_attached())
         lyr_panic(LYR_RT_FOREIGN_THREAD, "C called a Lyric function on a thread Lyric does not run — "

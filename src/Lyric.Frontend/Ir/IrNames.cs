@@ -33,6 +33,7 @@ internal static class IrNames
         IrScalar.Char => "char",
         IrScalar.String => "string",
         IrScalar.Void => "void",
+        IrScalar.CFn => "cfn",
         _ => throw new InternalCompilationException($"ir-names: unknown scalar {kind}")
     };
 

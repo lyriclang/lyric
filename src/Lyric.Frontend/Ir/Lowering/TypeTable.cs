@@ -1177,7 +1177,7 @@ internal sealed class TypeTable
         CoroutineOf c => new IrCoroutineType(Lower(c.Yield, span), Lower(c.Result, span)),
 
         // a C function's pointer is an address, as C holds it
-        FnType { IsC: true } => new IrScalarType(IrScalar.U64),
+        FnType { IsC: true } => new IrScalarType(IrScalar.CFn),
 
         FnType f => new IrFunctionType(
             f.Parameters.Select((p, i) => f.PlaceAt(i) ? new IrPlaceType(LowerValue(p, span)) : LowerValue(p, span)).ToArray(),
@@ -1267,7 +1267,7 @@ internal sealed class TypeTable
 
         // 'extern "C" fn(A) -> R': the address of a C function, as C holds it.
         if (node is FunctionType { Abi: not null })
-            return new IrScalarType(IrScalar.U64);
+            return new IrScalarType(IrScalar.CFn);
 
         // 'fn(A, B) -> R' — written in parameter and return positions. It needs no table entry: the type
         // carries its signature itself.

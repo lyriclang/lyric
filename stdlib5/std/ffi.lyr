@@ -27,7 +27,7 @@
 //! ```output
 //! 5
 //! ```
-import std.core { Utf8Error, dataAddress, sliceAddress, variants };
+import std.core { Hasher, Utf8Error, dataAddress, sliceAddress, variants };
 import std.task { stashForeign, takeForeign };
 import std.io { IoError };
 
@@ -39,27 +39,55 @@ import std.io { IoError };
 /// written in an `unsafe` block, and only where `T` is what C holds — integers, floats, `bool`,
 /// `char`, a pointer, a `@Layout(C)` struct.
 pub struct Ptr<T> {
-    address: uint,
+    raw: uint,
 
     /// Returns the `T` it points at. Unsafe: the memory is the program's word.
     pub fn read(): T {
-        return load<T>(this.address);
+        return load<T>(this.raw);
     }
 
     /// Writes `value` where it points. Unsafe: the memory is the program's word.
     pub fn write(value: T): void {
-        store<T>(this.address, value);
+        store<T>(this.raw, value);
     }
 
     /// Returns the pointer `n` values of `T` further on, or back for a negative `n`. Unsafe:
     /// nothing says the memory goes on.
     pub fn offset(n: int): Ptr<T> {
-        return Ptr<T> { address = ((this.address as int) + n * (sizeOf<T>() as int)) as uint };
+        return Ptr<T> { raw = ((this.raw as int) + n * (sizeOf<T>() as int)) as uint };
     }
 
     /// Returns the same address as a pointer to a `U`. Unsafe: nothing says a `U` lies there.
     pub fn cast<U>(): Ptr<U> {
-        return Ptr<U> { address = this.address };
+        return Ptr<U> { raw = this.raw };
+    }
+
+    /// Returns the raw address held by this pointer.
+    pub fn address(): uint {
+        return this.raw;
+    }
+
+    /// Constructs a pointer from a raw `uint` address. Unsafe: the address must be non-null and
+    /// point to valid memory for `T`.
+    pub static fn fromAddress(address: uint): Ptr<T> {
+        return Ptr<T> { raw = address };
+    }
+
+    /// Returns a pointer to the place `value`. Unsafe: the pointer must not outlive `value`.
+
+    @Allow("unused")
+    pub static fn of(&value: T): Ptr<T> {
+        unreachable("std.ffi's Ptr.of is the compiler's");
+    }
+}
+
+extend<T> Ptr<T> :: Equatable & Hashable {
+    fn equals(o: Ptr<T>): bool {
+        return this.raw == o.raw;
+    }
+
+    fn hash<H :: [Hasher]>(&h: H): void {
+        h.writeUint(this.raw);
     }
 }
 
@@ -122,7 +150,7 @@ pub class GcHandle<T> {
     /// # Panics
     /// Where it holds an object of another class than `T` — when it is read.
     pub static fn from(pointer: Ptr<void>): GcHandle<T> {
-        return GcHandle<T> { root = pointer.address };
+        return GcHandle<T> { root = pointer.raw };
     }
 
     /// Returns the object it holds.
@@ -138,7 +166,7 @@ pub class GcHandle<T> {
 
     /// Returns the pointer C keeps for it: the same for every handle of the object.
     pub fn asPtr(): Ptr<void> {
-        return Ptr<void> { address = this.root };
+        return Ptr<void> { raw = this.root };
     }
 
     /// Lets the object go: the collector may take it once nothing else holds it.
@@ -176,13 +204,22 @@ pub fn takeStashed(): ?Error {
 /// # Panics
 /// Where `count` is negative, and where C's heap has no memory left.
 pub fn alloc<T>(count: int): Ptr<T> {
-    return Ptr<T> { address = lyr_ffi_alloc(count, sizeOf<T>()) };
+    return Ptr<T> { raw = lyr_ffi_alloc(count, sizeOf<T>()) };
 }
 
 /// Gives the memory [alloc] gave back to C's heap. Unsafe: nothing reads it afterwards but the
 /// program's word says so.
 pub fn free<T>(p: Ptr<T>): void {
-    lyr_ffi_free(p.address);
+    lyr_ffi_free(p.raw);
+}
+
+/// Copies `count` bytes from `src` to `dst`, handling overlapping ranges. Unsafe: both pointers
+/// must be valid for `count` bytes.
+///
+/// # Panics
+/// Where `count` is negative.
+pub fn copyBytes(dst: Ptr<uint8>, src: Ptr<uint8>, count: int): void {
+    lyr_ffi_copy_bytes(dst.raw, src.raw, count);
 }
 
 /// An enum C holds as its integer: [CEnum.from] reads the integer C left in a struct's field or
@@ -222,7 +259,7 @@ extend<T> T[] {
     /// field of an object a [GcHandle] pins, until C is done with it. The collector moves
     /// nothing, so the pointer stays good while the array lives.
     pub fn asPtr(): Ptr<T> {
-        return Ptr<T> { address = dataAddress(this) };
+        return Ptr<T> { raw = dataAddress(this) };
     }
 }
 
@@ -232,7 +269,7 @@ extend<T> Slice<T> {
     /// the slice is empty. A pointer C keeps past its call needs the array held as long, as an
     /// array's `asPtr` says.
     pub fn asPtr(): Ptr<T> {
-        return Ptr<T> { address = sliceAddress(this) };
+        return Ptr<T> { raw = sliceAddress(this) };
     }
 }
 
@@ -468,12 +505,17 @@ extern "C" fn lyr_ffi_cstr_string(address: uint): string;
 extern "C" fn lyr_ffi_string_address(s: string): uint;
 extern "C" fn lyr_ffi_alloc(count: int, size: uint): uint;
 extern "C" fn lyr_ffi_free(address: uint): void;
+extern "C" fn lyr_ffi_copy_bytes(dst: uint, src: uint, count: int): void;
 extern "C" fn lyr_ffi_library_open(path: string): uint;
 extern "C" fn lyr_ffi_library_open_resident(path: string): uint;
 extern "C" fn lyr_ffi_library_error(): string;
 extern "C" fn lyr_ffi_library_symbol(handle: uint, name: string): uint;
 extern "C" fn lyr_ffi_library_try_unload(handle: uint): int;
-extern "C" fn lyr_ffi_library_check_abi(handle: uint, iface_name: string, expected_hash: uint64): int;
+extern "C" fn lyr_ffi_library_check_abi(
+    handle: uint,
+    iface_name: string,
+    expected_hash: uint64
+): int;
 extern "C" fn lyr_ffi_library_close(handle: uint): void;
 extern "C" fn lyr_ffi_closure_release(root: uint): void;
 extern "C" fn lyr_ffi_callback_release(root: uint): void;

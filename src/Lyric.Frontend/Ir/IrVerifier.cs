@@ -813,6 +813,11 @@ public static class IrVerifier
                         Report(block, index, $"placeat {p.Address} is {Show(TypeOf(p.Address))}, expected an address, u64");
                     RequireDestType(p.Dest, new IrPlaceType(p.Type), "placeat", block, index);
                     break;
+                case PlaceAddress p:
+                    if (TypeOf(p.Place) is not IrPlaceType)
+                        Report(block, index, $"placeaddr {p.Place} is {Show(TypeOf(p.Place))}, expected a place");
+                    RequireDestType(p.Dest, new IrScalarType(IrScalar.U64), "placeaddr", block, index);
+                    break;
                 case SizeOf s:
                     RequireDestType(s.Dest, new IrScalarType(IrScalar.U64), "sizeof", block, index);
                     break;
@@ -822,7 +827,7 @@ public static class IrVerifier
                     else if (c.Params.Length != _module.Functions[c.Function.Value].ParamCount
                              - (_module.Functions[c.Function.Value] is { ParamCount: > 0 } f && f.Locals[0].Name == "<env>" ? 1 : 0))
                         Report(block, index, $"ccallback gives {N(c.Params.Length)} form(s) for the parameters of fn#{c.Function.Value}");
-                    RequireDestType(c.Dest, new IrScalarType(IrScalar.U64), "ccallback", block, index);
+                    RequireDestType(c.Dest, new IrScalarType(IrScalar.CFn), "ccallback", block, index);
                     break;
                 case RootObject r:
                     if (TypeOf(r.Value) is not IrRefType)
@@ -844,11 +849,11 @@ public static class IrVerifier
                         || c.Closure.Parameters.Length != c.ParamTypes.Length - 1)
                         Report(block, index, $"cclosurecallback: userdata#{c.Userdata} among {N(c.ParamTypes.Length)} C parameter(s), "
                                              + $"{N(c.Closure.Parameters.Length)} of the closure");
-                    RequireDestType(c.Dest, new IrScalarType(IrScalar.U64), "cclosurecallback", block, index);
+                    RequireDestType(c.Dest, new IrScalarType(IrScalar.CFn), "cclosurecallback", block, index);
                     break;
                 case CallCPointer c:
-                    if (!IrType.Equal(TypeOf(c.Callee), new IrScalarType(IrScalar.U64)))
-                        Report(block, index, $"callc {c.Callee} is {Show(TypeOf(c.Callee))}, expected a C function's pointer, u64");
+                    if (!IrType.Equal(TypeOf(c.Callee), new IrScalarType(IrScalar.CFn)))
+                        Report(block, index, $"callc {c.Callee} is {Show(TypeOf(c.Callee))}, expected a C function's pointer, cfn");
                     if (c.Args.Length != c.ParamTypes.Length || c.Params.Length != c.ParamTypes.Length)
                         Report(block, index, $"callc passes {N(c.Args.Length)} arg(s) with {N(c.Params.Length)} form(s), expected {N(c.ParamTypes.Length)}");
                     else
@@ -1028,11 +1033,13 @@ public static class IrVerifier
 
             RequireDestType(cv.Dest, cv.To, "convert", block, index);
 
-            // 'as' converts between numeric types, and a char to and from U32.
+            // 'as' converts between numeric types, a char to and from U32, and U64 to and from CFn.
             var charSide = IsChar(cv.From) ? cv.To : IsChar(cv.To) ? cv.From : null;
-            var allowed = charSide is null
+            var cfnBridge = (cv.From, cv.To) is (IrScalarType { Kind: IrScalar.U64 }, IrScalarType { Kind: IrScalar.CFn })
+                         || (cv.From, cv.To) is (IrScalarType { Kind: IrScalar.CFn }, IrScalarType { Kind: IrScalar.U64 });
+            var allowed = cfnBridge || (charSide is null
                 ? IsNumeric(cv.From) && IsNumeric(cv.To)
-                : charSide is IrScalarType { Kind: IrScalar.U32 };
+                : charSide is IrScalarType { Kind: IrScalar.U32 });
             if (!allowed)
             {
                 Report(block, index,

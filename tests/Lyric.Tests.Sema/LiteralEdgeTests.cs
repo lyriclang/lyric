@@ -122,24 +122,28 @@ public class LiteralEdgeTests
     }
 
     [Fact]
-    public void An_arm_is_no_adaptation_context()
+    public void An_arm_adapts_a_fitting_literal_symmetrically_and_rejects_an_oversized_one()
     {
-        // §3.1 lists the contexts, and the other arm of an if-expression is not among them.
-        // The rule used to be CHECKED without being recorded: the arms unified to the wider
-        // type while the literal kept its default one, so the lowering stored a `const i64`
-        // into an f64 slot and `if (c) 1 else 2.5` printed 5e-324 — the bit pattern of 1 read
-        // as a double. The int8 half of the same hole truncated instead.
-        foreach (var arm in new[] { "2.5", "a" })
+        foreach (var expr in new[] { "if (c) 1 else a", "if (c) a else 1", "if (c) 1 else 2.5", "if (c) 2.5 else 1" })
         {
             var de = Check(
                 "fn main(): int {\n"
                 + "    let c = 1 < 2;\n"
                 + "    let a: int8 = 5;\n"
-                + $"    let q = if (c) 1 else {arm};\n"
+                + $"    let q = {expr};\n"
                 + "    let _ = a;\n    let _ = q;\n"
                 + "    return 0;\n}\n");
-            Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0016");
+            Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => d.Message)));
         }
+
+        var oversized = Check(
+            "fn main(): int {\n"
+            + "    let c = 1 < 2;\n"
+            + "    let a: int8 = 5;\n"
+            + "    let q = if (c) 200 else a;\n"
+            + "    let _ = a;\n    let _ = q;\n"
+            + "    return 0;\n}\n");
+        Assert.Single(oversized.Diagnostics, d => d.Code == "LYR-SEM0016");
     }
 
     [Fact]

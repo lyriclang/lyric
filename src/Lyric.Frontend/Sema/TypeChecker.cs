@@ -800,7 +800,7 @@ public sealed class TypeChecker
     /// specification read: <c>null</c> where the type crosses, else why not. The integers and the
     /// floats, <c>bool</c> and <c>char</c> as they are; <c>void</c> as a result; <c>std.ffi</c>'s
     /// <c>Ptr&lt;T&gt;</c> and <c>CStr</c> as C's pointers, and their optionals as the null one,
-    /// a field's too; a C function's pointer, its optional not in a struct; a <c>@Layout(C)</c> struct
+    /// a field's too; a C function's pointer and its optional as a nullable pointer everywhere; a <c>@Layout(C)</c> struct
     /// by value; an enum with <c>@Layout</c> as its integer, beside a struct's fields; an inline
     /// array as a field. A <c>string</c> crosses where a <c>CStr</c> parameter takes it, as its
     /// bytes.
@@ -834,9 +834,7 @@ public sealed class TypeChecker
             case Optional { Inner: var inner } when IsFfiPointer(inner):
                 return null;
             case Optional { Inner: FnType { IsC: true } }:
-                return site == CSite.Field
-                    ? "an optional C function's pointer is wider than a pointer in a struct; a field C never leaves null is an 'extern \"C\" fn(…)'"
-                    : null;
+                return null;
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
                 return LayoutOf(s) == "C" ? null
                     : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";
@@ -3594,9 +3592,9 @@ public sealed class TypeChecker
         if (decl is null || _comp.FindModule(["std", "ffi"])?.Members is not { } ffi) return;
         var ptr = ffi.LookupLocal("Ptr") as TypeSymbol;
         string? operation = null;
-        foreach (var name in (string[])["read", "write", "offset", "cast"])
+        foreach (var name in (string[])["read", "write", "offset", "cast", "fromAddress", "of"])
             if (ReferenceEquals(ptr?.Members.LookupLocal(name)?.Declaration, decl)) operation = $"Ptr.{name}";
-        foreach (var name in (string[])["alloc", "free"])
+        foreach (var name in (string[])["alloc", "free", "copyBytes"])
             if (ReferenceEquals(ffi.LookupLocal(name)?.Declaration, decl)) operation = name;
         var handle = ffi.LookupLocal("GcHandle") as TypeSymbol;
         if (ReferenceEquals(handle?.Members.LookupLocal("from")?.Declaration, decl)) operation = "GcHandle.from";
@@ -3616,6 +3614,7 @@ public sealed class TypeChecker
         {
             "Ptr.read" => fn.Return,
             "Ptr.write" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
+            "Ptr.of" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
             "alloc" => fn.Return is GenericInstance { Arguments: [var element] } ? element : null,
             _ => null,
         };
@@ -5018,13 +5017,14 @@ public sealed class TypeChecker
             case MatchExpr ma:
             {
                 var armSpans = new List<Span>();
-                var armTypes = CheckMatch(ma, ma.Scrutinee, ma.Arms, scope, asExpression: true, expected, armSpans);
+                var armExprs = new List<Expr?>();
+                var armTypes = CheckMatch(ma, ma.Scrutinee, ma.Arms, scope, asExpression: true, expected, armSpans, armExprs);
                 // No arm delivers a value — every one is a block that leaves: the match never
                 // produces anything, and 'never' says so; the lowering seals it as diverging.
                 if (armTypes.Count == 0 && ma.Arms.Length > 0) return LyrType.Never;
                 // With a context the arms were checked against it inside; the match HAS it.
                 if (expected is not null && !expected.IsError) return expected;
-                return UnifyArms(armTypes, ma.Span, armSpans: armSpans);
+                return UnifyArms(armTypes, ma.Span, armSpans: armSpans, armExprs: armExprs);
             }
             case LambdaExpr lam: return CheckLambda(lam, scope, expected);
             case ComptimeExpr ct: return CheckComptime(ct, scope, expected);
@@ -8037,14 +8037,22 @@ public sealed class TypeChecker
         // 'assertEq(x.toBytesBE(), [2u8, 1u8])' the literal is a 'uint8[2]', on either side. An
         // implicit member alike: 'show<Signal>(.Red)' reads its enum from the written argument.
         var asTarget = new bool[args.Length];
+        var asNumericLiteral = new bool[args.Length];
         if (inferable.Length > 0)
-            for (var i = 0; i < args.Length && i < fn.Parameters.Length; i++)
-                asTarget[i] = args[i] is { } deferred && TakesTheOtherSidesType(deferred)
-                    && !(decl is { Parameters: [.., { IsParams: true }] } && i >= decl.Parameters.Length - 1)
-                    && ConcreteExpectation(expecting, decl, i, false) is null;
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (args[i] is not { } deferred) continue;
+                var spread = Spreads(call, deferred);
+                var isVariadicTail = decl is { Parameters: [.., { IsParams: true }] } && i >= decl.Parameters.Length - 1;
+                if (ConcreteExpectation(expecting, decl, i, spread) is not null) continue;
+                if (i < fn.Parameters.Length && !isVariadicTail && TakesTheOtherSidesType(deferred))
+                    asTarget[i] = true;
+                else if (IsUntypedNumericExpr(deferred))
+                    asNumericLiteral[i] = true;
+            }
 
         for (var i = 0; i < args.Length; i++)
-            if (args[i] is { } given && given is not LambdaExpr && !asTarget[i])
+            if (args[i] is { } given && given is not LambdaExpr && !asTarget[i] && !asNumericLiteral[i])
                 argTypes[i] = given is UnaryExpr { Operator: UnaryOp.Place } mark && fn.PlaceAt(i)
                     ? CheckPlaceArgument(mark, scope)
                     : CheckExpr(given, scope, ConcreteExpectation(expecting, decl, i, Spreads(call, given)));
@@ -8098,13 +8106,14 @@ public sealed class TypeChecker
             var variadicAt = decl is { Parameters: { Length: > 0 } declared } && declared[^1].IsParams ? declared.Length - 1 : -1;
             var n = Math.Min(fn.Parameters.Length, args.Length);
             for (var i = 0; i < n; i++)
-                if (i != variadicAt && args[i] is { } given && given is not LambdaExpr && !asTarget[i]) UnifyInfer(fn.Parameters[i], argTypes[i]!, map, given.Span);
+                if (i != variadicAt && args[i] is { } given && given is not LambdaExpr && !asTarget[i] && !asNumericLiteral[i])
+                    UnifyInfer(fn.Parameters[i], argTypes[i]!, map, given.Span);
             // The variadic tail (08 §1.1 rule 1) binds through its element, one argument at a time —
             // an array too, which is one element — or through the array itself
             // where the call spreads one over it, 'count(xs...)'.
             if (variadicAt >= 0 && variadicAt < fn.Parameters.Length && fn.Parameters[variadicAt] is ArrayOf tail)
                 for (var i = variadicAt; i < args.Length; i++)
-                    if (args[i] is { } element && element is not LambdaExpr)
+                    if (args[i] is { } element && element is not LambdaExpr && !asNumericLiteral[i])
                         UnifyInfer(Spreads(call, element) ? tail : tail.Element, argTypes[i]!, map, element.Span);
             if (fsym is { Generics.Length: > 0 }) BindThroughFixations(fsym.Generics, map);
             for (var i = 0; i < args.Length; i++)
@@ -8113,6 +8122,23 @@ public sealed class TypeChecker
                 var target = ExpectedParamAt((FnType)Substitute(fn, map), decl, i, false);
                 argTypes[i] = CheckExpr(args[i]!, scope, target is not null && !MentionsTypeParam(target) ? target : null);
                 UnifyInfer(fn.Parameters[i], argTypes[i]!, map, args[i]!.Span);
+            }
+            // Untyped numeric literals resolve after concrete arguments (and deferred array/implicit
+            // arguments) have bound type parameters, so 'max(0.0, f32)' infers 'float32'.
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (!asNumericLiteral[i]) continue;
+                var spread = Spreads(call, args[i]!);
+                var target = ExpectedParamAt((FnType)Substitute(fn, map), decl, i, spread);
+                var concrete = target is not null && !MentionsTypeParam(target) ? target : null;
+                argTypes[i] = CheckExpr(args[i]!, scope, concrete);
+                if (concrete is null)
+                {
+                    if (variadicAt >= 0 && i >= variadicAt && variadicAt < fn.Parameters.Length && fn.Parameters[variadicAt] is ArrayOf varTail)
+                        UnifyInfer(spread ? varTail : varTail.Element, argTypes[i]!, map, args[i]!.Span);
+                    else if (i < fn.Parameters.Length)
+                        UnifyInfer(fn.Parameters[i], argTypes[i]!, map, args[i]!.Span);
+                }
             }
             substituted = (FnType)Substitute(fn, map);
         }
@@ -8375,7 +8401,7 @@ public sealed class TypeChecker
             if (!fn.PlaceAt(i))
             {
                 // a C function's 'CStr' — or '?CStr' — takes a 'string' as its bytes, for the call
-                if (decl?.Extern is { Abi: "C" } && argTypes[i] is PrimitiveType { Kind: PrimitiveKind.String }
+                if ((decl?.Extern is { Abi: "C" } || fn.IsC) && argTypes[i] is PrimitiveType { Kind: PrimitiveKind.String }
                     && (fn.Parameters[i] is Optional { Inner: var inner } ? inner : fn.Parameters[i]) is NamedRef cstr
                     && IsFfiType(cstr.Symbol, "CStr"))
                 {
@@ -12219,11 +12245,19 @@ public sealed class TypeChecker
         // because one of the two sides is the finished target type.
         if (WidenAgainstNull(a, b) is { } widened) return widened;
 
-        // WITHOUT the literal rule. An arm is not an adaptation context (§3.1), so a literal here
-        // does not take the other arm's type — and letting `IsAssignable` say yes on that ground
-        // alone would only CHECK the fit while nothing records it: the literal keeps its default
-        // type, and the lowering stores a `const i64` into the slot of the type this returns.
-        // `UnifyArms` asks the same question for `match` and never had the hole.
+        // Symmetrically adapt an untyped numeric literal (or pure literal expression) when the other
+        // branch has a concrete numeric type and the literal fits it.
+        if (TypeFacts.IsNumeric(a) && a is PrimitiveType pa && LiteralAdaptsTo(be, pa))
+        {
+            AdaptLiteralType(be, pa);
+            return a;
+        }
+        if (TypeFacts.IsNumeric(b) && b is PrimitiveType pb && LiteralAdaptsTo(ae, pb))
+        {
+            AdaptLiteralType(ae, pb);
+            return b;
+        }
+
         if (IsAssignable(be, b, a, coercionSite: false)) return a;
         if (IsAssignable(ae, a, b, coercionSite: false)) return b;
         var aText = TypeFacts.Display(a);
@@ -12238,7 +12272,7 @@ public sealed class TypeChecker
     }
 
     private List<LyrType> CheckMatch(Node match, Expr scrutinee, MatchArm[] arms, SymbolTable scope, bool asExpression,
-        LyrType? expected = null, List<Span>? armSpans = null)
+        LyrType? expected = null, List<Span>? armSpans = null, List<Expr?>? armExprs = null)
     {
         var st = CheckExpr(scrutinee, scope);
         var bodies = new List<LyrType>();
@@ -12281,6 +12315,7 @@ public sealed class TypeChecker
                             CheckAssignable(tail.Expr, tt, expected, tail.Span);
                         bodies.Add(tt);
                         armSpans?.Add(tail.Span);
+                        armExprs?.Add(tail.Expr);
                         break;
                     }
 
@@ -12299,6 +12334,7 @@ public sealed class TypeChecker
                         CheckAssignable(e, bt, expected, e.Span);
                     bodies.Add(bt);
                     armSpans?.Add(e.Span);
+                    armExprs?.Add(e);
                     break;
             }
         }
@@ -12314,7 +12350,11 @@ public sealed class TypeChecker
                     _de.Report("LYR-SEM0033", Severity.Error, arm.Span,
                         "a block arm of a match expression delivers the arm's value — end it in a tail "
                         + "expression without ';', or leave on every path");
-            else bodies.Add(LyrType.Void);
+            else
+            {
+                bodies.Add(LyrType.Void);
+                armExprs?.Add(null);
+            }
         }
 
         // Faulty patterns would only produce follow-up noise, so exhaustiveness is skipped then.
@@ -12747,21 +12787,68 @@ public sealed class TypeChecker
         return true;
     }
 
-    private LyrType UnifyArms(List<LyrType> bodies, Span span, string what = "match arms", IReadOnlyList<Span>? armSpans = null)
+    private LyrType UnifyArms(List<LyrType> bodies, Span span, string what = "match arms",
+        IReadOnlyList<Span>? armSpans = null, IReadOnlyList<Expr?>? armExprs = null)
     {
         if (bodies.Count == 0) return LyrType.Error;
         var result = bodies[0];
         var firstAt = armSpans is { Count: > 0 } ? armSpans[0] : default;
+        var adaptablePrefix = new List<int>();
+        if (armExprs is { Count: > 0 } && armExprs[0] is { } firstExpr && IsUntypedNumericExpr(firstExpr))
+            adaptablePrefix.Add(0);
         for (var i = 1; i < bodies.Count; i++)
         {
             if (bodies[i].IsError) continue;
-            if (result.IsError) { result = bodies[i]; firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default; continue; }
+            if (result.IsError)
+            {
+                result = bodies[i];
+                firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default;
+                adaptablePrefix.Clear();
+                if (armExprs is not null && i < armExprs.Count && armExprs[i] is { } e0 && IsUntypedNumericExpr(e0))
+                    adaptablePrefix.Add(i);
+                continue;
+            }
             // A diverging arm ('throw', 'panic') contributes nothing (§6.9): it never delivers a
             // value the others would have to agree with. All arms diverging is 'never'.
             if (bodies[i] is NeverType) continue;
-            if (result is NeverType) { result = bodies[i]; firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default; continue; }
-            if (LyrType.Equal(result, bodies[i])) continue;
-            if (WidenAgainstNull(result, bodies[i]) is { } widened) { result = widened; continue; }
+            if (result is NeverType)
+            {
+                result = bodies[i];
+                firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : default;
+                adaptablePrefix.Clear();
+                if (armExprs is not null && i < armExprs.Count && armExprs[i] is { } e1 && IsUntypedNumericExpr(e1))
+                    adaptablePrefix.Add(i);
+                continue;
+            }
+            if (LyrType.Equal(result, bodies[i]))
+            {
+                if (adaptablePrefix.Count > 0)
+                {
+                    if (armExprs is not null && i < armExprs.Count && armExprs[i] is { } sameExpr && IsUntypedNumericExpr(sameExpr))
+                        adaptablePrefix.Add(i);
+                    else
+                        adaptablePrefix.Clear();
+                }
+                continue;
+            }
+            if (WidenAgainstNull(result, bodies[i]) is { } widened) { result = widened; adaptablePrefix.Clear(); continue; }
+            if (TypeFacts.IsNumeric(result) && result is PrimitiveType pr
+                && armExprs is not null && i < armExprs.Count && armExprs[i] is { } armExpr && LiteralAdaptsTo(armExpr, pr))
+            {
+                AdaptLiteralType(armExpr, pr);
+                adaptablePrefix.Clear();
+                continue;
+            }
+            if (TypeFacts.IsNumeric(bodies[i]) && bodies[i] is PrimitiveType pi
+                && armExprs is not null && adaptablePrefix.Count > 0
+                && adaptablePrefix.All(k => k < armExprs.Count && armExprs[k] is { } ek && LiteralAdaptsTo(ek, pi)))
+            {
+                foreach (var k in adaptablePrefix) AdaptLiteralType(armExprs[k]!, pi);
+                result = bodies[i];
+                firstAt = armSpans is not null && i < armSpans.Count ? armSpans[i] : firstAt;
+                adaptablePrefix.Clear();
+                continue;
+            }
             var mismatchAt = armSpans is not null && i < armSpans.Count && armSpans[i].File.IsValid ? armSpans[i] : span;
             var expectedText = TypeFacts.Display(result);
             var actualText = TypeFacts.Display(bodies[i]);
@@ -15199,6 +15286,49 @@ public sealed class TypeChecker
 
         if (to is not PrimitiveType target || !LiteralAdaptsTo(expr, target)) return;
 
+        void RetypePureTree(Expr node)
+        {
+            _result.SetType(node, target);
+            if (node is UnaryExpr { Operator: UnaryOp.Neg } negated)
+                RetypePureTree(negated.Operand);
+            else if (node is BinaryExpr b)
+            {
+                RetypePureTree(b.Left);
+                RetypePureTree(b.Right);
+            }
+        }
+
+        if (TryEvalPureInt(expr, out var intVal))
+        {
+            RetypePureTree(expr);
+            if (expr is BinaryExpr || expr is UnaryExpr { Operator: UnaryOp.Neg, Operand: not IntLiteralExpr })
+            {
+                if (TypeFacts.IsFloat(target))
+                    _result.SetAdaptedFloatConstant(expr, (double)intVal);
+                else
+                {
+                    var bits = (ulong)(intVal & new BigInteger(ulong.MaxValue));
+                    var mask = target.Kind switch
+                    {
+                        PrimitiveKind.Int8 or PrimitiveKind.Uint8 => 0xFFUL,
+                        PrimitiveKind.Int16 or PrimitiveKind.Uint16 => 0xFFFFUL,
+                        PrimitiveKind.Int32 or PrimitiveKind.Uint32 => 0xFFFFFFFFUL,
+                        _ => ulong.MaxValue,
+                    };
+                    _result.SetAdaptedIntConstant(expr, bits & mask);
+                }
+            }
+            return;
+        }
+
+        if (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out var floatVal))
+        {
+            RetypePureTree(expr);
+            if (expr is BinaryExpr || expr is UnaryExpr { Operator: UnaryOp.Neg, Operand: not FloatLiteralExpr })
+                _result.SetAdaptedFloatConstant(expr, floatVal);
+            return;
+        }
+
         _result.SetType(expr, target);
         // '-5' is UnaryExpr(Neg, IntLiteral 5); both nodes carry the adapted type.
         if (expr is UnaryExpr { Operator: UnaryOp.Neg } negated)
@@ -15634,43 +15764,120 @@ public sealed class TypeChecker
 
     private bool LiteralAdaptsTo(Expr expr, PrimitiveType target)
     {
+        if (TryEvalPureInt(expr, out var intVal))
+        {
+            if (TypeFacts.IsInteger(target)) return BigIntFits(intVal, target.Kind);
+            // An integer literal adapts to a float only EXACTLY (§3.1): 2^53+1 meeting a
+            // 'float' is the ordinary assignment error, never a silent rounding.
+            if (TypeFacts.IsFloat(target))
+            {
+                var mag = BigInteger.Abs(intVal);
+                return mag <= ulong.MaxValue && TypeFacts.IntLiteralExactInFloat((ulong)mag, target.Kind);
+            }
+            return false;
+        }
         // A shift of an untyped literal is untyped as the literal is (03 §1.6 rule 2; Go's rule
         // for a constant shifted by a variable): it is what its left operand would be without
         // the shift, so it adapts wherever that literal would — 'flags & (1 << bit)' is the
         // flags' type, whatever 'bit' is. The count has no say. Lyric 5: there the two sides
         // of a shift are not unified.
         if (TypeFacts.IsInteger(target)
-            && expr is BinaryExpr { Operator: BinaryOp.Shl or BinaryOp.Shr, Left: var shifted })
+            && expr is BinaryExpr { Operator: BinaryOp.Shl or BinaryOp.Shr, Left: var shifted, Right: var count }
+            && !TryEvalPureInt(count, out _))
             return LiteralAdaptsTo(shifted, target);
-
-        if (TryUntypedIntLiteral(expr, out var negative, out var magnitude))
-        {
-            if (TypeFacts.IsInteger(target)) return TypeFacts.IntLiteralFits(negative, magnitude, target.Kind);
-            // An integer literal adapts to a float only EXACTLY (§3.1): 2^53+1 meeting a
-            // 'float' is the ordinary assignment error, never a silent rounding.
-            if (TypeFacts.IsFloat(target)) return TypeFacts.IntLiteralExactInFloat(magnitude, target.Kind);
-        }
-        if (IsUntypedFloatLiteral(expr) && TypeFacts.IsFloat(target)) return true;
+        if (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out _) && TypeFacts.IsFloat(target)) return true;
         return false;
     }
 
-    private static bool TryUntypedIntLiteral(Expr expr, out bool negative, out ulong magnitude)
+    private static bool IsUntypedNumericExpr(Expr expr) =>
+        TryEvalPureInt(expr, out _)
+        || (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out _))
+        || (expr is BinaryExpr { Operator: BinaryOp.Shl or BinaryOp.Shr, Left: var shifted } && IsUntypedNumericExpr(shifted));
+
+    private static bool BigIntFits(BigInteger value, PrimitiveKind target)
+    {
+        var neg = value < 0;
+        var mag = neg ? -value : value;
+        return mag <= ulong.MaxValue && TypeFacts.IntLiteralFits(neg, (ulong)mag, target);
+    }
+
+    private static bool TryEvalPureInt(Expr expr, out BigInteger value)
     {
         switch (expr)
         {
-            case IntLiteralExpr { Suffix: null } n: negative = false; magnitude = n.Value; return true;
-            case UnaryExpr { Operator: UnaryOp.Neg, Operand: IntLiteralExpr { Suffix: null } n }:
-                negative = true; magnitude = n.Value; return true;
-            default: negative = false; magnitude = 0; return false;
+            case IntLiteralExpr { Suffix: null } n:
+                value = n.Value;
+                return true;
+            case UnaryExpr { Operator: UnaryOp.Neg, Operand: var inner } when TryEvalPureInt(inner, out var v):
+                value = -v;
+                return true;
+            case BinaryExpr { Operator: var op, Left: var left, Right: var right }
+                when op is BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div or BinaryOp.Rem
+                    or BinaryOp.BitAnd or BinaryOp.BitOr or BinaryOp.BitXor or BinaryOp.Shl or BinaryOp.Shr
+                    && TryEvalPureInt(left, out var lv) && TryEvalPureInt(right, out var rv):
+                switch (op)
+                {
+                    case BinaryOp.Add: value = lv + rv; return true;
+                    case BinaryOp.Sub: value = lv - rv; return true;
+                    case BinaryOp.Mul: value = lv * rv; return true;
+                    case BinaryOp.Div: if (rv == 0) { value = 0; return false; } value = lv / rv; return true;
+                    case BinaryOp.Rem: if (rv == 0) { value = 0; return false; } value = lv % rv; return true;
+                    case BinaryOp.BitAnd: value = lv & rv; return true;
+                    case BinaryOp.BitOr: value = lv | rv; return true;
+                    case BinaryOp.BitXor: value = lv ^ rv; return true;
+                    case BinaryOp.Shl:
+                        if (rv < 0 || rv > 128) { value = 0; return false; }
+                        value = lv << (int)rv;
+                        return true;
+                    case BinaryOp.Shr:
+                        if (rv < 0 || rv > 128) { value = 0; return false; }
+                        value = lv >> (int)rv;
+                        return true;
+                }
+                break;
         }
+        value = 0;
+        return false;
     }
 
-    private static bool IsUntypedFloatLiteral(Expr expr) => expr switch
+    private static bool HasPureFloatLiteral(Expr expr) => expr switch
     {
         FloatLiteralExpr { Suffix: null } => true,
-        UnaryExpr { Operator: UnaryOp.Neg, Operand: FloatLiteralExpr { Suffix: null } } => true,
-        _ => false
+        UnaryExpr { Operator: UnaryOp.Neg, Operand: var inner } => HasPureFloatLiteral(inner),
+        BinaryExpr { Operator: BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div or BinaryOp.Rem, Left: var l, Right: var r }
+            => HasPureFloatLiteral(l) || HasPureFloatLiteral(r),
+        _ => false,
     };
+
+    private static bool TryEvalPureFloat(Expr expr, out double value)
+    {
+        switch (expr)
+        {
+            case FloatLiteralExpr { Suffix: null } f:
+                value = f.Value;
+                return true;
+            case IntLiteralExpr { Suffix: null } n:
+                value = (double)n.Value;
+                return true;
+            case UnaryExpr { Operator: UnaryOp.Neg, Operand: var inner } when TryEvalPureFloat(inner, out var v):
+                value = -v;
+                return true;
+            case BinaryExpr { Operator: var op, Left: var left, Right: var right }
+                when op is BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div or BinaryOp.Rem
+                    && TryEvalPureFloat(left, out var lv) && TryEvalPureFloat(right, out var rv):
+                value = op switch
+                {
+                    BinaryOp.Add => lv + rv,
+                    BinaryOp.Sub => lv - rv,
+                    BinaryOp.Mul => lv * rv,
+                    BinaryOp.Div => lv / rv,
+                    _ => lv % rv,
+                };
+                return true;
+        }
+        value = 0;
+        return false;
+    }
 
     // --- type resolution: TypeNode to LyrType ---
 

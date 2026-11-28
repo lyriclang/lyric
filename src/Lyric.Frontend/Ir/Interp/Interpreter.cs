@@ -517,7 +517,7 @@ public sealed class Interpreter
                 Set(d.Dest, new Value(0, T(d.Value).Ref));
                 return null;
 
-            case PlaceAt or SizeOf or CCallback or CallCPointer or RootClosure or CClosureCallback or RootObject or RootedObject:
+            case PlaceAt or PlaceAddress or SizeOf or CCallback or CallCPointer or RootClosure or CClosureCallback or RootObject or RootedObject:
                 throw ComptimeFailure.NotYet("memory at an address — std.ffi's — is C's, and C does not run at compile time");
 
             case MakeCoroutine or ResumePull or CoroutineDone or CoroutineResult or CoroutineClosing or CoroutineClose or YieldSuspend:

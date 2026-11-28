@@ -462,7 +462,7 @@ public sealed partial class CEmitter
         IrFunctionType f => FnName(f),
         IrCoroutineType => "LyrCoro *",
         IrInterfaceType => "LyrIface",
-        IrOptionalType o when IsNiche(o) || IsTagNiche(o) || IsAddressNiche(o) => CType(o.Inner),
+        IrOptionalType o when IsNiche(o) || IsTagNiche(o) || IsAddressNiche(o) || IsCFnNiche(o) => CType(o.Inner),
         IrOptionalType o => OptionalName(o),
         IrScalarType { Kind: IrScalar.I8 } => "int8_t",
         IrScalarType { Kind: IrScalar.I16 } => "int16_t",
@@ -478,6 +478,7 @@ public sealed partial class CEmitter
         IrScalarType { Kind: IrScalar.Bool } => "uint8_t",
         IrScalarType { Kind: IrScalar.String } => "LyrStr *",
         IrScalarType { Kind: IrScalar.Void } => "void",
+        IrScalarType { Kind: IrScalar.CFn } => "void *",
         // A place is the address of the value where it lies.
         IrPlaceType p => CType(p.Value) + " *",
         _ => throw new InvalidOperationException($"the C emitter has no type for {type}; the gate let it through"),
@@ -533,7 +534,12 @@ public sealed partial class CEmitter
     /// the struct it holds.
     /// </summary>
     private static bool IsAggregate(IrType type) =>
-        type is IrStructType or IrEnumType or IrInlineArrayType || (type is IrOptionalType && !IsNiche(type));
+        type is IrStructType or IrEnumType or IrInlineArrayType || (type is IrOptionalType && !IsNiche(type) && !IsCFnNiche(type));
+
+    /// <summary>An optional of a C function pointer: one nullable pointer word (<c>NULL</c> when absent),
+    /// matching C ABI in parameters, returns, and <c>@Layout(C)</c> struct fields without GC tracing.</summary>
+    private static bool IsCFnNiche(IrType type) =>
+        type is IrOptionalType { Inner: IrScalarType { Kind: IrScalar.CFn } };
 
     /// <summary>
     /// An optional of an enum: the enum itself, with a tag no variant has standing for
@@ -587,6 +593,7 @@ public sealed partial class CEmitter
     private string Mangle(IrType type) => type switch
     {
         IrScalarType { Kind: IrScalar.String } => "str",
+        IrScalarType { Kind: IrScalar.CFn } => "cfn",
         IrScalarType s => s.Kind.ToString().ToLowerInvariant(),
         IrStructType s => "ty" + Sized(TypeToken(s.Type.Value)),
         IrEnumType e => "en" + Sized(TypeToken(e.Type.Value)),
@@ -610,6 +617,7 @@ public sealed partial class CEmitter
         IrScalarType { Kind: IrScalar.U64 } => "uint",
         IrScalarType { Kind: IrScalar.F64 } => "float",
         IrScalarType { Kind: IrScalar.F32 } => "float32",
+        IrScalarType { Kind: IrScalar.CFn } => "extern \"C\" fn",
         IrScalarType s => s.Kind.ToString().ToLowerInvariant(),
         IrStructType s => Qualified(_module.Types[s.Type.Value]),
         IrEnumType e => Qualified(_module.Types[e.Type.Value]),
@@ -645,9 +653,9 @@ public sealed partial class CEmitter
     /// <summary>A zero of the type, for the declarations: every C local starts defined.</summary>
     private static string Zero(IrType type) => type switch
     {
-        IrScalarType { Kind: IrScalar.String } => "NULL",
+        IrScalarType { Kind: IrScalar.String or IrScalar.CFn } => "NULL",
         IrRefType or IrArrayType or IrCoroutineType or IrPlaceType => "NULL",
-        _ when IsNiche(type) => "NULL",
+        _ when IsNiche(type) || IsCFnNiche(type) => "NULL",
         _ when IsAggregate(type) => "{0}",
         IrSliceType or IrFunctionType or IrInterfaceType => "{0}",
         _ => "0",
@@ -668,11 +676,11 @@ public sealed partial class CEmitter
         IrScalarType { Kind: IrScalar.I8 or IrScalar.U8 or IrScalar.Bool } => (1, 1),
         IrScalarType { Kind: IrScalar.I16 or IrScalar.U16 } => (2, 2),
         IrScalarType { Kind: IrScalar.I32 or IrScalar.U32 or IrScalar.F32 or IrScalar.Char } => (4, 4),
-        IrScalarType { Kind: IrScalar.I64 or IrScalar.U64 or IrScalar.F64 or IrScalar.String } => (8, 8),
+        IrScalarType { Kind: IrScalar.I64 or IrScalar.U64 or IrScalar.F64 or IrScalar.String or IrScalar.CFn } => (8, 8),
         IrRefType or IrArrayType or IrCoroutineType => (8, 8),
         IrSliceType or IrFunctionType or IrInterfaceType => (16, 8),
         IrInlineArrayType ia => (LayoutOf(ia.Element).Size * ia.Length, LayoutOf(ia.Element).Align),
-        IrOptionalType o when IsNiche(o) => (8, 8),
+        IrOptionalType o when IsNiche(o) || IsCFnNiche(o) => (8, 8),
         IrOptionalType o when IsTagNiche(o) || IsAddressNiche(o) => LayoutOf(o.Inner),
         IrOptionalType o => OptionalLayout(o),
         IrStructType s => Fields(_module.Types[s.Type.Value], 0).Total,
@@ -747,7 +755,7 @@ public sealed partial class CEmitter
         IrStructType s => _module.Types[s.Type.Value].FieldTypes.Any(HoldsReferences),
         IrEnumType e => _module.Types[e.Type.Value].Variants
             .Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences)),
-        IrOptionalType o when !IsNiche(o) => HoldsReferences(o.Inner),
+        IrOptionalType o when !IsNiche(o) && !IsCFnNiche(o) => HoldsReferences(o.Inner),
         IrSliceType => true, // its pointer, into the array's elements
         IrFunctionType => true, // its environment
         IrInterfaceType => true, // its data word
@@ -1201,7 +1209,7 @@ public sealed partial class CEmitter
             .Concat(indices.SelectMany(i => _module.Types[i].FieldTypes))
             .ToList();
         var used = named.Select(t => t is IrPlaceType p ? p.Value : t)
-            .Where(t => (t is IrOptionalType && !IsNiche(t)) || t is IrSliceType or IrInlineArrayType or IrFunctionType).ToList();
+            .Where(t => (t is IrOptionalType && !IsNiche(t) && !IsCFnNiche(t)) || t is IrSliceType or IrInlineArrayType or IrFunctionType).ToList();
         var elements = new List<IrType>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         void Element(IrType type)
@@ -1261,6 +1269,7 @@ public sealed partial class CEmitter
             else if (type is IrInterfaceType dyn) Define(dyn.Type.Value);
             else if (type is IrEnumType chosen) Define(chosen.Type.Value);
             else if (IsTagNiche(type) || IsAddressNiche(type)) Require(((IrOptionalType)type).Inner);
+            else if (IsCFnNiche(type)) { }
             else if (type is IrOptionalType optional && !IsNiche(optional) && !optionals.Contains(OptionalName(optional)))
             {
                 Require(optional.Inner);
@@ -1538,7 +1547,7 @@ public sealed partial class CEmitter
                 text.AppendLine($"static {retType} {thunk}(LyrIface self{declParams}) "
                     + (IsVoid(result)
                         ? $"{{ {call}; }}"
-                        : $"{{ {CType(result)} lyr_r = {call}; return {CrossingOut("lyr_r", cReturn)}; }}"));
+                        : $"{{ {CType(result)} lyr_r = {call}; return {CrossingOut("lyr_r", result, cReturn)}; }}"));
             }
             else
             {
@@ -1704,14 +1713,14 @@ public sealed partial class CEmitter
     /// address 0, or the flag clear.</summary>
     private string None(TempId dest) =>
         IsTagNiche(TypeOf(dest)) ? $"{Storage(dest)} = ({CType(TypeOf(dest))}){{ .tag = LYR_ENUM_NONE }}; {Temp(dest)} = &{Storage(dest)};"
-        : IsNiche(TypeOf(dest)) ? $"{Temp(dest)} = NULL;"
+        : IsNiche(TypeOf(dest)) || IsCFnNiche(TypeOf(dest)) ? $"{Temp(dest)} = NULL;"
         : $"{Storage(dest)} = ({CType(TypeOf(dest))}){{0}}; {Temp(dest)} = &{Storage(dest)};";
 
     /// <summary>An optional temp made present with <paramref name="value"/>, a C expression of
     /// the inner type.</summary>
     private string Some(TempId dest, string value) =>
         IsTagNiche(TypeOf(dest)) || IsAddressNiche(TypeOf(dest)) ? $"{Storage(dest)} = {value}; {Temp(dest)} = &{Storage(dest)};"
-        : IsNiche(TypeOf(dest)) ? $"{Temp(dest)} = {value};"
+        : IsNiche(TypeOf(dest)) || IsCFnNiche(TypeOf(dest)) ? $"{Temp(dest)} = {value};"
         : $"{Storage(dest)} = ({CType(TypeOf(dest))}){{ .value = {value}, .has = 1 }}; {Temp(dest)} = &{Storage(dest)};";
 
     /// <summary>The composite types an instance unit's functions reach: named by a local, a temp
@@ -2135,8 +2144,8 @@ public sealed partial class CEmitter
             : $"LyrStatus lyr_s = lyr_export_call(NULL, {embedding}, lyr_xb_{export.Symbol}, &f, {(export.Throws ? 1 : 0)}); ");
         if (export.Throws)
             body.Append("if (lyr_s != LYR_OK) return lyr_s; if (LYR_UNLIKELY(f.e != NULL)) return LYR_ERROR; "
-                        + (returns ? $"*lyr_out = {CrossingOut("f.r", export.Return)}; " : "") + "return LYR_OK; ");
-        else body.Append("(void)lyr_s; " + (returns ? $"return {CrossingOut("f.r", export.Return)}; " : ""));
+                        + (returns ? $"*lyr_out = {CrossingOut("f.r", target.ReturnType, export.Return)}; " : "") + "return LYR_OK; ");
+        else body.Append("(void)lyr_s; " + (returns ? $"return {CrossingOut("f.r", target.ReturnType, export.Return)}; " : ""));
         var result = export.Throws ? "LyrStatus" : CAbiType(target.ReturnType, export.Return);
         text.AppendLine($"LYRIC_API {result} {export.Symbol}({(signature.Count == 0 ? "void" : string.Join(", ", signature))}) {{ {body}}}");
         return text.ToString();
@@ -2529,12 +2538,12 @@ public sealed partial class CEmitter
         Call call => Assign(call.Dest, $"{FunctionName(_module.Functions[call.Target.Value].Name)}({Arguments(_module.Functions[call.Target.Value], call.Args)}"
             + $"{SlotArgument(_module.Functions[call.Target.Value], call.Args.Length)})"),
         CallImport call when Intrinsics.IsForeign(_module.Imports[call.Target.Value].Name) => ForeignCall(call),
-        CCallback cb => $"{Temp(cb.Dest)} = (uint64_t)(uintptr_t)&{TrampolineName(_module.Functions[cb.Function.Value])};",
+        CCallback cb => $"{Temp(cb.Dest)} = (void *)&{TrampolineName(_module.Functions[cb.Function.Value])};",
         CallCPointer cp => CPointerCall(cp),
         RootClosure r => $"{Temp(r.Dest)} = lyr_ffi_closure_root((void *){Temp(r.Closure)}.fn, {Temp(r.Closure)}.env);",
         RootObject r => $"{Temp(r.Dest)} = (uint64_t)(uintptr_t)lyr_root_new({Temp(r.Value)});",
         RootedObject r => $"{Temp(r.Dest)} = ({CType(r.Type)})lyr_ffi_rooted((uint64_t){Temp(r.Root)}, &{DescriptorName(r.Type.Type)});",
-        CClosureCallback c => $"{Temp(c.Dest)} = (uint64_t)(uintptr_t)&{ClosureTrampolineName(c)};",
+        CClosureCallback c => $"{Temp(c.Dest)} = (void *)&{ClosureTrampolineName(c)};",
         CallImport call => Assign(call.Dest, Intrinsics.Call(_module.Imports[call.Target.Value].Name, call.Args.Select(Value).ToArray())),
         NewObject { Result: IrRefType r } n => $"{Temp(n.Dest)} = ({CType(r)})lyr_alloc(&{DescriptorName(r.Type)});",
         NewObject n => $"{Storage(n.Dest)} = ({CType(n.Result)}){{0}}; {Temp(n.Dest)} = &{Storage(n.Dest)};",
@@ -2551,7 +2560,7 @@ public sealed partial class CEmitter
         CallVirt c when _module.Types[c.Interface.Value] is { IsCLayout: true, SlotCParams: { } scp, SlotCReturns: { } scr } =>
             ComingBack(
                 $"((const {VtType(c.Interface.Value)} *){Temp(c.Args[0])}.vt)->s{c.Slot}({Value(c.Args[0])}"
-                + $"{string.Concat(c.Args.Skip(1).Select((arg, idx) => ", " + CrossingOut(Value(arg), scp[c.Slot][idx])))})",
+                + $"{string.Concat(c.Args.Skip(1).Select((arg, idx) => ", " + CrossingOut(Value(arg), TypeOf(arg), scp[c.Slot][idx])))})",
                 c.Dest, scr[c.Slot]),
         CallVirt c => Assign(c.Dest, $"((const {VtType(c.Interface.Value)} *){Temp(c.Args[0])}.vt)->s{c.Slot}({string.Join(", ", c.Args.Select(Value))}"
             + $"{ErrorArgument(SlotThrows(c.Interface.Value, c.Slot), c.Args.Length)})"),
@@ -2576,6 +2585,7 @@ public sealed partial class CEmitter
         // std.ffi's memory: a place at an address C gave, the size C gives a type, where an
         // array's or a slice's elements begin
         PlaceAt p => $"{Temp(p.Dest)} = ({CType(p.Type)} *)(uintptr_t){Temp(p.Address)};",
+        PlaceAddress p => $"{Temp(p.Dest)} = (uint64_t)(uintptr_t){Temp(p.Place)};",
         SizeOf s => $"{Temp(s.Dest)} = (uint64_t){(s.Align ? "_Alignof" : "sizeof")}({CType(s.Type)});",
         DataAddress d => $"{Temp(d.Dest)} = (uint64_t)(uintptr_t){Elements(d.Value, d.Element)};",
         // 'x is T': the descriptor the value's table begins with, or the conformance
@@ -2606,8 +2616,8 @@ public sealed partial class CEmitter
         OptIsSome i when IsTagNiche(TypeOf(i.Option)) =>
             $"{Temp(i.Dest)} = (uint8_t)({Temp(i.Option)}->tag != LYR_ENUM_NONE);",
         OptIsSome i when IsAddressNiche(TypeOf(i.Option)) =>
-            $"{Temp(i.Dest)} = (uint8_t)({Temp(i.Option)}->{FieldName("address")} != 0);",
-        OptIsSome i => IsNiche(TypeOf(i.Option))
+            $"{Temp(i.Dest)} = (uint8_t)({Temp(i.Option)}->{AddressField(TypeOf(i.Option))} != 0);",
+        OptIsSome i => IsNiche(TypeOf(i.Option)) || IsCFnNiche(TypeOf(i.Option))
             ? $"{Temp(i.Dest)} = (uint8_t)({Temp(i.Option)} != NULL);"
             : $"{Temp(i.Dest)} = {Temp(i.Option)}->has;",
         OptGet g => Unwrap(g),
@@ -2667,13 +2677,13 @@ public sealed partial class CEmitter
     private string Unwrap(OptGet g)
     {
         var option = Temp(g.Option);
-        if (IsNiche(TypeOf(g.Option)))
+        if (IsNiche(TypeOf(g.Option)) || IsCFnNiche(TypeOf(g.Option)))
             return g.Checked ? $"{Temp(g.Dest)} = LYR_UNWRAP({option});" : $"{Temp(g.Dest)} = {option};";
         if (IsTagNiche(TypeOf(g.Option)))
             return (g.Checked ? $"if (LYR_UNLIKELY({option}->tag == LYR_ENUM_NONE)) lyr_panic_null(); " : "")
                    + $"{Temp(g.Dest)} = {option};";
         if (IsAddressNiche(TypeOf(g.Option)))
-            return (g.Checked ? $"if (LYR_UNLIKELY({option}->{FieldName("address")} == 0)) lyr_panic_null(); " : "")
+            return (g.Checked ? $"if (LYR_UNLIKELY({option}->{AddressField(TypeOf(g.Option))} == 0)) lyr_panic_null(); " : "")
                    + $"{Temp(g.Dest)} = {option};";
 
         var check = g.Checked ? $"if (LYR_UNLIKELY(!{option}->has)) lyr_panic_null(); " : "";
@@ -2749,23 +2759,28 @@ public sealed partial class CEmitter
             // past the parameters, C's variadic arguments: in their form, then as C promotes them
             var variadic = i >= fixedCount;
             var form = variadic ? call.Variadic![i - fixedCount] : import.CParams?[i];
-            var crossing = CrossingOut(Value(arg), form);
+            var crossing = CrossingOut(Value(arg), TypeOf(arg), form);
             return variadic ? Promoted(crossing, TypeOf(arg), form!) : crossing;
         });
         return ComingBack($"{ForeignName(import.Name[2..])}({string.Join(", ", arguments)})", call.Dest, import.CReturn);
     }
 
+    private string AddressField(IrType type)
+    {
+        var inner = type is IrOptionalType opt ? opt.Inner : type;
+        return inner is IrStructType s ? Field(s.Type, new FieldId(0)) : FieldName("address");
+    }
+
     /// <summary>A Lyric value as C takes it, in its form: a pointer out of the struct that holds
     /// its address, null for an absent optional, an enum's tag as its integer.</summary>
-    private string CrossingOut(string value, IrCForm? form)
+    private string CrossingOut(string value, IrType type, IrCForm? form)
     {
-        var address = FieldName("address");
         return form?.Kind switch
         {
             // an optional pointer is its address, 0 for none: C's null as it is
-            IrCKind.Pointer or IrCKind.OptionalPointer => $"(void *)(uintptr_t)({value}).{address}",
-            IrCKind.CString or IrCKind.OptionalCString => $"(const char *)(uintptr_t)({value}).{address}",
-            IrCKind.OptionalFunction => $"(({value}).has ? (void *)(uintptr_t)({value}).value : NULL)",
+            IrCKind.Pointer or IrCKind.OptionalPointer => $"(void *)(uintptr_t)({value}).{AddressField(type)}",
+            IrCKind.CString or IrCKind.OptionalCString => $"(const char *)(uintptr_t)({value}).{AddressField(type)}",
+            IrCKind.OptionalFunction => value,
             // a variant given C's integer: its integer by its tag
             IrCKind.Enum when form.Values is { } values => $"({form.Integer}){EnumValues(values)}[({value}).tag]",
             IrCKind.Enum => $"({form.Integer})({value}).tag",
@@ -2782,12 +2797,11 @@ public sealed partial class CEmitter
     /// read twice for an optional: a name, never a call.</summary>
     private string ComingIn(string c, IrType type, IrCForm? form)
     {
-        var address = FieldName("address");
         return form?.Kind switch
         {
             IrCKind.Pointer or IrCKind.CString or IrCKind.OptionalPointer or IrCKind.OptionalCString =>
-                $"({CType(type)}){{ .{address} = (uint64_t)(uintptr_t){c} }}",
-            IrCKind.OptionalFunction => $"({CType(type)}){{ .value = (uint64_t)(uintptr_t){c}, .has = {c} != NULL }}",
+                $"({CType(type)}){{ .{AddressField(type)} = (uint64_t)(uintptr_t){c} }}",
+            IrCKind.OptionalFunction => c,
             IrCKind.Enum when form.Values is { } values =>
                 $"({CType(type)}){{ .tag = lyr_ffi_enum_index((int64_t){c}, {EnumValues(values)}, {form.Variants}, \"{form.EnumName}\") }}",
             IrCKind.Enum => $"({CType(type)}){{ .tag = lyr_ffi_enum_tag((int64_t){c}, {form.Variants}, \"{form.EnumName}\") }}",
@@ -2799,15 +2813,14 @@ public sealed partial class CEmitter
     /// <paramref name="dest"/> as Lyric holds it.</summary>
     private string ComingBack(string c, TempId? result, IrCForm? form)
     {
-        var address = FieldName("address");
         if (result is not { } dest) return $"{c};";
         var type = CType(TypeOf(dest));
         return form?.Kind switch
         {
             IrCKind.Pointer or IrCKind.CString or IrCKind.OptionalPointer or IrCKind.OptionalCString =>
-                $"{Storage(dest)} = ({type}){{ .{address} = (uint64_t)(uintptr_t){c} }}; {Temp(dest)} = &{Storage(dest)};",
+                $"{Storage(dest)} = ({type}){{ .{AddressField(TypeOf(dest))} = (uint64_t)(uintptr_t){c} }}; {Temp(dest)} = &{Storage(dest)};",
             IrCKind.Enum => $"{Storage(dest)} = {ComingIn(c, TypeOf(dest), form)}; {Temp(dest)} = &{Storage(dest)};",
-            IrCKind.OptionalFunction => $"{{ void *lyr_r = (void *){c}; {Assign(dest, ComingIn("lyr_r", TypeOf(dest), form))} }}",
+            IrCKind.OptionalFunction => Assign(dest, $"(void *){c}"),
             _ => Assign(dest, c),
         };
     }
@@ -2819,7 +2832,7 @@ public sealed partial class CEmitter
         var parameters = call.ParamTypes.Length == 0 ? "void"
             : string.Join(", ", call.ParamTypes.Select((t, i) => CAbiType(t, call.Params[i])));
         var callee = $"(({CAbiType(call.ReturnType, call.Return)} (*)({parameters}))(uintptr_t){Temp(call.Callee)})";
-        var arguments = call.Args.Select((arg, i) => CrossingOut(Value(arg), call.Params[i]));
+        var arguments = call.Args.Select((arg, i) => CrossingOut(Value(arg), TypeOf(arg), call.Params[i]));
         return ComingBack($"{callee}({string.Join(", ", arguments)})", call.Dest, call.Return);
     }
 
@@ -2839,7 +2852,7 @@ public sealed partial class CEmitter
         var body = IsVoid(target.ReturnType)
             ? $"lyr_ffi_callback_enter(); {call}; lyr_ffi_callback_leave();"
             : $"lyr_ffi_callback_enter(); {CType(target.ReturnType)} lyr_r = {call}; lyr_ffi_callback_leave(); "
-              + $"return {CrossingOut("lyr_r", callback.Return)};";
+              + $"return {CrossingOut("lyr_r", target.ReturnType, callback.Return)};";
         return $"static {returned} {TrampolineName(target)}({signature}) {{ {body} }}";
     }
 
@@ -2861,7 +2874,7 @@ public sealed partial class CEmitter
         var head = $"lyr_ffi_callback_enter(); LyrFfiClosure *lyr_c = lyr_ffi_closure_of((void *)lyr_a{c.Userdata});";
         if (!IsVoid(c.ReturnType))
             return $"static {CAbiType(c.ReturnType, c.Return)} {ClosureTrampolineName(c)}({signature}) {{ {head} "
-                   + $"{CType(c.ReturnType)} lyr_r = {call}; lyr_ffi_callback_leave(); return {CrossingOut("lyr_r", c.Return)}; }}";
+                   + $"{CType(c.ReturnType)} lyr_r = {call}; lyr_ffi_callback_leave(); return {CrossingOut("lyr_r", c.ReturnType, c.Return)}; }}";
 
         // One that returns nothing may be called on a thread Lyric does not run: what C passed goes,
         // copied, to the thread that made the Callback, which runs it in its scheduler's next turn.
@@ -3118,6 +3131,8 @@ public sealed partial class CEmitter
             return $"lyr_f64_to_{name}((double){operand})";
         }
         if (v.To is IrScalarType { Kind: IrScalar.Char }) return $"LYR_CHAR_FROM_U32({operand})";
+        if (v.To is IrScalarType { Kind: IrScalar.CFn }) return $"(void *)(uintptr_t){operand}";
+        if (v.From is IrScalarType { Kind: IrScalar.CFn }) return $"({to})(uintptr_t){operand}";
         return $"({to}){operand}";
     }
 

@@ -328,6 +328,9 @@ public sealed record BlackBox(TempId Dest, TempId Value, IrType Type, Span Span)
 /// <see cref="LoadPlace"/> and <see cref="StorePlace"/> as any place.</summary>
 public sealed record PlaceAt(TempId Dest, TempId Address, IrType Type, Span Span) : IrOp(Span);
 
+/// <summary>The address of a <paramref name="Place"/>, as a <c>uint</c> for <c>Ptr.of</c>.</summary>
+public sealed record PlaceAddress(TempId Dest, TempId Place, Span Span) : IrOp(Span);
+
 /// <summary><c>std.ffi</c>'s size of <paramref name="Type"/> in memory, a <c>uint</c>: what C's
 /// <c>sizeof</c> says of it, and the step between two of them.</summary>
 /// <summary>The size of a type in bytes as C lays it out — its alignment where <see cref="Align"/>.</summary>

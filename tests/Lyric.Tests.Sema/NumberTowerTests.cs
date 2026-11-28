@@ -326,4 +326,113 @@ public class NumberTowerTests
         // float32 and float meet like any two types: through 'as', or the widening at a site.
         AssertOneError("fn main(): int { let a: float = 1.5; let b: float32 = 0.5; let _ = a + b; return 0; }", "LYR-SEM0003");
     }
+
+    [Fact]
+    public void Pure_literal_constant_expressions_adapt_to_target_numeric_types()
+    {
+        AssertClean("""
+            struct Config {
+                size: uint64,
+                mask: uint8,
+                scale: float32,
+            }
+
+            fn takeU64(x: uint64): uint64 { return x; }
+
+            fn main(): int {
+                let size: uint64 = 64 * 1024;
+                let mask: uint8 = 1 << 7;
+                let half: float32 = 1.0 / 2.0;
+                let diff: int8 = 200 - 100;
+                let big: uint64 = 9223372036854775807 + 1;
+                let arr: uint64[] = [64 * 1024, 1 << 16];
+                let cfg = Config { size = 64 * 1024, mask = (1 << 7) | 1, scale = 1.0 / 4.0 };
+                let _ = takeU64(64 * 1024) + size + big + arr[0] + cfg.size;
+                let _ = mask + cfg.mask;
+                let _ = half + cfg.scale;
+                let _ = diff;
+                return 0;
+            }
+            """);
+        AssertOneError("fn main(): int { let bad: uint8 = 64 * 1024; let _ = bad; return 0; }", "LYR-SEM0001");
+        AssertOneError("fn main(): int { let bad: int8 = 100 + 50; let _ = bad; return 0; }", "LYR-SEM0001");
+        AssertOneError("fn main(): int { let bad: uint8 = 100 - 150; let _ = bad; return 0; }", "LYR-SEM0001");
+    }
+
+    [Fact]
+    public void If_and_match_adapt_untyped_numeric_literal_branches_symmetrically()
+    {
+        AssertClean("""
+            fn main(): int {
+                let c = 1 < 2;
+                let u: uint32 = 42;
+                let f: float32 = 2.5;
+                let a = if (c) u else 0;
+                let b = if (c) 0 else u;
+                let d = if (c) f else 0.0;
+                let e = if (c) 0.0 else f;
+                let m1 = match (1) {
+                    1 => u,
+                    _ => 0,
+                };
+                let m2 = match (1) {
+                    1 => 0,
+                    2 => 10,
+                    _ => u,
+                };
+                let m3 = match (1) {
+                    1 => 0.0,
+                    _ => f,
+                };
+                let _ = a + b + m1 + m2;
+                let _ = d + e + m3;
+                return 0;
+            }
+            """);
+        AssertOneError("""
+            fn main(): int {
+                let b: int8 = 5;
+                let _ = match (1) {
+                    1 => 0,
+                    2 => 200,
+                    _ => b,
+                };
+                return 0;
+            }
+            """, "LYR-SEM0016");
+    }
+
+    [Fact]
+    public void Generic_calls_infer_type_from_concrete_arguments_before_literals()
+    {
+        AssertClean("""
+            import std.core { Add };
+
+            fn pickMax<T :: [Ordered]>(a: T, b: T): T {
+                return if (a > b) a else b;
+            }
+
+            fn clampVal<T :: [Ordered]>(v: T, lo: T, hi: T): T {
+                if (v < lo) { return lo; }
+                if (v > hi) { return hi; }
+                return v;
+            }
+
+            fn addPair<T :: [Add<Out = T>]>(a: T, b: T): T {
+                return a + b;
+            }
+
+            fn main(): int {
+                let f: float32 = 3.5;
+                let u: uint16 = 50;
+                let r1: float32 = pickMax(0.0, f);
+                let r2: float32 = pickMax(f, 0.0);
+                let r3: uint16 = clampVal(u, 0, 100);
+                let r4: uint16 = addPair(0, u);
+                let _ = r1 + r2;
+                let _ = r3 + r4;
+                return 0;
+            }
+            """);
+    }
 }

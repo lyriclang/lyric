@@ -531,9 +531,8 @@ public static partial class Bindgen
 
         private Mapped MapPointer(CType to, Use use)
         {
-            // where C may hold null: a parameter, a result, a struct's field — a field's optional
-            // function pointer would be wider than C's, and stays the function
-            var optional = use is Use.Parameter or Use.Result || (use is Use.Field && to is not CType.Function) ? "?" : "";
+            // where C may hold null: a parameter, a result, a struct's field
+            var optional = use is Use.Parameter or Use.Result or Use.Field ? "?" : "";
             if (to is CType.Named { Name: "char", Const: true })
             {
                 _imports.Add("CStr");

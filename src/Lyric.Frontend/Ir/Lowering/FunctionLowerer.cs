@@ -2415,6 +2415,8 @@ internal sealed class FunctionLowerer
         _chainReceivers.TryGetValue(expr, out var alreadyUnwrapped) ? alreadyUnwrapped
         : _types.RewriteOf(expr) is { } rewritten ? LowerExprOrVoid(rewritten) // what the checker set in its place
         : _types.IsCCallback(expr) ? LowerCCallback(expr) // a function where C's pointer to one is expected
+        : _types.TryGetAdaptedConstant(expr, out var adaptedInt, out var adaptedFloat)
+            ? EmitConst(adaptedInt is { } iv ? new IntConst(iv) : new FloatConst(adaptedFloat!.Value), TypeOfExpr(expr), expr.Span)
         : expr switch
     {
         IntLiteralExpr e => LowerIntLiteral(e),
@@ -7454,6 +7456,11 @@ internal sealed class FunctionLowerer
         if (_types.TypeOf(expr.Callee) is FnType
             && called is null or LocalSymbol or ParameterSymbol or FieldSymbol or GlobalSymbol)
             return LowerIndirectCall(expr);
+        if (expr.Callee is MemberExpr or ImplicitMemberExpr
+            && _types.RefOf(expr.Callee) is FunctionSymbol { Name: "of" } ptrOf
+            && _typeTable.Compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal("Ptr") is TypeSymbol ptr
+            && ReferenceEquals(ptr.Members.LookupLocal("of"), ptrOf))
+            return LowerPtrOf(expr);
 
         switch (expr.Callee)
         {
@@ -8348,10 +8355,7 @@ internal sealed class FunctionLowerer
             // them as the 'CStr' they are
             if (_types.IsCStrArgument(arguments[i]))
             {
-                var parameter = import.ParamTypes[args.Count];
-                var cstrType = parameter is IrOptionalType optional ? optional.Inner : parameter;
-                var cstr = StringAsCStr(arguments[i], cstrType, span);
-                args.Add(parameter is IrOptionalType ? Coerce(cstr, cstrType, parameter, span) : cstr);
+                args.Add(LowerCStringArg(arguments[i], import.ParamTypes[args.Count], span));
                 continue;
             }
             if (shape?.Params[i] is not { Struct: { } structType } flat)
@@ -8531,7 +8535,7 @@ internal sealed class FunctionLowerer
         else if (_types.RefOf(source) is not FunctionSymbol named || !TryResolveFunction(named, out function))
             throw Bug($"a callback that names no lowered function, for {source.Span}");
         var compilation = _typeTable.Compilation!;
-        var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+        var address = _slots.NewTemp(new IrScalarType(IrScalar.CFn));
         _b.Emit(new CCallback(address, function,
             [.. signature.Parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation))],
             ModuleLowerer.CFormOf(signature.Return, _typeTable, compilation), source.Span));
@@ -8557,7 +8561,7 @@ internal sealed class FunctionLowerer
         _b.Emit(new RootClosure(root, closure, expr.Span));
         var parameters = cFunction.Parameters.Select(p => LowerType(p, expr.Span)).ToArray();
         var returned = LowerType(cFunction.Return, expr.Span);
-        var function = _slots.NewTemp(u64);
+        var function = _slots.NewTemp(new IrScalarType(IrScalar.CFn));
         _b.Emit(new CClosureCallback(function, closureType, userdata, parameters, returned,
             [.. parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation))],
             ModuleLowerer.CFormOf(returned, _typeTable, compilation), expr.Span));
@@ -8578,17 +8582,70 @@ internal sealed class FunctionLowerer
         return made;
     }
 
+    /// <summary><c>Ptr.of(&amp;place)</c>: the place's address as a <c>Ptr&lt;T&gt;</c> without heap allocation.</summary>
+    private TempId LowerPtrOf(CallExpr expr)
+    {
+        var span = expr.Span;
+        var place = LowerExpr(expr.Arguments[0]);
+        var addr = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+        _b.Emit(new PlaceAddress(addr, place, span));
+        var ptrType = (IrStructType)TypeOfExpr(expr);
+        var ptr = _slots.NewTemp(ptrType);
+        _b.Emit(new NewObject(ptr, ptrType.Type, ptrType, span));
+        _b.Emit(new StoreField(ptr, ptrType.Type, new FieldId(0), addr, span));
+        _fresh.Add(ptr);
+        return ptr;
+    }
+
     /// <summary><c>lib.symbol&lt;F&gt;(name)</c>: the library's <c>address(name)</c>, a <c>?uint</c> —
-    /// what a <c>?F</c> of a C function's type is.</summary>
+    /// bridged into a <c>?CFn</c> for a C function's pointer type.</summary>
     private TempId LowerLibrarySymbol(CallExpr expr)
     {
         if (FfiType("Library", expr.Span).Members.LookupLocal("address") is not FunctionSymbol address
             || !TryResolveFunction(address, out var target) || expr.Callee is not MemberExpr member)
             throw Bug($"std.ffi's Library.address was not lowered, for {expr.Span}");
+        var span = expr.Span;
         var library = LowerExpr(member.Target);
         var name = LowerExpr(expr.Arguments[0]);
-        var dest = _slots.NewTemp(LowerType(_types.TypeOf(expr), expr.Span));
-        _b.Emit(new Call(dest, target, [library, name], expr.Span));
+        var destType = LowerType(_types.TypeOf(expr), span);
+        var u64 = new IrScalarType(IrScalar.U64);
+        var rawType = new IrOptionalType(u64);
+        if (IrType.Equal(destType, rawType))
+        {
+            var direct = _slots.NewTemp(destType);
+            _b.Emit(new Call(direct, target, [library, name], span));
+            return direct;
+        }
+        var raw = _slots.NewTemp(rawType);
+        _b.Emit(new Call(raw, target, [library, name], span));
+        var isSome = _slots.NewTemp(BoolType);
+        _b.Emit(new OptIsSome(isSome, raw, span));
+        var slot = _slots.DeclareSynthetic("sym", destType);
+        var someBlock = _b.NewBlock();
+        var noneBlock = _b.NewBlock();
+        var mergeBlock = _b.NewBlock();
+        _b.Seal(new CondBranch(isSome, someBlock, noneBlock, span));
+
+        _b.SwitchTo(someBlock);
+        var addr = _slots.NewTemp(u64);
+        _b.Emit(new OptGet(addr, raw, u64, span));
+        var cfn = new IrScalarType(IrScalar.CFn);
+        var fnPtr = _slots.NewTemp(cfn);
+        _b.Emit(new Lyric.Ir.Convert(fnPtr, u64, cfn, addr, span));
+        var someVal = _slots.NewTemp(destType);
+        _b.Emit(new OptSome(someVal, fnPtr, cfn, span));
+        _b.Emit(new StoreLocal(slot, someVal, span));
+        _b.Seal(new Branch(mergeBlock, span));
+
+        _b.SwitchTo(noneBlock);
+        var noneVal = _slots.NewTemp(destType);
+        _b.Emit(new OptNone(noneVal, cfn, span));
+        _b.Emit(new StoreLocal(slot, noneVal, span));
+        _b.Seal(new Branch(mergeBlock, span));
+
+        _b.SwitchTo(mergeBlock);
+        var dest = _slots.NewTemp(destType);
+        _b.Emit(new LoadLocal(dest, slot, destType, span));
         return dest;
     }
 
@@ -8602,12 +8659,21 @@ internal sealed class FunctionLowerer
         var returned = LowerType(cFunction.Return, expr.Span);
         var args = new TempId[expr.Arguments.Length];
         for (var i = 0; i < args.Length; i++)
-            args[i] = LowerExprAs(expr.Arguments[i], parameters[i]);
+            args[i] = _types.IsCStrArgument(expr.Arguments[i])
+                ? LowerCStringArg(expr.Arguments[i], parameters[i], expr.Span)
+                : LowerExprAs(expr.Arguments[i], parameters[i]);
         var forms = parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation)).ToArray();
         var form = ModuleLowerer.CFormOf(returned, _typeTable, compilation);
         var dest = IsVoid(returned) ? (TempId?)null : _slots.NewTemp(returned);
         _b.Emit(new CallCPointer(dest, callee, args, parameters, returned, forms, form, expr.Span));
         return dest;
+    }
+
+    private TempId LowerCStringArg(Expr argument, IrType parameter, Span span)
+    {
+        var cstrType = parameter is IrOptionalType optional ? optional.Inner : parameter;
+        var cstr = StringAsCStr(argument, cstrType, span);
+        return parameter is IrOptionalType ? Coerce(cstr, cstrType, parameter, span) : cstr;
     }
 
     /// <summary>A string handed to a C function as a <c>CStr</c>: its bytes, for the call.</summary>

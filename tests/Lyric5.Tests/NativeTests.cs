@@ -103,7 +103,6 @@ public class NativeTests
     [InlineData("enum E { A, B }\nextern \"C\" fn f(): E;", "extern 'f' returns 'E', which does not come back from C — 'E' is laid out by the compiler")]
     [InlineData("@Layout(C)\nstruct P { s: string }", "field 's' of '@Layout(C)' struct 'P' has type 'string', which C does not hold")]
     [InlineData("@Layout(C)\nenum E { A }\n@Layout(C)\nstruct P { e: E }", "field 'e' of '@Layout(C)' struct 'P' has type 'E', which C does not hold — an enum crosses as a parameter or a result")]
-    [InlineData("@Layout(C)\nstruct P { f: ?extern \"C\" fn(int) -> int }", "field 'f' of '@Layout(C)' struct 'P' has type '?extern \"C\" fn(int) -> int', which C does not hold — an optional C function's pointer is wider")]
     [InlineData("@Layout(uint8)\nstruct P { x: int }", "'@Layout(uint8)' makes an enum an integer")]
     [InlineData("@Layout(C)\nenum E { A(int), B }", "variant 'A' carries a payload")]
     // C's integers for the variants: given only where C holds the enum, each its own, each in range
@@ -393,13 +392,17 @@ public class NativeTests
     [InlineData("let x = [1].asPtr().read();", "LYR-SEM0233", "'Ptr.read' holds")]
     [InlineData("let q = [1].asPtr().offset(1);", "LYR-SEM0233", "'Ptr.offset' holds")]
     [InlineData("let q = [1].asPtr().cast<uint8>();", "LYR-SEM0233", "'Ptr.cast' holds")]
+    [InlineData("let p = Ptr<int>.fromAddress(1);", "LYR-SEM0233", "'Ptr.fromAddress' holds")]
+    [InlineData("var x = 1;\n    let p = Ptr.of(&x);", "LYR-SEM0233", "'Ptr.of' holds")]
+    [InlineData("let b = [1u8].asPtr();\n    copyBytes(b, b, 1);", "LYR-SEM0233", "'copyBytes' holds")]
     [InlineData("free([1].asPtr());", "LYR-SEM0233", "'free' holds")]
+    [InlineData("unsafe {\n        var s = \"a\";\n        let p = Ptr.of(&s);\n    }", "LYR-SEM0099", "'Ptr.of' moves a 'string', which C does not hold")]
     [InlineData("unsafe {\n        let p = alloc<string>(1);\n    }", "LYR-SEM0099", "'alloc' moves a 'string', which C does not hold")]
     [InlineData("unsafe {\n        let s = [\"a\"].asPtr().read();\n    }", "LYR-SEM0099", "'Ptr.read' moves a 'string'")]
     public void A_memory_operation_is_checked(string body, string code, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr",
-            "import std.ffi { Ptr, alloc, free };\n\nfn main(): void {\n    " + body + "\n}\n"));
+            "import std.ffi { Ptr, alloc, free, copyBytes };\n\nfn main(): void {\n    " + body + "\n}\n"));
         var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
         Assert.Equal(1, exit);
         Assert.Contains($"error[{code}]: {why}", error);
@@ -1041,5 +1044,153 @@ public class NativeTests
         var e = Assert.Throws<ManifestException>(() => Manifest.Read(Path.Combine(dir, "lyric.toml")));
         Assert.Equal(code, e.Code);
         Assert.Contains(why, e.Message);
+    }
+
+    [Fact]
+    public void C_fn_ptr_accepts_string_for_cstr_and_optional_cstr_and_nullable_callback_struct_matches_c_abi()
+    {
+        const string cCode = """
+            #include <stdint.h>
+            #include <stddef.h>
+            #include <string.h>
+
+            typedef struct {
+                void (*on_done)(void *);
+            } SingleCallback;
+
+            typedef struct {
+                void (*on_done)(void *);
+                int64_t (*str_len)(const char *);
+            } Callbacks;
+
+            static int64_t c_strlen_opt(const char *s) {
+                return s == NULL ? -1 : (int64_t)strlen(s);
+            }
+
+            int64_t (*get_cstr_len_fn(void))(const char *) {
+                return c_strlen_opt;
+            }
+
+            int64_t single_callback_size(void) {
+                return (int64_t)sizeof(SingleCallback);
+            }
+
+            int64_t callbacks_size(void) {
+                return (int64_t)sizeof(Callbacks);
+            }
+
+            int64_t invoke_callbacks(Callbacks cb, void *ctx) {
+                if (cb.on_done != NULL) cb.on_done(ctx);
+                return cb.str_len != NULL ? cb.str_len("from-c") : -99;
+            }
+
+            static void c_on_done(void *ctx) {
+                if (ctx != NULL) *(int64_t *)ctx += 100;
+            }
+
+            Callbacks make_c_callbacks(int64_t empty) {
+                Callbacks cb;
+                cb.on_done = empty ? NULL : c_on_done;
+                cb.str_len = empty ? NULL : c_strlen_opt;
+                return cb;
+            }
+            """;
+
+        var dir = Package(
+            ("lyric.toml", AppManifest + "\n[native]\nsources = [\"native/*.c\"]\n"),
+            ("native/callbacks.c", cCode),
+            ("src/main.lyr", """
+                import std.io { println };
+                import std.ffi { CStr, Ptr, alloc, free, copyBytes };
+
+                @Layout(C)
+                struct Callbacks {
+                    onDone: ?extern "C" fn(Ptr<void>) -> void,
+                    strLen: ?extern "C" fn(?CStr) -> int,
+                }
+
+                @Layout(C)
+                struct Pair {
+                    var a: int,
+                    var b: int,
+                }
+
+                extern "C" {
+                    fn get_cstr_len_fn(): extern "C" fn(?CStr) -> int;
+                    fn single_callback_size(): int;
+                    fn callbacks_size(): int;
+                    fn invoke_callbacks(cb: Callbacks, ctx: Ptr<void>): int;
+                    fn make_c_callbacks(empty: int): Callbacks;
+                }
+
+                fn bump(ctx: Ptr<void>): void {
+                    unsafe {
+                        let p = ctx.cast<int>();
+                        p.write(p.read() + 7);
+                    }
+                }
+
+                fn measure(s: ?CStr): int {
+                    if (let text = s) {
+                        return text.length() * 10;
+                    }
+                    return -1;
+                }
+
+                fn main(): void {
+                    let f = get_cstr_len_fn();
+                    let optF: extern "C" fn(?CStr) -> int = measure;
+                    println(f"{f("hello")} {f(null)} {optF("abcd")} {optF(null)}");
+
+                    var state: int = 10;
+                    unsafe {
+                        let pState = Ptr.of(&state);
+                        let emptyCb = Callbacks { onDone = null, strLen = null };
+                        let rEmpty = invoke_callbacks(emptyCb, pState.cast<void>());
+                        let fullCb = Callbacks { onDone = bump, strLen = measure };
+                        let rFull = invoke_callbacks(fullCb, pState.cast<void>());
+                        println(f"{single_callback_size()} {callbacks_size()} {rEmpty} {rFull} {state}");
+
+                        let fromCNull = make_c_callbacks(1);
+                        let fromCSet = make_c_callbacks(0);
+                        let gotNull = fromCNull.onDone == null;
+                        let gotSet = fromCSet.onDone != null;
+                        if (let d = fromCSet.onDone) {
+                            d(pState.cast<void>());
+                        }
+                        var cLen = -1;
+                        if (let m = fromCSet.strLen) {
+                            cLen = m("lyric");
+                        }
+                        println(f"{gotNull} {gotSet} {state} {cLen}");
+
+                        var pair = Pair { a = 1, b = 2 };
+                        let pb = Ptr.of(&pair.b);
+                        pb.write(22);
+                        let xs = [10, 20, 30];
+                        let px = Ptr.of(&xs[1]);
+                        px.write(77);
+                        let pAddr = Ptr<int>.fromAddress(pb.address());
+                        let eqSame = pb == pAddr;
+                        let eqDiff = pb == px;
+                        let seen = Map<Ptr<int>, string>.new();
+                        seen.insert(pb, "pair-b");
+                        let looked = seen.get(pAddr) ?? "missing";
+
+                        let buf = alloc<uint8>(8);
+                        buf.write(65u8);
+                        buf.offset(1).write(66u8);
+                        buf.offset(2).write(67u8);
+                        buf.offset(3).write(68u8);
+                        copyBytes(buf.offset(2), buf, 4);
+                        let copied = f"{buf.offset(2).read()} {buf.offset(3).read()} {buf.offset(4).read()} {buf.offset(5).read()}";
+                        copyBytes(buf, buf, 0);
+                        free(buf);
+                        println(f"{pair.b} {xs[1]} {eqSame} {eqDiff} {looked} {copied}");
+                    }
+                }
+                """));
+        Assert.Equal("5 -1 40 -1\n8 16 -99 60 17\ntrue true 117 5\n22 77 true false pair-b 65 66 67 68\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
     }
 }

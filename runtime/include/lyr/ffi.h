@@ -52,6 +52,9 @@ LYR_RT_API uint64_t lyr_ffi_alloc(int64_t count, uint64_t size);
 /* std.ffi.free: the memory lyr_ffi_alloc gave, back to C's heap. */
 LYR_RT_API void lyr_ffi_free(uint64_t address);
 
+/* std.ffi.copyBytes: copies count bytes from src to dst, handling overlapping ranges. */
+LYR_RT_API void lyr_ffi_copy_bytes(uint64_t dst, uint64_t src, int64_t count);
+
 /* A callback's trampoline, around the Lyric function C calls: the frames below are C's, which the
  * running coroutine counts (lyr_coro_enter_foreign). On a thread Lyric does not run — attached to
  * no collector — there is no Lyric to call, and the process ends with a report. */

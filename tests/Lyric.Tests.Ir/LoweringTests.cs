@@ -1181,4 +1181,61 @@ public class LoweringTests
             Assert.DoesNotContain("/1", note.Message);
         }
     }
+
+    [Fact]
+    public void Ffi_ergonomics_and_symmetric_literals_lower_and_verify_cleanly()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var stdlib = Path.GetFullPath(Path.Combine(GoldenDir(), "..", "..", "..", "..", "stdlib5"));
+        var comp = new Compilation(sm, de)
+        {
+            ModuleLoader = StdlibLoader.ForRoot(stdlib, sm, de),
+        };
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr", """
+            import std.ffi { CStr, Ptr, copyBytes };
+
+            @Layout(C)
+            struct Callbacks {
+                onDone: ?extern "C" fn(Ptr<void>) -> void,
+                measure: ?extern "C" fn(CStr) -> int,
+                optMeasure: ?extern "C" fn(?CStr) -> int,
+            }
+
+            fn helper(s: CStr): int {
+                return s.length();
+            }
+
+            fn main(): int {
+                let cb = Callbacks { onDone = null, measure = helper, optMeasure = null };
+                var x: uint32 = 42;
+                unsafe {
+                    let p = Ptr.of(&x);
+                    p.write(99);
+                    let p2 = Ptr<uint32>.fromAddress(p.address());
+                    let b1 = p.cast<uint8>();
+                    let b2 = p2.cast<uint8>();
+                    copyBytes(b1, b2, 4);
+                }
+                let size: uint64 = 64 * 1024;
+                let diff: int8 = 200 - 100;
+                let picked = if (cb.measure != null) x else 0;
+                var total = 0;
+                if (let f = cb.measure) {
+                    total = f("hello");
+                }
+                let _ = size + (diff as uint64) + (picked as uint64);
+                return total;
+            }
+            """), de).ParseModule());
+        var binding = comp.Resolve();
+        var types = Semantics.Analyze(comp, binding, de);
+        Assert.False(de.HasErrors, Render(de));
+        var ir = ModuleLowerer.Lower(comp, binding, types, de, verify: true, optimize: false);
+        Assert.NotNull(ir);
+        var mainFn = ir!.Functions.First(f => f.Name.EndsWith("main", StringComparison.Ordinal));
+        var ops = mainFn.Blocks.SelectMany(b => b.Insts).ToList();
+        Assert.Contains(ops, op => op is PlaceAddress);
+        Assert.Contains(ops, op => op is CallCPointer);
+    }
 }

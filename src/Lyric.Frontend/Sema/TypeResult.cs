@@ -122,6 +122,25 @@ public sealed class TypeResult
     public bool IsCStrArgument(Expr argument) => _cstrArguments.Contains(argument) || (_parent?.IsCStrArgument(argument) ?? false);
     internal void MarkCStrArgument(Expr argument) => _cstrArguments.Add(argument);
 
+    private readonly Dictionary<Expr, (ulong? IntBits, double? FloatValue)> _adaptedConstants = new(ReferenceEqualityComparer.Instance);
+
+    internal void SetAdaptedIntConstant(Expr expr, ulong bits) => _adaptedConstants[expr] = (bits, null);
+    internal void SetAdaptedFloatConstant(Expr expr, double value) => _adaptedConstants[expr] = (null, value);
+
+    public bool TryGetAdaptedConstant(Expr expr, out ulong? intBits, out double? floatValue)
+    {
+        if (_adaptedConstants.TryGetValue(expr, out var entry))
+        {
+            intBits = entry.IntBits;
+            floatValue = entry.FloatValue;
+            return true;
+        }
+        if (_parent is not null) return _parent.TryGetAdaptedConstant(expr, out intBits, out floatValue);
+        intBits = null;
+        floatValue = null;
+        return false;
+    }
+
     private readonly HashSet<Expr> _cCallbacks = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A function — named, or a lambda that captures nothing — where a C function's
