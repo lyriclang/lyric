@@ -558,10 +558,14 @@ pub struct Deny :: [OnAny] {
 
 /// A resource that a `using let` binding closes when its scope is left.
 ///
-/// `close()` may throw: on a normal exit the error leaves like any other; while another error is
-/// in flight it is appended to that one as suppressed.
+/// `close()` may throw `Self.Error`: on a normal exit the error leaves like any other; while
+/// another error is in flight it is appended to that one as suppressed. Conforming types that do
+/// not declare `type Error = …;` infer `Error` from their `close()` method's `throws` clause.
 pub interface Closeable {
-    fn close(): void throws Error;
+    /// What closing may throw: nothing, unless a conformer says otherwise.
+    type Error :: [Error] = never;
+
+    mut fn close(): void throws Self.Error;
 }
 
 // ---------------------------------------------------------------------------------------------

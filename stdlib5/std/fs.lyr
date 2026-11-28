@@ -260,16 +260,14 @@ pub class File :: Reader & Writer & Seek & Closeable {
     /// # Errors
     /// Throws [IoError] with the path when the system fails to close it.
     pub fn close(): void throws IoError {
-        // through the reference: 'Closeable.close' is not a 'mut fn'
-        let me = this;
-        if (me.closed) {
+        if (this.closed) {
             return;
         }
-        me.closed = true;
-        let h = me.handle;
+        this.closed = true;
+        let h = this.handle;
         let result = onPool(() => fsClose(h));
         if (result < 0) {
-            throw failure(result, me.name, "closed");
+            throw failure(result, this.name, "closed");
         }
     }
 
@@ -625,16 +623,14 @@ pub class ReadDirIter :: Iterator & Closeable {
 
     /// Closes the directory handle once; later calls do nothing.
     fn letGo(): void throws IoError {
-        // through the reference: 'Closeable.close' is not a 'mut fn'
-        let me = this;
-        if (me.closed) {
+        if (this.closed) {
             return;
         }
-        me.closed = true;
-        let h = me.handle;
+        this.closed = true;
+        let h = this.handle;
         let answer = onPool(() => fsDirClose(h));
         if (answer < 0) {
-            throw failure(answer, me.dir, "closed");
+            throw failure(answer, this.dir, "closed");
         }
     }
 }

@@ -294,8 +294,7 @@ public class SharedLibraryTests
                         return this.sx + this.sy;
                     }
                     pub fn bump(delta: int): void {
-                        var me = this;
-                        me.sx += delta;
+                        this.sx += delta;
                     }
                 }
 

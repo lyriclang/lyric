@@ -1148,4 +1148,16 @@ public class FormatterTests
         Assert.Contains("catch (_: A) try h() catch (_: C) 3;",
             Format("fn g(): int { return try f() catch (_: A) try h() catch (_: C) 3; }"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Closeable_associated_error_and_mut_close_round_trip_cleanly()
+    {
+        var formatted = Format("""
+            interface Closeable { type Error :: [Error] = never; mut fn close(): void throws Self.Error; }
+            class Counter { var n: int = 0, fn bump(): void { this.n += 1; } }
+            """).Replace("\r\n", "\n");
+        Assert.Contains("    type Error :: [Error] = never;\n", formatted, StringComparison.Ordinal);
+        Assert.Contains("    mut fn close(): void throws Self.Error;\n", formatted, StringComparison.Ordinal);
+        Assert.Contains("    fn bump(): void {\n        this.n += 1;\n    }", formatted, StringComparison.Ordinal);
+    }
 }

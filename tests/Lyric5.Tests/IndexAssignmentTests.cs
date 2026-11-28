@@ -385,7 +385,7 @@ public class IndexAssignmentTests
     [InlineData("fn main(): void {\n    let r = Row { a = 1, b = 2 };\n    r[0]++;\n}\n", "'r' is bound with 'let'")]
     [InlineData("fn f<T :: [IndexSet<int, Output = int>]>(t: T): void {\n    t[0] = 1;\n}\nfn main(): void {\n}\n", "'t' is a parameter")]
     [InlineData("fn main(): void {\n    let rows = List<Row>.new();\n    rows.push(Row { a = 1, b = 2 });\n    rows[0][1] = 5;\n}\n", "the element is a copy")]
-    [InlineData("class Grid :: [IndexSet<int>] {\n    type Output = int;\n    cells: int[],\n    fn index(k: int): int { return this.cells[k]; }\n    mut fn setIndex(k: int, v: int): void { this.cells[k] = v; }\n    fn sneak(): void { this[0] = 9; }\n}\nfn main(): void {\n}\n", "not declared 'mut fn'")]
+    [InlineData("struct Grid :: [IndexSet<int>] {\n    type Output = int;\n    cells: int[],\n    fn index(k: int): int { return this.cells[k]; }\n    mut fn setIndex(k: int, v: int): void { this.cells[k] = v; }\n    fn sneak(): void { this[0] = 9; }\n}\nfn main(): void {\n}\n", "not declared 'mut fn'")]
     public void The_receiver_of_an_index_write_is_a_place(string program, string reason)
     {
         var error = Refused(program, "LYR-SEM0019");

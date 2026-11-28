@@ -708,4 +708,65 @@ public class ExceptionTests
     [Fact]
     public void What_the_operand_assigns_counts_when_every_clause_leaves() =>
         AssertClean(Diags("fn t(): int { var x: int; let y = try (x = mayThrow()) catch (_) { return 0; }; return x; }"));
+
+    [Fact]
+    public void Closeable_infers_never_from_non_throwing_close_and_requires_no_throws()
+    {
+        AssertClean(Diags("""
+            struct Guard :: [Closeable] {
+                var closed: bool = false,
+                mut fn close(): void { this.closed = true; }
+            }
+            class PlainRes :: [Closeable] {
+                var closed: bool = false,
+                fn close(): void { this.closed = true; }
+            }
+            fn useBoth(): void {
+                using let g = Guard { };
+                using let r = PlainRes { };
+            }
+            """));
+    }
+
+    [Fact]
+    public void Closeable_with_explicit_or_inferred_error_propagates_only_its_error()
+    {
+        AssertCode(Diags("""
+            class IoRes :: [Closeable] {
+                fn close(): void throws NotFound { }
+            }
+            fn f(): void { using let r = IoRes { }; }
+            """), "LYR-SEM0034");
+        AssertClean(Diags("""
+            class IoRes :: [Closeable] {
+                type Error = NotFound;
+                fn close(): void throws NotFound { }
+            }
+            fn f(): void throws NotFound { using let r = IoRes { }; }
+            """));
+        AssertCode(Diags("""
+            class Mismatch :: [Closeable] {
+                type Error = never;
+                fn close(): void throws NotFound { }
+            }
+            """), "LYR-SEM0042");
+    }
+
+    [Fact]
+    public void Existential_closeable_propagates_Error_and_fixed_never_allows_non_throwing()
+    {
+        AssertCode(Diags("""
+            class Quiet :: [Closeable] { fn close(): void { } }
+            fn f(c: Closeable): void { using let x = c; }
+            """), "LYR-SEM0034");
+        AssertClean(Diags("""
+            class Quiet :: [Closeable] { fn close(): void { } }
+            fn f(c: Closeable): void throws Error { using let x = c; }
+            fn g(): void { using let x: Closeable<Error = never> = Quiet { }; }
+            """));
+        AssertCode(Diags("""
+            class Loud :: [Closeable] { fn close(): void throws NotFound { } }
+            fn g(): void { let x: Closeable<Error = never> = Loud { }; }
+            """), "LYR-SEM0001");
+    }
 }

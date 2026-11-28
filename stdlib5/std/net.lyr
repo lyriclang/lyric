@@ -633,12 +633,11 @@ pub class TcpListener :: [Closeable] {
     /// # Errors
     /// Throws [IoError] when the system fails to close it.
     pub fn close(): void throws IoError {
-        let me = this;
-        if (me.closed) {
+        if (this.closed) {
             return;
         }
-        me.closed = true;
-        try closeSocket(me.fd, me.waits);
+        this.closed = true;
+        try closeSocket(this.fd, this.waits);
     }
 
     fn stillOpen(doing: string): void throws IoError {
@@ -793,12 +792,11 @@ pub class TcpStream :: Reader & Writer & Closeable {
     /// # Errors
     /// Throws [IoError] when the system fails to close it.
     pub fn close(): void throws IoError {
-        let me = this;
-        if (me.closed) {
+        if (this.closed) {
             return;
         }
-        me.closed = true;
-        try closeSocket(me.fd, me.waits);
+        this.closed = true;
+        try closeSocket(this.fd, this.waits);
     }
 
     fn stillOpen(doing: string): void throws IoError {
@@ -914,12 +912,11 @@ pub class UdpSocket :: [Closeable] {
     /// # Errors
     /// Throws [IoError] when the system fails to close it.
     pub fn close(): void throws IoError {
-        let me = this;
-        if (me.closed) {
+        if (this.closed) {
             return;
         }
-        me.closed = true;
-        try closeSocket(me.fd, me.waits);
+        this.closed = true;
+        try closeSocket(this.fd, this.waits);
     }
 
     fn stillOpen(doing: string): void throws IoError {

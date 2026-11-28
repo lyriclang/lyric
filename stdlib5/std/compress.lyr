@@ -979,9 +979,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
     /// Throws `IoError` where writing to `inner` fails, and `Cancelled` where the task is
     /// cancelled during the write.
     pub fn close(): void throws [IoError, Cancelled] {
-        // through the reference: 'Closeable.close' is no 'mut fn'
-        let me = this;
-        try me.finish();
+        try this.finish();
     }
 
     mut fn finish(): void throws [IoError, Cancelled] {
@@ -1757,8 +1755,7 @@ pub class ZlibWriter<W :: [Writer]> :: Writer & Closeable {
     }
 
     pub fn close(): void throws [IoError, Cancelled] {
-        let me = this;
-        try me.finish();
+        try this.finish();
     }
 
     mut fn finish(): void throws [IoError, Cancelled] {
@@ -1976,8 +1973,7 @@ pub class GzipWriter<W :: [Writer]> :: Writer & Closeable {
     }
 
     pub fn close(): void throws [IoError, Cancelled] {
-        let me = this;
-        try me.finish();
+        try this.finish();
     }
 
     mut fn finish(): void throws [IoError, Cancelled] {

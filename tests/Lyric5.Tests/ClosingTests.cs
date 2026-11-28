@@ -247,4 +247,86 @@ public class ClosingTests
             }
             """));
     }
+
+    // ------------------------------------------------------------------ modernized Closeable & class this mutation
+
+    [Fact]
+    public void Class_fn_mutates_this_and_calls_mut_fn_while_struct_still_requires_mut()
+    {
+        Assert.Equal("3\n", Output("""
+            class Counter {
+                var count: int = 0,
+
+                mut fn add(n: int): void {
+                    this.count += n;
+                }
+
+                fn bumpTwice(): void {
+                    this.count += 1;
+                    this.add(2);
+                }
+            }
+
+            fn main(): void {
+                let c = Counter { };
+                c.bumpTwice();
+                println(f"{c.count}");
+            }
+            """));
+
+        Refused("""
+            struct Counter {
+                var count: int = 0,
+                fn bump(): void { this.count += 1; }
+            }
+            fn main(): void { }
+            """, "LYR-SEM0019");
+    }
+
+    [Fact]
+    public void Using_let_with_inferred_never_and_throwing_closeable_runs_cleanly()
+    {
+        Assert.Equal("in body\nstruct closed\nclass closed\ncaught first\n", Output("""
+            struct StructGuard :: [Closeable] {
+                var closed: bool = false,
+                mut fn close(): void {
+                    this.closed = true;
+                    println("struct closed");
+                }
+            }
+
+            class ClassGuard :: [Closeable] {
+                var closed: bool = false,
+                fn close(): void {
+                    this.closed = true;
+                    println("class closed");
+                }
+            }
+
+            class FailingGuard :: [Closeable] {
+                fn close(): void throws First {
+                    throw First { };
+                }
+            }
+
+            fn quietScope(): void {
+                using let c = ClassGuard { };
+                using let s = StructGuard { };
+                println("in body");
+            }
+
+            fn failingScope(): void throws First {
+                using let f = FailingGuard { };
+            }
+
+            fn main(): void {
+                quietScope();
+                try {
+                    failingScope();
+                } catch (e: First) {
+                    println(f"caught {e.message()}");
+                }
+            }
+            """));
+    }
 }

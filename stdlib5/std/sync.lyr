@@ -68,10 +68,7 @@ pub class Atomic<T :: [AtomicValue]> {
 
     /// Returns the value.
     pub fn load(): T {
-        // Through the reference, not through 'this': the operation takes a place, and only a
-        // 'mut fn' may hand on a place of 'this' — a load writes nothing.
-        let me = this;
-        return atomicLoad(&me.value);
+        return atomicLoad(&this.value);
     }
 
     /// Sets the value.

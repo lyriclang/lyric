@@ -79,11 +79,16 @@ public class ExtendConformanceTests
     }
 
     [Fact]
-    public void Missing_mut_is_reported()
+    public void Non_mut_satisfies_mut_and_mut_cannot_satisfy_non_mut()
     {
-        AssertCode(Diags("""
+        AssertClean(Diags("""
             interface Sink { mut fn put(x: int); }
             class C :: [Sink] { fn put(x: int) { } }
+            struct S :: [Sink] { fn put(x: int) { } }
+            """));
+        AssertCode(Diags("""
+            interface Pure { fn read(): int; }
+            struct S :: [Pure] { var x: int = 0, mut fn read(): int { return this.x; } }
             """), "LYR-SEM0042");
     }
 

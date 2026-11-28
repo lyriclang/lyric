@@ -382,21 +382,20 @@ pub class Library :: [Closeable] {
     /// Attempts cooperative GC-verified unloading: runs a full GC pass and unmaps the library only
     /// when no live objects, vtables, callbacks, or coroutine stacks point into it.
     pub fn tryUnload(): UnloadResult {
-        var me = this;
-        if (me.closed) {
+        if (this.closed) {
             return .Unloaded;
         }
-        if (me.resident) {
+        if (this.resident) {
             return .KeptByPlatform;
         }
-        let h = me.handle;
-        me.handle = 0;
+        let h = this.handle;
+        this.handle = 0;
         let status = lyr_ffi_library_try_unload(h);
         if (status == 0) {
-            me.closed = true;
+            this.closed = true;
             return .Unloaded;
         }
-        me.handle = h;
+        this.handle = h;
         if (status == 1) {
             return .StillReferenced(lyr_ffi_library_error());
         }
@@ -444,12 +443,10 @@ pub class Library :: [Closeable] {
     /// Gives the library back to the system; its functions are not called again. A second close
     /// does nothing. Resident libraries stay mapped safely in memory.
     pub fn close(): void {
-        // through the reference: 'Closeable.close' is not a 'mut fn'
-        let me = this;
-        if (!me.closed) {
-            me.closed = true;
-            if (!me.resident) {
-                lyr_ffi_library_close(me.handle);
+        if (!this.closed) {
+            this.closed = true;
+            if (!this.resident) {
+                lyr_ffi_library_close(this.handle);
             }
         }
     }

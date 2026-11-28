@@ -136,12 +136,9 @@ pub class Pool :: [Closeable] {
     ///
     /// Throws `Cancelled` when the calling task is cancelled during the wait.
     pub fn close(): void throws Error {
-        // Through the reference, not through 'this': 'Closeable.close' is no 'mut fn', and an
-        // implementation's 'mut' is the member's (LYR-SEM0042) — on a class too.
-        let me = this;
-        me.guard.acquire();
-        me.closed = true;
-        me.guard.release();
+        this.guard.acquire();
+        this.closed = true;
+        this.guard.release();
         var at: ?Worker = this.workers;
         while (let w = at) {
             w.close();

@@ -767,9 +767,7 @@ pub class BufWriter<W :: [Writer]> :: Writer & Closeable {
     ///
     /// Throws what `flush()` throws.
     pub fn close(): void throws [IoError, Cancelled] {
-        // through the reference: 'Closeable.close' is no 'mut fn' (as Pool's close)
-        let me = this;
-        try me.flush();
+        try this.flush();
     }
 
     /// Writes what is held. A write that throws leaves what it did not take held, for the next.

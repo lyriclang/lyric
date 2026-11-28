@@ -1160,13 +1160,13 @@ pub struct WindowsIter<I :: [Iterator]> :: [Iterator] {
 }
 
 extend<I :: Iterator & Closeable> ChunksIter<I> :: [Closeable] {
-    fn close(): void throws I.Error {
+    mut fn close(): void throws I.Error {
         try this.inner.close();
     }
 }
 
 extend<I :: Iterator & Closeable> WindowsIter<I> :: [Closeable] {
-    fn close(): void throws I.Error {
+    mut fn close(): void throws I.Error {
         try this.inner.close();
     }
 }

@@ -18,6 +18,7 @@ public sealed class SemaRules
     private readonly bool _singleProgram;
     private bool _thisMut; // inside a 'mut fn' method?
     private FunctionDecl? _currentMethod;
+    private LocalSymbol? _closingLocal; // local bound by 'using let' while walking its implicit cleanup
 
     /// <summary>The labeled loops enclosing the statement being walked, innermost last. A label
     /// is no symbol — it shares no namespace with values — and is scoped to its loop's body.</summary>
@@ -487,7 +488,13 @@ public sealed class SemaRules
             case TailExprStmt tail: WalkExpr(tail.Expr); break;
             case BindingStmt bd:
                 if (bd.Initializer is not null) WalkExpr(bd.Initializer);
-                if (bd.Cleanup is not null) WalkStmt(bd.Cleanup);
+                if (bd.Cleanup is not null)
+                {
+                    var savedClosing = _closingLocal;
+                    _closingLocal = _types.RefOf(bd) as LocalSymbol;
+                    WalkStmt(bd.Cleanup);
+                    _closingLocal = savedClosing;
+                }
                 break;
             case DestructuringStmt d: WalkExpr(d.Initializer); break;
             case LetPatternStmt lp: WalkExpr(lp.Initializer); if (lp.Else is not null) WalkStmt(lp.Else); break;
@@ -737,9 +744,9 @@ public sealed class SemaRules
     /// element. A struct is its storage, so a <c>let</c> freezes it to the bottom, and a
     /// parameter is a <c>let</c>.</para>
     ///
-    /// <para><c>this</c> is a place only inside a <c>mut fn</c>, for a class as for a struct:
-    /// the word is part of the method's contract and is kept at the site that would break it.
-    /// Lyric 4 enforced it on structs only.</para>
+    /// <para><c>this</c> in a value type (<c>struct</c> or <c>enum</c>) or type parameter is a place
+    /// only inside a <c>mut fn</c>; in a <c>class</c> method, <c>this</c> is a reference to the
+    /// heap object and its <c>var</c> fields and <c>mut fn</c> methods may be written directly.</para>
     /// </summary>
     private string? WhyNotWritable(Expr expr)
     {
@@ -933,12 +940,12 @@ public sealed class SemaRules
     /// Whether the value an expression names may be changed IN PLACE — the base of a field write
     /// or the receiver of a <c>mut fn</c> — as the reason it may not.
     ///
-    /// <para>A reference is always a place: the object behind it is written, and only
-    /// <c>this</c> keeps the <c>mut fn</c> rule. A struct is a place when the expression that
-    /// names it is: a <c>var</c> binding, <c>this</c> in a <c>mut fn</c>, a <c>var</c> field
-    /// of a place, an array element. Anything else is a temporary — the result of a call, an
-    /// element a container's <c>get</c> handed out — and writing into it would change a copy
-    /// nobody reads: refused, never copied in silence.</para>
+    /// <para>A reference is always a place: the object behind it is written, including <c>this</c>
+    /// inside a <c>class</c> method. A struct is a place when the expression that names it is: a
+    /// <c>var</c> binding, <c>this</c> in a <c>mut fn</c>, a <c>var</c> field of a place, an array
+    /// element. Anything else is a temporary — the result of a call, an element a container's
+    /// <c>get</c> handed out — and writing into it would change a copy nobody reads: refused,
+    /// never copied in silence.</para>
     /// </summary>
     private string? WhyNotAPlace(Expr expr)
     {
@@ -947,13 +954,15 @@ public sealed class SemaRules
             if (_types.FieldMemberOf(byInfo) is not { } member) return null;
             expr = member;
         }
+        if (expr is IdentifierExpr id && _closingLocal is not null && ReferenceEquals(_types.RefOf(id), _closingLocal))
+            return null;
         var type = _types.TypeOf(expr);
         if (type.IsError) return null;
 
         var reference = TypeFacts.KindOf(type) is TypeSymbolKind.Class or TypeSymbolKind.Interface
                         || type is ArrayOf or CoroutineOf;
         if (reference)
-            return expr is ThisExpr && !_thisMut ? NotMutReason : null;
+            return null;
 
         switch (expr)
         {

@@ -3050,7 +3050,7 @@ public sealed class TypeChecker
         if (FnSym(_coreIterator, "next") is not { } next) return;
         var allowed = ((FnType)Substitute(FnTypeOf(next), WithSelf(EmptySubst, _coreIterator, at))).Throws;
         if (allowed.Any(a => a.IsError)) return;
-        foreach (var thrown in FnTypeOf(impl).Throws)
+        foreach (var thrown in WitnessSignature(impl, at).Throws)
         {
             if (thrown.IsError || allowed.Any(a => ThrownCoveredBy(thrown, a, _currentModule))) continue;
             var error = allowed.Length == 0 ? "'never'" : string.Join(", ", allowed.Select(a => $"'{TypeFacts.Display(a)}'"));
@@ -3171,8 +3171,8 @@ public sealed class TypeChecker
                     : $"parameter {i + 1} takes a place ('&'), and the interface member's takes a value";
         if (!LyrType.Equal(want.Return, have.Return))
             return $"returns '{TypeFacts.Display(have.Return)}', expected '{TypeFacts.Display(want.Return)}'";
-        if (ifaceMethod.IsMut != decl.IsMut)
-            return decl.IsMut ? "must not be 'mut'" : "must be declared 'mut'";
+        if (decl.IsMut && !ifaceMethod.IsMut)
+            return "must not be 'mut'";
         // An implementation throws at most what the member allows: every type of its
         // set covered by the member's, both read at the conformance instance.
         if (have.Throws.FirstOrDefault(t => !want.Throws.Any(w => ThrownCoveredBy(t, w, _currentModule))) is { } extra)
@@ -8887,6 +8887,15 @@ public sealed class TypeChecker
         _memberReceiver = baseType;
         switch (baseType)
         {
+            case NamedRef nr when nr.Symbol.Kind == TypeSymbolKind.Interface:
+            {
+                var (ifaceMemberType, ifaceMemberSym) = InstanceMember(nr.Symbol, mem.Member, span);
+                if (ifaceMemberSym is not null) _result.BindRef(mem, ifaceMemberSym);
+                var asValue = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                foreach (var part in Conformance.WithParents(nr.Symbol, _binding))
+                    if (part.SelfParam is { } selfOfPart) asValue[selfOfPart] = nr;
+                return Substitute(ifaceMemberType, asValue);
+            }
             case NamedRef nr:
                 return BindMember(mem, InstanceMember(nr.Symbol, mem.Member, span));
             case GenericInstance gi:
@@ -9314,6 +9323,11 @@ public sealed class TypeChecker
                 when (face.Fixations?.FirstOrDefault(f => ReferenceEquals(f.Member, member)) is { Member: not null } written
                          ? written.Type : member.Default) is { } given:
                 return given;
+            // An unfixed existential interface value ('Closeable', 'Stream') falls back to its
+            // bounded associated type's bound ('Error') conservatively.
+            case NamedRef { Symbol.Kind: TypeSymbolKind.Interface }
+                when member.Default is not null && member.Bounds is [var bound]:
+                return bound;
             case NamedRef nr when (resolvedTypes?.AssociatedAnswer(member, nr.Symbol, instance) ?? member.Answer(nr.Symbol, instance)) is { } bound: return bound;
             case GenericInstance gi when (resolvedTypes?.AssociatedAnswer(member, gi.Definition, instance) ?? member.Answer(gi.Definition, instance)) is { } bound:
                 return Substitute(bound, SubstMap(gi), keepSet: false, resolvedTypes);
@@ -9510,11 +9524,67 @@ public sealed class TypeChecker
             BindAssociatedTypes(target, block.Decl.Interfaces, block.MethodScope, block.Decl.Span, BlockToTarget(block, target));
         }
         _currentModule = null;
+        ResolveDelegatedCloseables();
         // Every answer meets its bound — asked once all are read, the answers of other types a
         // conformance may need among them.
         foreach (var (member, answer, conformer, at, who) in _boundChecks)
             CheckAnswerBounds(member, answer, conformer, at, who);
         _boundChecks.Clear();
+    }
+
+    private readonly List<(TypeSymbol Conformer, LyrType Instance, FieldSymbol Field, AssociatedTypeSymbol Member, Span At)> _delegatedCloseables = new();
+
+    private void ResolveDelegatedCloseables()
+    {
+        // Iterate until fixed point so chained delegation (A by b -> B by c -> File) resolves cleanly.
+        for (var pass = 0; pass < _delegatedCloseables.Count; pass++)
+        {
+            var progressed = false;
+            foreach (var (ts, instance, fs, member, _) in _delegatedCloseables)
+            {
+                if (_result.AssociatedAnswer(member, ts, instance, exact: true) is not null) continue;
+                var fieldType = FieldType(fs);
+                var answer = ResolveAssociated(fieldType, member);
+                if (answer is AssocOf) continue;
+                _result.BindAssociated(member, ts, instance, answer);
+                progressed = true;
+            }
+            if (!progressed) break;
+        }
+        foreach (var (ts, instance, _, member, _) in _delegatedCloseables)
+        {
+            if (_result.AssociatedAnswer(member, ts, instance, exact: true) is not null) continue;
+            var fallback = member.Default ?? (_error is null ? LyrType.Never : new NamedRef(_error));
+            _result.BindAssociated(member, ts, instance, fallback);
+        }
+        _delegatedCloseables.Clear();
+    }
+
+    /// <summary>Infers <c>Closeable.Error</c> from the type's <c>close()</c> method's <c>throws</c>
+    /// clause when no explicit <c>type Error = …;</c> is declared.</summary>
+    private LyrType? InferCloseableError(TypeSymbol? ts, SymbolTable answers,
+        Dictionary<GenericParamSymbol, LyrType>? toTarget, AssociatedTypeSymbol errorMember)
+    {
+        static FunctionSymbol? FindClose(SymbolTable scope) =>
+            scope.OverloadsLocal("close")
+                .FirstOrDefault(f => f is { IsStatic: false, Generics.Length: 0, Declaration: FunctionDecl { Parameters.Length: 0 } });
+
+        var close = FindClose(answers);
+        var fromAnswers = close is not null;
+        if (close is null && ts is not null && !ReferenceEquals(answers, ts.Members)) close = FindClose(ts.Members);
+        if (close is null && ts is not null)
+            close = _comp.Extensions.MethodsFor(ts)
+                .Where(e => !e.InConformanceBlock
+                            && e.Symbol is { Name: "close", IsStatic: false, Generics.Length: 0, Declaration: FunctionDecl { Parameters.Length: 0 } })
+                .Select(e => e.Symbol)
+                .FirstOrDefault();
+        if (close?.Declaration is not FunctionDecl closeDecl) return null;
+
+        var thrown = ClauseSetOf(closeDecl);
+        if (fromAnswers && toTarget is not null)
+            thrown = thrown.Select(t => Substitute(t, toTarget, keepSet: true)).ToArray();
+        var root = errorMember.Bounds.FirstOrDefault() ?? (_error is null ? LyrType.Error : new NamedRef(_error));
+        return ThrownSet.Of(thrown, root);
     }
 
     /// <summary>The answers to check against their bounds once every answer is read.</summary>
@@ -9591,6 +9661,9 @@ public sealed class TypeChecker
                     }
                     else if (Array.FindIndex(written, f => ReferenceEquals(f.Member, member)) is var at && at >= 0)
                         answer = written[at].Type;
+                    else if (ReferenceEquals(iface, _closeable) && member.Name == "Error"
+                             && InferCloseableError(null, block.MethodScope, null, member) is { } inferred)
+                        answer = inferred;
                     else if (member.Declaration is AssociatedTypeDecl { Type: { } fallback })
                         answer = Substitute(ResolveType(fallback, DeclarationScope(iface)), WithSelf(subst, iface, target));
                     if (answer is null)
@@ -9714,8 +9787,11 @@ public sealed class TypeChecker
         Dictionary<GenericParamSymbol, LyrType>? toTarget = null)
     {
         var asked = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in entries)
+        var delegates = ReferenceEquals(answers, ts.Members) ? DeclaredDelegates(ts) : null;
+        for (var entryIndex = 0; entryIndex < entries.Length; entryIndex++)
         {
+            var node = entries[entryIndex];
+            var delegatedField = delegates is not null && entryIndex < delegates.Length ? delegates[entryIndex] : null;
             foreach (var (iface, subst) in ClosureOfNode(node))
             {
                 // The answer belongs to the conformance INSTANCE: 'Mul<int>' and
@@ -9737,6 +9813,20 @@ public sealed class TypeChecker
                         _result.BindAssociated(member, ts, instance, resolved);
                         _boundChecks.Add((member, resolved, SelfType(ts), answer.own.Declaration?.Span ?? NodeSpan(node), $"'{ts.Name}'"));
                         continue;
+                    }
+                    if (ReferenceEquals(iface, _closeable) && member.Name == "Error")
+                    {
+                        if (InferCloseableError(ts, answers, toTarget, member) is { } inferred)
+                        {
+                            _result.BindAssociated(member, ts, instance, inferred);
+                            _boundChecks.Add((member, inferred, SelfType(ts), NodeSpan(node), $"'{ts.Name}'"));
+                            continue;
+                        }
+                        if (delegatedField is not null && ts.Members.LookupLocal(delegatedField) is FieldSymbol fs)
+                        {
+                            _delegatedCloseables.Add((ts, instance, fs, member, NodeSpan(node)));
+                            continue;
+                        }
                     }
                     if (member.Declaration is AssociatedTypeDecl { Type: { } fallback })
                     {
@@ -10261,24 +10351,33 @@ public sealed class TypeChecker
     /// a fixation must name them — and <c>Closeable</c> where std.task gives its close.</summary>
     private bool CoroutineConforms(CoroutineOf co, TypeSymbol iface, LyrType wanted)
     {
-        if (ReferenceEquals(iface, _closeable)) return _cancelled is not null;
+        if (ReferenceEquals(iface, _closeable))
+        {
+            if (_cancelled is null) return false;
+            return wanted is not GenericInstance { Fixations: { } closeFixations }
+                   || closeFixations.All(f => CoroutineAnswer(co, f.Member) is { } answer && LyrType.Equal(answer, f.Type));
+        }
         if (!ReferenceEquals(iface, _coreIterator)) return false;
         if (wanted is not GenericInstance { Fixations: { } fixations }) return true;
         return fixations.All(f => CoroutineAnswer(co, f.Member) is { } answer && LyrType.Equal(answer, f.Type));
     }
 
-    /// <summary>A coroutine's answers as an iterator: its <c>Item</c> what it yields, its
-    /// <c>Error</c> what it throws, <c>never</c> where nothing, the set where several — as an
+    /// <summary>A coroutine's answers as an iterator or closeable: its <c>Item</c> what it yields,
+    /// its <c>Error</c> what it throws, <c>never</c> where nothing, the set where several — as an
     /// inferred <c>E</c> binds them.</summary>
     internal static LyrType? CoroutineAnswer(CoroutineOf co, AssociatedTypeSymbol member) =>
-        member.Owner is { Name: "Iterator", Kind: TypeSymbolKind.Interface }
-            ? member.Name switch
+        member.Owner switch
+        {
+            { Name: "Iterator", Kind: TypeSymbolKind.Interface } => member.Name switch
             {
                 "Item" => co.Yield,
                 "Error" => ThrownSet.Of(co.Throws, member.Bounds.FirstOrDefault() ?? LyrType.Error),
                 _ => null,
-            }
-            : null;
+            },
+            { Name: "Closeable", Kind: TypeSymbolKind.Interface } when member.Name == "Error" =>
+                ThrownSet.Of(co.Throws, member.Bounds.FirstOrDefault() ?? LyrType.Error),
+            _ => null,
+        };
 
     /// <summary>
     /// The argument IS the interface the constraint names.
@@ -11000,6 +11099,13 @@ public sealed class TypeChecker
         EnumDecl e => e.Interfaces,
         InterfaceDecl i => i.Interfaces, // the parents, for the child-to-parent transition
         _ => []
+    };
+
+    private static string?[]? DeclaredDelegates(TypeSymbol ts) => ts.Declaration switch
+    {
+        StructDecl s => s.Delegates,
+        ClassDecl c => c.Delegates,
+        _ => null
     };
 
     /// <summary>
@@ -15655,7 +15761,7 @@ public sealed class TypeChecker
                 // is the one type no table has a function for.
                 if (part.SelfParam is { } self && FnTypeOf(fn) is { } signature
                     && signature.Parameters.Append(signature.Return)
-                        .Any(t => instance is null ? MentionsParam(t, self) : NamesSelfItself(t, self)))
+                        .Any(t => instance is not GenericInstance { Fixations.Length: > 0 } ? MentionsParam(t, self) : NamesSelfItself(t, self)))
                 { reason = $"its member '{fn.Name}' names 'Self'"; return false; }
             }
         reason = "";

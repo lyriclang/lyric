@@ -1199,9 +1199,7 @@ pub class TaskScope :: [Closeable] {
             }
             s.parkIn(this.closing);
         }
-        // through the reference: 'Closeable.close' is no 'mut fn' (as Pool's close)
-        let scope = this;
-        scope.closed = true;
+        this.closed = true;
         if (let p = this.crash) {
             repanic(p.code, p.message, p.trace);
         }
@@ -2161,11 +2159,9 @@ class Living {
     }
 
     /// Returns whether a scheduler lives beside `s`, which asks: one that never joined — the program's
-    /// only thread so far — is not in the count. (Through the reference: a load writes nothing,
-    /// and a place of 'this' is a 'mut fn''s to hand on.)
+    /// only thread so far — is not in the count.
     fn others(s: Scheduler): bool {
-        let me = this;
-        return atomicLoad(&me.count) > (if (s.joined) 1 else 0);
+        return atomicLoad(&this.count) > (if (s.joined) 1 else 0);
     }
 }
 

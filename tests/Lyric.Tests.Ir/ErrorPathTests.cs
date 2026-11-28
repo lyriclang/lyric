@@ -522,4 +522,54 @@ public class ErrorPathTests
         Assert.Contains(pick.Locals, l => l.Name.Contains("loop", StringComparison.Ordinal));
         Assert.Single(Terminators(pick).OfType<Return>());
     }
+
+    [Fact]
+    public void Using_let_lowers_non_throwing_and_throwing_closeables_cleanly()
+    {
+        var module = Lowered("""
+            struct Guard :: [Closeable] {
+                var closed: bool = false,
+                mut fn close(): void { this.closed = true; }
+            }
+            class PlainRes :: [Closeable] {
+                var closed: bool = false,
+                fn close(): void { this.closed = true; }
+            }
+            class LoudRes :: [Closeable] {
+                fn close(): void throws Boom { throw Boom { }; }
+            }
+            fn quiet(): void {
+                using let g = Guard { };
+                using let r = PlainRes { };
+            }
+            fn loud(): void throws Boom {
+                using let r = LoudRes { };
+            }
+            fn boxed(c: Closeable): void throws Error {
+                using let x = c;
+            }
+            fn fixedQuiet(c: Closeable<Error = never>): void {
+                using let x = c;
+            }
+            fn main(): int {
+                quiet();
+                try { loud(); } catch (_: Boom) { }
+                try { boxed(LoudRes { }); } catch (_: Error) { }
+                fixedQuiet(PlainRes { });
+                return 0;
+            }
+            """);
+
+        Assert.False(Fn(module, "quiet").Throws);
+        Assert.DoesNotContain(Terminators(Fn(module, "quiet")), t => t is ErrorBranch);
+
+        Assert.True(Fn(module, "loud").Throws);
+        Assert.Contains(Terminators(Fn(module, "loud")), t => t is ErrorBranch);
+
+        Assert.True(Fn(module, "boxed").Throws);
+        Assert.Contains(Terminators(Fn(module, "boxed")), t => t is ErrorBranch);
+
+        Assert.False(Fn(module, "fixedQuiet").Throws);
+        Assert.DoesNotContain(Terminators(Fn(module, "fixedQuiet")), t => t is ErrorBranch);
+    }
 }

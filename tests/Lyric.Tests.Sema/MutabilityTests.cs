@@ -184,36 +184,33 @@ public class MutabilityTests
     // ------------------------------------------------------------------ M4: 'mut fn'
 
     [Fact]
-    public void A_method_that_writes_this_is_a_mut_fn_on_a_struct_and_on_a_class()
+    public void A_method_that_writes_this_is_a_mut_fn_on_a_struct_and_allowed_on_a_class()
     {
         var message = Rejected("""
             struct V { var x: int, fn poke(): int { this.x = 9; return this.x; } }
             fn main(): int { return 0; }
             """);
         Assert.Contains("not declared 'mut fn'", message);
-        // Lyric 4 enforced the word on structs only.
         Rejected("""
-            class C { var n: int, fn poke(): void { this.n = 9; } }
+            struct V { var x: int, fn poke(): void { this.x++; } }
             fn main(): int { return 0; }
             """);
-        Rejected("""
-            class C { var n: int, fn poke(): void { this.n++; } }
-            fn main(): int { return 0; }
-            """);
+        // Reference types hold mutable fields behind heap identity, so class methods may write
+        // 'this.varField' directly without 'mut fn' or 'let me = this;' boilerplate.
         Allowed("""
+            class C { var n: int, fn poke(): void { this.n = 9; this.n++; } }
             struct V { var x: int, mut fn poke(): void { this.x = 9; } }
-            class C { var n: int, mut fn poke(): void { this.n += 1; } }
+            class M { var n: int, mut fn poke(): void { this.n += 1; } }
             fn main(): int { return 0; }
             """);
     }
 
     [Fact]
-    public void Mut_is_transitive()
+    public void Mut_is_transitive_on_value_types()
     {
-        // A method that is not 'mut' may not call a 'mut fn' on 'this', or the word would
-        // promise nothing about the methods that call it.
+        // On a value type, a method that is not 'mut' may not call a 'mut fn' on 'this'.
         var message = Rejected("""
-            class C {
+            struct V {
                 var n: int,
                 mut fn bump(): void { this.n += 1; }
                 fn twice(): void { this.bump(); }
@@ -221,8 +218,15 @@ public class MutabilityTests
             fn main(): int { return 0; }
             """);
         Assert.Contains("cannot call 'mut fn bump'", message);
+        // On a class, 'this' is a reference, so 'fn' may call 'this.mutFn()' directly.
         Allowed("""
             class C {
+                var n: int,
+                mut fn bump(): void { this.n += 1; }
+                fn twice(): void { this.bump(); this.bump(); }
+                fn read(): int { return this.n; }
+            }
+            struct V {
                 var n: int,
                 mut fn bump(): void { this.n += 1; }
                 mut fn twice(): void { this.bump(); this.bump(); }
