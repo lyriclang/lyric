@@ -17,7 +17,9 @@ public sealed record HomeContent(
     Link Secondary,
     string Program,
     IReadOnlyList<Claim> Claims,
-    IReadOnlyList<Entry> Entries);
+    IReadOnlyList<Entry> Entries,
+    string? Status = null,
+    string? LegacyNote = null);
 
 /// <summary>A page of text with a navigation beside it: a chapter of the Book, the releases.</summary>
 /// <param name="Html">The text's HTML, its title not included.</param>
@@ -25,13 +27,15 @@ public sealed record HomeContent(
 /// <param name="Where">The side navigation's own name, shown in its bar on a narrow window.</param>
 /// <param name="Previous">The page before this one in reading order, linked below the text.</param>
 /// <param name="Next">The page after it.</param>
+/// <param name="OnThisPage">Headings for the right-hand table of contents, when shown.</param>
 public sealed record ArticleContent(
     string Title,
     string Html,
     IReadOnlyList<Link> Navigation,
     string Where,
     Link? Previous = null,
-    Link? Next = null);
+    Link? Next = null,
+    IReadOnlyList<Heading>? OnThisPage = null);
 
 /// <summary>A reference page: navigation, text, and the page's own contents beside it.</summary>
 public sealed record ReferenceContent(
@@ -39,7 +43,8 @@ public sealed record ReferenceContent(
     string Html,
     IReadOnlyList<Link> Navigation,
     string Where,
-    IReadOnlyList<Heading> OnThisPage);
+    IReadOnlyList<Heading> OnThisPage,
+    IReadOnlyList<Link>? Breadcrumbs = null);
 
 /// <summary>The forms of a page, each written as HTML around the shell of <see cref="Layout"/>.</summary>
 public static class Pages
@@ -52,12 +57,16 @@ public static class Pages
         sb.Append("<main class=\"home-main\">\n");
         sb.Append("<section class=\"hero\">\n");
         sb.Append("<div class=\"pitch\">\n");
+        if (home.Status is { Length: > 0 } status)
+            sb.Append($"<p class=\"status-badge\">{Html.Text(status)}</p>\n");
         sb.Append($"<h1>{Html.Text(home.Headline)}</h1>\n");
         sb.Append($"<p class=\"lead\">{Html.Text(home.Lead)}</p>\n");
         sb.Append("<p class=\"actions\">");
         sb.Append(Layout.Anchor(site, path, home.Primary, "button primary"));
         sb.Append(Layout.Anchor(site, path, home.Secondary, "button"));
         sb.Append("</p>\n");
+        if (home.LegacyNote is { Length: > 0 } legacyNote)
+            sb.Append($"<p class=\"legacy-note\">{Html.Text(legacyNote)} <a href=\"{Layout.LegacyTarget}\">{Html.Text(Layout.LegacyLabel)}</a>.</p>\n");
         sb.Append("</div>\n");
         sb.Append($"<pre class=\"program\"><code class=\"language-lyric\">{Highlighter.Highlight(home.Program)}</code></pre>\n");
         sb.Append("</section>\n");
@@ -75,7 +84,7 @@ public static class Pages
         return Layout.Shell(site, path, "Lyric", "home", sb.ToString());
     }
 
-    /// <summary>A page of text in two columns: the navigation and the text.</summary>
+    /// <summary>A page of text in two columns (or three when headings are listed): the navigation and the text.</summary>
     public static string Article(SiteContext site, string path, ArticleContent article)
     {
         var sb = new StringBuilder();
@@ -94,28 +103,50 @@ public static class Pages
             sb.Append("</nav>\n");
         }
         sb.Append("</main>\n");
+        if (article.OnThisPage is not null)
+            OnThisPageAside(sb, article.OnThisPage);
         sb.Append("</div>\n");
         return Layout.Shell(site, path, $"{article.Title} — Lyric", "article", sb.ToString());
     }
 
-    /// <summary>A reference page in three columns: the navigation, the text, and the page's
-    /// headings under "On this page".</summary>
+    /// <summary>A reference page in three columns (or two when there are no subheadings): the
+    /// navigation, the text, and the page's headings under "On this page".</summary>
     public static string Reference(SiteContext site, string path, ReferenceContent reference)
     {
         var sb = new StringBuilder();
         sb.Append("<div class=\"columns\">\n");
         Sidebar(sb, site, path, reference.Navigation, reference.Where);
         sb.Append($"<main class=\"text\"{Indexed(path)}>\n");
+        if (reference.Breadcrumbs is { Count: > 0 } crumbs)
+        {
+            sb.Append("<nav class=\"breadcrumbs\" aria-label=\"Breadcrumb\">");
+            for (var i = 0; i < crumbs.Count; i++)
+            {
+                if (i > 0) sb.Append(" <span class=\"sep\" aria-hidden=\"true\">/</span> ");
+                var crumb = crumbs[i];
+                sb.Append(i == crumbs.Count - 1
+                    ? $"<span aria-current=\"page\">{Html.Text(crumb.Label)}</span>"
+                    : Layout.Anchor(site, path, crumb));
+            }
+            sb.Append("</nav>\n");
+        }
         sb.Append($"<h1>{Html.Text(reference.Title)}</h1>\n");
         sb.Append(reference.Html);
         sb.Append("</main>\n");
-        sb.Append("<aside class=\"on-this-page\" aria-label=\"On this page\">\n");
-        sb.Append("<p class=\"aside-title\">On this page</p>\n<ul>\n");
-        foreach (var heading in reference.OnThisPage.Where(h => h.Level is 2 or 3))
-            sb.Append($"<li class=\"level-{heading.Level}\"><a href=\"#{Html.Attr(heading.Anchor)}\">{Html.Text(heading.Text)}</a></li>\n");
-        sb.Append("</ul>\n</aside>\n");
+        OnThisPageAside(sb, reference.OnThisPage);
         sb.Append("</div>\n");
         return Layout.Shell(site, path, $"{reference.Title} — Lyric", "reference", sb.ToString());
+    }
+
+    private static void OnThisPageAside(StringBuilder sb, IReadOnlyList<Heading> headings)
+    {
+        var toc = headings.Where(h => h.Level is 2 or 3).ToList();
+        if (toc.Count == 0) return;
+        sb.Append("<aside class=\"on-this-page\" aria-label=\"On this page\">\n");
+        sb.Append("<p class=\"aside-title\">On this page</p>\n<ul>\n");
+        foreach (var heading in toc)
+            sb.Append($"<li class=\"level-{heading.Level}\"><a href=\"#{Html.Attr(heading.Anchor)}\">{Html.Text(heading.Text)}</a></li>\n");
+        sb.Append("</ul>\n</aside>\n");
     }
 
     /// <summary>The side navigation. On a narrow window it is a bar — where the reader is, and a
@@ -129,7 +160,12 @@ public static class Pages
         sb.Append("</div>\n");
         sb.Append("<ul class=\"sidebar-box\" id=\"sidebar-box\">\n");
         foreach (var link in links)
-            sb.Append($"<li>{Layout.Anchor(site, path, link, IsCurrent(path, link.Target) ? "current" : null)}</li>\n");
+        {
+            if (link.IsHeader)
+                sb.Append($"<li class=\"sidebar-group\">{Html.Text(link.Label)}</li>\n");
+            else
+                sb.Append($"<li>{Layout.Anchor(site, path, link, IsCurrent(path, link.Target) ? "current" : null)}</li>\n");
+        }
         sb.Append("</ul>\n");
         sb.Append("</nav>\n");
     }
@@ -142,6 +178,7 @@ public static class Pages
         "spec" => "Spec",
         "diagnostics" => "Diagnostics",
         "releases" => "Releases",
+        "download" => "Download",
         "std" => "std",
         _ => null,
     };

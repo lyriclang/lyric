@@ -138,7 +138,7 @@ public class SearchTests
             Assert.Contains("/book/getting-started/", index.Find("toolchain"));
             Assert.DoesNotContain("/", index.Find("toolchain"));
             Assert.Contains("/std/collections/List/", index.Find("push"));
-            Assert.Equal(["Book", "Diagnostics", "Releases", "Spec", "std"], index.Areas());
+            Assert.Equal(["Book", "Diagnostics", "Download", "Releases", "Spec", "std"], index.Areas());
         }
         finally
         {

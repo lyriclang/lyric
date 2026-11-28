@@ -201,7 +201,7 @@ pub class List<T> :: IndexSet<int> & Length & Iterable & AsSlice<T> {
     ///  --> src/main.lyr:3:13
     ///   |
     /// 3 |     xs.push("three");
-    ///   |             ^^^^^^^
+    ///   |             ^^^^^^^ expected 'int' for parameter 'v'
     /// ```
     pub mut fn push(v: T): void {
         if (this.count == this.buffer.length()) {

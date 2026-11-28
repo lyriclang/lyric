@@ -333,21 +333,30 @@ public partial class SiteTests
         Regex.Replace(html, "<[^>]+>", "").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&amp;", "&");
 
     [Fact]
-    public void Only_a_lyric_fence_is_highlighted()
+    public void Code_fences_highlight_lyric_toml_and_shell_and_render_copy_buttons()
     {
-        var html = Markdown.Render("```lyric,no_run\nlet x = 1;\n```\n\n```toml\n[package]\nname = \"a\"\n```\n").Html;
-        Assert.Contains("<pre><code class=\"language-lyric\"><span class=\"kw\">let</span> x = <span class=\"num\">1</span>;</code></pre>", html);
-        Assert.Contains("<pre><code class=\"language-toml\">[package]\nname = \"a\"</code></pre>", html);
+        var html = Markdown.Render("```lyric,no_run\nlet x = 1;\n```\n\n```toml\n[package]\nname = \"a\"\n```\n\n```sh\n$ export PATH=\"$HOME/bin:$PATH\"\nlyric --version # check\n```\n").Html;
+        Assert.Contains("<div class=\"code-block\"><pre><code class=\"language-lyric\"><span class=\"kw\">let</span> x = <span class=\"num\">1</span>;</code></pre><button class=\"copy-code\" type=\"button\" aria-label=\"Copy code\" hidden=\"hidden\">Copy</button></div>", html);
+        Assert.Contains("<code class=\"language-toml\"><span class=\"kw\">[package]</span>\n<span class=\"ty\">name</span> = <span class=\"str\">\"a\"</span></code></pre>", html);
+        Assert.Contains("<code class=\"language-sh\"><span class=\"com\">$</span> <span class=\"kw\">export</span> PATH=<span class=\"str\">\"$HOME/bin:$PATH\"</span>\n<span class=\"kw\">lyric</span> --version <span class=\"com\"># check</span></code></pre>", html);
     }
 
     [Fact]
-    public void A_snippet_that_must_fail_says_so_and_with_which_code()
+    public void A_snippet_that_must_fail_or_panic_says_so_and_links_the_code()
     {
-        var fails = Markdown.Render("```lyric,compile_fail=LYR-SEM0138\nlet x = f();\n```\n").Html;
-        Assert.Contains("<p class=\"snippet-note fails\">Does not compile — the compiler reports <code>LYR-SEM0138</code></p>\n<pre class=\"fails\">", fails);
+        var fails = Markdown.Render("```lyric,compile_fail=LYR-SEM0138\nlet x = f();\n```\n",
+            diagnosticHref: code => $"../../diagnostics/{code}/").Html;
+        Assert.Contains("<p class=\"snippet-note fails\">Does not compile — the compiler reports <a href=\"../../diagnostics/LYR-SEM0138/\"><code>LYR-SEM0138</code></a></p>\n<div class=\"code-block\"><pre class=\"fails\">", fails);
+
+        var panics = Markdown.Render("```lyric,should_panic=LYR-RT0002\nlet x: int8 = 127;\nprintln(f\"{x + 1}\");\n```\n",
+            diagnosticHref: code => $"../../diagnostics/{code}/").Html;
+        Assert.Contains("<p class=\"snippet-note fails\">Panics at run time with <a href=\"../../diagnostics/LYR-RT0002/\"><code>LYR-RT0002</code></a></p>", panics);
 
         var noRun = Markdown.Render("```lyric,no_run\nlet x = 1;\n```\n").Html;
         Assert.Contains("<p class=\"snippet-note no-run\">Compiles; not run here</p>", noRun);
+
+        var ignored = Markdown.Render("```lyric,ignore\npseudocode();\n```\n").Html;
+        Assert.Contains("<p class=\"snippet-note no-run\">Not compiled or run here</p>", ignored);
 
         var runs = Markdown.Render("```lyric\nlet x = 1;\n```\n").Html;
         Assert.DoesNotContain("snippet-note", runs);
@@ -374,13 +383,134 @@ public partial class SiteTests
     }
 
     [Fact]
-    public void The_start_page_shows_a_function_of_the_server_example()
+    public void The_start_page_shows_a_self_contained_modern_hero_program()
     {
-        var source = File.ReadAllText(Path.Combine(Root, SiteBuilder.HomeProgramFile));
-        var function = SiteBuilder.FunctionOf(source, SiteBuilder.HomeProgramFunction);
-        Assert.StartsWith("fn handle(", function);
-        Assert.EndsWith("\n}", function);
-        Assert.Contains("throws", function);
-        Assert.Contains("<span class=\"kw\">fn</span>", Highlighter.Highlight(function));
+        var program = SiteBuilder.HeroProgram;
+        Assert.Contains("fn main(): void", program);
+        Assert.Contains("::", program);
+        Assert.Contains(" & ", program);
+        var lines = program.ReplaceLineEndings("\n").Split('\n');
+        Assert.All(lines, line => Assert.True(line.Length <= 72, $"Hero line exceeds 72 columns ({line.Length}): {line}"));
+        Assert.Contains("<span class=\"kw\">fn</span>", Highlighter.Highlight(program));
+
+        var dir = PackageFixture.Package(("lyric.toml", PackageFixture.AppManifest), ("src/main.lyr", program));
+        var project = Lyric5.Build.Project.ProgramsOf(dir)![0];
+        var compiler = CCompiler.Locate() ?? throw new InvalidOperationException("no C compiler");
+        var (exit, built) = Lyric5.Build.Pipeline.Build(
+            new Lyric5.Build.BuildRequest(project, BuildProfile.Of(Profile.Debug), Target.Host, compiler, "5.0.0-test"),
+            TextWriter.Null);
+        Assert.Equal(0, exit);
+        Assert.NotNull(built);
+        var ran = ProcessRunner.Run(built!, [], TimeSpan.FromMinutes(1));
+        Assert.Equal(0, ran.ExitCode);
+        Assert.Contains("== 8080: true", ran.Stdout);
+    }
+
+    [Fact]
+    public void The_built_start_page_has_preview_badge_and_legacy_comparison()
+    {
+        var home = SiteBuilder.Build(Root, "dev", "main").Single(p => p.Path == SiteBuilder.HomePath).Html;
+        Assert.Contains("5.0 preview (dev)", home);
+        Assert.Contains("href=\"/legacy/\"", home);
+        Assert.Contains("Lyric-Script", home);
+        Assert.Contains("<a href=\"download/\">Download</a>", home);
+    }
+
+    [Fact]
+    public void The_download_page_is_built_with_install_toolchain_lsp_and_active_nav()
+    {
+        var pages = SiteBuilder.Build(Root, "dev", "main");
+        var download = pages.Single(p => p.Path == SiteBuilder.DownloadPath).Html;
+        Assert.Contains("<a class=\"current\" href=\"../download/\">Download</a>", download);
+        Assert.Contains("Linux", download);
+        Assert.Contains("macOS", download);
+        Assert.Contains("Windows", download);
+        Assert.Contains("lyric toolchain", download);
+        Assert.Contains("lyric lsp", download);
+        Assert.Contains("href=\"../releases/\"", download);
+        Assert.Contains("https://github.com/lyriclang/lyric/releases", download);
+    }
+
+    [Fact]
+    public void The_releases_page_renders_clean_bold_without_raw_markers_or_internal_paths()
+    {
+        var releases = SiteBuilder.Build(Root, "dev", "main").Single(p => p.Path == SiteBuilder.ReleasesPath).Html;
+        Assert.DoesNotContain("**", releases);
+        Assert.DoesNotContain("design/v5", releases);
+        Assert.Contains("<strong>A runtime in C:</strong>", releases);
+    }
+
+    [Theory]
+    [InlineData("../std/io/", "../../std/io/")]
+    [InlineData("../diagnostics/LYR-SEM0001/", "../../diagnostics/LYR-SEM0001/")]
+    [InlineData("../spec/01-lexical/", "../../spec/01-lexical/")]
+    [InlineData("../spec/01-lexical.md#top", "../../spec/01-lexical/#top")]
+    [InlineData("../download/", "../../download/")]
+    [InlineData("../releases/", "../../releases/")]
+    [InlineData("../book/", "../../book/")]
+    [InlineData("../Grammar.md", "https://github.com/lyriclang/lyric/blob/main/docs/Grammar.md")]
+    public void BookLink_resolves_site_routes_to_versioned_urls_and_repo_files_to_GitHub(string target, string expected)
+    {
+        var link = SiteBuilder.BookLink(Summary, "book/next/index.html", target, "main");
+        Assert.Equal(expected, link);
+    }
+
+    [Fact]
+    public void Book_summary_part_headers_and_chapter_toc_and_heading_anchors_render()
+    {
+        var summary = Book.ReadSummary("# Book\n\n## Part I: Basics\n\n- [First](first.md)\n", "SUMMARY.md");
+        var site = Site(SiteBuilder.HomePath, SiteBuilder.BookPath, "book/first/index.html", "diagnostics/LYR-SEM0001/index.html");
+        var article = SiteBuilder.BookChapter(summary, summary.Chapters[0], "# First\n\n## Section A\n\n### Sub B\n\n```lyric,compile_fail=LYR-SEM0001\nlet x = 1;\n```\n", "main");
+        var html = Pages.Article(site, "book/first/index.html", article);
+
+        Assert.Contains("<li class=\"sidebar-group\">Part I: Basics</li>", html);
+        Assert.DoesNotContain("<a href=\"\">Part I: Basics</a>", html);
+        Assert.Contains("<aside class=\"on-this-page\" aria-label=\"On this page\">", html);
+        Assert.Contains("<li class=\"level-2\"><a href=\"#section-a\">Section A</a></li>", html);
+        Assert.Contains("<li class=\"level-3\"><a href=\"#sub-b\">Sub B</a></li>", html);
+        Assert.Contains("<h2 id=\"section-a\">Section A<a class=\"heading-anchor\" href=\"#section-a\"", html);
+        Assert.Contains("href=\"../../diagnostics/LYR-SEM0001/\"", html);
+    }
+
+    [Fact]
+    public void Std_pages_have_breadcrumbs_hide_empty_toc_link_diagnostics_and_link_signature_types()
+    {
+        var pages = SiteBuilder.Build(Root, "dev", "main");
+        var stdIndex = pages.Single(p => p.Path == "std/index.html").Html;
+        Assert.DoesNotContain("<aside class=\"on-this-page\"", stdIndex);
+
+        var stdIo = pages.Single(p => p.Path == "std/io/index.html").Html;
+        Assert.Contains("<nav class=\"breadcrumbs\" aria-label=\"Breadcrumb\">", stdIo);
+        Assert.Contains("<a href=\"../../std/\">std</a>", stdIo);
+        Assert.Contains("<span aria-current=\"page\">std.io</span>", stdIo);
+
+        var stdFile = pages.Single(p => p.Path == "std/fs/File/index.html").Html;
+        Assert.Contains("<a href=\"../../../std/\">std</a>", stdFile);
+        Assert.Contains("<a href=\"../../../std/fs/\">std.fs</a>", stdFile);
+        Assert.Contains("<span aria-current=\"page\">File</span>", stdFile);
+        Assert.Contains("<a href=\"../../../std/io/IoError/\"><span class=\"ty\">IoError</span></a>", stdFile);
+
+        var stdCore = pages.Single(p => p.Path == "std/core/index.html").Html;
+        Assert.Contains("<a href=\"../../diagnostics/LYR-RT0008/\"><code>LYR-RT0008</code></a>", stdCore);
+    }
+
+    [Fact]
+    public void Assets_contain_mobile_diag_nowrap_topbar_nowrap_subpath_switcher_copy_and_shortcuts()
+    {
+        Assert.Contains("table.codes td:first-child", Css);
+        Assert.Contains("white-space: nowrap;", Css);
+        Assert.Contains("flex-wrap: nowrap;", Css);
+
+        var versionJs = Theme.Text(Theme.VersionScript);
+        Assert.Contains("location.pathname.slice", versionJs);
+        Assert.Contains("method: \"HEAD\"", versionJs);
+
+        var navJs = Theme.Text(Theme.NavScript);
+        Assert.Contains("copy-code", navJs);
+        Assert.Contains("writeText", navJs);
+
+        var searchJs = Theme.Text(Theme.SearchScript);
+        Assert.Contains("key.toLowerCase() === \"k\"", searchJs);
+        Assert.Contains("key === \"/\"", searchJs);
     }
 }

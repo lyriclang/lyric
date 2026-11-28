@@ -72,7 +72,7 @@ println(f"{small} {int8.min} {int8.max} {uint8.max}");
 Arithmetic stays in its type. A result that does not fit is not cut down to fit: the program
 stops with a panic, in every build profile:
 
-```lyric,no_run
+```lyric,should_panic=LYR-RT0002
 import std.io { println };
 
 let big: int8 = 127;
@@ -104,6 +104,8 @@ error[LYR-SEM0001]: cannot assign 'int' to 'float'
   |               -----   ^^^^^^^^^
   |               |
   |               expected 'float' here
+  |
+  = help: cast explicitly with 'as float'
 ```
 
 `as` converts between any two number types, and says that you know what happens: a float loses

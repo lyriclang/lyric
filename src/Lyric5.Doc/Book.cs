@@ -7,14 +7,21 @@ namespace Lyric5.Doc;
 /// <c>SUMMARY.md</c>, and the name of its page, the file's name without <c>.md</c>.</summary>
 public sealed record Chapter(string Label, string File, string Slug);
 
-/// <summary>The Book's contents: its title and the chapters in reading order.</summary>
-public sealed record BookSummary(string Title, IReadOnlyList<Chapter> Chapters);
+/// <summary>One section of the Book's contents: an optional heading and its chapters.</summary>
+public sealed record BookSection(string? Heading, IReadOnlyList<Chapter> Chapters);
+
+/// <summary>The Book's contents: its title, the chapters in reading order, and optional sections.</summary>
+public sealed record BookSummary(string Title, IReadOnlyList<Chapter> Chapters, IReadOnlyList<BookSection>? Sections = null)
+{
+    /// <summary>The sections in reading order; a summary built without sections yields one unheaded group.</summary>
+    public IReadOnlyList<BookSection> Groups => Sections ?? [new BookSection(null, Chapters)];
+}
 
 /// <summary>
-/// The Book's form. <c>SUMMARY.md</c> gives the title as its first <c>#</c> heading and the
-/// chapters as a list of links, one per line, in the order they are read:
-/// <c>- [Getting started](getting-started.md)</c>. A line of the list that holds no such link is
-/// an error, so a chapter cannot drop out of the Book unseen.
+/// The Book's form. <c>SUMMARY.md</c> gives the title as its first <c>#</c> heading, optional
+/// <c>##</c> part headings, and the chapters as a list of links, one per line, in the order they
+/// are read: <c>- [Getting started](getting-started.md)</c>. A line of the list that holds no such
+/// link is an error, so a chapter cannot drop out of the Book unseen.
 /// </summary>
 public static partial class Book
 {
@@ -29,6 +36,9 @@ public static partial class Book
     {
         string? title = null;
         var chapters = new List<Chapter>();
+        var sections = new List<BookSection>();
+        string? currentHeading = null;
+        var currentChapters = new List<Chapter>();
         var lines = text.ReplaceLineEndings("\n").Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
@@ -38,6 +48,14 @@ public static partial class Book
                 title = line[2..].Trim();
                 continue;
             }
+            if (title is not null && line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                if (currentHeading is not null || currentChapters.Count > 0)
+                    sections.Add(new BookSection(currentHeading, [.. currentChapters]));
+                currentHeading = line[3..].Trim();
+                currentChapters.Clear();
+                continue;
+            }
             var trimmed = line.TrimStart();
             if (!trimmed.StartsWith("- ", StringComparison.Ordinal) && !trimmed.StartsWith("* ", StringComparison.Ordinal))
                 continue;
@@ -45,10 +63,14 @@ public static partial class Book
             if (!m.Success) throw new InvalidDataException($"{name}:{i + 1}: a list line is a chapter, '- [Label](file)'");
             var file = m.Groups["file"].Value;
             if (chapters.Any(c => c.File == file)) throw new InvalidDataException($"{name}:{i + 1}: '{file}' is in the Book twice");
-            chapters.Add(new Chapter(m.Groups["label"].Value, file, Path.GetFileNameWithoutExtension(file)));
+            var chapter = new Chapter(m.Groups["label"].Value, file, Path.GetFileNameWithoutExtension(file));
+            chapters.Add(chapter);
+            currentChapters.Add(chapter);
         }
         if (title is null) throw new InvalidDataException($"{name} has no '# ' title");
-        return new BookSummary(title, chapters);
+        if (currentHeading is not null || currentChapters.Count > 0)
+            sections.Add(new BookSection(currentHeading, [.. currentChapters]));
+        return new BookSummary(title, chapters, sections);
     }
 
     /// <summary>The page path of a chapter under the version root: <c>book/getting-started/</c>.</summary>
@@ -68,6 +90,13 @@ public enum SnippetKind
     /// <summary><c>```lyric,compile_fail=LYR-SEM0001</c>: the check fails with that code and
     /// no other error.</summary>
     CompileFail,
+
+    /// <summary><c>```lyric,ignore</c>: rendered with Lyric highlighting and skipped by the runner.</summary>
+    Ignore,
+
+    /// <summary><c>```lyric,should_panic=LYR-RT0002</c>: builds, runs, exits with 101, and prints
+    /// the expected panic code on standard error.</summary>
+    ShouldPanic,
 }
 
 /// <summary>A Lyric snippet of a chapter.</summary>
@@ -167,9 +196,13 @@ public sealed partial record Snippet(string File, int Line, SnippetKind Kind, st
     {
         if (info == "lyric") return (SnippetKind.Run, null);
         if (info == "lyric,no_run") return (SnippetKind.NoRun, null);
+        if (info == "lyric,ignore") return (SnippetKind.Ignore, null);
         const string fail = "lyric,compile_fail=";
         if (info.StartsWith(fail, StringComparison.Ordinal) && info.Length > fail.Length)
             return (SnippetKind.CompileFail, info[fail.Length..]);
+        const string panic = "lyric,should_panic=";
+        if (info.StartsWith(panic, StringComparison.Ordinal) && info.Length > panic.Length)
+            return (SnippetKind.ShouldPanic, info[panic.Length..]);
         return null;
     }
 }

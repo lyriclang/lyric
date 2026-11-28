@@ -182,7 +182,7 @@ The build reads `raylib.h` with the C compiler, as your package's sources see it
 `include` and `defines`, for the target you build for — and makes the module `rl` of your package:
 in a package `game`, `game.rl`. You import it like any module you wrote:
 
-```text
+```lyric,ignore
 import game.rl { InitWindow, WindowShouldClose, BeginDrawing, EndDrawing, CloseWindow };
 
 fn main(): void {
@@ -212,7 +212,7 @@ fields is a `Ptr<void>` behind its pointer.
 
 A struct's fields are `var`, as C's are: write them in place.
 
-```text
+```lyric,ignore
 var at = Vector2 { x = 400.0, y = 225.0 };
 at.x += 240.0 * GetFrameTime();
 ```
@@ -293,7 +293,7 @@ Many libraries come as an SDK you unpack somewhere: SDL3 for Windows, say, with 
 machine, so the manifest cannot name it. A **build script** can: `build.lyr` at the package's root
 is a program that runs before the package compiles, and `std.build` is how it talks to the build.
 
-```text
+```lyric,ignore
 // build.lyr
 import std.build;
 import std.os;
@@ -332,7 +332,7 @@ programs run on your machine.
 The manifest says what is always so. A build script decides what depends on the build — the target,
 the profile, the environment. `build.target()` tells it what the build is for:
 
-```text
+```lyric,ignore
 // build.lyr
 import std.build;
 

@@ -81,23 +81,26 @@ public static partial class Legacy
             + "</body>\n</html>\n";
     }
 
-    /// <summary>The legacy overview: the old versions, newest first, each its directory.</summary>
+    /// <summary>The legacy overview: the old versions, newest first, each its directory, wrapped
+    /// in the site's standard layout shell.</summary>
     public static string OverviewHtml(IEnumerable<string> versions)
     {
-        var sb = new StringBuilder();
-        sb.Append("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\" />\n")
-          .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n")
-          .Append($"<title>{Html.Text(Layout.LegacyLabel)}</title>\n")
-          .Append("<style>body { font: 15px/1.5 system-ui, sans-serif; max-width: 40em; margin: 3em auto; padding: 0 16px; } ")
-          .Append("ul { columns: 4 8em; padding: 0; list-style: none; }</style>\n")
-          .Append("</head>\n<body>\n")
-          .Append($"<h1>{Html.Text(Layout.LegacyLabel)}</h1>\n")
-          .Append("<p>The documentation of the 1.x–4.x line of Lyric, as each release published it. "
-              + "The language that line built lives on as Lyric-Script; Lyric 5 is at <a href=\"../\">the current site</a>.</p>\n")
-          .Append("<ul>\n");
-        foreach (var v in versions.OrderByDescending(VersionKey))
-            sb.Append($"<li><a href=\"{Html.Attr(v)}/\">{Html.Text(v)}</a></li>\n");
-        return sb.Append("</ul>\n</body>\n</html>\n").ToString();
+        var ordered = versions.OrderByDescending(VersionKey).ToList();
+        var body = new StringBuilder();
+        body.Append("<p>The documentation of the 1.x–4.x line of Lyric, as each release published it. "
+            + "The language that line built lives on as Lyric-Script; Lyric 5 is at <a href=\"../\">the current site</a>.</p>\n")
+          .Append("<h2 id=\"versions\">Versions</h2>\n")
+          .Append("<ul class=\"legacy-versions\">\n");
+        foreach (var v in ordered)
+            body.Append($"<li><a href=\"{Html.Attr(v)}/\">{Html.Text(v)}</a></li>\n");
+        body.Append("</ul>\n");
+
+        var pagePath = $"{Directory}/index.html";
+        var pages = ordered.Select(v => $"{Directory}/{v}/index.html").Prepend("index.html");
+        var site = new SiteContext(Layout.LegacyLabel, pages, SiteContext.DefaultAreas);
+        var navigation = new List<Link> { new("Current Lyric 5", "") };
+        navigation.AddRange(ordered.Select(v => new Link(v, $"{Directory}/{v}/")));
+        return Pages.Article(site, pagePath, new ArticleContent(Layout.LegacyLabel, body.ToString(), navigation, "Legacy"));
     }
 
     private static (int, int, int) VersionKey(string v)

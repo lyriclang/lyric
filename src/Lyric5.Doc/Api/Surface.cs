@@ -213,7 +213,10 @@ public static class SurfaceReader
 
         private static string Linked(string text, Dictionary<string, DocTarget?> targets) =>
             DocLinks.Rewrite(text, target =>
-                targets.TryGetValue(target, out var hit) && KeyOf(hit) is { } key ? $"[{target}]({LinkScheme}{key})" : null);
+            {
+                if (!targets.TryGetValue(target, out var hit) || hit is null) return null;
+                return KeyOf(hit) is { } key ? $"[{target}]({LinkScheme}{key})" : $"`{target}`";
+            });
     }
 
     private sealed class Reader(string text, LinkedDocs? docs, ModuleSymbol? module = null, TypeResult? types = null)

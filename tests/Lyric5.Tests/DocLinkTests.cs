@@ -38,7 +38,7 @@ public class DocLinkTests
             Square,
         }
 
-        /// A box of a [T]; [Crate.get] gives it back.
+        /// A box of a [T] holding [int] or [string]; [Crate.get] gives it back.
         pub struct Crate<T> {
             pub value: T,
 
@@ -111,9 +111,11 @@ public class DocLinkTests
             Assert.Contains($"[{target}]", all);
             Assert.Contains(broken, m => m.Contains($"'[{target}]'", StringComparison.Ordinal));
         }
-        // a type parameter is a name, and no page
-        Assert.Contains("A box of a [T]", pages["geo/Crate/index.html"]);
+        // type parameters and built-in types render as inline code instead of raw brackets
+        Assert.Contains("A box of a <code>T</code> holding <code>int</code> or <code>string</code>", pages["geo/Crate/index.html"]);
         Assert.DoesNotContain(broken, m => m.Contains("'[T]'", StringComparison.Ordinal));
+        Assert.DoesNotContain(broken, m => m.Contains("'[int]'", StringComparison.Ordinal));
+        Assert.DoesNotContain(broken, m => m.Contains("'[string]'", StringComparison.Ordinal));
         Assert.Contains("<code>[InCode]</code>", pages["geo/index.html"]);
         Assert.DoesNotContain(broken, m => m.Contains("InCode", StringComparison.Ordinal));
     }
@@ -129,7 +131,7 @@ public class DocLinkTests
         foreach (var target in Lyric.Sema.DocLinks.LinksIn(Lib + Shapes).Distinct())
         {
             var linked = all.Contains($">{target}</a>", StringComparison.Ordinal);
-            if (target == "T") continue; // the type parameter: neither linked nor reported
+            if (target is "T" or "int" or "string") continue; // no page of their own; rendered as inline code
             Assert.True(linked != reported.Contains(target), $"[{target}]: linked {linked}, reported {reported.Contains(target)}");
         }
         Assert.Equal(3, reported.Count);

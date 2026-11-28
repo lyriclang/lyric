@@ -69,6 +69,9 @@ public class LegacyTests
             var overview = File.ReadAllText(Path.Combine(dir, "legacy", "index.html"));
             Assert.True(overview.IndexOf("href=\"v2.0.0/\"", StringComparison.Ordinal) < overview.IndexOf("href=\"v1.0.0/\"", StringComparison.Ordinal),
                 "the overview lists the newest version first");
+            Assert.Contains("<header class=\"topbar\">", overview);
+            Assert.Contains("href=\"../site.css\"", overview);
+            Assert.Contains("<footer class=\"footer\">", overview);
             Assert.Empty(Legacy.Plan(dir));
         }
         finally { Directory.Delete(dir, recursive: true); }

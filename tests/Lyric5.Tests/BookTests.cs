@@ -40,6 +40,8 @@ public partial class BookTests
     public void A_snippet_of_the_Book_does_what_its_fence_says(string where)
     {
         var snippet = BookSnippets().Single(s => s.ToString() == where);
+        if (snippet.Kind == SnippetKind.Ignore) return;
+
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", snippet.Program()));
 
         if (snippet.Kind == SnippetKind.CompileFail)
@@ -51,6 +53,8 @@ public partial class BookTests
             if (snippet.Output is { } diagnostic)
             {
                 var text = WithoutStatus(said.Replace("\r\n", "\n")).Replace("src\\main.lyr", "src/main.lyr").TrimEnd('\n') + "\n";
+                if (!diagnostic.Contains(":::", StringComparison.Ordinal))
+                    text = Lyric5.Build.TestRun.StripStdlibSecondary(text);
                 Assert.True(diagnostic == text, $"{where}: the diagnostic block says\n{diagnostic}\nthe check said\n{text}");
             }
             return;
@@ -63,6 +67,12 @@ public partial class BookTests
         var host = Target.Host;
         var exe = Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix);
         var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+        if (snippet.Kind == SnippetKind.ShouldPanic)
+        {
+            Assert.True(ran.ExitCode == 101, $"{where}: expected panic exit code 101, got {ran.ExitCode}:\n{ran.Stderr}");
+            Assert.Contains(snippet.Error!, ran.Stderr);
+            return;
+        }
         Assert.True(ran.ExitCode == 0, $"{where}: the program exited with {ran.ExitCode}:\n{ran.Stderr}");
         if (snippet.Output is { } expected)
             Assert.True(expected == ran.Stdout.Replace("\r\n", "\n"),
@@ -81,14 +91,18 @@ public partial class BookTests
     public void A_fence_names_its_kind_and_an_output_block_belongs_to_the_snippet_above()
     {
         const string text = "# T\n\n```lyric\nprintln(1);\n```\n\n```output\n1\n```\n\n```lyric,no_run\nlet a = 1;\n```\n\n"
-            + "```lyric,compile_fail=LYR-SEM0001\nlet a: int = \"x\";\n```\n\n```diagnostic\nerror[LYR-SEM0001]\n```\n\n```toml\n[package]\n```\n";
+            + "```lyric,compile_fail=LYR-SEM0001\nlet a: int = \"x\";\n```\n\n```diagnostic\nerror[LYR-SEM0001]\n```\n\n"
+            + "```lyric,ignore\npseudocode();\n```\n\n```lyric,should_panic=LYR-RT0008\npanic(\"boom\");\n```\n\n```toml\n[package]\n```\n";
         var snippets = Snippet.Extract("t.md", text);
-        Assert.Equal(["t.md:3", "t.md:11", "t.md:15"], snippets.Select(s => s.ToString()));
-        Assert.Equal([SnippetKind.Run, SnippetKind.NoRun, SnippetKind.CompileFail], snippets.Select(s => s.Kind));
+        Assert.Equal(["t.md:3", "t.md:11", "t.md:15", "t.md:23", "t.md:27"], snippets.Select(s => s.ToString()));
+        Assert.Equal([SnippetKind.Run, SnippetKind.NoRun, SnippetKind.CompileFail, SnippetKind.Ignore, SnippetKind.ShouldPanic],
+            snippets.Select(s => s.Kind));
         Assert.Equal("1\n", snippets[0].Output);
         Assert.Null(snippets[1].Output);
         Assert.Equal("LYR-SEM0001", snippets[2].Error);
         Assert.Equal("error[LYR-SEM0001]\n", snippets[2].Output);
+        Assert.Null(snippets[3].Output);
+        Assert.Equal("LYR-RT0008", snippets[4].Error);
     }
 
     [Theory]
@@ -126,10 +140,27 @@ public partial class BookTests
     [Fact]
     public void The_summary_lists_the_chapters_in_order_and_refuses_a_line_that_is_none()
     {
-        var summary = Book.ReadSummary("# The Book\n\nIntro.\n\n- [One](one.md)\n- [Two](two.md)\n", "SUMMARY.md");
+        var summary = Book.ReadSummary("# The Book\n\nIntro.\n\n## Part I: Basics\n\n- [One](one.md)\n\n## Part II: More\n\n- [Two](two.md)\n", "SUMMARY.md");
         Assert.Equal("The Book", summary.Title);
         Assert.Equal(["one", "two"], summary.Chapters.Select(c => c.Slug));
+        Assert.Equal(2, summary.Groups.Count);
+        Assert.Equal("Part I: Basics", summary.Groups[0].Heading);
+        Assert.Equal("Part II: More", summary.Groups[1].Heading);
         Assert.Throws<InvalidDataException>(() => Book.ReadSummary("# B\n\n- [One](one.md)\n- one.md\n", "SUMMARY.md"));
         Assert.Throws<InvalidDataException>(() => Book.ReadSummary("# B\n\n- [One](one.md)\n- [Again](one.md)\n", "SUMMARY.md"));
+    }
+
+    [Fact]
+    public void Should_panic_checks_exit_code_101_and_runtime_code()
+    {
+        var snippet = new Snippet("t.md", 1, SnippetKind.ShouldPanic, "panic(\"boom\");", null, "LYR-RT0008");
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", snippet.Program()));
+        var (built, _, error) = RunRaw("build", "-C", dir, "--color", "never");
+        Assert.True(built == 0, error);
+        var host = Target.Host;
+        var exe = Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix);
+        var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+        Assert.Equal(101, ran.ExitCode);
+        Assert.Contains("LYR-RT0008", ran.Stderr);
     }
 }

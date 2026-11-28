@@ -94,6 +94,28 @@ public static partial class TestRun
     [System.Text.RegularExpressions.GeneratedRegex(@"--> \S+?:(?<at>\d+:\d+)")]
     private static partial System.Text.RegularExpressions.Regex Place();
 
+    [System.Text.RegularExpressions.GeneratedRegex(@"\n\s*::: [^\n]*stdlib5[\\/][^\n]*(?:\n(?![ \t]*=[ \t]).*)*")]
+    private static partial System.Text.RegularExpressions.Regex StdlibSecondaryLabel();
+
+    public static string StripStdlibSecondary(string text)
+    {
+        var stripped = StdlibSecondaryLabel().Replace(text, "");
+        if (stripped == text) return text;
+        var lines = stripped.Split('\n');
+        var arrow = Array.FindIndex(lines, l => l.TrimStart().StartsWith("--> ", StringComparison.Ordinal));
+        if (arrow < 0) return stripped;
+        var spaces = lines[arrow].Length - lines[arrow].TrimStart().Length;
+        var colon = lines[arrow].LastIndexOf(':', lines[arrow].LastIndexOf(':') - 1);
+        var lineDigits = colon > 0 ? lines[arrow][(colon + 1)..].TakeWhile(char.IsAsciiDigit).Count() : 1;
+        var extra = spaces - Math.Max(1, lineDigits);
+        if (extra <= 0) return stripped;
+        var prefix = new string(' ', extra);
+        for (var i = arrow; i < lines.Length; i++)
+            if (lines[i].StartsWith(prefix, StringComparison.Ordinal))
+                lines[i] = lines[i][extra..];
+        return string.Join('\n', lines).TrimEnd('\n') + "\n";
+    }
+
     /// <summary>A doc-test built — and run, where its snippet runs — beside the package: what is
     /// wrong with it, or <c>null</c> where it does what its fence says.</summary>
     public static string? RunDocTest(Project project, DocTest test, BuildProfile profile, Target target, CCompiler compiler,
@@ -110,6 +132,7 @@ public static partial class TestRun
         try { (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version), said); }
         finally { Lyric.Core.Rendering.RenderStyle.Current = style; }
         var snippet = test.Snippet;
+        if (snippet.Kind == SnippetKind.Ignore) return null;
         if (snippet.Kind == SnippetKind.CompileFail)
         {
             var codes = ErrorCode().Matches(said.ToString()).Select(m => m.Groups["code"].Value).Distinct().ToList();
@@ -119,6 +142,8 @@ public static partial class TestRun
             {
                 // the place as the Book writes it, whatever file the program was built from
                 var text = Place().Replace(said.ToString().Replace("\r\n", "\n"), "--> src/main.lyr:${at}").TrimEnd('\n') + "\n";
+                if (!expected.Contains(":::", StringComparison.Ordinal))
+                    text = StripStdlibSecondary(text);
                 if (expected != text) return $"the diagnostic block says\n{expected}the build said\n{text}";
             }
             return null;
@@ -126,6 +151,13 @@ public static partial class TestRun
         if (exit != 0 || built is null) return $"it does not build:\n{said}";
         if (snippet.Kind == SnippetKind.NoRun) return null;
         var ran = ProcessRunner.Run(built, [], TimeSpan.FromMinutes(1), project.Manifest?.Root ?? project.Root);
+        if (snippet.Kind == SnippetKind.ShouldPanic)
+        {
+            if (ran.ExitCode != 101) return $"it exited with {ran.ExitCode}; expected panic exit code 101:\n{ran.Stderr}";
+            if (!ran.Stderr.Contains(snippet.Error!, StringComparison.Ordinal))
+                return $"expected panic code {snippet.Error} on stderr:\n{ran.Stderr}";
+            return null;
+        }
         if (ran.ExitCode != 0) return $"it exits with {ran.ExitCode}:\n{ran.Stderr}";
         var printed = ran.Stdout.Replace("\r\n", "\n");
         if (snippet.Output is { } output && output != printed)

@@ -31,12 +31,13 @@ public static partial class DocPages
     public static IReadOnlyList<Page> Build(Surface surface, SiteContext site)
     {
         var targets = TargetsOf(surface);
+        var typeIndex = new TypeTargetIndex(surface);
         var pages = new List<Page>();
         if (RootModule(surface) is null) pages.Add(Index(surface, site, targets));
         foreach (var module in surface.Modules)
         {
-            pages.Add(ModulePage(surface, site, module, targets));
-            pages.AddRange(module.Items.Where(HasPage).Select(i => TypePage(surface, site, module, i, targets)));
+            pages.Add(ModulePage(surface, site, module, targets, typeIndex));
+            pages.AddRange(module.Items.Where(HasPage).Select(i => TypePage(surface, site, module, i, targets, typeIndex)));
         }
         return pages;
     }
@@ -75,27 +76,28 @@ public static partial class DocPages
         sb.Append("<ul class=\"listing\">\n");
         foreach (var module in surface.Modules)
             sb.Append($"<li>{Layout.Anchor(site, path, new Link(module.Path, Dir(ModulePath(surface, module))))}")
-              .Append(Summary(module.Doc, path, targets)).Append("</li>\n");
+              .Append(Summary(module.Doc, path, targets, site)).Append("</li>\n");
         sb.Append("</ul>\n");
         var navigation = surface.Modules.Select(m => new Link(m.Path, Dir(ModulePath(surface, m)))).ToList();
         return new Page(path, Pages.Reference(site, path,
             new ReferenceContent(surface.Package, sb.ToString(), navigation, surface.Package, [])));
     }
 
-    private static Page ModulePage(Surface surface, SiteContext site, SurfaceModule module, Targets targets)
+    private static Page ModulePage(Surface surface, SiteContext site, SurfaceModule module, Targets targets, TypeTargetIndex typeIndex)
     {
         var path = ModulePath(surface, module);
         var ids = new Ids();
         var sb = new StringBuilder();
         var headings = new List<Heading>();
-        if (module.Doc is { } doc) sb.Append(Text(doc, path, targets));
+        var typeHref = typeIndex.ResolverFor(module, path);
+        if (module.Doc is { } doc) sb.Append(Text(doc, path, targets, site));
         if (module.Path == surface.Package && surface.Modules.Count > 1)
         {
             sb.Append("<h2 id=\"modules\">Modules</h2>\n<ul class=\"listing\">\n");
             headings.Add(new Heading(2, "Modules", "modules"));
             foreach (var other in surface.Modules.Where(m => m != module))
                 sb.Append($"<li>{Layout.Anchor(site, path, new Link(other.Path, Dir(ModulePath(surface, other))))}")
-                  .Append(Summary(other.Doc, path, targets)).Append("</li>\n");
+                  .Append(Summary(other.Doc, path, targets, site)).Append("</li>\n");
             sb.Append("</ul>\n");
         }
 
@@ -112,37 +114,42 @@ public static partial class DocPages
             sb.Append("<div class=\"listed\">")
               .Append(Layout.Anchor(site, path, new Link(item.Name, Dir(TypePath(surface, module, item)))))
               .Append($" <span class=\"kind\">{KindWord(item.Kind)}</span>")
-              .Append(Summary(item.Doc, path, targets)).Append("</div>\n"));
+              .Append(Summary(item.Doc, path, targets, site)).Append("</div>\n"));
         Section("Functions", "functions", module.Items.Where(i => i.Kind == ItemKind.Function),
-            item => Member(sb, headings, ids.Next("fn", item.Name), item, path, targets));
+            item => Member(sb, headings, ids.Next("fn", item.Name), item, path, targets, site, typeHref));
         Section("Constants", "constants", module.Items.Where(i => i.Kind == ItemKind.Constant),
-            item => Member(sb, headings, ids.Next("const", item.Name), item, path, targets));
+            item => Member(sb, headings, ids.Next("const", item.Name), item, path, targets, site, typeHref));
         Section("Type aliases", "aliases", module.Items.Where(i => i.Kind == ItemKind.Alias),
-            item => Member(sb, headings, ids.Next("type", item.Name), item, path, targets));
+            item => Member(sb, headings, ids.Next("type", item.Name), item, path, targets, site, typeHref));
         Section("Extensions", "extensions", module.Items.Where(i => i.Kind == ItemKind.Extension), item =>
         {
             var id = ids.Next("ext", item.Name);
-            Member(sb, headings, id, item, path, targets);
+            Member(sb, headings, id, item, path, targets, site, typeHref);
             foreach (var member in item.Members)
-                Member(sb, null, ids.Next(id + ".method", member.Name), member, path, targets);
+                Member(sb, null, ids.Next(id + ".method", member.Name), member, path, targets, site, typeHref);
         });
 
+        IReadOnlyList<Link>? breadcrumbs = module.Path == surface.Package
+            ? null
+            : [new Link(surface.Package, Dir(IndexPath(surface))), new Link(module.Path, "")];
+
         return new Page(path, Pages.Reference(site, path,
-            new ReferenceContent(module.Path, sb.ToString(), Navigation(surface, module), module.Path, headings)));
+            new ReferenceContent(module.Path, sb.ToString(), Navigation(surface, module), module.Path, headings, breadcrumbs)));
     }
 
-    private static Page TypePage(Surface surface, SiteContext site, SurfaceModule module, Item type, Targets targets)
+    private static Page TypePage(Surface surface, SiteContext site, SurfaceModule module, Item type, Targets targets, TypeTargetIndex typeIndex)
     {
         var path = TypePath(surface, module, type);
         var ids = new Ids();
         var sb = new StringBuilder();
         var headings = new List<Heading>();
-        sb.Append($"<pre class=\"signature\"><code class=\"language-lyric\">{Highlighter.Highlight(type.Signature)}</code></pre>\n");
+        var typeHref = typeIndex.ResolverFor(module, path);
+        sb.Append($"<pre class=\"signature\"><code class=\"language-lyric\">{Highlighter.Highlight(type.Signature, typeHref)}</code></pre>\n");
         if (type.Conformances.Count > 0)
             sb.Append("<p class=\"conforms\">Conforms to ")
               .Append(string.Join(", ", type.Conformances.Select(c => $"<code>{Html.Text(c)}</code>")))
               .Append(".</p>\n");
-        if (type.Doc is { } doc) sb.Append(Text(doc, path, targets));
+        if (type.Doc is { } doc) sb.Append(Text(doc, path, targets, site));
 
         void Section(string title, string id, ItemKind kind, string prefix)
         {
@@ -150,7 +157,7 @@ public static partial class DocPages
             if (list.Count == 0) return;
             sb.Append($"<h2 id=\"{id}\">{Html.Text(title)}</h2>\n");
             headings.Add(new Heading(2, title, id));
-            foreach (var member in list) Member(sb, headings, ids.Next(prefix, member.Name), member, path, targets);
+            foreach (var member in list) Member(sb, headings, ids.Next(prefix, member.Name), member, path, targets, site, typeHref);
         }
 
         Section("Associated types", "associated-types", ItemKind.AssociatedType, "assoc");
@@ -159,9 +166,13 @@ public static partial class DocPages
         Section("Constants", "constants", ItemKind.Constant, "const");
         Section("Methods", "methods", ItemKind.Method, "method");
 
+        IReadOnlyList<Link> breadcrumbs = module.Path == surface.Package
+            ? [new Link(surface.Package, Dir(ModulePath(surface, module))), new Link(type.Name, "")]
+            : [new Link(surface.Package, Dir(IndexPath(surface))), new Link(module.Path, Dir(ModulePath(surface, module))), new Link(type.Name, "")];
+
         var title = $"{KindWord(type.Kind)} {type.Name}";
         return new Page(path, Pages.Reference(site, path,
-            new ReferenceContent(title, sb.ToString(), Navigation(surface, module), module.Path, headings)));
+            new ReferenceContent(title, sb.ToString(), Navigation(surface, module), module.Path, headings, breadcrumbs)));
     }
 
     /// <summary>A module's items as the side navigation: the module, its types, its functions.</summary>
@@ -176,22 +187,23 @@ public static partial class DocPages
         return links;
     }
 
-    private static void Member(StringBuilder sb, List<Heading>? headings, string id, Item item, string path, Targets targets)
+    private static void Member(StringBuilder sb, List<Heading>? headings, string id, Item item, string path, Targets targets,
+        SiteContext site, Func<string, string?> typeHref)
     {
         sb.Append($"<section class=\"member\" id=\"{Html.Attr(id)}\">\n");
-        sb.Append($"<pre class=\"signature\"><code class=\"language-lyric\">{Highlighter.Highlight(item.Signature)}</code></pre>\n");
+        sb.Append($"<pre class=\"signature\"><code class=\"language-lyric\">{Highlighter.Highlight(item.Signature, typeHref)}</code></pre>\n");
         if (item.Conformances.Count > 0)
             sb.Append("<p class=\"conforms\">Conforms to ")
               .Append(string.Join(", ", item.Conformances.Select(c => $"<code>{Html.Text(c)}</code>")))
               .Append(".</p>\n");
-        if (item.Doc is { } doc) sb.Append(Text(doc, path, targets));
+        if (item.Doc is { } doc) sb.Append(Text(doc, path, targets, site));
         sb.Append("</section>\n");
         headings?.Add(new Heading(3, item.Name, id));
     }
 
     /// <summary>A doc text as HTML: its headings two levels down, so <c># Panics</c> stands under
     /// the member it belongs to.</summary>
-    private static string Text(string doc, string path, Targets targets)
+    private static string Text(string doc, string path, Targets targets, SiteContext site)
     {
         var shifted = new StringBuilder();
         var fenced = false;
@@ -200,21 +212,32 @@ public static partial class DocPages
             if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) fenced = !fenced;
             shifted.Append(!fenced && line.StartsWith('#') ? "###" + line : line).Append('\n');
         }
-        return Markdown.Render(shifted.ToString()).Html;
+        return Markdown.Render(shifted.ToString(),
+            diagnosticHref: DiagnosticHref(site, path),
+            autoLinkDiagnostics: true).Html;
     }
 
     /// <summary>The first sentence of a doc text, for a listing; nothing where there is no text.</summary>
-    private static string Summary(string? doc, string path, Targets targets)
+    private static string Summary(string? doc, string path, Targets targets, SiteContext site)
     {
         if (doc is null) return "";
         var paragraph = Linked(doc, path, targets).Replace("\r\n", "\n").Split("\n\n")[0].Replace('\n', ' ').Trim();
         var end = SentenceEnd().Match(paragraph);
         var first = end.Success ? paragraph[..(end.Index + 1)] : paragraph;
-        var html = Markdown.Render(first).Html.Trim();
+        var html = Markdown.Render(first,
+            diagnosticHref: DiagnosticHref(site, path),
+            autoLinkDiagnostics: true).Html.Trim();
         if (html.StartsWith("<p>", StringComparison.Ordinal) && html.EndsWith("</p>", StringComparison.Ordinal))
             html = html[3..^4];
         return $" <span class=\"summary\">— {html}</span>";
     }
+
+    private static Func<string, string?> DiagnosticHref(SiteContext site, string pagePath) =>
+        code =>
+        {
+            var target = $"diagnostics/{code}/";
+            return site.Has(target) ? Layout.Href(pagePath, target) : null;
+        };
 
     [GeneratedRegex(@"[.!?](?=\s+[A-Z`\[(])")]
     private static partial Regex SentenceEnd();
@@ -260,6 +283,55 @@ public static partial class DocPages
             }
         }
         return targets;
+    }
+
+    /// <summary>Resolves type names inside rendered item signatures to their reference pages.</summary>
+    private sealed class TypeTargetIndex
+    {
+        private readonly Dictionary<string, Dictionary<string, string>> _byModule = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _unique = new(StringComparer.Ordinal);
+        private readonly string _coreModule;
+        private readonly string _collectionsModule;
+
+        public TypeTargetIndex(Surface surface)
+        {
+            _coreModule = $"{surface.Package}.core";
+            _collectionsModule = $"{surface.Package}.collections";
+            foreach (var module in surface.Modules)
+            {
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var item in module.Items)
+                {
+                    string? target = null;
+                    if (HasPage(item)) target = Dir(TypePath(surface, module, item));
+                    else if (item.Kind == ItemKind.Alias) target = Dir(ModulePath(surface, module)) + "#" + Anchor("type", item.Name);
+                    if (target is null) continue;
+                    map.TryAdd(item.Name, target);
+                    if (!_unique.TryGetValue(item.Name, out var existing)) _unique[item.Name] = target;
+                    else if (existing != target) _unique[item.Name] = null;
+                }
+                _byModule[module.Path] = map;
+            }
+        }
+
+        public Func<string, string?> ResolverFor(SurfaceModule currentModule, string pagePath)
+        {
+            var selfDir = Dir(pagePath);
+            return name =>
+            {
+                string? target = null;
+                if (_byModule.TryGetValue(currentModule.Path, out var local) && local.TryGetValue(name, out var localHit))
+                    target = localHit;
+                else if (_byModule.TryGetValue(_coreModule, out var core) && core.TryGetValue(name, out var coreHit))
+                    target = coreHit;
+                else if (_byModule.TryGetValue(_collectionsModule, out var cols) && cols.TryGetValue(name, out var colHit))
+                    target = colHit;
+                else if (_unique.TryGetValue(name, out var uniqueHit))
+                    target = uniqueHit;
+                if (target is null || target == selfDir) return null;
+                return Layout.Href(pagePath, target);
+            };
+        }
     }
 
     /// <summary>The first anchor of a name and kind, as <see cref="Ids"/> gives it.</summary>

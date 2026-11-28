@@ -1,8 +1,9 @@
 namespace Lyric5.Doc;
 
 /// <summary>A labelled target under the version root: <c>book/</c>, <c>releases/</c>, or a
-/// page's anchor <c>#v5-0-0</c>.</summary>
-public sealed record Link(string Label, string Target);
+/// page's anchor <c>#v5-0-0</c>. When <paramref name="IsHeader"/> is set, the navigation renders
+/// the label as a non-clickable group heading.</summary>
+public sealed record Link(string Label, string Target, bool IsHeader = false);
 
 /// <summary>
 /// What every page of one version shares: the version's name, the areas of the header and the

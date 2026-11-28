@@ -37,7 +37,7 @@ public partial class FormatterProofTests
         var book = Path.Combine(Root, "docs", "book");
         foreach (var chapter in Directory.GetFiles(book, "*.md").Order(StringComparer.Ordinal))
         foreach (var snippet in Snippet.Extract(Path.GetFileName(chapter), File.ReadAllText(chapter)))
-            if (snippet.Kind != SnippetKind.CompileFail)
+            if (snippet.Kind is not (SnippetKind.CompileFail or SnippetKind.Ignore))
                 yield return new Program("book/" + snippet, [("lyric.toml", PackageFixture.AppManifest), ("src/main.lyr", snippet.Program())]);
     }
 

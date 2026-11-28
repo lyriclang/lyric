@@ -109,13 +109,20 @@ public static partial class Versions
     }
 
     /// <summary>Adds <paramref name="version"/> to the list in <paramref name="siteRoot"/> and
-    /// writes the list and the root page; the list it wrote.</summary>
+    /// writes the list, the root page, and the theme assets needed by root-level pages such as
+    /// <c>legacy/</c>; returns the list it wrote.</summary>
     public static IReadOnlyList<SiteVersionEntry> Update(string siteRoot, string version)
     {
         var list = With(Read(siteRoot), version);
         Directory.CreateDirectory(siteRoot);
         File.WriteAllText(Path.Combine(siteRoot, ListFile), Json(list), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(siteRoot, RootPage), RootHtml(Landing(list)), new UTF8Encoding(false));
+        foreach (var (path, bytes) in Theme.Files())
+        {
+            var full = Path.Combine(siteRoot, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllBytes(full, bytes);
+        }
         return list;
     }
 }

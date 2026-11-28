@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using Lyric.Core;
 using Lyric5.Doc;
 using Lyric5.Doc.Api;
@@ -6,13 +8,33 @@ using Lyric5.Build;
 namespace Lyric5.Site;
 
 /// <summary>The pages of one version of the site, from the repository's files.</summary>
-public static class SiteBuilder
+public static partial class SiteBuilder
 {
     public const string HomePath = "index.html";
     public const string ReleasesPath = "releases/index.html";
+    public const string DownloadPath = "download/index.html";
 
-    /// <summary>The program beside the start page's headline: the request handler of the JSON
-    /// server example, a function that throws and the code that calls what throws.</summary>
+    /// <summary>The self-contained program beside the start page's headline.</summary>
+    public const string HeroProgram = """
+        import std.io { println };
+        import std.core { ParseError };
+
+        struct Port :: Equatable & Hashable {
+            number: int,
+        }
+
+        fn parsePort(text: string): Port throws ParseError {
+            let n = try int.parse(text);
+            return Port { number = n };
+        }
+
+        fn main(): void {
+            let p = try! parsePort("8080");
+            println(f"{p:?} == 8080: {p == Port { number = 8080 }}");
+        }
+        """;
+
+    /// <summary>The request handler example file kept for reference tests.</summary>
     public const string HomeProgramFile = "examples/jsonserver/src/main.lyr";
     public const string HomeProgramFunction = "handle";
 
@@ -41,7 +63,8 @@ public static class SiteBuilder
     public static string SpecPin(string root) => File.ReadAllText(Path.Combine(root, SpecPinFile)).Trim();
 
     /// <summary>The version's pages: the start page, the Book, the diagnostic catalog, the
-    /// releases, and the specification where a checkout of it is given.</summary>
+    /// releases, the download page, the standard library, and the specification where a checkout
+    /// of it is given.</summary>
     /// <param name="gitRef">The branch or tag a link into the repository's files points at.</param>
     public static List<Page> Build(string root, string version, string gitRef, SpecSource? spec = null)
     {
@@ -53,19 +76,19 @@ public static class SiteBuilder
         IReadOnlyList<SpecChapter> specChapters = spec is null ? [] : SpecPages.Chapters(spec);
         var std = StdOf(root, version);
 
-        var paths = new List<string> { HomePath, ReleasesPath, BookPath };
+        var paths = new List<string> { HomePath, ReleasesPath, DownloadPath, BookPath };
         paths.AddRange(summary.Chapters.Select(c => SiteContext.FileOf(Book.PageOf(c))));
         paths.AddRange(CatalogPages.Paths(catalog));
         if (spec is not null) paths.AddRange(SpecPages.Paths(specChapters));
         paths.AddRange(DocPages.PathsOf(std));
         var site = new SiteContext(version, paths, SiteContext.DefaultAreas);
 
-        var program = FunctionOf(File.ReadAllText(Path.Combine(root, HomeProgramFile)), HomeProgramFunction);
         var changelog = File.ReadAllText(Path.Combine(root, "CHANGELOG.md"));
         var pages = new List<Page>
         {
-            new(HomePath, Pages.Home(site, HomePath, Home(program))),
+            new(HomePath, Pages.Home(site, HomePath, Home(HeroProgram, version))),
             new(ReleasesPath, Pages.Article(site, ReleasesPath, Releases(changelog, gitRef))),
+            new(DownloadPath, Pages.Article(site, DownloadPath, Download())),
             new(BookPath, Pages.Article(site, BookPath, BookIndex(summary, summaryText, gitRef))),
         };
         foreach (var chapter in summary.Chapters)
@@ -98,28 +121,45 @@ public static class SiteBuilder
     }
 
     /// <summary>A chapter's page: its text under its own title, the Book's contents beside it,
-    /// the chapters before and after it below.</summary>
+    /// its headings on the right, and the chapters before and after it below.</summary>
     public static ArticleContent BookChapter(BookSummary summary, Chapter chapter, string text, string gitRef)
     {
         var path = SiteContext.FileOf(Book.PageOf(chapter));
-        var rendered = Markdown.Render(text, target => BookLink(summary, path, target, gitRef), dropTitle: true);
+        var rendered = Markdown.Render(
+            text,
+            target => BookLink(summary, path, target, gitRef),
+            dropTitle: true,
+            diagnosticHref: code => Layout.Href(path, $"diagnostics/{code}/"));
         var title = rendered.Headings.FirstOrDefault(h => h.Level == 1)?.Text ?? chapter.Label;
         var at = summary.Chapters.ToList().IndexOf(chapter);
         var previous = at == 0 ? new Link(summary.Title, "book/") : ChapterLink(summary.Chapters[at - 1]);
         var next = at + 1 < summary.Chapters.Count ? ChapterLink(summary.Chapters[at + 1]) : null;
-        return new ArticleContent(title, rendered.Html, BookNavigation(summary), chapter.Label, previous, next);
+        return new ArticleContent(title, rendered.Html, BookNavigation(summary), chapter.Label, previous, next, rendered.Headings);
     }
 
     private static Link ChapterLink(Chapter chapter) => new(chapter.Label, Book.PageOf(chapter));
 
-    private static IReadOnlyList<Link> BookNavigation(BookSummary summary) =>
-        [new Link(summary.Title, "book/"), .. summary.Chapters.Select(ChapterLink)];
+    private static IReadOnlyList<Link> BookNavigation(BookSummary summary)
+    {
+        var links = new List<Link> { new(summary.Title, "book/") };
+        foreach (var group in summary.Groups)
+        {
+            if (group.Heading is { } heading)
+                links.Add(new Link(heading, "", IsHeader: true));
+            links.AddRange(group.Chapters.Select(ChapterLink));
+        }
+        return links;
+    }
+
+    private static readonly string[] SiteAreas = ["book", "std", "spec", "diagnostics", "download", "releases"];
 
     /// <summary>
     /// Where a link of the Book's page at <paramref name="pagePath"/> points on the site: a
-    /// chapter's file to the chapter's page, relative to the page, an anchor kept; another file of
-    /// the repository, relative to the Book's directory, to that file on GitHub; a web address or
-    /// an anchor as written.
+    /// chapter's file to the chapter's page, relative to the page, an anchor kept; a relative
+    /// site route such as <c>../std/io/</c>, <c>../diagnostics/LYR-SEM0001/</c>, <c>../spec/...</c>,
+    /// <c>../download/</c>, <c>../releases/</c> to that versioned site URL; another file of the
+    /// repository, relative to the Book's directory, to that file on GitHub; a web address or an
+    /// anchor as written.
     /// </summary>
     public static string BookLink(BookSummary summary, string pagePath, string target, string gitRef)
     {
@@ -131,12 +171,53 @@ public static class SiteBuilder
         var anchor = hash < 0 ? "" : target[hash..];
         if (summary.Chapters.FirstOrDefault(c => c.File == file) is { } chapter)
             return Layout.Href(pagePath, Book.PageOf(chapter)) + anchor;
-        var repositoryPath = Path.GetRelativePath(".", Path.Combine(BookDirectory, file)).Replace('\\', '/');
+        if (TrySiteAreaTarget(file, out var siteTarget))
+            return Layout.Href(pagePath, siteTarget) + anchor;
+        var repositoryPath = NormalizePath(BookDirectory + "/" + file);
         return RepositoryLink(repositoryPath + anchor, gitRef);
     }
 
+    private static bool TrySiteAreaTarget(string file, out string siteTarget)
+    {
+        if (file.StartsWith("../", StringComparison.Ordinal))
+        {
+            var after = file[3..];
+            foreach (var area in SiteAreas)
+            {
+                if (after == area)
+                {
+                    siteTarget = area + "/";
+                    return true;
+                }
+                if (after.StartsWith(area + "/", StringComparison.Ordinal))
+                {
+                    if (area == "spec" && after.EndsWith(".md", StringComparison.Ordinal))
+                        after = after[..^3] + "/";
+                    else if (!after.EndsWith('/') && !after[(after.LastIndexOf('/') + 1)..].Contains('.'))
+                        after += "/";
+                    siteTarget = after;
+                    return true;
+                }
+            }
+        }
+        siteTarget = "";
+        return false;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        var parts = new List<string>();
+        foreach (var part in path.Split('/'))
+        {
+            if (part is "" or ".") continue;
+            if (part == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); }
+            else parts.Add(part);
+        }
+        return string.Join('/', parts);
+    }
+
     /// <summary>What the start page says, around <paramref name="program"/>.</summary>
-    public static HomeContent Home(string program) => new(
+    public static HomeContent Home(string program, string version = "dev") => new(
         Headline: "Lyric: native programs, plainly written.",
         Lead: "A statically typed language for applications, command-line tools and servers. "
               + "It compiles through C to one binary per program, runs its tasks on coroutines with "
@@ -158,20 +239,151 @@ public static class SiteBuilder
             new Entry(new Link("The Book", "book/"), "The language from the first program to a server, chapter by chapter."),
             new Entry(new Link("Standard library", "std/"), "Every module, type and function of std."),
             new Entry(new Link("Specification", "spec/"), "The rules of the language, precisely."),
-        ]);
+        ],
+        Status: version == "dev" ? "5.0 preview (dev)" : $"Lyric {version}",
+        LegacyNote: "Lyric 5 compiles to native binaries through C. Looking for the archived 1.x–4.x interpreted line (Lyric-Script)? See");
+
+    /// <summary>The download page: install instructions per platform, <c>lyric toolchain</c>,
+    /// editor LSP setup, and release links.</summary>
+    public static ArticleContent Download()
+    {
+        const string markdown = """
+            Lyric 5 is in **5.0 preview (`dev`)**. Rolling development builds are published for Linux,
+            macOS, and Windows from every change on `main` — see [Releases](releases/) and
+            [GitHub Releases](https://github.com/lyriclang/lyric/releases).
+
+            ## Installing
+
+            Take the archive for your platform from
+            [the `dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev)
+            and unpack it where you keep tools.
+
+            ### Linux (x64 and ARM64)
+
+            ```sh
+            mkdir -p ~/.local/lyric
+            tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+            export PATH="$HOME/.local/lyric:$PATH"
+            ```
+
+            For ARM64 (`aarch64`), use `lyric-5.0.0-dev.*-linux-arm64.tar.gz`.
+
+            ### macOS (Apple Silicon and Intel)
+
+            ```sh
+            mkdir -p ~/.local/lyric
+            tar -xzf lyric-5.0.0-dev.*-macos-arm64.tar.gz -C ~/.local/lyric
+            export PATH="$HOME/.local/lyric:$PATH"
+            ```
+
+            For Intel Macs, use `lyric-5.0.0-dev.*-macos-x64.tar.gz`.
+
+            ### Windows (x64)
+
+            Download `lyric-5.0.0-dev.*-windows-x64.zip`, extract it, and add the directory to `PATH`:
+
+            ```text
+            Expand-Archive lyric-5.0.0-dev.*-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"
+            ```
+
+            ### C compiler and verification
+
+            Lyric compiles programs through C into native binaries. Install the pinned `zig` C compiler
+            with `lyric5 toolchain install zig` (or ensure `zig`, `clang`, or `gcc` is on `PATH`, or
+            set `LYRIC_CC`), then verify your installation:
+
+            ```sh
+            lyric5 --version
+            ```
+
+            Preview archives carry the command name `lyric5` until the 5.0.0 release. For signature
+            verification keys and step-by-step setup, see [Getting started](book/getting-started/).
+
+            ## Managing toolchains
+
+            `lyric toolchain` manages side-by-side toolchain installations under `~/.lyric` (or
+            `LYRIC_HOME`), verifying signatures and hashes before activating them:
+
+            ```sh
+            lyric toolchain install dev          # or stable, or a version such as 5.0.0
+            lyric toolchain install zig          # installs the pinned Zig C compiler
+            lyric toolchain list                 # installed toolchains (--available for channels)
+            lyric toolchain default 5.0.0        # sets the default toolchain
+            lyric toolchain update               # installs the newest build on the active channel
+            ```
+
+            Pin a package's minimum toolchain in `lyric.toml`:
+
+            ```toml
+            [package]
+            name = "hello"
+            version = "0.1.0"
+            toolchain = "5.0"
+            ```
+
+            ## Editor setup (LSP and debugger)
+
+            The toolchain ships both a Language Server Protocol server (`lyric lsp`) and a Debug
+            Adapter Protocol bridge (`lyric dap` over `lldb-dap`):
+
+            - **Diagnostics, hover, go-to-definition, completion, rename, and quick fixes**: run `lyric lsp`
+              over stdio.
+            - **Source-level debugging**: run `lyric dap` with `lldb-dap` installed beside the toolchain.
+            - **IDE extensions**: install the Lyric extension for VS Code or JetBrains IDEs, or point any
+              LSP-capable editor (such as Neovim or Helix) at `lyric lsp`:
+
+            ```toml
+            # Example editor LSP command
+            command = "lyric"
+            args = ["lsp"]
+            ```
+
+            ## Releases
+
+            Read the changelog on [Releases](releases/) or download release archives and checksums from
+            [GitHub Releases](https://github.com/lyriclang/lyric/releases).
+            """;
+
+        var rendered = Markdown.Render(markdown, target =>
+            target.Contains("://", StringComparison.Ordinal) || target.StartsWith('#')
+                ? target
+                : Layout.Href(DownloadPath, target));
+        var nav = rendered.Headings
+            .Where(h => h.Level == 2)
+            .Select(h => new Link(h.Text, "#" + h.Anchor))
+            .ToList();
+        return new ArticleContent("Download", rendered.Html, nav, "Download", OnThisPage: rendered.Headings);
+    }
+
+    [GeneratedRegex(@"\[`design/v5/[^`]+`\]\(design/v5/[^)]+\)")]
+    private static partial Regex InternalPlanLink();
+
+    [GeneratedRegex(@"`design/v5/[^`]+`")]
+    private static partial Regex InternalDesignCode();
+
+    [GeneratedRegex(@"\*\*([^*\n]+?)\s*\(M\d+[a-c]?\*\*\s*—[\s\S]*?\*\*\):\*\*")]
+    private static partial Regex MilestoneBoldHeading();
 
     /// <summary>The releases page: every version's section of the changelog, from the first
     /// <c>## </c> heading on, with the versions as the side navigation.</summary>
     public static ArticleContent Releases(string changelog, string gitRef)
     {
         var start = changelog.IndexOf("\n## ", StringComparison.Ordinal);
-        var sections = start < 0 ? "" : changelog[(start + 1)..];
+        var sections = start < 0 ? "" : SanitizeReleasesMarkdown(changelog[(start + 1)..]);
         var rendered = Markdown.Render(sections, target => RepositoryLink(target, gitRef));
         var versions = rendered.Headings
             .Where(h => h.Level == 2)
             .Select(h => new Link(h.Text, "#" + h.Anchor))
             .ToList();
         return new ArticleContent("Releases", rendered.Html, versions, "Releases");
+    }
+
+    private static string SanitizeReleasesMarkdown(string markdown)
+    {
+        var text = MilestoneBoldHeading().Replace(markdown, "**$1:**");
+        text = InternalPlanLink().Replace(text, "the implementation plan");
+        text = InternalDesignCode().Replace(text, "internal notes");
+        return text;
     }
 
     /// <summary>

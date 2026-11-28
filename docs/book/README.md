@@ -15,7 +15,9 @@ show code the compiler does not take.
 |---|---|
 | ` ```lyric ` | builds, runs and exits with 0 |
 | ` ```lyric,no_run ` | builds; for code that waits for input, a network or a file |
+| ` ```lyric,ignore ` | highlighted as Lyric and skipped by the test runner |
 | ` ```lyric,compile_fail=LYR-SEM0001 ` | the check fails with that code and no other error |
+| ` ```lyric,should_panic=LYR-RT0002 ` | builds, runs, exits with 101 and prints that panic code on stderr |
 | ` ```output ` right below a `lyric` snippet | exactly what the snippet prints |
 | ` ```diagnostic ` right below a `compile_fail` snippet | exactly what `lyric check` says about it, as the program is built (a snippet with `fn main` keeps its line numbers) |
 | ` ```text `, ` ```toml `, ` ```sh ` … | nothing |
