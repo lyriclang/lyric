@@ -479,4 +479,32 @@ public sealed class DefinitionProtocolTests
 
         Assert.Equal(JsonValueKind.Null, response.GetProperty("result").ValueKind);
     }
+
+    [Fact]
+    public void Grouped_import_subgroup_leaf_and_self_jump_to_targets()
+    {
+        static DefinitionTarget? JumpAt(string programWithMarker, out CompileResult result)
+        {
+            var offset = programWithMarker.IndexOf('$');
+            Assert.True(offset >= 0);
+            var program = programWithMarker.Remove(offset, 1);
+            var path = Path.Combine(AppContext.BaseDirectory, "grouped_def.lyr");
+            result = Single.Check(path, program);
+            Assert.NotNull(result.Model);
+            var file = DiagnosticMapper.FindFile(result.Sources, path);
+            return DefinitionProvider.At(result.Model, result.Model.Entry, file, offset);
+        }
+
+        var leaf = JumpAt("import std { io { pri$ntln } };\nfn main(): void { println(\"a\"); }\n", out var r1);
+        Assert.NotNull(leaf);
+        Assert.EndsWith("std/io.lyr", r1.Sources.GetPath(leaf.File).Replace('\\', '/'));
+
+        var sub = JumpAt("import std { i$o { println } };\nfn main(): void { println(\"a\"); }\n", out var r2);
+        Assert.NotNull(sub);
+        Assert.EndsWith("std/io.lyr", r2.Sources.GetPath(sub.File).Replace('\\', '/'));
+
+        var selfLeaf = JumpAt("import std { io { se$lf } };\nfn main(): void { io.println(\"a\"); }\n", out var r3);
+        Assert.NotNull(selfLeaf);
+        Assert.EndsWith("std/io.lyr", r3.Sources.GetPath(selfLeaf.File).Replace('\\', '/'));
+    }
 }

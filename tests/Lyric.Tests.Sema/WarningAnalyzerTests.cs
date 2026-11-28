@@ -416,4 +416,42 @@ public class WarningAnalyzerTests
         Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
         Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-SEM0071");
     }
+
+    [Fact]
+    public void Grouped_import_reports_per_leaf_unused_and_safe_subtree_fixes()
+    {
+        const string source = """
+            import std { io { println, eprintln }, math { abs, sqrt } };
+
+            fn main(): void {
+                println("ok");
+            }
+            """;
+        var de = Check(source, withStdlib: true);
+        var unused = de.Diagnostics.Where(d => d.Code == "LYR-SEM0072").ToList();
+        Assert.Equal(3, unused.Count);
+        Assert.Contains(unused, d => d.Message.Contains("import 'eprintln'"));
+        Assert.Contains(unused, d => d.Message.Contains("import 'abs'"));
+        Assert.Contains(unused, d => d.Message.Contains("import 'sqrt'"));
+        Assert.DoesNotContain(unused, d => d.Message.Contains("import 'println'"));
+
+        var fixes = unused.SelectMany(d => d.Notes ?? []).Select(n => n.Fix).Where(f => f is not null)
+            .Select(f => f!.Value).DistinctBy(f => (f.Span.Start, f.Span.End, f.Text)).ToList();
+        var applied = SourceEdits.Apply(source, fixes);
+        Assert.Contains("import std { io { println } };", applied);
+        Assert.DoesNotContain("math", applied);
+    }
+
+    [Fact]
+    public void Grouped_import_with_self_leaf_tracks_usage()
+    {
+        var deUnused = Check("import std { io { self as ioMod, println } };\n\nfn main(): void {\n    println(\"hi\");\n}\n",
+            withStdlib: true);
+        var warn = Assert.Single(deUnused.Diagnostics, d => d.Code == "LYR-SEM0072");
+        Assert.Contains("import 'ioMod'", warn.Message);
+
+        var deUsed = Check("import std { io { self as ioMod, println } };\n\nfn main(): void {\n    ioMod.eprintln(\"x\");\n    println(\"hi\");\n}\n",
+            withStdlib: true);
+        Assert.DoesNotContain(deUsed.Diagnostics, d => d.Code == "LYR-SEM0072");
+    }
 }

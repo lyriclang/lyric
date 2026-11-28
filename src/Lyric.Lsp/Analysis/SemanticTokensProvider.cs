@@ -91,22 +91,36 @@ public static class SemanticTokensProvider
             if (decl is not ImportDecl { Clause: ImportSelective selective } import) continue;
             if (ModuleOf(model, root) is not { } module) continue;
 
-            for (var i = 0; i < selective.Names.Length && i < selective.NameSpans.Length; i++)
+            var basePath = model.Compilation.TryResolveImportPath(module, import.Path, out var bp) ? bp : import.Path;
+            WalkImportTokens(basePath, selective.EffectiveItems());
+
+            void WalkImportTokens(string[] prefix, IReadOnlyList<ImportNode> items)
             {
-                if (module.Members.LookupLocal(selective.Names[i]) is not ImportBindingSymbol
-                    binding) continue;
-                if (!ReferenceEquals(binding.Declaration, import)) continue;
+                foreach (var item in items)
+                {
+                    switch (item)
+                    {
+                        case ImportSubgroup sub:
+                            WalkImportTokens([.. prefix, .. sub.Path], sub.Items);
+                            break;
+                        case ImportLeaf leaf:
+                            var boundName = leaf.BoundName(prefix);
+                            if (module.Members.LookupLocal(boundName) is not ImportBindingSymbol binding) break;
+                            if (!ReferenceEquals(binding.Declaration, import)) break;
 
-                var target = ReferenceProvider.Target(binding);
-                if (Classify(target, methods) is not { } type) continue;
+                            var target = ReferenceProvider.Target(binding);
+                            if (Classify(target, methods) is not { } type) break;
 
-                var span = selective.NameSpans[i];
-                if (span.File != file || span.IsEmpty) continue;
+                            var span = leaf.NameSpan;
+                            if (span.File != file || span.IsEmpty) break;
 
-                var start = SpanMapper.ToRange(sources, span).Start;
-                if (range is not null && (start.Line < range.Start.Line || start.Line > range.End.Line)) continue;
-                tokens.Add((start.Line, start.Character, span.Length, type,
-                    Modifiers(target, node: null)));
+                            var start = SpanMapper.ToRange(sources, span).Start;
+                            if (range is not null && (start.Line < range.Start.Line || start.Line > range.End.Line)) break;
+                            tokens.Add((start.Line, start.Character, span.Length, type,
+                                Modifiers(target, node: null)));
+                            break;
+                    }
+                }
             }
         }
 

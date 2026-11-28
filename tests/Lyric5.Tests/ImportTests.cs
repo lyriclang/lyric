@@ -98,4 +98,51 @@ public class ImportTests
         Assert.Equal(1, exit);
         Assert.Contains("error[LYR-PAR0053]: an import is its module's own — 'pub import' passes it on", error);
     }
+
+    [Fact]
+    public void Grouped_import_trees_and_self_prefix_compile_and_run_across_modules()
+    {
+        var helpers = """
+            pub fn greet(): string {
+                return "hi";
+            }
+            """;
+        var math = """
+            pub fn add(a: int, b: int): int {
+                return a + b;
+            }
+
+            pub fn mul(a: int, b: int): int {
+                return a * b;
+            }
+            """;
+        var facade = """
+            pub import self.helpers { greet, math { add } };
+            """;
+        var main = """
+            import std { io { println }, path { stem } };
+            import self.helpers.math { self as m };
+            import self.facade { greet, add };
+
+            fn main(): void {
+                println(f"{greet()} {add(2, 3)} {m.mul(4, 5)} {stem("a/b.lyr")}");
+            }
+            """;
+        var dir = Package(
+            ("lyric.toml", AppManifest),
+            ("src/helpers.lyr", helpers),
+            ("src/helpers/math.lyr", math),
+            ("src/facade.lyr", facade),
+            ("src/main.lyr", main));
+        Assert.Equal("hi 5 20 b\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Fact]
+    public void Self_prefix_in_single_file_mode_is_refused_with_RES0003()
+    {
+        var dir = Package(("main.lyr", "import self.helpers { greet };\n\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("build", Path.Combine(dir, "main.lyr"), "--emit", "ir");
+        Assert.Equal(1, exit);
+        Assert.Contains("error[LYR-RES0003]: cannot find module 'self.helpers'", error);
+    }
 }

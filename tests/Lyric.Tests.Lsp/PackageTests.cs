@@ -239,4 +239,26 @@ public sealed class PackageTests : IDisposable
         }
         Assert.Fail("no diagnostics arrived for the test module");
     }
+
+    [Fact]
+    public async Task Self_prefix_and_grouped_imports_resolve_and_complete_in_package()
+    {
+        WriteManifest(AppManifest);
+        Directory.CreateDirectory(Path.Combine(_dir, "app", "src", "helpers"));
+        File.WriteAllText(Path.Combine(_dir, "app", "src", "helpers", "math.lyr"), """
+            pub fn add(a: int, b: int): int { return a + b; }
+            """);
+
+        var uri = DocumentUri.FromFilePath(EntryPath);
+        await using var harness = new ServerHarness();
+        await harness.InitializeAsync();
+
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, """
+            import self { helpers { math { add, self as m } } };
+
+            fn main(): int { return add(1, 2) + m.add(3, 4); }
+            """));
+        var published = await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics);
+        Assert.Empty(Diagnostics(published).EnumerateArray());
+    }
 }

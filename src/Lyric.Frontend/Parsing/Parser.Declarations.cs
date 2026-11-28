@@ -429,38 +429,113 @@ public sealed partial class Parser
     {
         _buffer.Advance(); // 'import'
         var path = ParseDottedName();
+        for (var i = 1; i < path.Length; i++)
+        {
+            if (path[i] == "self")
+                _de.Report("LYR-PAR0026", Severity.Error, start,
+                    "'self' can only appear as the leading package root or as a leaf inside '{ ... }'");
+        }
         ImportClause? clause = null;
         if (_buffer.Check(TokenKind.LBrace)) clause = ParseSelectiveImport();
-        else if (_buffer.Check(TokenKind.As)) clause = ParseAliasImport();
+        else if (_buffer.Check(TokenKind.As))
+        {
+            clause = ParseAliasImport();
+            if (_buffer.Check(TokenKind.LBrace))
+                _de.Report("LYR-PAR0026", Severity.Error, _buffer.Current.Span,
+                    "cannot combine an import alias 'as' with a '{ ... }' group");
+        }
         var semi = ExpectSemicolon();
         return new ImportDecl(path, clause, Span.Union(start, semi.Span)) { IsPublic = word == VisibilityWord.Pub };
     }
 
-    private ImportClause ParseSelectiveImport()
+    private ImportSelective ParseSelectiveImport()
+    {
+        var (items, span) = ParseImportBraceGroup(isRoot: true);
+        var flat = items.All(i => i is ImportLeaf { Path: [not "self"] });
+        var names = flat ? items.Cast<ImportLeaf>().Select(l => l.Path[0]).ToArray() : [];
+        var spans = flat ? items.Cast<ImportLeaf>().Select(l => l.NameSpan).ToArray() : [];
+        var renames = flat && items.Cast<ImportLeaf>().Any(l => l.Alias is not null)
+            ? items.Cast<ImportLeaf>().Select(l => l.Alias).ToArray()
+            : null;
+        return new ImportSelective(names, span) { NameSpans = spans, Renames = renames, Items = items };
+    }
+
+    private (ImportNode[] Items, Span Span) ParseImportBraceGroup(bool isRoot)
     {
         var open = _buffer.Advance(); // '{'
-        var names = new List<string>();
-        var spans = new List<Span>();
-        var renames = new List<string?>();
+        var items = new List<ImportNode>();
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
         {
-            var (name, span) = ExpectNamed("LYR-PAR0026", "import item");
-            names.Add(name);
-            spans.Add(span);
-            // '{ f as g }': bound here under the second name.
-            renames.Add(_buffer.Match(TokenKind.As) ? ExpectNamed("LYR-PAR0026", "name after 'as'").Name : null);
+            items.Add(ParseImportItem());
             if (!_buffer.Match(TokenKind.Comma)) break;
         }
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close import list");
 
-        // Grammar §2: at least one name. An empty list would be an import of nothing, kept
-        // without a word.
-        if (names.Count == 0)
+        // At least one item: an empty list would be an import of nothing, kept without a word.
+        if (items.Count == 0)
             _de.Report("LYR-PAR0026", Severity.Error, Span.Union(open.Span, close.Span),
-                "expected at least one import item — for the whole module, drop the braces");
+                isRoot
+                    ? "expected at least one import item — for the whole module, drop the braces"
+                    : "expected at least one import item inside subgroup");
 
-        return new ImportSelective(names.ToArray(), Span.Union(open.Span, close.Span))
-            { NameSpans = spans.ToArray(), Renames = renames.Any(r => r is not null) ? renames.ToArray() : null };
+        return (items.ToArray(), Span.Union(open.Span, close.Span));
+    }
+
+    private ImportNode ParseImportItem()
+    {
+        var (first, firstSpan) = ExpectNamed("LYR-PAR0026", "import item");
+        var segments = new List<string> { first };
+        var lastSpan = firstSpan;
+        while (_buffer.Match(TokenKind.Dot))
+        {
+            var (seg, segSpan) = ExpectNamed("LYR-PAR0026", "import path segment");
+            segments.Add(seg);
+            lastSpan = segSpan;
+        }
+        var pathSpan = Span.Union(firstSpan, lastSpan);
+
+        if (segments.Count > 1 && segments.Contains("self"))
+            _de.Report("LYR-PAR0026", Severity.Error, pathSpan,
+                "'self' inside an import group must stand alone, not as part of a dotted path");
+
+        if (_buffer.Check(TokenKind.LBrace))
+        {
+            if (segments is ["self"])
+                _de.Report("LYR-PAR0026", Severity.Error, pathSpan,
+                    "'self' in an import group imports the module itself and cannot open a subgroup");
+            var (children, braceSpan) = ParseImportBraceGroup(isRoot: false);
+            if (_buffer.Match(TokenKind.As))
+            {
+                var (_, badAliasSpan) = ExpectNamed("LYR-PAR0026", "name after 'as'");
+                _de.Report("LYR-PAR0026", Severity.Error, badAliasSpan,
+                    "an import alias 'as' can only appear on a leaf item, not on a subgroup");
+            }
+            return new ImportSubgroup(segments.ToArray(), children, Span.Union(firstSpan, braceSpan))
+                { BraceSpan = braceSpan };
+        }
+
+        string? alias = null;
+        Span aliasSpan = default;
+        var endSpan = lastSpan;
+        if (_buffer.Match(TokenKind.As))
+        {
+            (alias, aliasSpan) = ExpectNamed("LYR-PAR0026", "name after 'as'");
+            endSpan = aliasSpan;
+            if (_buffer.Check(TokenKind.LBrace))
+            {
+                _de.Report("LYR-PAR0026", Severity.Error, _buffer.Current.Span,
+                    "an import alias 'as' can only appear on a leaf item, not before '{'");
+                var (children, braceSpan) = ParseImportBraceGroup(isRoot: false);
+                return new ImportSubgroup(segments.ToArray(), children, Span.Union(firstSpan, braceSpan))
+                    { BraceSpan = braceSpan };
+            }
+        }
+
+        return new ImportLeaf(segments.ToArray(), alias, Span.Union(firstSpan, endSpan))
+        {
+            NameSpan = lastSpan,
+            AliasSpan = aliasSpan,
+        };
     }
 
     private ImportClause ParseAliasImport()

@@ -274,4 +274,23 @@ public sealed class RenameTests : IDisposable
             result.Sources.GetText(range.Span.File)
                 .Substring(range.Span.Start, range.Span.Length));
     }
+
+    [Fact]
+    public void Rename_reaches_leaf_inside_nested_self_grouped_import()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "src", "util"));
+        var mathText = "pub fn value(): int { return 1; }\n";
+        var appText = "import self { util { math { value } } };\n\nfn main(): int { return value(); }\n";
+        var math = Write(Path.Combine("util", "math.lyr"), mathText);
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, math);
+        var (edits, refusal) = RenameAt(result, math,
+            mathText.IndexOf("value", StringComparison.Ordinal) + 1, "amount");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        Assert.Equal(3, edits.Count);
+        Assert.All(Texts(result, edits), text => Assert.Equal("value", text));
+    }
 }

@@ -86,15 +86,40 @@ public static class NodeFinder
         SemanticModel model, IReadOnlyList<Node> path, FileId file, int offset, out Span name)
     {
         name = default;
-        if (path is not [var root, .., ImportDecl import, ImportSelective selective]) return null;
+        if (path is not [var root, ..]) return null;
+        ImportDecl? import = null;
+        ImportSelective? selective = null;
+        for (var i = 1; i < path.Count; i++)
+        {
+            if (path[i] is ImportDecl d) import = d;
+            else if (path[i] is ImportSelective s) { selective = s; break; }
+        }
+        if (import is null || selective is null) return null;
+        var module = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), root));
+        if (module is null) return null;
+
+        if (path[^1] is ImportLeaf leaf)
+        {
+            var span = On(leaf.NameSpan, file, offset) ? leaf.NameSpan
+                : leaf.AliasSpan.File.IsValid && On(leaf.AliasSpan, file, offset) ? leaf.AliasSpan
+                : default;
+            if (!span.File.IsValid) return null;
+
+            var prefix = ResolvePrefix(model, module, import, path);
+            var boundName = leaf.BoundName(prefix);
+            if (module.Members.LookupLocal(boundName) is not ImportBindingSymbol binding
+                || !ReferenceEquals(binding.Declaration, import)) return null;
+
+            name = span;
+            return binding;
+        }
 
         for (var i = 0; i < selective.Names.Length && i < selective.NameSpans.Length; i++)
         {
             var span = selective.NameSpans[i];
             if (span.File != file || offset < span.Start || offset > span.End) continue;
 
-            var module = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), root));
-            if (module?.Members.LookupLocal(selective.BoundName(i)) is not ImportBindingSymbol binding
+            if (module.Members.LookupLocal(selective.BoundName(i)) is not ImportBindingSymbol binding
                 || !ReferenceEquals(binding.Declaration, import)) return null;
 
             name = span;
@@ -119,16 +144,42 @@ public static class NodeFinder
         SemanticModel model, IReadOnlyList<Node> path, FileId file, int offset, out Span name)
     {
         name = default;
+        var module = path.Count > 0
+            ? model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), path[0]))
+            : null;
         if (path is [.., ImportDecl owner, ImportAlias alias])
         {
             var aliasName = new Span(alias.Span.File, alias.Span.End - alias.Alias.Length, alias.Span.End);
             if (!On(aliasName, file, offset)) return null;
             name = aliasName;
-            return string.Join('.', owner.Path);
+            var resolved = module is not null && model.Compilation.TryResolveImportPath(module, owner.Path, out var p)
+                ? p : owner.Path;
+            return string.Join('.', resolved);
         }
-        if (path is not [.., ImportDecl import]) return null;
 
+        ImportDecl? import = null;
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            if (path[i] is ImportDecl decl) { import = decl; break; }
+        }
+        if (import is null) return null;
+
+        var basePath = module is not null && model.Compilation.TryResolveImportPath(module, import.Path, out var bp)
+            ? bp : import.Path;
         var text = model.Compilation.Sources.GetText(import.Span.File);
+
+        if (path[^1] is ImportSubgroup sub && offset < sub.BraceSpan.Start)
+        {
+            var parentPrefix = ResolvePrefix(model, module, import, path, excludeLast: true);
+            return MatchSegments(text, sub.Span.Start, sub.BraceSpan.Start, sub.Path, parentPrefix, file, offset, out name);
+        }
+
+        if (path[^1] is ImportLeaf leaf && leaf.Path.Length > 1 && offset < leaf.NameSpan.Start)
+        {
+            var parentPrefix = ResolvePrefix(model, module, import, path, excludeLast: true);
+            return MatchSegments(text, leaf.Span.Start, leaf.NameSpan.Start, leaf.Path[..^1], parentPrefix, file, offset, out name);
+        }
+
         var end = import.Clause?.Span.Start ?? import.Span.End;
         var at = text.IndexOf("import", import.Span.Start, StringComparison.Ordinal);
         if (at < 0) return null;
@@ -141,7 +192,40 @@ public static class NodeFinder
             if (On(segment, file, offset))
             {
                 name = segment;
-                return string.Join('.', import.Path[..(k + 1)]);
+                return string.Join('.', basePath[..(k + 1)]);
+            }
+            at = segment.End;
+        }
+        return null;
+    }
+
+    private static string[] ResolvePrefix(
+        SemanticModel model, ModuleSymbol? module, ImportDecl import, IReadOnlyList<Node> path, bool excludeLast = false)
+    {
+        var prefix = module is not null && model.Compilation.TryResolveImportPath(module, import.Path, out var p)
+            ? p : import.Path;
+        var list = new List<string>(prefix);
+        var limit = excludeLast ? path.Count - 1 : path.Count;
+        for (var i = 0; i < limit; i++)
+            if (path[i] is ImportSubgroup sub)
+                list.AddRange(sub.Path);
+        return list.ToArray();
+    }
+
+    private static string? MatchSegments(
+        string text, int start, int end, string[] segments, string[] parentPrefix, FileId file, int offset, out Span name)
+    {
+        name = default;
+        var at = start;
+        for (var k = 0; k < segments.Length; k++)
+        {
+            var found = text.IndexOf(segments[k], at, StringComparison.Ordinal);
+            if (found < 0 || found + segments[k].Length > end) return null;
+            var segment = new Span(file, found, found + segments[k].Length);
+            if (On(segment, file, offset))
+            {
+                name = segment;
+                return string.Join('.', [.. parentPrefix, .. segments[..(k + 1)]]);
             }
             at = segment.End;
         }

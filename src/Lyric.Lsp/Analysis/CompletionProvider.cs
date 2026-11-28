@@ -69,9 +69,14 @@ public static class CompletionProvider
         // 1. Inside an import declaration (path segments or '{ ... }' selective items), including
         // partial import lines that parser recovery did not wrap in ImportDecl.
         if (ImportContext(nodes) is { } import)
-            return ImportItems(model, import, nodes, from, options.StdlibRoot);
+            return ImportItems(model, import, nodes, from, offset, options.StdlibRoot);
         if (TryImportPathFallback(text, offset) is { } partialImport)
+        {
+            if (from is not null && partialImport.Length > 0 && partialImport[0] == "self"
+                && model.Compilation.TryResolveImportPath(from, partialImport, out var resolvedPartial))
+                partialImport = resolvedPartial;
             return ImportModuleItems(model, partialImport, options.StdlibRoot);
+        }
 
         // 2. Inside a struct initializer's field-name position ('Point { $ }' or 'Point { x = 1, $ }'),
         // including 1-identifier CallExpr+Lambda recovery and unclosed '{' before downstream statements.
@@ -370,35 +375,76 @@ public static class CompletionProvider
     }
 
     private static IReadOnlyList<CompletionItem> ImportItems(
-        SemanticModel model, ImportDecl import, IReadOnlyList<Node> nodes, ModuleSymbol? from, string? stdlibRoot)
+        SemanticModel model, ImportDecl import, IReadOnlyList<Node> nodes, ModuleSymbol? from, int offset, string? stdlibRoot)
     {
         var items = new List<CompletionItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
+        var basePath = from is not null && model.Compilation.TryResolveImportPath(from, import.Path, out var resolved)
+            ? resolved : import.Path;
+
         if (nodes.Any(n => n is ImportSelective))
         {
-            var target = model.Compilation.FindModule(import.Path);
-            if (target is null) return items;
+            var prefix = new List<string>(basePath);
+            ImportSubgroup? activeSubgroup = null;
+            foreach (var n in nodes)
+            {
+                if (n is ImportSubgroup sub && offset >= sub.BraceSpan.Start && offset <= sub.BraceSpan.End)
+                {
+                    prefix.AddRange(sub.Path);
+                    activeSubgroup = sub;
+                }
+            }
+            var prefixArr = prefix.ToArray();
+            var target = model.Compilation.FindModule(prefixArr);
 
             var existing = new HashSet<string>(StringComparer.Ordinal);
-            if (import.Clause is ImportSelective sel)
-                foreach (var n in sel.Names)
-                    if (!n.Contains(Marker, StringComparison.Ordinal)) existing.Add(n);
-
-            foreach (var sym in MemberFacts.OfModule(target, from))
+            IReadOnlyList<ImportNode> currentItems = activeSubgroup?.Items
+                ?? (import.Clause as ImportSelective)?.EffectiveItems()
+                ?? [];
+            foreach (var node in currentItems)
             {
-                if (sym is ErrorSymbol || existing.Contains(sym.Name) || !seen.Add(sym.Name)) continue;
-                items.Add(BuildItem(model, sym, sym.Name, target.FullName, "0", allowSnippet: false));
+                if (node is ImportSubgroup g && g.Path.Length > 0 && !g.Path[0].Contains(Marker, StringComparison.Ordinal))
+                    existing.Add(g.Path[0]);
+                else if (node is ImportLeaf l && l.Path.Length == 1 && !l.Path[0].Contains(Marker, StringComparison.Ordinal))
+                    existing.Add(l.Path[0]);
+            }
+
+            if (target is not null)
+            {
+                if (!existing.Contains("self") && seen.Add("self"))
+                {
+                    items.Add(new CompletionItem
+                    {
+                        Label = "self",
+                        Kind = CompletionItemKind.Module,
+                        Detail = target.FullName,
+                        LabelDetails = new CompletionItemLabelDetails { Detail = " self module", Description = target.FullName },
+                        SortText = "0_self",
+                        FilterText = "self",
+                    });
+                }
+
+                foreach (var sym in MemberFacts.OfModule(target, from))
+                {
+                    if (sym is ErrorSymbol || existing.Contains(sym.Name) || !seen.Add(sym.Name)) continue;
+                    items.Add(BuildItem(model, sym, sym.Name, target.FullName, "0", allowSnippet: false));
+                }
+            }
+
+            foreach (var subModItem in ImportModuleItems(model, prefixArr, stdlibRoot))
+            {
+                if (existing.Contains(subModItem.Label) || !seen.Add(subModItem.Label)) continue;
+                items.Add(subModItem);
             }
             return items;
         }
 
         // Complete next module segment (or full module name) in `import a.b.$`.
-        var rawPath = import.Path;
-        var cleanCount = rawPath.Length > 0 && rawPath[^1].Contains(Marker, StringComparison.Ordinal)
-            ? rawPath.Length - 1
-            : rawPath.Length;
-        return ImportModuleItems(model, rawPath[..cleanCount], stdlibRoot);
+        var cleanCount = basePath.Length > 0 && basePath[^1].Contains(Marker, StringComparison.Ordinal)
+            ? basePath.Length - 1
+            : basePath.Length;
+        return ImportModuleItems(model, basePath[..cleanCount], stdlibRoot);
     }
 
     private static string[]? TryImportPathFallback(string text, int offset)

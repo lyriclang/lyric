@@ -208,12 +208,14 @@ internal sealed partial class WarningAnalyzer
     };
 
     /// <summary>Whether the import binds the very symbol the prelude passes on under the name — it
-    /// hides nothing then (04 §4 rule 5).</summary>
-    private bool SameAsPrelude(ImportDecl import, ImportSelective selective, int i)
+    /// hides nothing then.</summary>
+    private bool SameAsPrelude(string[] modulePath, ImportLeaf leaf, string boundName)
     {
-        if (_comp.FindModule(import.Path)?.Members.LookupLocal(selective.Names[i]) is not { } found) return false;
+        if (leaf.IsSelf) return false;
+        var targetPath = leaf.Path.Length == 1 ? modulePath : (string[])[.. modulePath, .. leaf.Path[..^1]];
+        if (_comp.FindModule(targetPath)?.Members.LookupLocal(leaf.Path[^1]) is not { } found) return false;
         var imported = found is ImportBindingSymbol binding ? binding.Target : found;
-        return ReferenceEquals(imported, _comp.PreludeMember(selective.BoundName(i)));
+        return ReferenceEquals(imported, _comp.PreludeMember(boundName));
     }
 
     /// <summary>
@@ -240,14 +242,31 @@ internal sealed partial class WarningAnalyzer
                             $"'{named.Name}' hides {Whose(named.Name)} in this module");
                         break;
                     case ImportDecl { Clause: ImportSelective selective } import:
-                        for (var i = 0; i < selective.Names.Length; i++)
-                            if (names.Contains(selective.BoundName(i)) && !SameAsPrelude(import, selective, i))
-                                _de.Report("LYR-SEM0153", Severity.Warning, selective.NameSpans[i],
-                                    $"'{selective.BoundName(i)}' hides {Whose(selective.BoundName(i))} in this module");
+                        var basePath = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
+                        WalkPrelude(basePath, selective.EffectiveItems());
                         break;
                     case ImportDecl { Clause: ImportAlias alias } when names.Contains(alias.Alias):
                         _de.Report("LYR-SEM0153", Severity.Warning, alias.Span,
                             $"'{alias.Alias}' hides {Whose(alias.Alias)} in this module");
+                        break;
+                }
+            }
+        }
+
+        void WalkPrelude(string[] prefix, IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                        WalkPrelude([.. prefix, .. sub.Path], sub.Items);
+                        break;
+                    case ImportLeaf leaf:
+                        var bound = leaf.BoundName(prefix);
+                        if (names.Contains(bound) && !SameAsPrelude(prefix, leaf, bound))
+                            _de.Report("LYR-SEM0153", Severity.Warning, leaf.NameSpan,
+                                $"'{bound}' hides {Whose(bound)} in this module");
                         break;
                 }
             }
@@ -278,14 +297,31 @@ internal sealed partial class WarningAnalyzer
                 switch (import.Clause)
                 {
                     case null when import.Path.Length > 0:
-                        WarnIfShadowsBuiltin(import.Path[^1], import.Span);
+                        var resolved = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
+                        WarnIfShadowsBuiltin(resolved[^1], import.Span);
                         break;
                     case ImportAlias alias:
                         WarnIfShadowsBuiltin(alias.Alias, alias.Span);
                         break;
                     case ImportSelective selective:
-                        for (var i = 0; i < selective.Names.Length; i++)
-                            WarnIfShadowsBuiltin(selective.BoundName(i), selective.NameSpans[i]);
+                        var basePath = _comp.TryResolveImportPath(module, import.Path, out var bp) ? bp : import.Path;
+                        WalkBuiltinShadow(basePath, selective.EffectiveItems());
+                        break;
+                }
+            }
+        }
+
+        void WalkBuiltinShadow(string[] prefix, IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                        WalkBuiltinShadow([.. prefix, .. sub.Path], sub.Items);
+                        break;
+                    case ImportLeaf leaf:
+                        WarnIfShadowsBuiltin(leaf.BoundName(prefix), leaf.AliasSpan.File.IsValid ? leaf.AliasSpan : leaf.NameSpan);
                         break;
                 }
             }
@@ -439,12 +475,14 @@ internal sealed partial class WarningAnalyzer
             foreach (var decl in _comp.AstOf(module).Declarations)
             {
                 if (decl is not ImportDecl import) continue;
-                if (_comp.FindModule(import.Path) is not { } imported) continue;
-                if (!_deprecatedModules.TryGetValue(imported, out var info)) continue;
-                if (InsideDeprecated(import.Span)) continue;
+                foreach (var imported in _comp.ImportedModules(module, import))
+                {
+                    if (!_deprecatedModules.TryGetValue(imported, out var info)) continue;
+                    if (InsideDeprecated(import.Span)) continue;
 
-                _de.Report("LYR-SEM0076", Severity.Warning, import.Span,
-                    DeprecationMessage($"module '{imported.FullName}'", info.Message), Notes(info));
+                    _de.Report("LYR-SEM0076", Severity.Warning, import.Span,
+                        DeprecationMessage($"module '{imported.FullName}'", info.Message), Notes(info));
+                }
             }
         }
     }
@@ -760,39 +798,118 @@ internal sealed partial class WarningAnalyzer
             foreach (var decl in ast.Declarations)
             {
                 if (decl is not ImportDecl { IsPublic: false } import) continue;
+                var basePath = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
                 switch (import.Clause)
                 {
                     case ImportSelective selective:
                     {
-                        var unused = Enumerable.Range(0, selective.Names.Length)
-                            .Where(i => IsUnusedImport(module, selective.BoundName(i), inFile)).ToHashSet();
-                        var noneUsed = unused.Count == selective.Names.Length;
-                        // The import brings its module's blocks into sight as well: where the file
-                        // calls one, the module stays, its names go.
-                        var called = noneUsed ? BlockMethodOnlyItBrings(module, import, inFile, going) : null;
-                        var gives = noneUsed && called is null && GivesConformanceOnlyItBrings(module, import, going);
+                        var rootItems = selective.EffectiveItems();
+                        var leafUnused = new Dictionary<ImportLeaf, bool>(ReferenceEqualityComparer.Instance);
+                        var groupAllUnused = new Dictionary<ImportSubgroup, bool>(ReferenceEqualityComparer.Instance);
+                        bool MarkUnused(string[] prefix, IReadOnlyList<ImportNode> items)
+                        {
+                            var allUnused = true;
+                            foreach (var item in items)
+                            {
+                                switch (item)
+                                {
+                                    case ImportSubgroup sub:
+                                        var subUnused = MarkUnused([.. prefix, .. sub.Path], sub.Items);
+                                        groupAllUnused[sub] = subUnused;
+                                        if (!subUnused) allUnused = false;
+                                        break;
+                                    case ImportLeaf leaf:
+                                        var u = IsUnusedImport(module, leaf.BoundName(prefix), inFile);
+                                        leafUnused[leaf] = u;
+                                        if (!u) allUnused = false;
+                                        break;
+                                }
+                            }
+                            return allUnused;
+                        }
+
+                        var noneUsed = MarkUnused(basePath, rootItems);
+                        var brought = _comp.ImportedModules(module, import).ToArray();
+                        var called = noneUsed ? BlockMethodOnlyItBrings(module, import, brought, inFile, going) : null;
+                        var gives = noneUsed && called is null && GivesConformanceOnlyItBrings(module, import, brought, going);
                         if (noneUsed && called is null) going.Add(import);
+
                         var whole = !noneUsed ? null
-                            : called is not null ? ModuleAlone(import)
+                            : called is not null ? (_comp.FindModule(basePath) is not null ? ModuleAlone(import) : null)
                             : gives ? WholeImport(import) is { } delete ? delete with { Applicability = Applicability.NeedsReview } : null
                             : WholeImport(import);
-                        var help = called is not null ? $"keep the module alone — it brings '{called}', which the file calls"
+                        var help = called is not null
+                            ? (_comp.FindModule(basePath) is not null
+                                ? $"keep the module alone — it brings '{called}', which the file calls"
+                                : $"keep the module — it brings '{called}', which the file calls")
                             : gives ? "take it out, unless the program needs a conformance the module gives"
                             : "take it out";
-                        for (var i = 0; i < selective.Names.Length; i++)
-                            WarnIfUnusedImport(module, selective.BoundName(i), selective.NameSpans[i], inFile,
-                                noneUsed ? whole : NameOutOf(selective, i), noneUsed ? help : "take it out");
+
+                        void EmitGroup(string[] prefix, IReadOnlyList<ImportNode> items, Replacement? subtreeRemoval)
+                        {
+                            for (var i = 0; i < items.Count; i++)
+                            {
+                                switch (items[i])
+                                {
+                                    case ImportSubgroup sub:
+                                        var subRemoval = subtreeRemoval;
+                                        if (subRemoval is null && !noneUsed && groupAllUnused[sub])
+                                        {
+                                            var subMods = SubgroupModules([.. prefix, .. sub.Path], sub.Items);
+                                            var subCalled = BlockMethodOnlyItBrings(module, import, subMods, inFile, going);
+                                            var subGives = subCalled is null && GivesConformanceOnlyItBrings(module, import, subMods, going);
+                                            if (subCalled is null && !subGives && items.Count > 1)
+                                                subRemoval = ItemOutOf(items, i);
+                                        }
+                                        EmitGroup([.. prefix, .. sub.Path], sub.Items, subRemoval);
+                                        break;
+                                    case ImportLeaf leaf:
+                                        var bound = leaf.BoundName(prefix);
+                                        if (!leafUnused[leaf]) break;
+                                        var fix = noneUsed ? whole
+                                            : subtreeRemoval ?? (items.Count == 1 ? null : ItemOutOf(items, i));
+                                        WarnIfUnusedImport(module, bound, leaf.NameSpan, inFile, fix, noneUsed ? help : "take it out");
+                                        break;
+                                }
+                            }
+                        }
+
+                        EmitGroup(basePath, rootItems, subtreeRemoval: null);
                         break;
                     }
                     case ImportAlias alias:
                         WarnIfUnusedImport(module, alias.Alias, alias.Span, inFile, WholeImport(import));
                         break;
-                    case null when import.Path.Length > 0:
-                        WarnIfUnusedImport(module, import.Path[^1], import.Span, inFile, WholeImport(import));
+                    case null when basePath.Length > 0:
+                        WarnIfUnusedImport(module, basePath[^1], import.Span, inFile, WholeImport(import));
                         break;
                 }
             }
         }
+    }
+
+    private ModuleSymbol[] SubgroupModules(string[] prefix, IReadOnlyList<ImportNode> items)
+    {
+        var mods = new List<ModuleSymbol>();
+        foreach (var item in items)
+        {
+            switch (item)
+            {
+                case ImportSubgroup sub:
+                    mods.AddRange(SubgroupModules([.. prefix, .. sub.Path], sub.Items));
+                    break;
+                case ImportLeaf leaf when leaf.IsSelf:
+                    if (_comp.FindModule(prefix) is { } selfMod) mods.Add(selfMod);
+                    break;
+                case ImportLeaf leaf:
+                    var parent = leaf.Path.Length == 1 ? prefix : (string[])[.. prefix, .. leaf.Path[..^1]];
+                    var subPath = (string[])[.. parent, leaf.Path[^1]];
+                    if (_comp.FindModule(subPath) is { } subMod) mods.Add(subMod);
+                    else if (_comp.FindModule(parent) is { } parentMod) mods.Add(parentMod);
+                    break;
+            }
+        }
+        return mods.Distinct(ReferenceEqualityComparer.Instance).Cast<ModuleSymbol>().ToArray();
     }
 
     private Replacement? WholeImport(ImportDecl import) =>
@@ -802,25 +919,27 @@ internal sealed partial class WarningAnalyzer
     /// — <c>x.toBytesBE()</c> through <c>import std.encoding { Hex };</c> —, a block of the imported
     /// module's or of one it passes on, which nothing else here brings: not another import that
     /// stays, not the prelude.</summary>
-    private string? BlockMethodOnlyItBrings(ModuleSymbol module, ImportDecl import, HashSet<Symbol>? usedInFile,
-        HashSet<ImportDecl> going)
+    private string? BlockMethodOnlyItBrings(ModuleSymbol module, ImportDecl import, IReadOnlyList<ModuleSymbol> broughtModules,
+        HashSet<Symbol>? usedInFile, HashSet<ImportDecl> going)
     {
-        if (usedInFile is null || _comp.FindModule(import.Path) is not { } brought) return null;
+        if (usedInFile is null || broughtModules.Count == 0) return null;
         var without = new HashSet<ImportDecl>(going, ReferenceEqualityComparer.Instance) { import };
         return usedInFile
             .Where(used => _comp.Extensions.BlockOf(used) is { } block && LeavesWithItsModule(block)
-                && _comp.Brings(brought, block.Module) && !_comp.Sees(module, block.Module, without))
+                && broughtModules.Any(brought => _comp.Brings(brought, block.Module))
+                && !_comp.Sees(module, block.Module, without))
             .Select(used => used.Name).Order(StringComparer.Ordinal).FirstOrDefault();
     }
 
     /// <summary>Whether the imported module gives a conformance that may stand on this import alone:
     /// no use of it can be told from the file, as a constraint it satisfies names nothing of it.</summary>
-    private bool GivesConformanceOnlyItBrings(ModuleSymbol module, ImportDecl import, HashSet<ImportDecl> going)
+    private bool GivesConformanceOnlyItBrings(ModuleSymbol module, ImportDecl import, IReadOnlyList<ModuleSymbol> broughtModules,
+        HashSet<ImportDecl> going)
     {
-        if (_comp.FindModule(import.Path) is not { } brought) return false;
+        if (broughtModules.Count == 0) return false;
         var without = new HashSet<ImportDecl>(going, ReferenceEqualityComparer.Instance) { import };
-        return !_comp.Sees(module, brought, without) && _comp.Extensions.Blocks
-            .Any(block => ReferenceEquals(block.Module, brought) && IsOrphanConformance(block));
+        return broughtModules.Any(brought => !_comp.Sees(module, brought, without) && _comp.Extensions.Blocks
+            .Any(block => ReferenceEquals(block.Module, brought) && IsOrphanConformance(block)));
     }
 
     /// <summary>Whether a block's members can be lost with an import of its module: a block of
@@ -852,16 +971,14 @@ internal sealed partial class WarningAnalyzer
         return new Replacement(new Span(clause.Span.File, start, clause.Span.End), "", Applicability.Safe);
     }
 
-    /// <summary>One name out of <c>{ a, b }</c>, with the comma that joins it to its neighbour; a
-    /// renamed one (<c>f as g</c>) is left to the hand.</summary>
-    private Replacement? NameOutOf(ImportSelective selective, int i)
+    /// <summary>One item out of <c>{ a, b }</c>, with the comma that joins it to its neighbour.</summary>
+    private static Replacement? ItemOutOf(IReadOnlyList<ImportNode> items, int i)
     {
-        if (selective.Renames is { } renames && renames.Any(r => r is not null)) return null;
-        var spans = selective.NameSpans;
-        var file = spans[i].File;
-        return selective.Names.Length == 1 ? null
-            : i + 1 < spans.Length ? new Replacement(new Span(file, spans[i].Start, spans[i + 1].Start), "", Applicability.Safe)
-            : new Replacement(new Span(file, spans[i - 1].End, spans[i].End), "", Applicability.Safe);
+        var file = items[i].Span.File;
+        if (!file.IsValid || items.Count <= 1) return null;
+        return i + 1 < items.Count
+            ? new Replacement(new Span(file, items[i].Span.Start, items[i + 1].Span.Start), "", Applicability.Safe)
+            : new Replacement(new Span(file, items[i - 1].Span.End, items[i].Span.End), "", Applicability.Safe);
     }
 
     private void WarnIfUnusedImport(ModuleSymbol module, string name, Span span,

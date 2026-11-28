@@ -72,8 +72,41 @@ public sealed record ImportSelective(string[] Names, Span Span) : ImportClause(S
     /// renamed.</summary>
     public string?[]? Renames { get; init; }
 
+    /// <summary>Structured tree items for selective and grouped imports; empty only on manually
+    /// constructed flat nodes.</summary>
+    public ImportNode[] Items { get; init; } = [];
+
     /// <summary>The name item <paramref name="i"/> is bound under in the importing module.</summary>
     public string BoundName(int i) => Renames is { } renames && i < renames.Length && renames[i] is { } alias ? alias : Names[i];
+
+    /// <summary>The tree items of this clause, synthesizing leaves when constructed with flat
+    /// <see cref="Names"/> alone.</summary>
+    public IReadOnlyList<ImportNode> EffectiveItems()
+    {
+        if (Items.Length > 0) return Items;
+        var items = new ImportNode[Names.Length];
+        for (var i = 0; i < Names.Length; i++)
+        {
+            var nameSpan = i < NameSpans.Length ? NameSpans[i] : Span;
+            var alias = Renames is { } renames && i < renames.Length ? renames[i] : null;
+            items[i] = new ImportLeaf([Names[i]], alias, nameSpan) { NameSpan = nameSpan };
+        }
+        return items;
+    }
+}
+public abstract record ImportNode(string[] Path, Span Span) : Node(Span);
+public sealed record ImportLeaf(string[] Path, string? Alias, Span Span) : ImportNode(Path, Span)
+{
+    public bool IsSelf => Path is ["self"];
+    public required Span NameSpan { get; init; }
+    public Span AliasSpan { get; init; }
+    public string ImportedName => Path[^1];
+    public string BoundName(string[]? resolvedPrefix = null) =>
+        Alias ?? (IsSelf && resolvedPrefix is { Length: > 0 } ? resolvedPrefix[^1] : Path[^1]);
+}
+public sealed record ImportSubgroup(string[] Path, ImportNode[] Items, Span Span) : ImportNode(Path, Span)
+{
+    public required Span BraceSpan { get; init; }
 }
 public sealed record ImportAlias(string Alias, Span Span) : ImportClause(Span);       // import a.b as C
 

@@ -931,4 +931,45 @@ public class ParserTests
         Assert.Equal("LYR-PAR0055", Assert.Single(de.Diagnostics).Code);
         Assert.IsType<ErrorExpr>(Assert.IsType<ExprStmt>(stmt).Expr);
     }
+
+    [Fact]
+    public void Grouped_import_trees_and_self_prefix_parse()
+    {
+        var (mod, de) = ParseModule("import self.a.b { c, d { E, F as G }, self, self as m };");
+        Assert.False(de.HasErrors);
+        var imp = Assert.IsType<ImportDecl>(Assert.Single(mod.Declarations));
+        Assert.Equal(["self", "a", "b"], imp.Path);
+        var sel = Assert.IsType<ImportSelective>(imp.Clause);
+        Assert.Equal(4, sel.Items.Length);
+        var leafC = Assert.IsType<ImportLeaf>(sel.Items[0]);
+        Assert.Equal(["c"], leafC.Path);
+        var subD = Assert.IsType<ImportSubgroup>(sel.Items[1]);
+        Assert.Equal(["d"], subD.Path);
+        Assert.Equal(2, subD.Items.Length);
+        var leafF = Assert.IsType<ImportLeaf>(subD.Items[1]);
+        Assert.Equal(["F"], leafF.Path);
+        Assert.Equal("G", leafF.Alias);
+        var selfLeaf = Assert.IsType<ImportLeaf>(sel.Items[2]);
+        Assert.True(selfLeaf.IsSelf);
+        Assert.Null(selfLeaf.Alias);
+        var selfAlias = Assert.IsType<ImportLeaf>(sel.Items[3]);
+        Assert.True(selfAlias.IsSelf);
+        Assert.Equal("m", selfAlias.Alias);
+        Assert.Equal(sel.Items, AstChildren.Of(sel).ToArray());
+        Assert.Equal(subD.Items, AstChildren.Of(subD).ToArray());
+    }
+
+    [Theory]
+    [InlineData("import a.self.b;")]
+    [InlineData("import a { b { } };")]
+    [InlineData("import a { self { X } };")]
+    [InlineData("import a { b.self };")]
+    [InlineData("import a { sub as s { X } };")]
+    [InlineData("import a { sub { X } as s };")]
+    [InlineData("import a as b { X };")]
+    public void Invalid_grouped_import_and_self_forms_report_PAR0026(string source)
+    {
+        var (_, de) = ParseModule(source);
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-PAR0026");
+    }
 }

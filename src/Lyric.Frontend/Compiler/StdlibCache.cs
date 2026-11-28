@@ -227,16 +227,20 @@ public sealed class StdlibCache
                     continue;
                 if (tokens[i + 1].TokenKind != TokenKind.Identifier || !sm.Slice(tokens[i + 1].Span).SequenceEqual("std"))
                     continue;
-                var sb = new StringBuilder("std");
                 var j = i + 2;
+                var prefix = new List<string> { "std" };
                 while (j + 1 < tokens.Count
                     && tokens[j].TokenKind == TokenKind.Dot
                     && tokens[j + 1].TokenKind == TokenKind.Identifier)
                 {
-                    sb.Append('.').Append(sm.Slice(tokens[j + 1].Span));
+                    prefix.Add(sm.Slice(tokens[j + 1].Span).ToString());
                     j += 2;
                 }
-                imports.Add(sb.ToString());
+                imports.Add(string.Join('.', prefix));
+                if (j < tokens.Count && tokens[j].TokenKind == TokenKind.LBrace)
+                {
+                    j = CollectGroupStdImports(tokens, sm, j, prefix, imports);
+                }
                 i = j - 1;
             }
         }
@@ -246,6 +250,54 @@ public sealed class StdlibCache
         var list = imports.ToArray();
         Array.Sort(list, StringComparer.Ordinal);
         return list;
+    }
+
+    private static int CollectGroupStdImports(
+        IReadOnlyList<Token> tokens, SourceManager sm, int braceIndex, List<string> rootPrefix, HashSet<string> imports)
+    {
+        var stack = new Stack<List<string>>();
+        stack.Push(rootPrefix);
+        var j = braceIndex + 1;
+        while (j < tokens.Count && stack.Count > 0)
+        {
+            if (tokens[j].TokenKind == TokenKind.RBrace)
+            {
+                stack.Pop();
+                j++;
+                continue;
+            }
+            if (tokens[j].TokenKind == TokenKind.Semicolon)
+                break;
+            if (tokens[j].TokenKind != TokenKind.Identifier)
+            {
+                j++;
+                continue;
+            }
+
+            var current = stack.Peek();
+            var segs = new List<string>(current) { sm.Slice(tokens[j].Span).ToString() };
+            j++;
+            while (j + 1 < tokens.Count
+                && tokens[j].TokenKind == TokenKind.Dot
+                && tokens[j + 1].TokenKind == TokenKind.Identifier)
+            {
+                segs.Add(sm.Slice(tokens[j + 1].Span).ToString());
+                j += 2;
+            }
+            if (j < tokens.Count && tokens[j].TokenKind == TokenKind.LBrace)
+            {
+                imports.Add(string.Join('.', segs));
+                stack.Push(segs);
+                j++;
+            }
+            else if (segs[^1] != "self")
+            {
+                if (segs.Count > current.Count + 1)
+                    imports.Add(string.Join('.', segs.Take(segs.Count - 1)));
+                imports.Add(string.Join('.', segs));
+            }
+        }
+        return j;
     }
 
     private static bool HasOverlayUnderRoot(IReadOnlyDictionary<string, string>? overlay, string fullRoot)

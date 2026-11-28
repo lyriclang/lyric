@@ -319,4 +319,23 @@ public class Lyric5FormatterTests
 
             """);
     }
+
+    [Fact]
+    public void Grouped_import_trees_format_and_preserve_multiline_idempotently()
+    {
+        Keeps("""
+            import std { fs, io { eprintln, println } };
+            import self.helpers {
+                greet,
+                math { add, self as m },
+                self,
+            };
+
+            """);
+
+        Assert.Equal("""
+            import a.b { c, d { E, F as G }, self };
+
+            """, Format("import   a.b  {  c , d { E ,  F  as  G } , self  } ;"));
+    }
 }

@@ -104,6 +104,7 @@ public static class SourceCompiler
                 Library = options.Library,
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
+                KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
                 ModuleOnDisk = ModuleProbe(options),
                 // The standard library is ordinary Lyric source and is loaded on demand.
                 ModuleLoader = modulePath =>
@@ -569,6 +570,7 @@ public static class SourceCompiler
                 },
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
+                KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
                 ModuleOnDisk = ModuleProbe(options),
             };
             stdSnapshot?.AttachTo(built);

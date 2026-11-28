@@ -294,4 +294,35 @@ public sealed class CodeActionTests
         Assert.Contains("let kept = effect();", cleaned);
         Assert.Contains("println(\"ok\")", cleaned);
     }
+
+    [Fact]
+    public async Task Grouped_imports_work_with_organizeImports_and_removeUnused()
+    {
+        const string organizeProgram =
+            "import self.util { z, self as u };\n" +
+            "import std { io { println, eprintln }, fs };\n" +
+            "import std { io { readLine }, path };\n" +
+            "fn main(): int { return 0; }\n";
+
+        var (_, orgActions) = await ActionsFor(organizeProgram, only: ["source.organizeImports"]);
+        var organize = Assert.Single(orgActions);
+        var organized = ApplyEdits(organizeProgram, organize);
+        Assert.StartsWith(
+            "import std { fs, path, io { eprintln, println, readLine } };\n\n" +
+            "import self.util { self as u, z };",
+            organized);
+
+        const string removeProgram =
+            "import std { io { println, eprintln }, math { abs, sqrt } };\n" +
+            "fn main(): void {\n" +
+            "    println(\"ok\");\n" +
+            "}\n";
+
+        var (_, remActions) = await ActionsFor(removeProgram, only: ["source.removeUnused"]);
+        var remove = Assert.Single(remActions);
+        var cleaned = ApplyEdits(removeProgram, remove);
+        Assert.Contains("import std { io { println } };", cleaned);
+        Assert.DoesNotContain("eprintln", cleaned);
+        Assert.DoesNotContain("math", cleaned);
+    }
 }

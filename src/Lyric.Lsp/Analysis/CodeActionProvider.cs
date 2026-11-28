@@ -748,10 +748,47 @@ public static class CodeActionProvider
         public required string Statement { get; set; }
     }
 
+    private sealed class ImportTreeBucket
+    {
+        public SortedDictionary<string, string> Leaves { get; } = new(StringComparer.Ordinal);
+        public SortedDictionary<string, ImportTreeBucket> Groups { get; } = new(StringComparer.Ordinal);
+
+        public void Add(IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                        var key = string.Join('.', sub.Path);
+                        if (!Groups.TryGetValue(key, out var child))
+                            Groups[key] = child = new ImportTreeBucket();
+                        child.Add(sub.Items);
+                        break;
+                    case ImportLeaf leaf:
+                        var head = string.Join('.', leaf.Path);
+                        var spec = leaf.Alias is not null ? $"{head} as {leaf.Alias}" : head;
+                        var sortKey = leaf.IsSelf ? $"0_{spec}" : $"1_{spec}";
+                        Leaves[sortKey] = spec;
+                        break;
+                }
+            }
+        }
+
+        public string FormatInner()
+        {
+            var parts = new List<string>(Leaves.Count + Groups.Count);
+            foreach (var spec in Leaves.Values) parts.Add(spec);
+            foreach (var (name, group) in Groups)
+                parts.Add($"{name} {{ {group.FormatInner()} }}");
+            return string.Join(", ", parts);
+        }
+    }
+
     private static string BuildOrganizedImportBlock(List<ImportEntry> entries)
     {
         var merged = new List<MergedImport>();
-        var selectiveByKey = new Dictionary<(bool Pub, string Module), (MergedImport Item, SortedDictionary<string, string> Specs)>();
+        var selectiveByKey = new Dictionary<(bool Pub, string Module), (MergedImport Item, ImportTreeBucket Tree)>();
         var seenOpaque = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var entry in entries)
@@ -765,7 +802,7 @@ public static class CodeActionProvider
                 var key = (decl.IsPublic, modName);
                 if (!selectiveByKey.TryGetValue(key, out var bucket))
                 {
-                    var specs = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                    var tree = new ImportTreeBucket();
                     var item = new MergedImport
                     {
                         IsStd = isStd,
@@ -773,30 +810,19 @@ public static class CodeActionProvider
                         Comments = [],
                         Statement = "",
                     };
-                    bucket = (item, specs);
+                    bucket = (item, tree);
                     selectiveByKey[key] = bucket;
                     merged.Add(item);
                 }
-                for (var k = 0; k < sel.Names.Length; k++)
-                {
-                    var name = sel.Names[k];
-                    var rename = sel.Renames is { } r && k < r.Length ? r[k] : null;
-                    var spec = rename is not null ? $"{name} as {rename}" : name;
-                    bucket.Specs[spec] = spec;
-                }
-                bucket.Item.Statement = $"import {modName} {{ {string.Join(", ", bucket.Specs.Keys)} }};";
+                bucket.Tree.Add(sel.EffectiveItems());
+                bucket.Item.Statement = $"import {modName} {{ {bucket.Tree.FormatInner()} }};";
             }
             else if (decl.Clause is ImportSelective selPublic)
             {
-                var specs = new SortedSet<string>(StringComparer.Ordinal);
-                for (var k = 0; k < selPublic.Names.Length; k++)
-                {
-                    var name = selPublic.Names[k];
-                    var rename = selPublic.Renames is { } r && k < r.Length ? r[k] : null;
-                    specs.Add(rename is not null ? $"{name} as {rename}" : name);
-                }
+                var tree = new ImportTreeBucket();
+                tree.Add(selPublic.EffectiveItems());
                 var prefix = decl.IsPublic ? "pub import" : "import";
-                var stmt = $"{prefix} {modName} {{ {string.Join(", ", specs)} }};";
+                var stmt = $"{prefix} {modName} {{ {tree.FormatInner()} }};";
                 if (entry.LeadingComments.Count == 0 && !seenOpaque.Add(stmt)) continue;
                 merged.Add(new MergedImport
                 {
@@ -847,6 +873,24 @@ public static class CodeActionProvider
 
     // ------------------------------------------------------------------ source.removeUnused
 
+    private static List<Span> CollectLeafSpans(IReadOnlyList<ImportNode> items)
+    {
+        var spans = new List<Span>();
+        foreach (var item in items)
+        {
+            switch (item)
+            {
+                case ImportSubgroup sub:
+                    spans.AddRange(CollectLeafSpans(sub.Items));
+                    break;
+                case ImportLeaf leaf:
+                    spans.Add(leaf.NameSpan);
+                    break;
+            }
+        }
+        return spans;
+    }
+
     private static CodeAction? RemoveUnusedAction(
         string path, string uri, SourceManager sources, IReadOnlyList<Diagnostic> findings, AnalysisSnapshot? snapshot)
     {
@@ -861,11 +905,11 @@ public static class CodeActionProvider
         {
             foreach (var imp in snapshot.Root.Declarations.OfType<ImportDecl>().Where(i => i.Span.File == snapshot.File))
             {
-                if (imp.Clause is ImportSelective sel && sel.Names.Length > 1)
+                if (imp.Clause is ImportSelective sel)
                 {
-                    var allUnused = sel.NameSpans.All(ns => unusedImportFindings.Any(f =>
-                        f.Span.Start >= ns.Start && f.Span.End <= ns.End));
-                    if (allUnused)
+                    var leafSpans = CollectLeafSpans(sel.EffectiveItems());
+                    if (leafSpans.Count > 1 && leafSpans.All(ns => unusedImportFindings.Any(f =>
+                        f.Span.Start >= ns.Start && f.Span.End <= ns.End)))
                     {
                         coveredImports.Add(imp);
                         edits.Add(DeleteWholeLineEdit(sources, snapshot.File, imp.Span));
@@ -874,6 +918,7 @@ public static class CodeActionProvider
             }
         }
 
+        var seenFixSpans = new HashSet<(int Start, int End, string Text)>();
         foreach (var f in unusedImportFindings)
         {
             if (coveredImports.Any(imp => f.Span.Start >= imp.Span.Start && f.Span.End <= imp.Span.End))
@@ -884,7 +929,8 @@ public static class CodeActionProvider
                     continue;
                 if (!DocumentUri.PathComparer.Equals(sources.GetPath(fix.Span.File), path))
                     continue;
-                edits.Add(new TextEdit { Range = SpanMapper.ToRange(sources, fix.Span), NewText = fix.Text });
+                if (seenFixSpans.Add((fix.Span.Start, fix.Span.End, fix.Text)))
+                    edits.Add(new TextEdit { Range = SpanMapper.ToRange(sources, fix.Span), NewText = fix.Text });
                 break;
             }
         }

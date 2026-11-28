@@ -10844,13 +10844,9 @@ public sealed class TypeChecker
         };
         if (declared is null || type is null) return null;
         var at = declared is INamedDecl named && named.NameSpan.File.IsValid ? named.NameSpan : declared.Span;
-        foreach (var import in _comp.AstOf(_currentModule).Declarations.OfType<ImportDecl>())
-        {
-            var bound = import.Clause switch { null => import.Path[^1], ImportAlias alias => alias.Alias, _ => null };
-            if (bound != id.Name || _comp.FindModule(import.Path) is not { } hidden) continue;
-            if (hidden.Members.LookupLocal(mem.Member) is null) return null;
+        if (_currentModule.Members.LookupLocal(id.Name) is ImportBindingSymbol { Target: ModuleSymbol hidden }
+            && hidden.Members.LookupLocal(mem.Member) is not null)
             return new DiagnosticNote(at, $"'{id.Name}' is here the local of type '{TypeFacts.Display(type)}', which hides the module '{hidden.FullName}'");
-        }
         if (_comp.PreludeMember(id.Name) is TypeSymbol prelude && prelude.Members.LookupLocal(mem.Member) is not null)
             return new DiagnosticNote(at, $"'{id.Name}' is here the local of type '{TypeFacts.Display(type)}', which hides the prelude's type '{prelude.Name}'");
         return null;

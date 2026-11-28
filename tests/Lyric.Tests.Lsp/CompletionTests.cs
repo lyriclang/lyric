@@ -229,6 +229,22 @@ public sealed class CompletionTests
         Assert.Equal(CompletionItemKind.Field, Assert.Single(items, i => i.Label == "x").Kind);
         Assert.Equal(CompletionItemKind.Method, Assert.Single(items, i => i.Label == "doubled").Kind);
     }
+
+    [Fact]
+    public void Grouped_import_completions_offer_submodules_members_and_self()
+    {
+        var stdItems = Labels("import std { $ };\nfn main(): void { }\n");
+        Assert.Contains("io", stdItems);
+        Assert.Contains("math", stdItems);
+
+        var ioItems = Labels("import std { io { $ } };\nfn main(): void { }\n");
+        Assert.Contains("println", ioItems);
+        Assert.Contains("self", ioItems);
+
+        var filtered = Labels("import std { io { println, $ } };\nfn main(): void { }\n");
+        Assert.DoesNotContain("println", filtered);
+        Assert.Contains("eprintln", filtered);
+    }
 }
 
 /// <summary>Completion over the wire.</summary>

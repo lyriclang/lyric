@@ -112,15 +112,31 @@ public static class RenameProvider
         // the rename, or every importer breaks.
         foreach (var module in model.Compilation.Modules)
         {
-            if (module.Members.LookupLocal(symbol.Name) is not ImportBindingSymbol binding) continue;
-            if (!ReferenceEquals(ReferenceProvider.Target(binding), symbol)) continue;
-            if (binding.Declaration is not ImportDecl { Clause: ImportSelective selective }) continue;
-
-            var index = Array.IndexOf(selective.Names, symbol.Name);
-            if (index >= 0 && index < selective.NameSpans.Length)
+            foreach (var sym in module.Members.Symbols)
             {
-                var span = selective.NameSpans[index];
-                if (span.File.IsValid) edits.Add(new ReferenceSite(span.File, span));
+                if (sym is not ImportBindingSymbol binding) continue;
+                if (!ReferenceEquals(ReferenceProvider.Target(binding), symbol)) continue;
+                if (binding.Declaration is not ImportDecl { Clause: ImportSelective selective } import) continue;
+
+                var basePath = model.Compilation.TryResolveImportPath(module, import.Path, out var bp) ? bp : import.Path;
+                FindLeafSpan(basePath, selective.EffectiveItems(), binding.Name, symbol.Name, edits);
+            }
+        }
+
+        static void FindLeafSpan(string[] prefix, IReadOnlyList<ImportNode> items, string boundName, string targetName, List<ReferenceSite> edits)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                        FindLeafSpan([.. prefix, .. sub.Path], sub.Items, boundName, targetName, edits);
+                        break;
+                    case ImportLeaf leaf when !leaf.IsSelf:
+                        if (leaf.BoundName(prefix) == boundName && leaf.Path[^1] == targetName && leaf.NameSpan.File.IsValid)
+                            edits.Add(new ReferenceSite(leaf.NameSpan.File, leaf.NameSpan));
+                        break;
+                }
             }
         }
 

@@ -109,6 +109,14 @@ public sealed class SemanticTokenTests
     }
 
     [Fact]
+    public void Grouped_import_leaves_and_self_receive_semantic_tokens()
+    {
+        var tokens = TokensOf("import std { io { self, println } };\n\nfn main(): void {\n    io.eprintln(\"a\");\n    println(\"b\");\n}\n");
+        Assert.Contains(tokens, t => t is { Text: "self", Type: "namespace", Line: 0 });
+        Assert.Contains(tokens, t => t is { Text: "println", Type: "function", Line: 0 });
+    }
+
+    [Fact]
     public void Tokens_never_overlap_and_stay_ordered()
     {
         // The wire format breaks silently on both: a negative delta corrupts every later token.

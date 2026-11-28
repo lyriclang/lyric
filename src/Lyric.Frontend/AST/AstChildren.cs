@@ -43,7 +43,13 @@ public static class AstChildren
                 if (i.Clause is not null) yield return i.Clause;
                 break;
 
-            case ImportSelective:
+            case ImportSelective s:
+                foreach (var item in s.Items) yield return item;
+                break;
+            case ImportSubgroup g:
+                foreach (var item in g.Items) yield return item;
+                break;
+            case ImportLeaf:
             case ImportAlias:
                 break;
 

@@ -243,7 +243,22 @@ public static class AstDumper
                 if (n.Clause is not null) Write(n.Clause, indent + 1, sb);
                 break;
             case ImportSelective n:
-                Line(sb, indent, $"Selective {string.Join(", ", n.Names.Select((name, i) => n.BoundName(i) == name ? name : $"{name} as {n.BoundName(i)}"))}", n.Span);
+                if (n.Items.Any(i => i is ImportSubgroup || i is ImportLeaf { IsSelf: true } || i.Path.Length > 1))
+                {
+                    Line(sb, indent, "Selective", n.Span);
+                    foreach (var item in n.Items) Write(item, indent + 1, sb);
+                }
+                else
+                {
+                    Line(sb, indent, $"Selective {string.Join(", ", n.Names.Select((name, i) => n.BoundName(i) == name ? name : $"{name} as {n.BoundName(i)}"))}", n.Span);
+                }
+                break;
+            case ImportSubgroup n:
+                Line(sb, indent, $"Group {string.Join('.', n.Path)}", n.Span);
+                foreach (var item in n.Items) Write(item, indent + 1, sb);
+                break;
+            case ImportLeaf n:
+                Line(sb, indent, n.Alias is { } leafAlias ? $"Item {string.Join('.', n.Path)} as {leafAlias}" : $"Item {string.Join('.', n.Path)}", n.Span);
                 break;
             case ImportAlias n:
                 Line(sb, indent, $"Alias {n.Alias}", n.Span);

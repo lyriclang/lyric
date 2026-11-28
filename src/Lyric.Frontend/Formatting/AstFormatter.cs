@@ -458,16 +458,30 @@ public sealed class AstFormatter
         {
             null => Doc.From($"{path};"),
             ImportAlias a => Doc.From($"{path} as {a.Alias};"),
-            ImportSelective s => Doc.GroupOf(
-                Doc.From($"{path} {{"),
-                Doc.IndentOf(Doc.LineOrSpace,
-                    Doc.Join(Doc.Of(Doc.From(","), Doc.LineOrSpace),
-                        s.Names.Select((name, i) => Doc.From(s.BoundName(i) == name ? name : $"{name} as {s.BoundName(i)}")).ToArray()),
-                    Doc.WhenBroken(Doc.From(","))),
-                Doc.LineOrSpace, Doc.From("};")),
+            ImportSelective s => Doc.Of(ImportGroupDoc(path, s.EffectiveItems(), s.Span), Doc.From(";")),
             _ => throw new InternalCompilationException("unreachable: unknown import clause"),
         };
     }
+
+    private Doc ImportGroupDoc(string head, IReadOnlyList<ImportNode> items, Span braceSpan)
+    {
+        var sep = !_synthesized && braceSpan.File.IsValid && LineOf(braceSpan.Start) < LineOf(braceSpan.End)
+            ? Doc.NewLine
+            : Doc.LineOrSpace;
+        return Doc.GroupOf(
+            Doc.From($"{head} {{"),
+            Doc.IndentOf(sep,
+                Doc.Join(Doc.Of(Doc.From(","), sep), items.Select(ImportNodeDoc).ToArray()),
+                Doc.WhenBroken(Doc.From(","))),
+            sep, Doc.From("}"));
+    }
+
+    private Doc ImportNodeDoc(ImportNode node) => node switch
+    {
+        ImportLeaf l => Doc.From(l.Alias is { } a ? $"{string.Join(".", l.Path)} as {a}" : string.Join(".", l.Path)),
+        ImportSubgroup g => ImportGroupDoc(string.Join(".", g.Path), g.Items, g.BraceSpan),
+        _ => throw new InternalCompilationException($"unreachable: unformatted {node.GetType().Name}"),
+    };
 
     private Doc AttributeDoc(AttributeNode attribute) =>
         Doc.Of(Doc.From("@"), AttributeEntryDoc(attribute));

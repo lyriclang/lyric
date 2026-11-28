@@ -144,6 +144,123 @@ public sealed class Compilation
     /// rules apply.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>>? PackageDependencies { get; init; }
 
+    /// <summary>The package roots known to this compilation; <c>null</c> when no package map was
+    /// provided (standalone/test compilations).</summary>
+    public IReadOnlySet<string>? KnownPackages { get; init; }
+
+    /// <summary>Whether <paramref name="from"/> belongs to a package whose root can be named via
+    /// a leading <c>self</c> segment in an import path.</summary>
+    public bool HasPackageRoot(ModuleSymbol from)
+    {
+        if (from.Path.Length == 0) return false;
+        if (KnownPackages is not null)
+            return KnownPackages.Contains(from.Path[0]) || from.Path[0] == "std";
+        return from.Path.Length > 1 || _modules.Any(m => m.Path.Length > 1 && m.Path[0] == from.Path[0]);
+    }
+
+    /// <summary>Expands a leading <c>self</c> segment in <paramref name="path"/> to
+    /// <paramref name="from"/>'s package root segment; returns <c>false</c> when <c>self</c>
+    /// appears without a package root.</summary>
+    public bool TryResolveImportPath(ModuleSymbol from, string[] path, out string[] resolved)
+    {
+        if (path.Length == 0) { resolved = path; return false; }
+        if (path[0] != "self") { resolved = path; return true; }
+        if (!HasPackageRoot(from)) { resolved = path; return false; }
+        resolved = [from.Path[0], .. path[1..]];
+        return true;
+    }
+
+    private static string[] ConcatPath(string[] left, string[] right)
+    {
+        var combined = new string[left.Length + right.Length];
+        left.CopyTo(combined, 0);
+        right.CopyTo(combined, left.Length);
+        return combined;
+    }
+
+    /// <summary>Every module path an import could refer to, for preloading before resolution.</summary>
+    private IEnumerable<string[]> CandidateModulePaths(ModuleSymbol from, ImportDecl import)
+    {
+        if (!TryResolveImportPath(from, import.Path, out var basePath)) yield break;
+        yield return basePath;
+        if (import.Clause is not ImportSelective sel) yield break;
+
+        foreach (var candidate in Walk(basePath, sel.EffectiveItems()))
+            yield return candidate;
+
+        static IEnumerable<string[]> Walk(string[] prefix, IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                    {
+                        var subPath = ConcatPath(prefix, sub.Path);
+                        yield return subPath;
+                        foreach (var inner in Walk(subPath, sub.Items))
+                            yield return inner;
+                        break;
+                    }
+                    case ImportLeaf leaf when !leaf.IsSelf:
+                    {
+                        if (leaf.Path.Length > 1)
+                            yield return ConcatPath(prefix, leaf.Path[..^1]);
+                        yield return ConcatPath(prefix, leaf.Path);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Every distinct loaded module that <paramref name="import"/> brings in from
+    /// <paramref name="from"/>, handling <c>self.</c> prefixes and grouped import trees.</summary>
+    public IEnumerable<ModuleSymbol> ImportedModules(ModuleSymbol from, ImportDecl import)
+    {
+        if (!TryResolveImportPath(from, import.Path, out var basePath)) yield break;
+        if (import.Clause is not ImportSelective sel)
+        {
+            if (FindModule(basePath) is { } target) yield return target;
+            yield break;
+        }
+
+        var seen = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
+        foreach (var mod in Walk(basePath, sel.EffectiveItems()))
+            if (seen.Add(mod))
+                yield return mod;
+
+        IEnumerable<ModuleSymbol> Walk(string[] prefix, IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                        foreach (var mod in Walk(ConcatPath(prefix, sub.Path), sub.Items))
+                            yield return mod;
+                        break;
+                    case ImportLeaf leaf when leaf.IsSelf:
+                        if (FindModule(prefix) is { } selfMod) yield return selfMod;
+                        break;
+                    case ImportLeaf leaf:
+                    {
+                        var parentPath = leaf.Path.Length == 1 ? prefix : ConcatPath(prefix, leaf.Path[..^1]);
+                        var subPath = ConcatPath(parentPath, [leaf.Path[^1]]);
+                        var parentMod = FindModule(parentPath);
+                        var subMod = FindModule(subPath);
+                        var found = parentMod?.Members.LookupLocal(leaf.Path[^1]);
+                        if (subMod is not null && (found is null || (found is ImportBindingSymbol { Target: ModuleSymbol m } && m.Path.SequenceEqual(subPath))))
+                            yield return subMod;
+                        else if (parentMod is not null)
+                            yield return parentMod;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Whether <paramref name="symbol"/> may be named from <paramref name="from"/>: a
     /// <c>pub</c> declaration everywhere, an <c>internal</c> one in its own package, a
@@ -282,8 +399,9 @@ public sealed class Compilation
         var found = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
         if (Prelude is { } prelude)
             foreach (var decl in AstOf(prelude).Declarations)
-                if (decl is ImportDecl imp && FindModule(imp.Path) is { } source)
-                    found.Add(source);
+                if (decl is ImportDecl imp)
+                    foreach (var source in ImportedModules(prelude, imp))
+                        found.Add(source);
         return _preludeSources = found;
     }
 
@@ -323,8 +441,10 @@ public sealed class Compilation
         // std.core is, so a block on a collection the prelude names reaches whoever names it.
         if (PreludeSources().Contains(to)) return true;
         foreach (var decl in AstOf(from).Declarations)
-            if (decl is ImportDecl imp && without?.Contains(imp) != true && FindModule(imp.Path) is { } t && Brings(t, to))
-                return true;
+            if (decl is ImportDecl imp && without?.Contains(imp) != true)
+                foreach (var t in ImportedModules(from, imp))
+                    if (Brings(t, to))
+                        return true;
         return false;
     }
 
@@ -341,8 +461,10 @@ public sealed class Compilation
         if (ReferenceEquals(imported, to)) return true;
         if (!walked.Add(imported)) return false;
         foreach (var decl in AstOf(imported).Declarations)
-            if (decl is ImportDecl { IsPublic: true } passed && FindModule(passed.Path) is { } next && PassesOn(next, to, walked))
-                return true;
+            if (decl is ImportDecl { IsPublic: true } passed)
+                foreach (var next in ImportedModules(imported, passed))
+                    if (PassesOn(next, to, walked))
+                        return true;
         return false;
     }
 
@@ -462,20 +584,18 @@ public sealed class Compilation
     {
         for (var i = from; i < _modules.Count; i++)
         {
-            foreach (var decl in AstOf(_modules[i]).Declarations)
+            var importer = _modules[i];
+            foreach (var decl in AstOf(importer).Declarations)
             {
                 if (decl is not ImportDecl import) continue;
-                if (FindModule(import.Path) is not null) continue;
-                if (ModuleLoader(import.Path) is not { } loaded) continue;
+                foreach (var path in CandidateModulePaths(importer, import))
+                {
+                    if (FindModule(path) is not null) continue;
+                    if (ModuleLoader(path) is not { } loaded) continue;
 
-                var name = string.Join('.', import.Path);
-
-                // A file found at a path must agree that it lives there. Without the check the
-                // module registers under the name its header claims, the import that pulled it in
-                // still finds nothing, and the message says "cannot find" about a file that was
-                // just read — and a second importer loads it a second time.
-
-                AddModule(loaded.Ast, name, loaded.IsNative, loaded.Documentation);
+                    var name = string.Join('.', path);
+                    AddModule(loaded.Ast, name, loaded.IsNative, loaded.Documentation);
+                }
             }
         }
     }
@@ -535,8 +655,9 @@ public sealed class Compilation
             if (!seen.Add(module)) return;
 
             foreach (var decl in AstOf(module).Declarations)
-                if (decl is ImportDecl import && FindModule(import.Path) is { } imported)
-                    Visit(imported);
+                if (decl is ImportDecl import)
+                    foreach (var imported in ImportedModules(module, import))
+                        Visit(imported);
 
             order.Add(module);
         }

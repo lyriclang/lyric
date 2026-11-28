@@ -163,6 +163,56 @@ public class ResolverTests
         Assert.Contains(fErr.Diagnostics, d => d.Code == "LYR-RES0001" && d.Message.Contains("T"));
     }
 
+    [Fact]
+    public void Grouped_import_tree_resolves_members_submodules_and_self_leaves()
+    {
+        var (comp, de, _) = Resolve(
+            ("app.helpers", "pub fn greet(): int { return 1; }"),
+            ("app.helpers.math", "pub fn add(a: int, b: int): int { return a + b; }"),
+            ("app.sub", "pub fn ping(): int { return 7; }"),
+            ("app.main", """
+                import self { helpers { self, greet, math { add, self as m } }, sub };
+                fn main(): int { return 0; }
+                """));
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => d.Message)));
+        var main = comp.Modules.First(m => m.FullName == "app.main");
+        Assert.IsType<ModuleSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("helpers")).Target);
+        Assert.IsType<FunctionSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("greet")).Target);
+        Assert.IsType<FunctionSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("add")).Target);
+        Assert.IsType<ModuleSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("m")).Target);
+        Assert.IsType<ModuleSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("sub")).Target);
+    }
+
+    [Fact]
+    public void Self_prefix_without_package_root_reports_RES0003()
+    {
+        var (_, de, _) = Resolve(("main", "import self.util { greet };"));
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-RES0003");
+    }
+
+    [Fact]
+    public void Grouped_import_pub_reexport_and_cycle_detection()
+    {
+        var (comp, de, _) = Resolve(
+            ("app.inner", "pub fn val(): int { return 9; } fn hidden(): int { return 0; }"),
+            ("app.facade", "pub import self { inner { val, self as innerMod } };"),
+            ("app.main", "import app.facade { val, innerMod };"));
+        Assert.False(de.HasErrors, string.Join("\n", de.Diagnostics.Select(d => d.Message)));
+        var main = comp.Modules.First(m => m.FullName == "app.main");
+        Assert.IsType<FunctionSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("val")).Target);
+        Assert.IsType<ModuleSymbol>(Assert.IsType<ImportBindingSymbol>(main.Members.LookupLocal("innerMod")).Target);
+
+        var (_, privDe, _) = Resolve(
+            ("app.inner", "fn hidden(): int { return 0; }"),
+            ("app.facade", "pub import self { inner { hidden } };"));
+        Assert.Contains(privDe.Diagnostics, d => d.Code == "LYR-RES0010");
+
+        var (_, cycDe, _) = Resolve(
+            ("app.a", "import self { b { x } }; pub fn y(): int { return 1; }"),
+            ("app.b", "import self { a { y } }; pub fn x(): int { return 2; }"));
+        Assert.Contains(cycDe.Diagnostics, d => d.Code == "LYR-RES0005");
+    }
+
     // --- robustness ---
 
     [Theory]

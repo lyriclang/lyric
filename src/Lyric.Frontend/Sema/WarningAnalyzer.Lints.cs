@@ -27,7 +27,7 @@ internal sealed partial class WarningAnalyzer
         {
             if (_comp.Unwatched(module) || module.Path.Length == 0) continue;
             var ast = _comp.AstOf(module);
-            var modules = ModuleNames(ast);
+            var modules = DocLinks.ModuleNames(module);
             foreach (var decl in ast.Declarations)
                 foreach (var fn in FunctionsOf(decl)) LintFunction(fn, decl, modules);
         }

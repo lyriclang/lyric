@@ -226,16 +226,22 @@ public static class HierarchyProviders
                 {
                     if (decl is not ImportDecl imp) continue;
                     var written = string.Join('.', imp.Path);
+                    var resolved = snap.Model.Compilation.TryResolveImportPath(mod, imp.Path, out var rp)
+                        ? string.Join('.', rp) : written;
                     foreach (var (oldMod, newMod) in moduleRenames)
                     {
-                        if (written != oldMod) continue;
-                        var at = fileText.IndexOf(oldMod, imp.Span.Start, StringComparison.Ordinal);
-                        if (at < 0 || at + oldMod.Length > imp.Span.End) continue;
+                        if (resolved != oldMod) continue;
+                        var at = fileText.IndexOf(written, imp.Span.Start, StringComparison.Ordinal);
+                        if (at < 0 || at + written.Length > imp.Span.End) continue;
+                        var replacement = written.StartsWith("self.", StringComparison.Ordinal) && mod.Path.Length > 0
+                            && newMod.StartsWith(mod.Path[0] + ".", StringComparison.Ordinal)
+                            ? "self." + newMod[(mod.Path[0].Length + 1)..]
+                            : newMod;
                         if (!changes.TryGetValue(uri, out var list)) changes[uri] = list = [];
                         list.Add(new TextEdit
                         {
-                            Range = SpanMapper.ToRange(snap.Sources, new Span(imp.Span.File, at, at + oldMod.Length)),
-                            NewText = newMod,
+                            Range = SpanMapper.ToRange(snap.Sources, new Span(imp.Span.File, at, at + written.Length)),
+                            NewText = replacement,
                         });
                     }
                 }

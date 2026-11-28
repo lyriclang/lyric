@@ -48,7 +48,7 @@ public sealed class DocLinks
     public IEnumerable<Link> Of(ModuleSymbol module, Module ast)
     {
         var docs = _comp.Documentation;
-        var modules = ModuleNames(ast);
+        var modules = ModuleNames(module);
         var file = ast.Span.File;
         var fileText = file.IsValid ? _comp.Sources.GetText(file) : null;
         IEnumerable<Link> Read(Node node, TypeSymbol? owner, GenericParam[] outer)
@@ -92,7 +92,7 @@ public sealed class DocLinks
     /// the module's scope.</summary>
     public IEnumerable<(string Target, DocTarget? Hit)> OfModuleText(ModuleSymbol module, Module ast, string text)
     {
-        var modules = ModuleNames(ast);
+        var modules = ModuleNames(module);
         foreach (var target in LinksIn(text))
             yield return (target, Resolve(target.Split('.'), module, modules, owner: null));
     }
@@ -104,7 +104,7 @@ public sealed class DocLinks
     {
         var (text, lineStarts) = ModuleTextWithStarts(fileText);
         if (text is null) yield break;
-        var modules = ModuleNames(ast);
+        var modules = ModuleNames(module);
         foreach (Match m in DocLink.Matches(Prose(text)))
         {
             var target = m.Groups[1].Value;
@@ -224,6 +224,16 @@ public sealed class DocLinks
         InterfaceDecl i => i.Generics,
         _ => [],
     };
+
+    /// <summary>The names whole-module imports bind in a module: <c>import std.io;</c> binds <c>io</c>.</summary>
+    internal static Dictionary<string, string> ModuleNames(ModuleSymbol module)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var sym in module.Members.Symbols)
+            if (sym is ImportBindingSymbol { Target: ModuleSymbol target })
+                names[sym.Name] = target.FullName;
+        return names;
+    }
 
     /// <summary>The names whole-module imports bind in a file: <c>import std.io;</c> binds <c>io</c>.</summary>
     internal static Dictionary<string, string> ModuleNames(Module ast)

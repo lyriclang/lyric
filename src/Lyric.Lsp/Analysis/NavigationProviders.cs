@@ -185,23 +185,73 @@ public static class NavigationProviders
     public static IReadOnlyList<DocumentLink> DocumentLinksOf(SemanticModel model, Module root, FileId file, SourceManager sources)
     {
         var links = new List<DocumentLink>();
+        var module = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), root));
         foreach (var decl in root.Declarations)
         {
             if (decl is not ImportDecl import || import.Span.File != file) continue;
-            var target = model.Compilation.FindModule(import.Path);
-            if (target?.Declaration is not { } targetDecl || !targetDecl.Span.File.IsValid
-                || model.Compilation.IsSynthesized(targetDecl.Span.File))
-                continue;
-
-            var targetPath = sources.GetPath(targetDecl.Span.File);
-            links.Add(new DocumentLink
+            var basePath = module is not null && model.Compilation.TryResolveImportPath(module, import.Path, out var bp)
+                ? bp : import.Path;
+            var target = model.Compilation.FindModule(basePath);
+            if (target?.Declaration is { } targetDecl && targetDecl.Span.File.IsValid
+                && !model.Compilation.IsSynthesized(targetDecl.Span.File))
             {
-                Range = SpanMapper.ToRange(sources, import.Span),
-                Target = DocumentUri.FromFilePath(targetPath),
-                Tooltip = $"Open {target.FullName}",
-            });
+                var targetPath = sources.GetPath(targetDecl.Span.File);
+                links.Add(new DocumentLink
+                {
+                    Range = SpanMapper.ToRange(sources, import.Span),
+                    Target = DocumentUri.FromFilePath(targetPath),
+                    Tooltip = $"Open {target.FullName}",
+                });
+                continue;
+            }
+
+            if (import.Clause is ImportSelective sel)
+                AddGroupLinks(basePath, sel.EffectiveItems());
         }
         return links;
+
+        void AddGroupLinks(string[] prefix, IReadOnlyList<ImportNode> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case ImportSubgroup sub:
+                    {
+                        var subPath = (string[])[.. prefix, .. sub.Path];
+                        if (model.Compilation.FindModule(subPath) is { Declaration: { } subDecl } subMod
+                            && subDecl.Span.File.IsValid && !model.Compilation.IsSynthesized(subDecl.Span.File))
+                        {
+                            var linkSpan = new Span(file, sub.Span.Start, sub.BraceSpan.Start);
+                            if (!linkSpan.IsEmpty)
+                                links.Add(new DocumentLink
+                                {
+                                    Range = SpanMapper.ToRange(sources, linkSpan),
+                                    Target = DocumentUri.FromFilePath(sources.GetPath(subDecl.Span.File)),
+                                    Tooltip = $"Open {subMod.FullName}",
+                                });
+                        }
+                        AddGroupLinks(subPath, sub.Items);
+                        break;
+                    }
+                    case ImportLeaf leaf when !leaf.IsSelf:
+                    {
+                        var subPath = (string[])[.. prefix, .. leaf.Path];
+                        if (model.Compilation.FindModule(subPath) is { Declaration: { } leafDecl } leafMod
+                            && leafDecl.Span.File.IsValid && !model.Compilation.IsSynthesized(leafDecl.Span.File))
+                        {
+                            links.Add(new DocumentLink
+                            {
+                                Range = SpanMapper.ToRange(sources, leaf.NameSpan),
+                                Target = DocumentUri.FromFilePath(sources.GetPath(leafDecl.Span.File)),
+                                Tooltip = $"Open {leafMod.FullName}",
+                            });
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     private static TypeSymbol? UnwrapTypeSymbol(LyrType type)

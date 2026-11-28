@@ -324,3 +324,34 @@ public sealed class HoverProtocolTests
         Assert.Equal(JsonValueKind.Null, response.GetProperty("result").ValueKind);
     }
 }
+
+public sealed class GroupedImportHoverTests
+{
+    private static HoverResult? HoverAt(string programWithMarker)
+    {
+        var offset = programWithMarker.IndexOf('$');
+        Assert.True(offset >= 0);
+        var program = programWithMarker.Remove(offset, 1);
+        var path = Path.Combine(AppContext.BaseDirectory, "grouped_hover.lyr");
+        var result = Single.Check(path, program);
+        Assert.NotNull(result.Model);
+        var file = DiagnosticMapper.FindFile(result.Sources, path);
+        return HoverProvider.At(result.Model, result.Model.Entry, file, offset);
+    }
+
+    [Fact]
+    public void Hover_resolves_nested_leaf_subgroup_and_self_leaf()
+    {
+        var leafHover = HoverAt("import std { io { pri$ntln } };\nfn main(): void { println(\"a\"); }\n");
+        Assert.NotNull(leafHover);
+        Assert.Contains("println", leafHover.Markdown);
+
+        var groupHover = HoverAt("import std { i$o { println } };\nfn main(): void { println(\"a\"); }\n");
+        Assert.NotNull(groupHover);
+        Assert.Contains("std.io", groupHover.Markdown);
+
+        var selfHover = HoverAt("import std { io { se$lf as ioMod } };\nfn main(): void { ioMod.println(\"a\"); }\n");
+        Assert.NotNull(selfHover);
+        Assert.Contains("std.io", selfHover.Markdown);
+    }
+}
