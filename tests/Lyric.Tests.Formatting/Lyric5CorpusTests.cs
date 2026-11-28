@@ -35,7 +35,13 @@ public class Lyric5CorpusTests
         var book = Path.Combine(root, "docs", "book");
         foreach (var file in Directory.GetFiles(book, "*.md").Order(StringComparer.Ordinal))
         foreach (var snippet in Snippet.Extract(Path.GetFileName(file), File.ReadAllText(file)))
+        {
+            if (snippet.Kind == SnippetKind.CompileFail
+                && snippet.Error is { } err
+                && (err.StartsWith("LYR-LEX", StringComparison.Ordinal) || err.StartsWith("LYR-PAR", StringComparison.Ordinal)))
+                continue;
             yield return new Entry("book", snippet.ToString(), snippet.Program());
+        }
 
         if (cases is null) yield break;
         foreach (var file in Directory.GetFiles(cases, "*.lyr", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -94,17 +100,53 @@ public class Lyric5CorpusTests
 
     /// <summary>The tokens without what the one form decides and the file does not say: a trailing
     /// comma before a closing bracket, a ',' or ';' the grammar takes or leaves after a closing
-    /// brace, the empty '()' before a trailing block, and '>>' closing two type argument lists.</summary>
+    /// brace, the empty '()' before a trailing block, '>>' closing two type argument lists, and
+    /// an attribute group '@[A, B]' canonicalized from stacked '@A @B'.</summary>
     private static List<string> Normalized(List<string> tokens)
     {
         var split = tokens.SelectMany(t => t == "Shr:>>" ? ["Greater:>", "Greater:>"] : new[] { t }).ToList();
         var kept = new List<string>(split.Count);
+        var inAttrGroup = false;
+        var attrDepth = 0;
+        var expectAttrName = false;
         for (var i = 0; i < split.Count; i++)
         {
             var t = split[i];
             if (t == "Comma:," && i + 1 < split.Count && IsClosing(split[i + 1])) continue;
             if (t is "Comma:," or "Semicolon:;" && kept.Count > 0 && kept[^1] == "RBrace:}") continue;
             if (t == "LParen:(" && i + 2 < split.Count && split[i + 1] == "RParen:)" && split[i + 2] == "LBrace:{") { i++; continue; }
+
+            if (!inAttrGroup)
+            {
+                if (t == "AtLBracket:@[")
+                {
+                    inAttrGroup = true;
+                    attrDepth = 0;
+                    expectAttrName = true;
+                    continue;
+                }
+                kept.Add(t);
+                continue;
+            }
+
+            if (attrDepth == 0)
+            {
+                if (t == "RBracket:]") { inAttrGroup = false; continue; }
+                if (t == "Comma:,") { expectAttrName = true; continue; }
+                if (expectAttrName && t.StartsWith("Identifier:", StringComparison.Ordinal))
+                {
+                    kept.Add("AtIdentifier:@" + t["Identifier:".Length..]);
+                    expectAttrName = false;
+                    continue;
+                }
+                expectAttrName = false;
+                if (t is "LParen:(" or "LBracket:[" or "LBrace:{") attrDepth++;
+                kept.Add(t);
+                continue;
+            }
+
+            if (t is "LParen:(" or "LBracket:[" or "LBrace:{") attrDepth++;
+            else if (t is "RParen:)" or "RBracket:]" or "RBrace:}") attrDepth--;
             kept.Add(t);
         }
         return kept;

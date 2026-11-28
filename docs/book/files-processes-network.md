@@ -395,7 +395,7 @@ fn main(): void throws Error {
                 .Mouse(m) => println(f"mouse: {m.debug()}\r"),
                 .Resize(cols, rows) => println(f"resize: {cols}x{rows}\r"),
                 .Paste(text) => println(f"pasted {text.length()} bytes\r"),
-                .Eof => break,
+                .Eof => { break; },
             }
             flush();
         }

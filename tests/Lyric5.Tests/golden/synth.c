@@ -11057,30 +11057,26 @@ lyr_ty_app_main_Buf lyr_app_main__extend__Buf_default_8b4e187d(void) {
 #line 4
     LYR_STACK_CHECK();
 #line 4
-    lyr_inl2_i64 t2_s = {0};
+    lyr_inl2_i64 t1_s = {0};
 #line 4
-    lyr_ty_app_main_Buf t3_s = {0};
+    lyr_ty_app_main_Buf t2_s = {0};
 #line 4
     int64_t t0 = 0;
 #line 4
-    int64_t t1 = 0;
+    lyr_inl2_i64 *t1 = &t1_s;
 #line 4
-    lyr_inl2_i64 *t2 = &t2_s;
-#line 4
-    lyr_ty_app_main_Buf *t3 = &t3_s;
+    lyr_ty_app_main_Buf *t2 = &t2_s;
 bb0:;
 #line 4
     t0 = lyr_std_core__extend__int_default_a9664dcd();
 #line 4
-    t1 = lyr_std_core__extend__int_default_a9664dcd();
-#line 4
-    t2_s = (lyr_inl2_i64){ .v = { t0, t1 } }; t2 = &t2_s;
+    for (int64_t lyr_i = 0; lyr_i < 2; lyr_i++) t1_s.v[lyr_i] = t0; t1 = &t1_s;
 #line 3
-    t3_s = (lyr_ty_app_main_Buf){0}; t3 = &t3_s;
+    t2_s = (lyr_ty_app_main_Buf){0}; t2 = &t2_s;
 #line 3
-    t3->b = *t2;
+    t2->b = *t1;
 #line 3
-    return *t3;
+    return *t2;
 }
 
 #line 3 "<synthesized Debug for app.main.Buf>"

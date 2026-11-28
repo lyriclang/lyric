@@ -392,8 +392,8 @@ pub enum TermEvent :: Equatable & Debug {
 
 /// Incremental decoder turning raw terminal input bytes into [TermEvent] values.
 ///
-/// Feed chunks via [feed] and drain decoded events via [nextEvent]. Call [flushTimeout] when a
-/// read times out so a lone ESC byte resolves to [KeyCode.Esc].
+/// Feed chunks via [TermDecoder.feed] and drain decoded events via [TermDecoder.nextEvent]. Call
+/// [TermDecoder.flushTimeout] when a read times out so a lone ESC byte resolves to [KeyCode.Esc].
 pub class TermDecoder {
     buf: List<uint8> = List.new(),
     var pos: int = 0,

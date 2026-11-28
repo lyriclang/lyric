@@ -1,7 +1,7 @@
 pub struct std.collections.ChunksIter<I :: [Iterator]>
 std.collections.ChunksIter :: Closeable
 std.collections.ChunksIter :: Iterator
-fn std.collections.ChunksIter.close(): void throws I.Error
+mut fn std.collections.ChunksIter.close(): void throws I.Error
 pub mut fn std.collections.ChunksIter.next(): ?List<I.Item> throws I.Error
 pub class std.collections.Deque<T>
 std.collections.Deque :: Clone
@@ -202,5 +202,5 @@ pub fn std.collections.Slice<T>.reversed(): T[]
 pub struct std.collections.WindowsIter<I :: [Iterator]>
 std.collections.WindowsIter :: Closeable
 std.collections.WindowsIter :: Iterator
-fn std.collections.WindowsIter.close(): void throws I.Error
+mut fn std.collections.WindowsIter.close(): void throws I.Error
 pub mut fn std.collections.WindowsIter.next(): ?List<I.Item> throws I.Error

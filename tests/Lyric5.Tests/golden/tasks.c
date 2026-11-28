@@ -9029,67 +9029,59 @@ uint8_t lyr_std_task_Living_others(lyr_ty_std_task_Living *this, lyr_ty_std_task
 #line _
     LYR_STACK_CHECK();
 #line _
-    lyr_ty_std_task_Living *me = NULL;
-#line _
-    int64_t l3__if0 = 0;
+    int64_t l2__if0 = 0;
 #line _
     lyr_ty_std_task_Living *t0 = NULL;
 #line _
-    lyr_ty_std_task_Living *t1 = NULL;
+    int64_t *t1 = NULL;
 #line _
-    int64_t *t2 = NULL;
+    int64_t t2 = 0;
 #line _
-    int64_t t3 = 0;
+    lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *t4 = NULL;
+    uint8_t t4 = 0;
 #line _
-    uint8_t t5 = 0;
+    int64_t t5 = 0;
 #line _
     int64_t t6 = 0;
 #line _
     int64_t t7 = 0;
 #line _
-    int64_t t8 = 0;
-#line _
-    uint8_t t9 = 0;
+    uint8_t t8 = 0;
 bb0:;
 #line _
     t0 = this;
 #line _
-    me = t0;
+    t1 = &t0->count;
 #line _
-    t1 = me;
+    t2 = LYR_ATOMIC_LOAD(t1);
 #line _
-    t2 = &t1->count;
+    t3 = s;
 #line _
-    t3 = LYR_ATOMIC_LOAD(t2);
+    t4 = t3->joined;
 #line _
-    t4 = s;
-#line _
-    t5 = t4->joined;
-#line _
-    if (t5) goto bb1; else goto bb2;
+    if (t4) goto bb1; else goto bb2;
 bb1:;
 #line _
-    t6 = (int64_t)INT64_C(1);
+    t5 = (int64_t)INT64_C(1);
 #line _
-    l3__if0 = t6;
+    l2__if0 = t5;
 #line _
     goto bb3;
 bb2:;
 #line _
-    t7 = (int64_t)INT64_C(0);
+    t6 = (int64_t)INT64_C(0);
 #line _
-    l3__if0 = t7;
+    l2__if0 = t6;
 #line _
     goto bb3;
 bb3:;
 #line _
-    t8 = l3__if0;
+    t7 = l2__if0;
 #line _
-    t9 = (uint8_t)(t3 > t8);
+    t8 = (uint8_t)(t2 > t7);
 #line _
-    return t9;
+    return t8;
 }
 
 #line _ "stdlib5/std/time.lyr"
