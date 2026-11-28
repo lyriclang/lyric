@@ -6,7 +6,11 @@
 //! strike — whose [Style.apply] wraps a text in the SGR sequence and the reset where styles are
 //! on (see [colorsEnabled]). [cursorUp] and the functions after it return the sequences
 //! themselves, to print. Under Windows the runtime switches the console to virtual-terminal
-//! processing once, so the same bytes mean the same there. The module has no raw mode.
+//! processing once, so the same bytes mean the same there.
+//!
+//! [TermSession] switches the terminal into raw mode and restores it when closed (or on a panic
+//! or crash signal), decoding keyboard, mouse, bracketed-paste, and resize input into [TermEvent]
+//! values via [TermDecoder].
 //!
 //! # Examples
 //!
@@ -17,11 +21,21 @@
 //! let warn = Style { fg = .Yellow, bold = true };
 //! println(warn.apply("careful"));
 //! ```
-import std.os { env };
+import std.collections { List };
 import std.core { StringBuilder };
+import std.io { IoError, failure };
+import std.os { env };
+import std.task { Cancelled, schedulerRuns, sleep };
+import std.time { Duration };
 
 extern "C" fn consoleIsTerminal(stream: int): int = "lyr_console_is_terminal";
 extern "C" fn consoleSize(stream: int): int = "lyr_console_size";
+extern "C" fn termRawEnter(): int = "lyr_term_raw_enter";
+extern "C" fn termRawLeave(): void = "lyr_term_raw_leave";
+extern "C" fn termSetVtMode(bit: int, on: int): void = "lyr_term_set_vt_mode";
+extern "C" fn termReadBytes(buf: uint8[], timeoutMs: int): int = "lyr_term_read_bytes";
+extern "C" fn termPollResize(): int = "lyr_term_poll_resize";
+extern "C" fn monotonicNanos(): int = "lyr_clock_monotonic_ns";
 
 /// One of the three standard streams of the process.
 pub enum StdStream :: Equatable & Debug {
@@ -308,4 +322,725 @@ pub fn eraseLine(): string {
 /// Returns the sequence that erases from the cursor to the end of the line.
 pub fn eraseToEndOfLine(): string {
     return "\u{1b}[0K";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Raw terminal input: key/mouse/paste/resize events, decoder, and scoped raw session.
+// ---------------------------------------------------------------------------------------------
+
+/// A keyboard key decoded from terminal input.
+pub enum KeyCode :: Equatable & Debug {
+    Char(char),
+    Enter,
+    Tab,
+    BackTab,
+    Backspace,
+    Delete,
+    Insert,
+    Esc,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    F(int),
+}
+
+/// Modifier keys active alongside a key or mouse event.
+pub struct KeyMods :: Equatable & Debug {
+    pub shift: bool = false,
+    pub alt: bool = false,
+    pub ctrl: bool = false,
+    pub super: bool = false,
+}
+
+/// A keyboard press event.
+pub struct KeyEvent :: Equatable & Debug {
+    pub code: KeyCode,
+    pub mods: KeyMods = KeyMods { },
+}
+
+/// The kind of a terminal mouse event.
+pub enum MouseKind :: Equatable & Debug {
+    Down(int),
+    Up(int),
+    Drag(int),
+    Move,
+    ScrollUp,
+    ScrollDown,
+}
+
+/// A terminal mouse event at 1-based column (`col`) and row (`row`) coordinates.
+pub struct MouseEvent :: Equatable & Debug {
+    pub kind: MouseKind,
+    pub col: int,
+    pub row: int,
+    pub mods: KeyMods = KeyMods { },
+}
+
+/// An event decoded from a terminal session.
+pub enum TermEvent :: Equatable & Debug {
+    Key(KeyEvent),
+    Mouse(MouseEvent),
+    Resize(int, int),
+    Paste(string),
+    Eof,
+}
+
+/// Incremental decoder turning raw terminal input bytes into [TermEvent] values.
+///
+/// Feed chunks via [feed] and drain decoded events via [nextEvent]. Call [flushTimeout] when a
+/// read times out so a lone ESC byte resolves to [KeyCode.Esc].
+pub class TermDecoder {
+    buf: List<uint8> = List.new(),
+    var pos: int = 0,
+    var inPaste: bool = false,
+    pasteBuf: List<uint8> = List.new(),
+
+    /// Creates an empty decoder.
+    pub static fn new(): TermDecoder {
+        return TermDecoder { };
+    }
+
+    /// Appends raw input bytes to the decoder's buffer.
+    pub mut fn feed(bytes: Slice<uint8>): void {
+        if (this.pos > 0 && this.pos == this.buf.length()) {
+            this.buf.clear();
+            this.pos = 0;
+        }
+        for (b in bytes) {
+            this.buf.push(b);
+        }
+    }
+
+    /// Returns whether an incomplete ESC byte or sequence is buffered waiting for more input.
+    pub fn hasPending(): bool {
+        return this.pos < this.buf.length();
+    }
+
+    /// Returns whether the buffer currently starts with a lone ESC waiting for disambiguation.
+    fn hasPendingEsc(): bool {
+        return !this.inPaste && this.pos < this.buf.length() && this.buf[this.pos] == 27u8;
+    }
+
+    /// Returns the next complete event, or `null` when more bytes are needed.
+    pub mut fn nextEvent(): ?TermEvent {
+        loop {
+            if (this.inPaste) {
+                return this.decodePaste();
+            }
+            if (this.pos >= this.buf.length()) {
+                this.compact();
+                return null;
+            }
+            let b = this.buf[this.pos] as int;
+            if (b == 27) {
+                let rem = this.buf.length() - this.pos;
+                if (rem == 1) {
+                    return null;
+                }
+                let b1 = this.buf[this.pos + 1] as int;
+                if (b1 == 91) {
+                    // CSI: ESC '[' params final
+                    var i = this.pos + 2;
+                    let limit = this.pos + 66;
+                    let endBound = if (this.buf.length() < limit) this.buf.length() else limit;
+                    var done = false;
+                    while (i < endBound) {
+                        let c = this.buf[i] as int;
+                        if (c >= 64 && c <= 126) {
+                            let start = this.pos + 2;
+                            this.pos = i + 1;
+                            if (let ev = this.decodeCsi(start, i)) {
+                                this.compact();
+                                return ev;
+                            }
+                            done = true;
+                            break;
+                        }
+                        if (c < 32 || c > 126) {
+                            this.pos += 1;
+                            this.compact();
+                            return TermEvent.Key(KeyEvent { code = KeyCode.Esc });
+                        }
+                        i += 1;
+                    }
+                    if (!done) {
+                        if (this.buf.length() - this.pos >= 66) {
+                            this.pos += 1;
+                            this.compact();
+                            return TermEvent.Key(KeyEvent { code = KeyCode.Esc });
+                        }
+                        return null;
+                    }
+                } else if (b1 == 79) {
+                    // SS3: ESC 'O' final
+                    if (rem < 3) {
+                        return null;
+                    }
+                    let b2 = this.buf[this.pos + 2] as int;
+                    this.pos += 3;
+                    if (let code = decodeSs3(b2)) {
+                        this.compact();
+                        return TermEvent.Key(KeyEvent { code = code });
+                    }
+                } else if (b1 == 27) {
+                    this.pos += 1;
+                    this.compact();
+                    return TermEvent.Key(KeyEvent { code = KeyCode.Esc });
+                } else {
+                    let (used, key) = this.decodeByteOrUtf8(this.pos + 1, true);
+                    if (used == 0) {
+                        return null;
+                    }
+                    this.pos += 1 + used;
+                    if (let k = key) {
+                        this.compact();
+                        return TermEvent.Key(k);
+                    }
+                }
+            } else {
+                let (used, key) = this.decodeByteOrUtf8(this.pos, false);
+                if (used == 0) {
+                    return null;
+                }
+                this.pos += used;
+                if (let k = key) {
+                    this.compact();
+                    return TermEvent.Key(k);
+                }
+            }
+        }
+    }
+
+    /// Flushes a timed-out buffered ESC byte as [KeyCode.Esc], or returns the next decoded event.
+    pub mut fn flushTimeout(): ?TermEvent {
+        if (let ev = this.nextEvent()) {
+            return ev;
+        }
+        if (!this.inPaste && this.pos < this.buf.length() && this.buf[this.pos] == 27u8) {
+            this.pos += 1;
+            this.compact();
+            return TermEvent.Key(KeyEvent { code = KeyCode.Esc });
+        }
+        return null;
+    }
+
+    mut fn compact(): void {
+        let n = this.buf.length();
+        if (this.pos == n) {
+            if (n > 0) {
+                this.buf.clear();
+            }
+            this.pos = 0;
+        } else if (this.pos >= 256) {
+            let rem = n - this.pos;
+            let s = this.buf.asSlice();
+            s[this.pos..n].copyInto(s[..rem]);
+            this.buf.truncate(rem);
+            this.pos = 0;
+        }
+    }
+
+    mut fn decodePaste(): ?TermEvent {
+        let n = this.buf.length();
+        let marker: uint8[] = [27u8, 91u8, 50u8, 48u8, 49u8, 126u8];
+        while (this.pos < n) {
+            let b = this.buf[this.pos];
+            if (b != 27u8) {
+                this.pasteBuf.push(b);
+                this.pos += 1;
+            } else {
+                let rem = n - this.pos;
+                let check = if (rem < 6) rem else 6;
+                var matched = true;
+                var k = 1;
+                while (k < check) {
+                    if (this.buf[this.pos + k] != marker[k]) {
+                        matched = false;
+                        break;
+                    }
+                    k += 1;
+                }
+                if (!matched) {
+                    this.pasteBuf.push(b);
+                    this.pos += 1;
+                } else if (rem < 6) {
+                    this.compact();
+                    return null;
+                } else {
+                    this.pos += 6;
+                    this.inPaste = false;
+                    let text = string.fromUtf8Lossy(this.pasteBuf.asSlice());
+                    this.pasteBuf.clear();
+                    this.compact();
+                    return TermEvent.Paste(text);
+                }
+            }
+        }
+        this.compact();
+        return null;
+    }
+
+    mut fn decodeCsi(start: int, end: int): ?TermEvent {
+        let fin = this.buf[end] as int;
+        // Bracketed paste start: ESC [ 200 ~
+        if (fin == 126
+            && end - start == 3
+            && this.buf[start] == 50u8
+            && this.buf[start + 1] == 48u8
+            && this.buf[start + 2] == 48u8) {
+            this.inPaste = true;
+            this.pasteBuf.clear();
+            return null;
+        }
+        // SGR mouse: ESC [ < cb ; x ; y (M|m)
+        if (start < end && this.buf[start] == 60u8 && (fin == 77 || fin == 109)) {
+            return this.decodeSgrMouse(start + 1, end, fin == 109);
+        }
+        // Ignore private/intermediate sequences we don't map to key events
+        if (start < end) {
+            let first = this.buf[start] as int;
+            if (first == 63 || first == 62 || first == 61) {
+                return null;
+            }
+        }
+        var p0 = 0;
+        var p1 = 0;
+        var p2 = 0;
+        var count = 0;
+        if (start < end) {
+            var cur = 0;
+            var hasDigit = false;
+            var i = start;
+            while (i < end) {
+                let c = this.buf[i] as int;
+                if (c >= 48 && c <= 57) {
+                    cur = cur * 10 + (c - 48);
+                    hasDigit = true;
+                } else if (c == 59) {
+                    let v = if (hasDigit) cur else 1;
+                    if (count == 0) {
+                        p0 = v;
+                    } else if (count == 1) {
+                        p1 = v;
+                    } else if (count == 2) {
+                        p2 = v;
+                    }
+                    count += 1;
+                    cur = 0;
+                    hasDigit = false;
+                } else {
+                    return null;
+                }
+                i += 1;
+            }
+            let lastV = if (hasDigit) cur else 1;
+            if (count == 0) {
+                p0 = lastV;
+            } else if (count == 1) {
+                p1 = lastV;
+            } else if (count == 2) {
+                p2 = lastV;
+            }
+            count += 1;
+        }
+        let mods = if (count >= 2) modsFromCsi(p1) else KeyMods { };
+        if (fin == 126 && count == 3 && p0 == 27) {
+            if (let code = codeFromScalar(p2)) {
+                return TermEvent.Key(KeyEvent { code = code, mods = mods });
+            }
+            return null;
+        }
+        if (fin == 117 && count >= 1) {
+            if (let code = codeFromScalar(p0)) {
+                return TermEvent.Key(KeyEvent { code = code, mods = mods });
+            }
+            return null;
+        }
+        let code: ?KeyCode = match (fin) {
+            65 => KeyCode.Up,
+            66 => KeyCode.Down,
+            67 => KeyCode.Right,
+            68 => KeyCode.Left,
+            70 => KeyCode.End,
+            72 => KeyCode.Home,
+            80 => KeyCode.F(1),
+            81 => KeyCode.F(2),
+            82 => if (count == 2 && p0 > 1) null else KeyCode.F(3),
+            83 => KeyCode.F(4),
+            90 => KeyCode.BackTab,
+            126 => if (count >= 1) codeFromTilde(p0) else null,
+            _ => null,
+        };
+        if (let k = code) {
+            return TermEvent.Key(KeyEvent { code = k, mods = mods });
+        }
+        return null;
+    }
+
+    fn decodeSgrMouse(start: int, end: int, release: bool): ?TermEvent {
+        var cb = 0;
+        var cx = 0;
+        var cy = 0;
+        var part = 0;
+        var cur = 0;
+        var hasDigit = false;
+        var i = start;
+        while (i < end) {
+            let c = this.buf[i] as int;
+            if (c >= 48 && c <= 57) {
+                cur = cur * 10 + (c - 48);
+                hasDigit = true;
+            } else if (c == 59) {
+                if (!hasDigit) {
+                    return null;
+                }
+                if (part == 0) {
+                    cb = cur;
+                } else if (part == 1) {
+                    cx = cur;
+                } else {
+                    return null;
+                }
+                part += 1;
+                cur = 0;
+                hasDigit = false;
+            } else {
+                return null;
+            }
+            i += 1;
+        }
+        if (part != 2 || !hasDigit) {
+            return null;
+        }
+        cy = cur;
+        let mods = KeyMods { shift = (cb & 4) != 0, alt = (cb & 8) != 0, ctrl = (cb & 16) != 0 };
+        let low = cb & 3;
+        let btn = if ((cb & 128) != 0) 4 + low else low;
+        let kind = if ((cb & 64) != 0) {
+            if (low == 0) MouseKind.ScrollUp
+                else if (low == 1) MouseKind.ScrollDown else MouseKind.Down(4 + low)
+        } else if (release) {
+            MouseKind.Up(btn)
+        } else if ((cb & 32) != 0) {
+            if (low == 3 && (cb & 128) == 0) MouseKind.Move else MouseKind.Drag(btn)
+        } else {
+            if (low == 3 && (cb & 128) == 0) MouseKind.Move else MouseKind.Down(btn)
+        };
+        return TermEvent.Mouse(MouseEvent { kind = kind, col = cx, row = cy, mods = mods });
+    }
+
+    fn decodeByteOrUtf8(idx: int, alt: bool): (int, ?KeyEvent) {
+        let b = this.buf[idx] as int;
+        if (b == 13 || b == 10) {
+            return (1, KeyEvent { code = KeyCode.Enter, mods = KeyMods { alt = alt } });
+        }
+        if (b == 9) {
+            return (1, KeyEvent { code = KeyCode.Tab, mods = KeyMods { alt = alt } });
+        }
+        if (b == 127 || b == 8) {
+            return (1, KeyEvent { code = KeyCode.Backspace, mods = KeyMods { alt = alt } });
+        }
+        if (b == 0) {
+            return (
+                1,
+                KeyEvent { code = KeyCode.Char(' '), mods = KeyMods { alt = alt, ctrl = true } }
+            );
+        }
+        if (b >= 1 && b <= 26) {
+            let ch = ((96 + b) as uint32) as char;
+            return (
+                1,
+                KeyEvent { code = KeyCode.Char(ch), mods = KeyMods { alt = alt, ctrl = true } }
+            );
+        }
+        if (b >= 28 && b <= 31) {
+            let ch = ((64 + b) as uint32) as char;
+            return (
+                1,
+                KeyEvent { code = KeyCode.Char(ch), mods = KeyMods { alt = alt, ctrl = true } }
+            );
+        }
+        if (b >= 32 && b < 127) {
+            let ch = (b as uint32) as char;
+            return (1, KeyEvent { code = KeyCode.Char(ch), mods = KeyMods { alt = alt } });
+        }
+        let (used, ch) = this.decodeUtf8At(idx);
+        if (used == 0) {
+            return (0, null);
+        }
+        if (let decoded = ch) {
+            return (used, KeyEvent { code = KeyCode.Char(decoded), mods = KeyMods { alt = alt } });
+        }
+        return (used, null);
+    }
+
+    fn decodeUtf8At(idx: int): (int, ?char) {
+        let b0 = this.buf[idx] as int;
+        let need = if (b0 >= 194 && b0 <= 223) 2
+            else if (b0 >= 224 && b0 <= 239) 3 else if (b0 >= 240 && b0 <= 244) 4 else 0;
+        if (need == 0) {
+            return (1, null);
+        }
+        let avail = this.buf.length() - idx;
+        let check = if (avail < need) avail else need;
+        var k = 1;
+        while (k < check) {
+            if (((this.buf[idx + k] as int) & 192) != 128) {
+                return (k, null);
+            }
+            k += 1;
+        }
+        if (avail < need) {
+            return (0, null);
+        }
+        let cp = if (need == 2) {
+            ((b0 & 31) << 6) | ((this.buf[idx + 1] as int) & 63)
+        } else if (need == 3) {
+            let v = ((b0 & 15) << 12)
+                | (((this.buf[idx + 1] as int) & 63) << 6)
+                | ((this.buf[idx + 2] as int) & 63);
+            if (v < 2048) -1 else v
+        } else {
+            let v = ((b0 & 7) << 18)
+                | (((this.buf[idx + 1] as int) & 63) << 12)
+                | (((this.buf[idx + 2] as int) & 63) << 6)
+                | ((this.buf[idx + 3] as int) & 63);
+            if (v < 65536 || v > 1114111) -1 else v
+        };
+        if (cp < 0) {
+            return (need, null);
+        }
+        return (need, char.fromUint32(cp as uint32));
+    }
+}
+
+fn modsFromCsi(m: int): KeyMods {
+    if (m <= 1) {
+        return KeyMods { };
+    }
+    let bits = m - 1;
+    return KeyMods {
+        shift = (bits & 1) != 0,
+        alt = (bits & 2) != 0,
+        ctrl = (bits & 4) != 0,
+        super = (bits & 8) != 0,
+    };
+}
+
+fn decodeSs3(b2: int): ?KeyCode {
+    return match (b2) {
+        65 => KeyCode.Up,
+        66 => KeyCode.Down,
+        67 => KeyCode.Right,
+        68 => KeyCode.Left,
+        70 => KeyCode.End,
+        72 => KeyCode.Home,
+        80 => KeyCode.F(1),
+        81 => KeyCode.F(2),
+        82 => KeyCode.F(3),
+        83 => KeyCode.F(4),
+        _ => null,
+    };
+}
+
+fn codeFromTilde(n: int): ?KeyCode {
+    return match (n) {
+        1 => KeyCode.Home,
+        2 => KeyCode.Insert,
+        3 => KeyCode.Delete,
+        4 => KeyCode.End,
+        5 => KeyCode.PageUp,
+        6 => KeyCode.PageDown,
+        7 => KeyCode.Home,
+        8 => KeyCode.End,
+        11 => KeyCode.F(1),
+        12 => KeyCode.F(2),
+        13 => KeyCode.F(3),
+        14 => KeyCode.F(4),
+        15 => KeyCode.F(5),
+        17 => KeyCode.F(6),
+        18 => KeyCode.F(7),
+        19 => KeyCode.F(8),
+        20 => KeyCode.F(9),
+        21 => KeyCode.F(10),
+        23 => KeyCode.F(11),
+        24 => KeyCode.F(12),
+        _ => null,
+    };
+}
+
+fn codeFromScalar(cp: int): ?KeyCode {
+    return match (cp) {
+        8 => KeyCode.Backspace,
+        9 => KeyCode.Tab,
+        13 => KeyCode.Enter,
+        27 => KeyCode.Esc,
+        127 => KeyCode.Backspace,
+        _ => if (cp >= 0 && cp <= 1114111) {
+            if (let ch = char.fromUint32(cp as uint32)) KeyCode.Char(ch) else null
+        } else {
+            null
+        },
+    };
+}
+
+/// An active raw terminal session, restoring original terminal state when closed or on panic.
+///
+/// Use with `using let term = try TermSession.enter();` so raw mode and bracketed paste are
+/// restored when the scope exits.
+pub class TermSession :: Closeable {
+    var closed: bool = false,
+    decoder: TermDecoder = TermDecoder.new(),
+    buf: uint8[] = [0u8] * 256,
+    var escDeadlineNs: int = -1,
+    var eofPending: bool = false,
+
+    /// Switches standard input into raw mode, enabling bracketed paste and resize tracking.
+    ///
+    /// # Errors
+    /// Throws [IoError] (`Unsupported`) when standard input is not a terminal, or when another
+    /// raw session is already active.
+    pub static fn enter(): TermSession throws IoError {
+        let status = termRawEnter();
+        if (status < 0) {
+            throw failure(status, null, "entering terminal raw mode");
+        }
+        termSetVtMode(1, 1);
+        return TermSession { };
+    }
+
+    /// Enables SGR mouse event reporting; disabled automatically on [close] or panic.
+    pub fn enableMouse(): void {
+        if (!this.closed) {
+            termSetVtMode(2, 1);
+        }
+    }
+
+    /// Disables SGR mouse event reporting.
+    pub fn disableMouse(): void {
+        if (!this.closed) {
+            termSetVtMode(2, 0);
+        }
+    }
+
+    /// Reads and decodes the next [TermEvent], waiting at most `timeoutMs` milliseconds
+    /// (`timeoutMs < 0` waits indefinitely; `timeoutMs == 0` polls without blocking).
+    ///
+    /// Returns `null` on timeout or task cancellation, and [TermEvent.Eof] on end of input.
+    ///
+    /// # Errors
+    /// Throws [IoError] when the session is already closed or reading standard input fails.
+    pub fn readEvent(timeoutMs: int = -1): ?TermEvent throws IoError {
+        if (this.closed) {
+            throw IoError { kind = .Closed, detail = "terminal session is closed" };
+        }
+        let startNs = monotonicNanos();
+        let deadlineNs = if (timeoutMs > 0) startNs + timeoutMs * 1000000 else -1;
+        loop {
+            if (let ev = this.decoder.nextEvent()) {
+                this.escDeadlineNs = -1;
+                return ev;
+            }
+            let resized = termPollResize();
+            if (resized >= 0) {
+                return TermEvent.Resize(resized >> 16, resized & 0xFFFF);
+            }
+            if (this.eofPending) {
+                if (let flushed = this.decoder.flushTimeout()) {
+                    this.escDeadlineNs = -1;
+                    return flushed;
+                }
+                return TermEvent.Eof;
+            }
+            let now = monotonicNanos();
+            if (this.decoder.hasPendingEsc()) {
+                if (this.escDeadlineNs < 0) {
+                    this.escDeadlineNs = now + 25000000;
+                } else if (now >= this.escDeadlineNs) {
+                    this.escDeadlineNs = -1;
+                    if (let flushed = this.decoder.flushTimeout()) {
+                        return flushed;
+                    }
+                }
+            } else {
+                this.escDeadlineNs = -1;
+            }
+            var stepMs = -1;
+            if (timeoutMs == 0) {
+                stepMs = 0;
+            } else if (timeoutMs > 0) {
+                let remNs = deadlineNs - now;
+                if (remNs <= 0) {
+                    return null;
+                }
+                stepMs = (remNs + 999999) / 1000000;
+            }
+            if (this.escDeadlineNs >= 0) {
+                let escRem = (this.escDeadlineNs - now + 999999) / 1000000;
+                let escMs = if (escRem < 1) 1 else escRem;
+                if (stepMs < 0 || escMs < stepMs) {
+                    stepMs = escMs;
+                }
+            }
+            if (schedulerRuns()) {
+                let n = termReadBytes(this.buf, 0);
+                if (n < -1) {
+                    throw failure(n, null, "reading terminal input");
+                }
+                if (n == -1) {
+                    this.eofPending = true;
+                } else if (n > 0) {
+                    this.decoder.feed(this.buf[..n]);
+                    this.escDeadlineNs = -1;
+                } else {
+                    let r2 = termPollResize();
+                    if (r2 >= 0) {
+                        return TermEvent.Resize(r2 >> 16, r2 & 0xFFFF);
+                    }
+                    if (timeoutMs == 0) {
+                        return null;
+                    }
+                    let waitMs = if (stepMs > 0 && stepMs < 10) stepMs else 10;
+                    try {
+                        sleep(Duration.ofMillis(waitMs));
+                    } catch (_: Cancelled) {
+                        return null;
+                    }
+                }
+            } else {
+                let n = termReadBytes(this.buf, stepMs);
+                if (n < -1) {
+                    throw failure(n, null, "reading terminal input");
+                }
+                if (n == -1) {
+                    this.eofPending = true;
+                } else if (n > 0) {
+                    this.decoder.feed(this.buf[..n]);
+                    this.escDeadlineNs = -1;
+                } else {
+                    let r2 = termPollResize();
+                    if (r2 >= 0) {
+                        return TermEvent.Resize(r2 >> 16, r2 & 0xFFFF);
+                    }
+                    if (timeoutMs == 0) {
+                        return null;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Restores the terminal to its original mode; idempotent.
+    pub fn close(): void {
+        if (this.closed) {
+            return;
+        }
+        this.closed = true;
+        termRawLeave();
+    }
 }

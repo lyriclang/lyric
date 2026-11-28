@@ -5,6 +5,14 @@ import std.term {
     StdStream,
     Color,
     Style,
+    KeyCode,
+    KeyMods,
+    KeyEvent,
+    MouseKind,
+    MouseEvent,
+    TermEvent,
+    TermDecoder,
+    TermSession,
     isTerminal,
     size,
     colorsEnabled,
@@ -24,6 +32,8 @@ import std.term {
     eraseLine,
     eraseToEndOfLine,
 };
+import std.collections { List };
+import std.io { IoError, IoErrorKind };
 import std.os { env, setEnv };
 import std.test { assertEq, assertTrue, assertNull };
 
@@ -157,4 +167,252 @@ fn theTerminalQuestions(): void {
     } else if (let (cols, rows) = size()) {
         assertTrue(cols > 0 && rows > 0);
     }
+}
+
+fn feedStr(d: TermDecoder, s: string): void {
+    d.feed(s.bytes()[..]);
+}
+
+fn drainAll(d: TermDecoder): TermEvent[] {
+    let out = List<TermEvent>.new();
+    while (let ev = d.nextEvent()) {
+        out.push(ev);
+    }
+    return out.toArray();
+}
+
+@Test
+fn decoderHandlesAsciiControlAndUtf8(): void {
+    let d = TermDecoder.new();
+    feedStr(d, "a\r\n\t");
+    d.feed([127u8, 8u8, 0u8, 1u8, 3u8, 26u8][..]);
+    feedStr(d, "é🦀");
+
+    let events = drainAll(d);
+    assertEq(events.length(), 12);
+    assertEq(events[0], TermEvent.Key(KeyEvent { code = KeyCode.Char('a') }));
+    assertEq(events[1], TermEvent.Key(KeyEvent { code = KeyCode.Enter }));
+    assertEq(events[2], TermEvent.Key(KeyEvent { code = KeyCode.Enter }));
+    assertEq(events[3], TermEvent.Key(KeyEvent { code = KeyCode.Tab }));
+    assertEq(events[4], TermEvent.Key(KeyEvent { code = KeyCode.Backspace }));
+    assertEq(events[5], TermEvent.Key(KeyEvent { code = KeyCode.Backspace }));
+    assertEq(
+        events[6],
+        TermEvent.Key(KeyEvent { code = KeyCode.Char(' '), mods = KeyMods { ctrl = true } })
+    );
+    assertEq(
+        events[7],
+        TermEvent.Key(KeyEvent { code = KeyCode.Char('a'), mods = KeyMods { ctrl = true } })
+    );
+    assertEq(
+        events[8],
+        TermEvent.Key(KeyEvent { code = KeyCode.Char('c'), mods = KeyMods { ctrl = true } })
+    );
+    assertEq(
+        events[9],
+        TermEvent.Key(KeyEvent { code = KeyCode.Char('z'), mods = KeyMods { ctrl = true } })
+    );
+    assertEq(events[10], TermEvent.Key(KeyEvent { code = KeyCode.Char('é') }));
+    assertEq(events[11], TermEvent.Key(KeyEvent { code = KeyCode.Char('🦀') }));
+    assertNull(d.nextEvent());
+}
+
+@Test
+fn decoderHandlesChunkedUtf8AndEscTimeout(): void {
+    let d = TermDecoder.new();
+    // 4-byte UTF-8 '🦀' fed 1 byte at a time
+    let crab = "🦀".bytes();
+    assertEq(crab.length(), 4);
+    for (i in 0..3) {
+        d.feed(crab[i..i + 1]);
+        assertNull(d.nextEvent());
+    }
+    d.feed(crab[3..4]);
+    assertEq(d.nextEvent(), TermEvent.Key(KeyEvent { code = KeyCode.Char('🦀') }));
+
+    // Lone ESC waits until flushTimeout
+    d.feed([27u8][..]);
+    assertNull(d.nextEvent());
+    assertEq(d.flushTimeout(), TermEvent.Key(KeyEvent { code = KeyCode.Esc }));
+    assertNull(d.flushTimeout());
+
+    // Alt + char and Alt + Enter
+    feedStr(d, esc + "x" + esc + "\r");
+    assertEq(
+        d.nextEvent(),
+        TermEvent.Key(KeyEvent { code = KeyCode.Char('x'), mods = KeyMods { alt = true } })
+    );
+    assertEq(
+        d.nextEvent(),
+        TermEvent.Key(KeyEvent { code = KeyCode.Enter, mods = KeyMods { alt = true } })
+    );
+    assertNull(d.nextEvent());
+}
+
+@Test
+fn decoderHandlesCsiSs3KeysAndModifiers(): void {
+    let d = TermDecoder.new();
+    feedStr(
+        d,
+        esc
+            + "[A"
+            + esc
+            + "[B"
+            + esc
+            + "[C"
+            + esc
+            + "[D"
+            + esc
+            + "[H"
+            + esc
+            + "[F"
+            + esc
+            + "[Z"
+            + esc
+            + "[2~"
+            + esc
+            + "[3~"
+            + esc
+            + "[5~"
+            + esc
+            + "[6~"
+            + esc
+            + "[1;5C"
+            + esc
+            + "[1;2A"
+            + esc
+            + "[1;3D"
+            + esc
+            + "[1;9H"
+            + esc
+            + "[15;2~"
+            + esc
+            + "OP"
+            + esc
+            + "OQ"
+            + esc
+            + "OR"
+            + esc
+            + "OS"
+            + esc
+            + "[11~"
+            + esc
+            + "[24~"
+    );
+
+    let events = drainAll(d);
+    assertEq(events.length(), 22);
+    assertEq(events[0], TermEvent.Key(KeyEvent { code = KeyCode.Up }));
+    assertEq(events[1], TermEvent.Key(KeyEvent { code = KeyCode.Down }));
+    assertEq(events[2], TermEvent.Key(KeyEvent { code = KeyCode.Right }));
+    assertEq(events[3], TermEvent.Key(KeyEvent { code = KeyCode.Left }));
+    assertEq(events[4], TermEvent.Key(KeyEvent { code = KeyCode.Home }));
+    assertEq(events[5], TermEvent.Key(KeyEvent { code = KeyCode.End }));
+    assertEq(events[6], TermEvent.Key(KeyEvent { code = KeyCode.BackTab }));
+    assertEq(events[7], TermEvent.Key(KeyEvent { code = KeyCode.Insert }));
+    assertEq(events[8], TermEvent.Key(KeyEvent { code = KeyCode.Delete }));
+    assertEq(events[9], TermEvent.Key(KeyEvent { code = KeyCode.PageUp }));
+    assertEq(events[10], TermEvent.Key(KeyEvent { code = KeyCode.PageDown }));
+    assertEq(
+        events[11],
+        TermEvent.Key(KeyEvent { code = KeyCode.Right, mods = KeyMods { ctrl = true } })
+    );
+    assertEq(
+        events[12],
+        TermEvent.Key(KeyEvent { code = KeyCode.Up, mods = KeyMods { shift = true } })
+    );
+    assertEq(
+        events[13],
+        TermEvent.Key(KeyEvent { code = KeyCode.Left, mods = KeyMods { alt = true } })
+    );
+    assertEq(
+        events[14],
+        TermEvent.Key(KeyEvent { code = KeyCode.Home, mods = KeyMods { super = true } })
+    );
+    assertEq(
+        events[15],
+        TermEvent.Key(KeyEvent { code = KeyCode.F(5), mods = KeyMods { shift = true } })
+    );
+    assertEq(events[16], TermEvent.Key(KeyEvent { code = KeyCode.F(1) }));
+    assertEq(events[17], TermEvent.Key(KeyEvent { code = KeyCode.F(2) }));
+    assertEq(events[18], TermEvent.Key(KeyEvent { code = KeyCode.F(3) }));
+    assertEq(events[19], TermEvent.Key(KeyEvent { code = KeyCode.F(4) }));
+    assertEq(events[20], TermEvent.Key(KeyEvent { code = KeyCode.F(1) }));
+    assertEq(events[21], TermEvent.Key(KeyEvent { code = KeyCode.F(12) }));
+}
+
+@Test
+fn decoderHandlesMouseAndBracketedPaste(): void {
+    let d = TermDecoder.new();
+    // SGR mouse: down, up, ctrl+drag, move, scroll up, scroll down
+    feedStr(
+        d,
+        esc
+            + "[<0;12;34M"
+            + esc
+            + "[<0;12;34m"
+            + esc
+            + "[<50;5;6M"
+            + esc
+            + "[<35;1;2M"
+            + esc
+            + "[<64;10;20M"
+            + esc
+            + "[<65;10;20M"
+    );
+    let mEvents = drainAll(d);
+    assertEq(mEvents.length(), 6);
+    assertEq(
+        mEvents[0],
+        TermEvent.Mouse(MouseEvent { kind = MouseKind.Down(0), col = 12, row = 34 })
+    );
+    assertEq(
+        mEvents[1],
+        TermEvent.Mouse(MouseEvent { kind = MouseKind.Up(0), col = 12, row = 34 })
+    );
+    assertEq(
+        mEvents[2],
+        TermEvent.Mouse(
+            MouseEvent {
+                kind = MouseKind.Drag(2),
+                col = 5,
+                row = 6,
+                mods = KeyMods { ctrl = true },
+            }
+        )
+    );
+    assertEq(mEvents[3], TermEvent.Mouse(MouseEvent { kind = MouseKind.Move, col = 1, row = 2 }));
+    assertEq(
+        mEvents[4],
+        TermEvent.Mouse(MouseEvent { kind = MouseKind.ScrollUp, col = 10, row = 20 })
+    );
+    assertEq(
+        mEvents[5],
+        TermEvent.Mouse(MouseEvent { kind = MouseKind.ScrollDown, col = 10, row = 20 })
+    );
+
+    // Bracketed paste split across chunks, with embedded ESC inside text
+    feedStr(d, esc + "[200~hello " + esc + "X");
+    assertNull(d.nextEvent());
+    feedStr(d, " world" + esc + "[20");
+    assertNull(d.nextEvent());
+    feedStr(d, "1~a");
+    assertEq(d.nextEvent(), TermEvent.Paste("hello " + esc + "X world"));
+    assertEq(d.nextEvent(), TermEvent.Key(KeyEvent { code = KeyCode.Char('a') }));
+    assertNull(d.nextEvent());
+}
+
+@Test
+fn termSessionEnterFailsWhenStdinIsNotATerminal(): void {
+    if (isTerminal(StdStream.Stdin)) {
+        return;
+    }
+    var gotUnsupported = false;
+    try {
+        using let session = TermSession.enter();
+        let _ = session.readEvent(0);
+    } catch (e: IoError) {
+        gotUnsupported = e.kind == IoErrorKind.Unsupported;
+    }
+    assertTrue(gotUnsupported);
 }

@@ -51,6 +51,7 @@ LYR_NORETURN static void lyr_panic_wait(void) {
 /* The report and the end: the frames given, or those of where the panic stands. */
 LYR_NORETURN static void report_and_end(const char *code, const char *message, const LyrFault *fault, int in_handler,
                                         const char *trace) {
+    lyr_term_emergency_restore();
     if (this_thread_panicking) {
         char line[1200];
         int n = snprintf(line, sizeof line, "panic while panicking [%s]: %s\n", code, message);

@@ -15,6 +15,7 @@
 #endif
 
 #include "internal.h"
+#include "lyr/console.h"
 #include "lyr/coro.h"
 #include "lyr/init.h"
 
@@ -163,6 +164,7 @@ static void lyr_crash_on_signal(int sig, siginfo_t *info, void *context) {
     if (atomic_exchange(&crashing, 1)) {
         for (;;) pause();
     }
+    lyr_term_emergency_restore();
     char what[160];
     switch (sig) {
     case SIGSEGV:
@@ -228,6 +230,7 @@ static LONG WINAPI lyr_crash_on_exception(EXCEPTION_POINTERS *pointers) {
     if (atomic_exchange(&crashing, 1)) {
         for (;;) Sleep(1000);
     }
+    lyr_term_emergency_restore();
     char what[160];
     switch (code) {
     case EXCEPTION_ACCESS_VIOLATION:
@@ -268,6 +271,7 @@ static LONG WINAPI lyr_crash_on_coroutine_stack(EXCEPTION_POINTERS *pointers) {
 static void lyr_crash_on_abort(int sig) {
     (void)sig;
     if (atomic_exchange(&crashing, 1)) return;
+    lyr_term_emergency_restore();
     size_t header = crash_header("abort");
     size_t frames = lyr_trace_format(report + header, sizeof report - header, NULL);
     lyr_write_stderr(report, header + frames);

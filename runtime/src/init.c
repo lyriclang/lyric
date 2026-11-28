@@ -42,7 +42,8 @@ LyrStatus lyr_init(const LyrConfig *given) {
 }
 
 void lyr_shutdown(void) {
-    /* the console's buffers out first (flushed at the program's end) */
+    /* restore terminal raw mode and flush the console's buffers at the program's end */
+    lyr_term_raw_leave();
     lyr_console_finish();
     started = 0;
 }

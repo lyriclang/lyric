@@ -12,6 +12,7 @@
 #define LYR_CONSOLE_H
 
 #include "lyr/export.h"
+#include "lyr/types.h"
 
 #include <stdint.h>
 
@@ -51,5 +52,30 @@ LYR_RT_API int64_t lyr_console_is_terminal(int64_t stream);
 /* The terminal of the standard output (1) or error (2): columns << 16 | rows, or -1 where it is
  * none. */
 LYR_RT_API int64_t lyr_console_size(int64_t stream);
+
+/* Enters raw mode on the standard input: 0, or a failure as lyr/fs.h writes one (Unsupported
+ * when the standard input is not a terminal). */
+LYR_RT_API int64_t lyr_term_raw_enter(void);
+
+/* Leaves raw mode on the standard input, restoring the saved settings idempotently. */
+LYR_RT_API void lyr_term_raw_leave(void);
+
+/* Async-signal-safe restore of terminal settings from a panic or signal handler. */
+LYR_RT_API void lyr_term_emergency_restore(void);
+
+/* Enables or disables tracked VT input modes (bit 1: bracketed paste, bit 2: SGR mouse). */
+LYR_RT_API void lyr_term_set_vt_mode(int64_t bit, int64_t on);
+
+/* Reads available bytes from the standard input into `buf` with `timeout_ms` (< 0 waits
+ * without bound, 0 polls): byte count >= 0 (0 on timeout, EAGAIN or pending resize), -1 on
+ * end of input, < -1 on failure. */
+LYR_RT_API int64_t lyr_term_read_bytes(LyrArr *buf, int64_t timeout_ms);
+
+/* Checks whether a terminal resize occurred: returns 1 and writes *cols and *rows if so, 0
+ * otherwise. */
+LYR_RT_API int64_t lyr_term_take_resize(int64_t *cols, int64_t *rows);
+
+/* Returns (cols << 16) | rows if a terminal resize occurred, or -1 otherwise. */
+LYR_RT_API int64_t lyr_term_poll_resize(void);
 
 #endif
