@@ -10,12 +10,16 @@ import std.core { Exception, ParseError, Utf8Error };
 /// The sum of 1 to `n`, in two tasks that each wait a moment first.
 @Export("tally_sum")
 pub fn sum(n: int): int {
-    let low = spawn(() => {
-        return try range(1, n / 2);
-    });
-    let high = spawn(() => {
-        return try range(n / 2 + 1, n);
-    });
+    let low = spawn(
+        () => {
+            return try range(1, n / 2);
+        }
+    );
+    let high = spawn(
+        () => {
+            return try range(n / 2 + 1, n);
+        }
+    );
     return (try! low.await()) + (try! high.await());
 }
 
@@ -37,10 +41,12 @@ pub fn start(n: int): void {
     var i = 1;
     while (i <= n) {
         let job = i;
-        spawnDetached(() => {
-            try sleep(Duration.ofMillis(job));
-            println(f"job {job} of {n}");
-        });
+        spawnDetached(
+            () => {
+                try sleep(Duration.ofMillis(job));
+                println(f"job {job} of {n}");
+            }
+        );
         i += 1;
     }
 }

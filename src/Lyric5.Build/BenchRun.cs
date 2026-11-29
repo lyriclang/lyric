@@ -25,7 +25,7 @@ public static class BenchRun
     /// reads, full paths or empty. The answer is the program's exit: 0, or 1 where a file could not
     /// be read or written; a refused program is 1 as well, a build that could not run 2.</summary>
     public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version, string? filter,
-        string save, string compare, TextWriter output, TextWriter error)
+        string save, string compare, TextWriter output, TextWriter error, System.Diagnostics.Stopwatch? clock = null)
     {
         // the scripts first, so that a benchmark may import what they generate
         var (ran, _) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
@@ -40,7 +40,7 @@ public static class BenchRun
             return 0;
         }
         var program = project with { EntryText = Driver(chosen, save, compare) };
-        return TestRun.BuildAndRun(program, profile, target, compiler, version, output, error);
+        return TestRun.BuildAndRun(program, profile, target, compiler, version, output, error, clock);
     }
 
     /// <summary>The program: each benchmark imported under a name of its own and called from a

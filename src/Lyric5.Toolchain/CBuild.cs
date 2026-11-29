@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -102,9 +103,9 @@ public sealed partial class CBuild
         // zig cc turns UBSan on by itself at -O0, with zig's own runtime and report format. The
         // sanitizers belong to their profiles, which compile with clang; debug is plain.
         if (Compiler.Kind == CCompilerKind.Zig) flags.Add("-fno-sanitize=undefined");
-        // LTO is bitcode in the objects; zig 0.16 links Mach-O with a linker of its own that takes
-        // none ("LTO requires using LLD"), so a build for macOS goes without.
-        flags.AddRange(Target.Os == TargetOs.MacOs ? Profile.Codegen.Where(f => !IsLto(f)) : Profile.Codegen);
+        // GCC uses -flto where Zig/Clang use -flto=thin; keep full -g so libbacktrace symbolication
+        // stays intact in release binaries too.
+        flags.AddRange(CompilerCodegenFlags(includeLto: Target.Os != TargetOs.MacOs));
         if (unit.Instrument) flags.AddRange(Profile.Instrumentation);
         foreach (var define in unit.Defines) flags.Add("-D" + define);
         foreach (var include in unit.IncludeDirs) { flags.Add("-I"); flags.Add(include); }
@@ -112,7 +113,25 @@ public sealed partial class CBuild
         return flags;
     }
 
-    public string CacheKey(CUnit unit)
+    private IEnumerable<string> CompilerCodegenFlags(bool includeLto)
+    {
+        foreach (var flag in Profile.Codegen)
+        {
+            if (IsLto(flag))
+            {
+                if (!includeLto || Target.Os == TargetOs.MacOs) continue;
+                yield return Compiler.Kind == CCompilerKind.Gcc ? "-flto" : flag;
+            }
+            else
+            {
+                yield return flag;
+            }
+        }
+    }
+
+    public string CacheKey(CUnit unit) => CacheKey(unit, dirHeaderHashes: null);
+
+    private string CacheKey(CUnit unit, ConcurrentDictionary<string, byte[]>? dirHeaderHashes)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Add(string text) { sha.AppendData(Encoding.UTF8.GetBytes(text)); sha.AppendData([0]); }
@@ -125,14 +144,28 @@ public sealed partial class CBuild
         sha.AppendData(File.ReadAllBytes(unit.Source));
         foreach (var dir in unit.IncludeDirs.Append(Path.GetDirectoryName(unit.Source)!).Distinct())
         {
-            if (!Directory.Exists(dir)) continue;
+            var headerHash = dirHeaderHashes is not null
+                ? dirHeaderHashes.GetOrAdd(dir, HashHeaderDirectory)
+                : HashHeaderDirectory(dir);
+            sha.AppendData(headerHash);
+        }
+        return Convert.ToHexStringLower(sha.GetHashAndReset())[..32];
+    }
+
+    private static byte[] HashHeaderDirectory(string dir)
+    {
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        if (Directory.Exists(dir))
+        {
             foreach (var header in Directory.EnumerateFiles(dir, "*.h", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
-                Add(Path.GetRelativePath(dir, header).Replace('\\', '/'));
+                var rel = Path.GetRelativePath(dir, header).Replace('\\', '/');
+                sha.AppendData(Encoding.UTF8.GetBytes(rel));
+                sha.AppendData([0]);
                 sha.AppendData(File.ReadAllBytes(header));
             }
         }
-        return Convert.ToHexStringLower(sha.GetHashAndReset())[..32];
+        return sha.GetHashAndReset();
     }
 
     /// <summary>Compiles every unit (in parallel), reusing cached objects; returns their paths in
@@ -140,14 +173,20 @@ public sealed partial class CBuild
     /// of app" — and none where every object is cached; the count is drawn as they finish.</summary>
     public IReadOnlyList<string> Compile(IReadOnlyList<CUnit> units, string? of = null)
     {
-        var objects = units.Select(ObjectOf).ToArray();
+        var dirHeaderHashes = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
+        var objects = new string[units.Count];
+        if (units.Count >= 8)
+            Parallel.For(0, units.Count, i => objects[i] = ObjectOf(units[i], dirHeaderHashes));
+        else
+            for (var i = 0; i < units.Count; i++)
+                objects[i] = ObjectOf(units[i], dirHeaderHashes);
         var stale = Enumerable.Range(0, units.Count).Where(i => !File.Exists(objects[i])).ToList();
         if (of is not null) BuildStatus.Units(units.Count, units.Count - stale.Count);
         // the runtime's units count under its own step, which its caller says
         using var step = of is not null && stale.Count > 0
             ? BuildStatus.Begin("Compiling", $"{stale.Count} of {units.Count} C unit{(units.Count == 1 ? "" : "s")} of {of}")
             : null;
-        var errors = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var errors = new ConcurrentBag<string>();
         var done = 0;
         Parallel.ForEach(stale, i =>
         {
@@ -166,8 +205,8 @@ public sealed partial class CBuild
     public string CompileOne(CUnit unit) => CompileTo(unit, ObjectOf(unit));
 
     /// <summary>Where a unit's object lies in the cache: named by the unit and its key.</summary>
-    private string ObjectOf(CUnit unit) =>
-        Path.Combine(_cacheDir, "obj", $"{Path.GetFileNameWithoutExtension(unit.Source)}-{CacheKey(unit)}.o");
+    private string ObjectOf(CUnit unit, ConcurrentDictionary<string, byte[]>? dirHeaderHashes = null) =>
+        Path.Combine(_cacheDir, "obj", $"{Path.GetFileNameWithoutExtension(unit.Source)}-{CacheKey(unit, dirHeaderHashes)}.o");
 
     private string CompileTo(CUnit unit, string target)
     {
@@ -181,7 +220,8 @@ public sealed partial class CBuild
         arguments.AddRange(FlagsFor(unit));
         // a COFF object names the file it was written to in its CodeView record; written to a
         // temporary name, the bytes would differ on every build
-        if (Target.Os == TargetOs.Windows) arguments.AddRange(["-Xclang", "-object-file-name=" + Path.GetFileName(target)]);
+        if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc)
+            arguments.AddRange(["-Xclang", "-object-file-name=" + Path.GetFileName(target)]);
         arguments.AddRange(["-c", unit.Source, "-o", partial]);
         var result = Run(Compiler.Path, arguments, $"compiling {unit.Source} for {Target} ({Profile.Name})", partial);
         if (result.ExitCode != 0)
@@ -398,10 +438,10 @@ public sealed partial class CBuild
         bool shared = false)
     {
         var arguments = Driver();
-        // No LTO flag at the link: lld runs LTO over bitcode inputs by itself, and with the flag
+        // No LTO flag at the link for zig/clang: lld runs LTO over bitcode inputs by itself, and with the flag
         // zig builds its own C library as bitcode too — for Windows its mingw part, whose own
         // symbols then went missing (frexpf, wmemcpy, __DENORM …).
-        arguments.AddRange(Profile.Codegen.Where(f => !IsLto(f)));
+        arguments.AddRange(CompilerCodegenFlags(includeLto: Compiler.Kind == CCompilerKind.Gcc));
         arguments.AddRange(Profile.Instrumentation);
         if (shared) arguments.Add("-shared");
         arguments.AddRange(inputs);

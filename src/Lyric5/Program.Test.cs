@@ -15,9 +15,9 @@ public static partial class Program
     /// and prints its path instead: what a debugger launches.
     /// </summary>
     private static int Test(string[] args, LintArgs lints) =>
-        Package(args, "test", "tests", null, lints, (project, profile, target, compiler, values, flags) =>
+        Package(args, "test", "tests", null, lints, (project, profile, target, compiler, values, flags, clock) =>
             TestRun.Run(project, profile, target, compiler, DisplayVersion(), values.GetValueOrDefault("-f"), Console.Out, Console.Error,
-                run: !flags.Contains("--no-run")));
+                run: !flags.Contains("--no-run"), clock: clock));
 
     /// <summary>
     /// <c>lyric bench</c>: the package's benchmarks — every function it marks <c>@Bench</c>, under
@@ -27,11 +27,11 @@ public static partial class Program
     /// how they changed. The program's exit is the command's.
     /// </summary>
     private static int Bench(string[] args, LintArgs lints) =>
-        Package(args, "bench", "benchmarks", "release", lints, (project, profile, target, compiler, values, _) =>
+        Package(args, "bench", "benchmarks", "release", lints, (project, profile, target, compiler, values, _, clock) =>
             BenchRun.Run(project, profile, target, compiler, DisplayVersion(), values.GetValueOrDefault("-f"),
                 values.TryGetValue("--save", out var save) ? Path.GetFullPath(save) : "",
                 values.TryGetValue("--compare", out var compare) ? Path.GetFullPath(compare) : "",
-                Console.Out, Console.Error));
+                Console.Out, Console.Error, clock));
 
     /// <summary>A verb over the package of the nearest <c>lyric.toml</c> — <c>test</c>, <c>bench</c>:
     /// its options read, the package and its graph loaded, the profile chosen — <paramref name="profileDefault"/>
@@ -39,8 +39,9 @@ public static partial class Program
     /// unless <c>--target</c> names another, as <c>build</c> and <c>run</c> take it —, and the
     /// compiler found; then <paramref name="run"/>.</summary>
     private static int Package(string[] args, string verb, string what, string? profileDefault,
-        LintArgs lints, Func<Project, BuildProfile, Target, CCompiler, Dictionary<string, string>, HashSet<string>, int> run)
+        LintArgs lints, Func<Project, BuildProfile, Target, CCompiler, Dictionary<string, string>, HashSet<string>, System.Diagnostics.Stopwatch, int> run)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (Verbs.Read(Verbs.Find(verb)!, args, Unknown, out var unread) is not { } parsed) return unread;
         if (parsed.Words.Count > 0) return Unknown($"'{verb}' runs a package's {what} and takes no file, got '{parsed.Words[0]}'");
         if (parsed.Rest is not null) return Unknown($"unknown option '--' for '{verb}'");
@@ -78,8 +79,8 @@ public static partial class Program
         {
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
-        if (CompilerFor(profile) is not { } compiler) return 2;
+        if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
         BuildStatus.Toolchain(DisplayVersion(), target);
-        return run(project, profile, target, compiler, values, flags);
+        return run(project, profile, target, compiler, values, flags, clock);
     }
 }

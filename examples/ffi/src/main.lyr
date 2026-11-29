@@ -16,7 +16,12 @@ extern "C" {
     fn vec_length(v: Vec): float;
     fn vec_scale(v: Ptr<Vec>, k: float): void;
     fn vec_label(name: CStr, v: Vec): CStr;
-    fn each_corner(w: float, h: float, f: extern "C" fn(Ptr<void>, float, float) -> void, userdata: Ptr<void>): void;
+    fn each_corner(
+        w: float,
+        h: float,
+        f: extern "C" fn(Ptr<void>, float, float) -> void,
+        userdata: Ptr<void>
+    ): void;
     fn path_new(): Ptr<void>;
     fn path_add(p: Ptr<void>, x: float, y: float): void;
     fn path_length(p: Ptr<void>): float;
@@ -67,10 +72,12 @@ fn main(): void throws Error {
     // a callback with its state: the closure counts and sums what C hands it
     var corners = 0;
     var sum = 0.0;
-    let visit = Callback<extern "C" fn(Ptr<void>, float, float) -> void>.new((x, y) => {
-        corners += 1;
-        sum += x + y;
-    });
+    let visit = Callback<extern "C" fn(Ptr<void>, float, float) -> void>.new(
+        (x, y) => {
+            corners += 1;
+            sum += x + y;
+        }
+    );
     each_corner(2.0, 1.0, visit.function, visit.userdata);
     visit.release();
     println(f"corners {corners}, coordinates summed {sum}");
@@ -96,7 +103,9 @@ fn main(): void throws Error {
             println(f"plugin {try name().toString()}: 14 -> {apply(14)}");
         }
     }
-    println(f"plugin_missing found: {plugin.symbol<extern "C" fn() -> void>("plugin_missing") != null}");
+    println(
+        f"plugin_missing found: {plugin.symbol<extern "C" fn() -> void>("plugin_missing") != null}"
+    );
     try {
         let _ = Library.open("no-such-library");
     } catch (_: Error) {

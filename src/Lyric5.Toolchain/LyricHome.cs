@@ -30,8 +30,43 @@ public static class LyricHome
     public static string ZigBinary(string root, string version) =>
         Path.Combine(ZigDirectory(root, version), "zig" + (OperatingSystem.IsWindows() ? ".exe" : ""));
 
-    /// <summary>The binary of the pinned zig under <paramref name="root"/>, where it is installed.</summary>
-    public static string? InstalledZig(string root) => ZigBinary(root, ZigVersion) is var binary && File.Exists(binary) ? binary : null;
+    /// <summary>The pinned zig under <paramref name="root"/>, or any compatible installed zig (>= 0.14).</summary>
+    public static string? InstalledZig(string root)
+    {
+        var pinned = ZigBinary(root, ZigVersion);
+        if (File.Exists(pinned)) return pinned;
+        var zigRoot = Path.Combine(root, "zig");
+        if (!Directory.Exists(zigRoot)) return null;
+        string? bestPath = null;
+        Version? bestVersion = null;
+        foreach (var dir in Directory.EnumerateDirectories(zigRoot))
+        {
+            var name = Path.GetFileName(dir);
+            if (!TryParseZigVersion(name, out var version)) continue;
+            if (version.Major == 0 && version.Minor < 14) continue;
+            var candidate = ZigBinary(root, name);
+            if (!File.Exists(candidate)) continue;
+            if (bestVersion is null || version > bestVersion)
+            {
+                bestVersion = version;
+                bestPath = candidate;
+            }
+        }
+        return bestPath;
+    }
+
+    private static bool TryParseZigVersion(string text, out Version version)
+    {
+        var cut = text.IndexOfAny(['-', '+']);
+        var core = cut >= 0 ? text[..cut] : text;
+        if (Version.TryParse(core, out var parsed) && parsed.Build >= 0)
+        {
+            version = parsed;
+            return true;
+        }
+        version = null!;
+        return false;
+    }
 
     private static string ReadZigVersion()
     {

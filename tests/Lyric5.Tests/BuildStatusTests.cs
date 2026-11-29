@@ -229,6 +229,7 @@ public partial class BuildStatusTests
         var (normalExit, _, normalErr) = RunRaw("build", "-C", dir, "--color", "never");
         Assert.True(normalExit == 0, normalErr);
         Assert.Contains(expectedToolchain, normalErr);
+        Assert.Equal(1, normalErr.Replace("\r\n", "\n").Split('\n').Count(l => l == expectedToolchain));
         Assert.Matches(@"^    Finished debug \[opt 0, debug info, checked\] in \d+\.\d\ds$",
             normalErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
 
@@ -236,7 +237,21 @@ public partial class BuildStatusTests
             "--profile", "release", "--no-overflow-checks", "--lto");
         Assert.True(verboseExit == 0, verboseErr);
         Assert.Contains(expectedToolchain, verboseErr);
+        Assert.Equal(1, verboseErr.Replace("\r\n", "\n").Split('\n').Count(l => l == expectedToolchain));
         Assert.Matches(@"^    Finished release \[opt 2, debug info, wrapping, lto\] in \d+\.\d\ds$",
             verboseErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Test_says_toolchain_finished_and_running()
+    {
+        var dir = Package(
+            ("lyric.toml", AppManifest),
+            ("src/main.lyr", "@Test\nfn ok(): void {\n}\n"));
+        var (exit, output, error) = RunRaw("test", "-C", dir, "--color", "never");
+        Assert.True(exit == 0, output + error);
+        var lines = Lines(error);
+        Assert.Matches(Finished(), lines[^2]);
+        Assert.StartsWith("     Running out", lines[^1]);
     }
 }

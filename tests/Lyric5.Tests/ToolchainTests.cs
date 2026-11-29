@@ -83,6 +83,69 @@ public class ToolchainTests
         Assert.NotEqual(first, build.CacheKey(unit));
     }
 
+    [Fact]
+    public void Compile_recompiles_when_a_header_changes_between_calls_on_the_same_CBuild()
+    {
+        var compiler = CCompiler.Locate();
+        if (compiler is null) return;
+        var dir = TestDirectories.Fresh("lyric5-compile-hdr-");
+        var include = Directory.CreateDirectory(Path.Combine(dir, "include")).FullName;
+        var src = Path.Combine(dir, "a.c");
+        File.WriteAllText(src, "#include \"h.h\"\nint f(void) { return H; }\n");
+        File.WriteAllText(Path.Combine(include, "h.h"), "#define H 1\n");
+        var build = new CBuild(compiler, Target.Host, Profile.Debug, Path.Combine(dir, "cache"));
+        var unit = new CUnit(src, [], [include]);
+
+        var obj1 = build.Compile([unit])[0];
+        var obj1Again = build.Compile([unit])[0];
+        Assert.Equal(obj1, obj1Again);
+
+        File.WriteAllText(Path.Combine(include, "h.h"), "#define H 2\n");
+        var obj2 = build.Compile([unit])[0];
+        Assert.NotEqual(obj1, obj2);
+        Assert.True(File.Exists(obj2));
+    }
+
+    [Fact]
+    public void Compiler_flags_adapt_gcc_lto_and_keep_release_debug_info()
+    {
+        var cache = TestDirectories.Fresh("lyric5-flags-");
+        var zig = new CCompiler(CCompilerKind.Zig, "/usr/bin/zig", "0.16.0");
+        var gcc = new CCompiler(CCompilerKind.Gcc, "/usr/bin/gcc", "15");
+        var unit = new CUnit("a.c", [], []);
+
+        var zigRelease = new CBuild(zig, Target.Host, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
+        Assert.Contains("-g", zigRelease);
+        Assert.Contains("-flto=thin", zigRelease);
+
+        var gccRelease = new CBuild(gcc, Target.Host, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
+        Assert.Contains("-g", gccRelease);
+        Assert.Contains("-flto", gccRelease);
+        Assert.DoesNotContain("-flto=thin", gccRelease);
+    }
+
+    [Fact]
+    public void InstalledZig_discovers_compatible_newer_or_older_014_plus_versions()
+    {
+        var root = TestDirectories.Fresh("lyric5-zig-home-");
+        Assert.Null(LyricHome.InstalledZig(root));
+
+        var oldBin = LyricHome.ZigBinary(root, "0.13.0");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldBin)!);
+        File.WriteAllText(oldBin, "");
+        Assert.Null(LyricHome.InstalledZig(root));
+
+        var compatibleBin = LyricHome.ZigBinary(root, "0.17.1");
+        Directory.CreateDirectory(Path.GetDirectoryName(compatibleBin)!);
+        File.WriteAllText(compatibleBin, "");
+        Assert.Equal(compatibleBin, LyricHome.InstalledZig(root));
+
+        var pinnedBin = LyricHome.ZigBinary(root, LyricHome.ZigVersion);
+        Directory.CreateDirectory(Path.GetDirectoryName(pinnedBin)!);
+        File.WriteAllText(pinnedBin, "");
+        Assert.Equal(pinnedBin, LyricHome.InstalledZig(root));
+    }
+
     [Theory]
     [InlineData(@"\\wsl.localhost\Ubuntu\home\user\app", true)]
     [InlineData(@"\\wsl$\Ubuntu\home\user\app", true)]

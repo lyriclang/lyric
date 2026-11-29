@@ -41,7 +41,7 @@ public sealed partial class CEmitter
 
     /// <summary>Part of every build cache key: a change in emission is a change in the C, and the
     /// cache must not hand out the old C for it. Bump it with the emission.</summary>
-    public const string Version = "r1i";
+    public const string Version = "r1j";
 
     private readonly IrModule _module;
     private readonly SourceManager _sources;
@@ -73,7 +73,7 @@ public sealed partial class CEmitter
 
     private readonly string? _stdlibRoot;
 
-    /// <summary>The generic instance this emitter writes the unit of, or <c>null</c> for the
+    /// <summary>The generic instance label this emitter writes the unit of, or <c>null</c> for the
     /// module's own unit; <see cref="_scope"/> are the functions that belong to it.</summary>
     private readonly string? _instance;
     private readonly bool _main;
@@ -89,17 +89,26 @@ public sealed partial class CEmitter
 
     private CEmitter(IrModule module, SourceManager sources, string? stdlibRoot, string? instance, bool overflowChecks, bool optimized,
         EmitKind kind = EmitKind.FullMain, List<int>? scope = null)
+        : this(module, sources, stdlibRoot, instance is null ? null : new HashSet<string>(StringComparer.Ordinal) { instance },
+            instance, overflowChecks, optimized, kind, scope)
+    { }
+
+    private CEmitter(IrModule module, SourceManager sources, string? stdlibRoot, IReadOnlySet<string>? instances, string? instanceLabel,
+        bool overflowChecks, bool optimized, EmitKind kind = EmitKind.FullMain, List<int>? scope = null)
     {
         _module = module;
         _sources = sources;
         _overflowChecks = overflowChecks;
         _optimized = optimized;
         _stdlibRoot = stdlibRoot is null ? null : Path.GetFullPath(stdlibRoot).TrimEnd('/', '\\');
-        _instance = instance;
-        _kind = instance is not null ? EmitKind.Instance : kind;
+        _instance = instanceLabel;
+        _kind = instances is not null ? EmitKind.Instance : kind;
         _main = _kind is EmitKind.FullMain or EmitKind.Entry;
         _scope = scope ?? Enumerable.Range(0, module.Functions.Count)
-            .Where(i => InstanceOf(module.Functions[i].Name) == instance).ToList();
+            .Where(i => instances is null
+                ? InstanceOf(module.Functions[i].Name) is null
+                : InstanceOf(module.Functions[i].Name) is { } inst && instances.Contains(inst))
+            .ToList();
         for (var i = 0; i < module.Types.Count; i++)
             for (var tag = 0; tag < module.Types[i].Variants.Length; tag++)
                 _variants[module.Types[i].Variants[tag].Value] = (i, tag);
@@ -221,12 +230,44 @@ public sealed partial class CEmitter
 
         var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope).EntryUnitText(headerInclude);
 
-        var instances = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-            .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()))
-            .ToList();
+        var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        const int InstanceBucketThreshold = 32;
+        const int InstanceBucketCount = 32;
+        List<Unit> instances;
+        if (instanceNames.Count <= InstanceBucketThreshold)
+        {
+            instances = instanceNames
+                .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()))
+                .ToList();
+        }
+        else
+        {
+            var buckets = new HashSet<string>?[InstanceBucketCount];
+            foreach (var name in instanceNames)
+            {
+                var bucket = InstanceBucket(name, InstanceBucketCount);
+                buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
+                buckets[bucket]!.Add(name);
+            }
+            instances = new List<Unit>(InstanceBucketCount);
+            for (var b = 0; b < InstanceBucketCount; b++)
+            {
+                if (buckets[b] is not { } set) continue;
+                var label = $"bucket-{b:D2} ({set.Count} instances)";
+                instances.Add(new Unit($"bucket-{b:D2}", new CEmitter(module, sources, stdlibRoot, set, label, overflowChecks, optimized).Text()));
+            }
+        }
 
         return new UnitSet(headerText, moduleUnits, entryText, instances);
+    }
+
+    private static int InstanceBucket(string name, int bucketCount)
+    {
+        var hash = 2166136261u;
+        foreach (var b in Encoding.UTF8.GetBytes(name))
+            hash = (hash ^ b) * 16777619u;
+        return (int)(hash % (uint)bucketCount);
     }
 
     /// <summary>

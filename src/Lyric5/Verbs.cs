@@ -34,6 +34,7 @@ internal static class Verbs
     private static readonly Opt Locked = new("--locked", null, "take lyric.lock as it is: fail where the manifests read otherwise, write no lock");
     private static readonly Opt Profile = new("--profile", "<name>", "the build profile: debug, release, asan, tsan, or one of the manifest's (default: LYRIC_PROFILE, else debug)");
     private static readonly Opt Target = new("--target", "<triple>", "a Tier 1 target (default: this machine)");
+    private static readonly Opt CompilerOpt = new("--cc", "<compiler>", "the C compiler to drive: zig, clang, gcc, or a path (default: LYRIC_CC, installed zig, PATH)");
     private static readonly Opt Bin = new("--bin", "<name>", "the package's program");
     private static readonly Opt Verbose = new("-v", null, "say each package, each C unit with its time, and each command of the C compiler, the archiver and the linker as it starts", Alias: "--verbose");
     private static readonly Opt Quiet = new("-q", null, "say no status lines: what is compiled, linked and run", Alias: "--quiet");
@@ -51,7 +52,7 @@ internal static class Verbs
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
     ];
 
-    private static readonly Opt[] Building = [Profile, .. Fields, Target, Dir, Bin, Offline, Locked, Verbose, Quiet];
+    private static readonly Opt[] Building = [Profile, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
 
     public static readonly VerbSpec[] All =
     [
@@ -64,10 +65,10 @@ internal static class Verbs
         new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Building, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Building, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
-            [Profile, .. Fields, Target, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
+            [Profile, .. Fields, Target, CompilerOpt, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
         new("bench", "", "build the package's benchmarks in the release profile and run them",
-            [Profile, .. Fields, Target, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
+            [Profile, .. Fields, Target, CompilerOpt, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
             [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
@@ -87,7 +88,7 @@ internal static class Verbs
              new("--version", null, "say the server's version, the one its initialize answer gives, and exit")]),
         new("dap", "", "the debug adapter: an editor speaks DAP with it on the standard input and output, lldb-dap behind it", []),
         new("env", "", "every setting a build reads, with its value and where it comes from",
-            [Dir, Profile, Target, .. Fields, Offline, new("--json", null, "the settings as one JSON document")], Lints: true),
+            [Dir, Profile, Target, CompilerOpt, .. Fields, Offline, new("--json", null, "the settings as one JSON document")], Lints: true),
         new("new", "<name>", "make the directory <name> and a package in it: lyric.toml, src/main.lyr, .gitignore",
             [new("--lib", null, "a library: src/lib.lyr instead of src/main.lyr"),
              new("--git", null, "make a git repository too (without the flag: LYRIC_GIT_ON_NEW=1 asks for one)", Negatable: true), Dir]),
@@ -104,7 +105,7 @@ internal static class Verbs
         new("remove", "<name>", "take the dependency, or with --vendor the source tree, out of lyric.toml",
             [new("--vendor", null, "a source tree of [native.vendor], not a package"), Dir, Offline]),
         new("bindgen", "<header>", "write the module a C header makes to standard output, with the package's include and defines",
-            [Target, Dir, Offline]),
+            [Target, CompilerOpt, Dir, Offline]),
         new("clean", "", "remove the package's out/", [Dir]),
         new("metadata", "", "the package as JSON: its graph, programs, profiles, targets",
             [Dir, Offline, new("--json", null, "the one form there is")]),

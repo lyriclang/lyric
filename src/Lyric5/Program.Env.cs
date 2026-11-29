@@ -53,13 +53,20 @@ public static partial class Program
             new("manifest", manifest?.File ?? "(none: a file is a package of its own)", manifest is null ? "default" : "lyric.toml"),
         };
 
-        // the C compiler, and zig apart from it: the one installed under the home, else the PATH's
-        var cc = Environment.GetEnvironmentVariable("LYRIC_CC");
+        // the C compiler, and zig apart from it: --cc, then LYRIC_CC, else the one installed under
+        // the home, else the PATH's
+        var ccOverride = values.GetValueOrDefault("--cc");
+        var ccEnv = Environment.GetEnvironmentVariable("LYRIC_CC");
+        var chosenCc = !string.IsNullOrWhiteSpace(ccOverride) ? ccOverride : ccEnv;
         var home = LyricHome.Root;
-        var compiler = CCompiler.Locate(cc, home);
+        var compiler = CCompiler.Locate(chosenCc, home);
         var installed = CCompiler.InstalledZig(home);
         string Where(CCompiler found) => installed is not null && found.Path == installed.Path ? "installed" : "PATH";
-        settings.Add(new("cc", compiler?.ToString() ?? "none found", cc is { Length: > 0 } ? "LYRIC_CC" : compiler is null ? "default" : Where(compiler)));
+        var ccOrigin = !string.IsNullOrWhiteSpace(ccOverride) ? "command line"
+            : ccEnv is { Length: > 0 } ? "LYRIC_CC"
+            : compiler is null ? "default"
+            : Where(compiler);
+        settings.Add(new("cc", compiler?.ToString() ?? "none found", ccOrigin));
         var zig = installed ?? CCompiler.Locate(CCompilerKind.Zig);
         settings.Add(new("zig", zig?.ToString() ?? $"none found (lyric5 toolchain install zig installs {LyricHome.ZigVersion})", zig is null ? "default" : Where(zig)));
         var cache = Environment.GetEnvironmentVariable("LYRIC_CACHE");

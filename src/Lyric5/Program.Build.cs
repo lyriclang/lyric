@@ -138,7 +138,14 @@ public static partial class Program
 
         if (ProfileOf(values, flags, library?.Manifest ?? programs[0].Manifest) is not { } profile) return 2;
 
-        if (library is not null) return Pipeline.CheckLibrary(library, Console.Error, profile, lints);
+        if (library is not null)
+        {
+            BuildStatus.Toolchain(DisplayVersion(), Target.Host);
+            BuildStatus.Say("Checking", $"{library.Manifest.Name} v{library.Manifest.Version}");
+            var libExit = Pipeline.CheckLibrary(library, Console.Error, profile, lints);
+            if (libExit == 0) Finished(profile, clock, []);
+            return libExit;
+        }
         programs = [.. programs.Select(p => p with { LintArgs = lints })];
 
         Target target;
@@ -166,8 +173,7 @@ public static partial class Program
             return exit;
         }
 
-        if (CompilerFor(profile) is not { } compiler) return 2;
-        BuildStatus.Toolchain(DisplayVersion(), target);
+        if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
 
         string? executable = null;
         var produced = new List<string>();
@@ -244,7 +250,7 @@ public static partial class Program
         {
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
-        if (CompilerFor(profile) is not { } compiler) return 2;
+        if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
         BuildStatus.Toolchain(DisplayVersion(), target);
         IReadOnlyList<LibraryKind> kinds = flags.Contains("--shared")
             ? [profile.Runtime == RuntimeLinkage.Shared ? LibraryKind.Shared : LibraryKind.Cdylib]
@@ -336,15 +342,42 @@ public static partial class Program
         return profile;
     }
 
-    /// <summary>The C compiler a profile builds with; <c>null</c> after reporting that
+    /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that
     /// there is none.</summary>
-    private static CCompiler? CompilerFor(BuildProfile profile)
+    private static CCompiler? CompilerFor(BuildProfile profile, Target? target = null, string? ccOverride = null)
     {
-        var compiler = profile.RequiresClang ? CCompiler.Locate(CCompilerKind.Clang) : CCompiler.Locate();
+        var requested = string.IsNullOrWhiteSpace(ccOverride) ? null : ccOverride;
+        if (requested is not null)
+        {
+            var chosen = CCompiler.Locate(requested);
+            if (chosen is null)
+            {
+                Console.Error.WriteLine($"error[LYR-CLI0002]: C compiler '{requested}' was not found — put zig, clang or gcc on the PATH, or pass another path");
+                return null;
+            }
+            if (profile.RequiresClang && chosen.Kind != CCompilerKind.Clang)
+            {
+                Console.Error.WriteLine($"error[LYR-CLI0002]: the {profile.Name} profile needs clang; {chosen.Name} ships no sanitizer runtime for it");
+                return null;
+            }
+            return chosen;
+        }
+        if (profile.RequiresClang)
+        {
+            var clang = CCompiler.Locate(CCompilerKind.Clang);
+            if (clang is null)
+                Console.Error.WriteLine($"error[LYR-CLI0002]: the {profile.Name} profile needs clang, and none was found");
+            return clang;
+        }
+        var compiler = CCompiler.Locate();
+        // When cross-compiling without an explicit LYRIC_CC override, fall back to zig if the
+        // default compiler found on host cannot cross-compile (e.g. clang or gcc).
+        if (compiler is not null && target is { IsHost: false } && !compiler.CanCrossCompile
+            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LYRIC_CC"))
+            && CCompiler.Locate(CCompilerKind.Zig) is { } zig)
+            compiler = zig;
         if (compiler is null)
-            Console.Error.WriteLine(profile.RequiresClang
-                ? $"error[LYR-CLI0002]: the {profile.Name} profile needs clang, and none was found"
-                : "error[LYR-CLI0002]: no C compiler found — 'lyric5 toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
+            Console.Error.WriteLine("error[LYR-CLI0002]: no C compiler found — 'lyric5 toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
         return compiler;
     }
 }

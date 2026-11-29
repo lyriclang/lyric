@@ -35,7 +35,7 @@ public static partial class TestRun
     /// as well, a build that could not run 2. Without <paramref name="run"/> the program is built and
     /// its path printed, and no doc-test is built: each is a program of its own.</summary>
     public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version, string? filter,
-        TextWriter output, TextWriter error, bool run = true)
+        TextWriter output, TextWriter error, bool run = true, System.Diagnostics.Stopwatch? clock = null)
     {
         // the scripts first, so that a test may import what they generate
         var (ran, _) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
@@ -64,10 +64,19 @@ public static partial class TestRun
         if (!run)
         {
             var (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version), error);
-            if (exit == 0 && built is not null) output.WriteLine(built);
+            if (exit == 0 && built is not null)
+            {
+                if (clock is not null)
+                {
+                    BuildStatus.Say("Produced", $"{Pipeline.Shown(built)} ({BuildStatus.Size(new FileInfo(built).Length)})");
+                    BuildStatus.Finished(profile, clock.Elapsed);
+                    BuildStatus.Summary();
+                }
+                output.WriteLine(built);
+            }
             return exit;
         }
-        return BuildAndRun(program, profile, target, compiler, version, output, error);
+        return BuildAndRun(program, profile, target, compiler, version, output, error, clock);
     }
 
     /// <summary>The doc-tests of the package's modules under <c>src/</c>, module by module in the
@@ -170,15 +179,21 @@ public static partial class TestRun
     /// package's directory, wherever <c>lyric</c> was called:
     /// a test reads its package's files by their paths in it, as cargo's do.</summary>
     internal static int BuildAndRun(Project program, BuildProfile profile, Target target, CCompiler compiler, string version,
-        TextWriter output, TextWriter error)
+        TextWriter output, TextWriter error, System.Diagnostics.Stopwatch? clock = null)
     {
         var (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version), error);
         if (exit != 0 || built is null) return exit;
+        if (clock is not null)
+        {
+            BuildStatus.Finished(profile, clock.Elapsed);
+            BuildStatus.Summary();
+        }
         if (!target.IsHost)
         {
             Say.Error(error, "LYR-CLI0003", $"'{target.Triple}' is not this machine; the binary is at {built}");
             return 2;
         }
+        if (clock is not null) BuildStatus.Say("Running", Pipeline.Shown(built));
         var at = program.Manifest?.Root ?? program.Root;
         if (Lyric.Core.Rendering.RenderStyle.Current.Events is not { } events)
             return ProcessRunner.Stream(built, [], output, error, at);

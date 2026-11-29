@@ -41,7 +41,9 @@ public static class Bindings
     {
         if (project.Graph is not { } graph) return 0;
         // the syntax tree comes from zig cc or clang; gcc writes none
-        if (compiler.Kind == CCompilerKind.Gcc && CCompiler.Locate(CCompilerKind.Zig) is { } zig) compiler = zig;
+        if (compiler.Kind == CCompilerKind.Gcc
+            && (CCompiler.Locate(CCompilerKind.Zig) ?? CCompiler.Locate(CCompilerKind.Clang)) is { } clangOrZig)
+            compiler = clangOrZig;
         foreach (var manifest in graph.Packages.Values.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
             var part = manifest.NativeFor(target);
