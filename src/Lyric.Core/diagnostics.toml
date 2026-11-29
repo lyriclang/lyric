@@ -8,7 +8,7 @@ severity = "error"
 area = "14-cli"
 summary = "Reported by `build`, `run`, `test` and `bench` when compiling the generated C, a package's native C or a build script's C, archiving the runtime, or linking the binary fails, or does not finish within ten minutes and is stopped. The message carries the command and what the C compiler wrote, or the limit; the exit code is 2. A link whose failure the build can read is said as its findings instead (`LYR-LNK0001`–`LYR-LNK0003`); this error stands for what is left. A header no directory holds adds the directories that were searched."
 explanation = '''
-`lyric5` translates the program to C and hands it to a C compiler (`zig cc`, clang or gcc) together with the runtime and the C sources the packages name in `[native]` or through their build scripts. When that step fails, the build stops with this error and the compiler's own output.
+`lyric` translates the program to C and hands it to a C compiler (`zig cc`, clang or gcc) together with the runtime and the C sources the packages name in `[native]` or through their build scripts. When that step fails, the build stops with this error and the compiler's own output.
 
 The Lyric program itself was accepted; what failed is C. Look at the quoted output: most often a package's own C source does not compile, a header it includes lies in no directory the package names in `include`, or the profile needs clang (`asan`, `tsan`) and another compiler was found. A failure in C the toolchain generated is a defect of the toolchain and worth a report.
 
@@ -25,7 +25,7 @@ sources = ["native/*.c"]
 $ cat native/twice.c
 #include <stdint.h>
 int64_t twice_of(int64_t n) { return n * 2 }
-$ lyric5 build
+$ lyric build
 error[LYR-BLD0001]: compiling /home/ada/app/native/twice.c for x86_64-linux-gnu (debug) failed:
 zig cc -std=c11 … -c /home/ada/app/native/twice.c -o …
 /home/ada/app/native/twice.c:2:43: error: expected ';' after return statement
@@ -222,7 +222,7 @@ Every function a program reaches is translated to C; the gate before the emitter
 Report the program that triggered it, with the message.
 '''
 example = '''
-$ lyric5 build
+$ lyric build
 error[LYR-CG0001]: not yet in Lyric 5: the native function 'std.notyet.tick' — a function without a body is the standard library's; a program reaches C through 'extern "C"'
  --> src/main.lyr:6:12
 '''
@@ -265,9 +265,9 @@ explanation = '''
 Check the path: a relative file is relative to `-C`, not to the current directory, when both are given.
 '''
 example = '''
-$ lyric5 build -C nowhere
+$ lyric build -C nowhere
 error[LYR-CLI0001]: no such directory '/home/ada/nowhere'
-$ lyric5 build missing.lyr
+$ lyric build missing.lyr
 error[LYR-CLI0001]: no such file '/home/ada/app/missing.lyr'
 '''
 
@@ -277,14 +277,14 @@ severity = "error"
 area = "14-cli"
 summary = "Reported by `build`, `run`, `test` and `bench` when no C compiler is found — `LYRIC_CC`, then the zig `lyric toolchain install zig` installed, then `zig`, `clang`, `gcc` on the PATH — or when the profile needs clang (`asan`, `tsan`) and there is none. The exit code is 2."
 explanation = '''
-`lyric5` builds through C: it needs a C compiler to turn the program and its runtime into a binary. `--emit ir` and `--emit c` print without one; everything that produces a binary needs it.
+`lyric` builds through C: it needs a C compiler to turn the program and its runtime into a binary. `--emit ir` and `--emit c` print without one; everything that produces a binary needs it.
 
-`lyric5 toolchain install zig` installs the zig this toolchain is built and tested with, under `~/.lyric`, where the search finds it before the PATH. Else put zig, clang or gcc on the PATH, or point `LYRIC_CC` at a compiler. The `asan` and `tsan` profiles need clang, whose sanitizer runtimes they link. `lyric5 version` says which compiler was found.
+`lyric toolchain install zig` installs the zig this toolchain is built and tested with, under `~/.lyric`, where the search finds it before the PATH. Else put zig, clang or gcc on the PATH, or point `LYRIC_CC` at a compiler. The `asan` and `tsan` profiles need clang, whose sanitizer runtimes they link. `lyric version` says which compiler was found.
 '''
 example = '''
-$ lyric5 build
-error[LYR-CLI0002]: no C compiler found — 'lyric5 toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC
-$ lyric5 build --profile asan
+$ lyric build
+error[LYR-CLI0002]: no C compiler found — 'lyric toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC
+$ lyric build --profile asan
 error[LYR-CLI0002]: the asan profile needs clang, and none was found
 '''
 
@@ -296,15 +296,15 @@ summary = "Reported for an unknown verb, option or value, an option without its 
 explanation = '''
 The command line is strict: what it does not know is refused rather than ignored, so a typo in an option never builds something other than what was asked for. The message names what was refused and, where the choice is closed, the values that exist.
 
-`lyric5 help` lists the verbs and their options. A binary built with `--target` for another machine is built and kept; `run` refuses to start it and says where it is.
+`lyric help` lists the verbs and their options. A binary built with `--target` for another machine is built and kept; `run` refuses to start it and says where it is.
 '''
 example = '''
-$ lyric5 frobnicate
+$ lyric frobnicate
 error[LYR-CLI0003]: unknown verb 'frobnicate'
-  = help: lyric5 help lists what exists
-$ lyric5 build --frob
+  = help: lyric help lists what exists
+$ lyric build --frob
 error[LYR-CLI0003]: unknown option '--frob' for 'build'
-  = help: lyric5 help lists what exists
+  = help: lyric help lists what exists
 '''
 
 [LYR-CLI0004]
@@ -315,12 +315,12 @@ summary = "Reported by every verb about a package — `build` and `run` without 
 explanation = '''
 A package is the directory of its `lyric.toml`, and the verbs look for the nearest one at or above the current directory, or above `-C <dir>`. Without one there is nothing to build, test or edit.
 
-Run the command inside a package, give its directory with `-C`, or name a file: `lyric5 build hello.lyr` builds a single file as a package of its own.
+Run the command inside a package, give its directory with `-C`, or name a file: `lyric build hello.lyr` builds a single file as a package of its own.
 '''
 example = '''
-$ cd /tmp && lyric5 build
+$ cd /tmp && lyric build
 error[LYR-CLI0004]: no lyric.toml here or above
-  = help: lyric5 build <file.lyr> builds one file alone
+  = help: lyric build <file.lyr> builds one file alone
 '''
 
 [LYR-CLI0005]
@@ -329,7 +329,7 @@ severity = "error"
 area = "14-cli"
 summary = "Reported by `run`, `expand` and `build --emit` for a package without `src/main.lyr` and without `[[bin]]` programs: a library. `build` checks such a package instead. The exit code is 2."
 explanation = '''
-A package without `src/main.lyr` and without a `[[bin]]` table is a library: other packages import it, and it has no `main` of its own. `lyric5 build` checks its modules; there is nothing to run, expand or print.
+A package without `src/main.lyr` and without a `[[bin]]` table is a library: other packages import it, and it has no `main` of its own. `lyric build` checks its modules; there is nothing to run, expand or print.
 
 Run the program that uses the library, or give the library a program: a `src/main.lyr`, or a `[[bin]]` entry in its manifest.
 '''
@@ -340,7 +340,7 @@ name = "geo"
 version = "1.0.0"
 $ ls src
 lib.lyr
-$ lyric5 run
+$ lyric run
 error[LYR-CLI0005]: package 'geo' is a library — it has no src/main.lyr and no [[bin]], so there is no program
 '''
 
@@ -349,7 +349,7 @@ title = "the external runtime could not be started"
 severity = "error"
 area = "14-cli"
 summary = "Reported by the 4.x drivers when the bytecode VM or another tool they started as a separate process could not be launched."
-retired = "Lyric 5: lyric5 builds native binaries and starts no VM"
+retired = "Lyric 5: lyric builds native binaries and starts no VM"
 
 [LYR-CLI0007]
 title = "several programs and none named"
@@ -374,10 +374,10 @@ entry = "src/fmt.lyr"
 [[bin]]
 name = "lint"
 entry = "src/lint.lyr"
-$ lyric5 run
+$ lyric run
 error[LYR-CLI0007]: package 'tools' has several programs and no src/main.lyr: fmt, lint
   = help: --bin <name> names the one to run
-$ lyric5 run --bin fmt
+$ lyric run --bin fmt
 '''
 
 [LYR-CLI0008]
@@ -398,7 +398,7 @@ version = "0.1.0"
 
 [dependencies.geo]
 path = "../geo"
-$ lyric5 add geo --path ../geo2
+$ lyric add geo --path ../geo2
 error[LYR-CLI0008]: 'geo' is written as a table in lyric.toml, not as one line: edit it by hand
 '''
 
@@ -407,7 +407,7 @@ title = "the function named by `--function` is not in the module"
 severity = "error"
 area = "14-cli"
 summary = "Reported by the 4.x compiler's dump commands when `--function` named a function the module does not have."
-retired = "Lyric 5: lyric5 has no --function option; the constant has no use outside its declaration"
+retired = "Lyric 5: lyric has no --function option; the constant has no use outside its declaration"
 
 [LYR-CLI0010]
 title = "a `lyric.json` that cannot be understood"
@@ -477,14 +477,14 @@ title = "`--only` named an artifact the build script did not declare"
 severity = "error"
 area = "14-cli"
 summary = "Reported by the 4.x `lyrbuild` when `--only <name>` named no artifact of the build script."
-retired = "Lyric 5: lyric5 has no --only option; programs are chosen with --bin (LYR-CLI0003 for an unknown one); the constant has no use outside its declaration"
+retired = "Lyric 5: lyric has no --only option; programs are chosen with --bin (LYR-CLI0003 for an unknown one); the constant has no use outside its declaration"
 
 [LYR-CLI0020]
 title = "an internal failure of the 4.x compiler"
 severity = "error"
 area = "14-cli"
 summary = "Reported by the 4.x drivers when the compiler reached a state it believed impossible."
-retired = "Lyric 5: lyric5 reports its own failures as LYR-ICE0001 (exit 101); nothing in lyric5 calls CliDiagnostics.FailInternal"
+retired = "Lyric 5: lyric reports its own failures as LYR-ICE0001 (exit 101); nothing in lyric calls CliDiagnostics.FailInternal"
 
 [LYR-CLI0021]
 title = "no package can be made here"
@@ -497,11 +497,11 @@ explanation = '''
 Choose another name, run `init` in the directory instead, or leave the package that is there as it is.
 '''
 example = '''
-$ lyric5 new app
+$ lyric new app
 created program package 'app' in /home/ada/app
-$ lyric5 new app
+$ lyric new app
 error[LYR-CLI0021]: '/home/ada/app' exists already
-  = help: lyric5 init makes a package in a directory that is there
+  = help: lyric init makes a package in a directory that is there
 '''
 
 [LYR-CLI0022]
@@ -515,7 +515,7 @@ explanation = '''
 Run it inside the package's repository, name a revision that exists (`git log --oneline`), and one at which the package was already there.
 '''
 example = '''
-$ lyric5 api --diff v9.9.9
+$ lyric api --diff v9.9.9
 error[LYR-CLI0022]: git cannot read 'v9.9.9': fatal: not a valid object name v9.9.9
 '''
 
@@ -530,9 +530,9 @@ explanation = '''
 Check the network, name a version `lyric toolchain list --available` shows, or install on a machine whose target the release has an archive for.
 '''
 example = '''
-$ lyric5 toolchain install 5.9.0
+$ lyric toolchain install 5.9.0
 error[LYR-CLI0023]: the channel 'stable' has no version 5.9.0
-  = help: lyric5 toolchain list --available says which it has
+  = help: lyric toolchain list --available says which it has
 '''
 
 [LYR-CLI0024]
@@ -548,7 +548,7 @@ An index can also be refused for being older than one this machine has seen from
 Try again later; if it persists, read what the message says of each source. With `LYRIC_MIRROR` set there is only that source to ask.
 '''
 example = '''
-$ lyric5 toolchain install dev
+$ lyric toolchain install dev
 error[LYR-CLI0024]: lyric-5.0.0-dev.20261028-linux-x64.tar.gz has the SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, and its index gives 4e4c294b331f7a2099a379bec34b9f9fc03dc46ab465d998f4d683da53487e6d
   = help: nothing was installed
 '''
@@ -564,9 +564,9 @@ The toolchains live under `~/.lyric` — or the directory `LYRIC_HOME` names —
 Install the version first, make another the default (`lyric toolchain default <version>`), or run the removal from another toolchain.
 '''
 example = '''
-$ lyric5 toolchain remove 5.0.0
+$ lyric toolchain remove 5.0.0
 error[LYR-CLI0025]: lyric 5.0.0 is the default
-  = help: make another the default first: lyric5 toolchain default <version>
+  = help: make another the default first: lyric toolchain default <version>
 '''
 
 [LYR-CT0001]
@@ -846,7 +846,7 @@ pub macro again(n: Expr): Expr {
 title = "the toolchain crashed"
 severity = "error"
 area = "16-diagnostics"
-summary = "`lyric5` met an exception it did not expect. It prints the exception, where it was in the program if it knows, and its own stack trace, writes the same with the version, the command and the machine to a report under `out/` (`lyric5-ice-<time>-<pid>.txt`), and exits with 101."
+summary = "`lyric` met an exception it did not expect. It prints the exception, where it was in the program if it knows, and its own stack trace, writes the same with the version, the command and the machine to a report under `out/` (`lyric-ice-<time>-<pid>.txt`), and exits with 101."
 explanation = '''
 This is a bug in the toolchain, not in the program. The program may be right or wrong; either way the compiler should have answered with a diagnostic.
 
@@ -859,11 +859,11 @@ import app.util { helper };
 $ cat src/main.lyr
 import app.facade { helper };
 …
-$ lyric5 build
+$ lyric build
 error[LYR-ICE0001]: the toolchain failed: InternalCompilationException: ir: type not lowerable in current version: <error>
   while lowering 'app.main.main' at src/main.lyr:3:1
-  = help: this is a bug in lyric5 — please report it with the program that triggered it
-  = note: a report to attach is in /home/ada/app/out/lyric5-ice-20261028-171500-4242.txt
+  = help: this is a bug in lyric — please report it with the program that triggered it
+  = note: a report to attach is in /home/ada/app/out/lyric-ice-20261028-171500-4242.txt
    at …
 $ echo $?
 101
@@ -880,7 +880,7 @@ The checker is meant to refuse every program the lowering cannot translate, with
 Report it with the program. Until it is fixed, writing the construct differently usually avoids it.
 '''
 example = '''
-$ lyric5 build
+$ lyric build
 error[LYR-ICE0002]: …
  --> src/main.lyr:7:9
   = note: the checker accepted this and the lowering cannot translate it — a compiler bug; please report it
@@ -1284,7 +1284,7 @@ extern "C" fn sqlite3_libversion(): CStr;
 fn main(): void {
     let _ = sqlite3_libversion();
 }
-$ lyric5 build
+$ lyric build
 error[LYR-LNK0001]: nothing the link takes defines 'sqlite3_libversion'
  --> src/main.lyr:1:1
   |
@@ -1312,7 +1312,7 @@ version = "0.1.0"
 
 [native]
 libs = ["sqlite"]
-$ lyric5 build
+$ lyric build
 error[LYR-LNK0002]: the linker finds no library 'sqlite'
  --> lyric.toml:6:9
   |
@@ -1333,7 +1333,7 @@ C has one namespace for the functions and variables a program links: two definit
 Rename one of them, make one `static` where only its own file calls it, or leave one package's copy out — a package that depends on another can use that one's C instead of its own.
 '''
 example = '''
-$ lyric5 build
+$ lyric build
 error[LYR-LNK0003]: 'twice_c' is defined by app and by geo
   = note: defined at a.c:1 (app/native/a.c:1)
   = note: defined at b.c:1 (geo/native/b.c:1)
@@ -1475,7 +1475,7 @@ The migration reads a Lyric 4 program with the types 4.6 gave it — which `abs`
 Put the program right as Lyric 4.6 sees it — the findings above this error are 4.6's own —, then migrate it.
 '''
 example = '''
-$ lyric5 fix --from-4 main.lyr
+$ lyric fix --from-4 main.lyr
   4.6: main.lyr:2:12: error[LYR-SEM0001]: cannot return 'string' from a function returning 'int'
 error[LYR-MIG0001]: Lyric 4.6 refuses the program, and it is not migrated
   = help: make it check with Lyric 4.6 first: the migration reads what 4.6 accepted
@@ -1492,7 +1492,7 @@ The migration reads a Lyric 4 project as 4.6 did, from its `lyric.json`: the nam
 Put the `lyric.json` right as the message says, then migrate.
 '''
 example = '''
-$ lyric5 fix --from-4
+$ lyric fix --from-4
 error[LYR-MIG0002]: /home/ada/app/lyric.json: 'name' has to be a string
   = help: the migration reads a lyric.json as Lyric 4.6 did
 '''
@@ -3854,7 +3854,7 @@ version = "0.1.0"
 
 [dependencies]
 geo = { git = "https://example.org/geo", tag = "v2.0.0" }
-$ lyric5 build
+$ lyric build
 error[LYR-PKG0006]: https://example.org/geo has no tag 'v2.0.0' for 'geo'
   --> /home/ada/app/lyric.toml:6:1
 '''
@@ -3870,10 +3870,10 @@ Packages from git are read through the user's cache (`~/.cache/lyric/git` on Lin
 The message quotes git's, or the server's, own first line. Check the URL and the network, install git, or build once without `--offline` to fill the cache.
 '''
 example = '''
-$ lyric5 build
+$ lyric build
 error[LYR-PKG0007]: 'geo' cannot be read from file:///nowhere/geo: fatal: '/nowhere/geo' does not appear to be a git repository
   --> /home/ada/app/lyric.toml:6:1
-$ lyric5 build --offline
+$ lyric build --offline
 error[LYR-PKG0007]: 'geo' is read from https://example.org/geo at tag 'v1.0.0', which the cache does not hold, and --offline fetches nothing
   --> /home/ada/app/lyric.toml:6:1
 '''
@@ -3886,15 +3886,15 @@ summary = "Reported when `lyric.lock` holds a commit the repository of a depende
 explanation = '''
 `lyric.lock` records, for each revision read from git, the commit it was and a hash of the package content. A build reads that commit and checks the hash, so the program is built from the same sources everywhere. A commit that has gone — a force-push — or content that differs means the lock no longer describes what the repository holds.
 
-Resolve the dependency anew with `lyric5 update <name>`, which writes the lock from what the repository holds now, and check what changed.
+Resolve the dependency anew with `lyric update <name>`, which writes the lock from what the repository holds now, and check what changed.
 
 A source tree from a URL carries its hash in the manifest: when the server sends another file, the message gives both hashes. A release that was replaced is a new file — check it, then write its hash.
 '''
 example = '''
-$ lyric5 build
+$ lyric build
 error[LYR-PKG0008]: lyric.lock holds commit 1234567890ab of https://example.org/geo for 'geo', which the repository does not have — 'lyric update geo' resolves it anew
   --> /home/ada/app/lyric.toml:6:1
-$ lyric5 build
+$ lyric build
 error[LYR-PKG0008]: the content of 'geo' at commit e4ff41cbf4c5 of https://example.org/geo is not what lyric.lock holds — 'lyric update geo' resolves it anew
   --> /home/ada/app/lyric.toml:6:1
 '''
@@ -4000,7 +4000,7 @@ summary = "Reported under `--locked` when `lyric.lock` lacks a revision the grap
 explanation = '''
 `--locked` takes the lock as it is: a build in CI should be built from exactly what was checked in, and a lock that would change is an error rather than a silent update. Without `--locked`, the build writes the lock to match the manifests.
 
-Build once without `--locked` (or run `lyric5 update`) and check the new `lyric.lock` in with `lyric.toml`.
+Build once without `--locked` (or run `lyric update`) and check the new `lyric.lock` in with `lyric.toml`.
 '''
 example = '''
 $ cat lyric.toml
@@ -4010,7 +4010,7 @@ version = "0.1.0"
 
 [dependencies]
 geo = { git = "https://example.org/geo", tag = "v1.0.0" }
-$ lyric5 build --locked
+$ lyric build --locked
 error[LYR-PKG0011]: 'geo' is read from https://example.org/geo at tag 'v1.0.0', which lyric.lock does not hold — --locked takes the lock as it is; a build without it writes the lock
   --> /home/ada/app/lyric.toml:6:1
 '''
@@ -4290,7 +4290,7 @@ geo  geo.point.lyr  lib.lyr
 
 src/geo:
 point.lyr
-$ lyric5 build
+$ lyric build
 error[LYR-RES0007]: module 'app.geo.point' is declared by more than one file
  --> src/geo/point.lyr:1:1
   |
@@ -4479,7 +4479,7 @@ A single file is a package of its own, named after the file. `std` is the standa
 Rename the file.
 '''
 example = '''
-$ lyric5 build std.lyr
+$ lyric build std.lyr
 error[LYR-RES0013]: 'std' is the standard library's name — a single file named std.lyr would claim it; rename the file
  --> std.lyr:1:1
 '''
@@ -4581,7 +4581,7 @@ basic.lyr
 
 tests:
 basic.lyr
-$ lyric5 test
+$ lyric test
 error[LYR-RES0015]: the module 'app.tests.basic' lies under src/tests/ and under tests/
   = help: rename one of the two files
 '''
@@ -4901,7 +4901,7 @@ severity = "panic"
 area = "06-errors"
 summary = "Control arrived where the compiler knows it cannot arrive — behind a call that does not return, behind a match that covers every case. That is a bug in the compiler: the debug profile panics with this code; the release profile stops with the processor's trap, which the runtime reports as a crash. Report it with the program."
 example = '''
-$ lyric5 run
+$ lyric run
 panic [LYR-RT0017]: control reached code the compiler holds unreachable
     at …
 $ echo $?
@@ -7358,7 +7358,7 @@ title = "a range value without std.core's 'Range'"
 severity = "error"
 area = "03-types"
 summary = "A range expression is used as a value while `Range`/`RangeInclusive` of `std.core` is not loaded."
-retired = "lyric5 always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check"
+retired = "lyric always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check"
 
 [LYR-SEM0091]
 title = "a loop over optional elements without the iterator protocol"
@@ -11307,7 +11307,7 @@ version = "0.1.0"
 
 [lints]
 deny = ["deprecated-edition"]
-$ lyric5 build
+$ lyric build
 '''
 
 [LYR-SEM0215]
@@ -11360,7 +11360,7 @@ Name the module otherwise — `console` for `con`.
 example = '''
 $ ls src
 con.lyr  main.lyr
-$ lyric5 build
+$ lyric build
 error[LYR-SEM0216]: the module 'app.con' is named 'con', a name Windows keeps for a device
  --> src/con.lyr:1:1
 '''
