@@ -5,7 +5,7 @@ number measured on one machine against the same program in C, Go and C#, with a 
 tree must keep. Every program here prints one checksum; the twins in the other languages
 print the same one, or the measurement is void.
 
-    python3 bench/run.py [--runs 5] [--lyric5 <exe>] [--ratchet]
+    python3 bench/run.py [--runs 5] [--lyric <exe>] [--ratchet]
 
 `run.py` builds every twin, checks the checksums agree, times each as the minimum of several
 whole-process runs, and prints the table below. `--ratchet` fails when Lyric exceeds the
@@ -223,7 +223,7 @@ read; 797 million instructions to 434.
 | `gc/cache` | a heap alive: four million entries in a `Map`, each an object with an array of 24 ints, and over it short-lived arrays and replacements — an old slot made to point at a young entry each time |
 | `gc/lru` | stores into old objects: a least-recently-used list of 200 000 nodes over a `Map`, ten million lookups, most of them moving a node |
 
-    python3 bench/gc/run.py [--runs 3] [--lyric5 <exe>] [benches...]
+    python3 bench/gc/run.py [--runs 3] [--lyric <exe>] [benches...]
 
 Each program in Lyric under its own collector, the same program under `gc = "boehm"`, and the Go twin;
 the wall time (the minimum of the runs) and the peak RSS (the largest, from `wait4`). The pauses come

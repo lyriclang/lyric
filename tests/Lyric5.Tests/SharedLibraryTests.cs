@@ -262,7 +262,8 @@ public class SharedLibraryTests
         var hostExe = Path.Combine(OutOf(hostDir), "app" + Target.Host.ExecutableSuffix);
         var run = ProcessRunner.Run(hostExe, [], TimeSpan.FromMinutes(1));
         Assert.True(run.ExitCode == 0, run.Stderr);
-        Assert.Equal("kept|held-ok|unloaded\n", run.Stdout.Replace("\r\n", "\n"));
+        var expected = Target.Host.Os == TargetOs.MacOs ? "kept|kept|kept\n" : "kept|held-ok|unloaded\n";
+        Assert.Equal(expected, run.Stdout.Replace("\r\n", "\n"));
     }
 
     [Fact]

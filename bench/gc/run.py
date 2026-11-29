@@ -8,7 +8,7 @@ lyr_gc_stat for Lyric and runtime/metrics for Go — of the fastest run. --ratch
 Lyric is not better than Boehm in time, longest pause and RSS, or where cache's 99th percentile
 of the pauses is 10 ms or more (P12).
 
-    python3 bench/gc/run.py [--runs 3] [--lyric5 <exe>] [--ratchet] [benches...]
+    python3 bench/gc/run.py [--runs 3] [--lyric <exe>] [--ratchet] [benches...]
 
 Linux and macOS (wait4). A Go twin without a go on the PATH is left out with a note."""
 import argparse, glob, os, pathlib, shutil, subprocess, sys, tempfile, time
@@ -81,7 +81,7 @@ def measure(cmd, runs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--runs', type=int, default=3)
-    ap.add_argument('--lyric5', default=str(ROOT / 'src' / 'Lyric5' / 'bin' / 'Release' / 'net10.0' / 'lyric5'))
+    ap.add_argument('--lyric', '--lyric5', dest='lyric5', default=str(ROOT / 'src' / 'Lyric5' / 'bin' / 'Release' / 'net10.0' / 'lyric'))
     ap.add_argument('--ratchet', action='store_true', help="exit 1 where Lyric misses P12's bounds")
     ap.add_argument('benches', nargs='*', help='the programs to measure (default: all)')
     args = ap.parse_args()
