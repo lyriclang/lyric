@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>A first program — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">A first program</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a class="current" href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>A first program</h1>
+<p>The best way to get comfortable with a language is to build something complete enough to exercise its core ideas. In this chapter, we will build a small command-line <strong>expression calculator</strong>: it parses lines like <code>6 * 7</code>, evaluates them, reports invalid input cleanly using typed errors, prints formatted results, and verifies its own behavior with tests.</p>
+<p>Along the way, you will see how Lyric handles bindings (<code>let</code> and <code>var</code>), functions, <code>enum</code> and <code>struct</code> types, <code>match</code> expressions, explicit error propagation with <code>throws</code> and <code>try</code>, standard library helpers, and interactive standard input.</p>
+<h2 id="bindings-let-and-var">Bindings: <code>let</code> and <code>var</code><a class="heading-anchor" href="#bindings-let-and-var" aria-label="Link to this section">#</a></h2>
+<p>Start with a minimal calculation. <code>let</code> introduces an immutable binding whose value cannot be reassigned, and an <strong>f-string</strong> (<code>f&quot;...&quot;</code>) embeds expressions inside <code>{...}</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> answer = <span class="num">6</span> * <span class="num">7</span>;
+    println(<span class="str">f"</span><span class="str">6 * 7 = </span>{answer}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6 * 7 = 42</code></pre>
+<p>Notice we did not have to write <code>: int</code> on <code>answer</code> — Lyric infers its type from <code>6 * 7</code>. Because <code>answer</code> is bound with <code>let</code>, attempting to reassign it is a compile-time error. When a variable genuinely needs to change over time — such as an accumulator in a loop — declare it with <code>var</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> total = <span class="num">0</span>;
+    <span class="kw">for</span> (n <span class="kw">in</span> <span class="num">1</span>..<span class="num">5</span>) {
+        total += n;
+    }
+    println(<span class="str">f"</span><span class="str">1 + 2 + 3 + 4 = </span>{total}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1 + 2 + 3 + 4 = 10</code></pre>
+<p>Here <code>1..5</code> is a half-open range covering <code>1</code>, <code>2</code>, <code>3</code>, and <code>4</code>, stopping before <code>5</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Keyword</th>
+<th>Reassignable?</th>
+<th>Mutating methods / element writes?</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let</code></td>
+<td>No</td>
+<td>No (on value types such as scalars, structs, and arrays)</td>
+<td>Default choice for almost every binding</td>
+</tr>
+<tr>
+<td><code>var</code></td>
+<td>Yes (<code>x = ...</code>)</td>
+<td>Yes (e.g. <code>total += n</code>, <code>scores[0] = 5</code>)</td>
+<td>Loop counters, accumulators, and mutable local state</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Tip:</strong> Prefer <code>let</code> everywhere unless you actually reassign or mutate the variable. If you mark a local <code>var</code> and never mutate it, the compiler will politely suggest changing it to <code>let</code> (and <code>lyric fix</code> can do it for you).</p>
+</blockquote>
+<h2 id="functions">Functions<a class="heading-anchor" href="#functions" aria-label="Link to this section">#</a></h2>
+<p>A calculator needs reusable operations. A function declares the types of its parameters and its return type after <code>:</code>. A function that performs an action without returning a value declares <code>: void</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> add(a: <span class="ty">int</span>, b: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> a + b;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(add(<span class="num">2</span>, <span class="num">3</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5</code></pre>
+<p>Every execution path in a function returning a non-<code>void</code> type must produce a value via <code>return</code> — the compiler checks all branches statically so you can never accidentally fall off the end of a function.</p>
+<h2 id="modeling-operators-with-enum-and-match">Modeling operators with <code>enum</code> and <code>match</code><a class="heading-anchor" href="#modeling-operators-with-enum-and-match" aria-label="Link to this section">#</a></h2>
+<p>Our calculator supports four arithmetic operators: <code>+</code>, <code>-</code>, <code>*</code>, and <code>/</code>. Rather than passing raw characters or magic numbers around, we define an <strong>enum</strong> whose variants name the exact four possibilities, and use <code>match</code> to handle each variant:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Op</span> { <span class="ty">Add</span>, <span class="ty">Sub</span>, <span class="ty">Mul</span>, <span class="ty">Div</span> }
+
+<span class="kw">fn</span> apply(op: <span class="ty">Op</span>, a: <span class="ty">int</span>, b: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (op) {
+        .<span class="ty">Add</span> =&gt; a + b,
+        .<span class="ty">Sub</span> =&gt; a - b,
+        .<span class="ty">Mul</span> =&gt; a * b,
+        .<span class="ty">Div</span> =&gt; a / b,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(apply(<span class="ty">Op</span>.<span class="ty">Mul</span>, <span class="num">6</span>, <span class="num">7</span>));
+    println(apply(.<span class="ty">Sub</span>, <span class="num">6</span>, <span class="num">7</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>42
+-1</code></pre>
+<p>Two details stand out here:</p>
+<ol>
+<li><strong><code>match</code> is exhaustive.</strong> If you omit <code>.Div</code>, the compiler refuses to build and tells you which case is missing.</li>
+<li><strong>Shorthand variants.</strong> When the compiler already knows the enum type from context — inside <code>match (op)</code> or when calling <code>apply(.Sub, 6, 7)</code> — you can write <code>.Sub</code> instead of <code>Op.Sub</code>.</li>
+</ol>
+<h2 id="grouping-an-expression-with-struct">Grouping an expression with <code>struct</code><a class="heading-anchor" href="#grouping-an-expression-with-struct" aria-label="Link to this section">#</a></h2>
+<p>A parsed line has three parts: a left integer, an operator, and a right integer. A <strong>struct</strong> bundles those fields into a single value, constructed by naming each field inside <code>{ ... }</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Op</span> { <span class="ty">Add</span>, <span class="ty">Sub</span>, <span class="ty">Mul</span>, <span class="ty">Div</span> }
+
+<span class="kw">struct</span> <span class="ty">Expr</span> {
+    left: <span class="ty">int</span>,
+    op: <span class="ty">Op</span>,
+    right: <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> e = <span class="ty">Expr</span> { left = <span class="num">6</span>, op = .<span class="ty">Mul</span>, right = <span class="num">7</span> };
+    println(<span class="str">f"</span>{e.left}<span class="str"> and </span>{e.right}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6 and 7</code></pre>
+<h2 id="handling-errors-explicitly">Handling errors explicitly<a class="heading-anchor" href="#handling-errors-explicitly" aria-label="Link to this section">#</a></h2>
+<p>Real user input is messy: someone might type <code>2 ^ 8</code> (an unknown operator), <code>seven</code> (not enough tokens or not a number), or <code>1 / 0</code> (division by zero). Instead of crashing or returning sentinel values like <code>-1</code>, Lyric functions declare the errors they can throw in their signature using <code>throws</code>.</p>
+<p>An error type is any struct, class, or enum conforming to <code>Error</code> using <code>:: Error</code>. A type conforming to <code>Error</code> implements <code>fn message(): string</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Op</span> { <span class="ty">Add</span>, <span class="ty">Sub</span>, <span class="ty">Mul</span>, <span class="ty">Div</span> }
+
+<span class="kw">struct</span> <span class="ty">CalcError</span> :: <span class="ty">Error</span> {
+    text: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.text;
+    }
+}
+
+<span class="kw">fn</span> opOf(word: <span class="ty">StringView</span>): <span class="ty">Op</span> <span class="kw">throws</span> <span class="ty">CalcError</span> {
+    <span class="kw">if</span> (word == <span class="str">"+"</span>) { <span class="kw">return</span> .<span class="ty">Add</span>; }
+    <span class="kw">if</span> (word == <span class="str">"-"</span>) { <span class="kw">return</span> .<span class="ty">Sub</span>; }
+    <span class="kw">if</span> (word == <span class="str">"*"</span>) { <span class="kw">return</span> .<span class="ty">Mul</span>; }
+    <span class="kw">if</span> (word == <span class="str">"/"</span>) { <span class="kw">return</span> .<span class="ty">Div</span>; }
+    <span class="kw">throw</span> <span class="ty">CalcError</span> { text = <span class="str">f"</span><span class="str">unknown operator '</span>{word}<span class="str">'</span><span class="str">"</span> };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">try</span> {
+        <span class="kw">let</span> _ = opOf(<span class="str">"*"</span>);
+        println(<span class="str">"parsed *"</span>);
+        <span class="kw">let</span> _ = opOf(<span class="str">"^"</span>);
+    } <span class="kw">catch</span> (err) {
+        println(<span class="str">f"</span><span class="str">error: </span>{err.message()}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>parsed *
+error: unknown operator '^'</code></pre>
+<p>When you call a throwing function <em>outside</em> a <code>try { ... } catch</code> block, Lyric requires you to mark the call with <code>try</code> so error propagation is always visible at the call site. Forgetting <code>try</code> is a compile-time error:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0138/"><code>LYR-SEM0138</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+
+<span class="kw">fn</span> twice(text: <span class="ty">string</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">return</span> <span class="ty">int</span>.parse(text) * <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">let</span> _ = <span class="kw">try</span> twice(<span class="str">"21"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0138]: the call to 'parse' throws 'ParseError' — mark it 'try', so the propagation is seen where it happens
+ --&gt; src/main.lyr:4:12
+  |
+4 |     return int.parse(text) * 2;
+  |            ^^^^^^^^^^^^^^^</code></pre>
+<p><code>main</code> marks its call to <code>twice</code>, but <code>twice</code> forgot <code>try</code> before <code>int.parse(text)</code>. Adding <code>try</code> makes the propagation explicit, and the program compiles and runs:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> twice(text: <span class="ty">string</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">return</span> <span class="kw">try</span> <span class="ty">int</span>.parse(text) * <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    println(<span class="kw">try</span> twice(<span class="str">"21"</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>42</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Inside a <code>try { ... } catch (err) { ... }</code> block, throwing calls do not need individual <code>try</code> keywords because the surrounding <code>try</code> block catches any error they throw. You can also use <code>try? expr</code> to turn an error into <code>null</code> (returning <code>?T</code>) or <code>try! expr</code> when an error should panic. See <a href="../../book/errors/">Errors</a> for the full picture.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>try call()</code></td>
+<td>Propagate any thrown error to the enclosing <code>throws</code> function</td>
+</tr>
+<tr>
+<td><code>try { ... } catch (e) { ... }</code></td>
+<td>Catch and handle errors locally</td>
+</tr>
+<tr>
+<td><code>try? call()</code></td>
+<td>Convert a thrown error into <code>null</code> (produces <code>?T</code>)</td>
+</tr>
+<tr>
+<td><code>try! call()</code></td>
+<td>Panic at run time if <code>call()</code> throws</td>
+</tr>
+</tbody>
+</table>
+<h2 id="putting-the-calculator-together">Putting the calculator together<a class="heading-anchor" href="#putting-the-calculator-together" aria-label="Link to this section">#</a></h2>
+<p>Now we can assemble parsing, evaluation, and error handling into one clean program and test it against four sample lines:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Op</span> { <span class="ty">Add</span>, <span class="ty">Sub</span>, <span class="ty">Mul</span>, <span class="ty">Div</span> }
+
+<span class="kw">struct</span> <span class="ty">Expr</span> {
+    left: <span class="ty">int</span>,
+    op: <span class="ty">Op</span>,
+    right: <span class="ty">int</span>,
+}
+
+<span class="kw">struct</span> <span class="ty">CalcError</span> :: <span class="ty">Error</span> {
+    text: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.text;
+    }
+}
+
+<span class="kw">fn</span> opOf(word: <span class="ty">StringView</span>): <span class="ty">Op</span> <span class="kw">throws</span> <span class="ty">CalcError</span> {
+    <span class="kw">if</span> (word == <span class="str">"+"</span>) { <span class="kw">return</span> .<span class="ty">Add</span>; }
+    <span class="kw">if</span> (word == <span class="str">"-"</span>) { <span class="kw">return</span> .<span class="ty">Sub</span>; }
+    <span class="kw">if</span> (word == <span class="str">"*"</span>) { <span class="kw">return</span> .<span class="ty">Mul</span>; }
+    <span class="kw">if</span> (word == <span class="str">"/"</span>) { <span class="kw">return</span> .<span class="ty">Div</span>; }
+    <span class="kw">throw</span> <span class="ty">CalcError</span> { text = <span class="str">f"</span><span class="str">unknown operator '</span>{word}<span class="str">'</span><span class="str">"</span> };
+}
+
+<span class="kw">fn</span> parse(line: <span class="ty">string</span>): <span class="ty">Expr</span> <span class="kw">throws</span> [<span class="ty">CalcError</span>, <span class="ty">ParseError</span>] {
+    <span class="kw">let</span> words = line.trim().split(<span class="str">' '</span>).toArray();
+    <span class="kw">if</span> (words.length() != <span class="num">3</span>) {
+        <span class="kw">throw</span> <span class="ty">CalcError</span> { text = <span class="str">"write: number operator number"</span> };
+    }
+    <span class="kw">return</span> <span class="ty">Expr</span> {
+        left = <span class="kw">try</span> <span class="ty">int</span>.parse(words[<span class="num">0</span>]),
+        op = <span class="kw">try</span> opOf(words[<span class="num">1</span>]),
+        right = <span class="kw">try</span> <span class="ty">int</span>.parse(words[<span class="num">2</span>]),
+    };
+}
+
+<span class="kw">fn</span> eval(e: <span class="ty">Expr</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">CalcError</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (e.op) {
+        .<span class="ty">Add</span> =&gt; e.left + e.right,
+        .<span class="ty">Sub</span> =&gt; e.left - e.right,
+        .<span class="ty">Mul</span> =&gt; e.left * e.right,
+        .<span class="ty">Div</span> =&gt; <span class="kw">if</span> (e.right == <span class="num">0</span>) {
+            <span class="kw">throw</span> <span class="ty">CalcError</span> { text = <span class="str">"division by zero"</span> };
+        } <span class="kw">else</span> {
+            e.left / e.right
+        },
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">for</span> (line <span class="kw">in</span> [<span class="str">"6 * 7"</span>, <span class="str">"1 / 0"</span>, <span class="str">"2 ^ 8"</span>, <span class="str">"seven"</span>]) {
+        <span class="kw">try</span> {
+            <span class="kw">let</span> e = parse(line);
+            println(<span class="str">f"</span>{line}<span class="str"> = </span>{eval(e)}<span class="str">"</span>);
+        } <span class="kw">catch</span> (err) {
+            println(<span class="str">f"</span>{line}<span class="str">: </span>{err.message()}<span class="str">"</span>);
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6 * 7 = 42
+1 / 0: division by zero
+2 ^ 8: unknown operator '^'
+seven: write: number operator number</code></pre>
+<p>Notice how <code>parse</code> declares <code>throws [CalcError, ParseError]</code> because it can fail with either <code>opOf</code>'s <code>CalcError</code> or <code>int.parse</code>'s <code>ParseError</code>. In <code>eval</code>, <code>throw</code> acts as an expression of type <code>never</code> inside the <code>.Div</code> arm's <code>if</code> branch.</p>
+<h2 id="where-standard-library-functions-live">Where standard library functions live<a class="heading-anchor" href="#where-standard-library-functions-live" aria-label="Link to this section">#</a></h2>
+<p>You might wonder why <code>line.trim()</code> and <code>line.split(' ')</code> work without importing <code>std.string</code>, while <a href="../../std/io/"><code>println</code></a> needed <code>import std.io { println };</code>.</p>
+<p>In Lyric, methods describing a value's own representation (<code>length()</code>, <code>isEmpty()</code>, <code>chars()</code>, <code>bytes()</code>) live directly on the type. Higher-level operations live in topic modules: text helpers in <code>std.string</code>, math functions in <code>std.math</code>, and collections in <code>std.collections</code>. The prelude automatically brings string and iterator extension methods into scope everywhere, whereas free math functions from <code>std.math</code> and I/O functions from <a href="../../std/io/"><code>std.io</code></a> are imported explicitly by name:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.math { clamp, pow };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> line = <span class="str">"  6 * 7  "</span>;
+    println(<span class="str">f"</span>{line.trim()}<span class="str"> | len=</span>{line.length()}<span class="str"> | star=</span>{line.find(<span class="str">"*"</span>)!}<span class="str">"</span>);
+    println(<span class="str">f"</span>{clamp(<span class="num">12</span>, <span class="num">0</span>, <span class="num">10</span>)}<span class="str"> </span>{pow(<span class="num">2</span>, <span class="num">10</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6 * 7 | len=9 | star=4
+10 1024</code></pre>
+<p>Here <code>find</code> returns <code>?int</code> — the byte index of <code>&quot;*&quot;</code> or <code>null</code> if missing — and <code>!</code> unwraps it when we know it is present.</p>
+<h2 id="testing-and-formatting">Testing and formatting<a class="heading-anchor" href="#testing-and-formatting" aria-label="Link to this section">#</a></h2>
+<p>Before moving on, it is good practice to format your code and add unit tests using <code>@Test</code> and <code>std.test</code>. Put <code>@Test</code> functions in <code>src/main.lyr</code> or in <code>tests/</code> and run <code>lyric test</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.test { assertEq };
+
+<span class="kw">fn</span> add(a: <span class="ty">int</span>, b: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> a + b;
+}
+
+@Test
+<span class="kw">fn</span> addsTwoNumbers() {
+    assertEq(add(<span class="num">6</span>, <span class="num">7</span>), <span class="num">13</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span><span class="str">6 + 7 = </span>{add(<span class="num">6</span>, <span class="num">7</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6 + 7 = 13</code></pre>
+<p>Run <code>lyric fmt</code> to apply canonical formatting and <code>lyric test</code> to execute every <code>@Test</code> in the package:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> fmt
+<span class="kw">lyric</span> test</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="reading-interactive-input">Reading interactive input<a class="heading-anchor" href="#reading-interactive-input" aria-label="Link to this section">#</a></h2>
+<p>To turn the calculator into an interactive program that reads lines typed by the user until EOF, swap the test array for <code>stdin().lines()</code> from <a href="../../std/io/"><code>std.io</code></a>. Reading from standard input can fail with <code>IoError</code>, so the loop marks <code>try stdin().lines()</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println, stdin, <span class="ty">IoError</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span> {
+    <span class="kw">for</span> (line <span class="kw">in</span> <span class="kw">try</span> stdin().lines()) {
+        println(<span class="str">f"</span><span class="str">read: </span>{line}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Put your <code>parse</code> and <code>eval</code> calls inside that loop and run <code>lyric run</code>:</p>
+<div class="code-block"><pre><code class="language-text">$ lyric run
+6 * 7
+6 * 7 = 42</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Now that you have built and run a real Lyric program, the next chapter, <a href="../../book/values-and-types/">Values and types</a>, dives into Lyric's complete type tower — numbers, text, optionals, arrays, slices, tuples, and conversions.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/getting-started/">← Getting started</a><a class="next" href="../../book/values-and-types/">Values and types →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#bindings-let-and-var">Bindings: let and var</a></li>
+<li class="level-2"><a href="#functions">Functions</a></li>
+<li class="level-2"><a href="#modeling-operators-with-enum-and-match">Modeling operators with enum and match</a></li>
+<li class="level-2"><a href="#grouping-an-expression-with-struct">Grouping an expression with struct</a></li>
+<li class="level-2"><a href="#handling-errors-explicitly">Handling errors explicitly</a></li>
+<li class="level-2"><a href="#putting-the-calculator-together">Putting the calculator together</a></li>
+<li class="level-2"><a href="#where-standard-library-functions-live">Where standard library functions live</a></li>
+<li class="level-2"><a href="#testing-and-formatting">Testing and formatting</a></li>
+<li class="level-2"><a href="#reading-interactive-input">Reading interactive input</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

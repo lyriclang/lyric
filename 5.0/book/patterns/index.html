@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Patterns — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Patterns</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a class="current" href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Patterns</h1>
+<p>A <strong>pattern</strong> describes the shape of a value and lets you simultaneously test that shape and bind its inner pieces to names. Lyric checks patterns at compile time so you do not forget a variant, miss <code>null</code>, or bind conflicting types across branches.</p>
+<h2 id="match-expressions-and-exhaustiveness"><code>match</code> expressions and exhaustiveness<a class="heading-anchor" href="#match-expressions-and-exhaustiveness" aria-label="Link to this section">#</a></h2>
+<p><code>match</code> tests a value against each arm in order, from top to bottom, and evaluates the first arm whose pattern matches. When used as an expression, every arm must produce a value of the same type (or diverge with <code>return</code>, <code>throw</code>, <code>break</code>, or <code>continue</code>):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> classify(n: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (n) {
+        <span class="num">0</span> =&gt; <span class="str">"zero"</span>,
+        <span class="num">1</span> | <span class="num">2</span> | <span class="num">3</span> =&gt; <span class="str">"small"</span>,
+        <span class="num">4</span>..=<span class="num">9</span> =&gt; <span class="str">"single digit"</span>,
+        <span class="num">10</span>..<span class="num">20</span> =&gt; <span class="str">"teens"</span>,
+        k <span class="kw">if</span> k &lt; <span class="num">0</span> =&gt; <span class="str">f"</span><span class="str">negative (</span>{k}<span class="str">)</span><span class="str">"</span>,
+        _ =&gt; <span class="str">"large"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">for</span> (n <span class="kw">in</span> [<span class="num">0</span>, <span class="num">2</span>, <span class="num">7</span>, <span class="num">15</span>, -<span class="num">4</span>, <span class="num">42</span>]) {
+        println(<span class="str">f"</span>{n}<span class="str">: </span>{classify(n)}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0: zero
+2: small
+7: single digit
+15: teens
+-4: negative (-4)
+42: large</code></pre>
+<p>This single example shows four core pattern building blocks:</p>
+<ul>
+<li><strong>Literals</strong> (<code>0</code>) match exact values.</li>
+<li><strong>Or-patterns</strong> (<code>1 | 2 | 3</code>) match if any alternative matches. When alternatives bind variables, every alternative must bind the exact same names with the exact same types.</li>
+<li><strong>Range patterns</strong> match inclusive (<code>4..=9</code>, <code>'a'..='z'</code>) or half-open (<code>10..20</code>) ranges on numbers and <code>char</code>.</li>
+<li><strong>Bindings and guards</strong> (<code>k if k &lt; 0</code>) bind the matched value to <code>k</code>, then run the <code>if</code> guard condition; if the guard is false, matching continues with the next arm.</li>
+<li><strong>Wildcard</strong> (<code>_</code>) matches anything without binding a name.</li>
+</ul>
+<h3 id="exhaustiveness-and-nonexhaustive">Exhaustiveness and <code>@NonExhaustive</code><a class="heading-anchor" href="#exhaustiveness-and-nonexhaustive" aria-label="Link to this section">#</a></h3>
+<p>A <code>match</code> must cover every possible value of the scrutinee's type. For open types like <code>int</code> or <code>string</code>, you need a trailing <code>_</code> or catch-all binding. For <code>bool</code> (<code>true</code> / <code>false</code>), <code>?T</code> (<code>null</code> plus a non-null arm), tuples, and enums, the compiler proves coverage statically.</p>
+<p>Forgetting a variant — or leaving a variant covered only by a guarded arm, since a guard can fail at run time — fails to compile with <code>LYR-SEM0050</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0050/"><code>LYR-SEM0050</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">enum</span> <span class="ty">Light</span> { <span class="ty">Red</span>, <span class="ty">Yellow</span>, <span class="ty">Green</span> }
+
+<span class="kw">fn</span> action(light: <span class="ty">Light</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (light) {
+        .<span class="ty">Red</span> =&gt; <span class="str">"stop"</span>,
+        .<span class="ty">Green</span> =&gt; <span class="str">"go"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = action(.<span class="ty">Red</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Note:</strong> Library authors can annotate a <code>pub enum</code> or <code>sealed interface</code> with <code>@NonExhaustive</code> (for example, <code>std.io.IoErrorKind</code>). Inside its own package, matching all existing variants is still exhaustive; outside its package, any <code>match</code> on that type must include a <code>_</code> arm so adding new variants in a future release never breaks callers.</p>
+</blockquote>
+<h2 id="destructuring-structs-tuples-enums-and-slices">Destructuring structs, tuples, enums, and slices<a class="heading-anchor" href="#destructuring-structs-tuples-enums-and-slices" aria-label="Link to this section">#</a></h2>
+<p>Patterns can reach inside composite values and nest to arbitrary depth:</p>
+<h3 id="structs-and-tuples">Structs and tuples<a class="heading-anchor" href="#structs-and-tuples" aria-label="Link to this section">#</a></h3>
+<p>A struct pattern names the type and lists the fields you care about. Writing <code>field = subpattern</code> tests the field against a nested pattern; writing <code>field</code> alone binds a local variable of that name; omitting fields ignores them:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Point</span> {
+    x: <span class="ty">int</span>,
+    y: <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> describePoint(p: <span class="ty">Point</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (p) {
+        <span class="ty">Point</span> { x = <span class="num">0</span>, y = <span class="num">0</span> } =&gt; <span class="str">"origin"</span>,
+        <span class="ty">Point</span> { x = <span class="num">0</span>, y } =&gt; <span class="str">f"</span><span class="str">on y-axis at </span>{y}<span class="str">"</span>,
+        <span class="ty">Point</span> { x, y = <span class="num">0</span> } =&gt; <span class="str">f"</span><span class="str">on x-axis at </span>{x}<span class="str">"</span>,
+        <span class="ty">Point</span> { x, y } <span class="kw">if</span> x == y =&gt; <span class="str">f"</span><span class="str">diagonal at </span>{x}<span class="str">"</span>,
+        _ =&gt; <span class="str">"elsewhere"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(describePoint(<span class="ty">Point</span> { x = <span class="num">0</span>, y = <span class="num">0</span> }));
+    println(describePoint(<span class="ty">Point</span> { x = <span class="num">0</span>, y = <span class="num">5</span> }));
+    println(describePoint(<span class="ty">Point</span> { x = <span class="num">4</span>, y = <span class="num">4</span> }));
+    <span class="kw">let</span> pair = (<span class="num">3</span>, <span class="str">"three"</span>);
+    <span class="kw">let</span> label = <span class="kw">match</span> (pair) {
+        (<span class="num">0</span>, _) =&gt; <span class="str">"zero"</span>,
+        (n, word) =&gt; <span class="str">f"</span>{n}<span class="str"> is </span>{word}<span class="str">"</span>,
+    };
+    println(label);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>origin
+on y-axis at 5
+diagonal at 4
+3 is three</code></pre>
+<h3 id="enums-and-nested-patterns">Enums and nested patterns<a class="heading-anchor" href="#enums-and-nested-patterns" aria-label="Link to this section">#</a></h3>
+<p>Enum patterns use <code>.Variant(a, b)</code> for tuple variants, <code>.Variant { field }</code> for struct variants, and <code>.Variant</code> for unit variants. You can combine or-patterns with bindings as long as every branch binds the same variables:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Expr</span> {
+    <span class="ty">Lit</span>(<span class="ty">int</span>),
+    <span class="ty">Pair</span> { left: <span class="ty">int</span>, right: <span class="ty">int</span> },
+    <span class="ty">Empty</span>,
+}
+
+<span class="kw">fn</span> score(e: <span class="ty">Expr</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (e) {
+        .<span class="ty">Lit</span>(n) | .<span class="ty">Pair</span> { left = n, right = <span class="num">0</span> } =&gt; n,
+        .<span class="ty">Pair</span> { left, right } =&gt; left + right,
+        .<span class="ty">Empty</span> =&gt; <span class="num">0</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{score(.<span class="ty">Lit</span>(<span class="num">5</span>))}<span class="str"> </span>{score(.<span class="ty">Pair</span> { left = <span class="num">9</span>, right = <span class="num">0</span> })}<span class="str"> </span>{score(.<span class="ty">Pair</span> { left = <span class="num">2</span>, right = <span class="num">3</span> })}<span class="str"> </span>{score(.<span class="ty">Empty</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5 9 5 0</code></pre>
+<h3 id="arrays-and-slices">Arrays and slices<a class="heading-anchor" href="#arrays-and-slices" aria-label="Link to this section">#</a></h3>
+<p>An array or <code>Slice&lt;T&gt;</code> pattern matches elements by position. <code>..</code> skips any number of middle elements, and <code>..rest</code> binds the middle elements as a zero-copy <code>Slice&lt;T&gt;</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> summarize(xs: <span class="ty">Slice</span>&lt;<span class="ty">int</span>&gt;): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (xs) {
+        [] =&gt; <span class="str">"empty"</span>,
+        [only] =&gt; <span class="str">f"</span><span class="str">single </span>{only}<span class="str">"</span>,
+        [first, ..middle, last] =&gt; <span class="str">f"</span>{first}<span class="str"> ..(</span>{middle.length()}<span class="str"> more).. </span>{last}<span class="str">"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> nums = [<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>, <span class="num">40</span>];
+    println(summarize(nums[..<span class="num">0</span>]));
+    println(summarize(nums[..<span class="num">1</span>]));
+    println(summarize(nums[..]));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>empty
+single 10
+10 ..(2 more).. 40</code></pre>
+<h3 id="type-patterns-on-interfaces-and-any">Type patterns on interfaces and <code>Any</code><a class="heading-anchor" href="#type-patterns-on-interfaces-and-any" aria-label="Link to this section">#</a></h3>
+<p>When a value has an interface type (or <code>Any</code>), <code>name: ConcreteType</code> tests its runtime type and binds it narrowed to that concrete type; <code>_: ConcreteType</code> checks the type without binding:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">interface</span> <span class="ty">Shape</span> {
+    <span class="kw">fn</span> area(): <span class="ty">float</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Circle</span> :: <span class="ty">Shape</span> {
+    r: <span class="ty">float</span>,
+    <span class="kw">fn</span> area(): <span class="ty">float</span> { <span class="kw">return</span> <span class="num">3.0</span> * <span class="kw">this</span>.r * <span class="kw">this</span>.r; }
+}
+
+<span class="kw">struct</span> <span class="ty">Square</span> :: <span class="ty">Shape</span> {
+    side: <span class="ty">float</span>,
+    <span class="kw">fn</span> area(): <span class="ty">float</span> { <span class="kw">return</span> <span class="kw">this</span>.side * <span class="kw">this</span>.side; }
+}
+
+<span class="kw">fn</span> describeShape(s: <span class="ty">Shape</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (s) {
+        c: <span class="ty">Circle</span> =&gt; <span class="str">f"</span><span class="str">circle r=</span>{c.r}<span class="str">"</span>,
+        _: <span class="ty">Square</span> =&gt; <span class="str">"square"</span>,
+        _ =&gt; <span class="str">"other"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(describeShape(<span class="ty">Circle</span> { r = <span class="num">2.0</span> }));
+    println(describeShape(<span class="ty">Square</span> { side = <span class="num">3.0</span> }));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>circle r=2.0
+square</code></pre>
+<h2 id="working-with-optionals-t">Working with optionals (<code>?T</code>)<a class="heading-anchor" href="#working-with-optionals-t" aria-label="Link to this section">#</a></h2>
+<p>Because <code>null</code> is only allowed in an optional type <code>?T</code>, patterns and dedicated optional operators keep absent values explicit and safe:</p>
+<table>
+<thead>
+<tr>
+<th>Construct</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>match (opt) { null =&gt; ..., v =&gt; ... }</code></td>
+<td>Exhaustive split; <code>v</code> is narrowed to <code>T</code></td>
+</tr>
+<tr>
+<td><code>opt?.member()</code></td>
+<td>Calls <code>member()</code> if non-null, otherwise evaluates to <code>null</code></td>
+</tr>
+<tr>
+<td><code>opt ?? fallback</code></td>
+<td>Evaluates to inner <code>T</code> if non-null, otherwise <code>fallback</code></td>
+</tr>
+<tr>
+<td><code>opt!</code></td>
+<td>Unwraps <code>T</code> or <strong>panics</strong> (<code>LYR-RT0005</code>) if <code>null</code></td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">User</span> {
+    name: <span class="ty">string</span>,
+}
+
+<span class="kw">fn</span> describe(maybe: ?<span class="ty">User</span>): <span class="ty">string</span> {
+    <span class="kw">let</span> upper = maybe?.name?.toUpper() ?? <span class="str">"GUEST"</span>;
+    <span class="kw">let</span> exact = <span class="kw">match</span> (maybe) {
+        <span class="kw">null</span> =&gt; <span class="str">"none"</span>,
+        u =&gt; u.name,
+    };
+    <span class="kw">return</span> <span class="str">f"</span>{upper}<span class="str"> (</span>{exact}<span class="str">)</span><span class="str">"</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(describe(<span class="ty">User</span> { name = <span class="str">"Ada"</span> }));
+    println(describe(<span class="kw">null</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>ADA (Ada)
+GUEST (none)</code></pre>
+<blockquote>
+<p><strong>Warning:</strong> Reserve <code>!</code> for invariants you have already guaranteed (for instance, immediately after checking <code>x != null</code> or inserting into a <code>Map</code>). Unwrapping <code>null</code> with <code>!</code> aborts the program (or task) with a runtime panic.</p>
+</blockquote>
+<h2 id="if-let.while-let.and-let.else"><code>if (let ...)</code>, <code>while (let ...)</code>, and <code>let ... else</code><a class="heading-anchor" href="#if-let.while-let.and-let.else" aria-label="Link to this section">#</a></h2>
+<p>When you only care about a single pattern, a full <code>match</code> is unnecessary boilerplate. Lyric provides three concise forms built around <code>let</code> patterns.</p>
+<h3 id="if-let-pat-expr-statements-and-expressions"><code>if (let pat = expr)</code> statements and expressions<a class="heading-anchor" href="#if-let-pat-expr-statements-and-expressions" aria-label="Link to this section">#</a></h3>
+<p><code>if (let pat = expr)</code> attempts to match <code>expr</code> against <code>pat</code> and binds its variables inside the <code>then</code> branch. Against an optional <code>?T</code>, <code>if (let v = opt)</code> binds the unwrapped <code>T</code> directly.</p>
+<p>You can use <code>if (let ...)</code> either as a statement or as an expression with an <code>else</code> branch:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Token</span> {
+    <span class="ty">Num</span>(<span class="ty">int</span>),
+    <span class="ty">Op</span>(<span class="ty">char</span>),
+    <span class="ty">End</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> tokens = [<span class="ty">Token</span>.<span class="ty">Op</span>(<span class="str">'+'</span>), <span class="ty">Token</span>.<span class="ty">Num</span>(<span class="num">7</span>), <span class="ty">Token</span>.<span class="ty">End</span>];
+    <span class="kw">for</span> (t <span class="kw">in</span> tokens) {
+        <span class="kw">if</span> (<span class="kw">let</span> .<span class="ty">Num</span>(n) = t) {
+            println(<span class="str">f"</span><span class="str">found number: </span>{n}<span class="str">"</span>);
+        }
+    }
+
+    <span class="kw">let</span> parsed: ?<span class="ty">int</span> = <span class="kw">try</span>? <span class="ty">int</span>.parse(<span class="str">"21"</span>);
+    <span class="kw">let</span> doubled = <span class="kw">if</span> (<span class="kw">let</span> n = parsed) n * <span class="num">2</span> <span class="kw">else</span> <span class="num">0</span>;
+    println(<span class="str">f"</span><span class="str">doubled = </span>{doubled}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>found number: 7
+doubled = 42</code></pre>
+<h3 id="while-let-pat-expr"><code>while (let pat = expr)</code><a class="heading-anchor" href="#while-let-pat-expr" aria-label="Link to this section">#</a></h3>
+<p><code>while (let ...)</code> repeats its loop body as long as the pattern keeps matching. It is the natural way to drain a <code>List</code> with <code>pop()</code>, pull from a <code>Coroutine</code>, or read from a <code>Channel</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> stack = <span class="ty">List</span>.of([<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]);
+    <span class="kw">while</span> (<span class="kw">let</span> top = stack.pop()) {
+        println(<span class="str">f"</span><span class="str">pop </span>{top}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>pop 3
+pop 2
+pop 1</code></pre>
+<h3 id="let-pat-expr-else.and-irrefutable-let"><code>let pat = expr else { ... }</code> and irrefutable <code>let</code><a class="heading-anchor" href="#let-pat-expr-else.and-irrefutable-let" aria-label="Link to this section">#</a></h3>
+<p><code>let pat = expr else { ... }</code> binds the pattern's variables in the <em>enclosing</em> scope when it matches, and runs the <code>else</code> block when it does not. The <code>else</code> block <strong>must diverge</strong> (<code>return</code>, <code>break</code>, <code>continue</code>, or <code>throw</code>), which keeps the happy path unindented:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Token</span> {
+    <span class="ty">Num</span>(<span class="ty">int</span>),
+    <span class="ty">End</span>,
+}
+
+<span class="kw">fn</span> tens(t: <span class="ty">Token</span>): <span class="ty">int</span> {
+    <span class="kw">let</span> .<span class="ty">Num</span>(n) = t <span class="kw">else</span> {
+        <span class="kw">return</span> <span class="num">0</span>;
+    };
+    <span class="kw">return</span> n * <span class="num">10</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> (a, b) = (<span class="num">4</span>, <span class="num">5</span>);
+    println(<span class="str">f"</span>{tens(<span class="ty">Token</span>.<span class="ty">Num</span>(a))}<span class="str"> </span>{tens(.<span class="ty">End</span>)}<span class="str"> </span>{a + b}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>40 0 9</code></pre>
+<p>A plain <code>let</code> statement also accepts any <strong>irrefutable</strong> pattern — one guaranteed to match every value of the type, such as <code>(a, b)</code> on a tuple or <code>Point { x, y }</code> on a struct. Refutable patterns in a plain <code>let</code> require <code>else</code>.</p>
+<p>The next chapter turns to the other way a function can exit: <a href="../../book/errors/">Errors</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/structs-classes-enums/">← Structs, classes and enums</a><a class="next" href="../../book/errors/">Errors →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#match-expressions-and-exhaustiveness">match expressions and exhaustiveness</a></li>
+<li class="level-3"><a href="#exhaustiveness-and-nonexhaustive">Exhaustiveness and @NonExhaustive</a></li>
+<li class="level-2"><a href="#destructuring-structs-tuples-enums-and-slices">Destructuring structs, tuples, enums, and slices</a></li>
+<li class="level-3"><a href="#structs-and-tuples">Structs and tuples</a></li>
+<li class="level-3"><a href="#enums-and-nested-patterns">Enums and nested patterns</a></li>
+<li class="level-3"><a href="#arrays-and-slices">Arrays and slices</a></li>
+<li class="level-3"><a href="#type-patterns-on-interfaces-and-any">Type patterns on interfaces and Any</a></li>
+<li class="level-2"><a href="#working-with-optionals-t">Working with optionals (?T)</a></li>
+<li class="level-2"><a href="#if-let.while-let.and-let.else">if (let ...), while (let ...), and let ... else</a></li>
+<li class="level-3"><a href="#if-let-pat-expr-statements-and-expressions">if (let pat = expr) statements and expressions</a></li>
+<li class="level-3"><a href="#while-let-pat-expr">while (let pat = expr)</a></li>
+<li class="level-3"><a href="#let-pat-expr-else.and-irrefutable-let">let pat = expr else { ... } and irrefutable let</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

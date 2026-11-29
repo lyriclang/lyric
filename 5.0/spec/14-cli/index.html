@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The command line — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Specification</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../spec/">Specification</a></li>
+<li><a href="../../spec/01-lexical/">Lexical structure</a></li>
+<li><a href="../../spec/02-grammar/">Grammar</a></li>
+<li><a href="../../spec/03-types/">Types and values</a></li>
+<li><a href="../../spec/04-modules/">Modules and packages</a></li>
+<li><a href="../../spec/05-interfaces/">5. Interfaces and conformance</a></li>
+<li><a href="../../spec/06-errors/">6. Errors</a></li>
+<li><a href="../../spec/07-statements/">Statements</a></li>
+<li><a href="../../spec/08-expressions/">Expressions</a></li>
+<li><a href="../../spec/09-patterns/">Patterns</a></li>
+<li><a href="../../spec/10-concurrency/">Concurrency</a></li>
+<li><a href="../../spec/11-metaprogramming/">Metaprogramming</a></li>
+<li><a href="../../spec/12-stdlib/">The standard library contract</a></li>
+<li><a href="../../spec/13-abi/">ABI and embedding</a></li>
+<li><a class="current" href="../../spec/14-cli/">The command line</a></li>
+<li><a href="../../spec/15-project/">Projects</a></li>
+<li><a href="../../spec/16-diagnostics/">Diagnostics</a></li>
+<li><a href="../../spec/appendix-a-diagnostics/">Appendix A — Diagnostic catalogue</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Spec" data-pagefind-meta="area:Spec">
+<h1>The command line</h1>
+<blockquote>
+<p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 Tooling and interop W1</a>.</p>
+</blockquote>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
+<p>The one binary and its verbs, option grammar, the precedence ladder, exit codes, the NDJSON output schema. Versioned as a contract (C10).</p>
+<h2 id="1-build-and-run">1. <code>build</code> and <code>run</code><a class="heading-anchor" href="#1-build-and-run" aria-label="Link to this section">#</a></h2>
+<p>What the command line does for a single file (M2) and for a package (M7). The precedence ladder,
+the NDJSON stream and the other verbs follow with their milestones; the rules below stay.</p>
+<p><strong>Conformance.</strong> The suite runs programs, not the command line: the toolchain's own tests
+are the conformance of this section (<code>tests/Lyric5.Tests</code>, <code>BuildTests</code>, <code>DriverTests</code> and
+<code>BuildStatusTests</code>).</p>
+<h3 id="11-verbs-and-options">1.1 Verbs and options<a class="heading-anchor" href="#11-verbs-and-options" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><code>lyric build &lt;file.lyr&gt;</code> compiles the program that starts at the file to a binary: a single
+file's own, or — for a module of a package — the package's, entered there
+(<a href="../../spec/04-modules/">04 §2</a>). <code>lyric build</code> without a file builds the programs of the package
+of the current directory — the nearest <code>lyric.toml</code> at or above it —: its <code>src/main.lyr</code> and
+its <code>[[bin]]</code> programs (<a href="../../spec/15-project/">15 §1</a>); <code>--bin &lt;name&gt;</code> names one, and a file is a
+program by itself. <code>lyric run [&lt;file.lyr&gt;] [-- args…]</code> builds the same way and then
+runs the binary with the arguments after <code>--</code>, on the caller's own console. <code>--</code> belongs to
+<code>run</code>: <code>build</code> refuses it. <code>lyric update [&lt;package&gt;…]</code> reads the packages from git anew,
+raises a tag that is a version to the newest of its line in the manifest, and writes the lock
+(<a href="../../spec/15-project/">15 §3</a>); it takes <code>-C</code> and <code>--offline</code>.</li>
+<li>Options take a value as <code>--name value</code> or <code>--name=value</code>
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C3</a>):
+<code>--profile &lt;name&gt;</code> — a profile built in or the manifest's (<a href="../../spec/15-project/">15 §4</a>); without
+the option the environment's <code>LYRIC_PROFILE</code>, then <code>debug</code>; an unknown name is refused, from
+either; <code>asan</code> and <code>tsan</code> need clang —, <code>--target &lt;triple&gt;</code>
+(a Tier 1 triple; default: this machine), <code>--emit ir|c</code> (prints instead of building; <code>run</code>
+refuses it), <code>-C &lt;dir&gt;</code> (the command stands in <code>&lt;dir&gt;</code> as if it had been started there: the
+package is searched from <code>&lt;dir&gt;</code> instead of the current directory, a relative file is relative
+to it, and <code>run</code> starts the program in it — its working directory, where a relative path the
+program opens is read). <code>--offline</code> takes no value: nothing is
+fetched, and a package read from git comes from the user's cache (<a href="../../spec/15-project/">15 §2</a>).
+<code>--locked</code> takes none either: <code>build</code>, <code>run</code> and <code>test</code> take the lock as it is
+(<a href="../../spec/15-project/">15 §3</a> rule 4).
+A profile's fields change for one build with <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>,
+<code>--runtime &lt;static|shared&gt;</code>, and <code>--lto</code>,
+<code>--debug-info</code>, <code>--deny-warnings</code>, <code>--overflow-checks</code>, <code>--fast-math</code>, each with its <code>--no-</code>
+form; <code>--cc &lt;compiler&gt;</code> selects the host C compiler (<code>zig</code>, <code>clang</code>, <code>gcc</code>, or a path); a field flag
+is over the profile (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C4</a>), and a flag with its <code>--no-</code> form is refused.</li>
+<li>The command line is strict: an unknown verb, option or value is refused.</li>
+<li>A binary for a target that is not this machine is built and not run: <code>run</code> refuses it and
+names the binary.</li>
+<li>Without a file and without a manifest at or above the directory there is nothing to build
+(<code>LYR-CLI0004</code>). A package without <code>src/main.lyr</code> is a library: <code>build</code> checks it
+(<a href="../../spec/15-project/">15 §2</a>) — <code>build --lib</code> builds it for C (rule 9) —, and <code>run</code> has no program
+there (<code>LYR-CLI0005</code>).</li>
+<li><strong><code>lyric expand [&lt;file.lyr&gt;]</code></strong> prints the program's entry module after its macros' expansion
+(<a href="../../spec/11-metaprogramming/">11 §5</a>) to standard output: the results in the sites' places, the
+rest as written, in the formatter's form — comments fall, as do the module's header line and
+attributes. It chooses the program as <code>run</code> does (<code>--bin</code>, <code>-C</code>, the profile and the target,
+which <code>comptime</code> reads), builds nothing, and refuses <code>--emit</code>. The program is resolved and
+expanded, not checked: what the expansion needs is reported with exit 1 — a site of no macro,
+a macro's own error —, and a type error after it is <code>build</code>'s to find. Without a site, the
+module prints as it is.</li>
+<li><strong><code>lyric fix [&lt;file.lyr&gt;]</code></strong> makes the safe changes the findings suggest in the package's own
+files, and <strong><code>--dry-run</code></strong> prints them as a diff instead (<a href="../../spec/16-diagnostics/">16 §6</a>).</li>
+<li><strong><code>lyric check [&lt;file.lyr&gt;]</code></strong> takes the programs <code>build</code> would take — or checks the library, as
+<code>build</code> does — through everything a build does before the C: the build scripts, for what they
+write into <code>gen/</code> (<a href="../../spec/15-project/">15 §8</a>), the front end and the lints, <code>comptime</code>, and the
+lowering. It says what <code>build</code> says, exits as <code>build</code> does (§1.3), and makes neither C nor a
+binary. It takes <code>build</code>'s options but <code>--emit</code>, <code>--lib</code> and <code>--shared</code>.</li>
+<li><strong><code>lyric build --lib</code></strong> builds the package's library for C — its <code>src/lib.lyr</code> and what that
+imports — instead of its programs (<a href="../../spec/13-abi/#4-exports-and-libraries">13 §4</a>): the archive
+<code>lib&lt;name&gt;.a</code> and the header <code>&lt;name&gt;.h</code>, or with <strong><code>--shared</code></strong> a shared library in the
+archive's place; for the archive it says what a C program links beside it (13 §4 rule 9).
+Without <code>src/lib.lyr</code> there is nothing to build (<code>LYR-CLI0001</code>); <code>--shared</code>
+without <code>--lib</code>, and <code>--lib</code> with a file, <code>--bin</code> or <code>--emit</code>, are refused (exit 2).</li>
+<li><strong><code>-v</code></strong> (<code>--verbose</code>) on <code>build</code>, <code>run</code>, <code>check</code>, <code>expand</code>, <code>test</code> and <code>bench</code> says each command
+of the C compiler, the archiver and the linker on the standard error as it starts —
+<code>running: </code> and the command —, the build scripts' and the bindings' among them; what is up to
+date runs nothing and says nothing. It writes text: with <code>--json</code> it is refused (exit 2).</li>
+<li><strong>Status lines.</strong> <code>build</code>, <code>run</code>, <code>check</code>, <code>expand</code>, <code>test</code> and <code>bench</code> say each step that does
+work on the standard error as it starts, one line each — a word right-aligned in twelve
+columns, then what it works on —, whether or not the standard error is a terminal:
+a single <strong><code>Toolchain</code></strong> header at the start of the command naming the Lyric version, the C
+compiler where one is used, the target triple, and the reason where a toolchain was chosen
+explicitly or switched to; <code>Fetching</code> and
+<code>Updating</code> a package or a source tree read from git, <code>Running</code> a build script,
+<code>Binding</code> a module made from a header, <code>Compiling</code> a program's front end (<code>app v0.1.0 (src/main.lyr)</code>), the runtime, and the C units — <code>3 of 14 C units of app</code>, the ones whose
+object is not cached —, <code>Checking</code> a program or library (<code>check</code> and library-only <code>build</code>), the
+front end's phases <code>Parsing</code>,
+<code>Expanding</code>, <code>Analyzing</code>, <code>Evaluating</code> and <code>Lowering</code>, <code>Emitting</code> its C, <code>Linking</code> a binary or
+a shared library, <code>Archiving</code> a static one. What is up to date says nothing. A <code>build</code>, <code>run</code>,
+<code>check</code>, <code>test</code> or <code>bench</code> that succeeds says <strong><code>Finished</code></strong>, the profile, its level and active
+flags, and
+the time the command took (<code>Finished debug [opt 0, debug info] in 0.42s</code>), a <code>build</code> or <code>run</code>
+<strong><code>Produced</code></strong>, the file it made with its size, and <strong><code>Summary</code></strong> where there are warnings, test
+results, or C units from the cache; one that fails ends with its findings. <code>run</code> then says the binary it
+runs (<code>Running out/debug/&lt;target&gt;/app</code>). Where the standard error is a terminal, a phase, the C
+units, a link and an archive each stay one line, drawn over itself: the C units compiled so far
+are counted on it (<code>Compiling [3/14] app</code>), and its end adds its time (<code>Linking app 0.05s</code>);
+elsewhere, or under <code>-v</code>, each says a whole line as it starts, and a last line <strong><code>Timings</code></strong>
+gives their times. <strong><code>-v</code></strong> splits the header into <strong><code>Toolchain</code></strong>, <strong><code>Compiler</code></strong> (with its
+path and origin), <strong><code>Target</code></strong> (<code>host</code> or <code>cross</code>) and <strong><code>Profile</code></strong> lines, and also says each
+package (<code>Package std v5.0.0</code>), the runtime's origin (<code>Runtime prebuilt|cached …</code>), cached
+front-end and link steps (<code>Cached …</code>), each C unit with its time (<code>Compiled …</code>) and each
+command. The word is coloured
+as the diagnostics are (<a href="../../spec/16-diagnostics/">16 §1</a>). <strong><code>-q</code></strong> (<code>--quiet</code>) says no status line,
+and <code>--json</code> none (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C6</a>):
+the findings stay. The lines are text for a reader, not a format: their words and their
+order may change.</li>
+</ol>
+<h3 id="12-where-the-files-go">1.2 Where the files go<a class="heading-anchor" href="#12-where-the-files-go" aria-label="Link to this section">#</a></h3>
+<ol>
+<li>A single file is an implicit package named after the file
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C8</a>);
+a package is named in its manifest (<a href="../../spec/15-project/">15 §1</a>).</li>
+<li><code>out/</code> lies by the manifest — the nearest <code>lyric.toml</code> at or above the file, also for a single
+file beside a package's <code>src/</code>; without one, at the nearest directory upward holding <code>.git</code>;
+without that, by the file (P5). Under it, the binary is <code>out/&lt;profile&gt;/&lt;target&gt;/&lt;name&gt;</code>, with
+the executable suffix of the target — named after the package for its <code>src/main.lyr</code>, after
+the module's last segment for another module of the package, after the file for a single file
+—, a library for C beside it (<a href="../../spec/13-abi/#4-exports-and-libraries">13 §4</a> rule 7), and
+<code>out/cache/</code> holds what the build keeps between runs (P4; 01 L7).</li>
+<li>An unchanged program compiles nothing twice: the same sources — every module of the program,
+the standard library's included —, toolchain and options reuse the cache, and the binary is
+linked only when an input to it changed (11 C9). A build that reuses the cache <strong>says again
+what the build that filled it said</strong>: the same findings, in the form and the colour the command
+line asks for now, counted in its <code>summary</code> (<a href="../../spec/16-diagnostics/">16 §4</a>).</li>
+<li>A build holds <strong><code>out/.lock</code></strong> while it writes into <code>out/</code>
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P5</a>): a second build of the package waits for the first, and says so
+once. The lock is the operating system's on an open file; it ends with its process.</li>
+</ol>
+<h3 id="13-exit-codes">1.3 Exit codes<a class="heading-anchor" href="#13-exit-codes" aria-label="Link to this section">#</a></h3>
+<p>As <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C5</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>done</td>
+</tr>
+<tr>
+<td>1</td>
+<td>the program or its manifest was refused: a compile error, or a construct the compiler does not translate yet</td>
+</tr>
+<tr>
+<td>2</td>
+<td>the command line or the environment: unknown verb, option or value, a missing file, no package to build, a program to run among several unnamed, no C compiler, a C compiler that fails or does not finish within its limit (<code>LYR-BLD0001</code>), a link that fails (<code>LYR-LNK…</code>, <a href="../../spec/15-project/#52-linking">15 §5.2</a>), a git repository that cannot be reached, a toolchain below what a package asks for</td>
+</tr>
+<tr>
+<td>101</td>
+<td>the toolchain itself failed (<code>LYR-ICE0001</code>): said with its trace, and written with the version, the command and the machine to a report under <code>out/</code> — of the package the command ran in, else of the working directory — which the message names</td>
+</tr>
+<tr>
+<td>the program's</td>
+<td><code>run</code> passes the program's own exit through: its <code>main</code> value masked to <code>0..255</code> (<a href="../../spec/13-abi/">13 §1.5</a>), 101 for a panic</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-clean-metadata-add-remove-and-bindgen">2. <code>clean</code>, <code>metadata</code>, <code>add</code>, <code>remove</code> and <code>bindgen</code><a class="heading-anchor" href="#2-clean-metadata-add-remove-and-bindgen" aria-label="Link to this section">#</a></h2>
+<p>The verbs about a package besides building it — the package of the nearest <code>lyric.toml</code> at or
+above the current directory, or above <code>-C &lt;dir&gt;</code>; without one there is nothing to do
+(<code>LYR-CLI0004</code>).</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>OutTests</code>,
+<code>ManifestEditTests</code>, <code>BindingsTests</code>).</p>
+<ol>
+<li><p><strong><code>lyric clean</code></strong> removes the package's <code>out/</code>, once a build that writes into it is done
+(§1.2).</p>
+</li>
+<li><p><strong><code>lyric metadata</code></strong> writes the package as one JSON object, on one line, to standard output
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P10</a>):</p>
+<ul>
+<li><code>&quot;version&quot;</code>, the schema's: 1; <code>&quot;toolchain&quot;</code>, the toolchain's version; <code>&quot;root&quot;</code>, the
+package's name;</li>
+<li><code>&quot;packages&quot;</code>, the graph's, each with its <code>&quot;name&quot;</code>, <code>&quot;version&quot;</code>, <code>&quot;edition&quot;</code>, <code>&quot;manifest&quot;</code>,
+its <code>&quot;toolchain&quot;</code> pin where it has one, where it is read from — <code>&quot;path&quot;</code>, its directory, or
+<code>&quot;git&quot;</code> with the <code>&quot;url&quot;</code>, the revision (<code>&quot;tag&quot;</code>, <code>&quot;branch&quot;</code> or <code>&quot;rev&quot;</code>, none for the default
+branch) and the <code>&quot;commit&quot;</code> — and the <code>&quot;dependencies&quot;</code> it declares;</li>
+<li><code>&quot;programs&quot;</code>, each with its binary's <code>&quot;name&quot;</code>, its <code>&quot;entry&quot;</code> file and its <code>&quot;module&quot;</code>;</li>
+<li><code>&quot;profiles&quot;</code>, each with its <code>&quot;name&quot;</code>, its <code>&quot;base&quot;</code> — the built-in profile it comes from —
+and its fields;</li>
+<li><code>&quot;targets&quot;</code>, the Tier 1 triples, <code>&quot;host&quot;</code>, this machine's, and <code>&quot;out&quot;</code>.</li>
+</ul>
+<p>Within a schema version a field may be added, none is changed or removed
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C10</a>). Its options are <code>-C</code>, <code>--offline</code>, and <code>--json</code>, the one form
+there is.</p>
+</li>
+<li><p><strong><code>lyric add &lt;name&gt; --path &lt;dir&gt;</code></strong> or <strong><code>--git &lt;url&gt;</code></strong>, with at most one of <code>--tag</code>,
+<code>--branch</code> and <code>--rev</code>, writes the dependency into <code>[dependencies]</code> as one line —
+<code>geo = { path = &quot;../geo&quot; }</code>, the path relative to the manifest — in place of the line that
+names it, or after the table's last, or in a table it begins at the end. Every other line of
+the manifest stays as it was. The graph is then read with the dependency
+(<a href="../../spec/15-project/">15 §2</a>); a graph that refuses it leaves the manifest as it was, and the
+refusal is the graph's. With <strong><code>--vendor</code></strong> the line names a source tree and goes into
+<code>[native.vendor]</code> instead (<a href="../../spec/15-project/#53-source-trees">15 §5.3</a>): <code>--git &lt;url&gt;</code> and a
+revision as above, read once to show the revision is there — the lock gets it when a build
+needs it —, or <strong><code>--url &lt;url&gt;</code></strong>, the file loaded and its SHA-256 written as the line's
+<code>hash</code>. <code>--path</code> names no tree, and <code>--url</code> goes with <code>--vendor</code> alone (<code>LYR-CLI0003</code>).</p>
+</li>
+<li><p><strong><code>lyric remove &lt;name&gt;</code></strong> takes the dependency's line out of <code>[dependencies]</code>, and the graph —
+the lock with it (<a href="../../spec/15-project/">15 §3</a>) — is read again; with <code>--vendor</code>, the tree's line
+out of <code>[native.vendor]</code>. A name the table does not hold is refused (<code>LYR-CLI0003</code>).</p>
+</li>
+<li><p>A dependency written otherwise than as one line — a table of its own, dotted keys — is the
+person's to edit: <code>add</code> and <code>remove</code> refuse it (<code>LYR-CLI0008</code>). Both take <code>-C</code> and
+<code>--offline</code>.</p>
+</li>
+<li><p><strong><code>lyric bindgen &lt;header&gt;</code></strong> writes to standard output the module a <code>bindings</code> entry makes of
+the header (<a href="../../spec/15-project/#54-bindings">15 §5.4</a>) — for the host, or the target <code>--target</code>
+names —, to be kept under <code>src/</code> instead of made by every build. Within a package the header is
+compiled with the package's <code>include</code> and <code>defines</code> for that target, and a path <code>@name/…</code> names
+a file of its source tree; outside a package, with none. A header that does not compile is
+refused as the build refuses it (<code>LYR-BLD0005</code>).</p>
+</li>
+</ol>
+<h2 id="3-test">3. <code>test</code><a class="heading-anchor" href="#3-test" aria-label="Link to this section">#</a></h2>
+<p>The package's tests (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 B12</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V4</a>) — the package of the nearest <code>lyric.toml</code>,
+as in §2.</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>TestCommandTests</code>, <code>DocTestTests</code>;
+the standard library's own tests through it, <code>StdTests</code>).</p>
+<ol>
+<li><strong><code>lyric test</code></strong> builds every function the package marks <code>@Test</code>
+(<a href="../../spec/11-metaprogramming/">11 §1</a>) — in its modules under <code>src/</code> and under <code>tests/</code>
+(<a href="../../spec/15-project/">15 §7</a>) — into one program for this machine, under the profile asked for as
+<code>build</code> takes it (§1.1), and runs it in the package's directory, the one its <code>lyric.toml</code>
+stands in, wherever <code>lyric</code> is called: a test reads its package's files by their paths in it
+(the sweep after M10, X1). A library has tests as well. It takes no file. Built
+for another machine — or for the target <code>--target</code> names, as <code>run</code> takes it — the program is
+named and not run, exit 2.</li>
+<li>The tests run one after another — module by module in the order of their paths, each
+module's in the order it writes them —, each in a task of its own: a panic or an error that
+leaves a test fails it, and the run goes on. A test with a <code>skip</code> is named and not run.
+A test marked <strong><code>parallel</code></strong> — <code>@Test { parallel = true }</code> — runs beside the others marked so,
+after the rest, each in a task of its own on a pool of a thread for each processor (X3: an
+opt-in, since what tests share — the working directory, the environment, a global <code>var</code> — they
+share as threads do). Their lines come in their order; their <code>timeout</code>s are one deadline, the
+longest of them, from their start; and a parallel test has no subtest — <code>subtest</code> fails it, as
+a subtest is reported under the test that runs alone.</li>
+<li>After each test has ended, a line: <code>ok</code>, <code>FAIL</code> with the panic or the error below it, or
+<code>skip</code> with the reason — a test's own output comes before its line —; then the count. A
+subtest — <code>std.test.subtest(&quot;name&quot;) { … }</code> — runs in a task of its own and has a line of its
+own, <code>app.tests.math.table/name</code>; one that fails fails its test, and the test goes on.
+A test that outlives its <code>timeout</code> ends the run, with its <code>FAIL</code> line, exit 1: a task gives
+way only where it waits, so nothing stops it short of the end. A failure's further lines —
+the first difference of two values too long to compare by eye — stand under its first.
+<code>-f &lt;text&gt;</code> (<code>--filter &lt;text&gt;</code>) runs the tests whose name — the module's path and the
+function's, <code>app.tests.math.adds</code> — holds the text.</li>
+<li>The exit is 0 when every test held — or when there is none to run —, and 1 when one failed or
+the program was refused (§1.3).</li>
+<li><strong>Doc-tests</strong>: each <code>```lyric</code> block in a documentation comment — <code>///</code> or <code>//!</code> — of the
+package's modules under <code>src/</code> is a test of its own, after the marked ones, module by module in
+the order of their paths. It is named <code>doc: &lt;module&gt;.&lt;element&gt; (&lt;file&gt;:&lt;line&gt;)</code> — the element
+the comment documents, a member as <code>Type.member</code>, the module alone for <code>//!</code> — and <code>-f</code> and the
+count take it as the others. Its fence says what it must do, as the Book's snippets
+(<a href="https://lyriclang.de/dev/book/">Book</a>) do: <code>lyric</code> builds and runs, and prints what an
+<code>```output</code> block right below it says; <code>lyric,no_run</code> builds; <code>lyric,compile_fail=CODE</code> fails
+to build with that code and no other, and says what a <code>```diagnostic</code> block right below it
+says. A block without <code>fn main</code> is made a program as the Book's are — its statements the body
+of <code>main</code>, or its declarations beside an empty one —, and imports the element it documents, its
+type for a member, where that is <code>pub</code> and the block imports nothing of the module itself. A
+comment whose block the form refuses fails a test named after its module. Built for another
+machine, no doc-test is built.</li>
+<li><strong><code>--no-run</code></strong> builds the program and runs none of it: its path is the last line printed, and no
+doc-test is built — each is a program of its own. It is what a debugger launches (§12).</li>
+</ol>
+<h2 id="4-bench">4. <code>bench</code><a class="heading-anchor" href="#4-bench" aria-label="Link to this section">#</a></h2>
+<p>The package's benchmarks (<a href="../../spec/12-stdlib/">12 §Benchmarks</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 X4</a>) — the package of the nearest
+<code>lyric.toml</code>, as in §2.</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>BenchCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric bench</code></strong> builds every function the package marks <code>@Bench</code> — in its modules under
+<code>src/</code> and under <code>tests/</code> — into one program for this machine, in the <strong>release</strong> profile
+unless <code>--profile</code> names another, and runs them one after another on one thread, in the
+package's directory as <code>test</code> runs its program; <code>--target</code> as <code>test</code> takes it (§3). The files
+of <code>--save</code> and <code>--compare</code> are where the command line names them.</li>
+<li>A line for each: <code>bench app.tests.speed.reads: 412.3 ns/op, 0 allocs/op, 0 B/op, 2483.2 MB/s (290000 runs)</code> — the nanoseconds a run, the allocations a run and their bytes, the megabytes a
+second where the benchmark said its bytes, and the runs measured. <code>-f &lt;text&gt;</code>
+(<code>--filter &lt;text&gt;</code>) runs those whose name holds the text; where none does, or there is none,
+a line says so.</li>
+<li><strong><code>--save &lt;file&gt;</code></strong> writes the run's times to the file, a line a benchmark — its name, then the
+nanoseconds, the allocations and the bytes a run, apart by tabs —; <strong><code>--compare &lt;file&gt;</code></strong> reads
+such a file, and the line of a benchmark it has a row for ends with how its time changed:
+<code>, was 400.1 ns/op: +3.0%</code>.</li>
+<li>The exit is 0, and 1 where the file to compare with or to save to could not be read or
+written, or the program was refused (§1.3).</li>
+</ol>
+<h2 id="5-the-verbs-and-their-options">5. The verbs and their options<a class="heading-anchor" href="#5-the-verbs-and-their-options" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C2, C3</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>VerbTableTests</code>).</p>
+<ol>
+<li>The verbs and their options are <strong>one table</strong>: the command line is read by it, <code>lyric help</code>
+prints it, and the table below is printed from it (<code>lyric help --markdown</code>). An option the table
+does not give a verb is refused with exit 2 (§1.1 rule 3), as is a value missing or a value given
+to a flag (<code>--lto=yes</code>).</li>
+<li><strong><code>lyric help</code></strong> lists the verbs and the options every verb takes; <strong><code>lyric help &lt;verb&gt;</code></strong> and
+<strong><code>lyric &lt;verb&gt; --help</code></strong> (<code>-h</code>) list the verb's own. A <code>--help</code> after <code>run</code>'s <code>--</code> is the
+program's.</li>
+<li>The options every verb takes, before or after the verb: <code>--toolchain &lt;version|local&gt;</code> (§13 rule
+11), <code>--color &lt;auto|always|never&gt;</code>, <code>--absolute-paths</code>, <code>--max-errors &lt;n&gt;</code>
+(<a href="../../spec/16-diagnostics/">16 §1</a>); where the table marks the verb, <code>--json</code>
+(<a href="../../spec/16-diagnostics/">16 §4</a>) and the lint options <code>-A</code>, <code>-W</code>, <code>-D &lt;lint&gt;</code> and <code>--warn-deps</code>
+(<a href="../../spec/16-diagnostics/">16 §5</a>). A field of the profile is <code>--x</code> and <code>--no-x</code>.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>verb</th>
+<th>words</th>
+<th>options</th>
+<th>lints</th>
+<th><code>--json</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build</code></td>
+<td><code>[&lt;file.lyr&gt;]</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code>, <code>--emit &lt;ir|c&gt;</code>, <code>--lib</code>, <code>--shared</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td><code>[&lt;file.lyr&gt;] [-- &lt;args&gt;…]</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>check</code></td>
+<td><code>[&lt;file.lyr&gt;]</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>expand</code></td>
+<td><code>[&lt;file.lyr&gt;]</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code></td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>test</code></td>
+<td>—</td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--no-run</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>bench</code></td>
+<td>—</td>
+<td><code>--profile &lt;name&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--save &lt;file&gt;</code>, <code>--compare &lt;file&gt;</code></td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>fix</code></td>
+<td><code>[&lt;file.lyr&gt;]</code></td>
+<td><code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--dry-run</code>, <code>--from-4</code></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>fmt</code></td>
+<td><code>[&lt;file.lyr&gt;…]</code></td>
+<td><code>-C &lt;dir&gt;</code>, <code>--check</code>, <code>--diff</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>doc</code></td>
+<td>—</td>
+<td><code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--out &lt;dir&gt;</code>, <code>--std</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>api</code></td>
+<td>—</td>
+<td><code>-C &lt;dir&gt;</code>, <code>--json</code>, <code>--diff &lt;rev&gt;</code>, <code>--std</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>lsp</code></td>
+<td>—</td>
+<td><code>--stdio</code>, <code>--version</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>dap</code></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td>—</td>
+<td><code>-C &lt;dir&gt;</code>, <code>--profile &lt;name&gt;</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--offline</code>, <code>--json</code></td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>new</code></td>
+<td><code>&lt;name&gt;</code></td>
+<td><code>--lib</code>, <code>--[no-]git</code>, <code>-C &lt;dir&gt;</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>init</code></td>
+<td>—</td>
+<td><code>--lib</code>, <code>--name &lt;name&gt;</code>, <code>--[no-]git</code>, <code>-C &lt;dir&gt;</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>update</code></td>
+<td><code>[&lt;package&gt;…]</code></td>
+<td><code>-C &lt;dir&gt;</code>, <code>--offline</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>add</code></td>
+<td><code>&lt;name&gt;</code></td>
+<td><code>--path &lt;dir&gt;</code>, <code>--git &lt;url&gt;</code>, <code>--tag &lt;tag&gt;</code>, <code>--branch &lt;branch&gt;</code>, <code>--rev &lt;commit&gt;</code>, <code>--vendor</code>, <code>--url &lt;url&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>remove</code></td>
+<td><code>&lt;name&gt;</code></td>
+<td><code>--vendor</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>bindgen</code></td>
+<td><code>&lt;header&gt;</code></td>
+<td><code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>clean</code></td>
+<td>—</td>
+<td><code>-C &lt;dir&gt;</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td>—</td>
+<td><code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--json</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>toolchain</code></td>
+<td><code>&lt;install|list|default|remove|update&gt; [&lt;version&gt;|zig]</code></td>
+<td><code>--available</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>explain</code></td>
+<td><code>&lt;code&gt;</code></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>completions</code></td>
+<td><code>&lt;bash|zsh|fish|pwsh&gt;</code></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>help</code></td>
+<td><code>[&lt;verb&gt;]</code></td>
+<td><code>--markdown</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-env">6. <code>env</code><a class="heading-anchor" href="#6-env" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C4</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>VerbTableTests</code>).</p>
+<ol>
+<li><strong><code>lyric env</code></strong> says every setting a build of the package here reads — the toolchain, the
+standard library, the manifest, the C compiler and <strong>zig</strong> apart from it, the cache, the profile
+and each of its fields, the target, <strong>each lint's level</strong> (<code>lint.&lt;name&gt;</code>, and <code>lint.warnDeps</code>),
+and each <code>LYRIC_*</code> variable that is set — with its value and <strong>where it comes from</strong>:
+<code>command line</code>, the variable's name (<code>LYRIC_PROFILE</code>), <code>lyric.toml</code>, or <code>default</code>; the C
+compiler and zig also <code>installed</code> (the zig of §13 rule 12) or <code>PATH</code>. The command line is over
+the environment, the environment over the manifest, the manifest over the default.</li>
+<li>It takes the options that change a setting — <code>-C</code>, <code>--profile</code>, the profile's fields,
+<code>--target</code>, the lint options <code>-A</code>, <code>-W</code>, <code>-D</code> and <code>--warn-deps</code> — so that it says what the
+build with them would read. <strong><code>--json</code></strong> writes one
+document instead: <code>{&quot;version&quot;: 1, &quot;settings&quot;: [{&quot;name&quot;, &quot;value&quot;, &quot;origin&quot;}, …]}</code>.</li>
+</ol>
+<h2 id="7-new-init-and-completions">7. <code>new</code>, <code>init</code> and <code>completions</code><a class="heading-anchor" href="#7-new-init-and-completions" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C2</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>NewCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric new &lt;name&gt;</code></strong> makes the directory <code>&lt;name&gt;</code> and a package in it; <strong><code>lyric init</code></strong> makes
+the package in the directory it runs in — <code>-C</code> names another —, named after the directory unless
+<code>--name &lt;name&gt;</code> names it. The files: <code>lyric.toml</code> (<code>[package]</code> with <code>name</code> and
+<code>version = &quot;0.1.0&quot;</code>), <code>src/main.lyr</code> printing <code>Hello, world!</code> — or, with <strong><code>--lib</code></strong>, a library's
+<code>src/lib.lyr</code> —, and <code>.gitignore</code> holding <code>out/</code>; no build script. A file <code>init</code> finds there is
+kept.</li>
+<li>A name that is no package name (<a href="../../spec/15-project/">15 §1</a> rule 2) is refused with exit 2, and with
+the name it would be where there is one (<code>My-App</code> → <code>my_app</code>). <code>new</code> into a directory that is
+there, and <code>init</code> where a <code>lyric.toml</code> is, are refused (<code>LYR-CLI0021</code>, exit 2).</li>
+<li><strong>git</strong>: <code>--git</code> makes a repository in the package's directory, <code>--no-git</code> none; without either,
+the environment's <strong><code>LYRIC_GIT_ON_NEW</code></strong> decides — <code>1</code> or <code>true</code> makes one where no repository
+holds the directory already and git is found. The command line is over the environment (§6).
+A <code>--git</code> that git refuses, or that finds no git, fails the command (<code>LYR-CLI0021</code>) after the
+files are written.</li>
+<li><strong><code>lyric completions &lt;bash|zsh|fish|pwsh&gt;</code></strong> prints the shell's completion script — the verbs,
+and for each its options and the options every verb takes, as §5's table has them — and runs
+nothing. Another shell is refused (exit 2).</li>
+</ol>
+<h2 id="8-fmt">8. <code>fmt</code><a class="heading-anchor" href="#8-fmt" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E5</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>FmtCommandTests</code>; the form itself
+in <code>tests/Lyric.Tests.Formatting</code>).</p>
+<ol>
+<li><strong><code>lyric fmt</code></strong> puts Lyric files in <strong>the one form</strong>: there are no options that change it. Without
+words it takes the package found from here (<code>-C</code> names another directory) — every <code>.lyr</code> file
+under <code>src/</code> and <code>tests/</code>, and <code>build.lyr</code> —; with words, the files named and no others.</li>
+<li>The form keeps what the program means, its comments and the parentheses it writes; formatting a
+formatted file changes nothing. A file in the form is not written. A file is written with LF line
+ends and one final newline.</li>
+<li>A file that does not parse is <strong>left as it is</strong>: its findings are said, and the command ends with
+exit 1 after the other files are formatted.</li>
+<li><strong><code>--check</code></strong> writes nothing: it names each file that would change, one to a line, and ends with
+exit 1 where one would, 0 where none would. <strong><code>--diff</code></strong>, with <code>--check</code> only, shows each change
+as a unified diff instead of the name.</li>
+</ol>
+<h2 id="9-doc">9. <code>doc</code><a class="heading-anchor" href="#9-doc" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E7</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>DocCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric doc</code></strong> writes the reference of the package found from here (<code>-C</code> names another
+directory) as static pages, into <code>out/doc/</code> or the directory <code>--out</code> names: a page for the
+package, one for each module and one for each type, from the <code>pub</code> declarations the checker sees
+and their documentation comments. A package that does not check is not documented: its findings
+are said and the command ends with exit 1, writing nothing.</li>
+<li>A <strong>module's documentation</strong> is the <code>//!</code> lines that open its file
+(<a href="../../spec/01-lexical/">01</a>); an item's is the <code>///</code> lines above it. A page shows each item's signature
+as written, its documentation as Markdown, and for a type its conformances — those its
+declaration lists and those blocks of the package add.</li>
+<li>Each member stands under an anchor that names its kind: <code>#field.x</code>, <code>#method.push</code>,
+<code>#variant.Up</code>, <code>#assoc.Item</code>, <code>#const.x</code> on a type's page, <code>#fn.name</code>, <code>#const.name</code>,
+<code>#type.Alias</code> on a module's. A second member of one name and kind takes <code>-2</code>, and so on.</li>
+<li><strong><code>--std</code></strong> writes the standard library's reference instead of a package's.</li>
+</ol>
+<h2 id="10-api">10. <code>api</code><a class="heading-anchor" href="#10-api" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E7</a>,
+<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 B3</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ApiCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric api</code></strong> prints the <strong>public surface</strong> of the package found from here (<code>-C</code> names another
+directory): what <code>lyric doc</code> documents (§9) — each <code>pub</code> item of its modules, each member of a
+type, each conformance a type's declaration lists or a block of the package adds — <strong>one line per
+element</strong>. A package that does not check prints nothing: its findings are said and the command
+ends with exit 1. <strong><code>--std</code></strong> prints the standard library's surface instead.</li>
+<li>A line is the element's <strong>signature with its qualified path for its name</strong>
+(<code>pub fn geo.distance(a: Point, b: Point): float</code>, <code>pub geo.Point.y: float = 0.0</code>,
+<code>variant geo.Dir.Up</code>); a conformance is a line of its own (<code>geo.Point :: Equatable</code>), and a
+type's line carries no <code>::</code> list. An interface's method that has a body ends with <code>{ … }</code>.</li>
+<li>The lines are written in <strong>one spelling</strong>: comments, line breaks, spaces and a trailing comma do
+not change a line; a parameter's name does, since a call may name its argument. The lines are
+sorted by path, a type's own line before its conformances: the same declarations print the same
+text, byte for byte.</li>
+<li><strong><code>--json</code></strong> prints the same elements as one document:
+<code>{&quot;package&quot;, &quot;version&quot;, &quot;elements&quot;: [{&quot;module&quot;, &quot;path&quot;, &quot;kind&quot;, &quot;signature&quot;, &quot;line&quot;, &quot;owner&quot;?, &quot;default&quot;?}]}</code>,
+in the text's order; <code>kind</code> is one of <code>fn</code>, <code>struct</code>, <code>class</code>, <code>enum</code>, <code>interface</code>, <code>type</code>,
+<code>const</code>, <code>field</code>, <code>method</code>, <code>variant</code>, <code>assoc</code>, <code>conformance</code>; <code>owner</code> is the kind of a member's
+type, <code>default</code> is present and true where a field or an associated type has a value or an
+interface's method has a body.</li>
+<li><strong><code>--diff &lt;rev&gt;</code></strong> compares the surface with the package's as the <strong>git revision</strong> <code>&lt;rev&gt;</code> of its
+repository holds it — read from the repository, not from the working tree. Each element is
+<strong>removed</strong>, <strong>added</strong> or <strong>changed</strong> (the same kind and path with another line). Removed and
+changed are <strong>breaking</strong>; added is breaking only where the language makes code written before
+write it out: a field without a value in a struct or class (an initializer names it), a variant of
+an enum (a <code>match</code> over every case misses it), an interface's method without a body or
+associated type without a value (each conformer must give it). An interface's method that only
+gains a body is compatible; one that loses it is breaking.</li>
+<li>The diff lists the breaking changes first, each with the old line (<code>-</code>) and the new (<code>+</code>), then
+the compatible ones, and ends with the count. The command ends with <strong>exit 1</strong> where a change is
+breaking and 0 where none is; <strong><code>--json</code></strong> prints
+<code>{&quot;breaking&quot;: n, &quot;changes&quot;: [{&quot;change&quot;, &quot;breaking&quot;, &quot;path&quot;, &quot;kind&quot;, &quot;old&quot;?, &quot;new&quot;?, &quot;why&quot;}]}</code>.</li>
+<li>A directory in no git repository, a revision git cannot read, or one without the package's
+<code>lyric.toml</code> is <strong>LYR-CLI0022</strong>, exit 2. <code>--diff</code> with <code>--std</code> is refused with exit 2.</li>
+</ol>
+<h2 id="11-lsp">11. <code>lsp</code><a class="heading-anchor" href="#11-lsp" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E1, E3</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric.Tests.Lsp</code>; the verb in <code>tests/Lyric5.Tests</code>,
+<code>LspCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric lsp</code></strong> is the language server: it speaks the Language Server Protocol with an editor
+over its standard input and output until the editor says <code>exit</code>, and ends with exit 0 after a
+<code>shutdown</code>, 1 without one. <strong><code>--stdio</code></strong> names the one way there is; editors pass it.
+<strong><code>lyric lsp --version</code></strong> writes <code>lyric lsp </code> and the toolchain's version — the one its
+<code>initialize</code> answer gives as <code>serverInfo</code> — and ends with 0, starting no server: what an editor
+checks before it starts one (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 T6</a>).</li>
+<li>A file is analysed <strong>as a module of its package</strong> where it lies under the <code>src/</code> or <code>tests/</code> of
+the nearest <code>lyric.toml</code> above it: with every other module of the package, in the one
+compilation <code>lyric test</code> makes of them (<a href="#3-test">§3</a>), and the packages of its graph. Any other
+file is analysed <strong>alone</strong>, with the standard library, as <code>lyric check &lt;file&gt;</code> checks it.</li>
+<li>The findings the editor shows are those <code>lyric check</code> says of the same text, except those only
+the lowering finds — a monomorphization that does not end (<code>LYR-SEM0197</code>) is said by the build;
+the text of every file the editor holds open counts instead of what is saved.</li>
+<li>The server reads the manifest and the graph as a build reads them, except that it <strong>fetches
+nothing</strong> — a package from git comes from the cache — and <strong>writes nothing</strong>: <code>lyric.lock</code> is
+left as it is. A manifest it cannot read leaves the file analysed alone, and the server says why
+in the editor's log.</li>
+<li>An edit arrives as the ranges it replaces. A client that asks for a document's findings
+(<code>textDocument/diagnostic</code>) gets them for the documents it has open; the findings of every other
+file of the package are sent to it (<code>textDocument/publishDiagnostics</code>), as to a client that does
+not ask.</li>
+<li>A <code>comptime</code> site of the program is evaluated under at most a tenth of the toolchain's budget
+(<a href="../../spec/11-metaprogramming/#2-comptime">11 §2</a> rule 5); a site that runs out of it is shown without a
+value and without a finding — the build evaluates it under the program's budget. The standard
+library's sites keep theirs.</li>
+<li>What a declaration is under the cursor — its signature, its uses, its new name — is answered for
+every package the editor has analysed: the uses of a library's function include those of an open
+program that depends on it. A rename edits each of them, and nothing in a package read from git or
+in the standard library; a rename that would is refused, and says why.</li>
+<li>A finding links the page of its code in the catalog, of the toolchain's version, the one
+<code>lyric explain</code> names. The quick fixes at a place are the changes the findings' notes suggest,
+word for word — the one <code>lyric fix</code> applies preferred, the others offered —, and for a lint the
+<code>@Allow</code> of its code above the declaration it stands in; the editor composes no change of its
+own.</li>
+<li>The document's form is <code>lyric fmt</code>'s (<a href="#8-fmt">§8</a>), sent as the lines it changes. The command
+<code>lyric.expand</code> answers the open module with its macros expanded, as <code>lyric expand</code> prints it.</li>
+<li>Each <code>@Test</code> function of a package's file and each runnable block of its documentation carries
+two commands for the editor to run, <em>run</em> and <em>debug</em>, with the package's directory and the
+name <code>lyric test</code> gives it — <code>app.tests.check.adds</code>, <code>doc: app.add (src/lib.lyr:3)</code>; the request
+<code>lyric/tests</code> lists them for a document. The server runs no test: the editor runs
+<code>lyric test -f &lt;name&gt;</code> (<a href="#3-test">§3</a>).</li>
+</ol>
+<h2 id="12-dap">12. <code>dap</code><a class="heading-anchor" href="#12-dap" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E4</a>,
+<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L12</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>DapCommandTests</code>).</p>
+<ol>
+<li><strong><code>lyric dap</code></strong> is the debug adapter: it speaks the Debug Adapter Protocol with an editor over
+its standard input and output, and <strong>lldb-dap</strong> behind it does the debugging — breakpoints with
+their conditions, logpoints, stepping, threads, attaching are lldb's. Where no lldb-dap is
+found (<code>LYRIC_LLDB_DAP</code> names one, else the path and Xcode's), each request is refused with the
+reason.</li>
+<li>A <strong><code>launch</code></strong> names in <code>program</code> a package's directory or a <code>.lyr</code> file: the adapter builds it
+in the debug profile first, what the build says reaches the editor's console, and a program
+that does not build is refused; the binary built is what runs, with the <code>args</code> and <code>cwd</code> the
+launch gives.</li>
+<li><strong>A panic</strong> is the exception filter <code>lyric-panic</code>, on unless the editor turns it off: the
+program stops where it panics, before the panic leaves its task. It is the only filter offered.</li>
+<li>A frame is shown by its <strong>Lyric name</strong> (<code>app.main.deep</code>) at its Lyric line. A build writes the
+names beside the binary — <code>&lt;binary&gt;.lyric-names</code>, a line per function: its C name, a tab, its
+Lyric name —; a frame of the runtime keeps its name and is marked as set back (<code>subtle</code>).</li>
+<li>A <strong>value</strong> is shown as Lyric writes it: a local by its Lyric name, a string as its text, an
+array as its length with its elements, an optional as its value or <code>none</code>, an enum as its
+variant with its payload, a struct's and a class's fields by their names; what the compiler made
+— its temporaries, its locals of its own — is not shown, nor what the runtime keeps beside the
+program. The names file says which C type is which Lyric type (<code>type</code>, <code>variant</code>, <code>global</code>
+lines beside the functions'); the toolchain's <code>lldb/lyric_lldb.py</code> reads it, and lldb loads it
+with <code>command script import</code>.</li>
+<li>A <strong>line breakpoint</strong> stops at the line's code: the function's own setting up stands at the
+function's line, never at a line after it. The sources are found where they lie, by the names
+the binary writes for them (§1.2).</li>
+<li>On <strong>Windows</strong> the adapter is measured, not promised: the binary carries PDB, and whether
+lldb-dap reads it is reported, not gated.</li>
+<li>A <code>launch</code> with a <strong><code>test</code></strong> debugs the package's tests whose names hold it: the program
+<code>lyric test --no-run -f &lt;test&gt;</code> builds (§3), run in the package's directory as <code>test</code> runs it.</li>
+</ol>
+<h2 id="13-toolchain">13. <code>toolchain</code><a class="heading-anchor" href="#13-toolchain" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 T1–T8</a>,
+<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/14-website.md">14 C9</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ToolchainCommandTests</code>, against
+a mirror served on the machine): a conformance case fetches nothing.</p>
+<ol>
+<li><p><strong>The home.</strong> Toolchains are installed side by side under <code>~/.lyric</code> — or the directory
+<strong><code>LYRIC_HOME</code></strong> names: <code>toolchains/&lt;version&gt;/</code> holds each as its archive unpacked it,
+<code>config.toml</code> names the default (<code>default = &quot;&lt;version&gt;&quot;</code>, the one key it takes), and <code>bin</code> is a
+link to the default's directory — a symbolic link, on Windows a junction —, so that <code>bin</code> on the
+<code>PATH</code> runs the default, and <code>seen/</code> remembers the newest index of each channel. A directory an
+install has not finished is no toolchain.</p>
+</li>
+<li><p><strong><code>lyric toolchain install &lt;version|dev|stable&gt;</code></strong> installs a toolchain for this machine's
+target. <code>dev</code> and <code>stable</code> name the newest version of their channel; a version is one its
+channel lists, written with its build part (<code>+…</code>) or without. A development build's version
+(<code>-dev.…</code>) is the <code>dev</code> channel's, every other the <code>stable</code> channel's. The first toolchain
+installed becomes the default. A version installed already is said and fetched no further.</p>
+</li>
+<li><p><strong>What an install trusts.</strong> The channel's index is fetched with its signature and checked with
+the keys the toolchain carries for that channel, its own and a reserve; its number is no lower
+than the highest this machine has seen from the same signer. The archive is fetched no further
+than the size the index gives
+and checked against its SHA-256; it is unpacked beside the toolchains and checked against its
+own <code>toolchain.json</code> — its version, its target and every file; only then is it moved into
+place. A difference anywhere installs nothing (<code>LYR-CLI0024</code>), and a run cut short leaves
+nothing a later one counts as installed.</p>
+</li>
+<li><p><strong>Where from.</strong> The index and the archives come from the mirror, then from GitHub's releases.
+A source that cannot be reached is followed by the next; one that serves what rule 3 refuses is
+followed by the next with a warning, because only a signature and a hash make anything
+acceptable, whichever source it came from. An index whose signature does not hold is fetched
+once more, with its signature, before it is refused: the two are two requests, and a publish
+can fall between them. Where no source serves what holds, nothing is installed: <code>LYR-CLI0024</code>
+where one served something refused, else <code>LYR-CLI0023</code>. <strong><code>LYRIC_MIRROR</code></strong> names another mirror
+in place of both, and <strong><code>LYRIC_MIRROR_KEY</code></strong> the key its signatures are checked with — set
+without a mirror, it is refused.</p>
+</li>
+<li><p><strong><code>lyric toolchain list</code></strong> names the installed toolchains, the newest first, the default
+marked; with <strong><code>--available</code></strong>, the versions both channels offer, with their dates, those
+installed marked. A channel that cannot be fetched is said, and is an error only where neither
+can.</p>
+</li>
+<li><p><strong><code>lyric toolchain default [&lt;version&gt;]</code></strong> says the default, or makes the installed version the
+default: <code>config.toml</code> written, <code>bin</code> pointed at it. A <code>bin</code> that is no link is refused, and
+left as it is.</p>
+</li>
+<li><p><strong><code>lyric toolchain remove &lt;version&gt;</code></strong> removes an installed toolchain; not the default, nor the
+toolchain the command runs from (<code>LYR-CLI0025</code>).</p>
+</li>
+<li><p><strong><code>lyric toolchain update</code></strong> installs the newest version of the default's channel beside the
+default and makes it the default; the old one stays until it is removed. Where the default is
+the newest, it is said.</p>
+</li>
+<li><p>While an archive is fetched, its progress is drawn on the standard error where that is a
+terminal, and nowhere else.</p>
+</li>
+<li><p>Every refusal is the environment's, exit 2: an action or a version missing, an unknown action,
+<code>--available</code> beside another action (§1.3); a toolchain that cannot be fetched
+(<code>LYR-CLI0023</code>); one that is not what its index says (<code>LYR-CLI0024</code>); a change the installed
+toolchains refuse (<code>LYR-CLI0025</code>).</p>
+</li>
+<li><p><strong>Which toolchain runs a command.</strong> Before a verb runs, the toolchain it should run with is
+decided: <strong><code>--toolchain &lt;version|local&gt;</code></strong> on the command line (before <code>--</code>) over
+<strong><code>LYRIC_TOOLCHAIN</code></strong> — <code>local</code> for the toolchain that was started, or an installed version,
+written with its build part or without (one not installed is refused, <code>LYR-CLI0025</code>) — over the
+<code>toolchain</code> the package the command runs in asks for (<a href="../../spec/15-project/">15 §1</a> rule 6), a least
+version. The toolchain that was started runs the command where it is what is asked for; else
+the default, where it is; else the newest installed that is. Another toolchain is <strong>handed the
+command</strong> as it was given, with <code>--toolchain</code> taken out so an older toolchain does not refuse
+it — on Unix in place of the process, on Windows as a child whose exit is the command's — with
+<strong><code>LYRIC_TOOLCHAIN_FROM</code></strong> set, and a command that carries it is never handed on again. Where
+no installed toolchain is what the package asks for, a terminal is offered the least stable
+version that is, installed on a yes; elsewhere the verb runs and refuses the package
+(<code>LYR-PKG0009</code>). <code>toolchain</code>, <code>help</code>, <code>explain</code>, <code>completions</code>, <code>new</code> and <code>init</code> are never
+handed on, and only the package the command runs in is read — a dependency's pin is the
+build's to check.</p>
+</li>
+<li><p><strong><code>lyric toolchain install zig</code></strong> installs the zig the toolchain is built and tested with — its
+version is the toolchain's — under the home as <code>zig/&lt;version&gt;/</code>, where the search for a C
+compiler finds it after <code>LYRIC_CC</code> and before the <code>PATH</code>. The archive's name, size and SHA-256
+come from zig's index on its download page; the archive comes from zig's community mirrors in
+a shuffled order, each asked with <code>?source=lyric</code>, and from the download page last. It is
+checked with zig's minisign key and against the file its signature's trusted comment names; a
+source whose archive does not hold is passed over for the next, and where none holds, nothing
+is installed (<code>LYR-CLI0024</code>). An index that cannot be had, or that has no archive of the
+version for this machine, is <code>LYR-CLI0023</code>. <strong><code>LYRIC_ZIG_MIRROR</code></strong> names a server in place of
+the download page — its index, its list of mirrors and the archives —, and
+<strong><code>LYRIC_ZIG_MIRROR_KEY</code></strong> the key it signs with; set without the server, it is refused.
+<code>lyric toolchain list</code> names the zig installed.</p>
+</li>
+</ol>
+<h3 id="131-the-archive-the-index-and-the-signature-informative">13.1 The archive, the index and the signature <em>(informative)</em><a class="heading-anchor" href="#131-the-archive-the-index-and-the-signature-informative" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>The archive</strong> of a toolchain is one per Tier 1 target: <code>.zip</code> for Windows, <code>.tar.gz</code> for the
+others, holding the binary, <code>stdlib5/</code>, the runtime as C source and prebuilt for the archive's
+target, <code>lldb/</code>, <code>LICENSE</code> and the notices, and <strong><code>toolchain.json</code></strong> —
+<code>{&quot;version&quot;, &quot;triple&quot;, &quot;files&quot;: [{&quot;path&quot;, &quot;size&quot;, &quot;sha256&quot;}, …]}</code>, every other file with its
+size and SHA-256.</li>
+<li><strong>The index</strong> of a channel is <code>dev.json</code> or <code>stable.json</code>:
+<code>{&quot;channel&quot;, &quot;sequence&quot;, &quot;versions&quot;: [{&quot;version&quot;, &quot;date&quot;, &quot;archives&quot;: {&quot;&lt;triple&gt;&quot;: {&quot;file&quot;, &quot;size&quot;, &quot;sha256&quot;}}}]}</code>,
+<code>sequence</code> a positive integer that grows from one index of the channel to the next, the newest
+version first where two compare equal.
+On a mirror it lies at <code>&lt;base&gt;/&lt;channel&gt;.json</code>, its archives under <code>&lt;base&gt;/&lt;channel&gt;/</code>; on GitHub
+the release <code>dev</code> carries the development build with <code>dev.json</code>, the release <code>channels</code> carries
+<code>stable.json</code>, and each stable version has its release <code>v&lt;version&gt;</code>.</li>
+<li><strong>The signature</strong> is minisign's, beside the file as <code>&lt;file&gt;.minisig</code>: Ed25519 over the file's
+BLAKE2b-512 hash, and over that signature with its trusted comment; minisign's legacy form,
+which signs the file itself, is refused.</li>
+<li><strong>zig's archives</strong> are a <code>.tar.xz</code> — a <code>.zip</code> for Windows — holding one directory with <code>zig</code> and
+its <code>lib</code>; zig's index is <code>index.json</code> on its download page (<code>{&quot;&lt;version&gt;&quot;: {&quot;&lt;arch&gt;-&lt;os&gt;&quot;: {&quot;tarball&quot;, &quot;shasum&quot;, &quot;size&quot;}}}</code>), the archives lie under <code>&lt;page&gt;/&lt;version&gt;/</code>, its community
+mirrors are listed in <code>community-mirrors.txt</code> beside the index, one address a line, and serve
+an archive as <code>&lt;mirror&gt;/&lt;file&gt;</code>.</li>
+</ul>
+<h2 id="14-fix---from-4-informative">14. <code>fix --from-4</code> <em>(informative)</em><a class="heading-anchor" href="#14-fix---from-4-informative" aria-label="Link to this section">#</a></h2>
+<p><code>lyric fix --from-4 [&lt;file.lyr&gt;]</code> migrates a Lyric 4 program: the <code>lyric.json</code> of the working
+directory (<code>-C &lt;dir&gt;</code>), or the file named. Nothing here is a promise about the result, which may
+not compile; <code>lyric check</code> says what is left. The rules it applies are no part of this
+specification, and the notes it gives stand in <a href="../../spec/appendix-a-diagnostics/">Appendix A</a> under
+<code>LYR-MIG</code>.</p>
+<ul>
+<li><strong>What it reads</strong>: the program, with the front end of Lyric 4.6. A program 4.6 refuses is not
+changed (<code>LYR-MIG0001</code>, exit 1).</li>
+<li><strong>What it writes</strong>, in place: each changed source file, as replacements of what a rule changes, so
+comments and layout stay; <code>lyric.toml</code> for <code>lyric.json</code>, which goes. It moves no file: where the
+sources lie outside <code>src/</code>, a note says so.</li>
+<li><strong><code>--dry-run</code></strong> prints the changes as a unified diff and writes nothing. <code>--json</code> does not go with
+<code>--from-4</code>.</li>
+<li><strong>The report</strong>, <code>fix-from-4.txt</code> beside the manifest or the file, lists each note with its rule, place,
+reason and proposal: <code>proposal[…]</code> for a change made for a person to confirm, <code>by hand[…]</code> for one left
+to a person.</li>
+<li><strong>Exit codes</strong>: 0 when it has migrated, whatever the notes say; 1 as above; 2 for a wrong use.</li>
+</ul>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#scope">Scope</a></li>
+<li class="level-2"><a href="#1-build-and-run">1. build and run</a></li>
+<li class="level-3"><a href="#11-verbs-and-options">1.1 Verbs and options</a></li>
+<li class="level-3"><a href="#12-where-the-files-go">1.2 Where the files go</a></li>
+<li class="level-3"><a href="#13-exit-codes">1.3 Exit codes</a></li>
+<li class="level-2"><a href="#2-clean-metadata-add-remove-and-bindgen">2. clean, metadata, add, remove and bindgen</a></li>
+<li class="level-2"><a href="#3-test">3. test</a></li>
+<li class="level-2"><a href="#4-bench">4. bench</a></li>
+<li class="level-2"><a href="#5-the-verbs-and-their-options">5. The verbs and their options</a></li>
+<li class="level-2"><a href="#6-env">6. env</a></li>
+<li class="level-2"><a href="#7-new-init-and-completions">7. new, init and completions</a></li>
+<li class="level-2"><a href="#8-fmt">8. fmt</a></li>
+<li class="level-2"><a href="#9-doc">9. doc</a></li>
+<li class="level-2"><a href="#10-api">10. api</a></li>
+<li class="level-2"><a href="#11-lsp">11. lsp</a></li>
+<li class="level-2"><a href="#12-dap">12. dap</a></li>
+<li class="level-2"><a href="#13-toolchain">13. toolchain</a></li>
+<li class="level-3"><a href="#131-the-archive-the-index-and-the-signature-informative">13.1 The archive, the index and the signature (informative)</a></li>
+<li class="level-2"><a href="#14-fix---from-4-informative">14. fix --from-4 (informative)</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Files, processes, the network, and the terminal — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Files, processes, the network, and the terminal</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a class="current" href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Files, processes, the network, and the terminal</h1>
+<p>A program talks to the world outside it through the standard library: <a href="../../std/io/"><code>std.io</code></a> for
+streams and buffers, <a href="../../std/fs/"><code>std.fs</code></a> and <a href="../../std/path/"><code>std.path</code></a> for files and
+directories, <a href="../../std/process/"><code>std.process</code></a> for child processes, <a href="../../std/net/"><code>std.net</code></a> for
+sockets and name resolution, and <a href="../../std/term/"><code>std.term</code></a> for terminal styling and raw input.</p>
+<p>Everything out there that can fail throws an <code>IoError</code>, whose <code>kind</code> (<code>IoErrorKind</code>) says what went
+wrong, whose <code>path</code> says where, and whose <code>cause()</code> returns any underlying error. Operations that can
+wait without bound — network sockets, child process pipes, and buffered streams over them — also
+declare <code>Cancelled</code> in their <code>throws</code> clause so task cancellation and <code>withTimeout</code> stop them
+cleanly.</p>
+<h2 id="streams-and-buffers-std.io">Streams and buffers (<code>std.io</code>)<a class="heading-anchor" href="#streams-and-buffers-std.io" aria-label="Link to this section">#</a></h2>
+<p>Every byte source implements <code>Reader</code>, and every byte sink implements <code>Writer</code>:</p>
+<div class="code-block"><pre><code class="language-text">Reader:  mut fn read(into: Slice&lt;uint8&gt;): int throws [IoError, Cancelled]
+Writer:  mut fn write(from: Slice&lt;uint8&gt;): int throws [IoError, Cancelled]
+         mut fn flush(): void throws [IoError, Cancelled]
+Seek:    mut fn seek(to: SeekFrom): int throws IoError</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>read</code> returns <code>0</code> <strong>only</strong> at end-of-stream (or when handed an empty slice); returning fewer bytes
+than the slice holds simply means that much was available right now. Similarly, <code>write</code> may accept
+fewer bytes than handed to it. Extension methods on <code>Reader</code> and <code>Writer</code> handle looping for you:
+<code>readExact</code>, <code>readToEnd</code>, <code>readToString</code>, <code>writeAll</code>, and <code>writeString</code>, plus <code>io.copy(r, w)</code> to
+stream from any <code>Reader</code> into any <code>Writer</code>.</p>
+<p>For console work, <code>print</code>, <code>println</code>, <code>eprint</code>, <code>eprintln</code>, and <code>flush</code> cover common text output,
+while <code>stdin()</code>, <code>stdout()</code>, and <code>stderr()</code> expose <code>Stdin</code> and <code>ConsoleWriter</code> as stream values.</p>
+<p>In memory and over streams, <code>std.io</code> provides:</p>
+<ul>
+<li><code>ByteReader</code> (<code>Reader &amp; Seek</code>) — reads from a <code>Slice&lt;uint8&gt;</code>.</li>
+<li><code>ByteBuffer</code> (<code>Reader &amp; Writer</code>) — an in-memory growing buffer.</li>
+<li><code>BufReader&lt;R&gt;</code> (<code>Reader</code>) and <code>BufWriter&lt;W&gt;</code> (<code>Writer &amp; Closeable</code>) — 8 KiB buffered wrappers.</li>
+<li><code>TextReader&lt;R&gt;</code> (<code>readLine()</code>, <code>lines()</code>, <code>chars()</code>, <code>readToEnd()</code>, optional <code>skipBom: true</code>) and
+<code>TextWriter&lt;W&gt;</code> (<code>write()</code>, <code>writeLine()</code>).</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> <code>BufWriter</code> is <code>Closeable</code> because unwritten bytes sit in its 8 KiB buffer until <code>flush()</code>
+or <code>close()</code>. Dropping an unclosed <code>BufWriter</code> triggers the <code>closeable-never-closed</code> warning
+(<a href="../../diagnostics/LYR-SEM0144/"><code>LYR-SEM0144</code></a>). When wrapping a <code>File</code>, bind the <code>File</code> with
+<code>using let</code> <em>before</em> wrapping it in <code>BufWriter</code>: <code>using let</code> closes in reverse declaration order,
+so <code>BufWriter</code> flushes before <code>File</code> closes.</p>
+</blockquote>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { <span class="ty">BufWriter</span>, <span class="ty">ByteBuffer</span>, <span class="ty">TextReader</span>, <span class="ty">TextWriter</span>, println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> wire = <span class="ty">ByteBuffer</span>.new();
+    {
+        using <span class="kw">let</span> buffered = <span class="ty">BufWriter</span>.new(wire);
+        <span class="kw">let</span> out = <span class="ty">TextWriter</span>.new(buffered);
+        <span class="kw">try</span> out.writeLine(<span class="str">"alpha"</span>);
+        <span class="kw">try</span> out.writeLine(<span class="str">"beta"</span>);
+    }
+
+    <span class="kw">let</span> reader = <span class="ty">TextReader</span>.new(wire);
+    <span class="kw">while</span> (<span class="kw">let</span> line = <span class="kw">try</span> reader.readLine()) {
+        println(<span class="str">f"</span><span class="str">read: </span>{line}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>read: alpha
+read: beta</code></pre>
+<h2 id="files-directories-and-paths-std.fs-std.path">Files, directories, and paths (<code>std.fs</code>, <code>std.path</code>)<a class="heading-anchor" href="#files-directories-and-paths-std.fs-std.path" aria-label="Link to this section">#</a></h2>
+<p>The quickest way to read or write an entire file is with <code>readText</code>, <code>readBytes</code>, <code>writeText</code>,
+<code>writeBytes</code>, and <code>appendText</code>. <code>std.path.join</code> builds paths with the host's separator (<code>/</code> on POSIX,
+<code>\</code> on Windows):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.fs { appendText, exists, readText, removeAll, tempDir, writeText };
+<span class="kw">import</span> std.io { print, println };
+<span class="kw">import</span> std.path { join };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> dir = <span class="kw">try</span> tempDir();
+    <span class="kw">let</span> notes = join(dir, <span class="str">"notes.txt"</span>);
+    <span class="kw">try</span> writeText(notes, <span class="str">"first\nsecond\n"</span>);
+    <span class="kw">try</span> appendText(notes, <span class="str">"third\n"</span>);
+    print(<span class="kw">try</span> readText(notes));
+    <span class="kw">try</span> removeAll(dir);
+    println(exists(dir));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>first
+second
+third
+false</code></pre>
+<p><code>tempDir()</code> and <code>tempFile()</code> create unique temporary paths under the OS temp directory (<code>os.tempDir()</code>);
+nothing removes them automatically, so clean them up with <code>removeAll</code> or <code>remove</code>.</p>
+<h3 id="streaming-lines-and-handling-ioerror">Streaming lines and handling <code>IoError</code><a class="heading-anchor" href="#streaming-lines-and-handling-ioerror" aria-label="Link to this section">#</a></h3>
+<p>For large files, avoid loading everything into memory at once. <code>lines(path)</code> returns a <code>FileLinesIter</code>
+(<code>Iterator &amp; Closeable</code>), which streams UTF-8 lines lazily and closes its file handle automatically
+at EOF, on error, or when <code>using let</code> exits early:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.fs { lines };
+<span class="kw">import</span> std.io { <span class="ty">IoError</span>, <span class="ty">IoErrorKind</span>, println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">try</span> {
+        using <span class="kw">let</span> iter = <span class="kw">try</span> lines(<span class="str">"no/such/file.txt"</span>);
+        <span class="kw">for</span> (line <span class="kw">in</span> iter) {
+            println(line);
+        }
+    } <span class="kw">catch</span> (e: <span class="ty">IoError</span>) {
+        <span class="kw">if</span> (e.kind == <span class="ty">IoErrorKind</span>.<span class="ty">NotFound</span>) {
+            println(<span class="str">f"</span><span class="str">missing: </span>{e.path ?? <span class="str">"?"</span>}<span class="str">"</span>);
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>missing: no/such/file.txt</code></pre>
+<p>Because <code>IoErrorKind</code> is <code>@NonExhaustive</code>, a <code>match (e.kind)</code> outside <code>std</code> requires a wildcard <code>_</code>
+arm so future error kinds do not break existing code.</p>
+<h3 id="file-openoptions-and-directories"><code>File</code>, <code>OpenOptions</code>, and directories<a class="heading-anchor" href="#file-openoptions-and-directories" aria-label="Link to this section">#</a></h3>
+<p>When you need explicit flags, seeking, or mixed read/write handles, open a <a href="../../std/fs/File/"><code>File</code></a>
+with <code>File.open</code>, <code>File.create</code>, or <code>File.openWith(path, OpenOptions { ... })</code>. <code>File</code> implements
+<code>Reader &amp; Writer &amp; Seek &amp; Closeable</code>:</p>
+<ul>
+<li><code>OpenOptions</code> fields (all <code>false</code> by default): <code>read</code>, <code>write</code>, <code>append</code>, <code>create</code>, <code>truncate</code>.</li>
+<li><code>seek(SeekFrom.Start(n) | .Current(n) | .End(n))</code> repositions the cursor and returns the new
+offset from the start.</li>
+<li>Directories &amp; inspection: <code>createDir</code>, <code>createDirAll</code>, <code>remove</code>, <code>removeDir</code>, <code>removeAll</code>,
+<code>rename</code>, <code>copy</code>, <code>exists</code>, <code>metadata(path)</code> (<code>Metadata { size, modified, isFile, isDir, isSymlink, readonly }</code>), <code>canonicalize</code>, <code>absolute</code>, <code>readDir(path)</code> (<code>DirEntry</code>), and <code>walk(path)</code>
+(depth-first recursive traversal).</li>
+</ul>
+<h3 id="recipe-atomic-file-replacement">Recipe: atomic file replacement<a class="heading-anchor" href="#recipe-atomic-file-replacement" aria-label="Link to this section">#</a></h3>
+<p>Writing directly over an existing config or state file with <code>writeText</code> truncates it first — if the
+process crashes mid-write, the old contents are gone. Instead, write the new contents to a sibling
+temporary file <strong>in the same directory</strong>, flush and close it, and then <code>rename</code> it into place. Keeping
+both paths in the same directory avoids cross-filesystem rename failures (<code>fs.tempDir()</code> may live on
+a different mount):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.fs { <span class="ty">File</span>, createDirAll, readText, removeAll, rename, tempDir };
+<span class="kw">import</span> std.io { <span class="ty">BufWriter</span>, print };
+<span class="kw">import</span> std.path { fileName, join, parent };
+
+<span class="kw">fn</span> writeAtomic(target: <span class="ty">string</span>, contents: <span class="ty">string</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> dir = parent(target);
+    <span class="kw">try</span> createDirAll(dir);
+    <span class="kw">let</span> staging = join(dir, <span class="str">f"</span><span class="str">.</span>{fileName(target)}<span class="str">.tmp</span><span class="str">"</span>);
+    {
+        using <span class="kw">let</span> f = <span class="kw">try</span> <span class="ty">File</span>.create(staging);
+        using <span class="kw">let</span> w = <span class="ty">BufWriter</span>.new(f);
+        <span class="kw">try</span> w.writeString(contents);
+    }
+    <span class="kw">try</span> rename(staging, target);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> dir = <span class="kw">try</span> tempDir();
+    <span class="kw">let</span> cfg = join(dir, <span class="str">"app.toml"</span>);
+    <span class="kw">try</span> writeAtomic(cfg, <span class="str">"port = 8080\n"</span>);
+    <span class="kw">try</span> writeAtomic(cfg, <span class="str">"port = 9090\n"</span>);
+    print(<span class="kw">try</span> readText(cfg));
+    <span class="kw">try</span> removeAll(dir);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>port = 9090</code></pre>
+<blockquote>
+<p><strong>Tip:</strong> On POSIX and Windows, a call on a regular <code>File</code> runs on <code>std.io</code>'s background I/O pool
+whenever the cooperative task scheduler is active, parking only the calling task while other tasks
+continue running.</p>
+</blockquote>
+<h2 id="child-processes-std.process">Child processes (<code>std.process</code>)<a class="heading-anchor" href="#child-processes-std.process" aria-label="Link to this section">#</a></h2>
+<p><code>Command</code> configures a subprocess: <code>program</code> (a path or executable name on <code>PATH</code>), <code>args</code>, optional
+<code>cwd</code>, extra <code>env</code> pairs (<code>(string, string)[]</code>), and <code>Stdio</code> modes (<code>Inherit</code>, <code>Piped</code>, <code>Null</code>) for
+<code>stdin</code>, <code>stdout</code>, and <code>stderr</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.process { <span class="ty">Command</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> git = <span class="ty">Command</span> { program = <span class="str">"git"</span>, args = [<span class="str">"--version"</span>] };
+    <span class="kw">let</span> out = <span class="kw">try</span> git.output();
+    <span class="kw">if</span> (out.status.success()) {
+        println(<span class="ty">string</span>.fromUtf8Lossy(out.stdout).trim());
+    } <span class="kw">else</span> {
+        println(<span class="str">f"</span><span class="str">git ended with </span>{out.status.code() ?? -<span class="num">1</span>}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<ul>
+<li><code>Command.output()</code> sets <code>stdin = Stdio.Null</code>, pipes both <code>stdout</code> and <code>stderr</code>, drains both
+streams concurrently (so a noisy child never deadlocks on a full pipe buffer), and returns
+<code>Output { status, stdout, stderr }</code>.</li>
+<li><code>Command.status()</code> inherits the parent's streams, waits for exit, and returns <code>ExitStatus</code>
+(<code>success()</code>, <code>code(): ?int</code>, <code>signal(): ?Signal</code>).</li>
+<li><code>Command.spawn()</code> starts the process and returns <code>Child</code>, giving you <code>stdin: ?PipeWriter</code>,
+<code>stdout: ?PipeReader</code>, <code>stderr: ?PipeReader</code>, <code>wait()</code>, <code>kill()</code>, and <code>signal(Signal)</code>. Calling
+<code>child.wait()</code> automatically closes <code>child.stdin</code> first so a child reading stdin observes EOF
+instead of deadlocking with its parent.</li>
+</ul>
+<h2 id="networking-std.net">Networking (<code>std.net</code>)<a class="heading-anchor" href="#networking-std.net" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/net/"><code>std.net</code></a> provides IP addresses (<code>IpAddr.V4</code>, <code>IpAddr.V6</code>), socket addresses
+(<code>SocketAddr { ip, port }</code>, <code>SocketAddr.parse</code>), DNS resolution (<code>resolve(host)</code>), TCP
+(<code>TcpListener</code>, <code>TcpStream</code>), and UDP (<code>UdpSocket</code>).</p>
+<p><code>TcpStream</code> implements <code>Reader &amp; Writer &amp; Closeable</code>, so every helper from <code>std.io</code> (<code>BufReader</code>,
+<code>BufWriter</code>, <code>TextReader</code>, <code>copy</code>) works on network sockets unchanged. Calls park the current task
+on the thread's poller (<code>epoll</code>/<code>kqueue</code> on POSIX, Winsock AFD on Windows) until ready, and stop with
+<code>Cancelled</code> when bounded by <code>std.task.withTimeout</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.net { <span class="ty">IpAddr</span>, <span class="ty">SocketAddr</span>, <span class="ty">TcpListener</span>, <span class="ty">TcpStream</span> };
+<span class="kw">import</span> std.task { spawn };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    using <span class="kw">let</span> listener = <span class="kw">try</span> <span class="ty">TcpListener</span>.bind(
+        <span class="ty">SocketAddr</span> { ip = <span class="ty">IpAddr</span>.<span class="ty">V4</span>(<span class="num">127</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">1</span>), port = <span class="num">0</span> }
+    );
+    <span class="kw">let</span> addr = <span class="kw">try</span> listener.localAddr();
+
+    <span class="kw">var</span> server = spawn(() =&gt; {
+        using <span class="kw">let</span> conn = <span class="kw">try</span> listener.accept();
+        <span class="kw">let</span> buf: <span class="ty">uint8</span>[] = [<span class="num">0u8</span>] * <span class="num">16</span>;
+        <span class="kw">let</span> n = <span class="kw">try</span> conn.read(buf[..]);
+        <span class="kw">try</span> conn.writeAll(buf[<span class="num">0</span>..n]);
+    });
+
+    {
+        using <span class="kw">let</span> client = <span class="kw">try</span> <span class="ty">TcpStream</span>.connect(addr);
+        <span class="kw">try</span> client.writeAll(<span class="str">"ping"</span>.bytes()[..]);
+        <span class="kw">let</span> reply: <span class="ty">uint8</span>[] = [<span class="num">0u8</span>] * <span class="num">16</span>;
+        <span class="kw">let</span> n = <span class="kw">try</span> client.read(reply[..]);
+        println(<span class="ty">string</span>.fromUtf8Lossy(reply[<span class="num">0</span>..n]));
+    }
+    <span class="kw">try</span> server.await();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>ping</code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>std.net</code> provides TCP, UDP, and DNS (<code>resolve</code>); neither <code>std.net</code> nor <code>std.http</code>
+includes built-in TLS. When you need TLS, layer a TLS stream implementing <code>Reader &amp; Writer</code> from a
+package or C binding (and pass it to <code>std.http</code>'s <code>transport</code> hook for HTTPS).</p>
+</blockquote>
+<p>Higher-level HTTP client and server APIs live in <a href="../../std/http/"><code>std.http</code></a>, covered in
+<a href="../../book/project-server/">Project: a server</a>.</p>
+<h2 id="the-terminal-std.term">The terminal (<code>std.term</code>)<a class="heading-anchor" href="#the-terminal-std.term" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/term/"><code>std.term</code></a> handles both formatted output (colors, cursor movement, terminal queries)
+and interactive raw-mode input.</p>
+<h3 id="styling-and-terminal-queries">Styling and terminal queries<a class="heading-anchor" href="#styling-and-terminal-queries" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><code>isTerminal(StdStream.Stdin | .Stdout | .Stderr)</code> reports whether a stream is attached to a TTY
+rather than a pipe or file.</li>
+<li><code>size(): ?(int, int)</code> returns <code>(cols, rows)</code> for stdout, or <code>null</code> when stdout is not a terminal.</li>
+<li><code>colorsEnabled()</code> follows standard CLI conventions: <code>NO_COLOR</code> (non-empty) disables colors,
+else <code>FORCE_COLOR</code> (non-empty) enables them, else <code>TERM=dumb</code> disables them, else
+<code>isTerminal(StdStream.Stdout)</code> decides.</li>
+<li><code>Style</code> combines <code>fg: ?Color</code>, <code>bg: ?Color</code>, and SGR flags (<code>bold</code>, <code>dim</code>, <code>italic</code>, <code>underline</code>,
+<code>inverse</code>, <code>strike</code>), where <code>Color</code> supports the 16 ECMA-48 colors, 256-color <code>Color.Index(n)</code>,
+and 24-bit <code>Color.Rgb(r, g, b)</code>.
+<ul>
+<li><code>style.apply(text)</code> emits SGR escapes only when <code>colorsEnabled()</code> is true.</li>
+<li><code>style.force(text)</code> always emits SGR escapes (useful when passing <code>--color</code> explicitly).</li>
+</ul>
+</li>
+<li>Cursor and screen helpers (<code>cursorUp</code>, <code>cursorDown</code>, <code>cursorTo</code>, <code>cursorHide</code>, <code>cursorShow</code>,
+<code>clearScreen</code>, <code>eraseLine</code>, <code>eraseToEndOfLine</code>, and <code>reset</code>) return the ANSI/ECMA-48 strings to
+print; on Windows the runtime enables virtual-terminal processing automatically.</li>
+</ul>
+<h3 id="decoding-raw-terminal-events-termdecoder">Decoding raw terminal events (<code>TermDecoder</code>)<a class="heading-anchor" href="#decoding-raw-terminal-events-termdecoder" aria-label="Link to this section">#</a></h3>
+<p><a href="../../std/term/TermDecoder/"><code>TermDecoder</code></a> is a stateful, incremental parser that turns raw input
+bytes (from a terminal or a byte stream in tests) into <code>TermEvent</code> values:</p>
+<ul>
+<li><code>TermEvent.Key(KeyEvent { code: KeyCode, mods: KeyMods })</code> — ASCII &amp; UTF-8 characters, arrows,
+function keys <code>F(1)</code>..<code>F(12)</code>, <code>Enter</code>, <code>Tab</code>, <code>BackTab</code>, <code>Backspace</code>, <code>Delete</code>, <code>Insert</code>, <code>Home</code>,
+<code>End</code>, <code>PageUp</code>, <code>PageDown</code>, <code>Esc</code>, and <code>shift</code> / <code>alt</code> / <code>ctrl</code> / <code>super</code> modifiers.</li>
+<li><code>TermEvent.Mouse(MouseEvent { kind: MouseKind, col, row, mods })</code> — SGR mouse presses, releases,
+drags, moves, and scroll wheel events at 1-based <code>(col, row)</code>.</li>
+<li><code>TermEvent.Paste(string)</code> — bracketed paste payloads (<code>ESC [ 200 ~ ... ESC [ 201 ~</code>).</li>
+<li><code>TermEvent.Resize(int, int)</code> — terminal <code>(cols, rows)</code> changes.</li>
+<li><code>TermEvent.Eof</code> — end of input.</li>
+</ul>
+<p>Because escape sequences start with <code>ESC</code> (<code>27u8</code>), a lone <code>ESC</code> byte cannot immediately be
+distinguished from the start of an arrow key like <code>ESC [ A</code>. Call <code>feed(bytes)</code> as chunks arrive,
+drain complete events with <code>nextEvent()</code>, and call <code>flushTimeout()</code> after a short read timeout so a
+lone <code>ESC</code> resolves to <code>KeyCode.Esc</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.term { <span class="ty">KeyCode</span>, <span class="ty">TermDecoder</span>, <span class="ty">TermEvent</span> };
+
+<span class="kw">fn</span> describe(ev: <span class="ty">TermEvent</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (ev) {
+        .<span class="ty">Key</span>(k) =&gt; <span class="kw">match</span> (k.code) {
+            .<span class="ty">Char</span>(c) =&gt; <span class="kw">if</span> (k.mods.ctrl) <span class="str">f"</span><span class="str">ctrl+</span>{c}<span class="str">"</span> <span class="kw">else</span> <span class="str">f"</span><span class="str">char:</span>{c}<span class="str">"</span>,
+            .<span class="ty">Up</span> =&gt; <span class="str">"up"</span>,
+            .<span class="ty">Esc</span> =&gt; <span class="str">"esc"</span>,
+            _ =&gt; <span class="str">"other-key"</span>,
+        },
+        .<span class="ty">Mouse</span>(m) =&gt; <span class="str">f"</span><span class="str">mouse:</span>{m.col}<span class="str">,</span>{m.row}<span class="str">"</span>,
+        .<span class="ty">Resize</span>(cols, rows) =&gt; <span class="str">f"</span><span class="str">resize:</span>{cols}<span class="str">x</span>{rows}<span class="str">"</span>,
+        .<span class="ty">Paste</span>(text) =&gt; <span class="str">f"</span><span class="str">paste:</span>{text}<span class="str">"</span>,
+        .<span class="ty">Eof</span> =&gt; <span class="str">"eof"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> dec = <span class="ty">TermDecoder</span>.new();
+    dec.feed(<span class="str">"a\u{1b}[A"</span>.bytes());
+    <span class="kw">while</span> (<span class="kw">let</span> ev = dec.nextEvent()) {
+        println(describe(ev));
+    }
+
+    <span class="com">// A lone ESC byte stays pending until flushTimeout() resolves it.</span>
+    dec.feed([<span class="num">27u8</span>][..]);
+    println(dec.nextEvent() == <span class="kw">null</span>);
+    <span class="kw">if</span> (<span class="kw">let</span> escEv = dec.flushTimeout()) {
+        println(describe(escEv));
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>char:a
+up
+true
+esc</code></pre>
+<h3 id="interactive-raw-mode-termsession">Interactive raw mode (<code>TermSession</code>)<a class="heading-anchor" href="#interactive-raw-mode-termsession" aria-label="Link to this section">#</a></h3>
+<p><a href="../../std/term/TermSession/"><code>TermSession</code></a> puts standard input into raw mode, enables bracketed
+paste and resize tracking, and optionally enables SGR mouse reporting with <code>enableMouse()</code> /
+<code>disableMouse()</code>.</p>
+<p>Two properties make <code>TermSession</code> safe in production CLI and TUI programs:</p>
+<ol>
+<li><strong>Scoped cleanup (<code>using let</code>):</strong> <code>TermSession</code> implements <code>Closeable</code>. Binding it with
+<code>using let session = try TermSession.enter();</code> restores the terminal's original <code>termios</code> /
+console mode automatically when the function returns or throws an error.</li>
+<li><strong>Emergency panic and crash restore:</strong> If a program panics or receives a fatal crash signal while
+a <code>TermSession</code> is open, the runtime's async-signal-safe hook restores the original terminal
+state automatically before exiting, so the user's shell is never left broken in raw mode.</li>
+</ol>
+<p><code>TermSession.enter()</code> throws <code>IoError</code> with <code>IoErrorKind.Unsupported</code> if <code>stdin</code> is not a terminal
+(for example when piped or running in a headless CI runner) or if another raw session is already
+active:</p>
+<p class="snippet-note no-run">Not compiled or run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { flush, print, println };
+<span class="kw">import</span> std.term { <span class="ty">KeyCode</span>, <span class="ty">TermEvent</span>, <span class="ty">TermSession</span>, clearScreen, cursorTo };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    using <span class="kw">let</span> session = <span class="kw">try</span> <span class="ty">TermSession</span>.enter();
+    session.enableMouse();
+    print(clearScreen() + cursorTo(<span class="num">1</span>, <span class="num">1</span>) + <span class="str">"Press keys or click (Ctrl+C to quit):\r\n"</span>);
+    flush();
+
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        <span class="kw">if</span> (<span class="kw">let</span> ev = <span class="kw">try</span> session.readEvent(<span class="num">100</span>)) {
+            <span class="kw">match</span> (ev) {
+                .<span class="ty">Key</span>(k) =&gt; {
+                    <span class="kw">if</span> (k.code == <span class="ty">KeyCode</span>.<span class="ty">Char</span>(<span class="str">'c'</span>) &amp;&amp; k.mods.ctrl) {
+                        <span class="kw">break</span>;
+                    }
+                    println(<span class="str">f"</span><span class="str">key: </span>{k.debug()}<span class="str">\r</span><span class="str">"</span>);
+                }
+                .<span class="ty">Mouse</span>(m) =&gt; println(<span class="str">f"</span><span class="str">mouse: </span>{m.debug()}<span class="str">\r</span><span class="str">"</span>),
+                .<span class="ty">Resize</span>(cols, rows) =&gt; println(<span class="str">f"</span><span class="str">resize: </span>{cols}<span class="str">x</span>{rows}<span class="str">\r</span><span class="str">"</span>),
+                .<span class="ty">Paste</span>(text) =&gt; println(<span class="str">f"</span><span class="str">pasted </span>{text.length()}<span class="str"> bytes\r</span><span class="str">"</span>),
+                .<span class="ty">Eof</span> =&gt; { <span class="kw">break</span>; },
+            }
+            flush();
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="module-summary">Module summary<a class="heading-anchor" href="#module-summary" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Purpose</th>
+<th>Key types &amp; functions</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std.io</code></td>
+<td>Byte &amp; text streams, console</td>
+<td><code>Reader</code>, <code>Writer</code>, <code>Seek</code>, <code>BufReader</code>, <code>BufWriter</code>, <code>TextReader</code>, <code>TextWriter</code>, <code>ByteBuffer</code>, <code>IoError</code></td>
+<td><a href="../../std/io/"><code>std.io</code></a></td>
+</tr>
+<tr>
+<td><code>std.fs</code></td>
+<td>Files, directories, metadata</td>
+<td><code>File</code>, <code>OpenOptions</code>, <code>readText</code>, <code>writeText</code>, <code>lines</code>, <code>readDir</code>, <code>walk</code>, <code>rename</code>, <code>tempDir</code></td>
+<td><a href="../../std/fs/"><code>std.fs</code></a></td>
+</tr>
+<tr>
+<td><code>std.path</code></td>
+<td>Lexical path manipulation</td>
+<td><code>join</code>, <code>normalize</code>, <code>parent</code>, <code>fileName</code>, <code>extension</code>, <code>stem</code>, <code>withExtension</code>, <code>relative</code></td>
+<td><a href="../../std/path/"><code>std.path</code></a></td>
+</tr>
+<tr>
+<td><code>std.process</code></td>
+<td>Subprocesses &amp; pipes</td>
+<td><code>Command</code>, <code>Stdio</code>, <code>Child</code>, <code>Output</code>, <code>ExitStatus</code>, <code>PipeReader</code>, <code>PipeWriter</code></td>
+<td><a href="../../std/process/"><code>std.process</code></a></td>
+</tr>
+<tr>
+<td><code>std.net</code></td>
+<td>TCP, UDP, DNS resolution</td>
+<td><code>TcpListener</code>, <code>TcpStream</code>, <code>UdpSocket</code>, <code>IpAddr</code>, <code>SocketAddr</code>, <code>resolve</code></td>
+<td><a href="../../std/net/"><code>std.net</code></a></td>
+</tr>
+<tr>
+<td><code>std.term</code></td>
+<td>Colors, ANSI sequences, raw TTY</td>
+<td><code>Style</code>, <code>Color</code>, <code>colorsEnabled</code>, <code>isTerminal</code>, <code>size</code>, <code>TermDecoder</code>, <code>TermSession</code>, <code>TermEvent</code></td>
+<td><a href="../../std/term/"><code>std.term</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The next chapter covers serialization, encodings, hashing, compression, time, and regular
+expressions: <a href="../../book/data-and-formats/">Data, formats, and time</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/modules-and-packages/">← Modules and packages</a><a class="next" href="../../book/data-and-formats/">Data, formats, and time →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#streams-and-buffers-std.io">Streams and buffers (std.io)</a></li>
+<li class="level-2"><a href="#files-directories-and-paths-std.fs-std.path">Files, directories, and paths (std.fs, std.path)</a></li>
+<li class="level-3"><a href="#streaming-lines-and-handling-ioerror">Streaming lines and handling IoError</a></li>
+<li class="level-3"><a href="#file-openoptions-and-directories">File, OpenOptions, and directories</a></li>
+<li class="level-3"><a href="#recipe-atomic-file-replacement">Recipe: atomic file replacement</a></li>
+<li class="level-2"><a href="#child-processes-std.process">Child processes (std.process)</a></li>
+<li class="level-2"><a href="#networking-std.net">Networking (std.net)</a></li>
+<li class="level-2"><a href="#the-terminal-std.term">The terminal (std.term)</a></li>
+<li class="level-3"><a href="#styling-and-terminal-queries">Styling and terminal queries</a></li>
+<li class="level-3"><a href="#decoding-raw-terminal-events-termdecoder">Decoding raw terminal events (TermDecoder)</a></li>
+<li class="level-3"><a href="#interactive-raw-mode-termsession">Interactive raw mode (TermSession)</a></li>
+<li class="level-2"><a href="#module-summary">Module summary</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Values and types — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Values and types</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a class="current" href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Values and types</h1>
+<p>Every value in Lyric has a type known at compile time. Most of the time, the compiler infers a local binding's type from its initializer; you write <code>: Type</code> when you want to state your intent explicitly or when an expression—like <code>null</code> or <code>[]</code>—needs context to pick a concrete type.</p>
+<p>This chapter introduces Lyric's fundamental types: bindings and compile-time constants, the complete numeric tower, text and characters, optional values, arrays, inline arrays, slices, tuples, and explicit conversions.</p>
+<h2 id="bindings-and-constants">Bindings and constants<a class="heading-anchor" href="#bindings-and-constants" aria-label="Link to this section">#</a></h2>
+<p>Lyric has two binding keywords (<code>let</code> and <code>var</code>) and a <code>comptime</code> modifier for expressions evaluated while the compiler runs. Unlike C or Rust, Lyric does not use a separate <code>const</code> keyword: an immutable <code>let</code> binding paired with a literal expression or <code>comptime</code> serves as a constant.</p>
+<table>
+<thead>
+<tr>
+<th>Construct</th>
+<th>Mutable?</th>
+<th>Evaluated when?</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let x = expr;</code></td>
+<td>No</td>
+<td>Run time (or constant-folded if pure literals)</td>
+<td>Default local and module-level values</td>
+</tr>
+<tr>
+<td><code>var x = expr;</code></td>
+<td>Yes</td>
+<td>Run time</td>
+<td>Counters, accumulators, and mutable locals</td>
+</tr>
+<tr>
+<td><code>let x = comptime expr;</code></td>
+<td>No</td>
+<td>Compile time</td>
+<td>Lookup tables, build-target checks, validated constants</td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> square(n: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> n * n;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> limit = <span class="num">10</span>;
+    <span class="kw">var</span> count = <span class="num">0</span>;
+    count += limit;
+    <span class="kw">let</span> tableSize = <span class="kw">comptime</span> square(<span class="num">8</span>);
+    println(<span class="str">f"</span>{limit}<span class="str"> </span>{count}<span class="str"> </span>{tableSize}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>10 10 64</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Pure literal expressions—such as <code>64 * 1024</code>—are folded at compile time without needing <code>comptime</code> and adapt smoothly to the numeric type that expects them, as you will see next.</p>
+</blockquote>
+<h2 id="numbers">Numbers<a class="heading-anchor" href="#numbers" aria-label="Link to this section">#</a></h2>
+<p>Lyric's default integer type is <code>int</code> (a 64-bit signed integer, also known by its alias <code>int64</code>), and its default floating-point type is <code>float</code> (a 64-bit IEEE 754 float, alias <code>float64</code>). Whole-number literals default to <code>int</code>, while literals with a decimal point or exponent default to <code>float</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> answer = <span class="num">42</span>;
+    <span class="kw">let</span> ratio = <span class="num">7.0</span> / <span class="num">2.0</span>;
+    println(<span class="str">f"</span>{answer}<span class="str"> </span>{ratio}<span class="str"> </span>{<span class="num">0.1</span> + <span class="num">0.2</span>}<span class="str">"</span>);
+    println(<span class="str">f"</span>{<span class="ty">int</span>.max}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>42 3.5 0.30000000000000004
+9223372036854775807</code></pre>
+<p>Like other IEEE 754 languages, <code>0.1 + 0.2</code> prints <code>0.30000000000000004</code> because Lyric formats floats using the shortest decimal representation that round-trips back to the exact same bits.</p>
+<p>Integer division truncates toward zero, and <code>%</code> keeps the sign of the left operand. Numeric literals accept <code>_</code> digit separators as well as hexadecimal (<code>0x</code>), octal (<code>0o</code>), and binary (<code>0b</code>) prefixes:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{<span class="num">7</span> / <span class="num">2</span>}<span class="str"> </span>{-<span class="num">7</span> / <span class="num">2</span>}<span class="str"> </span>{<span class="num">7</span> % <span class="num">3</span>}<span class="str"> </span>{-<span class="num">7</span> % <span class="num">3</span>}<span class="str">"</span>);
+    println(<span class="str">f"</span>{<span class="num">1_000_000</span>}<span class="str"> </span>{<span class="num">0xff</span>}<span class="str"> </span>{<span class="num">0o755</span>}<span class="str"> </span>{<span class="num">0b1010</span>}<span class="str"> </span>{<span class="num">1e3</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3 -3 1 -1
+1000000 255 493 10 1000.0</code></pre>
+<h3 id="the-numeric-tower">The numeric tower<a class="heading-anchor" href="#the-numeric-tower" aria-label="Link to this section">#</a></h3>
+<p>Alongside <code>int</code> and <code>float</code>, Lyric provides fixed-width signed integers, unsigned integers, and 32-bit floats:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Alias</th>
+<th>Width</th>
+<th>Range</th>
+<th>Literal Suffix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int8</code></td>
+<td>—</td>
+<td>8-bit signed</td>
+<td><code>-128</code> to <code>127</code></td>
+<td><code>i8</code> (e.g. <code>3i8</code>)</td>
+</tr>
+<tr>
+<td><code>int16</code></td>
+<td>—</td>
+<td>16-bit signed</td>
+<td><code>-32768</code> to <code>32767</code></td>
+<td><code>i16</code></td>
+</tr>
+<tr>
+<td><code>int32</code></td>
+<td>—</td>
+<td>32-bit signed</td>
+<td><code>-2147483648</code> to <code>2147483647</code></td>
+<td><code>i32</code></td>
+</tr>
+<tr>
+<td><code>int</code></td>
+<td><code>int64</code></td>
+<td>64-bit signed</td>
+<td><code>-9223372036854775808</code> to <code>9223372036854775807</code></td>
+<td><code>i64</code></td>
+</tr>
+<tr>
+<td><code>uint8</code></td>
+<td>—</td>
+<td>8-bit unsigned</td>
+<td><code>0</code> to <code>255</code></td>
+<td><code>u8</code> (e.g. <code>200u8</code>)</td>
+</tr>
+<tr>
+<td><code>uint16</code></td>
+<td>—</td>
+<td>16-bit unsigned</td>
+<td><code>0</code> to <code>65535</code></td>
+<td><code>u16</code></td>
+</tr>
+<tr>
+<td><code>uint32</code></td>
+<td>—</td>
+<td>32-bit unsigned</td>
+<td><code>0</code> to <code>4294967295</code></td>
+<td><code>u32</code></td>
+</tr>
+<tr>
+<td><code>uint</code></td>
+<td><code>uint64</code></td>
+<td>64-bit unsigned</td>
+<td><code>0</code> to <code>18446744073709551615</code></td>
+<td><code>u64</code></td>
+</tr>
+<tr>
+<td><code>float32</code></td>
+<td>—</td>
+<td>32-bit float</td>
+<td>IEEE 754 single precision</td>
+<td><code>f32</code> (e.g. <code>1.5f32</code>)</td>
+</tr>
+<tr>
+<td><code>float</code></td>
+<td><code>float64</code></td>
+<td>64-bit float</td>
+<td>IEEE 754 double precision</td>
+<td><code>f64</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every numeric type carries static bounds and constants such as <code>int8.min</code>, <code>int8.max</code>, <code>uint8.max</code>, <code>float.infinity</code>, and <code>float.nan</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> small: <span class="ty">int8</span> = <span class="num">100</span>;
+    <span class="kw">let</span> byte = <span class="num">200u8</span>;
+    <span class="kw">let</span> half = <span class="num">1.5f32</span>;
+    println(<span class="str">f"</span>{small}<span class="str"> </span>{byte}<span class="str"> </span>{half}<span class="str"> | </span>{<span class="ty">int8</span>.min}<span class="str">..=</span>{<span class="ty">int8</span>.max}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>100 200 1.5 | -128..=127</code></pre>
+<h3 id="checked-wrapping-and-saturating-arithmetic">Checked, wrapping, and saturating arithmetic<a class="heading-anchor" href="#checked-wrapping-and-saturating-arithmetic" aria-label="Link to this section">#</a></h3>
+<p>Silent integer wraparound is a classic source of security bugs and hard-to-spot logic errors. In Lyric, <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, and <code>%</code> stay within the operand's type and <strong>check for overflow and division by zero in every build profile</strong> (<code>debug</code> and <code>release</code>). If a result does not fit, the program panics rather than silently wrapping:</p>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0002/"><code>LYR-RT0002</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> big: <span class="ty">int8</span> = <span class="num">127</span>;
+    println(<span class="str">f"</span>{big + <span class="num">1</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">panic [LYR-RT0002]: arithmetic overflow in '+'</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Dividing or taking the remainder by zero also panics cleanly with <code>LYR-RT0001</code>:</p>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0001/"><code>LYR-RT0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> zero = <span class="num">0</span>;
+    println(<span class="str">f"</span>{<span class="num">10</span> / zero}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">panic [LYR-RT0001]: division by zero</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>When you <em>want</em> modular wraparound (for hashes, ring buffers, or bit manipulation), saturating bounds (for audio or pixel clamping), or optional checked results (to handle overflow without panicking), ask for it explicitly:</p>
+<ul>
+<li><strong>Wrapping operators</strong>: <code>+%</code>, <code>-%</code>, <code>*%</code> (and <code>wrappingAdd</code>, <code>wrappingSub</code>, <code>wrappingMul</code>, <code>wrappingDiv</code>, <code>wrappingRem</code> in <code>std.math</code>).</li>
+<li><strong>Saturating functions</strong>: <code>saturatingAdd</code>, <code>saturatingSub</code>, <code>saturatingMul</code> in <code>std.math</code> clamp at <code>min</code> or <code>max</code>.</li>
+<li><strong>Checked optional functions</strong>: <code>checkedAdd</code>, <code>checkedSub</code>, <code>checkedMul</code>, <code>checkedDiv</code>, <code>checkedRem</code> in <code>std.math</code> return <code>?T</code> (<code>null</code> on overflow or zero divisor).</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.math { checkedAdd, saturatingAdd };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> b: <span class="ty">uint8</span> = <span class="num">250</span>;
+    <span class="kw">let</span> wrapped = b +% <span class="num">10</span>;
+    <span class="kw">let</span> clamped = saturatingAdd(b, <span class="num">10</span>);
+    <span class="kw">let</span> maybe = checkedAdd(b, <span class="num">10</span>);
+    println(<span class="str">f"</span><span class="str">wrap=</span>{wrapped}<span class="str"> sat=</span>{clamped}<span class="str"> checked=</span>{maybe ?? <span class="num">0</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>wrap=4 sat=255 checked=0</code></pre>
+<h3 id="pure-constant-folding-and-symmetric-literal-adaptation">Pure constant folding and symmetric literal adaptation<a class="heading-anchor" href="#pure-constant-folding-and-symmetric-literal-adaptation" aria-label="Link to this section">#</a></h3>
+<p>Unsuffixed numeric literals—and pure expressions built solely out of literals—do not lock themselves prematurely to <code>int</code> or <code>float</code>. Instead, Lyric adapts them to the surrounding type context:</p>
+<ul>
+<li><strong>Target typing</strong>: <code>let size: uint64 = 64 * 1024;</code> folds <code>64 * 1024</code> at compile time and checks that <code>65536</code> fits into <code>uint64</code> (<code>uint</code>).</li>
+<li><strong>Symmetric binary &amp; generic adaptation</strong>: In <code>max(0.0, x)</code> where <code>x</code> is a <code>float32</code>, or <code>u + 1</code> where <code>u</code> is a <code>uint8</code>, the untyped literal <code>0.0</code> or <code>1</code> adapts to the known operand's type regardless of whether the literal stands on the left or right.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.math { max };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> size: <span class="ty">uint64</span> = <span class="num">64</span> * <span class="num">1024</span>;
+    <span class="kw">let</span> x: <span class="ty">float32</span> = -<span class="num">2.5</span>;
+    <span class="kw">let</span> floored = max(<span class="num">0.0</span>, x);
+    <span class="kw">let</span> u: <span class="ty">uint8</span> = <span class="num">40</span>;
+    println(<span class="str">f"</span>{size}<span class="str"> </span>{floored}<span class="str"> </span>{<span class="num">1</span> + u}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>65536 0.0 41</code></pre>
+<blockquote>
+<p><strong>Tip:</strong> Because <code>0.0</code> and <code>1</code> adapt symmetrically to <code>x</code> and <code>u</code>, you rarely need noisy literal suffixes in arithmetic or generic calls like <code>clamp(u, 0, 100)</code>.</p>
+</blockquote>
+<h2 id="booleans-characters-and-text">Booleans, characters, and text<a class="heading-anchor" href="#booleans-characters-and-text" aria-label="Link to this section">#</a></h2>
+<h3 id="bool"><code>bool</code><a class="heading-anchor" href="#bool" aria-label="Link to this section">#</a></h3>
+<p>A <code>bool</code> holds <code>true</code> or <code>false</code>. The operators <code>&amp;&amp;</code>, <code>||</code>, and <code>!</code> combine truth values, with <code>&amp;&amp;</code> and <code>||</code> short-circuiting so the right side is only evaluated when needed.</p>
+<h3 id="char"><code>char</code><a class="heading-anchor" href="#char" aria-label="Link to this section">#</a></h3>
+<p>A <code>char</code> is a single Unicode scalar value written in single quotes (<code>'a'</code>, <code>'é'</code>, <code>'\n'</code>). A <code>char</code> is <em>not</em> an integer—you cannot add two characters together—but it converts explicitly to and from its 32-bit code point (<code>uint32</code>), and <code>char.fromUint32</code> validates untrusted code points safely:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> e = <span class="str">'é'</span>;
+    <span class="kw">let</span> valid = <span class="ty">char</span>.fromUint32(<span class="num">0x1F680u32</span>);
+    <span class="kw">let</span> surrogate = <span class="ty">char</span>.fromUint32(<span class="num">0xD800u32</span>);
+    println(<span class="str">f"</span>{e}<span class="str"> </span>{e <span class="kw">as</span> <span class="ty">uint32</span>}<span class="str"> </span>{<span class="num">65u32</span> <span class="kw">as</span> <span class="ty">char</span>}<span class="str"> </span>{valid ?? <span class="str">'?'</span>}<span class="str"> </span>{surrogate ?? <span class="str">'?'</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>é 233 A 🚀 ?</code></pre>
+<h3 id="string-and-f-strings"><code>string</code> and f-strings<a class="heading-anchor" href="#string-and-f-strings" aria-label="Link to this section">#</a></h3>
+<p>A <code>string</code> is immutable UTF-8 text. <code>length()</code> returns its size in <strong>bytes</strong> in constant time, whereas <code>chars()</code> iterates over decoded Unicode scalar values:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> word = <span class="str">"héllo"</span>;
+    println(<span class="str">f"</span><span class="str">bytes=</span>{word.length()}<span class="str"> chars=</span>{word.chars().count()}<span class="str"> upper=</span>{word.toUpper()}<span class="str">"</span>);
+    println(<span class="str">f"</span>{word.contains(<span class="str">"ll"</span>)}<span class="str"> </span>{word.replace(<span class="str">"h"</span>, <span class="str">"j"</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>bytes=6 chars=5 upper=HÉLLO
+true jéllo</code></pre>
+<p>When passing substrings or reading text without allocating a copy, Lyric functions often take <code>StringView</code> (for example <code>int.parse(s: StringView)</code>). Every <code>string</code> automatically converts to a <code>StringView</code> where one is expected.</p>
+<p>An <strong>f-string</strong> (<code>f&quot;...&quot;</code>) interpolates expressions inside <code>{...}</code> and validates format specifiers at compile time. After a <code>:</code>, specify precision (<code>.2f</code>), alignment and width (<code>&gt;5</code>, <code>&lt;5</code>, <code>^5</code>, <code>05</code>), grouping (<code>,</code>), base (<code>b</code>, <code>o</code>, <code>x</code>, <code>X</code>), or debug formatting (<code>?</code>):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> pi = <span class="num">3.14159</span>;
+    println(<span class="str">f"</span><span class="str">[</span>{pi:<span class="str">.2f</span>}<span class="str">] [</span>{<span class="num">42</span>:<span class="str">&gt;5</span>}<span class="str">] [</span>{<span class="num">42</span>:<span class="str">&lt;5</span>}<span class="str">] [</span>{<span class="num">255</span>:<span class="str">#x</span>}<span class="str">] [</span>{<span class="num">12345</span>:<span class="str">,</span>}<span class="str">]</span><span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[3.14] [   42] [42   ] [0xff] [12,345]</code></pre>
+<h2 id="optional-values-t">Optional values: <code>?T</code><a class="heading-anchor" href="#optional-values-t" aria-label="Link to this section">#</a></h2>
+<p>In many languages, any variable or pointer can silently be null, causing crashes far from the source. In Lyric, a plain type like <code>int</code> or <code>string</code> can <strong>never</strong> be <code>null</code>. A value that might be absent must use an <strong>optional type</strong>, written <code>?T</code> (such as <code>?int</code> or <code>?string</code>).</p>
+<p>Lyric gives you four ergonomic ways to work with <code>?T</code>:</p>
+<ol>
+<li><strong><code>??</code> (null-coalescing)</strong>: supplies a fallback value when the optional is <code>null</code>.</li>
+<li><strong><code>if (x != null)</code> narrowing</strong>: inside the non-null branch, the compiler narrows <code>x</code> to <code>T</code> so you can call <code>T</code>'s methods directly.</li>
+<li><strong><code>if (let v = x)</code></strong>: binds <code>v</code> of type <code>T</code> only when <code>x</code> is present (covered in depth in <a href="../../book/control-flow/">Control flow</a>).</li>
+<li><strong><code>?.</code> and <code>!</code></strong>: <code>?.</code> chains a method call only when present (evaluating to <code>null</code> otherwise), while <code>!</code> unwraps the value and panics if it is <code>null</code>.</li>
+</ol>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> describe(name: ?<span class="ty">string</span>): <span class="ty">string</span> {
+    <span class="kw">if</span> (name != <span class="kw">null</span>) {
+        <span class="kw">return</span> <span class="str">f"</span>{name}<span class="str"> (</span>{name.length()}<span class="str"> bytes)</span><span class="str">"</span>;
+    }
+    <span class="kw">return</span> <span class="str">"no name"</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> missing: ?<span class="ty">int</span> = <span class="kw">null</span>;
+    <span class="kw">let</span> present: ?<span class="ty">int</span> = <span class="num">4</span>;
+    <span class="kw">let</span> greeting: ?<span class="ty">string</span> = <span class="str">"Ada"</span>;
+    println(<span class="str">f"</span>{missing ?? <span class="num">0</span>}<span class="str"> </span>{present ?? <span class="num">0</span>}<span class="str">"</span>);
+    println(describe(greeting));
+    println(describe(<span class="kw">null</span>));
+    println(<span class="str">f"</span>{greeting?.toUpper() ?? <span class="str">"-"</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0 4
+Ada (3 bytes)
+no name
+ADA</code></pre>
+<p>Only use <code>!</code> when an invariant guarantees the optional cannot be <code>null</code>; unwrapping <code>null</code> panics immediately with <code>LYR-RT0004</code>:</p>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0004/"><code>LYR-RT0004</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> empty: ?<span class="ty">int</span> = <span class="kw">null</span>;
+    println(<span class="str">f"</span>{empty!}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">panic [LYR-RT0004]: unwrapped a null value</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="arrays-inline-arrays-slices-and-tuples">Arrays, inline arrays, slices, and tuples<a class="heading-anchor" href="#arrays-inline-arrays-slices-and-tuples" aria-label="Link to this section">#</a></h2>
+<h3 id="heap-arrays-t">Heap arrays: <code>T[]</code><a class="heading-anchor" href="#heap-arrays-t" aria-label="Link to this section">#</a></h3>
+<p>An array <code>T[]</code> holds an ordered sequence of values of one type on the heap, indexed from <code>0</code>. A <code>let</code> array binding keeps its elements immutable; a <code>var</code> binding allows element assignment (<code>scores[0] = 5</code>). Use <code>[val] * n</code> to allocate an array of <code>n</code> elements initialized from <code>val</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> scores = [<span class="num">3</span>, <span class="num">1</span>, <span class="num">2</span>];
+    scores[<span class="num">0</span>] = <span class="num">5</span>;
+    <span class="kw">let</span> zeros = [<span class="num">0</span>] * <span class="num">4</span>;
+    println(<span class="str">f"</span>{scores}<span class="str"> len=</span>{scores.length()}<span class="str"> last=</span>{scores[^<span class="num">1</span>]}<span class="str">"</span>);
+    println(<span class="str">f"</span>{zeros}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[5, 1, 2] len=3 last=2
+[0, 0, 0, 0]</code></pre>
+<p>Notice <code>scores[^1]</code>, which indexes from the end (<code>scores.length() - 1</code>). Reading or writing an out-of-bounds index panics cleanly with <code>LYR-RT0003</code>:</p>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> xs = [<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>];
+    println(<span class="str">f"</span>{xs[<span class="num">5</span>]}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">panic [LYR-RT0003]: index 5 out of bounds for length 3</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Heap arrays have a fixed length once created. When you need a dynamically growable list, use <code>List&lt;T&gt;</code> (covered in <a href="../../book/collections/">Collections and iterators</a>).</p>
+<h3 id="inline-arrays-tn">Inline arrays: <code>T[N]</code><a class="heading-anchor" href="#inline-arrays-tn" aria-label="Link to this section">#</a></h3>
+<p>When the length is a compile-time constant and you want fixed-size storage laid out inline (on the stack or directly inside a struct without a separate heap allocation), use an <strong>inline array</strong> <code>T[N]</code>. Unlike <code>T[]</code>, assigning or passing a <code>T[N]</code> copies its elements by value:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> a: <span class="ty">int</span>[<span class="num">3</span>] = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>];
+    <span class="kw">let</span> b = a;
+    a[<span class="num">0</span>] = <span class="num">99</span>;
+    println(<span class="str">f"</span><span class="str">a=</span>{a[<span class="num">0</span>]}<span class="str"> b=</span>{b[<span class="num">0</span>]}<span class="str"> len=</span>{a.length()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>a=99 b=1 len=3</code></pre>
+<h3 id="slices-slicet">Slices: <code>Slice&lt;T&gt;</code><a class="heading-anchor" href="#slices-slicet" aria-label="Link to this section">#</a></h3>
+<p>A <strong><code>Slice&lt;T&gt;</code></strong> is a borrowed, non-owning view over a contiguous range of elements inside an array (<code>T[]</code>), another slice, or a heap-allocated inline array. Take a slice using range indexing (<code>xs[a..b]</code>, <code>xs[..n]</code>, <code>xs[n..]</code>, or <code>xs[..]</code>) without copying elements:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> sum(view: <span class="ty">Slice</span>&lt;<span class="ty">int</span>&gt;): <span class="ty">int</span> {
+    <span class="kw">var</span> total = <span class="num">0</span>;
+    <span class="kw">for</span> (x <span class="kw">in</span> view) {
+        total += x;
+    }
+    <span class="kw">return</span> total;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> nums = [<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>, <span class="num">40</span>, <span class="num">50</span>];
+    <span class="kw">let</span> middle = nums[<span class="num">1</span>..<span class="num">4</span>];
+    println(<span class="str">f"</span>{middle}<span class="str"> sum=</span>{sum(middle)}<span class="str"> all=</span>{sum(nums[..])}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[20, 30, 40] sum=90 all=150</code></pre>
+<h3 id="tuples-positional-and-named">Tuples (positional and named)<a class="heading-anchor" href="#tuples-positional-and-named" aria-label="Link to this section">#</a></h3>
+<p>A <strong>tuple</strong> groups two or more values of potentially different types without declaring a struct. Access elements positionally with <code>.0</code>, <code>.1</code>, … or destructure them with <code>let (a, b) = ...</code>.</p>
+<p>When you want field names for clarity—such as a coordinate pair or a function's multi-value return—you can label tuple elements in the type (<code>(x: int, y: int)</code>) and read them by name (<code>p.x</code>, <code>p.y</code>) as well as by index:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> bounds(xs: <span class="ty">Slice</span>&lt;<span class="ty">int</span>&gt;): (min: <span class="ty">int</span>, max: <span class="ty">int</span>) {
+    <span class="kw">var</span> lo = xs[<span class="num">0</span>];
+    <span class="kw">var</span> hi = xs[<span class="num">0</span>];
+    <span class="kw">for</span> (x <span class="kw">in</span> xs) {
+        <span class="kw">if</span> (x &lt; lo) { lo = x; }
+        <span class="kw">if</span> (x &gt; hi) { hi = x; }
+    }
+    <span class="kw">return</span> (lo, hi);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> pair = (<span class="num">1</span>, <span class="str">"one"</span>);
+    <span class="kw">let</span> (number, word) = pair;
+    println(<span class="str">f"</span>{pair.<span class="num">0</span>}<span class="str"> </span>{pair.<span class="num">1</span>}<span class="str"> | </span>{number}<span class="str"> </span>{word}<span class="str">"</span>);
+
+    <span class="kw">let</span> b = bounds([<span class="num">8</span>, <span class="num">3</span>, <span class="num">14</span>, <span class="num">5</span>][..]);
+    println(<span class="str">f"</span><span class="str">min=</span>{b.min}<span class="str"> max=</span>{b.max}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1 one | 1 one
+min=3 max=14</code></pre>
+<h2 id="conversions-and-parsing">Conversions and parsing<a class="heading-anchor" href="#conversions-and-parsing" aria-label="Link to this section">#</a></h2>
+<p>Lyric follows a strict but predictable conversion model:</p>
+<ol>
+<li><strong>Lossless widening is implicit</strong> at assignment, argument, and return sites: a narrower integer widens to any integer type whose range contains it (<code>int8 -&gt; int16 -&gt; int32 -&gt; int</code>, <code>uint8 -&gt; uint16 -&gt; uint32 -&gt; uint</code>, and unsigned into strictly wider signed such as <code>uint8 -&gt; int16</code> or <code>uint32 -&gt; int</code>), and <code>float32</code> widens to <code>float</code>.</li>
+<li><strong>Everything else requires an explicit conversion.</strong> Integers never silently convert to floats (because large 64-bit integers lose precision in <code>float</code>), floats never silently truncate to integers, and narrower/unsigned conversions are never implicit.</li>
+</ol>
+<p>Trying to assign an <code>int</code> to a <code>float</code> without a cast fails with <a href="../../diagnostics/LYR-SEM0001/"><code>LYR-SEM0001</code></a>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0001/"><code>LYR-SEM0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> count = <span class="num">3</span>;
+    <span class="kw">let</span> half: <span class="ty">float</span> = count / <span class="num">2</span>;
+    <span class="kw">let</span> _ = half;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0001]: cannot assign 'int' to 'float'
+ --&gt; src/main.lyr:3:23
+  |
+3 |     let half: float = count / 2;
+  |               -----   ^^^^^^^^^
+  |               |
+  |               expected 'float' here
+  |
+  = help: cast explicitly with 'as float'</code></pre>
+<p>Use <code>as</code> when you want a direct cast (knowing floats truncate toward zero and narrowing integers keep low bits), <code>T.exact(v)</code> when you want <code>null</code> on out-of-range values, <code>T.clamping(v)</code> to clamp to <code>T.min</code>..<code>T.max</code>, and <code>try? T.parse(s)</code> when reading text that might be malformed:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> count = <span class="num">3</span>;
+    <span class="kw">let</span> half = count <span class="kw">as</span> <span class="ty">float</span> / <span class="num">2.0</span>;
+    <span class="kw">let</span> ok = <span class="kw">try</span>? <span class="ty">int</span>.parse(<span class="str">"42"</span>);
+    <span class="kw">let</span> bad = <span class="kw">try</span>? <span class="ty">int</span>.parse(<span class="str">"nope"</span>);
+    println(<span class="str">f"</span>{half}<span class="str"> </span>{<span class="num">3.9</span> <span class="kw">as</span> <span class="ty">int</span>}<span class="str"> </span>{-<span class="num">3.9</span> <span class="kw">as</span> <span class="ty">int</span>}<span class="str"> </span>{<span class="num">300</span> <span class="kw">as</span> <span class="ty">uint8</span>}<span class="str">"</span>);
+    println(<span class="str">f"</span><span class="str">exact=</span>{<span class="ty">uint8</span>.exact(<span class="num">300</span>) ?? <span class="num">0</span>}<span class="str"> clamp=</span>{<span class="ty">uint8</span>.clamping(<span class="num">300</span>)}<span class="str">"</span>);
+    println(<span class="str">f"</span><span class="str">parse=</span>{ok ?? -<span class="num">1</span>}<span class="str"> bad=</span>{bad ?? -<span class="num">1</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1.5 3 -3 44
+exact=0 clamp=255
+parse=42 bad=-1</code></pre>
+<p>Next, let's look at how Lyric steers execution and builds values out of branches and loops in <a href="../../book/control-flow/">Control flow</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/first-program/">← A first program</a><a class="next" href="../../book/control-flow/">Control flow →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#bindings-and-constants">Bindings and constants</a></li>
+<li class="level-2"><a href="#numbers">Numbers</a></li>
+<li class="level-3"><a href="#the-numeric-tower">The numeric tower</a></li>
+<li class="level-3"><a href="#checked-wrapping-and-saturating-arithmetic">Checked, wrapping, and saturating arithmetic</a></li>
+<li class="level-3"><a href="#pure-constant-folding-and-symmetric-literal-adaptation">Pure constant folding and symmetric literal adaptation</a></li>
+<li class="level-2"><a href="#booleans-characters-and-text">Booleans, characters, and text</a></li>
+<li class="level-3"><a href="#bool">bool</a></li>
+<li class="level-3"><a href="#char">char</a></li>
+<li class="level-3"><a href="#string-and-f-strings">string and f-strings</a></li>
+<li class="level-2"><a href="#optional-values-t">Optional values: ?T</a></li>
+<li class="level-2"><a href="#arrays-inline-arrays-slices-and-tuples">Arrays, inline arrays, slices, and tuples</a></li>
+<li class="level-3"><a href="#heap-arrays-t">Heap arrays: T[]</a></li>
+<li class="level-3"><a href="#inline-arrays-tn">Inline arrays: T[N]</a></li>
+<li class="level-3"><a href="#slices-slicet">Slices: Slice&lt;T&gt;</a></li>
+<li class="level-3"><a href="#tuples-positional-and-named">Tuples (positional and named)</a></li>
+<li class="level-2"><a href="#conversions-and-parsing">Conversions and parsing</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

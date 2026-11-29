@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>std.math — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">std.math</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a class="current" href="../../std/math/">std.math</a></li>
+<li><a href="../../std/math/Pow/">Pow</a></li>
+<li><a href="../../std/math/#fn.min">min()</a></li>
+<li><a href="../../std/math/#fn.max">max()</a></li>
+<li><a href="../../std/math/#fn.gcd">gcd()</a></li>
+<li><a href="../../std/math/#fn.lcm">lcm()</a></li>
+<li><a href="../../std/math/#fn.lerp">lerp()</a></li>
+<li><a href="../../std/math/#fn.floor">floor()</a></li>
+<li><a href="../../std/math/#fn.ceil">ceil()</a></li>
+<li><a href="../../std/math/#fn.round">round()</a></li>
+<li><a href="../../std/math/#fn.trunc">trunc()</a></li>
+<li><a href="../../std/math/#fn.sqrt">sqrt()</a></li>
+<li><a href="../../std/math/#fn.cbrt">cbrt()</a></li>
+<li><a href="../../std/math/#fn.exp">exp()</a></li>
+<li><a href="../../std/math/#fn.ln">ln()</a></li>
+<li><a href="../../std/math/#fn.log2">log2()</a></li>
+<li><a href="../../std/math/#fn.log10">log10()</a></li>
+<li><a href="../../std/math/#fn.sin">sin()</a></li>
+<li><a href="../../std/math/#fn.cos">cos()</a></li>
+<li><a href="../../std/math/#fn.tan">tan()</a></li>
+<li><a href="../../std/math/#fn.asin">asin()</a></li>
+<li><a href="../../std/math/#fn.acos">acos()</a></li>
+<li><a href="../../std/math/#fn.atan">atan()</a></li>
+<li><a href="../../std/math/#fn.sinh">sinh()</a></li>
+<li><a href="../../std/math/#fn.cosh">cosh()</a></li>
+<li><a href="../../std/math/#fn.tanh">tanh()</a></li>
+<li><a href="../../std/math/#fn.atan2">atan2()</a></li>
+<li><a href="../../std/math/#fn.hypot">hypot()</a></li>
+<li><a href="../../std/math/#fn.abs">abs()</a></li>
+<li><a href="../../std/math/#fn.signum">signum()</a></li>
+<li><a href="../../std/math/#fn.pow">pow()</a></li>
+<li><a href="../../std/math/#fn.checkedAdd">checkedAdd()</a></li>
+<li><a href="../../std/math/#fn.checkedSub">checkedSub()</a></li>
+<li><a href="../../std/math/#fn.checkedMul">checkedMul()</a></li>
+<li><a href="../../std/math/#fn.checkedDiv">checkedDiv()</a></li>
+<li><a href="../../std/math/#fn.checkedRem">checkedRem()</a></li>
+<li><a href="../../std/math/#fn.saturatingAdd">saturatingAdd()</a></li>
+<li><a href="../../std/math/#fn.saturatingSub">saturatingSub()</a></li>
+<li><a href="../../std/math/#fn.saturatingMul">saturatingMul()</a></li>
+<li><a href="../../std/math/#fn.wrappingAdd">wrappingAdd()</a></li>
+<li><a href="../../std/math/#fn.wrappingSub">wrappingSub()</a></li>
+<li><a href="../../std/math/#fn.wrappingMul">wrappingMul()</a></li>
+<li><a href="../../std/math/#fn.wrappingDiv">wrappingDiv()</a></li>
+<li><a href="../../std/math/#fn.wrappingRem">wrappingRem()</a></li>
+<li><a href="../../std/math/#fn.leadingZeros">leadingZeros()</a></li>
+<li><a href="../../std/math/#fn.trailingZeros">trailingZeros()</a></li>
+<li><a href="../../std/math/#fn.popCount">popCount()</a></li>
+<li><a href="../../std/math/#fn.rotateLeft">rotateLeft()</a></li>
+<li><a href="../../std/math/#fn.rotateRight">rotateRight()</a></li>
+<li><a href="../../std/math/#fn.clamp">clamp()</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.math</span></nav>
+<h1>std.math</h1>
+<p>Provides the elementary functions and the mathematical constants.</p>
+<p>The functions are free and generic over the numeric types: <a href="../../std/math/#fn.min">min</a>, <a href="../../std/math/#fn.max">max</a>, <a href="../../std/math/#fn.gcd">gcd</a>, <a href="../../std/math/#fn.lcm">lcm</a>,
+<a href="../../std/math/#fn.abs">abs</a>, <a href="../../std/math/#fn.signum">signum</a>, and for floating-point types rounding, roots, powers, logarithms and the
+trigonometric and hyperbolic functions. The constants <a href="../../std/math/#const.pi">pi</a>, <a href="../../std/math/#const.e">e</a> and <a href="../../std/math/#const.tau">tau</a> are typed <code>float</code>;
+<code>math.pi as float32</code> gives the narrow width. What describes a number type itself stands at
+that type: <code>float.epsilon</code>, <code>int.max</code>, <code>x.isNan()</code>.</p>
+<p>The floating-point functions compute in <code>float</code> and round a <code>float32</code> result once, at the
+end; they give the same bits on every tier-1 target.</p>
+<h4 id="examples">Examples</h4>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.math;
+
+println(math.sqrt(<span class="num">2.0</span>));
+println(math.hypot(<span class="num">3.0</span>, <span class="num">4.0</span>));
+println(math.gcd(<span class="num">84</span>, <span class="num">36</span>));
+println(math.max(<span class="num">7</span>, <span class="num">3</span>));</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1.4142135623730951
+5.0
+12
+7</code></pre>
+<h2 id="types">Types</h2>
+<div class="listed"><a href="../../std/math/Pow/">Pow</a> <span class="kind">interface</span> <span class="summary">— A number to a power: an integer to a whole one, computed by squaring; a float to any.</span></div>
+<h2 id="functions">Functions</h2>
+<section class="member" id="fn.min">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> min&lt;<span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the lesser of <code>a</code> and <code>b</code>.</p>
+<p>Returns <code>a</code> when the two are equal, and when they are unordered (a NaN).</p>
+</section>
+<section class="member" id="fn.max">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> max&lt;<span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the greater of <code>a</code> and <code>b</code>.</p>
+<p>Returns <code>a</code> when the two are equal, and when they are unordered (a NaN).</p>
+</section>
+<section class="member" id="fn.gcd">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> gcd&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the greatest common divisor of <code>a</code> and <code>b</code>, never negative.</p>
+<p><code>gcd(0, 0)</code> is <code>0</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>When the divisor's magnitude does not fit the type: a signed type's <code>min</code> has none, so
+<code>gcd(int.min, 0)</code> overflows, as <a href="../../std/math/#fn.abs">abs</a> does.</p>
+</section>
+<section class="member" id="fn.lcm">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> lcm&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the least common multiple of <code>a</code> and <code>b</code>, never negative.</p>
+<p>Returns <code>0</code> when either is <code>0</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>When the multiple, or its magnitude, does not fit the type.</p>
+</section>
+<section class="member" id="fn.lerp">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> lerp&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>, t: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the value the fraction <code>t</code> of the way from <code>a</code> to <code>b</code>.</p>
+<p>The result is exactly <code>a</code> at <code>t = 0</code> and exactly <code>b</code> at <code>t = 1</code>; a <code>t</code> outside 0…1
+extrapolates beyond the two.</p>
+</section>
+<section class="member" id="fn.floor">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> floor&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the greatest integral value not above <code>x</code>.</p>
+</section>
+<section class="member" id="fn.ceil">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> ceil&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the least integral value not below <code>x</code>.</p>
+</section>
+<section class="member" id="fn.round">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> round&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the integral value nearest to <code>x</code>, rounding halves away from zero.</p>
+</section>
+<section class="member" id="fn.trunc">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> trunc&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the integral part of <code>x</code>, rounding toward zero.</p>
+</section>
+<section class="member" id="fn.sqrt">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sqrt&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the square root of <code>x</code>; NaN below zero.</p>
+</section>
+<section class="member" id="fn.cbrt">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cbrt&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the cube root of <code>x</code>.</p>
+</section>
+<section class="member" id="fn.exp">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> exp&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns <em>e</em> to the power <code>x</code>.</p>
+</section>
+<section class="member" id="fn.ln">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> ln&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the natural logarithm of <code>x</code>; NaN below zero, negative infinity at zero.</p>
+</section>
+<section class="member" id="fn.log2">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> log2&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the logarithm of <code>x</code> to base 2.</p>
+</section>
+<section class="member" id="fn.log10">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> log10&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the logarithm of <code>x</code> to base 10.</p>
+</section>
+<section class="member" id="fn.sin">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sin&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the sine of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.cos">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cos&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the cosine of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.tan">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> tan&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the tangent of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.asin">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asin&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the arcsine of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.acos">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> acos&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the arccosine of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.atan">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> atan&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the arctangent of <code>x</code>, in radians.</p>
+</section>
+<section class="member" id="fn.sinh">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sinh&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the hyperbolic sine of <code>x</code>.</p>
+</section>
+<section class="member" id="fn.cosh">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cosh&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the hyperbolic cosine of <code>x</code>.</p>
+</section>
+<section class="member" id="fn.tanh">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> tanh&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the hyperbolic tangent of <code>x</code>.</p>
+</section>
+<section class="member" id="fn.atan2">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> atan2&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(y: <span class="ty">T</span>, x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the angle of the point (x, y) from the positive x axis, in radians from -π to π.</p>
+</section>
+<section class="member" id="fn.hypot">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> hypot&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>, y: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the length of the hypotenuse of a right triangle with legs <code>x</code> and <code>y</code>.</p>
+<p>Unlike <code>sqrt(x * x + y * y)</code>, it does not overflow in the intermediate squares.</p>
+</section>
+<section class="member" id="fn.abs">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> abs&lt;<span class="ty">T</span> :: [<a href="../../std/core/Signed/"><span class="ty">Signed</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the magnitude of <code>x</code>, the value without its sign.</p>
+<p>A float's <code>-0.0</code> gives <code>0.0</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>For a signed integer type's <code>min</code>, whose magnitude the type cannot hold.</p>
+</section>
+<section class="member" id="fn.signum">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signum&lt;<span class="ty">T</span> :: [<a href="../../std/core/Signed/"><span class="ty">Signed</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the sign of <code>x</code>: <code>-1</code>, <code>0</code> or <code>1</code> as a value of its type.</p>
+<p>A float's NaN gives NaN.</p>
+</section>
+<section class="member" id="fn.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> pow&lt;<span class="ty">T</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]&gt;(x: <span class="ty">T</span>, e: <span class="ty">T</span>.<span class="ty">Exponent</span>): <span class="ty">T</span></code></pre>
+<p>Returns <code>x</code> to the power <code>e</code>: <code>pow(2, 10)</code> is <code>1024</code>, <code>pow(2.0, 0.5)</code> the square root of two.</p>
+</section>
+<section class="member" id="fn.checkedAdd">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> checkedAdd&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): ?<span class="ty">T</span></code></pre>
+<p>Returns the sum, or <code>null</code> where it does not fit the type.</p>
+</section>
+<section class="member" id="fn.checkedSub">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> checkedSub&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): ?<span class="ty">T</span></code></pre>
+<p>Returns the difference, or <code>null</code> where it does not fit.</p>
+</section>
+<section class="member" id="fn.checkedMul">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> checkedMul&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): ?<span class="ty">T</span></code></pre>
+<p>Returns the product, or <code>null</code> where it does not fit.</p>
+</section>
+<section class="member" id="fn.checkedDiv">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> checkedDiv&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): ?<span class="ty">T</span></code></pre>
+<p>Returns the quotient, or <code>null</code> for a zero divisor and for <code>min / -1</code>, which does not fit.</p>
+</section>
+<section class="member" id="fn.checkedRem">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> checkedRem&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): ?<span class="ty">T</span></code></pre>
+<p>Returns the remainder, or <code>null</code> for a zero divisor; a remainder by <code>-1</code> is <code>0</code>.</p>
+</section>
+<section class="member" id="fn.saturatingAdd">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> saturatingAdd&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the sum, held at <code>min</code> or <code>max</code> where it does not fit.</p>
+</section>
+<section class="member" id="fn.saturatingSub">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> saturatingSub&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the difference, held at <code>min</code> or <code>max</code> where it does not fit.</p>
+</section>
+<section class="member" id="fn.saturatingMul">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> saturatingMul&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the product, held at <code>min</code> or <code>max</code> by the sign it would have.</p>
+</section>
+<section class="member" id="fn.wrappingAdd">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> wrappingAdd&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the sum modulo 2^bitWidth, as <code>+%</code> on the type.</p>
+</section>
+<section class="member" id="fn.wrappingSub">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> wrappingSub&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the difference modulo 2^bitWidth, as <code>-%</code>.</p>
+</section>
+<section class="member" id="fn.wrappingMul">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> wrappingMul&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the product modulo 2^bitWidth, as <code>*%</code>.</p>
+</section>
+<section class="member" id="fn.wrappingDiv">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> wrappingDiv&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the quotient, where <code>min / -1</code> wraps to <code>min</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>When <code>b</code> is zero, as <code>/</code> does.</p>
+</section>
+<section class="member" id="fn.wrappingRem">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> wrappingRem&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns the remainder, where a remainder by <code>-1</code> is <code>0</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>When <code>b</code> is zero, as <code>%</code> does.</p>
+</section>
+<section class="member" id="fn.leadingZeros">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> leadingZeros&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">int</span></code></pre>
+<p>Returns the number of zero bits above the highest one bit; <code>bitWidth</code> for zero.</p>
+</section>
+<section class="member" id="fn.trailingZeros">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> trailingZeros&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">int</span></code></pre>
+<p>Returns the number of zero bits below the lowest one bit; <code>bitWidth</code> for zero.</p>
+</section>
+<section class="member" id="fn.popCount">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> popCount&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">int</span></code></pre>
+<p>Returns the number of one bits.</p>
+</section>
+<section class="member" id="fn.rotateLeft">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> rotateLeft&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(x: <span class="ty">T</span>, n: <span class="ty">int</span>): <span class="ty">T</span></code></pre>
+<p>Returns the bits rotated left by <code>n</code>, modulo <code>bitWidth</code>; a negative <code>n</code> rotates right.</p>
+</section>
+<section class="member" id="fn.rotateRight">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> rotateRight&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(x: <span class="ty">T</span>, n: <span class="ty">int</span>): <span class="ty">T</span></code></pre>
+<p>Returns the bits rotated right by <code>n</code>, modulo <code>bitWidth</code>; a negative <code>n</code> rotates left.</p>
+</section>
+<section class="member" id="fn.clamp">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> clamp&lt;<span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt;(x: <span class="ty">T</span>, lo: <span class="ty">T</span>, hi: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns <code>x</code> held to <code>lo</code>…<code>hi</code>: <code>lo</code> below it, <code>hi</code> above it.</p>
+<p>A value unordered with the bounds, such as a NaN, comes back as it is.</p>
+<h4 id="panics">Panics</h4>
+<p>When <code>lo</code> is above <code>hi</code>.</p>
+</section>
+<h2 id="constants">Constants</h2>
+<section class="member" id="const.pi">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">let</span> pi: <span class="ty">float</span> = <span class="num">3.141592653589793</span></code></pre>
+<p>π, a half turn in radians.</p>
+</section>
+<section class="member" id="const.e">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">let</span> e: <span class="ty">float</span> = <span class="num">2.718281828459045</span></code></pre>
+<p><em>e</em>, the base of the natural logarithm.</p>
+</section>
+<section class="member" id="const.tau">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">let</span> tau: <span class="ty">float</span> = <span class="num">6.283185307179586</span></code></pre>
+<p>τ = 2π, a full turn in radians.</p>
+</section>
+<h2 id="extensions">Extensions</h2>
+<section class="member" id="ext.int">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.int.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">int</span></code></pre>
+</section>
+<section class="member" id="ext.int8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int8</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.int8.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">int8</span></code></pre>
+</section>
+<section class="member" id="ext.int16">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int16</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.int16.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">int16</span></code></pre>
+</section>
+<section class="member" id="ext.int32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int32</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.int32.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">int32</span></code></pre>
+</section>
+<section class="member" id="ext.uint">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.uint.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">uint</span></code></pre>
+</section>
+<section class="member" id="ext.uint8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint8</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.uint8.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">uint8</span></code></pre>
+</section>
+<section class="member" id="ext.uint16">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint16</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.uint16.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">uint16</span></code></pre>
+</section>
+<section class="member" id="ext.uint32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint32</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.uint32.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(n: <span class="ty">uint</span>): <span class="ty">uint32</span></code></pre>
+</section>
+<section class="member" id="ext.float">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.float.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(e: <span class="ty">float</span>): <span class="ty">float</span></code></pre>
+</section>
+<section class="member" id="ext.float32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float32</span> :: [<a href="../../std/math/Pow/"><span class="ty">Pow</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Pow</code>.</p>
+</section>
+<section class="member" id="ext.float32.method.pow">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> pow(e: <span class="ty">float32</span>): <span class="ty">float32</span></code></pre>
+</section>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#types">Types</a></li>
+<li class="level-2"><a href="#functions">Functions</a></li>
+<li class="level-3"><a href="#fn.min">min</a></li>
+<li class="level-3"><a href="#fn.max">max</a></li>
+<li class="level-3"><a href="#fn.gcd">gcd</a></li>
+<li class="level-3"><a href="#fn.lcm">lcm</a></li>
+<li class="level-3"><a href="#fn.lerp">lerp</a></li>
+<li class="level-3"><a href="#fn.floor">floor</a></li>
+<li class="level-3"><a href="#fn.ceil">ceil</a></li>
+<li class="level-3"><a href="#fn.round">round</a></li>
+<li class="level-3"><a href="#fn.trunc">trunc</a></li>
+<li class="level-3"><a href="#fn.sqrt">sqrt</a></li>
+<li class="level-3"><a href="#fn.cbrt">cbrt</a></li>
+<li class="level-3"><a href="#fn.exp">exp</a></li>
+<li class="level-3"><a href="#fn.ln">ln</a></li>
+<li class="level-3"><a href="#fn.log2">log2</a></li>
+<li class="level-3"><a href="#fn.log10">log10</a></li>
+<li class="level-3"><a href="#fn.sin">sin</a></li>
+<li class="level-3"><a href="#fn.cos">cos</a></li>
+<li class="level-3"><a href="#fn.tan">tan</a></li>
+<li class="level-3"><a href="#fn.asin">asin</a></li>
+<li class="level-3"><a href="#fn.acos">acos</a></li>
+<li class="level-3"><a href="#fn.atan">atan</a></li>
+<li class="level-3"><a href="#fn.sinh">sinh</a></li>
+<li class="level-3"><a href="#fn.cosh">cosh</a></li>
+<li class="level-3"><a href="#fn.tanh">tanh</a></li>
+<li class="level-3"><a href="#fn.atan2">atan2</a></li>
+<li class="level-3"><a href="#fn.hypot">hypot</a></li>
+<li class="level-3"><a href="#fn.abs">abs</a></li>
+<li class="level-3"><a href="#fn.signum">signum</a></li>
+<li class="level-3"><a href="#fn.pow">pow</a></li>
+<li class="level-3"><a href="#fn.checkedAdd">checkedAdd</a></li>
+<li class="level-3"><a href="#fn.checkedSub">checkedSub</a></li>
+<li class="level-3"><a href="#fn.checkedMul">checkedMul</a></li>
+<li class="level-3"><a href="#fn.checkedDiv">checkedDiv</a></li>
+<li class="level-3"><a href="#fn.checkedRem">checkedRem</a></li>
+<li class="level-3"><a href="#fn.saturatingAdd">saturatingAdd</a></li>
+<li class="level-3"><a href="#fn.saturatingSub">saturatingSub</a></li>
+<li class="level-3"><a href="#fn.saturatingMul">saturatingMul</a></li>
+<li class="level-3"><a href="#fn.wrappingAdd">wrappingAdd</a></li>
+<li class="level-3"><a href="#fn.wrappingSub">wrappingSub</a></li>
+<li class="level-3"><a href="#fn.wrappingMul">wrappingMul</a></li>
+<li class="level-3"><a href="#fn.wrappingDiv">wrappingDiv</a></li>
+<li class="level-3"><a href="#fn.wrappingRem">wrappingRem</a></li>
+<li class="level-3"><a href="#fn.leadingZeros">leadingZeros</a></li>
+<li class="level-3"><a href="#fn.trailingZeros">trailingZeros</a></li>
+<li class="level-3"><a href="#fn.popCount">popCount</a></li>
+<li class="level-3"><a href="#fn.rotateLeft">rotateLeft</a></li>
+<li class="level-3"><a href="#fn.rotateRight">rotateRight</a></li>
+<li class="level-3"><a href="#fn.clamp">clamp</a></li>
+<li class="level-2"><a href="#constants">Constants</a></li>
+<li class="level-3"><a href="#const.pi">pi</a></li>
+<li class="level-3"><a href="#const.e">e</a></li>
+<li class="level-3"><a href="#const.tau">tau</a></li>
+<li class="level-2"><a href="#extensions">Extensions</a></li>
+<li class="level-3"><a href="#ext.int">int</a></li>
+<li class="level-3"><a href="#ext.int8">int8</a></li>
+<li class="level-3"><a href="#ext.int16">int16</a></li>
+<li class="level-3"><a href="#ext.int32">int32</a></li>
+<li class="level-3"><a href="#ext.uint">uint</a></li>
+<li class="level-3"><a href="#ext.uint8">uint8</a></li>
+<li class="level-3"><a href="#ext.uint16">uint16</a></li>
+<li class="level-3"><a href="#ext.uint32">uint32</a></li>
+<li class="level-3"><a href="#ext.float">float</a></li>
+<li class="level-3"><a href="#ext.float32">float32</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

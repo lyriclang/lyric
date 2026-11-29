@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Project: a command-line tool — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Project: a command-line tool</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a class="current" href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Project: a command-line tool</h1>
+<p>This capstone puts the pieces of Parts I–III together into a single realistic CLI utility:
+<strong><code>wspeek</code></strong>, a workspace manifest inspector. Given a directory, it finds packages with a
+<code>lyric.toml</code>, decodes each manifest into typed Lyric structs, filters or flags packages missing a
+version or description, and prints either a styled terminal summary or machine-readable JSON.</p>
+<p>Along the way it brings together:</p>
+<ul>
+<li><strong>Typed CLI argument parsing</strong> over <a href="../../std/os/"><code>std.os</code></a> (<code>args()</code>) with clear usage errors and
+standard exit codes (<code>0</code> success, <code>1</code> check failed / I/O error, <code>2</code> usage error).</li>
+<li><strong>I/O isolation</strong> using <code>@ForbidImport(&quot;std.fs&quot;)</code> on <code>module;</code> so pure parsing, validation, and
+formatting code cannot touch the filesystem, paired with <code>@Allow(&quot;forbidden-import&quot;)</code> and localized
+block <code>import std.fs</code> at the explicit I/O boundary.</li>
+<li><strong>Data &amp; formats</strong> using <a href="../../std/toml/"><code>std.toml</code></a>, <a href="../../std/json/"><code>std.json</code></a>, and <code>@Codec</code> /
+<code>Codable</code>.</li>
+<li><strong>Typed <code>throws</code></strong> and <strong><code>using let</code></strong> resource lifetimes (<code>ReadDirIter</code>, <code>tempDir</code> / <code>removeAll</code>).</li>
+<li><strong>Terminal styling</strong> via <a href="../../std/term/"><code>std.term</code></a> (<code>Style</code>, <code>Color</code>, <code>colorsEnabled</code>).</li>
+<li><strong>Automated unit tests</strong> with <code>@Test</code> and <a href="../../std/test/"><code>std.test</code></a>.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> Another complete CLI utility lives in the repository at
+<a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/logfilter/src/main.lyr"><code>examples/logfilter</code></a> — a regex-based log filter built
+with <code>std.regex</code>, <code>std.fs</code>, and <code>std.term</code>.</p>
+</blockquote>
+<h2 id="creating-the-package">Creating the package<a class="heading-anchor" href="#creating-the-package" aria-label="Link to this section">#</a></h2>
+<p>Start a new binary package with <code>lyric new</code>:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> new wspeek
+<span class="kw">cd</span> wspeek</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>lyric.toml</code> holds the package metadata and any project-wide lint rules:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"wspeek"</span>
+<span class="ty">version</span> = <span class="str">"0.1.0"</span>
+
+<span class="kw">[lints]</span>
+<span class="ty">deny</span> = [<span class="str">"unused-import"</span>, <span class="str">"closeable-never-closed"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>lyric run -- &lt;args&gt;</code> builds the binary and passes everything after <code>--</code> directly to <code>args()</code>.</p>
+<h2 id="typed-cli-parsing">Typed CLI parsing<a class="heading-anchor" href="#typed-cli-parsing" aria-label="Link to this section">#</a></h2>
+<p><code>std.os.args()</code> returns the raw command line as <code>string[]</code>, starting with the program name at index
+<code>0</code>. Keeping argument parsing in a pure function <code>parseArgs(given: string[]): Options throws CliError</code>
+makes it trivial to unit-test without spawning processes:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.test { assertEq, assertThrows };
+
+<span class="kw">struct</span> <span class="ty">CliError</span> :: <span class="ty">Error</span> {
+    detail: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.detail;
+    }
+}
+
+<span class="kw">struct</span> <span class="ty">Options</span> {
+    <span class="kw">var</span> root: <span class="ty">string</span> = <span class="str">"."</span>,
+    <span class="kw">var</span> jsonOut: <span class="ty">bool</span> = <span class="kw">false</span>,
+    <span class="kw">var</span> strict: <span class="ty">bool</span> = <span class="kw">false</span>,
+    <span class="kw">var</span> filter: ?<span class="ty">string</span> = <span class="kw">null</span>,
+    <span class="kw">var</span> showHelp: <span class="ty">bool</span> = <span class="kw">false</span>,
+}
+
+<span class="kw">fn</span> parseArgs(given: <span class="ty">string</span>[]): <span class="ty">Options</span> <span class="kw">throws</span> <span class="ty">CliError</span> {
+    <span class="kw">var</span> opts = <span class="ty">Options</span> { };
+    <span class="kw">var</span> i = <span class="num">1</span>;
+    <span class="kw">var</span> sawRoot = <span class="kw">false</span>;
+    <span class="kw">while</span> (i &lt; given.length()) {
+        <span class="kw">let</span> a = given[i];
+        <span class="kw">if</span> (a == <span class="str">"--json"</span>) {
+            opts.jsonOut = <span class="kw">true</span>;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"--strict"</span>) {
+            opts.strict = <span class="kw">true</span>;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"-h"</span> || a == <span class="str">"--help"</span>) {
+            opts.showHelp = <span class="kw">true</span>;
+            <span class="kw">return</span> opts;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"--filter"</span> || a == <span class="str">"-f"</span>) {
+            <span class="kw">if</span> (i + <span class="num">1</span> &gt;= given.length()) {
+                <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">'</span>{a}<span class="str">' requires a pattern</span><span class="str">"</span> };
+            }
+            i += <span class="num">1</span>;
+            opts.filter = given[i];
+        } <span class="kw">else</span> <span class="kw">if</span> (a.startsWith(<span class="str">"-"</span>) &amp;&amp; a.length() &gt; <span class="num">1</span>) {
+            <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">unknown option '</span>{a}<span class="str">'</span><span class="str">"</span> };
+        } <span class="kw">else</span> <span class="kw">if</span> (!sawRoot) {
+            opts.root = a;
+            sawRoot = <span class="kw">true</span>;
+        } <span class="kw">else</span> {
+            <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">unexpected argument '</span>{a}<span class="str">'</span><span class="str">"</span> };
+        }
+        i += <span class="num">1</span>;
+    }
+    <span class="kw">return</span> opts;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">CliError</span> {
+    <span class="kw">let</span> opts = <span class="kw">try</span> parseArgs([<span class="str">"wspeek"</span>, <span class="str">"--json"</span>, <span class="str">"-f"</span>, <span class="str">"core"</span>, <span class="str">"packages"</span>]);
+    assertEq(opts.root, <span class="str">"packages"</span>);
+    assertEq(opts.jsonOut, <span class="kw">true</span>);
+    assertEq(opts.filter, <span class="str">"core"</span>);
+
+    <span class="kw">let</span> err = assertThrows&lt;<span class="ty">CliError</span>&gt;(() =&gt; {
+        <span class="kw">let</span> _ = <span class="kw">try</span> parseArgs([<span class="str">"wspeek"</span>, <span class="str">"--bogus"</span>]);
+    });
+    println(err.message());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>unknown option '--bogus'</code></pre>
+<h2 id="isolating-io-with-forbidimport-and-block-imports">Isolating I/O with <code>@ForbidImport</code> and block imports<a class="heading-anchor" href="#isolating-io-with-forbidimport-and-block-imports" aria-label="Link to this section">#</a></h2>
+<p>In larger tools, mixing filesystem calls directly into business logic makes code harder to test and
+reason about. Lyric lets a module enforce a <strong>capability boundary</strong> at compile time:</p>
+<ol>
+<li>Mark the module header with <code>@ForbidImport(&quot;std.fs&quot;) module;</code>. Any top-level <code>import std.fs</code> or
+block-level import inside a normal function fails to compile with <code>forbidden-import</code>
+(<a href="../../diagnostics/LYR-SEM0239/"><code>LYR-SEM0239</code></a>).</li>
+<li>Annotate only the narrow I/O boundary functions with <code>@Allow(&quot;forbidden-import&quot;)</code>, and bring in
+what they need via a <strong>localized block <code>import</code></strong> right inside those functions.</li>
+</ol>
+<p>Every pure function in the file — <code>parseArgs</code>, <code>parseManifest</code>, <code>buildSummary</code>, <code>renderText</code> — is
+guaranteed by the compiler not to touch the filesystem.</p>
+<h2 id="decoding-lyric.toml-and-encoding-json">Decoding <code>lyric.toml</code> and encoding JSON<a class="heading-anchor" href="#decoding-lyric.toml-and-encoding-json" aria-label="Link to this section">#</a></h2>
+<p><code>std.toml</code> decodes each <code>lyric.toml</code> into <code>Manifest</code> using <code>Codable</code> and <code>@Codec</code>, while <code>std.json</code>
+serializes the aggregated <code>WorkspaceReport</code> when <code>--json</code> is passed. Using <code>:: Codable &amp; Equatable</code>
+synthesizes both structural serialization and equality without boilerplate.</p>
+<h2 id="putting-it-all-together">Putting it all together<a class="heading-anchor" href="#putting-it-all-together" aria-label="Link to this section">#</a></h2>
+<p>Below is the complete, self-contained program. When invoked with <code>--help</code> or CLI arguments via
+<code>args()</code>, it inspects the requested directory and exits with <code>0</code> (clean), <code>1</code> (I/O, TOML, or
+<code>--strict</code> violation), or <code>2</code> (usage error). When run with no arguments here in the Book, it spins
+up an isolated temporary workspace with <code>tempDir()</code>, runs both the styled text report and <code>--json</code>
+mode, and cleans up with <code>removeAll</code>:</p>
+<div class="code-block"><pre><code class="language-lyric">@ForbidImport(<span class="str">"std.fs"</span>)
+module;
+
+<span class="kw">import</span> std.codec { <span class="ty">Codable</span>, <span class="ty">Codec</span>, <span class="ty">DecodeError</span> };
+<span class="kw">import</span> std.collections { <span class="ty">List</span> };
+<span class="kw">import</span> std.core { <span class="ty">StringBuilder</span> };
+<span class="kw">import</span> std.io { <span class="ty">IoError</span>, eprintln, println };
+<span class="kw">import</span> std.json { <span class="ty">JsonOptions</span>, encode };
+<span class="kw">import</span> std.os { args };
+<span class="kw">import</span> std.path { join };
+<span class="kw">import</span> std.term { <span class="ty">Color</span>, <span class="ty">Style</span>, colorsEnabled };
+<span class="kw">import</span> std.toml { <span class="ty">TomlError</span>, decode };
+
+<span class="kw">struct</span> <span class="ty">CliError</span> :: <span class="ty">Error</span> {
+    detail: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.detail;
+    }
+}
+
+<span class="kw">struct</span> <span class="ty">Options</span> {
+    <span class="kw">var</span> root: <span class="ty">string</span> = <span class="str">"."</span>,
+    <span class="kw">var</span> jsonOut: <span class="ty">bool</span> = <span class="kw">false</span>,
+    <span class="kw">var</span> strict: <span class="ty">bool</span> = <span class="kw">false</span>,
+    <span class="kw">var</span> filter: ?<span class="ty">string</span> = <span class="kw">null</span>,
+    <span class="kw">var</span> showHelp: <span class="ty">bool</span> = <span class="kw">false</span>,
+}
+
+@Codec { rename = .<span class="ty">SnakeCase</span> }
+<span class="kw">struct</span> <span class="ty">PackageMeta</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    name: <span class="ty">string</span>,
+    version: <span class="ty">string</span>,
+    description: ?<span class="ty">string</span>,
+}
+
+<span class="kw">struct</span> <span class="ty">Manifest</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    package: <span class="ty">PackageMeta</span>,
+}
+
+<span class="kw">struct</span> <span class="ty">PackageEntry</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    name: <span class="ty">string</span>,
+    version: <span class="ty">string</span>,
+    description: ?<span class="ty">string</span>,
+    path: <span class="ty">string</span>,
+}
+
+<span class="kw">struct</span> <span class="ty">WorkspaceReport</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    root: <span class="ty">string</span>,
+    count: <span class="ty">int</span>,
+    packages: <span class="ty">PackageEntry</span>[],
+}
+
+<span class="kw">fn</span> parseArgs(given: <span class="ty">string</span>[]): <span class="ty">Options</span> <span class="kw">throws</span> <span class="ty">CliError</span> {
+    <span class="kw">var</span> opts = <span class="ty">Options</span> { };
+    <span class="kw">var</span> i = <span class="num">1</span>;
+    <span class="kw">var</span> sawRoot = <span class="kw">false</span>;
+    <span class="kw">while</span> (i &lt; given.length()) {
+        <span class="kw">let</span> a = given[i];
+        <span class="kw">if</span> (a == <span class="str">"--json"</span>) {
+            opts.jsonOut = <span class="kw">true</span>;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"--strict"</span>) {
+            opts.strict = <span class="kw">true</span>;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"-h"</span> || a == <span class="str">"--help"</span>) {
+            opts.showHelp = <span class="kw">true</span>;
+            <span class="kw">return</span> opts;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"--filter"</span> || a == <span class="str">"-f"</span>) {
+            <span class="kw">if</span> (i + <span class="num">1</span> &gt;= given.length()) {
+                <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">'</span>{a}<span class="str">' requires a pattern</span><span class="str">"</span> };
+            }
+            i += <span class="num">1</span>;
+            opts.filter = given[i];
+        } <span class="kw">else</span> <span class="kw">if</span> (a.startsWith(<span class="str">"-"</span>) &amp;&amp; a.length() &gt; <span class="num">1</span>) {
+            <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">unknown option '</span>{a}<span class="str">'</span><span class="str">"</span> };
+        } <span class="kw">else</span> <span class="kw">if</span> (!sawRoot) {
+            opts.root = a;
+            sawRoot = <span class="kw">true</span>;
+        } <span class="kw">else</span> {
+            <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">unexpected argument '</span>{a}<span class="str">'</span><span class="str">"</span> };
+        }
+        i += <span class="num">1</span>;
+    }
+    <span class="kw">return</span> opts;
+}
+
+<span class="com">/// Pure manifest parser and filter: cannot import `std.fs`.</span>
+<span class="kw">fn</span> parseManifest(path: <span class="ty">string</span>, tomlText: <span class="ty">string</span>, filter: ?<span class="ty">string</span>): ?<span class="ty">PackageEntry</span> <span class="kw">throws</span> [<span class="ty">TomlError</span>, <span class="ty">DecodeError</span>] {
+    <span class="kw">let</span> parsed = <span class="kw">try</span> decode&lt;<span class="ty">Manifest</span>&gt;(tomlText);
+    <span class="kw">let</span> pkg = parsed.package;
+    <span class="kw">if</span> (<span class="kw">let</span> needle = filter) {
+        <span class="kw">if</span> (!pkg.name.contains(needle)) {
+            <span class="kw">return</span> <span class="kw">null</span>;
+        }
+    }
+    <span class="kw">return</span> <span class="ty">PackageEntry</span> {
+        name = pkg.name,
+        version = pkg.version,
+        description = pkg.description,
+        path = path,
+    };
+}
+
+<span class="com">/// Pure report formatter: chooses either JSON or styled terminal text.</span>
+<span class="kw">fn</span> formatReport(report: <span class="ty">WorkspaceReport</span>, jsonOut: <span class="ty">bool</span>, styled: <span class="ty">bool</span>): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">if</span> (jsonOut) {
+        <span class="kw">return</span> <span class="kw">try</span> encode(report, <span class="ty">JsonOptions</span> { pretty = <span class="kw">true</span> });
+    }
+    <span class="kw">let</span> nameStyle = <span class="ty">Style</span> { fg = <span class="ty">Color</span>.<span class="ty">Cyan</span>, bold = <span class="kw">true</span> };
+    <span class="kw">let</span> warnStyle = <span class="ty">Style</span> { fg = <span class="ty">Color</span>.<span class="ty">Yellow</span> };
+    <span class="kw">let</span> out = <span class="ty">StringBuilder</span>.new();
+    out.appendStr(<span class="str">f"</span><span class="str">Workspace (</span>{report.count}<span class="str"> packages):</span><span class="str">"</span>);
+    <span class="kw">for</span> (p <span class="kw">in</span> report.packages) {
+        <span class="kw">let</span> label = <span class="kw">if</span> (styled) nameStyle.force(p.name) <span class="kw">else</span> p.name;
+        <span class="kw">let</span> desc = p.description ?? (<span class="kw">if</span> (styled) warnStyle.force(<span class="str">"(no description)"</span>) <span class="kw">else</span> <span class="str">"(no description)"</span>);
+        out.appendStr(<span class="str">f"</span><span class="str">\n  </span>{label}<span class="str"> </span>{p.version}<span class="str"> - </span>{desc}<span class="str">"</span>);
+    }
+    <span class="kw">return</span> out.toString();
+}
+
+<span class="com">/// Explicit I/O boundary: scans subdirectories and reads `lyric.toml` files.</span>
+@Allow(<span class="str">"forbidden-import"</span>)
+<span class="kw">fn</span> scanWorkspace(root: <span class="ty">string</span>, filter: ?<span class="ty">string</span>): <span class="ty">WorkspaceReport</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">TomlError</span>, <span class="ty">DecodeError</span>] {
+    <span class="kw">import</span> std.fs { exists, readDir, readText };
+
+    <span class="kw">let</span> entries = <span class="ty">List</span>&lt;<span class="ty">PackageEntry</span>&gt;.new();
+    <span class="kw">let</span> rootManifest = join(root, <span class="str">"lyric.toml"</span>);
+    <span class="kw">if</span> (exists(rootManifest)) {
+        <span class="kw">if</span> (<span class="kw">let</span> entry = <span class="kw">try</span> parseManifest(rootManifest, readText(rootManifest), filter)) {
+            entries.push(entry);
+        }
+    }
+
+    using <span class="kw">let</span> dirIter = <span class="kw">try</span> readDir(root);
+    <span class="kw">let</span> subdirs = <span class="ty">List</span>&lt;<span class="ty">string</span>&gt;.new();
+    <span class="kw">for</span> (item <span class="kw">in</span> <span class="kw">try</span> dirIter) {
+        <span class="kw">if</span> (item.isDir) {
+            subdirs.push(item.path);
+        }
+    }
+    <span class="kw">let</span> sorted = subdirs.toArray();
+    sorted.sort();
+    <span class="kw">for</span> (sub <span class="kw">in</span> sorted) {
+        <span class="kw">let</span> manifestPath = join(sub, <span class="str">"lyric.toml"</span>);
+        <span class="kw">if</span> (exists(manifestPath)) {
+            <span class="kw">if</span> (<span class="kw">let</span> entry = <span class="kw">try</span> parseManifest(manifestPath, readText(manifestPath), filter)) {
+                entries.push(entry);
+            }
+        }
+    }
+    <span class="kw">let</span> list = entries.toArray();
+    <span class="kw">return</span> <span class="ty">WorkspaceReport</span> { root = root, count = list.length(), packages = list };
+}
+
+<span class="kw">fn</span> hasMissingDescription(report: <span class="ty">WorkspaceReport</span>): <span class="ty">bool</span> {
+    <span class="kw">for</span> (p <span class="kw">in</span> report.packages) {
+        <span class="kw">if</span> (p.description == <span class="kw">null</span>) {
+            <span class="kw">return</span> <span class="kw">true</span>;
+        }
+    }
+    <span class="kw">return</span> <span class="kw">false</span>;
+}
+
+@Allow(<span class="str">"forbidden-import"</span>)
+<span class="kw">fn</span> runSelfDemo(): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">import</span> std.fs { createDirAll, removeAll, tempDir, writeText };
+
+    <span class="kw">let</span> ws = <span class="kw">try</span> tempDir();
+    <span class="kw">try</span> {
+        createDirAll(join(ws, <span class="str">"alpha"</span>));
+        createDirAll(join(ws, <span class="str">"beta"</span>));
+        writeText(
+            join(ws, <span class="str">"alpha"</span>, <span class="str">"lyric.toml"</span>),
+            <span class="str">"[package]\nname = \"alpha\"\nversion = \"0.2.0\"\ndescription = \"Core parser\"\n"</span>
+        );
+        writeText(
+            join(ws, <span class="str">"beta"</span>, <span class="str">"lyric.toml"</span>),
+            <span class="str">"[package]\nname = \"beta\"\nversion = \"0.1.0\"\n"</span>
+        );
+
+        <span class="kw">let</span> report = scanWorkspace(ws, <span class="kw">null</span>);
+        println(formatReport(report, <span class="kw">false</span>, <span class="kw">false</span>));
+
+        <span class="kw">let</span> filtered = scanWorkspace(ws, <span class="str">"alpha"</span>);
+        <span class="kw">let</span> cleanReport = <span class="ty">WorkspaceReport</span> {
+            root = <span class="str">"demo"</span>,
+            count = filtered.count,
+            packages = [<span class="ty">PackageEntry</span> {
+                name = filtered.packages[<span class="num">0</span>].name,
+                version = filtered.packages[<span class="num">0</span>].version,
+                description = filtered.packages[<span class="num">0</span>].description,
+                path = <span class="str">"alpha/lyric.toml"</span>,
+            }],
+        };
+        println(formatReport(cleanReport, <span class="kw">true</span>, <span class="kw">false</span>));
+        removeAll(ws);
+        <span class="kw">return</span> <span class="kw">if</span> (hasMissingDescription(report)) <span class="num">0</span> <span class="kw">else</span> <span class="num">1</span>;
+    } <span class="kw">catch</span> (e: <span class="ty">Error</span>) {
+        <span class="kw">try</span>? removeAll(ws);
+        <span class="kw">throw</span> e;
+    }
+}
+
+<span class="kw">fn</span> runCli(given: <span class="ty">string</span>[]): <span class="ty">int</span> {
+    <span class="kw">var</span> opts: ?<span class="ty">Options</span> = <span class="kw">null</span>;
+    <span class="kw">try</span> {
+        opts = parseArgs(given);
+    } <span class="kw">catch</span> (e: <span class="ty">CliError</span>) {
+        eprintln(<span class="str">f"</span><span class="str">wspeek: </span>{e.message()}<span class="str">"</span>);
+        eprintln(<span class="str">"usage: wspeek [--json] [--strict] [-f &lt;name&gt;] [&lt;dir&gt;]"</span>);
+        <span class="kw">return</span> <span class="num">2</span>;
+    }
+    <span class="kw">let</span> o = opts!;
+    <span class="kw">if</span> (o.showHelp) {
+        println(<span class="str">"usage: wspeek [--json] [--strict] [-f &lt;name&gt;] [&lt;dir&gt;]"</span>);
+        <span class="kw">return</span> <span class="num">0</span>;
+    }
+    <span class="kw">try</span> {
+        <span class="kw">let</span> report = scanWorkspace(o.root, o.filter);
+        println(formatReport(report, o.jsonOut, !o.jsonOut &amp;&amp; colorsEnabled()));
+        <span class="kw">if</span> (o.strict &amp;&amp; hasMissingDescription(report)) {
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+        <span class="kw">return</span> <span class="num">0</span>;
+    } <span class="kw">catch</span> (e: <span class="ty">Error</span>) {
+        eprintln(<span class="str">f"</span><span class="str">wspeek: </span>{e.message()}<span class="str">"</span>);
+        <span class="kw">return</span> <span class="num">1</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> given = args();
+    <span class="kw">if</span> (given.length() == <span class="num">1</span>) {
+        <span class="kw">return</span> <span class="kw">try</span> runSelfDemo();
+    }
+    <span class="kw">return</span> runCli(given);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>Workspace (2 packages):
+  alpha 0.2.0 - Core parser
+  beta 0.1.0 - (no description)
+{
+  "root": "demo",
+  "count": 1,
+  "packages": [
+    {
+      "name": "alpha",
+      "version": "0.2.0",
+      "description": "Core parser",
+      "path": "alpha/lyric.toml"
+    }
+  ]
+}</code></pre>
+<h2 id="testing-the-cli-tool-test">Testing the CLI tool (<code>@Test</code>)<a class="heading-anchor" href="#testing-the-cli-tool-test" aria-label="Link to this section">#</a></h2>
+<p>Because <code>parseArgs</code>, <code>parseManifest</code>, and <code>formatReport</code> are isolated from <code>std.fs</code>, unit tests
+under <code>tests/</code> exercise flag parsing, TOML decoding errors, and manifest validation directly in
+milliseconds without touching the disk:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.codec { <span class="ty">Codable</span>, <span class="ty">Codec</span> };
+<span class="kw">import</span> std.test { assertEq, assertNull, assertThrows, assertTrue };
+<span class="kw">import</span> std.toml { <span class="ty">TomlError</span>, decode };
+
+<span class="kw">struct</span> <span class="ty">CliError</span> :: <span class="ty">Error</span> {
+    detail: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.detail;
+    }
+}
+
+<span class="kw">struct</span> <span class="ty">Options</span> {
+    <span class="kw">var</span> root: <span class="ty">string</span> = <span class="str">"."</span>,
+    <span class="kw">var</span> strict: <span class="ty">bool</span> = <span class="kw">false</span>,
+    <span class="kw">var</span> filter: ?<span class="ty">string</span> = <span class="kw">null</span>,
+}
+
+@Codec { rename = .<span class="ty">SnakeCase</span> }
+<span class="kw">struct</span> <span class="ty">PackageMeta</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    name: <span class="ty">string</span>,
+    version: <span class="ty">string</span>,
+    description: ?<span class="ty">string</span>,
+}
+
+<span class="kw">struct</span> <span class="ty">Manifest</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    package: <span class="ty">PackageMeta</span>,
+}
+
+<span class="kw">fn</span> parseArgs(given: <span class="ty">string</span>[]): <span class="ty">Options</span> <span class="kw">throws</span> <span class="ty">CliError</span> {
+    <span class="kw">var</span> opts = <span class="ty">Options</span> { };
+    <span class="kw">var</span> i = <span class="num">1</span>;
+    <span class="kw">while</span> (i &lt; given.length()) {
+        <span class="kw">let</span> a = given[i];
+        <span class="kw">if</span> (a == <span class="str">"--strict"</span>) {
+            opts.strict = <span class="kw">true</span>;
+        } <span class="kw">else</span> <span class="kw">if</span> (a == <span class="str">"--filter"</span> || a == <span class="str">"-f"</span>) {
+            <span class="kw">if</span> (i + <span class="num">1</span> &gt;= given.length()) {
+                <span class="kw">throw</span> <span class="ty">CliError</span> { detail = <span class="str">f"</span><span class="str">'</span>{a}<span class="str">' requires a pattern</span><span class="str">"</span> };
+            }
+            i += <span class="num">1</span>;
+            opts.filter = given[i];
+        } <span class="kw">else</span> {
+            opts.root = a;
+        }
+        i += <span class="num">1</span>;
+    }
+    <span class="kw">return</span> opts;
+}
+
+<span class="kw">fn</span> parseManifest(tomlText: <span class="ty">string</span>, filter: ?<span class="ty">string</span>): ?<span class="ty">PackageMeta</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> parsed = <span class="kw">try</span> decode&lt;<span class="ty">Manifest</span>&gt;(tomlText);
+    <span class="kw">if</span> (<span class="kw">let</span> needle = filter) {
+        <span class="kw">if</span> (!parsed.package.name.contains(needle)) {
+            <span class="kw">return</span> <span class="kw">null</span>;
+        }
+    }
+    <span class="kw">return</span> parsed.package;
+}
+
+@Test
+<span class="kw">fn</span> parsesFlagsAndPositionalRoot(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> o = <span class="kw">try</span> parseArgs([<span class="str">"wspeek"</span>, <span class="str">"--strict"</span>, <span class="str">"-f"</span>, <span class="str">"core"</span>, <span class="str">"crates"</span>]);
+    assertTrue(o.strict);
+    assertEq(o.filter, <span class="str">"core"</span>);
+    assertEq(o.root, <span class="str">"crates"</span>);
+}
+
+@Test
+<span class="kw">fn</span> rejectsMissingFilterValue(): <span class="ty">void</span> {
+    <span class="kw">let</span> e = assertThrows&lt;<span class="ty">CliError</span>&gt;(() =&gt; {
+        <span class="kw">let</span> _ = <span class="kw">try</span> parseArgs([<span class="str">"wspeek"</span>, <span class="str">"-f"</span>]);
+    });
+    assertTrue(e.message().contains(<span class="str">"requires a pattern"</span>));
+}
+
+@Test
+<span class="kw">fn</span> parsesAndFiltersManifestsPurely(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> sample = <span class="str">"[package]\nname = \"alpha\"\nversion = \"1.0.0\"\n"</span>;
+    <span class="kw">let</span> matched = <span class="kw">try</span> parseManifest(sample, <span class="str">"alp"</span>);
+    assertEq(matched?.version, <span class="str">"1.0.0"</span>);
+
+    <span class="kw">let</span> skipped = <span class="kw">try</span> parseManifest(sample, <span class="str">"beta"</span>);
+    assertNull(skipped);
+
+    <span class="kw">let</span> err = assertThrows&lt;<span class="ty">Error</span>&gt;(() =&gt; {
+        <span class="kw">let</span> _ = <span class="kw">try</span> parseManifest(<span class="str">"[package\n"</span>, <span class="kw">null</span>);
+    });
+    assertTrue(<span class="kw">match</span> (err) {
+        _: <span class="ty">TomlError</span> =&gt; <span class="kw">true</span>,
+        _ =&gt; <span class="kw">false</span>,
+    });
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="what-it-used">What it used<a class="heading-anchor" href="#what-it-used" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Typed CLI flags &amp; exit codes:</strong> <code>std.os.args()</code>, <code>Options</code> struct with defaults, <code>CliError</code>, and
+explicit <code>0</code> / <code>1</code> / <code>2</code> exit codes from <code>main(): int</code>.</li>
+<li><strong>Capability boundaries:</strong> <code>@ForbidImport(&quot;std.fs&quot;)</code> on <code>module;</code> combined with
+<code>@Allow(&quot;forbidden-import&quot;)</code> and localized block <code>import std.fs</code> inside I/O functions only.</li>
+<li><strong>Typed errors &amp; cleanup:</strong> explicit <code>throws [IoError, TomlError, DecodeError]</code> signatures and
+<code>using let dirIter = try readDir(root)</code> to guarantee directory handles close on every exit path.</li>
+<li><strong>Data formats &amp; terminal output:</strong> <code>@Codec</code> / <code>Codable</code> for <code>std.toml</code> decoding and <code>std.json</code>
+pretty output, and <code>std.term.colorsEnabled()</code> for TTY-aware text formatting.</li>
+<li><strong>Tests:</strong> isolated <code>@Test</code> unit tests for pure parsing and manifest decoding via <code>std.test</code>.</li>
+</ul>
+<p>Next, build a networked service with <code>std.http</code> and concurrent tasks:
+<a href="../../book/project-server/">Project: a server</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/diagnostics/">← What the compiler tells you</a><a class="next" href="../../book/tasks-and-coroutines/">Tasks and coroutines →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#creating-the-package">Creating the package</a></li>
+<li class="level-2"><a href="#typed-cli-parsing">Typed CLI parsing</a></li>
+<li class="level-2"><a href="#isolating-io-with-forbidimport-and-block-imports">Isolating I/O with @ForbidImport and block imports</a></li>
+<li class="level-2"><a href="#decoding-lyric.toml-and-encoding-json">Decoding lyric.toml and encoding JSON</a></li>
+<li class="level-2"><a href="#putting-it-all-together">Putting it all together</a></li>
+<li class="level-2"><a href="#testing-the-cli-tool-test">Testing the CLI tool (@Test)</a></li>
+<li class="level-2"><a href="#what-it-used">What it used</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

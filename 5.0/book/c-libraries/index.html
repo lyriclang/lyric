@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>C libraries — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">C libraries</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a class="current" href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>C libraries</h1>
+<p>Lyric compiles through C, and C is the one foreign language it talks to directly. This chapter
+covers declaring and calling C functions, sharing structs, enums, interfaces, strings, pointers,
+callbacks, and GC handles across the boundary, loading shared libraries dynamically, generating
+bindings from headers, and linking native code in <code>lyric.toml</code> and <code>build.lyr</code>.</p>
+<p>Complete working packages live in <a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/ffi"><code>examples/ffi</code></a>,
+<a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/native-prebuilt"><code>examples/native-prebuilt</code></a>, and
+<a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/raylib"><code>examples/raylib</code></a>.</p>
+<h2 id="calling-c-with-extern-c">Calling C with <code>extern &quot;C&quot;</code><a class="heading-anchor" href="#calling-c-with-extern-c" aria-label="Link to this section">#</a></h2>
+<p>Declare a C function with <code>extern &quot;C&quot; fn</code> (or group several inside an <code>extern &quot;C&quot; { ... }</code> block).
+Because the C standard library is always linked, libc functions like <code>abs</code>, <code>strlen</code>, or <code>printf</code>
+can be called right away:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">CStr</span> }, io { println } };
+
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> abs(n: <span class="ty">int32</span>): <span class="ty">int32</span>;
+    <span class="kw">fn</span> strlen(s: <span class="ty">CStr</span>): <span class="ty">uint</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{abs(-<span class="num">7</span>)}<span class="str"> </span>{strlen(<span class="str">"hello"</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>7 5</code></pre>
+<p>Match C's exact ABI types in <code>extern &quot;C&quot;</code> signatures: C's <code>int</code> is <code>int32</code> (32 bits), whereas
+Lyric's <code>int</code> is <code>int64</code> (64 bits). You can also rename a symbol with <code>= &quot;c_name&quot;</code>, or accept C
+variadic arguments with a trailing <code>, ...</code> (where <code>float32</code> promotes to <code>float</code> and smaller integers
+and <code>bool</code> promote to <code>int</code> according to C's default argument promotions).</p>
+<blockquote>
+<p><strong>Note:</strong> Calling an <code>extern &quot;C&quot;</code> function is <strong>not</strong> <code>unsafe</code> by itself; the compiler enforces
+at compile time (<code>LYR-SEM0099</code>) that every parameter and return type can cross into C (<code>int*</code>,
+<code>uint*</code>, <code>float</code>, <code>float32</code>, <code>bool</code>, <code>char</code>, <code>Ptr&lt;T&gt;</code>, <code>?Ptr&lt;T&gt;</code>, <code>CStr</code>, <code>?CStr</code>,
+<code>extern &quot;C&quot; fn(...)</code>, <code>?extern &quot;C&quot; fn(...)</code>, <code>@Layout(C)</code> structs/enums, and <code>@Layout(C)</code>
+interfaces). Managed Lyric types such as <code>string</code>, <code>T[]</code>, <code>Slice&lt;T&gt;</code>, <code>throws</code> clauses, and
+regular classes are refused.</p>
+</blockquote>
+<h2 id="c-strings-cstr-and-function-pointer-coercions">C strings (<code>CStr</code>) and function-pointer coercions<a class="heading-anchor" href="#c-strings-cstr-and-function-pointer-coercions" aria-label="Link to this section">#</a></h2>
+<p><code>CStr</code> (<code>std.ffi.CStr</code>) represents a borrowed NUL-terminated <code>const char *</code>; <code>?CStr</code> represents one
+that may be <code>NULL</code>. Call <code>cstr.length()</code> to count bytes before NUL or <code>try cstr.toString()</code> to
+decode UTF-8 into a Lyric <code>string</code> (throwing <code>Utf8Error</code> on invalid bytes).</p>
+<p>Passing a Lyric <code>string</code> where C expects <code>CStr</code> or <code>?CStr</code> converts without copying for the duration
+of the call — and this coercion works identically for <strong>both</strong> <code>extern &quot;C&quot;</code> declarations and
+<code>extern &quot;C&quot; fn(...)</code> function-pointer values (including <code>null</code> for <code>?CStr</code>):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">CStr</span> }, io { println } };
+
+<span class="kw">fn</span> measure(s: ?<span class="ty">CStr</span>): <span class="ty">int</span> {
+    <span class="kw">if</span> (<span class="kw">let</span> text = s) {
+        <span class="kw">return</span> text.length();
+    }
+    <span class="kw">return</span> -<span class="num">1</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> fnPtr: <span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(?<span class="ty">CStr</span>) -&gt; <span class="ty">int</span> = measure;
+    println(<span class="str">f"</span>{fnPtr(<span class="str">"lyric"</span>)}<span class="str"> </span>{fnPtr(<span class="kw">null</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5 -1</code></pre>
+<h2 id="layoutc-structs-enums-and-interfaces"><code>@Layout(C)</code> structs, enums, and interfaces<a class="heading-anchor" href="#layoutc-structs-enums-and-interfaces" aria-label="Link to this section">#</a></h2>
+<h3 id="structs">Structs<a class="heading-anchor" href="#structs" aria-label="Link to this section">#</a></h3>
+<p>By default, the compiler is free to reorder or optimize struct fields. Mark a struct <code>@Layout(C)</code> to
+keep its fields in declaration order using the target's C ABI alignment and padding rules. Use <code>var</code>
+on fields that C or Lyric mutates in place.</p>
+<h3 id="enums-and-cenum">Enums and <code>CEnum</code><a class="heading-anchor" href="#enums-and-cenum" aria-label="Link to this section">#</a></h3>
+<p>An enum without payloads marked <code>@Layout(C)</code> (C's <code>int</code>) or <code>@Layout(uint8)</code> (or any fixed-width
+integer type) crosses C by value as that integer. Variants count up from <code>0</code>, or from any explicit
+integer literal after <code>=</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">CEnum</span> };
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">enum</span> <span class="ty">Mode</span> :: <span class="ty">CEnum</span> {
+    <span class="ty">Read</span> = <span class="num">1</span>,
+    <span class="ty">Write</span> = <span class="num">2</span>,
+    <span class="ty">Exec</span> = <span class="num">4</span>,
+    <span class="ty">After</span>,
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>If C returns an integer that matches no variant, Lyric panics immediately with <code>LYR-RT0021</code>. Where
+a C struct stores an enum as a plain integer field, conform the enum to <code>CEnum</code> to get <code>Mode.from(n)</code>
+(returning <code>?Mode</code>) and <code>mode.value()</code>.</p>
+<h3 id="layoutc-interfaces-abi-stable-vtables"><code>@Layout(C)</code> interfaces (ABI-stable vtables)<a class="heading-anchor" href="#layoutc-interfaces-abi-stable-vtables" aria-label="Link to this section">#</a></h3>
+<p>For plugin boundaries between a Lyric host and a Lyric-built shared library (<code>--lib --shared</code>), you
+can mark a <code>pub interface</code> with <code>@Layout(C)</code>. The compiler fixes its vtable layout in declaration
+order and records a layout hash that <code>Library.verifyInterface&lt;I&gt;()</code> checks at load time.</p>
+<h3 id="nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (<code>?extern &quot;C&quot; fn(...)</code>)<a class="heading-anchor" href="#nullable-c-function-pointers-extern-c-fn" aria-label="Link to this section">#</a></h3>
+<p>A C struct of optional callbacks can use <code>?extern &quot;C&quot; fn(...)</code> directly as a field type. It occupies
+one C function pointer with <code>NULL</code> representing <code>null</code>, and narrows cleanly with <code>if (let cb = ...)</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">struct</span> <span class="ty">Hooks</span> {
+    onDone: ?<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> double(x: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> x * <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> empty = <span class="ty">Hooks</span> { onDone = <span class="kw">null</span> };
+    <span class="kw">let</span> active = <span class="ty">Hooks</span> { onDone = double };
+    <span class="kw">let</span> r1 = <span class="kw">if</span> (<span class="kw">let</span> f = empty.onDone) f(<span class="num">21</span>) <span class="kw">else</span> -<span class="num">1</span>;
+    <span class="kw">let</span> r2 = <span class="kw">if</span> (<span class="kw">let</span> f = active.onDone) f(<span class="num">21</span>) <span class="kw">else</span> -<span class="num">1</span>;
+    println(<span class="str">f"</span>{r1}<span class="str"> </span>{r2}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>-1 42</code></pre>
+<h2 id="unsafe.and-ptrt"><code>unsafe { ... }</code> and <code>Ptr&lt;T&gt;</code><a class="heading-anchor" href="#unsafe.and-ptrt" aria-label="Link to this section">#</a></h2>
+<p><code>Ptr&lt;T&gt;</code> (<code>std.ffi.Ptr</code>) is a non-null pointer to <code>T</code> (<code>?Ptr&lt;T&gt;</code> may be <code>null</code>). Operations that
+dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
+<code>unsafe { ... }</code> statement block, where you take responsibility for pointer validity, alignment, and
+lifetimes:</p>
+<ul>
+<li><strong><code>Ptr.of(&amp;place)</code></strong>: takes a pointer to a mutable local <code>var</code>, a <code>var</code> struct field, or an array
+element <code>&amp;xs[i]</code> (must not outlive the storage).</li>
+<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>.</li>
+<li><strong><code>p.offset(n)</code> / <code>p.cast&lt;U&gt;()</code></strong>: advances by <code>n</code> elements of <code>T</code>, or reinterprets as <code>Ptr&lt;U&gt;</code>.</li>
+<li><strong><code>p.address()</code> / <code>Ptr&lt;T&gt;.fromAddress(addr)</code></strong>: converts to/from a raw <code>uint</code> address (<code>address()</code>
+is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>
+<li><strong><code>alloc&lt;T&gt;(count)</code> / <code>free(p)</code> / <code>copyBytes(dst, src, count)</code></strong>: zero-initialized C heap
+allocation (<code>calloc</code>), deallocation (<code>free</code>), and overlap-safe byte copying (<code>memmove</code>).</li>
+<li><strong>Safe array/slice pointers</strong>: <code>xs.asPtr()</code> and <code>slice.asPtr()</code> obtain a <code>Ptr&lt;T&gt;</code> without <code>unsafe</code>
+(the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).</li>
+<li><strong>Equality &amp; hashing</strong>: <code>Ptr&lt;T&gt;</code> conforms to <code>Equatable &amp; Hashable</code>, so pointers can be compared
+with <code>==</code> and used as keys in <code>Map</code> or <code>Set</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std {
+    ffi { <span class="ty">Ptr</span>, alloc, copyBytes, free },
+    io { println },
+};
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">struct</span> <span class="ty">Pair</span> {
+    <span class="kw">var</span> a: <span class="ty">int</span>,
+    <span class="kw">var</span> b: <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> pair = <span class="ty">Pair</span> { a = <span class="num">10</span>, b = <span class="num">20</span> };
+    <span class="kw">let</span> xs = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>];
+    <span class="kw">let</span> seen = <span class="ty">Map</span>&lt;<span class="ty">Ptr</span>&lt;<span class="ty">int</span>&gt;, <span class="ty">string</span>&gt;.new();
+
+    unsafe {
+        <span class="kw">let</span> pb = <span class="ty">Ptr</span>.of(&amp;pair.b);
+        pb.write(<span class="num">99</span>);
+        <span class="kw">let</span> pSame = <span class="ty">Ptr</span>&lt;<span class="ty">int</span>&gt;.fromAddress(pb.address());
+        seen.insert(pb, <span class="str">"pair-b"</span>);
+
+        <span class="kw">let</span> px = <span class="ty">Ptr</span>.of(&amp;xs[<span class="num">1</span>]);
+        px.write(<span class="num">77</span>);
+
+        <span class="kw">let</span> buf = alloc&lt;<span class="ty">uint8</span>&gt;(<span class="num">4</span>);
+        buf.write(<span class="num">65u8</span>);
+        buf.offset(<span class="num">1</span>).write(<span class="num">66u8</span>);
+        copyBytes(buf.offset(<span class="num">2</span>), buf, <span class="num">2</span>);
+        println(<span class="str">f"</span>{pair.b}<span class="str"> </span>{xs[<span class="num">1</span>]}<span class="str"> </span>{pb == pSame}<span class="str"> </span>{seen.get(pSame) ?? <span class="str">"-"</span>}<span class="str"> </span>{buf.offset(<span class="num">2</span>).read()}<span class="str"> </span>{buf.offset(<span class="num">3</span>).read()}<span class="str">"</span>);
+        free(buf);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>99 77 true pair-b 65 66</code></pre>
+<p>Calling <code>Ptr.of</code>, <code>Ptr.read</code>, <code>Ptr.write</code>, <code>Ptr.offset</code>, <code>Ptr.cast</code>, <code>Ptr.fromAddress</code>, <code>alloc</code>,
+<code>free</code>, <code>copyBytes</code>, or <code>GcHandle.from</code> outside <code>unsafe { ... }</code> is rejected with <code>LYR-SEM0233</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0233/"><code>LYR-SEM0233</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">Ptr</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> x = <span class="num">1</span>;
+    <span class="kw">let</span> _ = <span class="ty">Ptr</span>.of(&amp;x);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Warning:</strong> <code>unsafe { ... }</code> is a <strong>statement block</strong>, not an expression (<code>LYR-PAR0067</code>), so
+assign to an outer <code>var</code> instead of writing <code>let x = unsafe { ... };</code>. An <code>unsafe</code> block that
+contains no memory operation triggers the <code>unused-unsafe</code> warning (<code>LYR-SEM0234</code>).</p>
+</blockquote>
+<h2 id="callbacks-gchandlet-and-errors-across-c">Callbacks, <code>GcHandle&lt;T&gt;</code>, and errors across C<a class="heading-anchor" href="#callbacks-gchandlet-and-errors-across-c" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Stateless function pointers</strong>: a top-level <code>fn</code> or non-capturing lambda converts directly to
+<code>extern &quot;C&quot; fn(...)</code> (for example, passing a comparator to <code>qsort</code>).</li>
+<li><strong>Capturing closures (<code>Callback&lt;C&gt;</code>)</strong>: when a C API takes a function pointer plus <code>void *userdata</code>
+(either as the first or last parameter), wrap a capturing closure in
+<code>Callback&lt;extern &quot;C&quot; fn(Ptr&lt;void&gt;, ...) -&gt; ...&gt;.new((...) =&gt; { ... })</code>, pass <code>cb.function</code> and
+<code>cb.userdata</code> to C, and call <code>cb.release()</code> once C will no longer invoke it.
+<ul>
+<li>A <code>void</code>-returning <code>Callback</code> invoked from an external OS thread created by C safely marshals the
+call back to the Lyric thread that created the callback.</li>
+<li>Calling a non-<code>void</code> callback from a non-Lyric thread panics with <code>LYR-RT0022</code>.</li>
+</ul>
+</li>
+<li><strong>Pinning Lyric class objects (<code>GcHandle&lt;T&gt;</code>)</strong>: use <code>GcHandle.pin(obj)</code> to obtain a <code>Ptr&lt;void&gt;</code>
+via <code>handle.asPtr()</code> that keeps <code>obj</code> alive across GC cycles while C holds it. Inside a callback,
+recover the object inside <code>unsafe</code> via <code>GcHandle&lt;MyClass&gt;.from(userdata).get()</code> (<code>LYR-RT0023</code> on
+type mismatch), and call <code>handle.release()</code> when done.</li>
+<li><strong>Errors across C (<code>stash</code> / <code>takeStashed</code>)</strong>: <code>extern &quot;C&quot;</code> callbacks cannot <code>throw</code> through C
+stack frames. Instead, call <code>stash(err)</code> inside the callback and check <code>if (let e = takeStashed()) { throw e; }</code> right after the C call returns.</li>
+</ul>
+<h2 id="dynamic-shared-libraries-library">Dynamic shared libraries (<code>Library</code>)<a class="heading-anchor" href="#dynamic-shared-libraries-library" aria-label="Link to this section">#</a></h2>
+<p><code>std.ffi.Library</code> loads <code>.so</code>, <code>.dylib</code>, or <code>.dll</code> plugins at runtime (<code>Library</code> conforms to
+<code>Closeable</code>, so <code>using let lib = ...</code> closes it on scope exit):</p>
+<ul>
+<li><code>Library.open(path)</code> / <code>Library.openResident(path)</code> (pins permanently with <code>RTLD_NODELETE</code> /
+<code>GET_MODULE_HANDLE_EX_FLAG_PIN</code>).</li>
+<li><code>lib.symbol&lt;extern &quot;C&quot; fn(...)&gt;(name)</code> looks up a symbol and returns <code>?F</code>.</li>
+<li><code>try lib.verifyAbi()</code> checks that a Lyric-built shared library matches the host runtime ABI
+version; <code>try lib.verifyInterface&lt;I&gt;()</code> additionally verifies that the plugin exports <code>@Layout(C)</code>
+interface <code>I</code> with an identical vtable layout (throwing <code>IoError</code> on mismatch).</li>
+<li><code>lib.tryUnload()</code> runs a cooperative GC pass and unmaps the library only if no live objects,
+vtables, callbacks, or coroutine stacks still reference it, returning <code>UnloadResult</code> (<code>.Unloaded</code>,
+<code>.StillReferenced(reason)</code>, or <code>.KeptByPlatform</code>).</li>
+</ul>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">Library</span> }, io { println } };
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Greeter</span> {
+    <span class="kw">fn</span> greet(delta: <span class="ty">int</span>): <span class="ty">int</span>;
+}
+
+<span class="kw">fn</span> loadPlugin(path: <span class="ty">string</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    using <span class="kw">let</span> lib = <span class="kw">try</span> <span class="ty">Library</span>.open(path);
+    <span class="kw">try</span> lib.verifyAbi();
+    <span class="kw">try</span> lib.verifyInterface&lt;<span class="ty">Greeter</span>&gt;();
+    <span class="kw">if</span> (<span class="kw">let</span> make = lib.symbol&lt;<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">Greeter</span>&gt;(<span class="str">"greeter_make"</span>)) {
+        <span class="kw">let</span> g = make(<span class="num">5</span>);
+        println(g.greet(<span class="num">4</span>));
+    }
+    <span class="kw">let</span> _ = lib.tryUnload();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="c-in-the-package-native-and-native.vendor">C in the package (<code>[native]</code> and <code>[native.vendor]</code>)<a class="heading-anchor" href="#c-in-the-package-native-and-native.vendor" aria-label="Link to this section">#</a></h2>
+<p>Your own C sources live in the package and are compiled alongside your Lyric code via <code>lyric.toml</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native]</span>
+<span class="ty">sources</span> = [<span class="str">"native/*.c"</span>]
+<span class="ty">include</span> = [<span class="str">"native/include"</span>]
+<span class="ty">defines</span> = [<span class="str">"RAYLIB_STATIC"</span>, <span class="str">"LEVEL=2"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Every C source automatically sees <code>&lt;lyric.h&gt;</code> and the <code>include</code> directories of direct dependencies.
+Per-OS and per-target tables layer on top of <code>[native]</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native.linux]</span>
+<span class="ty">libs</span> = [<span class="str">"X11"</span>]
+<span class="ty">pkgConfig</span> = [<span class="str">"sdl2"</span>, <span class="str">"zlib"</span>]
+
+<span class="kw">[native.macos]</span>
+<span class="ty">frameworks</span> = [<span class="str">"Cocoa"</span>, <span class="str">"IOKit"</span>, <span class="str">"CoreVideo"</span>]
+
+<span class="kw">[native.x86_64-linux-gnu]</span>
+<span class="ty">archives</span> = [<span class="str">"native/lib/x86_64-linux-gnu/libraylib.a"</span>]
+
+<span class="kw">[native.windows]</span>
+<span class="ty">dylibs</span> = [{ dll = <span class="str">"native/windows/greet.dll"</span>, lib = <span class="str">"native/windows/libgreet.dll.a"</span> }]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>External C sources do not need to be copied into your repo: <code>[native.vendor]</code> fetches git tags/revs
+or SHA-256-pinned <code>.tar.gz</code>/<code>.zip</code> archives into the user cache, pins them in <code>lyric.lock</code>, and
+exposes them under <code>@name/</code> paths (add them cleanly with <code>lyric add &lt;name&gt; --vendor ...</code>):</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native.vendor]</span>
+<span class="ty">raylib</span> = { git = <span class="str">"https://github.com/raysan5/raylib"</span>, tag = <span class="str">"5.5"</span> }
+
+<span class="kw">[native]</span>
+<span class="ty">sources</span> = [<span class="str">"@raylib/src/rcore.c"</span>, <span class="str">"@raylib/src/utils.c"</span>]
+<span class="ty">include</span> = [<span class="str">"@raylib/src"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="bindings-from-headers-lyric-bindgen">Bindings from headers (<code>lyric bindgen</code>)<a class="heading-anchor" href="#bindings-from-headers-lyric-bindgen" aria-label="Link to this section">#</a></h2>
+<p>Rather than transcribing hundreds of <code>extern &quot;C&quot;</code> declarations by hand, let the build generate a
+target-accurate module from a C header:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native]</span>
+<span class="ty">bindings</span> = [{ header = <span class="str">"@raylib/src/raylib.h"</span>, module = <span class="str">"rl"</span> }]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Or write the generated module directly to stdout so you can inspect or check it in:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> bindgen native/geo.h --target x86_64-linux-gnu &gt; src/geo.lyr</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>bindgen</code> maps <code>const char *</code> to <code>?CStr</code>, <code>T *</code> to <code>?Ptr&lt;T&gt;</code>, C structs to <code>@Layout(C)</code> structs
+with <code>var</code> fields, function pointers to <code>extern &quot;C&quot; fn(...)</code>, enums to integer constants, and simple
+numeric/string <code>#define</code>s to constants, while listing unsupported constructs (unions, bitfields,
+<code>static inline</code> functions, function-like macros) in a comment at the bottom.</p>
+<h2 id="custom-builds-build.lyr-and-exporting-to-c-lib">Custom builds (<code>build.lyr</code>) and exporting to C (<code>--lib</code>)<a class="heading-anchor" href="#custom-builds-build.lyr-and-exporting-to-c-lib" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Build scripts (<code>build.lyr</code>)</strong>: place a <code>build.lyr</code> at the package root importing <code>std.build</code>
+when linking depends on environment variables, SDK paths, or target checks:
+<ul>
+<li><code>build.target()</code> (<code>triple</code>, <code>os</code>, <code>arch</code>, <code>isHost</code>), <code>build.rerunIfEnvChanged(...)</code>,
+<code>build.rerunIfChanged(...)</code>.</li>
+<li><code>build.cLibrary(name).sources(...).include(...).define(...).flags(...).compile()</code>.</li>
+<li><code>build.linkSearch(dir)</code>, <code>build.linkLib(name)</code>, <code>build.linkArchive(path)</code>,
+<code>build.linkFramework(name)</code>, <code>build.pkgConfig(name)</code>, <code>build.besideBinary(paths...)</code>.</li>
+<li><code>build.cEnv()</code> (<code>CC</code>, <code>AR</code>, <code>CFLAGS</code>) and <code>build.vendorDir(name)</code> for driving CMake/Make via
+<code>std.process.Command</code>.</li>
+<li>Dependency build scripts run only when opted in via <code>[trust] build-scripts = [&quot;dep&quot;]</code> in
+<code>lyric.toml</code>.</li>
+</ul>
+</li>
+<li><strong>Exporting Lyric to C</strong>: mark <code>pub fn</code>s with <code>@Export</code> (or <code>@Export(&quot;c_symbol&quot;)</code>) in
+<code>src/lib.lyr</code> and run <code>lyric build --lib</code> (or <code>--shared</code>) to emit <code>lib&lt;name&gt;.a</code> / shared library +
+<code>&lt;name&gt;.h</code> (see <a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/embedded-host"><code>examples/embedded-host</code></a>).</li>
+<li><strong>Linker diagnostics</strong>: <code>LYR-LNK0001</code> flags missing symbols at their <code>extern &quot;C&quot;</code> declaration,
+<code>LYR-LNK0002</code> flags missing libraries/frameworks in <code>lyric.toml</code>, and <code>LYR-LNK0003</code> flags
+duplicate symbols across packages. Build with <code>-v</code> to inspect exact <code>zig cc</code> invocations.</li>
+</ul>
+<p>The next chapter explores compile-time computation and metaprogramming:
+<a href="../../book/comptime-and-macros/">Comptime and macros</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/comptime-and-macros/">← Comptime and macros</a><a class="next" href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages) →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#calling-c-with-extern-c">Calling C with extern "C"</a></li>
+<li class="level-2"><a href="#c-strings-cstr-and-function-pointer-coercions">C strings (CStr) and function-pointer coercions</a></li>
+<li class="level-2"><a href="#layoutc-structs-enums-and-interfaces">@Layout(C) structs, enums, and interfaces</a></li>
+<li class="level-3"><a href="#structs">Structs</a></li>
+<li class="level-3"><a href="#enums-and-cenum">Enums and CEnum</a></li>
+<li class="level-3"><a href="#layoutc-interfaces-abi-stable-vtables">@Layout(C) interfaces (ABI-stable vtables)</a></li>
+<li class="level-3"><a href="#nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (?extern "C" fn(...))</a></li>
+<li class="level-2"><a href="#unsafe.and-ptrt">unsafe { ... } and Ptr&lt;T&gt;</a></li>
+<li class="level-2"><a href="#callbacks-gchandlet-and-errors-across-c">Callbacks, GcHandle&lt;T&gt;, and errors across C</a></li>
+<li class="level-2"><a href="#dynamic-shared-libraries-library">Dynamic shared libraries (Library)</a></li>
+<li class="level-2"><a href="#c-in-the-package-native-and-native.vendor">C in the package ([native] and [native.vendor])</a></li>
+<li class="level-2"><a href="#bindings-from-headers-lyric-bindgen">Bindings from headers (lyric bindgen)</a></li>
+<li class="level-2"><a href="#custom-builds-build.lyr-and-exporting-to-c-lib">Custom builds (build.lyr) and exporting to C (--lib)</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

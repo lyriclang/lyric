@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Projects — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Specification</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../spec/">Specification</a></li>
+<li><a href="../../spec/01-lexical/">Lexical structure</a></li>
+<li><a href="../../spec/02-grammar/">Grammar</a></li>
+<li><a href="../../spec/03-types/">Types and values</a></li>
+<li><a href="../../spec/04-modules/">Modules and packages</a></li>
+<li><a href="../../spec/05-interfaces/">5. Interfaces and conformance</a></li>
+<li><a href="../../spec/06-errors/">6. Errors</a></li>
+<li><a href="../../spec/07-statements/">Statements</a></li>
+<li><a href="../../spec/08-expressions/">Expressions</a></li>
+<li><a href="../../spec/09-patterns/">Patterns</a></li>
+<li><a href="../../spec/10-concurrency/">Concurrency</a></li>
+<li><a href="../../spec/11-metaprogramming/">Metaprogramming</a></li>
+<li><a href="../../spec/12-stdlib/">The standard library contract</a></li>
+<li><a href="../../spec/13-abi/">ABI and embedding</a></li>
+<li><a href="../../spec/14-cli/">The command line</a></li>
+<li><a class="current" href="../../spec/15-project/">Projects</a></li>
+<li><a href="../../spec/16-diagnostics/">Diagnostics</a></li>
+<li><a href="../../spec/appendix-a-diagnostics/">Appendix A — Diagnostic catalogue</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Spec" data-pagefind-meta="area:Spec">
+<h1>Projects</h1>
+<blockquote>
+<p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 Tooling and interop W2/W3</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 Modules</a>.</p>
+</blockquote>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
+<p><code>lyric.toml</code>, profiles, targets, the lock file, <code>out/</code>, build scripts and their trust rule, reproducibility.</p>
+<h2 id="1-the-manifest">1. The manifest<a class="heading-anchor" href="#1-the-manifest" aria-label="Link to this section">#</a></h2>
+<p>A package's manifest, <code>lyric.toml</code> at its root, is read and never run
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P1</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases; the TOML subset in the
+toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ManifestTests</code>), the programs and the toolchain pin
+in <code>ProgramTests</code>.</p>
+<ol>
+<li>A manifest is <strong>TOML</strong>, the part of it a manifest needs: tables and arrays of tables; bare,
+quoted and dotted keys; basic and literal strings, integers, booleans, arrays and inline
+tables; comments. Floats, dates and times, and multi-line strings are refused, as is what TOML
+itself refuses — a key or a table defined twice, a value where a table is needed
+(<code>LYR-PKG0001</code>, at its line and column).</li>
+<li><strong><code>[package]</code></strong> is required. Its <code>name</code> is a lowercase letter followed by lowercase letters,
+digits and <code>_</code> — the first segment of every module path of the package
+(<a href="../../spec/04-modules/">04 §2</a>) — and not <code>std</code>, the standard library's (07 M3, D1). Its <code>version</code> is
+a semantic version, <code>MAJOR.MINOR.PATCH</code> with optional pre-release and build parts. Its
+<code>edition</code> names the edition of the language the package is written in (07 V9): <code>&quot;5&quot;</code>, the one
+there is, and the default. A missing or malformed field is refused (<code>LYR-PKG0002</code>).</li>
+<li><code>[package]</code> may also hold <code>description</code>, <code>license</code> and <code>repository</code> — strings — and <code>authors</code>,
+an array of strings: they describe the package and change no build (<code>LYR-PKG0002</code> for another
+type).</li>
+<li>A key or a section the toolchain does not know is refused (<code>LYR-PKG0003</code>), as an unknown option
+is (<a href="../../spec/14-cli/">14 §1.1</a>). <code>[dependencies]</code>, <code>[override]</code>, <code>include</code> and <code>exclude</code> are §2's.
+<code>[lib]</code> configures library artifacts (<code>kind = [&quot;static&quot;]</code>, <code>[&quot;shared&quot;]</code>, or <code>[&quot;static&quot;, &quot;shared&quot;]</code>,
+<a href="../../spec/13-abi/">13 §4</a>).
+<code>[profile]</code> is §4's, <code>[native]</code> §5's, <code>[build-dependencies]</code> and <code>[trust]</code> §8's. <code>[lints]</code>
+holds <code>allow</code>, <code>warn</code> and <code>deny</code>, each an array of lints, groups or <code>warnings</code> — the levels of the
+package's lints in its files (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>): <code>[lints] deny = [&quot;unused&quot;]</code>; a
+selector that names nothing, or stands in two of them, is refused (<code>LYR-PKG0002</code>), another key
+(<code>LYR-PKG0003</code>).</li>
+<li>A package's <strong>programs</strong> are its <code>src/main.lyr</code>, whose binary is named after the package
+(<a href="../../spec/14-cli/">14 §1.2</a>), and each <code>[[bin]]</code>: <code>name = &quot;tool&quot;</code> — a lowercase letter, then
+letters, digits, <code>_</code> and <code>-</code> —, its binary's, and <code>entry = &quot;src/tool.lyr&quot;</code>, a module of the
+package under <code>src/</code> (<code>LYR-PKG0002</code>, as for an entry that is no file and for two programs of
+one name; another key is <code>LYR-PKG0003</code>). Without any program, the package is a library (P2).
+A package's <strong>root module</strong> is its <code>src/lib.lyr</code> (<a href="../../spec/04-modules/">04 §2</a> rule 1a), what
+<code>import geo { … }</code> names; it is no program, and a package may hold both.
+<code>lyric build</code> builds every program; <code>run</code> and <code>--emit</code> the one <code>--bin</code> names, else
+<code>src/main.lyr</code>'s, else the only one — of several, <code>--bin</code> names it (<code>LYR-CLI0007</code>).</li>
+<li><strong><code>toolchain = &quot;5.1&quot;</code></strong> — or <code>&quot;&gt;=5.1&quot;</code> — in <code>[package]</code> is the least toolchain that builds the
+package (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P12</a>): a toolchain below what any package of the program asks
+for refuses the program (<code>LYR-PKG0009</code>, exit 2, <a href="../../spec/14-cli/">14 §1.3</a>), a development build of
+a version counting as that version. <strong><code>toolchain = &quot;5.0.0-dev.20261119&quot;</code></strong>, a version of three
+numbers with <code>-dev.</code> and a day of eight digits, is the least development build: the development
+build of that version from that day or a later one meets it, and so does every release of that
+version or after it; the part after <code>+</code> is not compared. Another form is refused
+(<code>LYR-PKG0002</code>). The root package's
+pin also chooses the toolchain: a command in the package is handed to an installed toolchain
+that meets it, where the one started does not (<a href="../../spec/14-cli/">14 §13</a> rule 11).</li>
+<li><strong><code>comptimeBudget = 100_000_000</code></strong> in <code>[package]</code> is the steps one <code>comptime</code> site may take
+(<a href="../../spec/11-metaprogramming/">11 §2</a> rule 5), for the whole program but the standard library where
+it stands in the root manifest; a dependency's changes no build. A number that is not positive, or another value,
+is refused (<code>LYR-PKG0002</code>).</li>
+</ol>
+<h2 id="2-dependencies">2. Dependencies<a class="heading-anchor" href="#2-dependencies" aria-label="Link to this section">#</a></h2>
+<p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
+their own directories, and the git repositories they read as their versions
+(<a href="https://github.com/lyriclang/lyric-spec/blob/30a4a5eafd2a7baea74fdbe5cc600fcce241d813/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
+<ol>
+<li><code>[dependencies]</code> names them, each where it is read from: a directory,
+<code>geo = { path = &quot;../geo&quot; }</code>, relative to the manifest — or a git repository,
+<code>http = { git = &quot;https://…&quot;, tag = &quot;v1.2.0&quot; }</code>. The directory, or the root of the
+repository, holds a manifest that names the package (<code>LYR-PKG0004</code>). A version alone,
+<code>geo = &quot;1.2&quot;</code>, is a registry's form, and 5.0 has no registry (<code>LYR-PKG0003</code>) (07 P8).</li>
+<li>A git dependency reads <strong>one revision</strong> of its repository
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P9</a>): a <code>tag</code>, a <code>branch</code>, a commit — <code>rev</code>, its id or the first 7 to
+64 hexadecimal digits of it — or, naming none, the branch the repository's <code>HEAD</code> names. Its
+<code>git</code> is a URL — <code>https://</code>, <code>http://</code>, <code>ssh://</code>, <code>git://</code>, <code>file://</code> — or <code>user@host:path</code>
+(<code>LYR-PKG0002</code>, as for two revisions, or a revision beside a <code>path</code>). The URL is compared,
+cached and locked in its <strong>normal form</strong> (the review's M7-10): a <code>/</code> and a <code>.git</code> at the end
+dropped, the scheme and the host in lower case — <code>HTTPS://Example.com/org/geo.git/</code> and
+<code>https://example.com/org/geo</code> are one repository; the rest keeps its case, and <code>https://</code> and
+<code>ssh://</code> to one host stay two. A revision the repository does not have, or a repository
+without a package at its root, is refused (<code>LYR-PKG0006</code>), and so is a tag that is a version
+over a manifest that gives another — <code>v1.2.0</code> where the manifest says <code>version = &quot;1.1.0&quot;</code>:
+the build chooses among versions by the tag. A repository that cannot be reached is the
+environment's failure (<code>LYR-PKG0007</code>, exit 2, <a href="../../spec/14-cli/">14 §1.3</a>).</li>
+<li>What is read from git is kept in the <strong>user's cache</strong>, not in the project: each repository
+once, each revision's package once, for every project that reads it (P9; 07 P10). A tag or a
+commit the cache holds is not fetched again; a branch, or no revision, is read where the lock
+holds it (§3), and at its head — fetched — where the lock holds nothing for it yet.
+<strong><code>--offline</code></strong> fetches nothing: what the cache does not hold is refused (<code>LYR-PKG0007</code>).</li>
+<li>A package read from git is its <strong>package content</strong> (11 P8): its manifest, <code>src/</code>,
+<code>native/</code>, <code>build.lyr</code>, and the files <code>README*</code> and <code>LICENSE*</code> at its root — not <code>tests/</code>,
+not <code>out/</code>. <code>[package] include = […]</code> names the files instead of that default — the
+manifest belongs always —, and <code>exclude = […]</code> takes files out. A pattern is relative to the
+package's root, <code>/</code> between directories; <code>*</code> stands for any characters within a directory,
+<code>?</code> for one, <code>**</code> for any number of directories, and a pattern that names a directory holds
+what lies below it (<code>LYR-PKG0002</code> for another form). A module outside the content is not
+there (<code>LYR-RES0003</code>). A package read from git names its own dependencies by git: a directory
+is no part of it (<code>LYR-PKG0004</code>).</li>
+<li>A module imports from its own package, from <code>std</code>, and from the packages its package's
+manifest declares — not from what those depend on (<code>LYR-RES0014</code>) (07 P6).</li>
+<li>A program holds <strong>one package of each name</strong> (07 P3). <strong>Versions of one repository</strong> are one
+package: a tag that is a semantic version, <code>v1.2.0</code> or <code>1.2.0</code>, asks for that version or a
+later one of its <strong>line</strong> — the same major version; below 1, the same minor; below 0.1, the
+version alone (07 P2) —, and of all the versions the graph asks for, directly or through a
+version read on the way, the build takes the greatest: the least that satisfies them all
+(<strong>minimal version selection</strong>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 P4</a>). Any other two sources for one name —
+two directories, two repositories, two revisions of one, versions of two lines — are refused
+(<code>LYR-PKG0005</code>), unless the root manifest's <code>[override] units = { path = &quot;…&quot; }</code> picks the one — read wherever the graph
+asks for <code>units</code>, and what it replaces is not read at all, not fetched either (07 P7). An
+override reads a directory (<code>LYR-PKG0003</code> for the git form); an override in another
+package's manifest is not read. No package depends on itself, at once or through others: a
+<strong>cycle</strong> is refused with its path, <code>app -&gt; geo -&gt; app</code> (<code>LYR-PKG0010</code>; the review's M7-6) — a
+package's dependencies are built before it, and a cycle has no first one.</li>
+<li>A <strong>library</strong> — a package without <code>src/main.lyr</code> — builds as a check: every module of it
+through the compiler, nothing built (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 B6</a>); <code>lyric run</code> has no program there
+(<code>LYR-CLI0005</code>).</li>
+</ol>
+<h2 id="3-the-lock-file">3. The lock file<a class="heading-anchor" href="#3-the-lock-file" aria-label="Link to this section">#</a></h2>
+<p>What a build read from git, kept so that the next build reads the same
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 P5</a>): minimal version selection makes the choice, the lock makes the content
+reproducible.</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their <code>lyric.lock</code>;
+the toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>LockTests</code>).</p>
+<ol>
+<li><strong><code>lyric.lock</code></strong>, beside the root manifest, holds every revision of a git repository the
+graph read — the versions chosen and the ones read on the way —, each with its package's name
+and version, its repository and revision, the <strong>commit</strong> it was, and the <strong>hash</strong> of its
+package content (§2): SHA-256 over one line per file — the file's SHA-256 in hexadecimal, two
+spaces, its path with <code>/</code> between directories —, the lines sorted by path; written <code>h1:</code> and
+base64 — and the source trees from git a build read (§5 rule 15). The toolchain writes the
+lock — only when what it holds changes, and none for a program that reads nothing from git —,
+and it is checked in with the manifest. A dependency's lock is not read.</li>
+<li>A build reads a revision the lock holds <strong>at the commit the lock holds</strong>: a branch stays where
+it was locked, and a tag moved in the repository too. Content that is not what the lock holds
+is refused, as is a locked commit the repository does not have (<code>LYR-PKG0008</code>). What the lock
+does not hold yet is resolved and added; what the graph no longer reads is dropped. A lock that
+is not one is refused (<code>LYR-PKG0001</code>, <code>LYR-PKG0002</code>).</li>
+<li><strong><code>lyric update [&lt;package&gt;…]</code></strong> reads every package from git anew — or those it names, the
+others staying at their commits —, fetching their repositories first, and writes the lock: a
+branch moves to its head, a moved tag to its commit. A tag of the root manifest that is a
+version is first <strong>raised to the newest tag of its line</strong> the repository has (the review's
+M7-8) — never another major version; below 1, never another minor; a pre-release only for a
+pre-release — and written on its line of <code>lyric.toml</code>, the rest of the file as it was; a
+dependency's own manifest is its own, and a branch, a commit or a tag that is no version stays.
+A name that no package read from git has is refused (<code>LYR-CLI0003</code>).</li>
+<li>Under <strong><code>--locked</code></strong> (the review's M7-9), <code>build</code>, <code>run</code> and <code>test</code> take the lock <strong>as it
+is</strong> and write nothing: a revision the graph reads that the lock does not hold is refused
+before anything is fetched, and so is a lock that holds what the graph does not read, or no
+lock where the program reads from git (<code>LYR-PKG0011</code>, exit 1). A program that reads nothing
+from git needs none. Without the flag a build writes the lock on (rule 1).</li>
+</ol>
+<h2 id="4-profiles">4. Profiles<a class="heading-anchor" href="#4-profiles" aria-label="Link to this section">#</a></h2>
+<p>How a program is built — the compiler's settings, not the program
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P3</a>).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases whose manifest changes the
+built-in profiles the suite builds with; the toolchain's own tests (<code>tests/Lyric5.Tests</code>,
+<code>ProfileTests</code>, <code>LtoTests</code>).</p>
+<ol>
+<li><strong><code>debug</code>, <code>release</code>, <code>asan</code> and <code>tsan</code></strong> are built in. <code>[profile.&lt;name&gt;]</code> changes a built-in
+profile, or names one of the manifest's own — a lowercase letter, then letters, digits, <code>_</code>
+and <code>-</code> —, which <strong>inherits</strong> from another, <code>inherits = &quot;release&quot;</code>, the chain ending in a
+built-in one. A built-in profile inherits from nothing, a manifest's own profile always does,
+and none inherits from itself (<code>LYR-PKG0002</code>). Only the root manifest's profiles count: the
+program is built one way. <code>out/&lt;profile&gt;/</code> is named after the profile
+(<a href="../../spec/14-cli/">14 §1.2</a>).</li>
+<li>A profile sets <strong>fields</strong>: <code>opt</code>, the C optimization level from 0 to 3; <code>debugInfo</code>, <code>lto</code>,
+<code>denyWarnings</code>, <code>overflowChecks</code>, <code>fastMath</code>, each <code>true</code> or <code>false</code>; <code>gc</code>, <code>&quot;immix&quot;</code> or
+<code>&quot;boehm&quot;</code>; and <code>runtime</code>, <code>&quot;static&quot;</code> or <code>&quot;shared&quot;</code> (<code>LYR-PKG0002</code> for another type or value,
+<code>LYR-PKG0003</code> for another key). A field a
+profile does not set is the one it inherits — as the manifest has that profile. The built-in
+ones: <code>debug</code> <code>opt = 0</code>, <code>release</code> <code>opt = 2</code>, the sanitizers' <code>opt = 1</code>; all four with
+<code>debugInfo</code>, <code>overflowChecks</code> and <code>runtime = &quot;static&quot;</code>, none with <code>lto</code>, <code>denyWarnings</code> or
+<code>fastMath</code>, all with <code>gc = &quot;immix&quot;</code>.</li>
+<li><strong><code>overflowChecks = false</code></strong> makes integer overflow wrap instead of panicking, for the whole
+program (<a href="../../spec/03-types/">03 §1.6</a>). Nothing is without the checks unless a profile says so.</li>
+<li><strong><code>denyWarnings = true</code></strong> fails a compilation that warns: it is <code>-D warnings</code>
+(<a href="../../spec/16-diagnostics/#5-lints">16 §5</a> rule 8) — each warning is an error, its note naming the profile.</li>
+<li><strong><code>fastMath = true</code></strong> lets the C compiler treat the program's floating point as not
+IEEE-exact (<a href="../../spec/03-types/">03 §1.6</a>); the runtime's stays exact.</li>
+<li><strong><code>lto = true</code></strong> lets the C compiler optimize across the program, the native parts
+(<a href="#5-the-native-part">§5</a>) and the runtime as they are linked — ThinLTO. A target whose linker
+takes none — macOS, with the toolchain's C compiler — is built without it, not refused. What a
+program does is the same either way.</li>
+<li><strong><code>gc</code></strong> chooses the runtime's collector
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L1</a>):
+<code>&quot;immix&quot;</code>, its own, or <code>&quot;boehm&quot;</code>, the Boehm–Demers–Weiser collector it began with, kept to
+compare against. What a program does is the same under either; what it costs in time and
+memory is not.</li>
+</ol>
+<h2 id="5-the-native-part">5. The native part<a class="heading-anchor" href="#5-the-native-part" aria-label="Link to this section">#</a></h2>
+<p>C a package brings with it, compiled with the program and linked into it
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 B5</a>; <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code> and <code>conformance/cases/15-project/</code>, package cases
+that call their native part or whose manifest a rule refuses; the toolchain's own tests
+(<code>tests/Lyric5.Tests</code>, <code>NativeTests</code>, <code>VendorTests</code>, <code>BindingsTests</code>, <code>LinkDiagnosticsTests</code>, <code>LinkerTextTests</code>).</p>
+<h3 id="51-sources">5.1 Sources<a class="heading-anchor" href="#51-sources" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><code>[native]</code> names <code>sources</code>, patterns of the package's files as §2's <code>include</code> has them — the C
+sources compiled with the program under its profile —, <code>include</code>, directories of the package
+the sources find their includes in, and <code>libs</code>, libraries linked by name (<code>-lz</code>). Another key
+than this section's is refused (<code>LYR-PKG0003</code>), as is another form of an entry (<code>LYR-PKG0002</code>).</li>
+<li><code>[native.linux]</code>, <code>[native.windows]</code> and <code>[native.macos]</code> take the same keys: what a build for
+that operating system gets on top of <code>[native]</code>.</li>
+<li>Every package of the program brings its native part — a dependency's too —, and each library is
+linked once. The C functions of a native part are called through <code>extern &quot;C&quot;</code>
+(<a href="../../spec/13-abi/">13 §2</a>).</li>
+<li><strong><code>[native.&lt;triple&gt;]</code></strong> — a Tier 1 or Tier 2 target's triple, <code>[native.x86_64-windows-gnu]</code> —
+takes the same keys, and what a build for that target gets comes on top of <code>[native]</code> and of its
+operating system's table: the three tables are <strong>layered</strong>, each list the one before with its
+own entries after. A triple no tier holds is refused (<code>LYR-PKG0003</code>).</li>
+<li><strong><code>defines = [&quot;RAYLIB_STATIC&quot;, &quot;LEVEL=2&quot;]</code></strong> are the package's sources' preprocessor
+definitions, <code>NAME</code> or <code>NAME=value</code>, <code>NAME</code> a C identifier (<code>LYR-PKG0002</code>). The manifest takes no
+other flag for the C compiler: one that names the machine or a path outside the package would
+break §6 and the builds for other targets.</li>
+<li>A native source finds, besides its package's <code>include</code>, the toolchain's <strong><code>&lt;lyric.h&gt;</code></strong>
+(<a href="../../spec/13-abi/#4-exports-and-libraries">13 §4</a>) and the <code>include</code> of each package its package
+declares as a dependency — not of the packages those depend on (§2 rule 5). Of the toolchain's
+headers only <code>lyric.h</code> is promised.</li>
+</ol>
+<h3 id="52-linking">5.2 Linking<a class="heading-anchor" href="#52-linking" aria-label="Link to this section">#</a></h3>
+<ol start="7">
+<li><p><strong><code>archives = [&quot;native/lib/libz.a&quot;]</code></strong> are static libraries the package brings, prebuilt — files
+of the package's content (§2) or of a source tree (§5.3): each is linked <strong>by its path</strong>, not
+searched for. A file outside the content, or one that is not there, is refused when the build
+needs it (<code>LYR-PKG0002</code>). An archive is built for one
+target, so it stands in the table of its triple (rule 4) as a rule. On Windows an archive is
+promised to link where it was built for the GNU ABI — by MinGW or zig cc —, not by MSVC.</p>
+</li>
+<li><p><strong><code>dylibs</code></strong> are shared libraries the package brings, prebuilt — files of the package's content
+or of a source tree, linked <strong>by their path</strong>. A shared library is built for one target, so
+<code>dylibs</code> is a key of the operating systems' and the triples' tables only (<code>LYR-PKG0003</code> in
+<code>[native]</code>): on Linux and macOS each entry is the path of a <code>.so</code> or a <code>.dylib</code>
+(<code>&quot;native/linux/libfoo.so&quot;</code>); on Windows <code>{ dll = &quot;native/win/foo.dll&quot;, lib = &quot;native/win/libfoo.dll.a&quot; }</code>, the DLL and its import library, for the GNU ABI as rule 7 has it.
+Another form, a file outside the content, or a shared library named in <code>archives</code> is refused
+(<code>LYR-PKG0002</code>). The build puts each beside every binary it makes of the program, as §8 rule 3.2
+puts a file there, and with the same rules: the binary searches its own directory first, no
+directory of the machine is written into it, and two files of one name stop the build. A
+Mach-O library whose install name does not begin with <code>@rpath/</code> would not be found there, and an
+ELF library without a <code>soname</code> would be recorded by the path it was linked from — the
+machine's; each is refused (<code>LYR-BLD0006</code>, exit 1), the message saying how to name it. A shared library of
+the system is linked by name (<code>libs</code>); one the program finds while it runs is <code>std.ffi</code>'s
+<code>Library</code> (<a href="../../spec/13-abi/">13 §5</a>). <em>(Rule 8 replaces, the same day, a rule that refused every
+shared library of a package — <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11, E3′</a>.)</em></p>
+</li>
+<li><p><strong><code>frameworks = [&quot;Cocoa&quot;]</code></strong> are macOS frameworks, linked as <code>-framework Cocoa</code>: a key of
+<code>[native.macos]</code> and of the macOS triples' tables only (<code>LYR-PKG0003</code> elsewhere).</p>
+</li>
+<li><p><strong><code>pkgConfig = [&quot;sdl2&quot;]</code></strong> names libraries of the system as <code>pkg-config</code> knows them: a build for
+the host asks <code>pkg-config --cflags --libs</code> — or the program the environment's <code>PKG_CONFIG</code>
+names — and gives what it says about include directories and definitions to the package's
+sources and to its bindings (§5.4), its directories and libraries to the link as <code>libs</code> are
+linked, its frameworks as rule 9's, and every other flag to the link as it is. <code>pkg-config</code>
+missing, or a name it does not know, stops the build (<code>LYR-BLD0004</code>, exit 2).</p>
+</li>
+<li><p><strong>What only the host has</strong>: a framework comes from the macOS SDK and a name of <code>pkgConfig</code> from
+the host's system, so a build for another target that needs one is refused before it compiles
+(<code>LYR-BLD0004</code>, exit 2, naming the package and the key). <em>(Informative: with the toolchain's C
+compiler a build for Windows links Windows' system libraries from any host; a build for Linux
+links a library of the system beside libc only on a Linux host, and one for macOS a framework
+only on the Mac it is for: zig finds the SDK's frameworks for the Mac it runs on, and for no
+target named — another Mac's included.)</em></p>
+</li>
+<li><p>The link takes, in this order: the program's objects and the native parts' — the packages
+<strong>before the packages they depend on</strong>, the root's first —, their <code>archives</code> and <code>dylibs</code> in that order, the
+libraries by name and from <code>pkgConfig</code>, then the frameworks; each archive, library and framework
+once, where it first stands. A link that fails is read for what failed it, and each such
+finding is said, exit 2 (<a href="../../spec/14-cli/">14 §1.3</a>):</p>
+<ul>
+<li>a symbol nothing the link takes defines — <code>LYR-LNK0001</code>, at the <code>extern</code> declaration of
+the program that names it, else with what references it;</li>
+<li>a library or a framework the linker does not find — <code>LYR-LNK0002</code>, at the line of the
+manifest whose <code>libs</code> or <code>frameworks</code> names it, else naming the build script or the
+<code>pkgConfig</code> that gave it;</li>
+<li>a symbol two inputs define — <code>LYR-LNK0003</code>, naming who defines it: a package, the
+program, the runtime.</li>
+</ul>
+<p>What the linker says that none of them is said as it is (<code>LYR-BLD0001</code>) — the reading never
+guesses. <em>(Informative: the toolchain reads lld, zig's Mach-O linker, ld64 and GNU ld.)</em> A C
+source that includes a header no directory holds fails its compile (<code>LYR-BLD0001</code>) with the
+directories it was searched in. A binary is linked anew
+where an archive's or a shared library's bytes changed, not only its time.</p>
+</li>
+</ol>
+<h3 id="53-source-trees">5.3 Source trees<a class="heading-anchor" href="#53-source-trees" aria-label="Link to this section">#</a></h3>
+<ol start="13">
+<li><p><strong><code>[native.vendor]</code></strong> names <strong>source trees</strong>: C that the package does not hold and that is no
+package — no manifest, no modules. <code>raylib = { git = &quot;https://…&quot;, tag = &quot;5.5&quot; }</code> is a revision
+of a repository, read as §2 rule 2 reads one (<code>branch</code>, <code>rev</code>, or none), cached and locked as
+§2 rule 3 and §3 have it, its content every file of the commit; <code>sqlite = { url = &quot;https://…/sqlite.zip&quot;, hash = &quot;sha256:…&quot; }</code> is a file loaded from <code>https://</code>, <code>http://</code> or
+<code>file://</code> — its <code>hash</code> is its SHA-256, 64 hexadecimal digits, and makes the way it came
+irrelevant —, a tar compressed with gzip or a zip, told by its bytes, not its name, and
+unpacked with a single top directory left out. A name is a lowercase letter, then letters,
+digits, <code>_</code> and <code>-</code>; another key or form is refused (<code>LYR-PKG0002</code>). <em>(A tar compressed with xz
+is no tree in 5.0; such a tree comes from git.)</em></p>
+</li>
+<li><p>A path of the native part — in <code>sources</code>, <code>include</code>, <code>archives</code>, <code>dylibs</code> and <code>bindings</code> — that
+begins with <strong><code>@name/</code></strong> lies in the tree <code>name</code>; a name <code>[native.vendor]</code> does not hold is
+refused (<code>LYR-PKG0002</code>). A tree's file is no part of the package's content (§2 rule 4) and is
+not refused for it; one that is not there is refused when the build needs it (<code>LYR-PKG0002</code>).
+A tree is the package's own: another package's <code>@name</code> is another tree, and two packages that
+compile one tree define its symbols twice (rule 12).</p>
+</li>
+<li><p>A tree is read <strong>only where a build needs it</strong>: where a table that holds for the build's target
+names it. <code>lyric check</code> reads only those its bindings need (§5.4); <code>lyric metadata</code> and the
+editor read none. What a build reads is
+fetched into the user's cache — a URL's file once by its hash, unpacked once —, under
+<code>--offline</code> not at all (<code>LYR-PKG0007</code>). A URL without <code>hash</code> is refused, the message giving the
+hash of what it loaded (<code>LYR-PKG0002</code>); a file whose hash is another is refused, the message
+giving both (<code>LYR-PKG0008</code>), as is a revision whose content is not what the lock holds; a
+revision the repository does not have (<code>LYR-PKG0006</code>); a repository or a URL that cannot be
+reached is the environment's (<code>LYR-PKG0007</code>, exit 2).</p>
+<p>The lock (§3) holds a <strong>git tree</strong> a build read as it holds a package read from git — its
+repository, revision, commit and the hash of its content —, written <code>kind = &quot;native&quot;</code>, with
+<code>of</code>, the name of the package whose tree it is, and no <code>version</code>; a URL's tree is held by its
+<code>hash</code> in the manifest, not in the lock. A build adds the trees it resolved; reading the graph
+keeps the trees a manifest of the graph still names so and drops the rest — a tree no build
+has needed is not held. Under <code>--locked</code> a build that needs a tree the lock does not hold is
+refused (<code>LYR-PKG0011</code>), as §3 rule 4 refuses a revision. <strong><code>lyric update</code></strong> reads the trees
+the lock holds anew — those it names, or every one —, a branch at its head and a moved tag at
+its commit; a tree's tag is not raised, as a tree has no version.</p>
+</li>
+<li><p>A tree runs nothing: it is compiled, as the package's sources are, and no trust is asked for it
+(§8 rule 6). What an archive does, its bytes say; the lock holds them.</p>
+</li>
+</ol>
+<h3 id="54-bindings">5.4 Bindings<a class="heading-anchor" href="#54-bindings" aria-label="Link to this section">#</a></h3>
+<ol start="17">
+<li><p><strong><code>bindings = [{ header = &quot;@raylib/src/raylib.h&quot;, module = &quot;rl&quot; }]</code></strong> makes a <strong>module of the
+package from a C header</strong>: <code>rl</code> in <code>game</code> is the module <code>game.rl</code>, a path of segments as §2's
+modules have, each a lowercase letter, then letters, digits and <code>_</code> (<code>LYR-PKG0002</code>). Its
+declarations are <code>pub</code>, its names C's. A module of that path under <code>src/</code>, <code>gen/</code> or <code>tests/</code>
+is refused (<code>LYR-RES0016</code>). The packages that declare the package as a dependency import it as
+any of its modules. <code>bindings</code> is a key of every table of rule 4, layered as the others.</p>
+</li>
+<li><p>The module is made <strong>for the build's target</strong>, from what the C compiler reads of the header
+with the package's <code>include</code> and <code>defines</code> — C's types differ between targets. It holds the
+declarations of the header and of the headers beside and below it, in the order they come, not
+the system's:</p>
+<ul>
+<li>a function as <code>extern &quot;C&quot; fn</code> (<a href="../../spec/13-abi/">13 §2</a>), with <code>...</code> where it is variadic;</li>
+<li>a struct as a <code>@Layout(C)</code> struct of the same fields (<a href="../../spec/13-abi/">13 §3</a> rule 4), each <code>var</code>
+— C writes any of them —; a struct C declares without its fields as <code>Ptr&lt;void&gt;</code> where a
+pointer names it;</li>
+<li>an enum's constants as module-level constants of its integer type, and the enum's name as an
+alias of that type;</li>
+<li>a <code>typedef</code> as an alias (<a href="../../spec/03-types/">03 §10</a>), a pointer to a C function as its type
+<code>extern &quot;C&quot; fn(…) -&gt; R</code>;</li>
+<li>a <code>#define</code> whose body is one integer literal, or one string literal, as a constant.</li>
+</ul>
+<p>The C types as <a href="../../spec/13-abi/">13 §2–§3</a> cross them: the integers by their width on the target —
+<code>char</code> as the target's <code>int8</code> or <code>uint8</code>, <code>size_t</code> as <code>uint</code>, <code>ptrdiff_t</code> as <code>int</code> —, <code>float</code>
+and <code>double</code>, <code>bool</code>; <code>const char *</code> as <code>?CStr</code>; any other <code>T *</code> as <code>?Ptr&lt;T&gt;</code>, <code>void *</code> as
+<code>?Ptr&lt;void&gt;</code>; an array parameter as the pointer it is. In a <strong>field</strong> a pointer is <code>?Ptr&lt;T&gt;</code> or
+<code>?CStr</code> as well; a C function's pointer is its type, not optional — 13 §3 rule 4 takes none —,
+so a null there is the program's to look for; and an array of arrays is one array of all their elements,
+<code>float m[4][4]</code> as <code>float32[16]</code>, laid out alike. A constant is a <code>pub let</code>: an enum's of its
+integer type; a <code>#define</code>'s integer of the type C gives the literal — the first of <code>int32</code> and
+<code>int</code> it fits, unsigned with a <code>u</code> suffix or where a hexadecimal or octal one needs it, <code>int</code>
+or <code>uint</code> with an <code>l</code> —, so that it goes where C's <code>int</code> goes; its string as <code>string</code>. A name
+that is a word of Lyric or a builtin type's name gets a <code>_</code> after it: <code>string</code> as <code>string_</code>.</p>
+</li>
+<li><p>What it cannot write — a union, a bit field, a struct with one, a function-like macro, a
+<code>static inline</code> function, a variable, a declaration that needs one of them — is <strong>left out</strong>,
+and the module's last lines list each by its name, its file and line, and why; a <code>#define</code>
+with an empty body — an include guard — is passed over. No lint looks at the module
+(<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>): it is written by the toolchain, as a dependency's
+modules are written by others.</p>
+</li>
+<li><p>A header that does not compile, or a module the toolchain cannot write — a C compiler that
+writes no syntax tree, which only zig cc and clang do —, stops the build (<code>LYR-BLD0005</code>, exit 1)
+with what the C compiler said. The module is made anew where the
+header, a header it reads, the <code>defines</code>, the target or the toolchain changed.</p>
+</li>
+<li><p><strong><code>lyric bindgen</code></strong> writes the module one entry makes to standard output, to keep it under
+<code>src/</code> instead (<a href="../../spec/14-cli/">14 §2</a> rule 6).</p>
+</li>
+</ol>
+<h2 id="6-reproducibility">6. Reproducibility<a class="heading-anchor" href="#6-reproducibility" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P6</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ReproducibilityTests</code>): one
+package built in two directories a second apart — for the host in both built-in profiles, and for
+each operating system from any host — compared byte for byte.</p>
+<ol>
+<li>The same sources, options, toolchain and C compiler give the <strong>same bytes</strong> — wherever the
+package lies, wherever the build runs from, and whenever it is built. A binary carries no time
+stamp, and no path of the machine that built it: a path the build would write into it — a
+source's, the emitted C's, the runtime's — is written as the name of the package it lies in, or
+<code>lyric</code> for the toolchain's own, and the directory the C compiler works in as <code>.</code>. A library
+the C compiler brings of its own — zig's <code>libunwind</code> on Linux — comes as the C compiler built
+it.</li>
+<li>Debug information that names the machine's paths lies <strong>beside</strong> the binary, not in it: a
+Windows binary's PDB, a macOS binary's <code>.dSYM</code> — gathered on a macOS host, where <code>dsymutil</code> is.
+The binary names it by a hash of its own bytes — a PE image's PDB GUID, a Mach-O image's UUID —,
+so the two still pair.</li>
+<li>A package's <strong>archives</strong>, <strong>shared libraries</strong> and <strong>source trees</strong> (§5.2, §5.3) are inputs as
+its sources are: the lock holds their bytes, and an archive comes into the binary as it was
+built — what it carries of the machine that built it is its own. A library linked by name,
+through <code>pkgConfig</code> or from a directory a build script names (§8 rule 3.1) is the machine's:
+the same bytes need the same system libraries.</li>
+</ol>
+<h2 id="7-tests">7. Tests<a class="heading-anchor" href="#7-tests" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V4</a>)</p>
+<p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>TestCommandTests</code>).</p>
+<ol>
+<li>A package's <strong><code>tests/</code></strong>, beside <code>src/</code>, holds modules of the package: <code>tests/math.lyr</code> in
+<code>app</code> is <code>app.tests.math</code>. A test there sees what the package does not make <code>private</code>; a test
+beside the code, in the module it tests, sees that module's <code>private</code> too. A module that would
+lie both under <code>src/tests/</code> and under <code>tests/</code> is refused (<code>LYR-RES0015</code>).</li>
+<li>Only <code>lyric test</code> compiles <code>tests/</code> (<a href="../../spec/14-cli/">14 §3</a>): no program's build reaches it, and a
+package's content (§2) leaves it out.</li>
+</ol>
+<h2 id="8-the-build-script">8. The build script<a class="heading-anchor" href="#8-the-build-script" aria-label="Link to this section">#</a></h2>
+<p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W3 BS1–BS6</a>; M8b S13.)</p>
+<ol>
+<li>A package's <strong><code>build.lyr</code></strong>, at its root, is a program that runs before the package compiles.
+It does things — writes modules into <code>gen/</code>, names C to compile, libraries to link and where
+to find them, and files to put beside the program — and defines nothing: what the package is,
+the manifest says (§1).</li>
+<li>It is <strong>a program of its own</strong>: its module is <code>build</code>, a file <code>build/x.lyr</code> beside it the
+module <code>build.x</code>, and it imports from <code>std</code> and from the packages of the manifest's
+<strong><code>[build-dependencies]</code></strong>, a graph of its own (§2), read at the commits the same lock holds and
+held in it beside the program's (§3). Nothing of it is compiled into the package, and the
+package's program sees none of its dependencies; <code>build</code> names no package of that graph. It runs
+on the host, with the package's root as its working directory, whatever the build's target.</li>
+<li><strong><code>std.build</code></strong> is its view of the build: <code>target()</code> and <code>profile()</code>, the build's; <code>outDir()</code>,
+the package's <code>out/</code>; <code>genDir()</code>; <code>rerunIfChanged(paths…)</code>, <code>rerunIfEnvChanged(names…)</code>,
+<code>linkLib(name)</code>, <code>linkSearch(dir)</code>, <code>besideBinary(paths…)</code> — paths from the package's root, or
+absolute —, and <code>warn(message)</code>, which the build shows (<code>LYR-BLD0003</code>); and those of rules
+3.3–3.6. Outside a build script they panic.
+<ol>
+<li><strong><code>linkSearch(dir)</code></strong> names a directory the link searches for the libraries of <code>linkLib</code>
+and of <code>[native]</code>'s <code>libs</code> (§5), before the linker's own and in the order named — the
+scripts of dependencies by their names, the root's last. For a Windows target a library <code>X</code>
+is found as <code>X.dll</code>, <code>X.lib</code>, <code>libX.a</code>, or as the import library <code>libX.dll.a</code> or <code>X.dll.a</code> a
+MinGW toolchain makes. <strong>No directory the link searched is written into the binary</strong>: a
+shared library is found when the program starts where the system looks, or beside it (rule
+3.2). A directory that is not there is no error: the link that does not find a library says
+where it searched.</li>
+<li><strong><code>besideBinary(paths…)</code></strong> names files the program needs beside it when it runs — a shared
+library above all. After each link the build copies them, under their own names, into the
+directory of every binary it makes of the program — of <code>build</code> and <code>run</code>, of <code>test</code> and
+<code>bench</code> (<a href="../../spec/14-cli/">14 §3</a>), of a library <code>--lib</code> makes, not of a build script —, and such
+a binary searches its own directory for shared libraries first: an ELF binary by the run path
+<code>$ORIGIN</code>, a Mach-O binary by <code>@executable_path</code>; a Windows binary does so by itself. A file
+that is not there when the script has ended, and two files of one name — counting the
+<code>dylibs</code> of §5 rule 8 —, stop the build (<code>LYR-BLD0006</code>, exit 1).</li>
+<li><strong><code>target()</code></strong> is a <strong><code>BuildTarget</code></strong> — its <code>triple</code>, its <code>os</code> and <code>arch</code> as the prelude's
+<code>Platform</code> and <code>Arch</code> name them (<code>.Linux</code>, <code>.Windows</code>, <code>.MacOS</code>; <code>.X86_64</code>, <code>.Aarch64</code>), and
+whether it <code>isHost</code>, the machine the script runs on.</li>
+<li><strong><code>cLibrary(name)</code></strong> is a C library the script compiles with the program — its
+<code>sources(…)</code>, patterns as <code>[native]</code>'s <code>sources</code>, <code>include(…)</code>, <code>define(name)</code> and
+<code>define(name, value)</code>, and <code>flags(…)</code>, the C compiler's own — and <code>compile()</code> adds it. Its
+sources see its own <code>include</code> first, then what the package's sources see (§5 rule 6); its
+definitions and flags are its own, no other source's. Its paths are the package's or a
+tree's (<code>@name/…</code>); another is refused (<code>LYR-BLD0002</code>).</li>
+<li><code>linkLib(name)</code>, <strong><code>linkArchive(path)</code></strong>, <strong><code>linkFramework(name)</code></strong> and <strong><code>pkgConfig(name)</code></strong>
+add to the package's native part what <code>libs</code>, <code>archives</code>, <code>frameworks</code> and <code>pkgConfig</code> add
+(§5), with their rules; an archive the script names — under <code>out/</code>, where it made it, or
+absolute — is the script's, not of the package's content (§5 rule 7).</li>
+<li><strong><code>vendorDir(name)</code></strong> is the directory of the package's source tree <code>name</code> (§5.3), read when
+the script asks for it: the script stops, the build reads the tree, and the script runs
+again from its start with the tree there. A name <code>[native.vendor]</code> does not hold is refused
+(<code>LYR-BLD0002</code>). <strong><code>cEnv()</code></strong> is the environment — <code>CC</code>, <code>AR</code>, <code>CFLAGS</code> — under which another
+build system compiles C for the target with the toolchain's C compiler: <code>CC</code> and <code>AR</code> run the
+toolchain's compiler for the target, as the build's own C is compiled, and <code>CFLAGS</code> holds the
+profile's optimization.</li>
+</ol>
+</li>
+<li><strong><code>gen/</code></strong>, which the toolchain makes before the script runs, is a module space of the
+package: <code>gen/schema.lyr</code> in <code>app</code> is <code>app.gen.schema</code>, as <code>tests/</code> is §7's. It is no part of
+the package's content (§2).</li>
+<li><strong>When it runs</strong>: before the compile, where the script changed — <code>build.lyr</code>, <code>build/</code>, its
+dependencies, the toolchain, the target, the profile —, where a file it named with
+<code>rerunIfChanged</code> changed, where an environment variable it named with <code>rerunIfEnvChanged</code> has
+another value than in its last run — set where it was not, or not where it was —, or where
+<code>gen/</code> is not as it left it; else what its last run asked stands. What the script's state holds
+of a variable is a hash of its value, not the value. A script that does not
+compile, that ends with an exit other than 0, or that does not end within 10 minutes, stops the
+build (<code>LYR-BLD0002</code>), with what it wrote — exit 1, as a program refused (<a href="../../spec/14-cli/">14 §1.3</a>):
+the package's code failed, not the environment.</li>
+<li><strong>Trust</strong>: the root package's script always runs; a dependency's only where the root
+manifest's <strong><code>[trust] build-scripts = [&quot;geo&quot;]</code></strong> names the package. Else the build stops before
+anything runs (<code>LYR-PKG0012</code>), at the line that declares the dependency.</li>
+</ol>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#scope">Scope</a></li>
+<li class="level-2"><a href="#1-the-manifest">1. The manifest</a></li>
+<li class="level-2"><a href="#2-dependencies">2. Dependencies</a></li>
+<li class="level-2"><a href="#3-the-lock-file">3. The lock file</a></li>
+<li class="level-2"><a href="#4-profiles">4. Profiles</a></li>
+<li class="level-2"><a href="#5-the-native-part">5. The native part</a></li>
+<li class="level-3"><a href="#51-sources">5.1 Sources</a></li>
+<li class="level-3"><a href="#52-linking">5.2 Linking</a></li>
+<li class="level-3"><a href="#53-source-trees">5.3 Source trees</a></li>
+<li class="level-3"><a href="#54-bindings">5.4 Bindings</a></li>
+<li class="level-2"><a href="#6-reproducibility">6. Reproducibility</a></li>
+<li class="level-2"><a href="#7-tests">7. Tests</a></li>
+<li class="level-2"><a href="#8-the-build-script">8. The build script</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

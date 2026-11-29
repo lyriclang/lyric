@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Coming from Lyric 4 (and other languages) — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Coming from Lyric 4 (and other languages)</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a class="current" href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Coming from Lyric 4 (and other languages)</h1>
+<p>Lyric 5 keeps the surface ergonomics of Lyric 4 while compiling natively through C with a
+non-moving tracing collector, stackful cooperative tasks, and first-class C interop. The first half
+of this chapter covers what changed from Lyric 4; the second half gives quick mental-model maps for
+developers arriving from <strong>Rust</strong>, <strong>Go</strong>, <strong>C / Zig</strong>, and <strong>C# / TypeScript</strong>.</p>
+<h2 id="coming-from-lyric-4">Coming from Lyric 4<a class="heading-anchor" href="#coming-from-lyric-4" aria-label="Link to this section">#</a></h2>
+<p>Much remains familiar: <code>?T</code>, <code>x!</code>, <code>throws</code>, <code>catch (e: T)</code>, <code>Coroutine&lt;T&gt;</code> with <code>next()</code>,
+<code>List&lt;T&gt;</code>, <code>@Test</code>, and <code>assertEq</code>. Here are the key differences to unlearn:</p>
+<ol>
+<li><strong>Interfaces join with <code>&amp;</code></strong>: write <code>struct Item :: Codable &amp; Equatable</code> and
+<code>&lt;T :: Ordered &amp; Display&gt;</code>. In Lyric 5, square brackets denote a <em>type set</em> (as in
+<code>throws [A, B]</code>), so <code>:: A</code> or <code>:: A &amp; B</code> replaces <code>:: [A, B]</code>.</li>
+<li><strong>Module paths and grouped imports</strong>: <code>println</code> lives in <code>std.io</code> (not <code>std.io.console</code>), and
+you can group imports (<code>import std { io { println }, fs };</code>), prefix intra-package imports with
+<code>self.</code> (<code>import self.helpers { compute };</code>), or place <code>import</code> statements inside a block or
+function. Use <code>@ForbidImport(&quot;std.fs&quot;)</code> on <code>module;</code> to enforce architectural boundaries.</li>
+<li><strong>No <code>module ...;</code> header</strong>: file paths under <code>src/</code> name modules automatically. A bare <code>module;</code>
+appears only when attaching module-level attributes (<code>@When</code>, <code>@Allow</code>, <code>@ForbidImport</code>).</li>
+<li><strong><code>main</code> takes no parameters and may throw</strong>: read CLI arguments with <code>std.os.args()</code>. An
+uncaught <code>Error</code> leaving <code>main</code> prints its message and exits with <code>1</code>; a panic exits with <code>101</code>.</li>
+<li><strong>Manifest is <code>lyric.toml</code></strong>: declarative TOML replaces <code>lyric.json</code>.</li>
+<li><strong>Fields are immutable by default</strong>: only fields declared <code>var</code> can be reassigned. <code>class</code>
+methods can mutate <code>this</code> fields directly, whereas <code>struct</code> methods that mutate <code>this</code> must be
+marked <code>mut fn</code>.</li>
+<li><strong>Checked arithmetic</strong>: signed and unsigned overflow panics in every build profile (<code>LYR-RT0002</code>);
+wrapping arithmetic is explicit via <code>+%</code>, <code>-%</code>, <code>*%</code>. <code>int</code> and <code>int64</code> are the same 64-bit type.</li>
+<li><strong>Strings, f-strings, and lengths</strong>: <code>s.length()</code> returns UTF-8 byte count in $O(1)$ (<code>s.chars()</code>
+walks Unicode scalar values), and <code>length()</code> is a method on arrays too. F-strings use Python/Rust
+format specs (<code>{pi:.2f}</code>, <code>{n:&gt;5}</code>) instead of .NET format strings (<code>{pi:N2}</code>).</li>
+<li><strong>Patterns and <code>if let</code> expressions</strong>: enum variants in patterns carry a leading dot (<code>.Red =&gt;</code>)
+so typos never become wildcard bindings, and <code>if (let pat = expr) thenExpr else elseExpr</code> works
+directly as an expression.</li>
+<li><strong>Explicit <code>try</code> marks</strong>: every call that can <code>throw</code> requires <code>try</code>, <code>try?</code>, or <code>try!</code> (or an
+enclosing <code>try { ... }</code> block). The error root is <code>Error</code> (replacing <code>Throwable</code>).</li>
+<li><strong>Tasks replace <code>Coroutine&lt;Wait&gt;</code></strong>: <code>main</code> runs inside a task scheduler automatically. Use
+<code>std.task.spawn</code> / <code>TaskScope</code> for concurrent tasks, <code>Coroutine&lt;T&gt;</code> (<code>next()</code>) for synchronous
+generators, and <code>std.thread</code> + <code>std.sync</code> for multi-core OS threads.</li>
+<li><strong>Visibility &amp; hashing</strong>: top-level declarations default to <strong>internal</strong> (package-wide) instead
+of file-private; use <code>private</code> for module-private and <code>pub</code> for cross-package exports. Hashing
+uses <code>Hasher</code> (<code>hash(&amp;h: Hasher)</code>) with SipHash (<code>Map</code> iteration order varies per run).</li>
+<li><strong>Tooling &amp; FFI</strong>: one <code>lyric</code> CLI replaces <code>lyrc</code>/<code>lyrvm</code>; <code>extern &quot;dotnet&quot;</code> and <code>--grant</code> are
+gone, replaced by <code>extern &quot;C&quot;</code> (<code>std.ffi</code>) and OS-level sandboxing. Run <code>lyric fix --from-4</code> to
+automate most syntactic rewrites, then inspect remaining diagnostics with <code>lyric check</code>.</li>
+</ol>
+<p>Here is a quick Lyric 4 -&gt; Lyric 5 comparison in code:</p>
+<div class="code-block"><pre><code class="language-text">// Lyric 4:
+module app.main;
+import std.io.console { println };
+struct Pair :: [Equatable, Display] { x: int, y: int }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Pair</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Display</span> {
+    <span class="kw">var</span> x: <span class="ty">int</span>,
+    y: <span class="ty">int</span>,
+
+    <span class="kw">fn</span> show(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">(</span>{<span class="kw">this</span>.x}<span class="str">, </span>{<span class="kw">this</span>.y}<span class="str">)</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> p = <span class="ty">Pair</span> { x = <span class="num">1</span>, y = <span class="num">2</span> };
+    p.x += <span class="num">1</span>;
+    <span class="kw">let</span> parsed = <span class="kw">try</span>? <span class="ty">int</span>.parse(<span class="str">"42"</span>);
+    <span class="kw">let</span> doubled = <span class="kw">if</span> (<span class="kw">let</span> n = parsed) n * <span class="num">2</span> <span class="kw">else</span> <span class="num">0</span>;
+    println(<span class="str">f"</span>{p}<span class="str"> -&gt; </span>{doubled}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>(2, 2) -&gt; 84</code></pre>
+<hr />
+<h2 id="mental-model-guides-for-other-languages">Mental-model guides for other languages<a class="heading-anchor" href="#mental-model-guides-for-other-languages" aria-label="Link to this section">#</a></h2>
+<h3 id="coming-from-rust">Coming from Rust<a class="heading-anchor" href="#coming-from-rust" aria-label="Link to this section">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Rust</th>
+<th>Lyric 5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Memory &amp; lifetimes</strong></td>
+<td>Ownership, move semantics, borrow checker (<code>'a</code>, <code>&amp;mut</code>).</td>
+<td>Value-semantic <code>struct</code>s (stack/inline) + reference <code>class</code>es managed by a non-moving tracing GC. Scoped places (<code>&amp;x</code>) cannot escape into closures/fields.</td>
+</tr>
+<tr>
+<td><strong>Nullability</strong></td>
+<td><code>Option&lt;T&gt;</code> (<code>Some</code>/<code>None</code>).</td>
+<td><code>?T</code> (<code>T</code> or <code>null</code>), <code>??</code>, <code>?.</code>, flow-sensitive narrowing (<code>if (x != null)</code>), <code>if (let v = x) a else b</code>, <code>!</code>.</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td><code>Result&lt;T, E&gt;</code> + <code>?</code>; <code>panic!</code>.</td>
+<td>Checked <code>throws E</code> / <code>throws [A, B]</code> + <code>try</code>, <code>try?</code>, <code>try!</code>, <code>try { ... } catch</code>, <code>using let</code> (<code>Closeable</code>), <code>panic(...)</code>.</td>
+</tr>
+<tr>
+<td><strong>Polymorphism</strong></td>
+<td><code>trait</code> + <code>impl Trait for Type</code> + <code>dyn Trait</code>.</td>
+<td><code>interface</code> + <code>:: A &amp; B</code> + <code>extend Type :: A</code>. Generic bounds monomorphize; interface types dispatch dynamically.</td>
+</tr>
+<tr>
+<td><strong>Concurrency</strong></td>
+<td><code>async</code>/<code>await</code> + Tokio (<code>Send</code>/<code>Sync</code>) or <code>std::thread</code>.</td>
+<td>Stackful cooperative tasks (<code>std.task</code>, <code>TaskScope</code>, <code>Channel&lt;T&gt;</code>) with no function-coloring (<code>async</code> not needed) + OS threads (<code>std.thread</code>, <code>std.sync</code>).</td>
+</tr>
+<tr>
+<td><strong>C FFI</strong></td>
+<td><code>extern &quot;C&quot;</code>, <code>#[repr(C)]</code>, <code>unsafe</code>, <code>*mut T</code>, <code>CStr</code>, <code>bindgen</code>.</td>
+<td><code>extern &quot;C&quot;</code>, <code>@Layout(C)</code>, <code>unsafe { ... }</code>, <code>Ptr&lt;T&gt;</code>, <code>CStr</code> (zero-copy <code>string</code> coercion), <code>Callback&lt;C&gt;</code>, <code>GcHandle&lt;T&gt;</code>, built-in <code>lyric bindgen</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="coming-from-go">Coming from Go<a class="heading-anchor" href="#coming-from-go" aria-label="Link to this section">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Go</th>
+<th>Lyric 5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Garbage-collected structs &amp; pointers.</td>
+<td>Value <code>struct</code>s (copied on assignment; <code>mut fn</code> for <code>this</code> mutation) + GC-managed <code>class</code> references (direct <code>this</code> mutation).</td>
+</tr>
+<tr>
+<td><strong>Nullability</strong></td>
+<td>Any pointer/interface/slice/map can be <code>nil</code>.</td>
+<td>Non-null by default; only <code>?T</code> can be <code>null</code>, enforced statically.</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>Multiple return <code>(T, error)</code> + <code>if err != nil</code>.</td>
+<td>Typed <code>throws [A, B]</code> clauses checked by the compiler; call sites marked <code>try</code>, <code>try?</code>, or <code>try expr catch fallback</code>; <code>defer</code> and <code>using let</code> run on unwind.</td>
+</tr>
+<tr>
+<td><strong>Interfaces</strong></td>
+<td>Structural (implicit satisfaction).</td>
+<td>Nominal (<code>:: Interface</code> on type or via <code>extend Type :: Interface</code>, even for third-party types in your package).</td>
+</tr>
+<tr>
+<td><strong>Concurrency</strong></td>
+<td>M:N goroutines + channels + <code>select</code> + <code>sync</code>.</td>
+<td>Cooperative <code>std.task</code> tasks + <code>TaskScope</code> (structured concurrency) + <code>Channel&lt;T&gt;</code> + <code>Select</code> + explicit <code>std.thread</code> (<code>Thread</code>, <code>Pool</code>, <code>parallelMap</code>) and <code>std.sync</code> (<code>Mutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>, <code>Atomic&lt;T&gt;</code>).</td>
+</tr>
+<tr>
+<td><strong>C FFI</strong></td>
+<td><code>cgo</code> (<code>import &quot;C&quot;</code>).</td>
+<td>Direct C emission: <code>extern &quot;C&quot;</code>, <code>@Layout(C)</code>, <code>Ptr&lt;T&gt;</code>, <code>[native]</code> / <code>[native.vendor]</code> in <code>lyric.toml</code>, <code>build.lyr</code>, <code>lyric bindgen</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="coming-from-c-and-zig">Coming from C and Zig<a class="heading-anchor" href="#coming-from-c-and-zig" aria-label="Link to this section">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>C / Zig</th>
+<th>Lyric 5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Manual <code>malloc</code>/<code>free</code> or allocators.</td>
+<td>Automatic Immix tracing GC for <code>class</code>es, arrays, and strings; stack/inline <code>struct</code>s; explicit <code>alloc</code>/<code>free</code> only inside <code>unsafe</code> for C interop.</td>
+</tr>
+<tr>
+<td><strong>Safety &amp; bounds</strong></td>
+<td>UB on out-of-bounds / signed overflow (C), runtime safety modes (Zig).</td>
+<td>Bounds-checked indexing and overflow-checked integer arithmetic (<code>LYR-RT0002</code>) in every profile; explicit wrapping via <code>+%</code>, <code>-%</code>, <code>*%</code>; <code>unsafe { ... }</code> isolated to <code>std.ffi</code> memory ops.</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>Sentinel/errno (C) or <code>!T</code> error unions + <code>try</code>/<code>errdefer</code> (Zig).</td>
+<td>Typed <code>throws [A, B]</code>, <code>try</code> / <code>try?</code> / <code>try!</code>, <code>defer</code>, <code>using let</code>.</td>
+</tr>
+<tr>
+<td><strong>Metaprogramming</strong></td>
+<td>C preprocessor (<code>#ifdef</code>, macros) or Zig <code>comptime</code> / <code>@import</code>.</td>
+<td>Typed <code>comptime</code> + <code>comptime if</code> + <code>@When</code>, <code>std.meta</code> (<code>fields&lt;T&gt;()</code>, <code>variants&lt;E&gt;()</code>), and hygienic AST macros (<code>quote { ... }</code>).</td>
+</tr>
+<tr>
+<td><strong>C FFI</strong></td>
+<td>Native headers / <code>@cImport</code>.</td>
+<td><code>bindings = [{ header = &quot;...&quot;, module = &quot;...&quot; }]</code> in <code>lyric.toml</code> or <code>lyric bindgen</code>, <code>@Layout(C)</code> structs/enums/vtables, <code>Ptr.of(&amp;x)</code>, <code>copyBytes</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="coming-from-c-and-typescript">Coming from C# and TypeScript<a class="heading-anchor" href="#coming-from-c-and-typescript" aria-label="Link to this section">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>C# / TypeScript</th>
+<th>Lyric 5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Runtime &amp; build</strong></td>
+<td>CLR JIT/AOT (C#) or V8/Node/Bun (TS).</td>
+<td>Compiles ahead-of-time via C to a native single binary (or <code>--lib</code> / <code>--shared</code>) with no VM.</td>
+</tr>
+<tr>
+<td><strong>Values vs references</strong></td>
+<td><code>struct</code> vs <code>class</code> (C#), objects by ref (TS).</td>
+<td><code>struct</code> (value, immutable unless <code>var</code> / <code>mut fn</code>, updated with <code>with</code>) vs <code>class</code> (GC reference, direct <code>this</code> mutation).</td>
+</tr>
+<tr>
+<td><strong>Nullability</strong></td>
+<td>Nullable ref types / <code>T \| null \| undefined</code>.</td>
+<td>Sound <code>?T</code> checked everywhere; <code>??</code>, <code>?.</code>, flow narrowing, <code>if (let v = x) ... else ...</code>.</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>Unchecked exceptions (<code>throw</code>/<code>try</code>/<code>catch</code>).</td>
+<td>Typed checked <code>throws E</code> clauses with explicit <code>try</code> at throwing calls (zero hidden control flow).</td>
+</tr>
+<tr>
+<td><strong>Concurrency</strong></td>
+<td><code>async</code>/<code>await</code> (<code>Task&lt;T&gt;</code> / <code>Promise&lt;T&gt;</code>).</td>
+<td><code>std.task.spawn</code> -&gt; <code>Task&lt;T&gt; throws E</code> + <code>await()</code>, <strong>without</strong> <code>async</code> coloring on intermediate functions; <code>TaskScope</code> prevents orphaned tasks.</td>
+</tr>
+<tr>
+<td><strong>Interop</strong></td>
+<td>P/Invoke / N-API.</td>
+<td><code>extern &quot;C&quot;</code>, <code>@Layout(C)</code>, <code>CStr</code> zero-copy <code>string</code> coercion, <code>Callback&lt;C&gt;</code>, <code>Library.open</code> + <code>verifyInterface&lt;I&gt;()</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>This is the final chapter of the narrative guide. Keep the <a href="../../book/cheat-sheet/">Quick-reference cheat sheet</a>
+bookmarked alongside <code>lyric doc</code>, <code>lyric explain</code>, and the standard library reference.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/c-libraries/">← C libraries</a><a class="next" href="../../book/cheat-sheet/">Cheat sheet →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#coming-from-lyric-4">Coming from Lyric 4</a></li>
+<li class="level-2"><a href="#mental-model-guides-for-other-languages">Mental-model guides for other languages</a></li>
+<li class="level-3"><a href="#coming-from-rust">Coming from Rust</a></li>
+<li class="level-3"><a href="#coming-from-go">Coming from Go</a></li>
+<li class="level-3"><a href="#coming-from-c-and-zig">Coming from C and Zig</a></li>
+<li class="level-3"><a href="#coming-from-c-and-typescript">Coming from C# and TypeScript</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

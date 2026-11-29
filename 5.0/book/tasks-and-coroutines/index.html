@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tasks and coroutines — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Tasks and coroutines</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a class="current" href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Tasks and coroutines</h1>
+<p>A program often waits: for a file, a socket, a timer, or another part of itself. Lyric lets it wait
+without blocking everything else, and separates two tools that are easy to confuse:</p>
+<ul>
+<li>A <strong>coroutine</strong> runs synchronously on its caller's stack and pauses only when it <code>yield</code>s a value.</li>
+<li>A <strong>task</strong> runs concurrently beside the code that started it, switching at wait points.</li>
+<li>An <strong>OS thread</strong> (<code>std.thread</code>) runs in parallel on its own core with its own task scheduler,
+coordinating through <code>std.sync</code> primitives and channels.</li>
+</ul>
+<h2 id="coroutines">Coroutines<a class="heading-anchor" href="#coroutines" aria-label="Link to this section">#</a></h2>
+<p>A function whose return type is <code>Coroutine&lt;T&gt;</code> may <code>yield</code> values. Calling it runs nothing yet; it
+returns a coroutine handle, and each <code>next()</code> runs the body up to its next <code>yield</code> and returns that
+value — or <code>null</code> once the body has finished:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> countdown(from: <span class="ty">int</span>): <span class="ty">Coroutine</span>&lt;<span class="ty">int</span>&gt; {
+    <span class="kw">var</span> n = from;
+    <span class="kw">while</span> (n &gt; <span class="num">0</span>) {
+        <span class="kw">yield</span> n;
+        n -= <span class="num">1</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> c = countdown(<span class="num">3</span>);
+    <span class="kw">while</span> (<span class="kw">let</span> n = c.next()) {
+        println(n);
+    }
+    println(<span class="str">"liftoff"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3
+2
+1
+liftoff</code></pre>
+<p>The local <code>n</code> survives each <code>yield</code>: the body resumes right where it paused. A coroutine conforms
+to <code>Iterator</code> and <code>Closeable</code>, so <code>for</code> walks it directly, iterator adapters compose over it, and it
+may be endless — the caller decides when to stop pulling:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> naturals(): <span class="ty">Coroutine</span>&lt;<span class="ty">int</span>&gt; {
+    <span class="kw">var</span> n = <span class="num">0</span>;
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        <span class="kw">yield</span> n;
+        n += <span class="num">1</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> squares = naturals().map((n) =&gt; n * n).take(<span class="num">5</span>).collect&lt;<span class="ty">List</span>&lt;<span class="ty">int</span>&gt;&gt;();
+    println(squares.asSlice().join(<span class="str">", "</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0, 1, 4, 9, 16</code></pre>
+<p>A coroutine runs on its caller's thread, in its caller's time: nothing happens inside it between
+two <code>next()</code> calls. When a <code>for</code> loop breaks early (or you call <code>c.close()</code>), the coroutine unwinds
+with <code>Cancelled</code> so <code>using let</code> and <code>defer</code> clean up any resources it holds.</p>
+<p>A coroutine function's <code>throws</code> clause belongs to its pulls (<code>next()</code> and <code>close()</code>), not to the
+call that creates the coroutine: <code>fn read(): Coroutine&lt;Row&gt; throws [IoError, ParseError]</code> creates a
+value of type <code>Coroutine&lt;Row&gt; throws [IoError, ParseError]</code>, and each pull is marked <code>try</code>.</p>
+<h2 id="cooperative-tasks">Cooperative tasks<a class="heading-anchor" href="#cooperative-tasks" aria-label="Link to this section">#</a></h2>
+<p><code>spawn</code> from <code>std.task</code> starts a function as a task on the current thread's scheduler and returns
+its <code>Task&lt;T&gt;</code> handle immediately. <code>await()</code> suspends the caller until the task completes and
+returns its result:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { spawn };
+
+<span class="kw">fn</span> slowSquare(n: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> n * n;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> a = spawn(() =&gt; slowSquare(<span class="num">6</span>));
+    <span class="kw">let</span> b = spawn(() =&gt; slowSquare(<span class="num">7</span>));
+    <span class="kw">let</span> first = <span class="kw">try</span> a.await();
+    <span class="kw">let</span> second = <span class="kw">try</span> b.await();
+    println(first + second);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>85</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Tasks on a thread are <strong>cooperatively scheduled</strong> and never migrate between threads. A
+task runs until it hits a wait point — <code>sleep</code>, <code>await</code>, a channel, a lock, or I/O — or calls
+<code>yieldNow()</code>. Because <code>spawn</code> carries <code>@MustUse</code>, dropping its handle without awaiting it warns;
+use <code>TaskScope</code> for structured lifetimes or <code>spawnDetached</code> for intentional fire-and-forget work.</p>
+</blockquote>
+<p>When you need a larger or smaller task stack (for deep recursion or many tiny tasks),
+<code>spawnWithStack(stackBytes, body)</code> from <code>std.task</code> creates a task with a custom stack size in bytes.</p>
+<p>A task's errors come back through <code>await()</code>. The handle's type carries the thrown error set — here
+the lambda can throw <code>ParseError</code>, so <code>await()</code> can too:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { spawn };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> parsing = spawn(() =&gt; <span class="kw">try</span> <span class="ty">int</span>.parse(<span class="str">"forty-two"</span>));
+    <span class="kw">try</span> {
+        println(parsing.await());
+    } <span class="kw">catch</span> (e: <span class="ty">ParseError</span>) {
+        println(<span class="str">f"</span><span class="str">the task failed: </span>{e.message()}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>the task failed: the text is not a value of the type</code></pre>
+<p>You can also inspect a task without blocking via <code>isDone()</code> or <code>status()</code>, which returns a
+<code>TaskStatus&lt;T&gt;</code> (<code>Running</code>, <code>Done(T)</code>, <code>Failed(Error)</code>, <code>Cancelled</code>, or <code>Panicked(PanicInfo)</code>). If
+a task panics, <code>await()</code> re-raises that panic in the awaiting task rather than crashing unrelated
+tasks; <code>status()</code> lets a supervisor inspect <code>Panicked(info)</code> without re-panicking.</p>
+<h2 id="sleeping-cancellation-and-timeouts">Sleeping, cancellation, and timeouts<a class="heading-anchor" href="#sleeping-cancellation-and-timeouts" aria-label="Link to this section">#</a></h2>
+<p><code>sleep</code> parks the current task for a <code>Duration</code> while other tasks on the thread run. <code>withTimeout</code>
+runs a body in its own task and cancels it if the deadline expires first, throwing <code>TimedOut</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { sleep, withTimeout, <span class="ty">TimedOut</span> };
+<span class="kw">import</span> std.time { <span class="ty">Duration</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> quick = <span class="kw">try</span> withTimeout(<span class="ty">Duration</span>.ofSecs(<span class="num">5</span>), () =&gt; {
+        <span class="kw">try</span> sleep(<span class="ty">Duration</span>.ofMillis(<span class="num">10</span>));
+        <span class="kw">return</span> <span class="str">"in time"</span>;
+    });
+    println(quick);
+
+    <span class="kw">try</span> {
+        withTimeout(<span class="ty">Duration</span>.ofMillis(<span class="num">10</span>), () =&gt; {
+            <span class="kw">try</span> sleep(<span class="ty">Duration</span>.ofSecs(<span class="num">5</span>));
+        });
+    } <span class="kw">catch</span> (_: <span class="ty">TimedOut</span>) {
+        println(<span class="str">"too slow"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>in time
+too slow</code></pre>
+<p>Cancellation is cooperative: calling <code>task.cancel()</code> (or timing out in <code>withTimeout</code>) marks the
+task as cancelled so its current or next wait throws <code>Cancelled</code>. The body unwinds cleanly — running
+<code>using let</code> and <code>defer</code> — before <code>withTimeout</code> returns or throws <code>TimedOut</code>.</p>
+<h2 id="channels-and-select">Channels and <code>Select</code><a class="heading-anchor" href="#channels-and-select" aria-label="Link to this section">#</a></h2>
+<p>Tasks communicate through <code>Channel&lt;T&gt;</code>, which works both within a single thread and across OS
+threads. An unbuffered channel (<code>Channel&lt;T&gt;.new()</code>) pairs each <code>send</code> directly with a <code>recv</code>; a
+buffered channel (<code>Channel&lt;T&gt;.new(capacity)</code>) holds up to <code>capacity</code> values before <code>send</code> waits.
+<code>recv()</code> returns <code>null</code> once the channel is closed and drained:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { spawn, <span class="ty">Channel</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> words = <span class="ty">Channel</span>&lt;<span class="ty">string</span>&gt;.new();
+    <span class="kw">let</span> producer = spawn(() =&gt; {
+        <span class="kw">for</span> (w <span class="kw">in</span> [<span class="str">"one"</span>, <span class="str">"two"</span>, <span class="str">"three"</span>]) {
+            <span class="kw">try</span> words.send(w);
+        }
+        words.close();
+    });
+    <span class="kw">var</span> count = <span class="num">0</span>;
+    <span class="kw">while</span> (<span class="kw">let</span> w = <span class="kw">try</span> words.recv()) {
+        count += w.length();
+    }
+    <span class="kw">try</span> producer.await();
+    println(<span class="str">f"</span>{count}<span class="str"> letters</span><span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>11 letters</code></pre>
+<p>To wait on multiple channels at once — or race a channel against a deadline — use <code>Select</code> and
+<code>Timer.after(d)</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { spawn, <span class="ty">Channel</span>, <span class="ty">Select</span>, <span class="ty">Timer</span> };
+<span class="kw">import</span> std.time { <span class="ty">Duration</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> fast = <span class="ty">Channel</span>&lt;<span class="ty">string</span>&gt;.new();
+    <span class="kw">let</span> slow = <span class="ty">Channel</span>&lt;<span class="ty">string</span>&gt;.new();
+    <span class="kw">let</span> p1 = spawn(() =&gt; { <span class="kw">try</span> fast.send(<span class="str">"ready"</span>); });
+    <span class="kw">let</span> p2 = spawn(() =&gt; {
+        <span class="kw">try</span> sleepOrCancel(slow);
+    });
+
+    <span class="kw">try</span> <span class="ty">Select</span>.on(fast, (v) =&gt; {
+        println(<span class="str">f"</span><span class="str">fast: </span>{v ?? <span class="str">"closed"</span>}<span class="str">"</span>);
+    }).on(slow, (v) =&gt; {
+        println(<span class="str">f"</span><span class="str">slow: </span>{v ?? <span class="str">"closed"</span>}<span class="str">"</span>);
+    }).timeout(<span class="ty">Duration</span>.ofMillis(<span class="num">500</span>), () =&gt; {
+        println(<span class="str">"timed out"</span>);
+    }).run();
+
+    slow.close();
+    <span class="kw">try</span> p1.await();
+    <span class="kw">try</span> p2.await();
+}
+
+<span class="kw">fn</span> sleepOrCancel(ch: <span class="ty">Channel</span>&lt;<span class="ty">string</span>&gt;): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> _ = <span class="kw">try</span> <span class="ty">Timer</span>.after(<span class="ty">Duration</span>.ofMillis(<span class="num">50</span>)).recv();
+    <span class="kw">try</span> {
+        ch.send(<span class="str">"late"</span>);
+    } <span class="kw">catch</span> (_: <span class="ty">Error</span>) { }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>fast: ready</code></pre>
+<h2 id="structured-concurrency-with-taskscope">Structured concurrency with <code>TaskScope</code><a class="heading-anchor" href="#structured-concurrency-with-taskscope" aria-label="Link to this section">#</a></h2>
+<p>A task started with bare <code>spawn</code> lives independently; if you forget to await it, errors can go
+unobserved and tasks can outlive the work that started them. A <code>TaskScope</code> binds child tasks to a
+lexical block. Because <code>TaskScope</code> conforms to <code>Closeable</code>, <code>using let scope = TaskScope.new();</code>
+automatically waits for every spawned child when the block exits. If any child throws an error
+(other than <code>Cancelled</code>) or panics, the scope cancels its remaining children, waits for all of them
+to finish unwinding, and rethrows the first failure:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.task { sleep, <span class="ty">TaskScope</span> };
+<span class="kw">import</span> std.time { <span class="ty">Duration</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">var</span> total = <span class="num">0</span>;
+    {
+        using <span class="kw">let</span> scope = <span class="ty">TaskScope</span>.new();
+        <span class="kw">for</span> (n <span class="kw">in</span> <span class="num">1</span>..=<span class="num">3</span>) {
+            scope.spawn(() =&gt; {
+                <span class="kw">try</span> sleep(<span class="ty">Duration</span>.ofMillis(n * <span class="num">5</span>));
+                total += n;
+            });
+        }
+    }
+    println(total);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6</code></pre>
+<p>Reach for <code>TaskScope</code> whenever a piece of work fans out into subtasks — querying multiple services,
+processing files concurrently, or running a background listener alongside a client — so no subtask
+can silently leak or outlive its parent.</p>
+<h2 id="os-threads-and-synchronization-std.thread-and-std.sync">OS threads and synchronization (<code>std.thread</code> and <code>std.sync</code>)<a class="heading-anchor" href="#os-threads-and-synchronization-std.thread-and-std.sync" aria-label="Link to this section">#</a></h2>
+<p>Light tasks on one thread share one CPU core. For CPU-bound computation across multiple cores, or
+work that calls blocking C code without yielding to Lyric's scheduler, <code>std.thread</code> provides real OS
+threads, each running its own <code>std.task</code> scheduler:</p>
+<ul>
+<li><strong><code>Thread.spawn(body)</code></strong> starts a new OS thread and returns a <code>Task&lt;T&gt; throws E</code> handle that you
+<code>await()</code> from any thread.</li>
+<li><strong><code>Pool.new(n)</code></strong> (<code>Closeable</code>) maintains a fixed pool of <code>n</code> worker threads; <code>pool.spawn(body)</code>
+distributes tasks round-robin across the workers and <code>close()</code> waits for all queued work to finish.</li>
+<li><strong><code>parallelMap(xs, f)</code></strong> runs <code>f</code> across a shared pool sized to the machine's CPU cores and
+returns the mapped results in original order.</li>
+</ul>
+<p>Because OS threads execute truly in parallel, mutable state shared across threads <strong>must</strong> be
+synchronized via <code>Channel&lt;T&gt;</code> or <code>std.sync</code>:</p>
+<ul>
+<li><strong><code>Atomic&lt;T&gt;</code></strong> (<code>int</code>, <code>bool</code>, or any class / optional class reference) provides sequentially
+consistent atomic operations (<code>load</code>, <code>store</code>, <code>exchange</code>, <code>compareAndSet</code>, plus <code>fetchAndAdd</code> /
+<code>addAndFetch</code> on <code>Atomic&lt;int&gt;</code>).</li>
+<li><strong><code>Mutex&lt;T&gt;</code></strong> protects a value <code>T</code> inside a scoped closure: <code>try m.lock { &amp;val =&gt; ... }</code>. The
+mutable place <code>&amp;val</code> cannot escape the closure, the lock releases automatically on return or
+<code>throw</code>, and a waiting task parks cooperatively on its scheduler rather than stalling other tasks
+on that thread.</li>
+<li><strong><code>RwLock&lt;T&gt;</code></strong> allows concurrent readers (<code>rw.read { val =&gt; ... }</code>) and exclusive,
+writer-preferring writers (<code>rw.write { &amp;val =&gt; ... }</code>).</li>
+<li><strong><code>Once</code></strong> runs initialization at most once across any number of threads (<code>once.run { ... }</code>), and
+<strong><code>Semaphore</code></strong> bounds concurrent access with <code>acquire()</code>, <code>tryAcquire()</code>, and <code>release()</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.sync { <span class="ty">Atomic</span>, <span class="ty">Mutex</span> };
+<span class="kw">import</span> std.thread { <span class="ty">Pool</span>, <span class="ty">Thread</span>, parallelMap };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> hits = <span class="ty">Atomic</span>&lt;<span class="ty">int</span>&gt;.new(<span class="num">0</span>);
+    <span class="kw">let</span> total = <span class="ty">Mutex</span>&lt;<span class="ty">int</span>&gt;.new(<span class="num">0</span>);
+
+    <span class="kw">let</span> t1 = <span class="ty">Thread</span>.spawn(() =&gt; {
+        hits.fetchAndAdd(<span class="num">1</span>);
+        <span class="kw">try</span> total.lock { &amp;n =&gt; n += <span class="num">10</span>; };
+    });
+    <span class="kw">let</span> t2 = <span class="ty">Thread</span>.spawn(() =&gt; {
+        hits.fetchAndAdd(<span class="num">1</span>);
+        <span class="kw">try</span> total.lock { &amp;n =&gt; n += <span class="num">32</span>; };
+    });
+    <span class="kw">try</span> t1.await();
+    <span class="kw">try</span> t2.await();
+
+    <span class="kw">var</span> pooled = <span class="num">0</span>;
+    {
+        using <span class="kw">let</span> pool = <span class="ty">Pool</span>.new(<span class="num">2</span>);
+        <span class="kw">let</span> a = pool.spawn(() =&gt; <span class="num">20</span>);
+        <span class="kw">let</span> b = pool.spawn(() =&gt; <span class="num">22</span>);
+        pooled = (<span class="kw">try</span> a.await()) + (<span class="kw">try</span> b.await());
+    }
+
+    <span class="kw">let</span> squares = <span class="kw">try</span> parallelMap([<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>], (x) =&gt; x * x);
+    <span class="kw">let</span> sum = <span class="kw">try</span> total.lock { &amp;n =&gt; n };
+    println(<span class="str">f"</span><span class="str">hits=</span>{hits.load()}<span class="str"> sum=</span>{sum}<span class="str"> pooled=</span>{pooled}<span class="str"> squares=</span>{squares.iter().join(<span class="str">","</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>hits=2 sum=42 pooled=42 squares=1,4,9,16</code></pre>
+<blockquote>
+<p><strong>Warning:</strong> Unsynchronized mutation of shared globals or class fields from multiple OS threads is
+a <strong>data race</strong> (<code>@Allow(&quot;global-var-without-sync&quot;)</code> suppresses the compiler check only when you
+guard the global yourself). Also remember lock <strong>poisoning</strong>: if a task panics while holding a
+<code>Mutex</code>, <code>RwLock</code>, or <code>Once</code>, the scheduler automatically unlocks it and marks it poisoned so any
+subsequent acquirer panics instead of observing torn invariants.</p>
+</blockquote>
+<h2 id="tasks-std.task-vs-os-threads-std.thread-std.sync">Tasks (<code>std.task</code>) vs OS threads (<code>std.thread</code> + <code>std.sync</code>)<a class="heading-anchor" href="#tasks-std.task-vs-os-threads-std.thread-std.sync" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Cooperative tasks (<code>std.task</code>)</th>
+<th>OS threads (<code>std.thread</code> + <code>std.sync</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Execution model</strong></td>
+<td>Multiplexed on the current thread's scheduler; switches only at wait points (<code>sleep</code>, <code>await</code>, I/O, channels, locks, <code>yieldNow()</code>).</td>
+<td>Scheduled preemptively by the OS kernel across multiple CPU cores; each thread runs its own <code>std.task</code> scheduler.</td>
+</tr>
+<tr>
+<td><strong>Per-unit cost</strong></td>
+<td>Very cheap (a stackful context on the thread); a server can hold thousands of tasks per thread.</td>
+<td>OS thread stack &amp; kernel resources; use <code>Pool.new(n)</code> or <code>parallelMap</code> rather than spawning thousands of threads.</td>
+</tr>
+<tr>
+<td><strong>Shared state &amp; safety</strong></td>
+<td>Tasks on one thread never run simultaneously; state shared within one thread cannot race between wait points.</td>
+<td>Threads run simultaneously; shared mutable state <strong>must</strong> go through <code>Channel&lt;T&gt;</code>, <code>Atomic&lt;T&gt;</code>, <code>Mutex&lt;T&gt;</code>, or <code>RwLock&lt;T&gt;</code>.</td>
+</tr>
+<tr>
+<td><strong>Blocking calls</strong></td>
+<td>A CPU loop or blocking C call without a wait point stalls all other tasks on the same thread.</td>
+<td>Blocking one thread does not stall tasks on other threads.</td>
+</tr>
+<tr>
+<td><strong>Structured lifetime</strong></td>
+<td><code>using let scope = TaskScope.new();</code> cancels siblings on error and awaits every child.</td>
+<td><code>Thread.spawn</code> returns a <code>Task&lt;T&gt;</code> to <code>await()</code>; <code>using let pool = Pool.new(n);</code> drains workers on <code>close()</code>.</td>
+</tr>
+<tr>
+<td><strong>Best suited for</strong></td>
+<td>Network servers, concurrent I/O, timers, pipelines, fan-out requests.</td>
+<td>CPU-bound work (<code>parallelMap</code>), parallel pipelines, wrapping blocking native C libraries.</td>
+</tr>
+</tbody>
+</table>
+<p>The next chapter puts cooperative tasks to work on files, processes, and sockets:
+<a href="../../book/files-processes-network/">Files, processes, the network</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/project-cli-tool/">← Project: a command-line tool</a><a class="next" href="../../book/project-server/">Project: a server →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#coroutines">Coroutines</a></li>
+<li class="level-2"><a href="#cooperative-tasks">Cooperative tasks</a></li>
+<li class="level-2"><a href="#sleeping-cancellation-and-timeouts">Sleeping, cancellation, and timeouts</a></li>
+<li class="level-2"><a href="#channels-and-select">Channels and Select</a></li>
+<li class="level-2"><a href="#structured-concurrency-with-taskscope">Structured concurrency with TaskScope</a></li>
+<li class="level-2"><a href="#os-threads-and-synchronization-std.thread-and-std.sync">OS threads and synchronization (std.thread and std.sync)</a></li>
+<li class="level-2"><a href="#tasks-std.task-vs-os-threads-std.thread-std.sync">Tasks (std.task) vs OS threads (std.thread + std.sync)</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

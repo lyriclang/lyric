@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Data, formats, and time — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Data, formats, and time</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a class="current" href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Data, formats, and time</h1>
+<p>Programs rarely live on strings and integers alone: they read configuration files, exchange JSON,
+encode binary payloads, verify checksums, compress archives, format timestamps across time zones,
+and search logs with regular expressions. Lyric's standard library ships these batteries directly,
+all built in pure Lyric with zero external runtime dependencies.</p>
+<h2 id="quick-reference">Quick reference<a class="heading-anchor" href="#quick-reference" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it handles</th>
+<th>Primary types &amp; entry points</th>
+<th>Error types</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std.codec</code></td>
+<td>Format-independent serialization</td>
+<td><code>Encode</code>, <code>Decode</code>, <code>Codable</code>, <code>@Codec</code>, <code>Bytes</code>, <code>Value</code></td>
+<td><code>EncodeError</code>, <code>DecodeError</code></td>
+<td><a href="../../std/codec/"><code>std.codec</code></a></td>
+</tr>
+<tr>
+<td><code>std.json</code></td>
+<td>Strict RFC 8259 JSON</td>
+<td><code>encode</code>, <code>decode</code>, <code>encodeTo</code>, <code>decodeFrom</code>, <code>parse</code>, <code>JsonValue</code>, <code>JsonOptions</code></td>
+<td><code>JsonError</code>, <code>EncodeError</code>, <code>DecodeError</code></td>
+<td><a href="../../std/json/"><code>std.json</code></a></td>
+</tr>
+<tr>
+<td><code>std.toml</code></td>
+<td>TOML 1.0 documents</td>
+<td><code>encode</code>, <code>decode</code>, <code>encodeTo</code>, <code>decodeFrom</code>, <code>parse</code>, <code>TomlValue</code>, <code>TomlTable</code>, <code>TomlDatetime</code></td>
+<td><code>TomlError</code>, <code>EncodeError</code>, <code>DecodeError</code></td>
+<td><a href="../../std/toml/"><code>std.toml</code></a></td>
+</tr>
+<tr>
+<td><code>std.encoding</code></td>
+<td>Bytes ↔ text &amp; integer endianness</td>
+<td><code>Base64</code>, <code>Base64Url</code>, <code>Hex</code>, <code>Utf16</code>, <code>fromBytesLE</code>/<code>BE</code>, <code>toBytesLE</code>/<code>BE</code></td>
+<td><code>EncodingError</code></td>
+<td><a href="../../std/encoding/"><code>std.encoding</code></a></td>
+</tr>
+<tr>
+<td><code>std.crypto</code></td>
+<td>Digests, HMAC, CSPRNG</td>
+<td><code>Digest</code>, <code>Sha256</code>, <code>Sha512</code>, <code>sha256</code>, <code>Hmac</code>, <code>randomBytes</code>, <code>randomUint64</code>, <code>constantTimeEq</code></td>
+<td>— (<code>LYR-RT0015</code> if OS RNG unavailable)</td>
+<td><a href="../../std/crypto/"><code>std.crypto</code></a></td>
+</tr>
+<tr>
+<td><code>std.compress</code></td>
+<td>DEFLATE, zlib, and gzip</td>
+<td><code>Gzip</code>, <code>Zlib</code>, <code>Deflate</code>, <code>GzipReader</code>/<code>Writer</code>, <code>ZlibReader</code>/<code>Writer</code>, <code>DeflateReader</code>/<code>Writer</code></td>
+<td><code>CompressError</code>, <code>IoError</code></td>
+<td><a href="../../std/compress/"><code>std.compress</code></a></td>
+</tr>
+<tr>
+<td><code>std.time</code></td>
+<td>Clocks, spans, dates, time zones</td>
+<td><code>Duration</code>, <code>Instant</code>, <code>Monotonic</code>, <code>Date</code>, <code>Time</code>, <code>DateTime</code>, <code>Zone</code></td>
+<td><code>TimeError</code>, <code>ParseError</code></td>
+<td><a href="../../std/time/"><code>std.time</code></a></td>
+</tr>
+<tr>
+<td><code>std.regex</code></td>
+<td>Linear-time RE2 regular expressions</td>
+<td><code>Regex</code>, <code>Match</code>, <code>Matches</code></td>
+<td><code>RegexError</code></td>
+<td><a href="../../std/regex/"><code>std.regex</code></a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="structured-data-std.codec-std.json-and-std.toml">Structured data: <code>std.codec</code>, <code>std.json</code>, and <code>std.toml</code><a class="heading-anchor" href="#structured-data-std.codec-std.json-and-std.toml" aria-label="Link to this section">#</a></h2>
+<p>Lyric separates <em>how a type describes its shape</em> (<a href="../../std/codec/"><code>std.codec</code></a>) from <em>the wire
+format</em> (<a href="../../std/json/"><code>std.json</code></a>, <a href="../../std/toml/"><code>std.toml</code></a>).</p>
+<h3 id="deriving-codecs-with-codable-and-codec">Deriving codecs with <code>Codable</code> and <code>@Codec</code><a class="heading-anchor" href="#deriving-codecs-with-codable-and-codec" aria-label="Link to this section">#</a></h3>
+<p>Adding <code>:: Codable</code> to a <code>struct</code>, <code>class</code>, or <code>enum</code> synthesizes both <code>Encode</code> and <code>Decode</code> at
+compile time using <code>std.meta</code> reflection — as long as every field type also conforms to <code>Codable</code>.
+The <code>@Codec</code> attribute customizes the wire representation:</p>
+<table>
+<thead>
+<tr>
+<th>Attribute form</th>
+<th>Target</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Codec { rename = .SnakeCase }</code> / <code>.CamelCase</code></td>
+<td>Type</td>
+<td>Rewrites all field names on the wire</td>
+</tr>
+<tr>
+<td><code>@Codec { denyUnknown = true }</code></td>
+<td>Type</td>
+<td>Fails decoding with <code>DecodeErrorKind.UnknownField</code> on extra keys</td>
+</tr>
+<tr>
+<td><code>@Codec { tag = &quot;kind&quot; }</code></td>
+<td>Enum</td>
+<td>Encodes variants internally tagged (<code>{&quot;kind&quot;:&quot;Moved&quot;,...}</code>)</td>
+</tr>
+<tr>
+<td><code>@Codec { name = &quot;mail&quot; }</code></td>
+<td>Field</td>
+<td>Overrides that field's wire name</td>
+</tr>
+<tr>
+<td><code>@Codec { skip = true }</code></td>
+<td>Field</td>
+<td>Omits the field when encoding; decodes as <code>null</code> (use <code>?T</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.codec { <span class="ty">Codable</span>, <span class="ty">Codec</span>, <span class="ty">DecodeError</span> };
+<span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.json { <span class="ty">JsonOptions</span>, decode, encode };
+
+@Codec { rename = .<span class="ty">SnakeCase</span>, denyUnknown = <span class="kw">true</span> }
+<span class="kw">struct</span> <span class="ty">Account</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    userId: <span class="ty">int</span>,
+    @Codec { name = <span class="str">"mail"</span> }
+    emailAddress: ?<span class="ty">string</span>,
+    @Codec { skip = <span class="kw">true</span> }
+    sessionToken: ?<span class="ty">string</span> = <span class="kw">null</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> acc = <span class="ty">Account</span> { userId = <span class="num">42</span>, emailAddress = <span class="str">"ada@example.org"</span>, sessionToken = <span class="str">"secret"</span> };
+    <span class="kw">let</span> compact = <span class="kw">try</span> encode(acc);
+    println(compact);
+
+    <span class="kw">let</span> pretty = <span class="kw">try</span> encode(acc, <span class="ty">JsonOptions</span> { pretty = <span class="kw">true</span>, sortKeys = <span class="kw">true</span> });
+    println(pretty);
+
+    <span class="kw">let</span> back = <span class="kw">try</span> decode&lt;<span class="ty">Account</span>&gt;(compact);
+    println(back.userId);
+    println(back.sessionToken == <span class="kw">null</span>);
+
+    <span class="kw">try</span> {
+        <span class="kw">let</span> _ = <span class="kw">try</span> decode&lt;<span class="ty">Account</span>&gt;(<span class="str">"{\"user_id\": 1, \"extra\": true}"</span>);
+    } <span class="kw">catch</span> (e: <span class="ty">DecodeError</span>) {
+        println(e.message());
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>{"user_id":42,"mail":"ada@example.org"}
+{
+  "mail": "ada@example.org",
+  "user_id": 42
+}
+42
+true
+unknown field: member 'extra' (at Account)</code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>std.json</code> implements RFC 8259 strictly: non-finite floats (<code>NaN</code>, <code>inf</code>, <code>-inf</code>) cannot
+be represented in JSON and throw <code>EncodeError</code>. Map keys must serialize as strings or integers.</p>
+</blockquote>
+<h3 id="dynamic-trees-jsonvalue-and-tomlvalue">Dynamic trees: <code>JsonValue</code> and <code>TomlValue</code><a class="heading-anchor" href="#dynamic-trees-jsonvalue-and-tomlvalue" aria-label="Link to this section">#</a></h3>
+<p>When data has an open-ended or partially known schema, parse straight into a dynamic tree with
+<code>json.parse(text)</code> (<code>JsonValue</code>) or <code>toml.parse(text)</code> (<code>TomlValue</code>), then query with <code>[]</code>, <code>.at(i)</code>,
+or <code>.path(&quot;servers[0].host&quot;)</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.codec { <span class="ty">Codable</span>, <span class="ty">Codec</span> };
+<span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.toml;
+
+@Codec { rename = .<span class="ty">SnakeCase</span> }
+<span class="kw">struct</span> <span class="ty">ServerConfig</span> :: <span class="ty">Codable</span> &amp; <span class="ty">Equatable</span> {
+    host: <span class="ty">string</span>,
+    port: <span class="ty">int</span>,
+    maxRetries: ?<span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> raw = <span class="str">"host = \"127.0.0.1\"\nport = 8080\n"</span>;
+    <span class="kw">let</span> cfg = <span class="kw">try</span> toml.decode&lt;<span class="ty">ServerConfig</span>&gt;(raw);
+    println(<span class="str">f"</span>{cfg.host}<span class="str">:</span>{cfg.port}<span class="str">"</span>);
+    println(<span class="kw">try</span> toml.encode(cfg));
+
+    <span class="kw">let</span> doc = <span class="kw">try</span> toml.parse(<span class="str">"[service]\ntags = [\"api\", \"v5\"]\n"</span>);
+    println(doc.path(<span class="str">"service.tags[1]"</span>)?.asString() ?? <span class="str">"none"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>127.0.0.1:8080
+host = "127.0.0.1"
+port = 8080
+
+v5</code></pre>
+<p>Two important differences between JSON and TOML in Lyric:</p>
+<ol>
+<li><strong>TOML has no <code>null</code>:</strong> <code>toml.encode</code> omits optional fields whose value is <code>null</code>, whereas
+<code>json.encode</code> writes <code>&quot;key&quot;:null</code> (unless skipped with <code>@Codec { skip = true }</code>).</li>
+<li><strong>TOML root is always a table:</strong> Calling <code>toml.encode</code> on a bare scalar or array throws
+<code>EncodeError</code>; wrap top-level documents in a struct or <code>Map&lt;string, V&gt;</code>.</li>
+</ol>
+<h2 id="encodings-and-byte-conversions-std.encoding">Encodings and byte conversions (<code>std.encoding</code>)<a class="heading-anchor" href="#encodings-and-byte-conversions-std.encoding" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/encoding/"><code>std.encoding</code></a> converts raw bytes (<code>Slice&lt;uint8&gt;</code>) to text and back, and reads
+or writes fixed-width integers in little-endian (<code>LE</code>) or big-endian (<code>BE</code>) byte order:</p>
+<ul>
+<li><code>Base64</code> (<code>encode</code>, <code>decode</code>) — RFC 4648 standard <code>+</code>/<code>/</code> alphabet, strict <code>=</code> padding, no whitespace.</li>
+<li><code>Base64Url</code> (<code>encode</code>, <code>decode</code>, <code>encodeUnpadded</code>, <code>decodeUnpadded</code>) — URL- and filename-safe
+<code>-</code>/<code>_</code> alphabet (RFC 4648 §5, RFC 7515 JWS).</li>
+<li><code>Hex</code> (<code>encode</code>, <code>decode</code>) — lowercase hex output; case-insensitive decoding.</li>
+<li><code>Utf16</code> (<code>encode</code>, <code>decode</code>) — <code>uint16[]</code> code units with surrogate-pair validation.</li>
+<li>Fixed-width integer extensions on <code>int8</code>, <code>int16</code>, <code>int32</code>, <code>int</code>, <code>uint8</code>, <code>uint16</code>, <code>uint32</code>,
+<code>uint</code>: <code>.toBytesLE()</code>, <code>.toBytesBE()</code>, <code>.fromBytesLE(slice)</code>, <code>.fromBytesBE(slice)</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.encoding { <span class="ty">Base64</span>, <span class="ty">Base64Url</span>, <span class="ty">EncodingError</span>, <span class="ty">Hex</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">EncodingError</span> {
+    <span class="kw">let</span> payload = <span class="str">"Lyric 5"</span>.bytes();
+    <span class="kw">let</span> b64 = <span class="ty">Base64</span>.encode(payload[..]);
+    <span class="kw">let</span> hex = <span class="ty">Hex</span>.encode(payload[..]);
+    <span class="kw">let</span> url = <span class="ty">Base64Url</span>.encodeUnpadded([<span class="num">0xFBu8</span>, <span class="num">0xFFu8</span>, <span class="num">0xBFu8</span>][..]);
+    println(b64);
+    println(hex);
+    println(url);
+
+    <span class="kw">let</span> decoded = <span class="kw">try</span> <span class="ty">Base64</span>.decode(b64);
+    println(<span class="ty">string</span>.fromUtf8Lossy(decoded[..]));
+
+    <span class="kw">let</span> be = <span class="num">0x12345678u32</span>.toBytesBE().toArray();
+    println(<span class="ty">Hex</span>.encode(be[..]));
+    println(<span class="ty">uint32</span>.fromBytesBE(be[..]) == <span class="num">0x12345678u32</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>THlyaWMgNQ==
+4c797269632035
+-_-_
+Lyric 5
+12345678
+true</code></pre>
+<blockquote>
+<p><strong>Warning:</strong> <code>fromBytesLE</code> and <code>fromBytesBE</code> expect a slice of the exact byte width of the integer
+type (e.g., 4 bytes for <code>uint32</code>, 8 bytes for <code>int</code>) and panic if given any other length.</p>
+</blockquote>
+<h2 id="cryptography-and-randomness-std.crypto">Cryptography and randomness (<code>std.crypto</code>)<a class="heading-anchor" href="#cryptography-and-randomness-std.crypto" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/crypto/"><code>std.crypto</code></a> implements digests (<code>Sha256</code>, <code>Sha512</code>, plus legacy <code>Sha1</code> and <code>Md5</code>
+only for formats that require them), generic <code>Hmac&lt;D :: Digest&gt;</code>, <code>constantTimeEq</code>, and system
+CSPRNG functions <code>randomBytes(n)</code> and <code>randomUint64()</code>.</p>
+<p>When verifying an HMAC tag or secret token, <strong>always</strong> compare digests with <code>constantTimeEq</code> rather
+than <code>==</code>: standard slice equality stops at the first differing byte, leaking timing information.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.crypto { <span class="ty">Hmac</span>, <span class="ty">Sha256</span>, constantTimeEq, sha256 };
+<span class="kw">import</span> std.encoding { <span class="ty">Hex</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> hash = sha256(<span class="str">"abc"</span>.bytes()[..]).toArray();
+    println(<span class="ty">Hex</span>.encode(hash[..]));
+
+    <span class="kw">let</span> key = <span class="str">"shared-secret"</span>.bytes();
+    <span class="kw">let</span> mac = <span class="ty">Hmac</span>&lt;<span class="ty">Sha256</span>&gt;.new(key[..]);
+    mac.update(<span class="str">"method=GET"</span>.bytes()[..]);
+    mac.update(<span class="str">"&amp;path=/items"</span>.bytes()[..]);
+    <span class="kw">let</span> tag = mac.finish();
+
+    <span class="kw">let</span> check = <span class="ty">Hmac</span>&lt;<span class="ty">Sha256</span>&gt;.new(key[..]);
+    check.update(<span class="str">"method=GET&amp;path=/items"</span>.bytes()[..]);
+    println(constantTimeEq(tag[..], check.finish()[..]));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+true</code></pre>
+<p>For tokens, nonces, and salts, read from the OS cryptographic random source (<code>getrandom</code> /
+<code>getentropy</code> / <code>RtlGenRandom</code>):</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.crypto { randomBytes };
+<span class="kw">import</span> std.encoding { <span class="ty">Base64Url</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> token = <span class="ty">Base64Url</span>.encodeUnpadded(randomBytes(<span class="num">24</span>)[..]);
+    println(token);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="compression-std.compress">Compression (<code>std.compress</code>)<a class="heading-anchor" href="#compression-std.compress" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/compress/"><code>std.compress</code></a> provides pure-Lyric DEFLATE (RFC 1951), zlib (RFC 1950), and
+gzip (RFC 1952) compression in two styles:</p>
+<ul>
+<li><strong>In-memory helpers:</strong> <code>Gzip.compress(bytes, level = 6)</code> / <code>Gzip.decompress(bytes)</code>, and matching
+<code>Zlib</code> and <code>Deflate</code> types.</li>
+<li><strong>Streaming adapters:</strong> <code>GzipWriter&lt;W&gt;</code> / <code>GzipReader&lt;R&gt;</code>, <code>ZlibWriter&lt;W&gt;</code> / <code>ZlibReader&lt;R&gt;</code>, and
+<code>DeflateWriter&lt;W&gt;</code> / <code>DeflateReader&lt;R&gt;</code>, which compose with any <code>Reader</code> or <code>Writer</code> (such as a
+<code>File</code>, <code>TcpStream</code>, or <code>ByteBuffer</code>).</li>
+</ul>
+<p>Compression levels run from <code>0</code> (stored, no compression) to <code>9</code> (best compression), defaulting to <code>6</code>;
+invalid levels throw <code>CompressError</code>. Corrupt streams or mismatched CRC-32 / Adler-32 trailers throw
+<code>IoError { kind = .InvalidData }</code> with a <code>CompressError</code> in <code>cause()</code>.</p>
+<blockquote>
+<p><strong>Important:</strong> <code>GzipWriter</code>, <code>ZlibWriter</code>, and <code>DeflateWriter</code> implement <code>Closeable</code>. Always bind
+them with <code>using let</code> (or call <code>close()</code>) before reading the compressed output, because <code>close()</code>
+flushes the final DEFLATE block and writes the integrity trailer.</p>
+</blockquote>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.compress { <span class="ty">Gzip</span>, <span class="ty">GzipReader</span>, <span class="ty">GzipWriter</span> };
+<span class="kw">import</span> std.io { <span class="ty">ByteBuffer</span>, println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> text = <span class="str">"hello hello hello hello, compressed world!"</span>;
+    <span class="kw">let</span> packed = <span class="kw">try</span> <span class="ty">Gzip</span>.compress(text.bytes()[..]);
+    <span class="kw">let</span> unpacked = <span class="kw">try</span> <span class="ty">Gzip</span>.decompress(packed[..]);
+    println(<span class="kw">try</span> <span class="ty">string</span>.fromUtf8(unpacked[..]) == text);
+
+    <span class="kw">let</span> wire = <span class="ty">ByteBuffer</span>.new();
+    {
+        using <span class="kw">let</span> gz = <span class="kw">try</span> <span class="ty">GzipWriter</span>&lt;<span class="ty">ByteBuffer</span>&gt;.new(wire, <span class="num">9</span>);
+        <span class="kw">try</span> gz.writeString(<span class="str">"streamed gzip payload"</span>);
+    }
+    <span class="kw">let</span> reader = <span class="ty">GzipReader</span>&lt;<span class="ty">ByteBuffer</span>&gt;.new(wire);
+    println(<span class="kw">try</span> reader.readToString());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>true
+streamed gzip payload</code></pre>
+<h2 id="dates-times-durations-and-zones-std.time">Dates, times, durations, and zones (<code>std.time</code>)<a class="heading-anchor" href="#dates-times-durations-and-zones-std.time" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/time/"><code>std.time</code></a> separates wall-clock time, monotonic time, and calendar arithmetic cleanly:</p>
+<ul>
+<li><code>Duration</code> — a signed nanosecond span (<code>ofNanos</code>, <code>ofMicros</code>, <code>ofMillis</code>, <code>ofSecs</code>, <code>ofMinutes</code>,
+<code>ofHours</code>, <code>parse(&quot;1h30m&quot;)</code>), supporting <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, and comparison.</li>
+<li><code>Monotonic</code> — steady clock that never jumps backwards (<code>Monotonic.now()</code>, <code>start.elapsed()</code>). Use
+it to measure elapsed durations.</li>
+<li><code>Instant</code> — nanosecond timestamp in UTC since <code>1970-01-01T00:00:00Z</code> (<code>Instant.now()</code>,
+<code>ofEpochMillis</code>, <code>epochSecs</code>, <code>epochMillis</code>, <code>since</code>, <code>+ Duration</code>, <code>toDateTime(zone)</code>).</li>
+<li><code>Date</code>, <code>Time</code>, <code>DateTime</code>, and <code>Zone</code> — proleptic Gregorian dates (<code>Date.of</code>, <code>Date.parse</code>,
+<code>dayOfWeek</code>, <code>plusDays</code>), times of day, and time zones (<code>Zone.utc</code>, <code>Zone.fixed(offset)</code>,
+<code>Zone.load(&quot;Europe/Berlin&quot;)</code>, <code>Zone.local()</code>).</li>
+</ul>
+<p><code>DateTime.format(pattern)</code> and <code>DateTime.parseWith(pattern, text, zone = Zone.utc)</code> use UTS #35
+patterns (<code>yyyy</code>, <code>MM</code>, <code>MMM</code>, <code>MMMM</code>, <code>dd</code>, <code>HH</code>, <code>hh</code>, <code>mm</code>, <code>ss</code>, <code>SSS</code>, <code>a</code>, <code>EEE</code>, <code>Z</code> for
+<code>+0200</code>, <code>ZZZZ</code> for <code>GMT+02:00</code>, <code>ZZZZZ</code> for <code>+02:00</code> or <code>Z</code>, <code>XXX</code> for ISO offsets with <code>Z</code>).
+Quotes (<code>'T'</code>) wrap literal characters:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.time { <span class="ty">Date</span>, <span class="ty">DateTime</span>, <span class="ty">Duration</span>, <span class="ty">Time</span>, <span class="ty">TimeError</span>, <span class="ty">Zone</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">TimeError</span>, <span class="ty">ParseError</span>] {
+    <span class="kw">let</span> d = <span class="kw">try</span> <span class="ty">Date</span>.of(<span class="num">2026</span>, <span class="num">10</span>, <span class="num">24</span>);
+    <span class="kw">let</span> t = <span class="kw">try</span> <span class="ty">Time</span>.of(<span class="num">14</span>, <span class="num">30</span>, <span class="num">0</span>);
+    <span class="kw">let</span> plusTwo = <span class="kw">try</span> <span class="ty">Zone</span>.fixed(<span class="ty">Duration</span>.ofHours(<span class="num">2</span>));
+    <span class="kw">let</span> dt = <span class="ty">DateTime</span>.of(d, t, plusTwo);
+    println(dt.show());
+
+    <span class="kw">let</span> formatted = <span class="kw">try</span> dt.format(<span class="str">"yyyy-MM-dd HH:mm ZZZZZ"</span>);
+    println(formatted);
+
+    <span class="kw">let</span> parsed = <span class="kw">try</span> <span class="ty">DateTime</span>.parseWith(<span class="str">"yyyy-MM-dd HH:mm ZZZZZ"</span>, formatted);
+    println(parsed.withZone(<span class="ty">Zone</span>.utc).show());
+
+    <span class="kw">let</span> span = <span class="kw">try</span> <span class="ty">Duration</span>.parse(<span class="str">"1h30m"</span>);
+    println((parsed.toInstant() + span).show());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>2026-10-24T14:30:00+02:00
+2026-10-24 14:30 +02:00
+2026-10-24T12:30:00Z
+2026-10-24T14:00:00Z</code></pre>
+<p>When measuring elapsed runtime or working with IANA zones on the host:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.time { <span class="ty">Instant</span>, <span class="ty">Monotonic</span>, <span class="ty">Zone</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> started = <span class="ty">Monotonic</span>.now();
+    <span class="kw">let</span> berlin = <span class="kw">try</span> <span class="ty">Zone</span>.load(<span class="str">"Europe/Berlin"</span>);
+    println(<span class="ty">Instant</span>.now().toDateTime(berlin).show());
+    println(<span class="str">f"</span><span class="str">took </span>{started.elapsed()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="regular-expressions-std.regex">Regular expressions (<code>std.regex</code>)<a class="heading-anchor" href="#regular-expressions-std.regex" aria-label="Link to this section">#</a></h2>
+<p><a href="../../std/regex/"><code>std.regex</code></a> compiles patterns into an NFA executed by a linear-time Pike VM in RE2
+syntax. Every character of the input is visited at most once per active state, guaranteeing no
+exponential backtracking on untrusted user patterns (and consequently omitting backreferences and
+lookaround).</p>
+<ul>
+<li><code>Regex.new(pattern)</code> throws <code>RegexError { offset, detail }</code> on invalid syntax.</li>
+<li><code>isMatch(s)</code>, <code>find(s)</code>, <code>findFrom(s, byteOffset)</code>, and <code>findAll(s)</code> return <code>Match</code> values with
+byte offsets <code>start</code>, <code>end</code>, <code>value</code>, numbered <code>group(i)</code>, <code>span(i)</code>, and named <code>named(name)</code>
+(supporting both <code>(?P&lt;name&gt;...)</code> and <code>(?&lt;name&gt;...)</code>).</li>
+<li><code>replace(s, template)</code> and <code>replaceAll(s, template)</code> expand <code>$0</code>, <code>$1</code>, <code>${name}</code>, and <code>$$</code>.</li>
+<li><code>split(s)</code> splits on every match.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.regex { <span class="ty">Regex</span>, <span class="ty">RegexError</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">RegexError</span> {
+    <span class="kw">let</span> logLine = <span class="kw">try</span> <span class="ty">Regex</span>.new(<span class="str">"(?P&lt;level&gt;INFO|WARN|ERROR) (?P&lt;msg&gt;.+)"</span>);
+    <span class="kw">if</span> (<span class="kw">let</span> m = logLine.find(<span class="str">"2026-10-24 ERROR disk full"</span>)) {
+        <span class="kw">let</span> level = m.named(<span class="str">"level"</span>) ?? <span class="str">"?"</span>;
+        <span class="kw">let</span> msg = m.named(<span class="str">"msg"</span>) ?? <span class="str">""</span>;
+        println(<span class="str">f"</span>{level}<span class="str">: </span>{msg}<span class="str">"</span>);
+    }
+
+    <span class="kw">let</span> secret = <span class="kw">try</span> <span class="ty">Regex</span>.new(<span class="str">"token=([A-Za-z0-9]+)"</span>);
+    println(secret.replaceAll(<span class="str">"token=abc123 user=ada"</span>, <span class="str">"token=***"</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>ERROR: disk full
+token=*** user=ada</code></pre>
+<blockquote>
+<p><strong>Tip:</strong> <code>Match.start</code> and <code>Match.end</code> are UTF-8 <strong>byte</strong> offsets into the string, matching
+<code>s.bytes()[m.start..m.end]</code>. If you slice into a <code>string</code> by <code>Match</code> offsets, slice the byte view
+or convert via <code>string.fromUtf8Lossy</code> so multi-byte characters never cause an invalid slice panic.</p>
+</blockquote>
+<p>Next, learn how Lyric tests, formats, documents, and checks packages:
+<a href="../../book/testing-and-tools/">Testing and tools</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/files-processes-network/">← Files, processes, the network, and the terminal</a><a class="next" href="../../book/testing-and-tools/">Testing and tools →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#quick-reference">Quick reference</a></li>
+<li class="level-2"><a href="#structured-data-std.codec-std.json-and-std.toml">Structured data: std.codec, std.json, and std.toml</a></li>
+<li class="level-3"><a href="#deriving-codecs-with-codable-and-codec">Deriving codecs with Codable and @Codec</a></li>
+<li class="level-3"><a href="#dynamic-trees-jsonvalue-and-tomlvalue">Dynamic trees: JsonValue and TomlValue</a></li>
+<li class="level-2"><a href="#encodings-and-byte-conversions-std.encoding">Encodings and byte conversions (std.encoding)</a></li>
+<li class="level-2"><a href="#cryptography-and-randomness-std.crypto">Cryptography and randomness (std.crypto)</a></li>
+<li class="level-2"><a href="#compression-std.compress">Compression (std.compress)</a></li>
+<li class="level-2"><a href="#dates-times-durations-and-zones-std.time">Dates, times, durations, and zones (std.time)</a></li>
+<li class="level-2"><a href="#regular-expressions-std.regex">Regular expressions (std.regex)</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>std.ffi — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">std.ffi</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a class="current" href="../../std/ffi/">std.ffi</a></li>
+<li><a href="../../std/ffi/Ptr/">Ptr</a></li>
+<li><a href="../../std/ffi/Callback/">Callback</a></li>
+<li><a href="../../std/ffi/GcHandle/">GcHandle</a></li>
+<li><a href="../../std/ffi/CEnum/">CEnum</a></li>
+<li><a href="../../std/ffi/UnloadResult/">UnloadResult</a></li>
+<li><a href="../../std/ffi/Library/">Library</a></li>
+<li><a href="../../std/ffi/CStr/">CStr</a></li>
+<li><a href="../../std/ffi/#fn.stash">stash()</a></li>
+<li><a href="../../std/ffi/#fn.takeStashed">takeStashed()</a></li>
+<li><a href="../../std/ffi/#fn.alloc">alloc()</a></li>
+<li><a href="../../std/ffi/#fn.free">free()</a></li>
+<li><a href="../../std/ffi/#fn.copyBytes">copyBytes()</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.ffi</span></nav>
+<h1>std.ffi</h1>
+<p>Provides the types that cross into a C function and back.</p>
+<p>A C function is declared with <code>extern &quot;C&quot;</code> and called as any other: its integers, floats and
+<code>bool</code> cross as they are, a <code>@Layout(C)</code> struct crosses by value, and the types here stand for
+what C holds by address. <a href="../../std/ffi/Ptr/">Ptr</a> is a pointer to memory C manages, <code>?Ptr</code> one that may be null;
+<a href="../../std/ffi/CStr/">CStr</a> is C's text, <code>const char *</code>. A <code>string</code> handed to a <code>CStr</code> parameter crosses without a
+copy, its bytes as they lie, for the time of the call.</p>
+<p>Reading and writing through a pointer, moving it and changing what it points at, and C's own
+memory — <a href="../../std/ffi/#fn.alloc">alloc</a> and <a href="../../std/ffi/#fn.free">free</a> — stand in an <code>unsafe { … }</code> block: there the program says it
+holds to what the compiler cannot see, that the memory is there and of the type. Calling a C
+function is not unsafe, and neither is <a href="../../std/ffi/Ptr/">Ptr</a> of an array or a slice's elements.</p>
+<h4 id="examples">Examples</h4>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">CStr</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span> strlen(s: <span class="ty">CStr</span>): <span class="ty">uint</span>;
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(strlen(<span class="str">"hello"</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5</code></pre>
+<h2 id="types">Types</h2>
+<div class="listed"><a href="../../std/ffi/Ptr/">Ptr</a> <span class="kind">struct</span> <span class="summary">— A pointer to a <code>T</code> in memory C manages, never null: <code>T *</code> where a C function takes or returns one.</span></div>
+<div class="listed"><a href="../../std/ffi/Callback/">Callback</a> <span class="kind">class</span> <span class="summary">— A Lyric closure C calls, with its state: C's <code>void *userdata</code> beside a function pointer.</span></div>
+<div class="listed"><a href="../../std/ffi/GcHandle/">GcHandle</a> <span class="kind">class</span> <span class="summary">— An object of a class held for C: the collector keeps it while the handle does, and <a href="../../std/ffi/GcHandle/#method.asPtr">GcHandle.asPtr</a> is the <code>void *</code> C keeps and hands back — the userdata of a C API that holds a Lyric object across its calls.</span></div>
+<div class="listed"><a href="../../std/ffi/CEnum/">CEnum</a> <span class="kind">interface</span> <span class="summary">— An enum C holds as its integer: <a href="../../std/ffi/CEnum/#method.from">CEnum.from</a> reads the integer C left in a struct's field or handed over as a plain integer, and <a href="../../std/ffi/CEnum/#method.value">CEnum.value</a> gives the integer back.</span></div>
+<div class="listed"><a href="../../std/ffi/UnloadResult/">UnloadResult</a> <span class="kind">enum</span> <span class="summary">— Outcome of <a href="../../std/ffi/Library/#method.tryUnload">Library.tryUnload</a>.</span></div>
+<div class="listed"><a href="../../std/ffi/Library/">Library</a> <span class="kind">class</span> <span class="summary">— A shared library loaded while the program runs — a <code>.so</code>, <code>.dylib</code> or <code>.dll</code> — and the C functions in it, found by their names.</span></div>
+<div class="listed"><a href="../../std/ffi/CStr/">CStr</a> <span class="kind">struct</span> <span class="summary">— A C string: the address of bytes a NUL ends, <code>const char *</code> at a C function's boundary.</span></div>
+<h2 id="functions">Functions</h2>
+<section class="member" id="fn.stash">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stash(e: <a href="../../std/core/Error/"><span class="ty">Error</span></a>): <span class="ty">void</span></code></pre>
+<p>Keeps <code>e</code> for the code around the C call that called this function: a function C calls
+throws nothing, since C would not know what to do with it, and this is how its error crosses.
+The code that called C takes it with <a href="../../std/ffi/#fn.takeStashed">takeStashed</a> when C returns.</p>
+<p>One error waits at a time, the running task's: a second, before the first is taken, is
+dropped — the first went wrong first.</p>
+</section>
+<section class="member" id="fn.takeStashed">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> takeStashed(): ?<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
+<p>Returns the error a function C called kept with <a href="../../std/ffi/#fn.stash">stash</a>, and forgets it; <code>null</code> where none
+waits.</p>
+</section>
+<section class="member" id="fn.alloc">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> alloc&lt;<span class="ty">T</span>&gt;(count: <span class="ty">int</span>): <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
+<p>Returns <code>count</code> values of <code>T</code> from C's heap, each set to zero — what C's <code>calloc</code> gives, to
+be given back with <a href="../../std/ffi/#fn.free">free</a>. Unsafe: nothing frees it but the program.</p>
+<h4 id="panics">Panics</h4>
+<p>Where <code>count</code> is negative, and where C's heap has no memory left.</p>
+</section>
+<section class="member" id="fn.free">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> free&lt;<span class="ty">T</span>&gt;(p: <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">T</span>&gt;): <span class="ty">void</span></code></pre>
+<p>Gives the memory <a href="../../std/ffi/#fn.alloc">alloc</a> gave back to C's heap. Unsafe: nothing reads it afterwards but the
+program's word says so.</p>
+</section>
+<section class="member" id="fn.copyBytes">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> copyBytes(dst: <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">uint8</span>&gt;, src: <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">uint8</span>&gt;, count: <span class="ty">int</span>): <span class="ty">void</span></code></pre>
+<p>Copies <code>count</code> bytes from <code>src</code> to <code>dst</code>, handling overlapping ranges. Unsafe: both pointers
+must be valid for <code>count</code> bytes.</p>
+<h4 id="panics">Panics</h4>
+<p>Where <code>count</code> is negative.</p>
+</section>
+<h2 id="extensions">Extensions</h2>
+<section class="member" id="ext.T">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span>&gt; <span class="ty">T</span>[]</code></pre>
+</section>
+<section class="member" id="ext.T.method.asPtr">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asPtr(): <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
+<p>Returns a pointer to the first element: the elements lie one after the other, as C's
+array does. It holds the array no longer than the array is otherwise held, and it is no
+pointer to anything where the array is empty.</p>
+<p>A C function that keeps the pointer past its return needs the array held as long: by a
+field of an object a <a href="../../std/ffi/GcHandle/">GcHandle</a> pins, until C is done with it. The collector moves
+nothing, so the pointer stays good while the array lives.</p>
+</section>
+<section class="member" id="ext.SliceT">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span>&gt; <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.SliceT.method.asPtr">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asPtr(): <a href="../../std/ffi/Ptr/"><span class="ty">Ptr</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
+<p>Returns a pointer to the slice's first element, in the memory of its array. It holds the
+array no longer than the array is otherwise held, and it is no pointer to anything where
+the slice is empty. A pointer C keeps past its call needs the array held as long, as an
+array's <code>asPtr</code> says.</p>
+</section>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#types">Types</a></li>
+<li class="level-2"><a href="#functions">Functions</a></li>
+<li class="level-3"><a href="#fn.stash">stash</a></li>
+<li class="level-3"><a href="#fn.takeStashed">takeStashed</a></li>
+<li class="level-3"><a href="#fn.alloc">alloc</a></li>
+<li class="level-3"><a href="#fn.free">free</a></li>
+<li class="level-3"><a href="#fn.copyBytes">copyBytes</a></li>
+<li class="level-2"><a href="#extensions">Extensions</a></li>
+<li class="level-3"><a href="#ext.T">T[]</a></li>
+<li class="level-3"><a href="#ext.SliceT">Slice&lt;T&gt;</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

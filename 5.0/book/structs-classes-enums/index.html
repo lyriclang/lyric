@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Structs, classes and enums — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Structs, classes and enums</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a class="current" href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Structs, classes and enums</h1>
+<p>A program's own types give its values a shape and its methods a home. Lyric offers three user-defined type kinds: a <strong>struct</strong> models a plain value copied when passed around, a <strong>class</strong> models an object on the heap with a shared identity, and an <strong>enum</strong> models a choice among a fixed set of variants. Each can carry fields (or variant payloads) and methods.</p>
+<h2 id="choosing-between-struct-class-and-enum">Choosing between struct, class and enum<a class="heading-anchor" href="#choosing-between-struct-class-and-enum" aria-label="Link to this section">#</a></h2>
+<p>Start from <em>how the data should behave</em> when you assign it to a new variable or pass it to a function:</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th><code>struct</code></th>
+<th><code>class</code></th>
+<th><code>enum</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Semantics</strong></td>
+<td>Value (copied on assign / call)</td>
+<td>Reference (GC heap identity)</td>
+<td>Value (tagged union)</td>
+</tr>
+<tr>
+<td><strong>Storage</strong></td>
+<td>Stack / inline friendly</td>
+<td>Heap-allocated object</td>
+<td>Inline tag + payload</td>
+</tr>
+<tr>
+<td><strong>Sharing</strong></td>
+<td>Independent copies</td>
+<td>Shared across every binding</td>
+<td>Independent copies</td>
+</tr>
+<tr>
+<td><strong>Mutating <code>this</code> in a method</strong></td>
+<td>Requires <code>mut fn</code> + <code>var</code> receiver</td>
+<td>Allowed directly inside <code>fn</code> on <code>var</code> fields</td>
+<td>Requires <code>mut fn</code> + <code>var</code> receiver</td>
+</tr>
+<tr>
+<td><strong>Immutable <code>let</code> binding</strong></td>
+<td>Freezes the value and all its fields</td>
+<td>Fixes which object it points to; <code>var</code> fields can still change</td>
+<td>Freezes the value</td>
+</tr>
+<tr>
+<td><strong>Copy-update syntax</strong></td>
+<td><code>p with { y = 7 }</code></td>
+<td>Not applicable (mutate or construct)</td>
+<td>Not applicable</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Coordinates, dates, config records, small values</td>
+<td>Accounts, sockets, caches, graphs, mutable state</td>
+<td>Tokens, AST nodes, states, errors, <code>Result</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Note:</strong> When in doubt, reach for a <code>struct</code> or an <code>enum</code>. Value types are cheap to copy, easy to reason about, and cannot be mutated behind your back through an alias. Use a <code>class</code> when sharing one mutable identity across multiple places is the point.</p>
+</blockquote>
+<h2 id="structs">Structs<a class="heading-anchor" href="#structs" aria-label="Link to this section">#</a></h2>
+<p>A <code>struct</code> groups named fields. You construct one by writing the type's name and its fields in braces; any field with a default value can be omitted:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Point</span> {
+    x: <span class="ty">int</span>,
+    y: <span class="ty">int</span> = <span class="num">0</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> p = <span class="ty">Point</span> { x = <span class="num">3</span>, y = <span class="num">4</span> };
+    <span class="kw">let</span> q = <span class="ty">Point</span> { x = <span class="num">5</span> };
+    println(<span class="str">f"</span>{p.x}<span class="str"> </span>{p.y}<span class="str"> </span>{q.y}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3 4 0</code></pre>
+<p>Fields are read-only by default. Only fields declared with <code>var</code> can be mutated, and only through a mutable (<code>var</code>) binding. When you want a slightly modified copy of an immutable struct, <code>with</code> builds a new value with the listed fields replaced and leaves the original untouched:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Point</span> {
+    x: <span class="ty">int</span>,
+    y: <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> p = <span class="ty">Point</span> { x = <span class="num">1</span>, y = <span class="num">2</span> };
+    <span class="kw">let</span> q = p with { y = <span class="num">7</span> };
+    println(<span class="str">f"</span>{p.y}<span class="str"> </span>{q.y}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>2 7</code></pre>
+<h3 id="methods-mut-fn-and-constructors">Methods, <code>mut fn</code>, and constructors<a class="heading-anchor" href="#methods-mut-fn-and-constructors" aria-label="Link to this section">#</a></h3>
+<p>Functions declared inside a type are its <strong>methods</strong>. Inside an instance method, <code>this</code> refers to the value it was called on:</p>
+<ul>
+<li>A plain <code>fn</code> reads <code>this</code> without modifying it and can be called on <code>let</code> or <code>var</code> bindings.</li>
+<li>A <code>mut fn</code> is allowed to mutate <code>var</code> fields on <code>this</code> (or replace <code>this</code> as a whole) and can only be called on a mutable place, such as a <code>var</code> variable.</li>
+<li>A <code>static fn</code> belongs to the type itself rather than an instance and has no <code>this</code> — the idiomatic place for constructors and factory functions.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Counter</span> {
+    <span class="kw">var</span> count: <span class="ty">int</span>,
+
+    <span class="kw">static</span> <span class="kw">fn</span> starting(at: <span class="ty">int</span>): <span class="ty">Counter</span> {
+        <span class="kw">return</span> <span class="ty">Counter</span> { count = at };
+    }
+
+    <span class="kw">fn</span> doubled(): <span class="ty">int</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.count * <span class="num">2</span>;
+    }
+
+    <span class="kw">mut</span> <span class="kw">fn</span> add(n: <span class="ty">int</span>): <span class="ty">void</span> {
+        <span class="kw">this</span>.count += n;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> c = <span class="ty">Counter</span>.starting(at: <span class="num">1</span>);
+    c.add(<span class="num">4</span>);
+    println(<span class="str">f"</span>{c.count}<span class="str"> </span>{c.doubled()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5 10</code></pre>
+<h3 id="value-semantics-in-practice">Value semantics in practice<a class="heading-anchor" href="#value-semantics-in-practice" aria-label="Link to this section">#</a></h3>
+<p>Assigning a struct to another variable or passing it to a function copies its fields. Mutating one copy never affects the other:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Point</span> {
+    <span class="kw">var</span> x: <span class="ty">int</span>,
+
+    <span class="kw">mut</span> <span class="kw">fn</span> moveBy(dx: <span class="ty">int</span>): <span class="ty">void</span> {
+        <span class="kw">this</span>.x += dx;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> a = <span class="ty">Point</span> { x = <span class="num">1</span> };
+    <span class="kw">var</span> b = a;
+    b.moveBy(<span class="num">10</span>);
+    println(<span class="str">f"</span>{a.x}<span class="str"> </span>{b.x}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1 11</code></pre>
+<p>Because <code>a</code> is a <code>let</code>, calling <code>a.moveBy(10)</code> would be rejected by the compiler: a <code>let</code> struct is frozen down to its fields.</p>
+<h2 id="classes">Classes<a class="heading-anchor" href="#classes" aria-label="Link to this section">#</a></h2>
+<p>A <code>class</code> looks like a struct in its declaration, but a value of a class is a <strong>reference</strong> to an object allocated on the garbage-collected heap. Copying a class variable copies the reference, not the object, so two bindings pointing to the same instance observe each other's changes.</p>
+<p>Because <code>this</code> in a class method is already a reference to that heap object, a plain <code>fn</code> on a class can mutate the object's <code>var</code> fields directly without needing <code>mut fn</code> — and callers can invoke that method even through a <code>let</code> binding:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">class</span> <span class="ty">Account</span> {
+    <span class="kw">pub</span> owner: <span class="ty">string</span>,
+    <span class="kw">var</span> balance: <span class="ty">int</span>,
+
+    <span class="kw">static</span> <span class="kw">fn</span> open(owner: <span class="ty">string</span>, initial: <span class="ty">int</span> = <span class="num">0</span>): <span class="ty">Account</span> {
+        <span class="kw">return</span> <span class="ty">Account</span> { owner = owner, balance = initial };
+    }
+
+    <span class="kw">fn</span> deposit(amount: <span class="ty">int</span>): <span class="ty">void</span> {
+        <span class="kw">this</span>.balance += amount;
+    }
+
+    <span class="kw">fn</span> summary(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span>{<span class="kw">this</span>.owner}<span class="str">: </span>{<span class="kw">this</span>.balance}<span class="str">"</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> mine = <span class="ty">Account</span>.open(<span class="str">"Ada"</span>, initial: <span class="num">10</span>);
+    <span class="kw">let</span> shared = mine;
+    shared.deposit(<span class="num">5</span>);
+    println(mine.summary());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>Ada: 15</code></pre>
+<p>A <code>let</code> holding a class prevents rebinding the variable <code>mine</code> to a <em>different</em> <code>Account</code>, while the object behind <code>mine</code> remains mutable through its <code>var</code> fields. Fields without <code>var</code> (like <code>owner</code> above) stay immutable for the lifetime of the object.</p>
+<blockquote>
+<p><strong>Note:</strong> When you need to check whether two class variables refer to the exact same object on the heap (reference identity), conform the class to <code>Identity</code> or compare with <code>same(a, b)</code>.</p>
+</blockquote>
+<h2 id="enums">Enums<a class="heading-anchor" href="#enums" aria-label="Link to this section">#</a></h2>
+<p>An <code>enum</code> defines a type whose value is always exactly one of its listed <strong>variants</strong>. Simple enums carry no extra data:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Color</span> { <span class="ty">Red</span>, <span class="ty">Green</span>, <span class="ty">Blue</span> }
+
+<span class="kw">fn</span> name(c: <span class="ty">Color</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (c) {
+        .<span class="ty">Red</span> =&gt; <span class="str">"red"</span>,
+        .<span class="ty">Green</span> =&gt; <span class="str">"green"</span>,
+        .<span class="ty">Blue</span> =&gt; <span class="str">"blue"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(name(<span class="ty">Color</span>.<span class="ty">Green</span>));
+    println(name(.<span class="ty">Blue</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>green
+blue</code></pre>
+<p>Where the compiler already knows the expected enum type — such as an argument to <code>name</code> or a <code>let c: Color = .Red;</code> binding — you can omit the enum name and write <code>.Blue</code>. Every <code>match</code> on a standard enum must cover all of its variants or the build fails.</p>
+<h3 id="unit-tuple-and-struct-variants">Unit, tuple, and struct variants<a class="heading-anchor" href="#unit-tuple-and-struct-variants" aria-label="Link to this section">#</a></h3>
+<p>Variants can carry data in two forms alongside plain unit variants:</p>
+<ul>
+<li><strong>Tuple variants</strong> carry positional values in parentheses: <code>Circle(float)</code>.</li>
+<li><strong>Struct variants</strong> carry named fields in braces: <code>Rect { width: float, height: float }</code>.</li>
+<li><strong>Unit variants</strong> carry no payload: <code>Empty</code>.</li>
+</ul>
+<p>When an enum also declares methods or <code>static fn</code> factories, a semicolon <code>;</code> separates the variant list from the members:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Shape</span> {
+    <span class="ty">Circle</span>(<span class="ty">float</span>),
+    <span class="ty">Rect</span> { width: <span class="ty">float</span>, height: <span class="ty">float</span> },
+    <span class="ty">Empty</span>;
+
+    <span class="kw">static</span> <span class="kw">fn</span> unitSquare(): <span class="ty">Shape</span> {
+        <span class="kw">return</span> .<span class="ty">Rect</span> { width = <span class="num">1.0</span>, height = <span class="num">1.0</span> };
+    }
+
+    <span class="kw">fn</span> area(): <span class="ty">float</span> {
+        <span class="kw">return</span> <span class="kw">match</span> (<span class="kw">this</span>) {
+            .<span class="ty">Circle</span>(r) =&gt; <span class="num">3.0</span> * r * r,
+            .<span class="ty">Rect</span> { width, height } =&gt; width * height,
+            .<span class="ty">Empty</span> =&gt; <span class="num">0.0</span>,
+        };
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> shapes = [
+        <span class="ty">Shape</span>.<span class="ty">Circle</span>(<span class="num">1.0</span>),
+        <span class="ty">Shape</span>.<span class="ty">Rect</span> { width = <span class="num">2.0</span>, height = <span class="num">3.0</span> },
+        <span class="ty">Shape</span>.unitSquare(),
+        <span class="ty">Shape</span>.<span class="ty">Empty</span>,
+    ];
+    <span class="kw">for</span> (s <span class="kw">in</span> shapes) {
+        println(<span class="str">f"</span>{s.area()}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3.0
+6.0
+1.0
+0.0</code></pre>
+<blockquote>
+<p><strong>Warning:</strong> In a <code>match</code> pattern, a variant always needs a leading dot (<code>.Empty</code>) or its enum prefix (<code>Shape.Empty</code>). A bare identifier like <code>Empty =&gt; ...</code> is a variable binding that matches <em>anything</em> — and the compiler rejects it (<code>LYR-SEM0111</code>) whenever a variant of that name exists on the enum.</p>
+</blockquote>
+<h3 id="recursive-enums-with-boxt">Recursive enums with <code>Box&lt;T&gt;</code><a class="heading-anchor" href="#recursive-enums-with-boxt" aria-label="Link to this section">#</a></h3>
+<p>Because an enum is a value type stored inline, a variant cannot directly contain another value of the same enum — its size in memory would be infinite. To build recursive data structures like expression trees or linked lists, wrap the recursive child in <code>Box&lt;T&gt;</code> (a prelude class that holds a single <code>value: T</code> field behind a heap reference):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Expr</span> {
+    <span class="ty">Num</span>(<span class="ty">int</span>),
+    <span class="ty">Add</span>(<span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;, <span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;),
+    <span class="ty">Neg</span>(<span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;);
+
+    <span class="kw">fn</span> eval(): <span class="ty">int</span> {
+        <span class="kw">return</span> <span class="kw">match</span> (<span class="kw">this</span>) {
+            .<span class="ty">Num</span>(n) =&gt; n,
+            .<span class="ty">Add</span>(left, right) =&gt; left.value.eval() + right.value.eval(),
+            .<span class="ty">Neg</span>(inner) =&gt; -inner.value.eval(),
+        };
+    }
+}
+
+<span class="kw">fn</span> boxExpr(e: <span class="ty">Expr</span>): <span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt; {
+    <span class="kw">return</span> <span class="ty">Box</span> { value = e };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="com">// -(2 + 5)</span>
+    <span class="kw">let</span> expr = <span class="ty">Expr</span>.<span class="ty">Neg</span>(boxExpr(.<span class="ty">Add</span>(boxExpr(.<span class="ty">Num</span>(<span class="num">2</span>)), boxExpr(.<span class="ty">Num</span>(<span class="num">5</span>)))));
+    println(<span class="str">f"</span>{expr.eval()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>-7</code></pre>
+<p>An enum is Lyric's primary tool for modeling alternatives — parser tokens, AST nodes, state machines, and structured errors. The next chapter, <a href="../../book/patterns/">Patterns</a>, explores everything you can do when taking values apart.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/functions-and-closures/">← Functions and closures</a><a class="next" href="../../book/patterns/">Patterns →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#choosing-between-struct-class-and-enum">Choosing between struct, class and enum</a></li>
+<li class="level-2"><a href="#structs">Structs</a></li>
+<li class="level-3"><a href="#methods-mut-fn-and-constructors">Methods, mut fn, and constructors</a></li>
+<li class="level-3"><a href="#value-semantics-in-practice">Value semantics in practice</a></li>
+<li class="level-2"><a href="#classes">Classes</a></li>
+<li class="level-2"><a href="#enums">Enums</a></li>
+<li class="level-3"><a href="#unit-tuple-and-struct-variants">Unit, tuple, and struct variants</a></li>
+<li class="level-3"><a href="#recursive-enums-with-boxt">Recursive enums with Box&lt;T&gt;</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

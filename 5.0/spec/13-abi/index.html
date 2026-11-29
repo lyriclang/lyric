@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ABI and embedding — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Specification</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../spec/">Specification</a></li>
+<li><a href="../../spec/01-lexical/">Lexical structure</a></li>
+<li><a href="../../spec/02-grammar/">Grammar</a></li>
+<li><a href="../../spec/03-types/">Types and values</a></li>
+<li><a href="../../spec/04-modules/">Modules and packages</a></li>
+<li><a href="../../spec/05-interfaces/">5. Interfaces and conformance</a></li>
+<li><a href="../../spec/06-errors/">6. Errors</a></li>
+<li><a href="../../spec/07-statements/">Statements</a></li>
+<li><a href="../../spec/08-expressions/">Expressions</a></li>
+<li><a href="../../spec/09-patterns/">Patterns</a></li>
+<li><a href="../../spec/10-concurrency/">Concurrency</a></li>
+<li><a href="../../spec/11-metaprogramming/">Metaprogramming</a></li>
+<li><a href="../../spec/12-stdlib/">The standard library contract</a></li>
+<li><a class="current" href="../../spec/13-abi/">ABI and embedding</a></li>
+<li><a href="../../spec/14-cli/">The command line</a></li>
+<li><a href="../../spec/15-project/">Projects</a></li>
+<li><a href="../../spec/16-diagnostics/">Diagnostics</a></li>
+<li><a href="../../spec/appendix-a-diagnostics/">Appendix A — Diagnostic catalogue</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Spec" data-pagefind-meta="area:Spec">
+<h1>ABI and embedding</h1>
+<blockquote>
+<p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 Runtime</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 Tooling and interop W4/W5</a>.</p>
+</blockquote>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
+<p>The C ABI as the one foreign boundary: the type table, <code>@Layout(C)</code>, pointers, callbacks, exports, the embedding API (<code>lyr_init</code>, exports as tasks, <code>LyrStatus</code>), and libraries loaded while a program runs. Replaces the 4.x bytecode chapter.</p>
+<h2 id="1-the-runtime-contract-stage-0">1. The runtime contract, stage 0<a class="heading-anchor" href="#1-the-runtime-contract-stage-0" aria-label="Link to this section">#</a></h2>
+<p>What compiled code and the runtime agree on, whatever collector sits behind the runtime. The
+collector is staged (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L1</a>):
+a later stage replaces the one before without changing this section. The C declarations are the
+runtime's headers, <code>runtime/include/lyr/</code> in the toolchain repository.</p>
+<p><strong>Conformance.</strong> Until compiled Lyric code can observe these rules (M2), the runtime's own test
+programs are their conformance: <code>runtime/tests/</code> in the toolchain repository, run for every
+Tier 1 target by <code>tests/Lyric5.Tests</code>.</p>
+<h3 id="11-objects">1.1 Objects<a class="heading-anchor" href="#11-objects" aria-label="Link to this section">#</a></h3>
+<ol>
+<li>Every heap object begins with one pointer-sized word, its <strong>header</strong>: the address of the
+object's type descriptor. Two objects have the same type exactly when their headers are equal.</li>
+<li>A <strong>type descriptor</strong> is static and never changes. It gives:
+<ul>
+<li><code>size</code> — the bytes of a fixed-size object, header included; for a string or an array, the
+bytes before its first element;</li>
+<li><code>flags</code> — <code>HAS_REFS</code> (some word of the object, or of an element, is a reference), <code>ARRAY</code>,
+<code>STRING</code>;</li>
+<li><code>elem_size</code> — for an array, the bytes of one element;</li>
+<li><code>refmap</code> — a bit set: bit <em>i</em> set means word <em>i</em> is a reference. For a fixed-size object the
+words are the object's own, word 0 being the header, whose bit is always clear; for an
+array they are the words of one element;</li>
+<li><code>name</code> — the type's qualified name, <code>module.Type</code>;</li>
+<li>the interface tables (<a href="../../spec/05-interfaces/">05</a>).</li>
+</ul>
+</li>
+<li>An object whose descriptor lacks <code>HAS_REFS</code> holds no reference. The collector may skip it.</li>
+<li>Allocation yields memory set to zero with the header in place. It never yields a null
+pointer: when no memory is left — including beyond a configured heap limit (§1.5) — the
+allocation panics with <code>LYR-RT0005</code> (§1.4).</li>
+<li>Compiled code stores every reference into a heap object through the runtime's write barrier
+(<code>LYR_WRITE_BARRIER</code>), from the first stage on, whatever the barrier does in the current stage.</li>
+</ol>
+<h3 id="12-strings">1.2 Strings<a class="heading-anchor" href="#12-strings" aria-label="Link to this section">#</a></h3>
+<p>A string is an object of this layout:</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>8</td>
+<td>header</td>
+</tr>
+<tr>
+<td>8</td>
+<td>8</td>
+<td>the length in bytes, a signed 64-bit integer, never negative</td>
+</tr>
+<tr>
+<td>16</td>
+<td>length + 1</td>
+<td>the bytes (UTF-8), then one NUL byte that the length does not count</td>
+</tr>
+</tbody>
+</table>
+<p>A string never changes after it is built. The trailing NUL lets a string reach C as a
+<code>const char *</code> without a copy.</p>
+<h3 id="13-arrays">1.3 Arrays<a class="heading-anchor" href="#13-arrays" aria-label="Link to this section">#</a></h3>
+<p>An array is an object of this layout:</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>8</td>
+<td>header</td>
+</tr>
+<tr>
+<td>8</td>
+<td>8</td>
+<td>the number of elements, a signed 64-bit integer, never negative</td>
+</tr>
+<tr>
+<td>16</td>
+<td>count × <code>elem_size</code></td>
+<td>the elements, inline and contiguous</td>
+</tr>
+</tbody>
+</table>
+<p>The first element sits at offset 16, aligned to 16 bytes.</p>
+<h3 id="14-panics-and-crashes">1.4 Panics and crashes<a class="heading-anchor" href="#14-panics-and-crashes" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><p>A <strong>panic</strong> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/05-fehler.md">05 E8</a>)
+writes a report to the error output and ends the process with exit code <strong>101</strong> — unless it
+happens in a coroutine, which it leaves (§1.6 rule 10). No <code>defer</code> and no <code>using</code> runs.</p>
+</li>
+<li><p>The report's first line is <code>panic [CODE]: message</code>. The lines after it are the frames of the
+panicking thread, innermost first, each starting with <code>   at</code> (four spaces). A frame names
+its function and, where the debug information has it, its source position:
+<code>    at function (file:line)</code>. In the release profile a frame may be missing: that of a function
+inlined into its caller, and that of a function whose last act is a call, which hands its frame
+to the callee; the debug profile shows every frame (design 01, review 2026-10-07). The
+program's frames are those of its text, whatever its packages and modules are called; the
+runtime's own frames on the way to the report — the function that raised it among them — are
+not shown,
+and neither is anything below the program's entry. <em>(Informative: consecutive equal frames are
+shown once, followed by <code>    ... the frame above repeats N more times</code>; a trace cut at its depth
+limit ends with <code>    ... deeper frames not shown</code>.)</em></p>
+</li>
+<li><p>A panic on any thread ends the whole process, with one report. A panic on another thread
+meanwhile waits for that end and writes nothing. A second panic on the panicking thread
+itself — while its report is written — ends the process at once
+with the line <code>panic while panicking [CODE]: message</code>, still with 101.</p>
+</li>
+<li><p>The runtime's panic codes:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LYR-RT0001</code></td>
+<td>integer division by zero</td>
+</tr>
+<tr>
+<td><code>LYR-RT0002</code></td>
+<td>integer overflow, including <code>MIN / -1</code>, <code>MIN % -1</code> and a shift by a count the type cannot take (<a href="../../spec/03-types/">03 §1.6</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0003</code></td>
+<td>an index outside its sequence</td>
+</tr>
+<tr>
+<td><code>LYR-RT0004</code></td>
+<td>unwrapping a null value</td>
+</tr>
+<tr>
+<td><code>LYR-RT0005</code></td>
+<td>no memory left, or the heap limit reached</td>
+</tr>
+<tr>
+<td><code>LYR-RT0006</code></td>
+<td>stack overflow</td>
+</tr>
+<tr>
+<td><code>LYR-RT0007</code></td>
+<td>a precondition of a runtime operation stated by the program text (a negative length)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0008</code></td>
+<td><code>panic(message)</code>: the program's own message, as written</td>
+</tr>
+<tr>
+<td><code>LYR-RT0009</code></td>
+<td><code>as char</code> of a value that is no Unicode scalar value (<a href="../../spec/03-types/">03 §1.4</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0010</code></td>
+<td><code>try!</code> on an error: <code>'try!' on an error: &lt;message&gt;</code> (<a href="../../spec/06-errors/#6-the-expression-forms">06 §6</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0011</code></td>
+<td><code>assert(condition, message)</code> with a false condition — the message a lambda, called then: <code>assertion failed: </code>, the condition as written, then the message where one is given (<a href="../../spec/06-errors/#9-panics-and-never">06 §9</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0012</code></td>
+<td><code>unreachable(message)</code> reached: <code>unreachable</code>, then the message where one is given</td>
+</tr>
+<tr>
+<td><code>LYR-RT0013</code></td>
+<td><code>todo(message)</code> reached: <code>not implemented</code>, then the message where one is given</td>
+</tr>
+<tr>
+<td><code>LYR-RT0014</code></td>
+<td>a close of a coroutine with C frames on its stack (§1.6 rule 6); a coroutine resumed while it runs, after its body returned or on a thread other than its own; a yield or a park with no coroutine running; a yield of another type than the running coroutine yields (<a href="../../spec/10-concurrency/">10 §1.13</a>), or in a task where no generator runs; a yield while the coroutine is being closed; a close of one that runs or is parked (§1.6)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0015</code></td>
+<td>the system refused the runtime what it needs to go on: a poller, or a wait on one (§1.7); random bytes (<a href="../../spec/12-stdlib/">12</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0016</code></td>
+<td>a collection of the library changed while it was walked: <code>List: changed while it was walked</code> — a list, a map, a set, a deque (<a href="../../spec/12-stdlib/">12</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0017</code></td>
+<td>control reached a place the implementation holds unreachable — behind a call that does not return, behind a <code>match</code> that covers every case. No program causes it: it is a defect of the implementation, reported instead of acted on. A build that optimizes may end as a crash there instead (item 5): at once, and never by going on</td>
+</tr>
+<tr>
+<td><code>LYR-RT0018</code></td>
+<td>every task of a thread waits, none sleeps or waits for the system (a socket, a pipe, a signal's channel), and no other thread lives that could wake one: <code>deadlock: every task waits, and nothing can wake one</code>, raised in one of the waiting tasks (<a href="../../spec/10-concurrency/">10 §2</a> rule 12)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0019</code></td>
+<td><code>lock</code>, <code>read</code>, <code>write</code> or <code>run</code> on a lock a task panicked while it held: <code>lock poisoned by a panic: &lt;code&gt;: &lt;message&gt;</code>, the first panic named (<a href="../../spec/10-concurrency/">10 §10</a> rule 6)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0020</code></td>
+<td>the runtime found its own invariant broken — a bug of the runtime or the compiler, never of the program (<a href="../../spec/appendix-a-diagnostics/">appendix A</a>)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0021</code></td>
+<td>a C function returned, for an enum with <code>@Layout</code>, an integer no variant stands for: <code>C returned &lt;n&gt;, which is no variant of &lt;enum&gt; (it has &lt;count&gt;)</code> (§3 rule 5)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0022</code></td>
+<td>C called a Lyric function through its pointer on a thread Lyric does not run: <code>C called a Lyric function on a thread Lyric does not run …</code> — but for a Callback's that returns nothing, which goes to its thread (§3 rules 9, 13); or an export before the runtime started: <code>C called an export before lyr_init started the runtime</code> (§4 rule 6)</td>
+</tr>
+<tr>
+<td><code>LYR-RT0023</code></td>
+<td>a <code>GcHandle</code> read as a handle of another class than its object's, or of none (§3 rule 12)</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li><p>A <strong>crash</strong> is not a panic: an invalid memory access, an illegal instruction, a trap, an
+arithmetic fault or an abort. When the runtime installed its handlers (§1.5), it writes <code>crash: </code> and a
+description, then the frames from the faulting one outward, in the form of item 2; then the
+process ends the way the operating system ends it for that fault — not with 101.</p>
+</li>
+<li><p>A stack overflow is a panic (<code>LYR-RT0006</code>), not a crash. A compiled function finds it at its
+entry, before it writes its frame: below the stack's end it keeps a reserve the panic runs in
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 S3</a>). In a
+coroutine the panic leaves it as any panic does (§1.6 rule 10) — a task that overflows ends
+alone —, and what the output holds is written before the report, as for any panic. A guard
+page below each stack is the net under frames that do not check — the runtime's own and
+foreign code —: running into it ends the process with the same report.</p>
+</li>
+</ol>
+<h3 id="15-program-start-and-end">1.5 Program start and end<a class="heading-anchor" href="#15-program-start-and-end" aria-label="Link to this section">#</a></h3>
+<ol>
+<li>A standalone program starts the runtime with its defaults, which install the handlers of
+§1.4 item 5. Its exit code is the value <code>main</code> returns, masked to <code>0..255</code>
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C5</a>).</li>
+<li>A host starts the runtime itself (<code>lyr_init</code>, §5 rule 1), once per process: a second start is
+refused and changes nothing. The host chooses the program's arguments, a heap limit (0: none), whether the
+runtime installs its fault handlers (a host owns its signals, so an embedding host says no),
+and where the runtime's standard and error output go.</li>
+</ol>
+<h3 id="16-coroutines">1.6 Coroutines<a class="heading-anchor" href="#16-coroutines" aria-label="Link to this section">#</a></h3>
+<p>A coroutine runs a body on a stack of its own
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L4</a>,
+<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N2</a>). The
+runtime gives the primitives only — create, resume, yield, park, close, status, the running
+coroutine (<code>lyr/coro.h</code>); generators, tasks and channels are built on them
+(<a href="../../spec/10-concurrency/">10</a>).</p>
+<ol>
+<li>A coroutine is created around a body and an argument, and does not run until it is first
+<strong>resumed</strong>. A resume runs it until it <strong>yields</strong> or its body returns; then the resumer goes
+on. A yield goes back to the coroutine's resumer — the thread's own stack, or the coroutine
+that resumed it — and nowhere else (asymmetric), and nothing interrupts a coroutine between a
+resume and its next yield (cooperative).</li>
+<li>A coroutine's stack is reserved at its first resume — 256 KiB in the release profile and 2 MiB in
+the others, whose unoptimized frames are some four times as large, unless its creation says
+otherwise (the sweep after M10, W5) — a size the runtime's interface takes (<code>lyr_coro_new</code>,
+<code>lyr_task_start</code>), not one a program writes — and costs memory only as its pages are reached.
+Running out of it is a stack overflow (<code>LYR-RT0006</code>, §1.4 item 6), as on a thread's stack.</li>
+<li>A coroutine runs on the thread that first resumed it, and only there.</li>
+<li>A coroutine is an object. While it is suspended, what its frames hold lives as long as the
+coroutine: one that nothing references any more is collected with its stack, and nothing on
+that stack runs again — no <code>defer</code>, no <code>using</code>.</li>
+<li>Resuming a coroutine that runs — itself, or one that waits for a coroutine it resumed — or one
+whose body returned, or one that runs on another thread, and yielding where no coroutine runs,
+is a panic (<code>LYR-RT0014</code>).</li>
+<li>C frames may lie on a coroutine's stack between a resume and a yield — a callback from C that
+yields (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 K4</a>).
+The runtime counts them for each coroutine: a stack with C frames on it cannot be unwound.
+Closing such a coroutine is a panic (<code>LYR-RT0014</code>); one that nothing references any more is not
+collected — its stack stays, as C may still point into it, and the runtime says so once on the
+error output — and nothing on it runs again.</li>
+<li>A <strong>park</strong> stops the coroutine that runs where it stands and hands control back to the thread's
+own stack — where a scheduler runs — past every coroutine between
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N3</a>):
+the outermost coroutine of the chain, the one resumed from there, is <strong>parked</strong>, and those in
+between go on waiting for the ones they resumed. Resuming the parked one continues the
+coroutine that parked, where it parked; when that one yields, it yields to its own resumer,
+as before. A park where no coroutine runs, and a close of a parked coroutine, is a panic
+(<code>LYR-RT0014</code>).</li>
+<li>The runtime has a <strong>monotonic clock</strong>: nanoseconds that only move forward, from an unspecified
+start — for intervals and deadlines, not for the time of day.</li>
+<li>A <strong>task's context</strong> (<a href="../../spec/10-concurrency/">10 §2</a>) is a coroutine around a function value
+<code>fn() -&gt; void</code>, called with its environment and no error slot. Nothing yields to its resumer:
+a yield in it, outside every generator, is a panic (<code>LYR-RT0014</code>). Where <code>main</code> is a task,
+the program's start makes main's context — on a stack of 8 MiB — and hands it to the
+scheduler of <code>std.task</code>, which runs until that context is done; the exit code is main's
+value as before (§1.5).</li>
+<li>A panic in a coroutine <strong>leaves</strong> it (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/05-fehler.md">05 E8</a>):
+nothing on its stack runs again — no <code>defer</code>, no <code>using</code> — and its resumer finds it
+<strong>panicked</strong>, with the report: the code, the message, and the frames where the panic
+happened. A resume passes the panic on: the resumer panics again, with that report — so a
+panic climbs the coroutines that resumed one another until a task's scheduler takes it
+(<a href="../../spec/10-concurrency/">10 §5</a>), or until it reaches a thread's own stack and ends the process
+with the report (§1.4). A coroutine with foreign frames on its stack (rule 6), and a panic
+for want of memory (<code>LYR-RT0005</code>), end the process at once.</li>
+</ol>
+<h3 id="17-waiting">1.7 Waiting<a class="heading-anchor" href="#17-waiting" aria-label="Link to this section">#</a></h3>
+<p>A thread's scheduler waits on the thread's <strong>poller</strong>
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N6</a>) —
+blocking the thread until another thread wakes it or a deadline passes (<code>lyr/poll.h</code>).</p>
+<ol>
+<li>Every thread has one poller, made when it is first asked for. A <strong>wait</strong> on it blocks the
+thread until the poller is woken or the wait's timeout passes; a timeout of zero asks without
+blocking, and a wait may have no timeout at all.</li>
+<li>Any thread may <strong>wake</strong> a poller. A wake while no wait runs is kept for the next wait, which
+returns at once; the wakes before one wait count as one.</li>
+<li>A wait never ends early: its timeout runs on the monotonic clock (§1.6 item 8), and a signal
+that interrupts it — the collector's, which stops threads with signals on some platforms —
+does not end it.</li>
+<li>A poller the system refuses — no descriptors left, say — or a wait the system fails is a
+panic (<code>LYR-RT0015</code>).</li>
+</ol>
+<h2 id="2-c-functions-stage-1">2. C functions, stage 1<a class="heading-anchor" href="#2-c-functions-stage-1" aria-label="Link to this section">#</a></h2>
+<p>A C function the program calls, declared in Lyric and found by the linker in a package's native
+part (<a href="../../spec/15-project/">15 §5</a>) or a library (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W4</a>). Stage 1 carries the
+scalars C has as they are; pointers, strings, structs and enums are the type table's second
+stage (§3); callbacks and exports come later (M14).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>, package cases with a native part; the toolchain's
+own tests (<code>tests/Lyric5.Tests</code>, <code>NativeTests</code>).</p>
+<ol>
+<li><code>extern &quot;C&quot; fn add(a: int, b: int): int;</code> declares the C function <code>add</code>; <code>= &quot;c_add&quot;</code> after the
+signature names its symbol instead, a C identifier (<code>LYR-SEM0099</code> for another). The ABI is
+<code>&quot;C&quot;</code>, the one foreign boundary there is (<code>LYR-SEM0099</code> for another). The declaration has no
+body, no type parameters and no <code>throws</code> — a C function throws nothing (<code>LYR-SEM0099</code>).</li>
+<li>What crosses: <code>int8</code> to <code>int64</code> and <code>uint8</code> to <code>uint64</code> as the C integer of their width,
+<code>int</code>/<code>uint</code> as the 64-bit ones; <code>float32</code> as <code>float</code>, <code>float</code> as <code>double</code>; <code>bool</code> as C's
+<code>bool</code>, 0 or 1; <code>char</code> as <code>uint32_t</code>, its scalar value; and <code>void</code> as a return. Each by value:
+a place parameter (<code>&amp;x: T</code>, <a href="../../spec/03-types/">03 §2.3a</a>) is an address and does not cross. What
+§3 adds crosses too; every other type is refused, as a parameter and as a result
+(<code>LYR-SEM0099</code>). <em>(Informative: the standard library calls its runtime the same way, by
+<code>extern &quot;C&quot;</code>; its declarations alone also pass the runtime's own objects — a <code>string</code>, an
+array, an object of a class, a coroutine, or the optional of one — as the runtime's pointers,
+since the runtime is the one C that knows them. The table of what crosses is the same check
+with that row more.)</em></li>
+<li>A call is a direct call in the target platform's C ABI. A symbol nothing defines fails the link
+(exit 2, <a href="../../spec/14-cli/">14 §1.3</a>). The program's own declaration is the one it calls by: a header
+of the system's that declares the same function with other types does not meet it.</li>
+<li><code>extern &quot;C&quot; { fn …; fn …; }</code> declares the functions of one ABI together: each is the
+declaration it would be alone, with its symbol and its <code>;</code>. A visibility word before <code>extern</code>
+is that of each function inside without its own. An attribute stands on a function inside,
+not on the block (<code>LYR-PAR0042</code>); a block without a function is refused (<code>LYR-PAR0032</code>).</li>
+</ol>
+<h2 id="3-the-type-table-stage-2">3. The type table, stage 2<a class="heading-anchor" href="#3-the-type-table-stage-2" aria-label="Link to this section">#</a></h2>
+<p>What crosses into C beside the scalars of §2: pointers, C's strings, structs by value and enums
+as integers (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 X2</a>).
+The pointer types are <code>std.ffi</code>'s; <code>@Layout</code> is a compiler instruction of the prelude
+(<a href="../../spec/11-metaprogramming/">11 §1</a> rule 16).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>; the toolchain's own tests (<code>NativeTests</code>).</p>
+<ol>
+<li><strong><code>Ptr&lt;T&gt;</code></strong> is an address C gave, never null: C's <code>T *</code>. Lyric does not read or write through
+it here, and makes none of its own; <code>T</code> says what it points at, which C alone holds to.
+<strong><code>?Ptr&lt;T&gt;</code></strong> is a pointer that may be null: <code>null</code> crosses as C's null, and a null pointer C
+returns comes back as <code>null</code>. It is one word, as C's pointer: the address, null for none.</li>
+<li><strong><code>CStr</code></strong> is C's <code>const char *</code>: bytes up to a NUL, which C owns. Its <code>length()</code> counts the
+bytes before the NUL; its <code>toString()</code> copies them into a <code>string</code>, and throws <code>Utf8Error</code>
+where they are no well-formed UTF-8. <strong><code>?CStr</code></strong> may be null, as <code>?Ptr&lt;T&gt;</code>.</li>
+<li>A <code>string</code> argument where a C function's parameter is <code>CStr</code> — or <code>?CStr</code>, which a string
+never leaves null — crosses as the string's bytes, with the NUL every string holds (§1.2),
+without a copy. They are C's for the call: C does not
+keep the address past its return.</li>
+<li>A struct with <strong><code>@Layout(C)</code></strong> is laid out as C lays out a struct of the same fields in the same
+order on the target platform, and crosses by value, as a parameter and as a result. Its fields
+are what C holds: the scalars of §2, <code>char</code>, <code>Ptr&lt;T&gt;</code>, <code>CStr</code> and their optionals <code>?Ptr&lt;T&gt;</code> and
+<code>?CStr</code> — a pointer field that may be null, one word as C's (rule 1) —, a C function's pointer
+or optional <code>?extern &quot;C&quot; fn(…)</code>,
+another <code>@Layout(C)</code> struct, and an inline array <code>T[N]</code> of one of them. A field of another type —
+another optional, an enum, a
+string — is refused (<code>LYR-SEM0099</code>). A field may be <code>var</code>, written in place as any struct's. A struct without <code>@Layout(C)</code> is the compiler's to lay out and does
+not cross (<code>LYR-SEM0099</code>).</li>
+<li>An enum with <strong><code>@Layout(C)</code></strong> is C's <code>enum</code>, an <code>int</code>; with <strong><code>@Layout(uint8)</code></strong> — or any other
+integer type of §2 — it is that integer. Its variants carry no payload (<code>LYR-SEM0099</code>). Each
+variant is an integer as C numbers an enum's constants: the one written after <code>=</code> —
+<code>Read = 1</code>, an integer literal, <code>-</code> before it where it is negative —, else one more than the
+variant before, the first 0. Each must fit the integer, and no two variants are the same
+(<code>LYR-SEM0099</code>): C's integer names one variant. Only an enum with <code>@Layout</code> gives its variants
+integers (<code>LYR-SEM0099</code>). It crosses as a parameter and as a result, each variant as its
+integer; an integer C returns that no variant stands for is a panic (<code>LYR-RT0021</code>), before any
+<code>match</code> meets it. An enum without <code>@Layout</code> does not cross (<code>LYR-SEM0099</code>).
+<ul>
+<li><code>std.ffi</code>'s <strong><code>CEnum</code></strong>, taken on request (<code>enum Mode :: [CEnum] { … }</code>), gives such an enum
+<code>from(n: int): ?Self</code>, the variant C's integer <code>n</code> stands for or <code>null</code>, and <code>value(): int</code>,
+the variant's integer — for an integer C leaves in a struct's field or hands over as a plain
+integer (a field's enum is its integer, rule 4). It asks <code>Variants</code> (11 §4 rule 11), and reads
+each variant's integer from <code>VariantInfo.value</code> (11 §4).</li>
+</ul>
+</li>
+<li><code>@Layout</code> takes <code>C</code> or an integer type, written as a name: <code>@Layout(C)</code>, <code>@Layout(uint8)</code>.
+<code>@Layout(C)</code> sits on a struct, an enum, or an interface that is not generic; <code>@Layout(&lt;int&gt;)</code>
+sits on a non-generic enum. On a class, on a generic type, on a struct or interface with an
+integer type, or in another form it is refused (<code>LYR-SEM0099</code>). An <code>@Layout(C)</code> interface lays
+out as a fat pointer <code>(data, vtable)</code> whose vtable is generated in the C header; its methods
+cannot be <code>static</code>, generic, overloaded, declare <code>throws</code>, or take <code>&amp;</code> place parameters, and its
+parameter and return types must cross the C ABI (<code>LYR-SEM0099</code>).</li>
+<li><strong>C's variadic arguments</strong>: a bare <code>...</code> after the last parameter of a C function,
+<code>extern &quot;C&quot; fn printf(format: CStr, ...): int32;</code>, takes any number of arguments beyond the
+parameters. A parameter stands before it (<code>LYR-SEM0099</code>), and only a C function has it
+(<code>LYR-PAR0026</code>) — a Lyric function's variadic parameter, <code>xs: T...</code>
+(<a href="../../spec/03-types/">03</a>), is another thing and unchanged. Each argument beyond the parameters is
+of a type that crosses as a parameter does (<code>LYR-SEM0099</code>), a <code>string</code> as its bytes as into a
+<code>CStr</code> (rule 3); a spread <code>xs...</code> does not hand an array over them. They cross as C's default
+argument promotions make them: a <code>float32</code> as <code>double</code>, an integer narrower than C's <code>int</code> — a
+<code>bool</code> and an enum of such an integer among them — as <code>int</code>; every other as itself. <em>(Informative:
+what the callee reads is its format's to say; an <code>int</code> is C's <code>int64_t</code>, which <code>%lld</code> reads,
+not <code>%d</code>.)</em></li>
+<li><strong>Memory and <code>unsafe</code></strong>: <code>unsafe { … }</code> — the word contextual, a statement — is a block
+within which <code>std.ffi</code>'s memory operations may be called: a pointer's <code>read()</code>, <code>write(v)</code>,
+<code>offset(n)</code> and <code>cast&lt;U&gt;()</code>, <code>Ptr.of(&amp;v)</code>, <code>Ptr.fromAddress(addr)</code>, <code>copyBytes(dst, src, count)</code>,
+<code>alloc&lt;T&gt;(n)</code> and <code>free(p)</code>. Called outside one, each is refused
+(<code>LYR-SEM0233</code>), as <code>GcHandle.from</code> is (rule 12); <code>p.address()</code> and <code>Ptr&lt;T&gt;</code>'s <code>Equatable</code> /
+<code>Hashable</code> conformances are safe. The block is lexical, a lambda written within it is within it. Nothing else
+about the block differs, and calling a C function is not unsafe. As a statement it gives no
+value: <code>unsafe {</code> where an expression stands — after <code>=</code>, after <code>return</code>, as an operand — is
+refused (<code>LYR-PAR0067</code>), not read as a call of a name <code>unsafe</code> with a trailing lambda; a value
+made inside goes to a variable declared before the block. A block that holds none of the
+memory operations, or stands within another <code>unsafe</code> block, marks nothing: the lint
+<code>unused-unsafe</code> (<code>LYR-SEM0234</code>, warn) says so — the block is kept as small as what it holds.
+<ul>
+<li><code>read()</code> is the <code>T</code> at the pointer's address, <code>write(v)</code> puts one there; <code>T</code> is what a field
+of a <code>@Layout(C)</code> struct may be (rule 4, <code>LYR-SEM0099</code>), and the memory's layout is C's.</li>
+<li><code>offset(n)</code> is the address <code>n</code> values of <code>T</code> further — before it for a negative <code>n</code>;
+<code>cast&lt;U&gt;()</code> the same address as a <code>Ptr&lt;U&gt;</code>; <code>Ptr.of(&amp;v)</code> returns the <code>Ptr&lt;T&gt;</code> to a place <code>v</code>,
+and <code>Ptr.fromAddress(addr)</code> constructs a pointer from a raw <code>uint</code>.</li>
+<li><code>alloc&lt;T&gt;(n)</code> is <code>n</code> values of <code>T</code> from C's heap, set to zero, never null: a negative <code>n</code>
+panics (<code>LYR-RT0007</code>), and so does a heap with no memory left (<code>LYR-RT0005</code>); <code>T</code> is as for
+<code>read</code>. <code>free(p)</code> gives it back; <code>copyBytes(dst, src, count)</code> copies <code>count</code> bytes (overlapping
+ranges allowed; negative <code>count</code> panics <code>LYR-RT0007</code>).</li>
+<li>What the program holds to in the block — that the memory is there, holds a <code>T</code> and is not
+freed twice — is the program's word; the implementation does not check it, and breaking it
+is undefined.</li>
+<li><code>xs.asPtr()</code> of an array or a slice — safe — is the address of its first element, the
+elements one after another as in a C array. The pointer does not keep the array alive, and
+points at nothing where it is empty.</li>
+</ul>
+</li>
+<li><strong>C function pointers</strong>: <code>extern &quot;C&quot; fn(int) -&gt; int</code> is the type of a pointer to a C function,
+crossing as C's function pointer wherever C holds one — a parameter, a result, a field. Its
+parameters and result are what a C function's are (rules 1–5, <code>LYR-SEM0099</code>); it throws
+nothing and takes no place (<code>LYR-SEM0099</code>); its ABI is <code>&quot;C&quot;</code> (<code>LYR-SEM0099</code>). A Lyric function
+type, <code>fn(int) -&gt; int</code>, is a closure and does not cross (<code>LYR-SEM0099</code>). <code>?extern &quot;C&quot; fn(…)</code>
+is a pointer that may be null — as a parameter, a result, and a field of a <code>@Layout(C)</code> struct
+(one word, rule 4): <code>null</code> crosses as C's null, and a null pointer from C comes back as <code>null</code>.
+<ul>
+<li>Where such a type is expected, a function given by its name — free or static, with a body,
+without type parameters — or a lambda that captures nothing becomes the pointer, when its
+parameters and result are the type's and it throws nothing. Any other function value is
+refused (<code>LYR-SEM0001</code>): a closure's state has no place in C's pointer.</li>
+<li>C calls such a function on the thread it runs on, through a trampoline that takes C's values
+as Lyric's (rules 1–5) and gives the result back as C's. The coroutine it runs in counts the
+C frames below it (§1.6 rule 6): the function may park and yield, and a panic in it ends the
+process with its report (§1.6 rule 10) — C's frames cannot be unwound. On a thread Lyric
+does not run — one C started itself — the call ends the process with <code>LYR-RT0022</code>, but for
+a <code>Callback</code>'s that returns nothing (rule 13).</li>
+<li>A value of the type is called as a function is: a call of the C function it points at, each
+value crossing as for an <code>extern &quot;C&quot;</code> declaration.</li>
+</ul>
+</li>
+<li><strong>Closures C calls</strong>: <code>std.ffi</code>'s <code>Callback&lt;C&gt;</code> holds a closure — a Lyric function value with
+its state — for C, which hands back a <code>void *userdata</code> beside its function pointer.
+<ul>
+<li><code>C</code> is the C function's type as C calls it, an <code>extern &quot;C&quot; fn(…)</code> (<code>LYR-SEM0099</code> for another),
+whose first or last parameter is the userdata, a <code>Ptr&lt;void&gt;</code>; with none there, or with one
+at either end, it is refused (<code>LYR-SEM0099</code>).</li>
+<li><code>Callback&lt;C&gt;.new(closure)</code> takes a function of <code>C</code>'s other parameters, in their order, with
+<code>C</code>'s result, that throws nothing; a closure of another shape is refused as any argument of
+the wrong type is.</li>
+<li><code>cb.function</code>, of type <code>C</code>, is what C calls: it finds the closure through the userdata and
+calls it, as a function C calls is called (rule 9) — on the thread Lyric runs on, its C
+frames counted. <code>cb.userdata</code> is what C hands back to it.</li>
+<li>The closure lives until <code>cb.release()</code>; C must not call <code>cb.function</code> afterwards. A second
+<code>release()</code> is a panic (<code>LYR-RT0008</code>).</li>
+</ul>
+</li>
+<li><strong>Errors across C</strong>: a function C calls throws nothing (rule 9); its error crosses as
+<code>std.ffi.stash(e)</code>, which keeps <code>e</code> for the code around the C call, and <code>std.ffi.takeStashed()</code>
+there, which returns it and forgets it — <code>null</code> where none waits.
+<ul>
+<li>What is kept is the running task's own (<a href="../../spec/10-concurrency/">10 §2</a>): a callback that parked
+leaves it for its task, not for whichever runs next. Where no task runs, it is the program's.</li>
+<li>One error waits at a time: a second <code>stash</code>, before the first is taken, is dropped — the
+first went wrong first.</li>
+</ul>
+</li>
+<li><strong>Objects held for C</strong>: <code>std.ffi.GcHandle&lt;T&gt;</code> holds an object of a class for C.
+<ul>
+<li><code>GcHandle.pin(object)</code> holds it: the collector keeps it, wherever C keeps the handle, until
+<code>release()</code>; <code>T</code> is a class (<code>LYR-SEM0099</code>). <code>get()</code> is the object.</li>
+<li><code>asPtr()</code> is the <code>Ptr&lt;void&gt;</code> C keeps and hands back, the same for every handle of the object;
+<code>GcHandle&lt;T&gt;.from(pointer)</code> is a handle of it again. <code>from</code> is a memory operation of rule 8
+(<code>LYR-SEM0233</code> outside an <code>unsafe</code> block): the pointer is one <code>asPtr()</code> gave and that is not
+released. Reading a handle whose object is of another class than <code>T</code> is a panic
+(<code>LYR-RT0023</code>).</li>
+<li><code>release()</code> lets the object go; reading or releasing that handle again is a panic
+(<code>LYR-RT0008</code>). Reading another handle of a released object is undefined.</li>
+</ul>
+</li>
+<li><strong>Callbacks from C's threads</strong>: a <code>Callback</code> belongs to the thread that made it. Called on a
+thread Lyric does not run, one whose type returns nothing does not run there: the call — what C
+passed, copied — goes to its thread, which runs it in its scheduler's next turn
+(<a href="../../spec/10-concurrency/">10 §2</a>), in the order C's calls came; C's thread goes on at once.
+<ul>
+<li>One whose type returns a value would have C's thread wait for its own: the process ends
+(<code>LYR-RT0022</code>), as it does where the thread that made the Callback runs no scheduler.</li>
+<li>While a thread's Callbacks are not released, its scheduler is not deadlocked when every task
+waits (10 §2 rule 12): a call from C may come and wake one.</li>
+</ul>
+</li>
+</ol>
+<h2 id="4-exports-and-libraries">4. Exports and libraries<a class="heading-anchor" href="#4-exports-and-libraries" aria-label="Link to this section">#</a></h2>
+<p>A Lyric function C calls by a symbol, and the library <code>lyric build --lib</code> makes of a package for
+a C program to link (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 X8, H1–H3</a>).
+A call of an export is C's call of a Lyric function on the thread Lyric runs on, as through a
+C function's pointer (§3 rule 9).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>; that a C program links the library — the archive
+and the shared one — and calls its exports, in the toolchain's own tests (<code>tests/Lyric5.Tests</code>,
+<code>ExportTests</code>); that it links the archive with the packages' archives inside and the line the build
+names, <code>LibraryLinkTests</code>.</p>
+<ol>
+<li><strong><code>@Export(&quot;geo_area&quot;)</code></strong> on a function — a compiler instruction of the prelude
+(<a href="../../spec/11-metaprogramming/">11 §1</a> rule 17) — makes it C's to call as the function <code>geo_area</code>; a
+bare <code>@Export</code> names it as the function is named. The symbol is written out as a string, or
+not at all (<code>LYR-SEM0099</code>); it is a C identifier, does not begin with <code>lyr_</code> or <code>LYR_</code> — the
+runtime's names —, and is one function's in the program (<code>LYR-SEM0099</code> for each).</li>
+<li>What is exported is a free function with a body, <code>pub</code>, without type parameters, neither
+<code>inline</code> nor a macro (<code>LYR-SEM0099</code>). On a method the attribute stands out of its place
+(<code>LYR-SEM0065</code>).</li>
+<li>Its parameters and its result cross as a C function's do (§2 rule 2, §3), the other way: C
+hands the parameters and takes the result. A <code>string</code> is no parameter — C hands its text as a
+<code>CStr</code>, which <code>toString()</code> copies —, a place is none, and every type that does not cross is
+refused, as a parameter and as a result (<code>LYR-SEM0099</code>).</li>
+<li>An export that <strong>throws</strong> is C's <code>LyrStatus name(parameters…, R *out)</code>: <code>LYR_OK</code> with its
+result written through <code>out</code>, <code>LYR_ERROR</code> where it threw, <code>out</code> left as it was. Without a
+result there is no <code>out</code>. The error stays behind for <code>lyr_take_error</code> (§5 rule 4).</li>
+<li>An export is a <strong>root</strong> of every build: of a program's — a C function of its native part
+(<a href="../../spec/15-project/">15 §5</a>) may call it — and of a library's.</li>
+<li>C calls an export after the runtime started (§1.5 rule 2) — before it the process ends with its
+report (<code>LYR-RT0022</code>) —, on any thread (§5 rule 5). The first call into a library fills the
+library's module-level bindings, once, as a program's start does before <code>main</code>
+(<a href="../../spec/04-modules/">04 §1</a> rule 2); in a program <code>main</code>'s start filled them. How the function
+runs is §5's: as a task of its own, or in the task that runs where Lyric called the C that
+calls it.</li>
+<li><strong><code>lyric build --lib</code></strong> (<a href="../../spec/14-cli/">14 §1.1</a> rule 9) builds the package's <strong>library</strong>: its root
+module <code>src/lib.lyr</code> and the modules it reaches by import, as a program is its entry module's
+(<a href="../../spec/04-modules/">04 §2</a>) — without a <code>main</code> to start from; one there is an ordinary function.
+Under <code>out/&lt;profile&gt;/&lt;target&gt;/</code> it writes <strong><code>lib&lt;name&gt;.a</code></strong>, the archive that holds the library
+and the runtime, and the header <strong><code>&lt;name&gt;.h</code></strong>. With <code>--shared</code> a shared library takes the
+archive's place: <code>lib&lt;name&gt;.so</code>, <code>lib&lt;name&gt;.dylib</code>, or <code>&lt;name&gt;.dll</code> beside its import library
+<code>&lt;name&gt;.lib</code>. A <code>[lib]</code> table in the manifest (<a href="../../spec/15-project/">15 §1</a>) with <code>kind = [&quot;static&quot;, &quot;shared&quot;]</code>
+builds both. With <strong><code>--runtime shared</code></strong> (or <code>runtime = &quot;shared&quot;</code> in the profile), the runtime
+is linked and emitted as a separate shared library (<code>liblyric.so</code>, <code>liblyric.dylib</code>, or
+<code>lyric.dll</code> + <code>lyric.lib</code>) beside the build artifacts rather than statically folded in.</li>
+<li>The <strong>header</strong> declares, in this order:
+<ul>
+<li>the runtime's API (§5): <code>LyrStatus</code> with <code>LYR_OK</code>, <code>LYR_ERROR</code>, <code>LYR_PANIC</code>, <code>LyrConfig</code>,
+<code>lyr_init</code>, <code>lyr_shutdown</code>, <code>LyrError</code>, <code>lyr_take_error</code>, <code>lyr_step</code>, <code>lyr_run</code>,
+<code>lyr_detach_thread</code>;</li>
+<li>the <code>@Layout</code> types the exports name, each before the first that needs it, named by its
+module's path and its own name joined by <code>_</code> — <code>geo.Point</code> is <code>geo_Point</code> —: a struct as C's
+<code>struct</code> of the same fields in their order, an enum with <code>@Layout(C)</code> as C's <code>enum</code>, one with
+an integer type as that integer with a constant per variant (<code>geo_Shape_Square = 0</code>, on in
+the order written), and an <code>@Layout(C)</code> interface as its handle struct and vtable struct
+(<code>&lt;name&gt;_vtable</code> + <code>&lt;name&gt;</code>);</li>
+<li>the exports, each as C declares it: the integers by their widths (<code>int64_t</code> for <code>int</code>),
+<code>double</code> and <code>float</code>, <code>bool</code>, a <code>char</code> as <code>uint32_t</code>, a <code>Ptr&lt;T&gt;</code> as <code>T *</code> — <code>void *</code> where C
+has no name for <code>T</code> —, a <code>CStr</code> as <code>const char *</code>, an optional pointer as the pointer, a C
+function's pointer in C's form. A parameter is named as in Lyric, with a <code>_</code> after a name C
+reserves.</li>
+</ul>
+</li>
+<li>A shared library gives the system's loader its exports and the runtime's API of rule 8, and no
+other symbol. A C program that links the archive links the libraries the runtime calls too — on
+Linux <code>-lpthread -lm -ldl</code>, with zig cc <code>-lunwind</code>; on Windows <code>-lshell32 -lws2_32</code> — and those the
+packages' native parts name (<a href="../../spec/15-project/">15 §5</a>), which a shared library is linked against
+itself. The <strong>archives</strong> of the native parts (<a href="../../spec/15-project/#52-linking">15 §5.2</a>) lie inside
+<code>lib&lt;name&gt;.a</code> with the library and the runtime, so a C program links that one file; their
+<strong>shared libraries</strong> lie beside it, with a Windows import library each. What a C program links
+beside the archive — the shared libraries by those copies, the libraries by name with the
+directories they are searched in, what <code>pkgConfig</code> gave, the frameworks, the runtime's —
+<code>build --lib</code> says after the archive is written, as the arguments of a C compiler in the order
+they are linked (<code>note: link out/…/lib&lt;name&gt;.a with -lpthread -lm …</code>; nothing where there is
+nothing), and its <code>--json</code> form gives them as the artifact's <code>linkArgs</code>
+(<a href="../../spec/16-diagnostics/">16 §4</a>). They are the target's: another target has others. Where the C
+program finds a shared library while it runs is its own to say. With <code>--shared</code> nothing is
+said: the library is linked against all of it, and the packages' shared libraries lie beside it.</li>
+</ol>
+<h2 id="5-embedding">5. Embedding<a class="heading-anchor" href="#5-embedding" aria-label="Link to this section">#</a></h2>
+<p>A C program that embeds Lyric: the runtime started, the exports called as tasks, the tasks they
+leave pumped, a failure as a status
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 H1–H6</a>).</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>; that a C program embeds a library with threads and
+output of its own — <code>examples/embedded-host</code> —, in the toolchain's own tests (<code>tests/Lyric5.Tests</code>,
+<code>EmbeddingTests</code>).</p>
+<ol>
+<li><strong><code>lyr_init(config)</code></strong> starts the runtime, once per process, and answers <code>LYR_OK</code>; a second call
+answers <code>LYR_ERROR</code> and changes nothing. <code>config</code> — <code>NULL</code> for zeros — gives the program's
+arguments, a heap limit, whether the runtime installs its fault handlers (§1.4 item 5), and the
+writers its standard output and error go to instead of the process's (<code>stdout_write</code>,
+<code>stderr_write</code>, with <code>write_context</code>). <strong><code>lyr_shutdown()</code></strong> writes out what the program wrote and
+stops the runtime.</li>
+<li>An export C calls where no Lyric runs below the call on the thread <strong>runs as a task</strong> on the
+thread's scheduler (<a href="../../spec/10-concurrency/">10</a>): it may wait, the thread's other tasks run
+meanwhile, and the call returns to C when the task is done. What the task wrote is written out
+before the call returns.</li>
+<li>A task an export starts with <code>spawnDetached</code> goes on after the export: in the thread's next
+export calls, in <strong><code>lyr_step()</code></strong> — one turn where a task is ready or due, without waiting;
+<code>true</code> while tasks remain on the thread — and in <strong><code>lyr_run()</code></strong>, which runs them to their end,
+waiting as they wait. On a thread where no export ran, and called from Lyric's C, neither does
+anything (<code>lyr_step</code> answers <code>false</code>).</li>
+<li>A <strong>panic</strong> of an export's task (rule 2) is <strong><code>LYR_PANIC</code></strong> where the export throws (§4 rule 4):
+the runtime goes on as after any task's panic, and the next call runs. Where the export does
+not throw, the panic ends the process with its report, as in a program.
+<strong><code>lyr_take_error(&amp;error)</code></strong> takes what the thread's last export that answered <code>LYR_ERROR</code> or
+<code>LYR_PANIC</code> left, and answers its status — <code>LYR_OK</code>, with <code>error</code> zeroed, where nothing waits,
+as after a take. For an error: its type as Lyric names it (<code>std.core.Exception</code>), its message,
+and the error that caused it as <code>cause</code>, on down to <code>NULL</code>; for a panic: its code as the type
+(<code>LYR-RT0008</code>), its message, and its frames as <code>trace</code>. The strings are the runtime's until the
+thread's next <code>lyr_take_error</code>.</li>
+<li>A thread that never ran Lyric becomes Lyric's at its <strong>first export</strong> — attached to the
+collector, with a scheduler of its own (<a href="../../spec/10-concurrency/">10</a>) —, and <strong><code>lyr_detach_thread()</code></strong>
+gives it back: its tasks that remain never run again. On the thread that called <code>lyr_init</code>, and
+on one Lyric started, it does nothing.</li>
+<li>Where Lyric runs below the call on the thread — Lyric called C, which calls the export — the
+export runs in the task that runs, as a Lyric function C calls through its pointer does (§3
+rule 9): its C frames are counted, it may park, and a panic in it ends the process with its
+report. Calls nest as deep as the stack lets them, without a count of their own.</li>
+</ol>
+<h2 id="6-loading-a-library">6. Loading a library<a class="heading-anchor" href="#6-loading-a-library" aria-label="Link to this section">#</a></h2>
+<p>A shared library a program loads while it runs, and the C functions in it found by their names
+(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 H7</a>).
+A library of Lyric's own loaded this way — a second runtime in the process — is not covered.</p>
+<p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>; that a program loads a library built apart and calls
+what it finds — <code>examples/ffi</code> —, in the toolchain's own tests (<code>tests/Lyric5.Tests</code>,
+<code>ExampleTests</code>).</p>
+<ol>
+<li><strong><code>std.ffi.Library.open(path)</code></strong> loads the shared library at <code>path</code> — a <code>.so</code>, <code>.dylib</code> or
+<code>.dll</code> —, as the system's loader does (<code>dlopen</code>, <code>LoadLibraryW</code>); a name without a directory goes
+where the loader looks. Where the loader refuses it, <code>open</code> throws <code>std.io</code>'s <code>IoError</code> of kind
+<code>NotFound</code>, with the path, and the loader's words as its detail.</li>
+<li><strong><code>lib.symbol&lt;F&gt;(name)</code></strong> is the symbol <code>name</code> of the library as a value of <code>F</code>, which is a C
+function's type, <code>extern &quot;C&quot; fn(…) -&gt; …</code> — any other type is refused (<code>LYR-SEM0099</code>) —, and
+<code>null</code> where the library has no such symbol. The value is called as any C function's pointer
+(§3 rule 9). The type is the program's word: the loader knows a name, not a signature, and
+nothing checks the one against the other.</li>
+<li>A <code>Library</code> is <code>Closeable</code> (<a href="../../spec/12-stdlib/">12</a>): <strong><code>close()</code></strong> gives it back to the system, and
+a second close does nothing. A function found in it is not called after the close; <code>symbol</code> on a
+closed library panics.</li>
+<li>A program that loads a library links the system's loader with it: on Linux <code>-ldl</code>, where the C
+library keeps <code>dlopen</code> apart.</li>
+</ol>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#scope">Scope</a></li>
+<li class="level-2"><a href="#1-the-runtime-contract-stage-0">1. The runtime contract, stage 0</a></li>
+<li class="level-3"><a href="#11-objects">1.1 Objects</a></li>
+<li class="level-3"><a href="#12-strings">1.2 Strings</a></li>
+<li class="level-3"><a href="#13-arrays">1.3 Arrays</a></li>
+<li class="level-3"><a href="#14-panics-and-crashes">1.4 Panics and crashes</a></li>
+<li class="level-3"><a href="#15-program-start-and-end">1.5 Program start and end</a></li>
+<li class="level-3"><a href="#16-coroutines">1.6 Coroutines</a></li>
+<li class="level-3"><a href="#17-waiting">1.7 Waiting</a></li>
+<li class="level-2"><a href="#2-c-functions-stage-1">2. C functions, stage 1</a></li>
+<li class="level-2"><a href="#3-the-type-table-stage-2">3. The type table, stage 2</a></li>
+<li class="level-2"><a href="#4-exports-and-libraries">4. Exports and libraries</a></li>
+<li class="level-2"><a href="#5-embedding">5. Embedding</a></li>
+<li class="level-2"><a href="#6-loading-a-library">6. Loading a library</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

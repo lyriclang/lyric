@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interfaces and generics — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Interfaces and generics</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a class="current" href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Interfaces and generics</h1>
+<p>Interfaces let you describe <em>what</em> a type can do without naming a concrete struct, class, or enum. Generics let functions and types work over any type that satisfies those interface bounds — compiled to specialized machine code with zero boxing overhead.</p>
+<h2 id="defining-and-implementing-interfaces">Defining and implementing interfaces<a class="heading-anchor" href="#defining-and-implementing-interfaces" aria-label="Link to this section">#</a></h2>
+<p>An <code>interface</code> lists method signatures, optional default implementations, and optional associated types or <code>static</code> requirements. A type declares conformance after <code>::</code>, joining multiple interfaces with <code>&amp;</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">interface</span> <span class="ty">Shape</span> {
+    <span class="kw">fn</span> area(): <span class="ty">float</span>;
+
+    <span class="kw">fn</span> describe(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">shape of area </span>{<span class="kw">this</span>.area()}<span class="str">"</span>;
+    }
+}
+
+<span class="kw">interface</span> <span class="ty">Labelled</span> {
+    <span class="kw">fn</span> label(): <span class="ty">string</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Circle</span> :: <span class="ty">Shape</span> &amp; <span class="ty">Labelled</span> {
+    r: <span class="ty">float</span>,
+
+    <span class="kw">fn</span> area(): <span class="ty">float</span> {
+        <span class="kw">return</span> <span class="num">3.0</span> * <span class="kw">this</span>.r * <span class="kw">this</span>.r;
+    }
+
+    <span class="kw">fn</span> label(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">circle(r=</span>{<span class="kw">this</span>.r}<span class="str">)</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">struct</span> <span class="ty">Square</span> :: <span class="ty">Shape</span> {
+    side: <span class="ty">float</span>,
+
+    <span class="kw">fn</span> area(): <span class="ty">float</span> {
+        <span class="kw">return</span> <span class="kw">this</span>.side * <span class="kw">this</span>.side;
+    }
+
+    <span class="kw">fn</span> describe(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="ty">Shape</span>.describe(<span class="kw">this</span>) + <span class="str">f"</span><span class="str">, square of side </span>{<span class="kw">this</span>.side}<span class="str">"</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> c = <span class="ty">Circle</span> { r = <span class="num">2.0</span> };
+    <span class="kw">let</span> s = <span class="ty">Square</span> { side = <span class="num">3.0</span> };
+    println(<span class="str">f"</span>{c.label()}<span class="str">: </span>{c.describe()}<span class="str">"</span>);
+    println(s.describe());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>circle(r=2.0): shape of area 12.0
+shape of area 9.0, square of side 3.0</code></pre>
+<p>Notice how <code>Square.describe()</code> calls <code>Shape.describe(this)</code> to reuse and extend the interface's default method instead of duplicating the formula.</p>
+<blockquote>
+<p><strong>Warning:</strong> Always join multiple conformances with <code>&amp;</code> (<code>:: Shape &amp; Labelled</code>), never commas or brackets. In Lyric, <code>[A, B]</code> denotes an error union <em>set</em> (as in <code>throws [A, B]</code>), whereas <code>&amp;</code> means <em>all of these interfaces</em>.</p>
+</blockquote>
+<h2 id="automatic-conformance-synthesis">Automatic conformance synthesis<a class="heading-anchor" href="#automatic-conformance-synthesis" aria-label="Link to this section">#</a></h2>
+<p>For core structural interfaces, you do not have to write boilerplate field-by-field implementations by hand. Simply naming <code>Equatable</code>, <code>Hashable</code>, <code>Ordered</code>, <code>TotalOrder</code>, <code>Clone</code>, <code>Default</code>, <code>Display</code>, or <code>Debug</code> after <code>::</code> without defining its method tells the compiler to synthesize the implementation automatically from the type's fields or enum variants:</p>
+<ul>
+<li><strong><code>Equatable</code></strong> compares every field in declaration order (or enum variant tag and payload) with <code>==</code>.</li>
+<li><strong><code>Hashable</code></strong> hashes every field (or tag + payload) into a <code>Hasher</code> (implies <code>Equatable</code>).</li>
+<li><strong><code>Ordered</code> / <code>TotalOrder</code></strong> compares lexicographically by fields or variant order.</li>
+<li><strong><code>Clone</code></strong> deep-clones fields (fields marked <code>@Shared</code> keep their reference).</li>
+<li><strong><code>Default</code></strong> constructs a struct or class using <code>0</code>, <code>&quot;&quot;</code>, <code>[]</code>, <code>null</code>, field defaults, or nested <code>.default()</code> calls (available on structs/classes, not enums).</li>
+<li><strong><code>Debug</code></strong> is synthesized automatically for <em>every</em> struct, class, and enum unless you write your own <code>debug()</code>.</li>
+<li><strong><code>Display</code></strong> delegates <code>show()</code> to <code>debug()</code> if omitted (write your own <code>show()</code> when you want custom formatting for <code>f&quot;{x}&quot;</code>).</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Point</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Hashable</span> &amp; <span class="ty">Default</span> &amp; <span class="ty">Clone</span> {
+    x: <span class="ty">int</span> = <span class="num">1</span>,
+    y: <span class="ty">int</span> = <span class="num">2</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> a = <span class="ty">Point</span>.default();
+    <span class="kw">let</span> b = a.clone();
+    <span class="kw">let</span> seen = <span class="ty">Set</span>&lt;<span class="ty">Point</span>&gt;.new();
+    <span class="kw">let</span> _ = seen.insert(a);
+    println(<span class="str">f"</span>{a:<span class="str">?</span>}<span class="str"> eq=</span>{a == b}<span class="str"> inSet=</span>{seen.contains(b)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>Point { x = 1, y = 2 } eq=true inSet=true</code></pre>
+<p>If you write a custom method (for example, your own <code>equals</code> or <code>show</code>), your implementation wins while any remaining listed interfaces are still synthesized. For classes that should compare and hash by heap reference address rather than field contents, conform to <code>Identity</code> instead of field-wise <code>Equatable &amp; Hashable</code>.</p>
+<blockquote>
+<p><strong>Note:</strong> Lyric 5 synthesizes these implementations directly from <code>::</code> conformance — there is no separate <code>@Derive(...)</code> attribute needed.</p>
+</blockquote>
+<h2 id="extending-types-with-extend">Extending types with <code>extend</code><a class="heading-anchor" href="#extending-types-with-extend" aria-label="Link to this section">#</a></h2>
+<p><code>extend</code> adds methods or new interface conformances to an existing type, even a type defined in another module or the standard library. There are three forms:</p>
+<ol>
+<li><strong>Concrete <code>extend</code></strong>: adds methods or conformances to one type (<code>extend Point :: Display { ... }</code>).</li>
+<li><strong>Generic <code>extend</code></strong>: conditionally extends a generic type when its type parameters meet bounds (<code>extend&lt;T :: Display&gt; Box&lt;T&gt; :: Display { ... }</code>).</li>
+<li><strong>Blanket <code>extend</code></strong>: adds methods or conformances to <em>every</em> type satisfying a bound (<code>extend&lt;T :: Display&gt; T { ... }</code> or <code>std.core</code>'s <code>extend&lt;T, U :: From&lt;T&gt;&gt; T :: Into&lt;U&gt;</code>).</li>
+</ol>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Meters</span> {
+    value: <span class="ty">float</span>,
+}
+
+<span class="kw">extend</span> <span class="ty">Meters</span> :: <span class="ty">Display</span> {
+    <span class="kw">fn</span> show(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span>{<span class="kw">this</span>.value}<span class="str">m</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">extend</span>&lt;<span class="ty">T</span> :: <span class="ty">Display</span>&gt; <span class="ty">T</span> {
+    <span class="kw">fn</span> banner(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">[</span>{<span class="kw">this</span>}<span class="str">]</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> d = <span class="ty">Meters</span> { value = <span class="num">42.5</span> };
+    println(d.banner());
+    println(<span class="num">99</span>.banner());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[42.5m]
+[99]</code></pre>
+<h3 id="coherence-and-orphan-rules">Coherence and orphan rules<a class="heading-anchor" href="#coherence-and-orphan-rules" aria-label="Link to this section">#</a></h3>
+<p>Many languages forbid implementing a foreign interface for a foreign type (an &quot;orphan rule&quot;) because separate crates could collide. Lyric takes a different approach: <strong>there is no orphan rule</strong>, so you <em>can</em> extend a standard-library or dependency type with a foreign interface in your own module.</p>
+<p>In exchange, Lyric enforces <strong>whole-program coherence</strong>: across the entire compiled program, there can be at most <strong>one</strong> conformance for any <code>(Type, Interface)</code> pair (and no overlapping generic/concrete specializations). If two <code>extend</code> blocks or a type's declaration and an <code>extend</code> block implement the same interface for overlapping types, the compiler rejects the build with <code>LYR-SEM0133</code>.</p>
+<p>Conformance <code>extend</code> blocks also cannot carry <code>pub</code>, <code>internal</code>, or <code>private</code> visibility modifiers (<code>LYR-SEM0150</code>): a conformance is visible everywhere both the type and the interface are visible, ensuring <code>Set&lt;Foo&gt;</code> or <code>==</code> behaves identically throughout the entire program.</p>
+<h2 id="generic-functions-and-generic-types">Generic functions and generic types<a class="heading-anchor" href="#generic-functions-and-generic-types" aria-label="Link to this section">#</a></h2>
+<p>Functions, structs, classes, enums, and interfaces can take type parameters in <code>&lt;...&gt;</code>, bounded with <code>::</code> and <code>&amp;</code>. Only operations guaranteed by the bounds are allowed inside the generic body, and the compiler monomorphizes a specialized copy for each concrete type argument:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Pair</span>&lt;<span class="ty">A</span>, <span class="ty">B</span>&gt; {
+    first: <span class="ty">A</span>,
+    second: <span class="ty">B</span>,
+}
+
+<span class="kw">fn</span> printMax&lt;<span class="ty">T</span> :: <span class="ty">Ordered</span> &amp; <span class="ty">Display</span>&gt;(xs: <span class="ty">T</span>[]): <span class="ty">void</span> {
+    <span class="kw">var</span> best = xs[<span class="num">0</span>];
+    <span class="kw">for</span> (x <span class="kw">in</span> xs) {
+        <span class="kw">if</span> (x &gt; best) {
+            best = x;
+        }
+    }
+    println(<span class="str">f"</span><span class="str">max = </span>{best}<span class="str">"</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> p = <span class="ty">Pair</span> { first = <span class="num">1</span>, second = <span class="str">"one"</span> };
+    println(<span class="str">f"</span>{p.first}<span class="str">: </span>{p.second}<span class="str">"</span>);
+    printMax([<span class="num">3</span>, <span class="num">9</span>, <span class="num">2</span>]);
+    printMax([<span class="str">"pear"</span>, <span class="str">"plum"</span>, <span class="str">"apple"</span>]);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1: one
+max = 9
+max = plum</code></pre>
+<p>Generic type parameters are <strong>invariant</strong>: <code>List&lt;Circle&gt;</code> is not a <code>List&lt;Shape&gt;</code> and <code>Pair&lt;int, string&gt;</code> is unrelated to <code>Pair&lt;int8, string&gt;</code>.</p>
+<h2 id="associated-types-and-type-aliases">Associated types and <code>type</code> aliases<a class="heading-anchor" href="#associated-types-and-type-aliases" aria-label="Link to this section">#</a></h2>
+<p>An interface can declare <strong>associated types</strong> (<code>type Item;</code>, <code>type Error :: Error = never;</code>) when each conforming type determines an output or error type of its own. Standard library interfaces rely on this heavily:</p>
+<ul>
+<li><code>Iterator</code> declares <code>type Item;</code> and <code>type Error :: Error = never;</code> — every iterator chooses what element it yields and whether <code>next()</code> can fail.</li>
+<li><code>Closeable</code> declares <code>type Error :: Error = never;</code> — infallible closers omit <code>Error</code> and default to <code>never</code>.</li>
+</ul>
+<p>When implementing such an interface, bind the associated type with <code>type Name = ConcreteType;</code>. Outside interfaces, <code>type Alias = ...;</code> also defines concrete module-level type aliases to give complex or domain types readable names:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+type <span class="ty">UserId</span> = <span class="ty">int</span>;
+type <span class="ty">Transform</span> = <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">int</span>;
+
+<span class="kw">interface</span> <span class="ty">Container</span> {
+    type <span class="ty">Item</span>;
+    <span class="kw">fn</span> first(): ?<span class="ty">Self</span>.<span class="ty">Item</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Bag</span>&lt;<span class="ty">T</span>&gt; :: <span class="ty">Container</span> {
+    type <span class="ty">Item</span> = <span class="ty">T</span>;
+    items: <span class="ty">T</span>[],
+
+    <span class="kw">fn</span> first(): ?<span class="ty">T</span> {
+        <span class="kw">if</span> (<span class="kw">this</span>.items.isEmpty()) {
+            <span class="kw">return</span> <span class="kw">null</span>;
+        }
+        <span class="kw">return</span> <span class="kw">this</span>.items[<span class="num">0</span>];
+    }
+}
+
+<span class="kw">fn</span> apply(id: <span class="ty">UserId</span>, f: <span class="ty">Transform</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> f(id);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> bag = <span class="ty">Bag</span> { items = [<span class="num">10</span>, <span class="num">20</span>] };
+    <span class="kw">let</span> head = bag.first() ?? <span class="num">0</span>;
+    println(<span class="str">f"</span>{head}<span class="str"> </span>{apply(head, (n) =&gt; n + <span class="num">5</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>10 15</code></pre>
+<h2 id="static-generic-bounds-vs.dynamic-interface-values">Static generic bounds vs. dynamic interface values<a class="heading-anchor" href="#static-generic-bounds-vs.dynamic-interface-values" aria-label="Link to this section">#</a></h2>
+<p>You can accept any conformer to <code>Shape</code> in two ways: as a <strong>generic type parameter</strong> <code>&lt;T :: Shape&gt;</code>, or as a <strong>dynamic interface value</strong> of type <code>Shape</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Generic bound <code>&lt;T :: Shape&gt;</code></th>
+<th>Dynamic interface value <code>Shape</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dispatch</strong></td>
+<td>Static (monomorphized per concrete type)</td>
+<td>Dynamic (virtual dispatch at runtime)</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Direct value / inline where <code>T</code> is a struct</td>
+<td>Boxed interface value on heap when holding values</td>
+</tr>
+<tr>
+<td><strong>Heterogeneous collections</strong></td>
+<td>No (<code>T[]</code> holds one concrete <code>T</code>)</td>
+<td>Yes (<code>Shape[]</code> mixes <code>Circle</code>, <code>Square</code>, ...)</td>
+</tr>
+<tr>
+<td><strong>Self / associated types</strong></td>
+<td>Full access (<code>Equatable</code>, <code>Add</code>, <code>Iterator.Item</code>)</td>
+<td>Restricted to object-safe methods without bare <code>Self</code></td>
+</tr>
+<tr>
+<td><strong>Runtime type recovery</strong></td>
+<td>Not needed (<code>T</code> is statically known)</td>
+<td><code>is</code> / <code>match</code> (<code>c: Circle =&gt; ...</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">interface</span> <span class="ty">Shape</span> {
+    <span class="kw">fn</span> area(): <span class="ty">float</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Circle</span> :: <span class="ty">Shape</span> {
+    r: <span class="ty">float</span>,
+    <span class="kw">fn</span> area(): <span class="ty">float</span> { <span class="kw">return</span> <span class="num">3.0</span> * <span class="kw">this</span>.r * <span class="kw">this</span>.r; }
+}
+
+<span class="kw">struct</span> <span class="ty">Square</span> :: <span class="ty">Shape</span> {
+    side: <span class="ty">float</span>,
+    <span class="kw">fn</span> area(): <span class="ty">float</span> { <span class="kw">return</span> <span class="kw">this</span>.side * <span class="kw">this</span>.side; }
+}
+
+<span class="com">// Statically dispatched, monomorphized for each T:</span>
+<span class="kw">fn</span> printArea&lt;<span class="ty">T</span> :: <span class="ty">Shape</span>&gt;(s: <span class="ty">T</span>): <span class="ty">void</span> {
+    println(<span class="str">f"</span><span class="str">static: </span>{s.area()}<span class="str">"</span>);
+}
+
+<span class="com">// Dynamically dispatched over a heterogeneous array:</span>
+<span class="kw">fn</span> totalArea(shapes: <span class="ty">Shape</span>[]): <span class="ty">float</span> {
+    <span class="kw">var</span> sum = <span class="num">0.0</span>;
+    <span class="kw">for</span> (s <span class="kw">in</span> shapes) {
+        sum += s.area();
+    }
+    <span class="kw">return</span> sum;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> c = <span class="ty">Circle</span> { r = <span class="num">2.0</span> };
+    printArea(c);
+    <span class="kw">let</span> mixed: <span class="ty">Shape</span>[] = [c, <span class="ty">Square</span> { side = <span class="num">3.0</span> }];
+    println(<span class="str">f"</span><span class="str">total: </span>{totalArea(mixed)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>static: 12.0
+total: 21.0</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Prefer generic bounds <code>&lt;T :: Shape&gt;</code> in hot loops and libraries where every element has the same concrete type or when you need <code>Self</code> / associated types (<code>Equatable</code>, <code>Ordered</code>, <code>Iterator</code>). Reach for interface values <code>Shape</code> when you intentionally need heterogeneous collections like <code>Shape[]</code> or plugin-style polymorphism at runtime.</p>
+</blockquote>
+<p>The next chapter, <a href="../../book/collections/">Collections and iterators</a>, puts these interfaces and generics to work across Lyric's standard containers.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/errors/">← Errors</a><a class="next" href="../../book/collections/">Collections and iterators →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#defining-and-implementing-interfaces">Defining and implementing interfaces</a></li>
+<li class="level-2"><a href="#automatic-conformance-synthesis">Automatic conformance synthesis</a></li>
+<li class="level-2"><a href="#extending-types-with-extend">Extending types with extend</a></li>
+<li class="level-3"><a href="#coherence-and-orphan-rules">Coherence and orphan rules</a></li>
+<li class="level-2"><a href="#generic-functions-and-generic-types">Generic functions and generic types</a></li>
+<li class="level-2"><a href="#associated-types-and-type-aliases">Associated types and type aliases</a></li>
+<li class="level-2"><a href="#static-generic-bounds-vs.dynamic-interface-values">Static generic bounds vs. dynamic interface values</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

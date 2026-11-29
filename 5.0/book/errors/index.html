@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Errors — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Errors</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a class="current" href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Errors</h1>
+<p>Lyric separates <strong>recoverable errors</strong> from <strong>unrecoverable bugs</strong>. Recoverable errors — a missing file, malformed input, a timed-out request — are declared in function signatures with <code>throws</code> and checked by the compiler. Bugs — out-of-bounds indexing, integer overflow, failed assertions — trigger panics that abort the task or process.</p>
+<h2 id="why-checked-throws">Why checked <code>throws</code>?<a class="heading-anchor" href="#why-checked-throws" aria-label="Link to this section">#</a></h2>
+<p>Different languages handle failures in different ways. Lyric's <code>throws</code> system gives you the static guarantees of <code>Result</code> types without obscuring the happy path:</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Compiler checks handling?</th>
+<th>Happy-path clutter</th>
+<th>Control flow &amp; propagation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Lyric <code>throws</code> + <code>try</code></strong></td>
+<td>Yes (exact error set in signature)</td>
+<td>Minimal (<code>try</code> marks call sites)</td>
+<td>Typed <code>throws [A, B]</code> + <code>try</code> / <code>catch</code> + <code>defer</code></td>
+</tr>
+<tr>
+<td><strong><code>Result&lt;T, E&gt;</code> values</strong></td>
+<td>Yes (must unwrap)</td>
+<td>Verbose chaining or <code>?</code> wrapping</td>
+<td>Value returned explicitly; Lyric also provides <code>Result&lt;T, E&gt;</code></td>
+</tr>
+<tr>
+<td><strong>Unchecked exceptions</strong> (Python, C#)</td>
+<td>No</td>
+<td>None, but failure sites are invisible</td>
+<td>Invisible unwinding; easy to forget handlers</td>
+</tr>
+<tr>
+<td><strong>Go <code>(T, err)</code> tuples</strong></td>
+<td>Partial (easy to ignore <code>err</code>)</td>
+<td>Repeated <code>if err != nil</code> boilerplate</td>
+<td>Manual returns</td>
+</tr>
+</tbody>
+</table>
+<p>Every call that can throw must be marked with <code>try</code> (or sit inside a <code>try { ... }</code> block), so anyone reading a function sees immediately where control flow can exit early.</p>
+<h2 id="defining-errors-and-throws-sets">Defining errors and <code>throws</code> sets<a class="heading-anchor" href="#defining-errors-and-throws-sets" aria-label="Link to this section">#</a></h2>
+<p>Any <code>struct</code>, <code>class</code>, or <code>enum</code> that conforms to <code>Error</code> can be thrown. <code>Error</code> requires <code>fn message(): string</code> and has a default <code>fn cause(): ?Error { return null; }</code> for chaining underlying causes:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">NotFound</span> :: <span class="ty">Error</span> {
+    name: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">no user '</span>{<span class="kw">this</span>.name}<span class="str">'</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">enum</span> <span class="ty">AuthError</span> :: <span class="ty">Error</span> {
+    <span class="ty">Locked</span>,
+    <span class="ty">Expired</span>(<span class="ty">int</span>);
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="kw">match</span> (<span class="kw">this</span>) {
+            .<span class="ty">Locked</span> =&gt; <span class="str">"account is locked"</span>,
+            .<span class="ty">Expired</span>(days) =&gt; <span class="str">f"</span><span class="str">expired </span>{days}<span class="str"> days ago</span><span class="str">"</span>,
+        };
+    }
+}
+
+<span class="kw">fn</span> findUser(name: <span class="ty">string</span>): <span class="ty">int</span> <span class="kw">throws</span> [<span class="ty">NotFound</span>, <span class="ty">AuthError</span>] {
+    <span class="kw">if</span> (name == <span class="str">"root"</span>) {
+        <span class="kw">throw</span> <span class="ty">AuthError</span>.<span class="ty">Locked</span>;
+    }
+    <span class="kw">if</span> (name != <span class="str">"ada"</span>) {
+        <span class="kw">throw</span> <span class="ty">NotFound</span> { name = name };
+    }
+    <span class="kw">return</span> <span class="num">7</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">for</span> (name <span class="kw">in</span> [<span class="str">"ada"</span>, <span class="str">"bob"</span>, <span class="str">"root"</span>]) {
+        <span class="kw">try</span> {
+            println(<span class="str">f"</span>{name}<span class="str">: </span>{findUser(name)}<span class="str">"</span>);
+        } <span class="kw">catch</span> (e: <span class="ty">NotFound</span>) {
+            println(<span class="str">f"</span><span class="str">missing: </span>{e.message()}<span class="str"> (</span>{e.name}<span class="str">)</span><span class="str">"</span>);
+        } <span class="kw">catch</span> (e: <span class="ty">AuthError</span>) {
+            println(<span class="str">f"</span><span class="str">auth: </span>{e.message()}<span class="str">"</span>);
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>ada: 7
+missing: no user 'bob' (bob)
+auth: account is locked</code></pre>
+<p>Notice that a function throwing one error writes <code>throws NotFound</code>, while a function throwing multiple distinct errors lists them as a set: <code>throws [NotFound, AuthError]</code>.</p>
+<p>If a function marks a throwing call with <code>try</code> but neither catches the error nor declares it in its <code>throws</code> clause, the compiler rejects the code with <code>LYR-SEM0034</code> (and forgetting <code>try</code> itself triggers <code>LYR-SEM0138</code>):</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0034/"><code>LYR-SEM0034</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">struct</span> <span class="ty">BadInput</span> :: <span class="ty">Error</span> {
+    <span class="kw">fn</span> message(): <span class="ty">string</span> { <span class="kw">return</span> <span class="str">"bad input"</span>; }
+}
+
+<span class="kw">fn</span> validate(n: <span class="ty">int</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">BadInput</span> {
+    <span class="kw">if</span> (n &lt; <span class="num">0</span>) {
+        <span class="kw">throw</span> <span class="ty">BadInput</span> {};
+    }
+    <span class="kw">return</span> n;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = <span class="kw">try</span> validate(-<span class="num">1</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="handling-and-converting-errors-try-try-try-and-catch">Handling and converting errors: <code>try</code>, <code>try?</code>, <code>try!</code>, and <code>catch</code><a class="heading-anchor" href="#handling-and-converting-errors-try-try-try-and-catch" aria-label="Link to this section">#</a></h2>
+<p>Lyric provides four ways to respond at a throwing call site:</p>
+<ul>
+<li><strong><code>try expr</code></strong> propagates the error to the enclosing <code>throws</code> signature (or <code>try { ... }</code> block).</li>
+<li><strong><code>try? expr</code></strong> converts a throwing expression of type <code>T</code> into an optional <code>?T</code> — returning <code>null</code> if an error was thrown.</li>
+<li><strong><code>try! expr</code></strong> asserts the call cannot fail here and converts any thrown error into a <strong>panic</strong>, stopping the program (or task).</li>
+<li><strong><code>try expr catch (e) fallback</code></strong> or <strong><code>try { ... } catch ...</code></strong> handles errors inline.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> maybePort = <span class="kw">try</span>? <span class="ty">int</span>.parse(<span class="str">"not-a-number"</span>);
+    <span class="kw">let</span> port = <span class="kw">try</span>! <span class="ty">int</span>.parse(<span class="str">"8080"</span>);
+    <span class="kw">let</span> safe = <span class="kw">try</span> <span class="ty">int</span>.parse(<span class="str">"bad"</span>) <span class="kw">catch</span> (_: <span class="ty">ParseError</span>) -<span class="num">1</span>;
+    println(<span class="str">f"</span>{maybePort ?? <span class="num">0</span>}<span class="str"> </span>{port}<span class="str"> </span>{safe}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0 8080 -1</code></pre>
+<p>Inside a <code>catch</code>, you can match a specific error type (<code>catch (e: NotFound)</code>), several types at once (<code>catch (e in [NotFound, AuthError])</code>), or every error (<code>catch (e: Error)</code> or <code>catch (e)</code>).</p>
+<p>When <code>main</code> itself declares <code>throws Error</code> (or a specific error) and an error escapes <code>main</code>, Lyric prints <code>error: &lt;message&gt;</code> (plus any cause/suppressed chain and a debug backtrace) and exits with code <code>1</code>.</p>
+<h2 id="errors-as-values-resultt-e">Errors as values: <code>Result&lt;T, E&gt;</code><a class="heading-anchor" href="#errors-as-values-resultt-e" aria-label="Link to this section">#</a></h2>
+<p>When you want to store outcomes in a collection or pass them between tasks before deciding what to do, use the prelude's <code>Result&lt;T, E&gt;</code> enum (<code>Ok(T)</code> or <code>Err(E)</code>). <code>Result.of</code> captures a throwing lambda into a <code>Result</code>, and <code>.get()</code> re-throws it:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Odd</span> :: <span class="ty">Error</span> {
+    n: <span class="ty">int</span>,
+
+    <span class="kw">fn</span> message(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span>{<span class="kw">this</span>.n}<span class="str"> is odd</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">fn</span> half(n: <span class="ty">int</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">Odd</span> {
+    <span class="kw">if</span> (n % <span class="num">2</span> != <span class="num">0</span>) {
+        <span class="kw">throw</span> <span class="ty">Odd</span> { n = n };
+    }
+    <span class="kw">return</span> n / <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">for</span> (n <span class="kw">in</span> [<span class="num">4</span>, <span class="num">7</span>]) {
+        <span class="kw">let</span> outcome = <span class="ty">Result</span>.of(() =&gt; <span class="kw">try</span> half(n));
+        <span class="kw">match</span> (outcome) {
+            .<span class="ty">Ok</span>(v) =&gt; println(<span class="str">f"</span>{n}<span class="str">: </span>{v}<span class="str">"</span>),
+            .<span class="ty">Err</span>(e) =&gt; println(<span class="str">f"</span>{n}<span class="str">: </span>{e.message()}<span class="str">"</span>),
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>4: 2
+7: 7 is odd</code></pre>
+<h2 id="error-causes-backtraces-and-suppression-chains">Error causes, backtraces, and suppression chains<a class="heading-anchor" href="#error-causes-backtraces-and-suppression-chains" aria-label="Link to this section">#</a></h2>
+<p>Errors often happen in layers or during cleanup. Lyric preserves the full story without losing secondary failures:</p>
+<ul>
+<li><strong>Cause chains (<code>cause()</code>):</strong> Wrap an underlying error when translating to a higher-level error (for instance with the prelude's <code>Exception.new(&quot;...&quot;, cause: e)</code> or a custom <code>fn cause(): ?Error</code>).</li>
+<li><strong>Suppressed errors (<code>e.suppressed()</code>):</strong> If the body of a scope is already unwinding with an error and a <code>defer</code> or <code>using let</code> cleanup throws a <em>second</em> error, the original error wins and the cleanup error is attached to <code>e.suppressed()</code>.</li>
+<li><strong>Backtraces (<code>e.backtrace()</code>):</strong> In <code>debug</code> builds, a caught error binding carries the call stack where it was thrown (<code>null</code> in <code>release</code> builds).</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">class</span> <span class="ty">Step</span> :: <span class="ty">Closeable</span> {
+    type <span class="ty">Error</span> = <span class="ty">Exception</span>;
+    name: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Exception</span> {
+        <span class="kw">throw</span> <span class="ty">Exception</span>.new(<span class="str">f"</span><span class="str">close </span>{<span class="kw">this</span>.name}<span class="str"> failed</span><span class="str">"</span>);
+    }
+}
+
+<span class="kw">fn</span> work(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Exception</span> {
+    using <span class="kw">let</span> a = <span class="ty">Step</span> { name = <span class="str">"first"</span> };
+    using <span class="kw">let</span> b = <span class="ty">Step</span> { name = <span class="str">"second"</span> };
+    <span class="kw">throw</span> <span class="ty">Exception</span>.new(<span class="str">"work failed"</span>, cause: <span class="ty">Exception</span>.new(<span class="str">"bad packet"</span>));
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">try</span> {
+        work();
+    } <span class="kw">catch</span> (e) {
+        println(<span class="str">f"</span><span class="str">error: </span>{e.message()}<span class="str">"</span>);
+        <span class="kw">if</span> (<span class="kw">let</span> inner = e.cause()) {
+            println(<span class="str">f"</span><span class="str">caused by: </span>{inner.message()}<span class="str">"</span>);
+        }
+        <span class="kw">for</span> (s <span class="kw">in</span> e.suppressed()) {
+            println(<span class="str">f"</span><span class="str">suppressed: </span>{s.message()}<span class="str">"</span>);
+        }
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>error: work failed
+caused by: bad packet
+suppressed: close second failed
+suppressed: close first failed</code></pre>
+<p>Notice the LIFO cleanup order: <code>second</code> was closed before <code>first</code>.</p>
+<h2 id="cleanup-with-defer-and-using-let-closeable">Cleanup with <code>defer</code> and <code>using let</code> (<code>Closeable</code>)<a class="heading-anchor" href="#cleanup-with-defer-and-using-let-closeable" aria-label="Link to this section">#</a></h2>
+<p>Functions with multiple <code>return</code> paths or <code>try</code> calls must still release resources cleanly:</p>
+<ul>
+<li><strong><code>defer stmt;</code></strong> schedules a statement or block to run when the enclosing scope exits — normally, via <code>return</code>, or via a thrown error.</li>
+<li><strong><code>using let x = expr;</code></strong> binds a <code>Closeable</code> resource and automatically calls <code>x.close()</code> when the enclosing scope exits.</li>
+</ul>
+<p><code>defer</code> and <code>using let</code> share a single LIFO stack per scope (last declared runs first).</p>
+<h3 id="infallible-vs.fallible-closeable">Infallible vs. fallible <code>Closeable</code><a class="heading-anchor" href="#infallible-vs.fallible-closeable" aria-label="Link to this section">#</a></h3>
+<p>The <code>Closeable</code> interface in <code>std.core</code> declares an associated error type that defaults to <code>never</code>:</p>
+<p class="snippet-note no-run">Not compiled or run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Closeable</span> {
+    type <span class="ty">Error</span> :: <span class="ty">Error</span> = <span class="ty">never</span>;
+    <span class="kw">mut</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Self</span>.<span class="ty">Error</span>;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Because <code>Self.Error</code> defaults to <code>never</code>:</p>
+<ul>
+<li><strong>Infallible resources</strong> (locks, memory buffers, timers) write <code>fn close(): void { ... }</code> with no <code>throws</code>. A <code>using let</code> on them <strong>never forces the enclosing function to declare <code>throws</code></strong>!</li>
+<li><strong>Fallible resources</strong> (like <code>std.fs.File</code> or <code>std.io.BufWriter</code>, where flushing to disk can fail with <code>IoError</code>) declare <code>fn close(): void throws IoError</code> (or <code>type Error = IoError;</code>), so <code>using let</code> propagates or handles <code>IoError</code> just like an explicit <code>try f.close()</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">class</span> <span class="ty">Guard</span> :: <span class="ty">Closeable</span> {
+    label: <span class="ty">string</span>,
+
+    <span class="com">// Infallible: Self.Error defaults to `never`, so callers need no `throws`.</span>
+    <span class="kw">fn</span> close(): <span class="ty">void</span> {
+        println(<span class="str">f"</span><span class="str">closed </span>{<span class="kw">this</span>.label}<span class="str">"</span>);
+    }
+}
+
+<span class="kw">fn</span> run(): <span class="ty">void</span> {
+    <span class="kw">defer</span> println(<span class="str">"deferred"</span>);
+    using <span class="kw">let</span> g = <span class="ty">Guard</span> { label = <span class="str">"guard"</span> };
+    println(<span class="str">f"</span><span class="str">inside </span>{g.label}<span class="str">"</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    run();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>inside guard
+closed guard
+deferred</code></pre>
+<blockquote>
+<p><strong>Note:</strong> When you need <code>close()</code> to mutate a <code>struct</code> resource, implement <code>mut fn close(): void</code> (or <code>mut fn close(): void throws ...</code>). For a <code>class</code>, <code>fn close()</code> can mutate <code>this</code> fields directly or be marked <code>mut fn</code>.</p>
+</blockquote>
+<h2 id="panics-and-unrecoverable-bugs">Panics and unrecoverable bugs<a class="heading-anchor" href="#panics-and-unrecoverable-bugs" aria-label="Link to this section">#</a></h2>
+<p>Unlike checked errors, a <strong>panic</strong> means a broken invariant or bug in the program. Panics cannot be caught with <code>catch</code>; they immediately unwind the current task (or exit the process with code <code>101</code>, printing the panic code, message, and backtrace).</p>
+<p>Lyric provides four prelude functions that return <code>never</code>:</p>
+<ul>
+<li><code>panic(message)</code> — unconditionally aborts with <code>LYR-RT0008</code>.</li>
+<li><code>assert(condition)</code> / <code>assert(condition) { &quot;detail&quot; }</code> — aborts with <code>LYR-RT0011</code> if <code>condition</code> is false (the message closure is only evaluated on failure).</li>
+<li><code>unreachable(message)</code> — marks a code path proved impossible (<code>LYR-RT0012</code>).</li>
+<li><code>todo(message)</code> — placeholder for unfinished code (<code>LYR-RT0013</code>).</li>
+</ul>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0011/"><code>LYR-RT0011</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> items = <span class="num">0</span>;
+    assert(items &gt; <span class="num">0</span>) { <span class="str">"expected at least one item"</span> };
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">panic [LYR-RT0011]: assertion failed: items &gt; 0: expected at least one item</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The next chapter, <a href="../../book/interfaces-and-generics/">Interfaces and generics</a>, explains how Lyric writes code that works across many types at once.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/patterns/">← Patterns</a><a class="next" href="../../book/interfaces-and-generics/">Interfaces and generics →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#why-checked-throws">Why checked throws?</a></li>
+<li class="level-2"><a href="#defining-errors-and-throws-sets">Defining errors and throws sets</a></li>
+<li class="level-2"><a href="#handling-and-converting-errors-try-try-try-and-catch">Handling and converting errors: try, try?, try!, and catch</a></li>
+<li class="level-2"><a href="#errors-as-values-resultt-e">Errors as values: Result&lt;T, E&gt;</a></li>
+<li class="level-2"><a href="#error-causes-backtraces-and-suppression-chains">Error causes, backtraces, and suppression chains</a></li>
+<li class="level-2"><a href="#cleanup-with-defer-and-using-let-closeable">Cleanup with defer and using let (Closeable)</a></li>
+<li class="level-3"><a href="#infallible-vs.fallible-closeable">Infallible vs. fallible Closeable</a></li>
+<li class="level-2"><a href="#panics-and-unrecoverable-bugs">Panics and unrecoverable bugs</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="5.0">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>std.uri — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">5.0</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">std.uri</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a class="current" href="../../std/uri/">std.uri</a></li>
+<li><a href="../../std/uri/Component/">Component</a></li>
+<li><a href="../../std/uri/Percent/">Percent</a></li>
+<li><a href="../../std/uri/Uri/">Uri</a></li>
+<li><a href="../../std/uri/Query/">Query</a></li>
+<li><a href="../../std/uri/#fn.removeDotSegments">removeDotSegments()</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.uri</span></nav>
+<h1>std.uri</h1>
+<p>URI references as RFC 3986 defines them, strictly; section numbers below are RFC 3986's. <a href="../../std/uri/Uri/">Uri</a>
+holds the five parts of a reference — scheme, authority (user information, host, port), path,
+query, fragment —; <a href="../../std/uri/Uri/#method.parse">Uri.parse</a> reads them and refuses what the grammar refuses (a space, a
+character beyond ASCII, a <code>%</code> without two hex digits, a host in brackets that is not an IPv6
+address), <code>show</code> writes them back (§5.3), <a href="../../std/uri/Uri/#method.resolve">Uri.resolve</a> resolves a reference against a base
+(§5.2), and <a href="../../std/uri/Uri/#method.normalize">Uri.normalize</a> normalizes the case, the percent-encoding and the dot segments
+(§6.2). <a href="../../std/uri/Percent/#method.encode">Percent.encode</a> and <a href="../../std/uri/Percent/#method.decode">Percent.decode</a> encode a text for a <a href="../../std/uri/Component/">Component</a> and decode it
+again; <a href="../../std/uri/Query/">Query</a> holds the pairs of a query in their order.</p>
+<h4 id="examples">Examples</h4>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.uri { <span class="ty">Uri</span>, <span class="ty">Query</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">let</span> base = <span class="kw">try</span> <span class="ty">Uri</span>.parse(<span class="str">"https://example.com/docs/guide/"</span>);
+    <span class="kw">let</span> page = base.resolve(<span class="kw">try</span> <span class="ty">Uri</span>.parse(<span class="str">"../api/index.html?lang=en"</span>));
+    println(page.show());
+    <span class="kw">let</span> q = <span class="kw">try</span> <span class="ty">Query</span>.parse(<span class="str">"a=1&amp;b=two&amp;a=3"</span>);
+    println(q.all(<span class="str">"a"</span>).length());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>https://example.com/docs/api/index.html?lang=en
+2</code></pre>
+<h2 id="types">Types</h2>
+<div class="listed"><a href="../../std/uri/Component/">Component</a> <span class="kind">enum</span> <span class="summary">— A component of a URI, for percent-encoding: each keeps a different set of characters as they are.</span></div>
+<div class="listed"><a href="../../std/uri/Percent/">Percent</a> <span class="kind">struct</span> <span class="summary">— Percent-encoding (§2.1): a text for one <a href="../../std/uri/Component/">Component</a>, each byte the component does not keep written as <code>%</code> and two hex digits.</span></div>
+<div class="listed"><a href="../../std/uri/Uri/">Uri</a> <span class="kind">struct</span> <span class="summary">— A URI reference (§4.1): absolute where it has a scheme, relative otherwise.</span></div>
+<div class="listed"><a href="../../std/uri/Query/">Query</a> <span class="kind">class</span> <span class="summary">— The pairs of a query, <code>key=value</code> joined by <code>&amp;</code>, in the order written; a key may appear more than once.</span></div>
+<h2 id="functions">Functions</h2>
+<section class="member" id="fn.removeDotSegments">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> removeDotSegments(path: <span class="ty">string</span>): <span class="ty">string</span></code></pre>
+<p>Returns <code>path</code> with its <code>.</code> and <code>..</code> segments resolved, following the algorithm of §5.2.4.</p>
+</section>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#types">Types</a></li>
+<li class="level-2"><a href="#functions">Functions</a></li>
+<li class="level-3"><a href="#fn.removeDotSegments">removeDotSegments</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>
