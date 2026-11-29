@@ -253,7 +253,7 @@ public partial class CatalogTests
         Assert.Contains("no code or lint 'LYR-É' in the catalog", Encoding.UTF8.GetString(said));
     }
 
-    /// <summary>The binary under test as a process of its own — <c>lyric5.dll</c> beside this test,
+    /// <summary>The binary under test as a process of its own — <c>lyric.dll</c> beside this test,
     /// through the host that runs it —, its streams as the bytes it wrote.</summary>
     private static (int Exit, byte[] Out, byte[] Err) Binary(params string[] args)
     {
@@ -261,7 +261,7 @@ public partial class CatalogTests
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
         };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric5.dll"));
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;
         using var output = new MemoryStream();

@@ -14,19 +14,17 @@ tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
 export PATH="$HOME/.local/lyric:$PATH"
 ```
 
-> **Note:** Preview archives name the binary `lyric5` until the `5.0.0` release. Throughout this book, examples write `lyric` — if you installed a preview build, substitute `lyric5` (or alias `lyric=lyric5` in your shell).
-
-The archive contains the compiler CLI, the standard library (`std`), and the C runtime source. To turn emitted C into native machine code, Lyric uses `zig` (`0.16.0`) by default. Install the pinned `zig` toolchain directly with:
+The archive contains the compiler CLI (`lyric`), the standard library (`std`), and the C runtime source. To turn emitted C into native machine code, Lyric uses `zig` (`0.16.0`) by default. Install the pinned `zig` toolchain directly with:
 
 ```sh
-lyric5 toolchain install zig
+lyric toolchain install zig
 ```
 
 Lyric stores managed compilers under `~/.lyric`, checking there before your `PATH`. An existing `zig`, `clang`, or `gcc` on your `PATH` also works, and setting `LYRIC_CC` overrides both. Verify your setup with `--version`:
 
 ```text
-$ lyric5 --version
-lyric 5.0.0-dev.20261023+6d7bd38
+$ lyric --version
+lyric 5.0.0
   edition     5
   c compiler  zig 0.16.0 (/usr/bin/zig)
 ```

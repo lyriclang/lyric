@@ -174,7 +174,7 @@ public class ProgramTests
         var (exit, _, error) = Run("build", "-C", later);
         Assert.Equal(2, exit);
         Assert.Contains("error[LYR-PKG0009]: package 'app' needs lyric 99.0.0-dev.20261119 or later", error);
-        Assert.Contains("lyric5 toolchain install dev installs the newest development build", error);
+        Assert.Contains("lyric toolchain install dev installs the newest development build", error);
     }
 
     [Theory]

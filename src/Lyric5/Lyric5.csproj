@@ -8,7 +8,7 @@
   <!-- Dev builds stamp the informational version 5.0.0-dev.<date>+<sha> at packaging time. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>lyric5</AssemblyName>
+    <AssemblyName>lyric</AssemblyName>
     <RootNamespace>Lyric5</RootNamespace>
     <PublishAot>true</PublishAot>
     <IsAotCompatible>true</IsAotCompatible>
@@ -40,7 +40,7 @@
   </ItemGroup>
 
   <!--
-    The runtime's C source, beside the published binary: lyric5 builds liblyr.a from it on the user's
+    The runtime's C source, beside the published binary: lyric builds liblyr.a from it on the user's
     machine (RuntimeLayout.FindRoot looks for runtime/include/lyr above the binary). A build in the tree
     finds the checkout's own runtime, so only a publish carries a copy. Its tests and the Unicode data
     the table generator reads stay out; the notices of the third-party code go along.

@@ -60,7 +60,7 @@ class Key:
 
 def toolchain(version, triple):
     """The stand-in toolchain's files by path, toolchain.json last."""
-    exe = 'lyric5.exe' if 'windows' in triple else 'lyric5'
+    exe = 'lyric.exe' if 'windows' in triple else 'lyric'
     files = {
         exe: f"#!/bin/sh\necho 'lyric {version}'\n".encode(),
         'stdlib5/std/core.lyr': f'// the standard library of {version}\n'.encode(),

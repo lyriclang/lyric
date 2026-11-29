@@ -118,7 +118,7 @@ public static partial class Program
         var name = parsed.Words.Count == 1 ? parsed.Words[0] : null;
         var offline = parsed.Flags.Contains("--offline");
         var vendor = parsed.Flags.Contains("--vendor");
-        if (name is null) return Unknown("'add' needs the dependency's name: lyric5 add geo --path ../geo");
+        if (name is null) return Unknown("'add' needs the dependency's name: lyric add geo --path ../geo");
         var revisions = new[] { "--tag", "--branch", "--rev" }.Where(values.ContainsKey).ToList();
         if (vendor) return AddTree(name, values, revisions, offline);
         if (values.ContainsKey("--url")) return Unknown("'--url' names the file of a source tree: it goes with --vendor");
@@ -197,7 +197,7 @@ public static partial class Program
     private static int Explain(string[] args)
     {
         if (Verbs.Read(Verbs.Find("explain")!, args, Unknown, out var refused) is not { } parsed) return refused;
-        if (parsed.Words.Count != 1) return Unknown("explain takes one code or lint: lyric5 explain LYR-SEM0001");
+        if (parsed.Words.Count != 1) return Unknown("explain takes one code or lint: lyric explain LYR-SEM0001");
         args = [parsed.Words[0]];
         if (!Lyric.Core.DiagnosticCatalog.Lints.TryGetValue(args[0], out var entry)
             && !Lyric.Core.DiagnosticCatalog.Entries.TryGetValue(Lyric.Core.DiagnosticCatalog.Normalize(args[0]), out entry))
@@ -214,7 +214,7 @@ public static partial class Program
     private static int Remove(string[] args)
     {
         if (Verbs.Read(Verbs.Find("remove")!, args, Unknown, out var refused) is not { } parsed) return refused;
-        if (parsed.Words.Count != 1) return Unknown("'remove' takes the dependency's name, one: lyric5 remove geo");
+        if (parsed.Words.Count != 1) return Unknown("'remove' takes the dependency's name, one: lyric remove geo");
         var name = parsed.Words[0];
         var start = Path.GetFullPath(parsed.Values.GetValueOrDefault("-C") ?? Directory.GetCurrentDirectory());
         if (!Directory.Exists(start))

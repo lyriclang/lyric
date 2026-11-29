@@ -289,15 +289,14 @@ public static partial class SiteBuilder
             ### C compiler and verification
 
             Lyric compiles programs through C into native binaries. Install the pinned `zig` C compiler
-            with `lyric5 toolchain install zig` (or ensure `zig`, `clang`, or `gcc` is on `PATH`, or
+            with `lyric toolchain install zig` (or ensure `zig`, `clang`, or `gcc` is on `PATH`, or
             set `LYRIC_CC`), then verify your installation:
 
             ```sh
-            lyric5 --version
+            lyric --version
             ```
 
-            Preview archives carry the command name `lyric5` until the 5.0.0 release. For signature
-            verification keys and step-by-step setup, see [Getting started](book/getting-started/).
+            For signature verification keys and step-by-step setup, see [Getting started](book/getting-started/).
 
             ## Managing toolchains
 

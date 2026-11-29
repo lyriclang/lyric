@@ -18,10 +18,10 @@ public class ToolchainFailureTests
         var report = IceReport.Write(root, "5.0.0-test", ["build", "-C", "my app"], "the toolchain failed: Boom: no", "lowering 'app.main.main' at src/main.lyr:3:1", "   at Somewhere()");
         Assert.NotNull(report);
         Assert.Equal(Path.Combine(root, "out"), Path.GetDirectoryName(report));
-        Assert.Matches(@"^lyric5-ice-\d{8}-\d{6}-\d+\.txt$", Path.GetFileName(report));
+        Assert.Matches(@"^lyric-ice-\d{8}-\d{6}-\d+\.txt$", Path.GetFileName(report));
         var text = File.ReadAllText(report);
-        Assert.StartsWith("lyric5 5.0.0-test failed: this is a bug in lyric5", text);
-        Assert.Contains("command:   lyric5 build -C 'my app'\n", text);
+        Assert.StartsWith("lyric 5.0.0-test failed: this is a bug in lyric", text);
+        Assert.Contains("command:   lyric build -C 'my app'\n", text);
         Assert.Contains($"directory: {Environment.CurrentDirectory}\n", text);
         Assert.Contains("while:     lowering 'app.main.main' at src/main.lyr:3:1\n", text);
         Assert.Contains("\nthe toolchain failed: Boom: no\n\n   at Somewhere()\n", text);

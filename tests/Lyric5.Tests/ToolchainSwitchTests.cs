@@ -200,7 +200,7 @@ public class ToolchainSwitchTests
             var variables = new Dictionary<string, string> { ["LYRIC_HOME"] = home.Root, ["LYRIC_TOOLCHAIN"] = "", ["LYRIC_TOOLCHAIN_FROM"] = "" };
             foreach (var (name, value) in environment) variables[name] = value;
             var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
-            var ran = ProcessRunner.Run(host, [Path.Combine(AppContext.BaseDirectory, "lyric5.dll"), "--color", "never", "build", "-C", package],
+            var ran = ProcessRunner.Run(host, [Path.Combine(AppContext.BaseDirectory, "lyric.dll"), "--color", "never", "build", "-C", package],
                 TimeSpan.FromMinutes(2), environment: variables);
             return (ran.ExitCode, ran.Stdout.Replace("\r\n", "\n"), ran.Stderr);
         }
@@ -220,7 +220,7 @@ public class ToolchainSwitchTests
 
         // --toolchain 7.1.0 hands on (across verbs like lsp too), and --toolchain local overrides LYRIC_TOOLCHAIN=7.1.0
         var hostBin = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
-        var dll = Path.Combine(AppContext.BaseDirectory, "lyric5.dll");
+        var dll = Path.Combine(AppContext.BaseDirectory, "lyric.dll");
         var baseVars = new Dictionary<string, string> { ["LYRIC_HOME"] = home.Root, ["LYRIC_TOOLCHAIN"] = "", ["LYRIC_TOOLCHAIN_FROM"] = "" };
 
         var cliHanded = ProcessRunner.Run(hostBin, [dll, "lsp", "--toolchain", "7.1.0", "--stdio"], TimeSpan.FromMinutes(2), environment: baseVars);

@@ -199,7 +199,7 @@ internal static class Verbs
     /// every verb takes.</summary>
     public static void Usage(TextWriter output)
     {
-        output.WriteLine("usage: lyric5 <verb> [options]");
+        output.WriteLine("usage: lyric <verb> [options]");
         output.WriteLine();
         foreach (var verb in All)
             Line(output, $"{verb.Name} {verb.Words}".TrimEnd(), verb.Summary + Marks(verb));
@@ -207,13 +207,13 @@ internal static class Verbs
         output.WriteLine("options of every verb:");
         foreach (var option in Global) Line(output, option.Written, option.Help);
         output.WriteLine();
-        output.WriteLine("lyric5 help <verb>, or lyric5 <verb> --help, lists the verb's own options.");
+        output.WriteLine("lyric help <verb>, or lyric <verb> --help, lists the verb's own options.");
     }
 
     /// <summary><c>lyric help &lt;verb&gt;</c>: the verb's words and its options.</summary>
     public static void Help(TextWriter output, VerbSpec verb)
     {
-        output.WriteLine($"usage: lyric5 {verb.Name} {verb.Words}".TrimEnd() + (verb.Options.Length > 0 ? " [options]" : ""));
+        output.WriteLine($"usage: lyric {verb.Name} {verb.Words}".TrimEnd() + (verb.Options.Length > 0 ? " [options]" : ""));
         output.WriteLine();
         output.WriteLine(verb.Summary + Marks(verb));
         if (verb.Options.Length == 0) return;

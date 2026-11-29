@@ -1,6 +1,6 @@
 name: Install trial
 
-# What was signed, installed the way a user installs it: on each system, the archive's own lyric5
+# What was signed, installed the way a user installs it: on each system, the archive's own lyric
 # fetches the channel from a mirror served on the machine and checks it against the key. Nothing is
 # published that does not install.
 on:
@@ -70,10 +70,10 @@ jobs:
           mkdir -p "$first"
           if [ "$RID" = "win-x64" ]; then
             7z x -o"$first" files/*-win-x64.zip > /dev/null
-            bin=lyric5.exe
+            bin=lyric.exe
           else
             tar -xzf "files/"*"-$RID.tar.gz" -C "$first"
-            bin=lyric5
+            bin=lyric
           fi
 
           python=$(command -v python3 || command -v python)

@@ -276,7 +276,7 @@ public sealed class ToolchainFetch
         return release is not null
             ? (release, channel)
             : throw new ToolchainException("LYR-CLI0023", $"the channel '{channel}' has no version {asked}",
-                "lyric5 toolchain list --available says which it has");
+                "lyric toolchain list --available says which it has");
     }
 
     /// <summary>Installs <paramref name="release"/> of <paramref name="channel"/> for this machine

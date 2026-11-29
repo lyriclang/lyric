@@ -35,7 +35,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runner", type=pathlib.Path, required=True,
                     help="the specification's tools/run_conformance.py, at the pinned commit")
-    ap.add_argument("--lyric5", type=pathlib.Path, default=None)
+    ap.add_argument("--lyric", "--lyric5", dest="lyric", type=pathlib.Path, default=None)
     ap.add_argument("--profile", default="debug", choices=["debug", "release"])
     ap.add_argument("--cases", type=pathlib.Path, default=None,
                     help="default: conformance/cases beside the runner's tools/")
@@ -50,11 +50,11 @@ def main():
     cases_root = args.cases or args.runner.resolve().parent.parent / "conformance" / "cases"
     version = (tuple(int(p) for p in args.toolchain_version.split("."))
                if args.toolchain_version else None)
-    lyric5 = args.lyric5 or shutil.which("lyric5")
-    if not lyric5:
-        print("need --lyric5 or 'lyric5' on PATH", file=sys.stderr)
+    lyric = args.lyric or shutil.which("lyric") or shutil.which("lyric5")
+    if not lyric:
+        print("need --lyric or 'lyric' on PATH", file=sys.stderr)
         return 2
-    lyric5 = pathlib.Path(lyric5).resolve()
+    lyric = pathlib.Path(lyric).resolve()
 
     cases = runner.find_cases(cases_root)
     if not cases:
@@ -92,7 +92,7 @@ def main():
         def one(index, case, spec, label):
             workdir = root / f"{index:04d}"
             workdir.mkdir()
-            ok, reason = runner.run_case(case, spec, lyric5, args.profile, workdir)
+            ok, reason = runner.run_case(case, spec, lyric, args.profile, workdir)
             # Its directory goes at once: 1200 built programs would fill a tmpfs.
             shutil.rmtree(workdir, ignore_errors=True)
             return label, ok, reason

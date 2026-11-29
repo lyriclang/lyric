@@ -108,7 +108,7 @@ public class NewCommandTests
         File.WriteAllText(file, script);
         var (program, arguments) = shell switch
         {
-            "bash" => ("bash", new[] { "-c", $"source '{file}' && complete -p lyric5" }),
+            "bash" => ("bash", new[] { "-c", $"source '{file}' && complete -p lyric" }),
             "zsh" => ("zsh", new[] { "-c", $"autoload -U compinit && compinit -u && source '{file}'" }),
             "fish" => ("fish", new[] { "-c", $"source '{file}'" }),
             _ => ("pwsh", new[] { "-NoProfile", "-Command", $". '{file}'" }),

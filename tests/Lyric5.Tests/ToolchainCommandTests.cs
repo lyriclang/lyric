@@ -87,7 +87,7 @@ public class ToolchainCommandTests
         Assert.Equal(0, updated);
         Assert.Contains($"installed lyric {New}", said);
         Assert.Contains($"lyric {New} is the default", said);
-        Assert.Contains($"lyric {Old} stays until 'lyric5 toolchain remove {Old}'", said);
+        Assert.Contains($"lyric {Old} stays until 'lyric toolchain remove {Old}'", said);
         Assert.Equal($"lyric {New} is the newest of the channel 'dev'\n", RunToolchain("update").Out);
 
         Assert.Equal($"removed lyric {Old}\n", RunToolchain("remove", Old).Out);

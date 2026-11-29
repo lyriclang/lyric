@@ -21,8 +21,8 @@ public sealed class ToolchainException(string code, string message, params strin
 /// </summary>
 public sealed class ToolchainHome(string root)
 {
-    /// <summary>The command's name until the line takes the plain one.</summary>
-    public const string BinaryName = "lyric5";
+    /// <summary>The command's binary name.</summary>
+    public const string BinaryName = "lyric";
 
     public const string ConfigName = "config.toml";
     public const string PinFileName = ".lyric-toolchain";
@@ -45,8 +45,15 @@ public sealed class ToolchainHome(string root)
 
     public bool IsZigInstalled(string version) => File.Exists(LyricHome.ZigBinary(Root, version));
 
-    /// <summary>The binary of the installed <paramref name="version"/>.</summary>
-    public string BinaryOf(string version) => Path.Combine(DirectoryOf(version), BinaryName + Target.Host.ExecutableSuffix);
+    /// <summary>The binary of the installed <paramref name="version"/> (falling back to legacy <c>lyric5</c> for pre-5.0 archives).</summary>
+    public string BinaryOf(string version)
+    {
+        var dir = DirectoryOf(version);
+        var primary = Path.Combine(dir, BinaryName + Target.Host.ExecutableSuffix);
+        if (File.Exists(primary)) return primary;
+        var legacy = Path.Combine(dir, "lyric5" + Target.Host.ExecutableSuffix);
+        return File.Exists(legacy) ? legacy : primary;
+    }
 
     public bool IsInstalled(string version) => File.Exists(Path.Combine(DirectoryOf(version), ToolchainManifest.FileName));
 
@@ -139,7 +146,7 @@ public sealed class ToolchainHome(string root)
         if (SamePath(dir, running))
             throw new ToolchainException("LYR-CLI0025", $"lyric {version} is the toolchain that runs this command", "remove it from another toolchain");
         if (Default() == version)
-            throw new ToolchainException("LYR-CLI0025", $"lyric {version} is the default", "make another the default first: lyric5 toolchain default <version>");
+            throw new ToolchainException("LYR-CLI0025", $"lyric {version} is the default", "make another the default first: lyric toolchain default <version>");
         // renamed aside first, so that a removal cut short leaves no toolchain half there
         var aside = Path.Combine(Toolchains, $"{PartialPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.Move(dir, aside);

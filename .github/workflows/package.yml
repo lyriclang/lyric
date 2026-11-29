@@ -58,11 +58,11 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The archive is tried as a user meets it: lyric5 builds its runtime with zig.
+      # The archive is tried as a user meets it: lyric builds its runtime with zig.
       - name: Set up zig
         uses: ./.github/actions/setup-zig
 
-      - name: Publish lyric5 (NativeAOT)
+      - name: Publish lyric (NativeAOT)
         run: dotnet publish src/Lyric5/Lyric5.csproj --configuration Release -r ${{ matrix.rid }} -o out
 
       - name: The runtime prebuilt for the target, and the manifest
@@ -77,9 +77,9 @@ jobs:
       - name: The self-report names the version
         shell: bash
         run: |
-          lyric5=out/lyric5; [ "${{ runner.os }}" = "Windows" ] && lyric5=out/lyric5.exe
-          "$lyric5" --version
-          "$lyric5" --version | head -1 | grep -qxF "lyric ${DEV_VERSION}"
+          lyric=out/lyric; [ "${{ runner.os }}" = "Windows" ] && lyric=out/lyric.exe
+          "$lyric" --version
+          "$lyric" --version | head -1 | grep -qxF "lyric ${DEV_VERSION}"
 
       - name: Archive
         shell: bash
@@ -94,7 +94,7 @@ jobs:
 
       # Unpacked away from the checkout, where no runtime/ above the binary stands in for the
       # archive's own: a program is built and run with what the archive holds, and the 4.x
-      # standard library, which lyric5 never reads, is not in it.
+      # standard library, which lyric never reads, is not in it.
       - name: The archive builds and runs a program
         shell: bash
         run: |
@@ -103,10 +103,10 @@ jobs:
           archive=$(ls dist/*)
           if [ "${{ runner.os }}" = "Windows" ]; then
             7z x -o"$trial/toolchain" "$archive" > /dev/null
-            lyric5="$trial/toolchain/lyric5.exe"
+            lyric="$trial/toolchain/lyric.exe"
           else
             tar -xzf "$archive" -C "$trial/toolchain"
-            lyric5="$trial/toolchain/lyric5"
+            lyric="$trial/toolchain/lyric"
           fi
           dotnet run --project tools/Package --configuration Release --no-build -- verify "$trial/toolchain"
           test -d "$trial/toolchain/runtime/include/lyr" || { echo "the archive holds no runtime"; exit 1; }
@@ -119,7 +119,7 @@ jobs:
           printf 'import std.io { println };\n\nfn main(): void {\n    println("hello from the dev archive");\n}\n' > "$trial/hello/src/main.lyr"
           # A cold cache: the build takes the archive's runtime and compiles none of its own.
           export LYRIC_CACHE="$trial/cache"
-          out=$(cd "$trial/hello" && "$lyric5" run | tr -d '\r')
+          out=$(cd "$trial/hello" && "$lyric" run | tr -d '\r')
           echo "$out"
           [ "$out" = "hello from the dev archive" ]
           if [ -d "$trial/cache/runtime" ]; then echo "the build compiled the runtime beside the prebuilt one"; exit 1; fi

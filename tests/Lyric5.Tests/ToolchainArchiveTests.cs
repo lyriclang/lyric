@@ -49,22 +49,22 @@ public class ToolchainArchiveTests
     {
         var root = Directory.CreateTempSubdirectory("lyric-manifest-").FullName;
         Directory.CreateDirectory(Path.Combine(root, "stdlib5", "std"));
-        File.WriteAllText(Path.Combine(root, "lyric5"), "binary");
+        File.WriteAllText(Path.Combine(root, "lyric"), "binary");
         File.WriteAllText(Path.Combine(root, "stdlib5", "std", "io.lyr"), "module");
         ToolchainManifest.Write(root, "5.0.0-dev.20261028+abcdef0", "x86_64-linux-gnu");
 
         var (version, triple, files) = ToolchainManifest.Read(root);
         Assert.Equal("5.0.0-dev.20261028+abcdef0", version);
         Assert.Equal("x86_64-linux-gnu", triple);
-        Assert.Equal(["lyric5", "stdlib5/std/io.lyr"], files.Select(f => f.Path));
+        Assert.Equal(["lyric", "stdlib5/std/io.lyr"], files.Select(f => f.Path));
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("binary"u8)), files[0].Sha256);
         Assert.Equal(6, files[0].Size);
         Assert.Empty(ToolchainManifest.Verify(root));
 
-        File.WriteAllText(Path.Combine(root, "lyric5"), "binarx");
+        File.WriteAllText(Path.Combine(root, "lyric"), "binarx");
         File.Delete(Path.Combine(root, "stdlib5", "std", "io.lyr"));
         File.WriteAllText(Path.Combine(root, "extra"), "");
-        Assert.Equal(["changed: lyric5", "missing: stdlib5/std/io.lyr", "not in the manifest: extra"], ToolchainManifest.Verify(root));
+        Assert.Equal(["changed: lyric", "missing: stdlib5/std/io.lyr", "not in the manifest: extra"], ToolchainManifest.Verify(root));
     }
 
     [Fact]

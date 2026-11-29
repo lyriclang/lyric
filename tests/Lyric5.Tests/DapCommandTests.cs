@@ -31,7 +31,7 @@ public class DapCommandTests
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
             };
-            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric5.dll"));
+            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
             start.ArgumentList.Add("dap");
             // lldb-dap's own account of the session, for a wait that fails
             start.Environment["LLDBDAP_LOG"] = _log;

@@ -150,7 +150,7 @@ public static partial class Program
     private static int ToolchainUpdate(ToolchainHome home)
     {
         var current = home.Default()
-                      ?? throw new ToolchainException("LYR-CLI0025", "there is no default to update", "lyric5 toolchain install stable — or dev — installs one");
+                      ?? throw new ToolchainException("LYR-CLI0025", "there is no default to update", "lyric toolchain install stable — or dev — installs one");
         var channel = ToolchainHome.ChannelOf(current);
         var fetch = Fetcher();
         var newest = fetch.Index(channel).Newest;
@@ -162,12 +162,12 @@ public static partial class Program
         if (fetch.Install(home, newest, channel))
             Console.Out.WriteLine($"installed lyric {newest.Version} in {home.DirectoryOf(newest.Version)}");
         MakeDefault(home, newest.Version);
-        Console.Out.WriteLine($"  = note: lyric {current} stays until 'lyric5 toolchain remove {current}'");
+        Console.Out.WriteLine($"  = note: lyric {current} stays until 'lyric toolchain remove {current}'");
         return 0;
     }
 
     /// <summary>The installed version <paramref name="asked"/> names.</summary>
     private static string Installed(ToolchainHome home, string asked) =>
         home.Resolve(asked) ?? throw new ToolchainException("LYR-CLI0025", $"lyric {asked} is not installed in {home.Toolchains}",
-            $"lyric5 toolchain install {asked}");
+            $"lyric toolchain install {asked}");
 }

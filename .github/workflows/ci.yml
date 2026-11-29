@@ -83,9 +83,10 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          src/Lyric5/bin/Release/net10.0/lyric5 fmt --check \
+          src/Lyric5/bin/Release/net10.0/lyric fmt --check \
             $(find stdlib5 tests/std -name '*.lyr' | sort) \
             examples/*.lyr examples/lambdas/*.lyr examples/patterns/*.lyr \
+            examples/embedded-host/src/*.lyr examples/ffi/src/*.lyr \
             examples/jsonserver/src/*.lyr examples/logfilter/src/*.lyr examples/macros/src/*.lyr \
             examples/native-prebuilt/src/*.lyr examples/raylib/src/*.lyr examples/raylib/build.lyr
 
@@ -262,10 +263,10 @@ jobs:
           fi
           dotnet test tests/Lyric5.Tests/Lyric5.Tests.csproj --configuration Release --no-build ${filter:+--filter "$filter"}
 
-  lyric5-aot:
-    # The seed of the Lyric 5 command line as one NativeAOT binary per Tier 1 target (11 C1). The
+  lyric-aot:
+    # The Lyric 5 command line as one NativeAOT binary per Tier 1 target (11 C1). The
     # x86-64 macOS binary is built on the arm64 runner and not run.
-    name: lyric5 NativeAOT (${{ matrix.rid }})
+    name: lyric NativeAOT (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -308,20 +309,20 @@ jobs:
         if: matrix.run
         shell: bash
         run: |
-          lyric5=aot/lyric5; [ "${{ runner.os }}" = "Windows" ] && lyric5=aot/lyric5.exe
-          "$lyric5" --version
-          "$lyric5" --version | head -1 | grep -q "^lyric 5\.0\.0"
-          "$lyric5" build tests/Lyric5.Tests/programs/hello.lyr --emit ir | tee hello.ir
+          lyric=aot/lyric; [ "${{ runner.os }}" = "Windows" ] && lyric=aot/lyric.exe
+          "$lyric" --version
+          "$lyric" --version | head -1 | grep -q "^lyric 5\.0\.0"
+          "$lyric" build tests/Lyric5.Tests/programs/hello.lyr --emit ir | tee hello.ir
           grep -q "call std.io.println<string>" hello.ir
           grep -q "callimport C:lyr_console_put" hello.ir
-          "$lyric5" run tests/Lyric5.Tests/programs/hello.lyr | tee hello.out
+          "$lyric" run tests/Lyric5.Tests/programs/hello.lyr | tee hello.out
           grep -qx "Hello, Lyric!" hello.out
-          code=0; "$lyric5" run tests/Lyric5.Tests/programs/fib.lyr --profile release || code=$?
+          code=0; "$lyric" run tests/Lyric5.Tests/programs/fib.lyr --profile release || code=$?
           [ "$code" -eq 55 ]
           # Macros in the native binary: the expander reaches the AST by reflection, which the
           # trimmer removed until ILLink.Descriptors.xml kept it. The tests run on the JIT and
           # cannot see that; only the published binary can.
-          "$lyric5" run -C examples/macros | tee macros.out
+          "$lyric" run -C examples/macros | tee macros.out
           grep -qx "point 3 4" macros.out
           grep -qx "66" macros.out
 
@@ -331,21 +332,21 @@ jobs:
         if: matrix.run
         shell: bash
         run: |
-          lyric5=aot/lyric5; [ "${{ runner.os }}" = "Windows" ] && lyric5=aot/lyric5.exe
-          "$lyric5" build tests/Lyric5.Tests/programs/hello.lyr --profile release
+          lyric=aot/lyric; [ "${{ runner.os }}" = "Windows" ] && lyric=aot/lyric.exe
+          "$lyric" build tests/Lyric5.Tests/programs/hello.lyr --profile release
           # Depth 2: out/release/<triple>/hello — a macOS .dSYM keeps another 'hello' deeper down.
           hello=$(find out/release -maxdepth 2 -type f \( -name 'hello' -o -name 'hello.exe' \) | head -1)
-          python3 - "$hello" "$lyric5" <<'PY'
+          python3 - "$hello" "$lyric" <<'PY'
           import subprocess, sys, time
           def best(cmd, n):
               m = 1e9
               for _ in range(n):
                   t = time.perf_counter(); subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); m = min(m, time.perf_counter() - t)
               return m * 1000
-          hello, lyric5 = sys.argv[1], sys.argv[2]
+          hello, lyric = sys.argv[1], sys.argv[2]
           print(f"hello start:        {best([hello], 20):.1f} ms (min of 20)")
-          print(f"lyric5 run warm:    {best([lyric5, 'run', 'tests/Lyric5.Tests/programs/hello.lyr', '--profile', 'release'], 10):.1f} ms (min of 10)")
-          print(f"lyric5 --version:   {best([lyric5, '--version'], 10):.1f} ms (min of 10)")
+          print(f"lyric run warm:     {best([lyric, 'run', 'tests/Lyric5.Tests/programs/hello.lyr', '--profile', 'release'], 10):.1f} ms (min of 10)")
+          print(f"lyric --version:    {best([lyric, '--version'], 10):.1f} ms (min of 10)")
           PY
 
   # lyric dap on Windows, MEASURED and not promised (design 11 E4): the binary there carries PDB
@@ -515,9 +516,9 @@ jobs:
 
       - name: Run the suite against the working tree, ${{ matrix.profile }}
         run: |
-          lyric5="$PWD/src/Lyric5/bin/Release/net10.0/lyric5"
-          version=$("$lyric5" --version | head -1 | awk '{print $2}' | cut -d+ -f1)
+          lyric="$PWD/src/Lyric5/bin/Release/net10.0/lyric"
+          version=$("$lyric" --version | head -1 | awk '{print $2}' | cut -d+ -f1)
           echo "working tree claims $version"
           nproc
           if [ -f affected/cases.txt ]; then set -- --only affected/cases.txt; else set --; fi
-          python3 tooling/conformance/run_parallel.py --runner spec-repo/tools/run_conformance.py --lyric5 "$lyric5" --profile "${{ matrix.profile }}" --toolchain-version "$version" "$@"
+          python3 tooling/conformance/run_parallel.py --runner spec-repo/tools/run_conformance.py --lyric "$lyric" --profile "${{ matrix.profile }}" --toolchain-version "$version" "$@"

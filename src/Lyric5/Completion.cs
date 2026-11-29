@@ -5,12 +5,11 @@ namespace Lyric5;
 /// <summary>
 /// The completion scripts of the shells (spec 14 §7), made from <see cref="Verbs"/>: the verbs at the
 /// first word, then the verb's options and the options every verb takes. They complete names only;
-/// a value is the shell's own to complete (a file, a directory). Registered for <c>lyric5</c> and
-/// <c>lyric</c>, the name the binary takes at the release.
+/// a value is the shell's own to complete (a file, a directory).
 /// </summary>
 internal static class Completion
 {
-    private static readonly string[] Names = ["lyric5", "lyric"];
+    private static readonly string[] Names = ["lyric", "lyric5"];
 
     public static string? For(string shell) => shell switch
     {
@@ -40,8 +39,8 @@ internal static class Completion
     private static string Bash()
     {
         var text = new StringBuilder();
-        text.Append("# lyric completions for bash: eval \"$(lyric5 completions bash)\"\n");
-        text.Append("_lyric5() {\n");
+        text.Append("# lyric completions for bash: eval \"$(lyric completions bash)\"\n");
+        text.Append("_lyric() {\n");
         text.Append("    local cur=\"${COMP_WORDS[COMP_CWORD]}\" opts\n");
         text.Append("    if [ \"$COMP_CWORD\" -eq 1 ]; then\n");
         text.Append($"        COMPREPLY=($(compgen -W \"{string.Join(' ', Verbs.All.Select(v => v.Name))}\" -- \"$cur\"))\n");
@@ -58,7 +57,7 @@ internal static class Completion
         text.Append("        COMPREPLY=($(compgen -f -- \"$cur\"))\n");
         text.Append("    fi\n");
         text.Append("}\n");
-        text.Append($"complete -F _lyric5 {string.Join(' ', Names)}\n");
+        text.Append($"complete -F _lyric {string.Join(' ', Names)}\n");
         return text.ToString();
     }
 
@@ -66,8 +65,8 @@ internal static class Completion
     {
         var text = new StringBuilder();
         text.Append($"#compdef {string.Join(' ', Names)}\n");
-        text.Append("# lyric completions for zsh: source <(lyric5 completions zsh), after compinit\n");
-        text.Append("_lyric5() {\n");
+        text.Append("# lyric completions for zsh: source <(lyric completions zsh), after compinit\n");
+        text.Append("_lyric() {\n");
         text.Append("    if (( CURRENT == 2 )); then\n");
         text.Append($"        compadd -- {string.Join(' ', Verbs.All.Select(v => v.Name))}\n");
         text.Append("        return\n");
@@ -78,7 +77,7 @@ internal static class Completion
         text.Append("    esac\n");
         text.Append("    _files\n");
         text.Append("}\n");
-        text.Append($"compdef _lyric5 {string.Join(' ', Names)}\n");
+        text.Append($"compdef _lyric {string.Join(' ', Names)}\n");
         return text.ToString();
     }
 
@@ -87,7 +86,7 @@ internal static class Completion
     private static string Fish()
     {
         var text = new StringBuilder();
-        text.Append("# lyric completions for fish: lyric5 completions fish | source\n");
+        text.Append("# lyric completions for fish: lyric completions fish | source\n");
         foreach (var name in Names)
         {
             foreach (var verb in Verbs.All)
@@ -111,7 +110,7 @@ internal static class Completion
     private static string Pwsh()
     {
         var text = new StringBuilder();
-        text.Append("# lyric completions for PowerShell: lyric5 completions pwsh | Out-String | Invoke-Expression\n");
+        text.Append("# lyric completions for PowerShell: lyric completions pwsh | Out-String | Invoke-Expression\n");
         text.Append("$lyricOptions = @{\n");
         foreach (var verb in Verbs.All)
             text.Append($"    '{verb.Name}' = @({string.Join(", ", OptionsOf(verb).Select(o => $"'{o}'"))})\n");

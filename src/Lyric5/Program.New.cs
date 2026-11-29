@@ -19,7 +19,7 @@ public static partial class Program
         if (Verbs.Read(Verbs.Find(verb)!, args, Unknown, out var unread) is not { } parsed) return unread;
         if (parsed.Rest is not null) return Unknown($"unknown option '--' for '{verb}'");
         if (here ? parsed.Words.Count > 0 : parsed.Words.Count != 1)
-            return Unknown(here ? $"'init' takes no name but --name, got '{parsed.Words[0]}'" : "'new' takes the package's name, one: lyric5 new app");
+            return Unknown(here ? $"'init' takes no name but --name, got '{parsed.Words[0]}'" : "'new' takes the package's name, one: lyric new app");
         var git = parsed.Flags.Contains("--git") ? NewPackage.GitChoice.Yes
             : parsed.Flags.Contains("--no-git") ? NewPackage.GitChoice.No
             : NewPackage.GitChoice.Environment;
@@ -39,7 +39,7 @@ public static partial class Program
                            + (NewPackage.NameFor(name) is { } better ? $" — '{better}' is one" + (here ? " (--name names it)" : "") : ""));
         if (!here && Path.Exists(dir))
         {
-            Say.Error(Console.Error, "LYR-CLI0021", $"'{dir}' exists already", "lyric5 init makes a package in a directory that is there");
+            Say.Error(Console.Error, "LYR-CLI0021", $"'{dir}' exists already", "lyric init makes a package in a directory that is there");
             return 2;
         }
         if (here && File.Exists(Path.Combine(dir, "lyric.toml")))

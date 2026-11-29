@@ -14,7 +14,7 @@ public class LspCommandTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
-    /// <summary>The binary under test, through the host that runs this test: <c>lyric5.dll</c>
+    /// <summary>The binary under test, through the host that runs this test: <c>lyric.dll</c>
     /// beside it, started as an editor starts it.</summary>
     private static Process Start()
     {
@@ -24,7 +24,7 @@ public class LspCommandTests
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric5.dll"));
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
         start.ArgumentList.Add("lsp");
         start.ArgumentList.Add("--stdio");
         return Process.Start(start)!;

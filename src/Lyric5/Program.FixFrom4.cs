@@ -38,7 +38,7 @@ public static partial class Program
                 lyricJson = Path.Combine(baseDirectory, "lyric.json");
                 if (!File.Exists(lyricJson))
                 {
-                    Say.Error(Console.Error, "LYR-CLI0004", $"no lyric.json in {baseDirectory}", "lyric5 fix --from-4 <file.lyr> migrates one file alone");
+                    Say.Error(Console.Error, "LYR-CLI0004", $"no lyric.json in {baseDirectory}", "lyric fix --from-4 <file.lyr> migrates one file alone");
                     return 2;
                 }
                 root = baseDirectory;
@@ -76,13 +76,13 @@ public static partial class Program
         {
             migration.Apply();
             File.WriteAllText(Path.Combine(root, From4Report),
-                $"lyric5 fix --from-4: what the rules leave to a person ({notes.Count})\n\n" + string.Concat(notes.Select(n => n + "\n")));
+                $"lyric fix --from-4: what the rules leave to a person ({notes.Count})\n\n" + string.Concat(notes.Select(n => n + "\n")));
         }
         foreach (var note in notes) Console.Error.WriteLine(note);
         var changed = files.Count + migration.Written.Count;
         Console.Out.WriteLine(dryRun
             ? $"would change {changed} file{(changed == 1 ? "" : "s")}; {notes.Count} note{(notes.Count == 1 ? "" : "s")}"
-            : $"migrated {changed} file{(changed == 1 ? "" : "s")}; {notes.Count} note{(notes.Count == 1 ? "" : "s")} in {From4Report} — lyric5 check says what is left");
+            : $"migrated {changed} file{(changed == 1 ? "" : "s")}; {notes.Count} note{(notes.Count == 1 ? "" : "s")} in {From4Report} — lyric check says what is left");
         return 0;
     }
 

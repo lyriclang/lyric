@@ -17,7 +17,7 @@ public static class ToolchainCheck
         foreach (var manifest in packages.Prepend(graph.Root))
         {
             if (manifest.Toolchain is not { } pin || Satisfies(running, pin.Minimum)) continue;
-            var install = pin.Minimum.Pre is null ? "lyric5 toolchain install stable installs the newest" : "lyric5 toolchain install dev installs the newest development build";
+            var install = pin.Minimum.Pre is null ? "lyric toolchain install stable installs the newest" : "lyric toolchain install dev installs the newest development build";
             throw new ManifestException("LYR-PKG0009", manifest.File, pin.Line, 1,
                 $"package '{manifest.Name}' needs lyric {pin.Minimum} or later, and this is lyric {running} ({install})", exit: 2);
         }

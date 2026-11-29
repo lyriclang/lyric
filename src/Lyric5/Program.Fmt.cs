@@ -13,7 +13,7 @@ public static partial class Program
         if (parsed.Rest is not null) return Unknown("unknown option '--' for 'fmt'");
         var check = parsed.Flags.Contains("--check");
         var diff = parsed.Flags.Contains("--diff");
-        if (diff && !check) return Unknown("'--diff' goes with '--check': lyric5 fmt --check --diff");
+        if (diff && !check) return Unknown("'--diff' goes with '--check': lyric fmt --check --diff");
         var baseDirectory = Path.GetFullPath(parsed.Values.GetValueOrDefault("-C") ?? Directory.GetCurrentDirectory());
         if (!Directory.Exists(baseDirectory))
         {
@@ -39,7 +39,7 @@ public static partial class Program
         {
             if (Project.FindManifest(baseDirectory) is not { } manifest)
             {
-                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric5 fmt <file.lyr> formats files alone");
+                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fmt <file.lyr> formats files alone");
                 return 2;
             }
             files.AddRange(FmtRun.PackageFiles(Path.GetDirectoryName(manifest)!));

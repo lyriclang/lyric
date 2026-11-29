@@ -54,7 +54,7 @@ public static partial class Program
             {
                 if (Project.ProgramsOf(baseDirectory, offline, locked: false) is not { } package)
                 {
-                    Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric5 fix <file.lyr> fixes one file alone");
+                    Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fix <file.lyr> fixes one file alone");
                     return 2;
                 }
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();

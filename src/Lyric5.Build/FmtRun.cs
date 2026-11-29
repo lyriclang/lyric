@@ -67,7 +67,7 @@ public static class FmtRun
             else output.WriteLine(shown(file));
         }
         if (check && changed > 0)
-            error.WriteLine(changed == 1 ? "1 file is not in the form; lyric5 fmt formats it" : $"{changed} files are not in the form; lyric5 fmt formats them");
+            error.WriteLine(changed == 1 ? "1 file is not in the form; lyric fmt formats it" : $"{changed} files are not in the form; lyric fmt formats them");
         return refused > 0 || check && changed > 0 ? 1 : 0;
     }
 }

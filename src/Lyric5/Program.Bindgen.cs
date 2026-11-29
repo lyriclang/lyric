@@ -16,7 +16,7 @@ public static partial class Program
     private static int BindgenVerb(string[] args)
     {
         if (Verbs.Read(Verbs.Find("bindgen")!, args, Unknown, out var refused) is not { } parsed) return refused;
-        if (parsed.Words.Count != 1) return Unknown("'bindgen' takes one header: lyric5 bindgen native/geo.h");
+        if (parsed.Words.Count != 1) return Unknown("'bindgen' takes one header: lyric bindgen native/geo.h");
         var values = parsed.Values;
         var given = parsed.Words[0];
         Target target;

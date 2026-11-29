@@ -146,6 +146,27 @@ public class ToolchainTests
         Assert.Equal(pinnedBin, LyricHome.InstalledZig(root));
     }
 
+    [Fact]
+    public void ToolchainHome_BinaryOf_falls_back_to_legacy_lyric5_binary()
+    {
+        var home = new Lyric5.Build.ToolchainHome(TestDirectories.Fresh("lyric-home-"));
+        var suffix = Target.Host.ExecutableSuffix;
+
+        var oldVersion = "5.0.0-dev.20261119+0000000";
+        var oldDir = home.DirectoryOf(oldVersion);
+        Directory.CreateDirectory(oldDir);
+        var legacy = Path.Combine(oldDir, "lyric5" + suffix);
+        File.WriteAllText(legacy, "");
+        Assert.Equal(legacy, home.BinaryOf(oldVersion));
+
+        var newVersion = "5.0.0";
+        var newDir = home.DirectoryOf(newVersion);
+        Directory.CreateDirectory(newDir);
+        var primary = Path.Combine(newDir, "lyric" + suffix);
+        File.WriteAllText(primary, "");
+        Assert.Equal(primary, home.BinaryOf(newVersion));
+    }
+
     [Theory]
     [InlineData(@"\\wsl.localhost\Ubuntu\home\user\app", true)]
     [InlineData(@"\\wsl$\Ubuntu\home\user\app", true)]

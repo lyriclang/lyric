@@ -68,7 +68,7 @@ public static partial class Program
             {
                 if (Project.ProgramsOf(baseDirectory, offline, locked) is not { } package)
                 {
-                    Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", $"lyric5 {verb} <file.lyr> builds one file alone");
+                    Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", $"lyric {verb} <file.lyr> builds one file alone");
                     return 2;
                 }
                 programs = [.. package];
@@ -377,7 +377,7 @@ public static partial class Program
             && CCompiler.Locate(CCompilerKind.Zig) is { } zig)
             compiler = zig;
         if (compiler is null)
-            Console.Error.WriteLine("error[LYR-CLI0002]: no C compiler found — 'lyric5 toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
+            Console.Error.WriteLine("error[LYR-CLI0002]: no C compiler found — 'lyric toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
         return compiler;
     }
 }

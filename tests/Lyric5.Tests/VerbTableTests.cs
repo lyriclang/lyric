@@ -35,7 +35,7 @@ public class VerbTableTests
     {
         var (exit, help, _) = RunRaw("build", "--help");
         Assert.Equal(0, exit);
-        Assert.StartsWith("usage: lyric5 build [<file.lyr>] [options]\n", help);
+        Assert.StartsWith("usage: lyric build [<file.lyr>] [options]\n", help);
         foreach (var option in new[] { "--profile <name>", "--[no-]lto", "--emit <ir|c>", "-C <dir>", "--locked" })
             Assert.Contains(option, help);
         Assert.Equal(help, RunRaw("help", "build").Out);

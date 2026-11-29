@@ -31,7 +31,7 @@ public static partial class Program
         {
             if (Project.ProgramsOf(baseDirectory, parsed.Flags.Contains("--offline"), locked: false) is not { } programs)
             {
-                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric5 doc --std writes the standard library's reference");
+                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric doc --std writes the standard library's reference");
                 return 2;
             }
             manifest = programs[0].Manifest!;

@@ -65,7 +65,7 @@ public static class ApiRun
         {
             if (Project.ProgramsOf(directory, offline: true) is not { } programs)
             {
-                Say.Error(error, "LYR-CLI0004", "no lyric.toml here or above", "lyric5 api --std prints the standard library's surface");
+                Say.Error(error, "LYR-CLI0004", "no lyric.toml here or above", "lyric api --std prints the standard library's surface");
                 return null;
             }
             manifest = programs[0].Manifest!;

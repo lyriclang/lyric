@@ -31,8 +31,8 @@ public static partial class Program
         var full = Path.GetFullPath(program);
         var self = Environment.ProcessPath!;
         var start = new ProcessStartInfo(self) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        // under 'dotnet lyric5.dll' the binary is the host: the program is the assembly
-        if (Path.GetFileNameWithoutExtension(self) == "dotnet") start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric5.dll"));
+        // under 'dotnet lyric.dll' the binary is the host: the program is the assembly
+        if (Path.GetFileNameWithoutExtension(self) == "dotnet") start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
         start.ArgumentList.Add(test is null ? "build" : "test");
         start.ArgumentList.Add("--profile");
         start.ArgumentList.Add("debug");

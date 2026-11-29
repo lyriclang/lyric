@@ -15,11 +15,11 @@ public static class IceReport
     /// of a failure does not fail over itself.</summary>
     public static string? Write(string baseDirectory, string version, IReadOnlyList<string> command, string message, string? place, string? trace)
     {
-        var name = $"lyric5-ice-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Environment.ProcessId}.txt";
+        var name = $"lyric-ice-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Environment.ProcessId}.txt";
         var text = string.Join('\n',
-            $"lyric5 {version} failed: this is a bug in lyric5 — please report it with this file and the program that triggered it",
+            $"lyric {version} failed: this is a bug in lyric — please report it with this file and the program that triggered it",
             "",
-            $"command:   lyric5 {string.Join(' ', command.Select(Quote))}",
+            $"command:   lyric {string.Join(' ', command.Select(Quote))}",
             $"directory: {Environment.CurrentDirectory}",
             $"machine:   {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})",
             $"while:     {place ?? "(no declaration was being checked or lowered)"}",

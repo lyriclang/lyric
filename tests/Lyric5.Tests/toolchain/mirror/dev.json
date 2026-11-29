@@ -8,28 +8,28 @@
       "archives": {
         "x86_64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261101-linux-x64.tar.gz",
-          "size": 466,
-          "sha256": "4298dc656b11999406c1ce8fa4c2c6faf29cbbadd156a0f7468475ac9b2723ba"
+          "size": 465,
+          "sha256": "b5d7031905041fffc628ec4800e5d880a149586212917afe76d98aa44f79ff71"
         },
         "aarch64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261101-linux-arm64.tar.gz",
           "size": 465,
-          "sha256": "7027d1a50c3a75d1c5e4fba7975e907704422cd839e6b3cb73b984fcec9c9092"
+          "sha256": "13d27d60afafc03874f998e7361b50853efe58642b2fae291e252633eabb1cc4"
         },
         "x86_64-windows-gnu": {
           "file": "lyric-9.0.0-dev.20261101-win-x64.zip",
-          "size": 833,
-          "sha256": "f8d9009b4515d3b6fd53b5ab5eac3171c3aa3cf65d9a869983ad3501f91a61fe"
+          "size": 830,
+          "sha256": "cf0e28ae1538962c9edbd7c89417d43be3fca2c1dba5f7a51106e22255606f90"
         },
         "aarch64-macos": {
           "file": "lyric-9.0.0-dev.20261101-osx-arm64.tar.gz",
           "size": 460,
-          "sha256": "605e6f012e918d2fefda8c7dc0d04db0f5e1ede1d622e314c19a181cb5bb2fb9"
+          "sha256": "803c3e3466feed81b2c99d016b6f95e97edfce2dd6d43c9ee5345f814bee0c38"
         },
         "x86_64-macos": {
           "file": "lyric-9.0.0-dev.20261101-osx-x64.tar.gz",
-          "size": 461,
-          "sha256": "912109303db6e3abff9a9b7429fdaa9269cf3380b09cb85e316561b60068716d"
+          "size": 462,
+          "sha256": "947cc2821481acfe78ac3bca79bc6b3d665b106b71ead7823aab8afd96a6af93"
         }
       }
     },
@@ -39,28 +39,28 @@
       "archives": {
         "x86_64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261102-linux-x64.tar.gz",
-          "size": 466,
-          "sha256": "5a28a79aa6d2b73dc782fbfa05e5972d62fc4314b27106582cf94457cc7c7d51"
+          "size": 465,
+          "sha256": "f7fbbdbdd4c05f1dcf0e6408097895de4fa9510ce67f9e093efe618c382e629f"
         },
         "aarch64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261102-linux-arm64.tar.gz",
           "size": 466,
-          "sha256": "5c803abcbf186dcfc3288164240d223b629cd2305730cd19ebb70b3352ddc279"
+          "sha256": "b943cbb058446fbe11751ee67a8664f24de10f06c6498fb31ab7df59e120bec7"
         },
         "x86_64-windows-gnu": {
           "file": "lyric-9.0.0-dev.20261102-win-x64.zip",
-          "size": 833,
-          "sha256": "7c38e48b9bf65fecea3330738141428e6f5d3dd255b0c3c3766ee26ef168be44"
+          "size": 830,
+          "sha256": "fc85205ec19aedbfca002c5472366201a35dfc172d8a7e72cfc7d52159690636"
         },
         "aarch64-macos": {
           "file": "lyric-9.0.0-dev.20261102-osx-arm64.tar.gz",
           "size": 460,
-          "sha256": "74f7d6d528dba9a915a90d30c13b885b535a795ade682b08285d34cfdadb93e8"
+          "sha256": "c261dc8e52a9ff61c08a63735e01faab2d0eec7bda62614d1e65b97340e22177"
         },
         "x86_64-macos": {
           "file": "lyric-9.0.0-dev.20261102-osx-x64.tar.gz",
-          "size": 461,
-          "sha256": "0486fcde7be622f6e69005a2bc89b342d64c785061517a2f5d0f98bea3c14681"
+          "size": 462,
+          "sha256": "06494f744f6ef18122bc9bf3f4e86732387cf47f79fa4f60ff79f2a2b5abe9f0"
         }
       }
     },
@@ -70,28 +70,28 @@
       "archives": {
         "x86_64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261031-linux-x64.tar.gz",
-          "size": 499,
-          "sha256": "b12824704563c6d99e5c21dc05acfe81ec75d352b0ac20125cd519efa04c6902"
+          "size": 497,
+          "sha256": "c0407f348298a4d3bcbe6dfaa92d09392842e0215f744be14b9484ccd2d73339"
         },
         "aarch64-linux-gnu": {
           "file": "lyric-9.0.0-dev.20261031-linux-arm64.tar.gz",
-          "size": 498,
-          "sha256": "a5bc4799bda9b1a5b31849832c13303ba13bd801a539eea6ea1c26e7d0f4e5fc"
+          "size": 499,
+          "sha256": "27015e64cabd2d40f484248568e985fba0cbd0b9e8a295904891e2c5cff6e8b1"
         },
         "x86_64-windows-gnu": {
           "file": "lyric-9.0.0-dev.20261031-win-x64.zip",
-          "size": 947,
-          "sha256": "6da390a2fa60ede29d075019908b2a96b18a9cc2d5c9a5e084a457c8c6aace05"
+          "size": 944,
+          "sha256": "3bfce0a1cd10df160afe1bb3ea37eea320b981b88bdd5d3fd3538f03bfa2fc2f"
         },
         "aarch64-macos": {
           "file": "lyric-9.0.0-dev.20261031-osx-arm64.tar.gz",
-          "size": 494,
-          "sha256": "28f15e03469771ab22df12e997b320a8cb9085616060e08ff84ea6b9ba4a5f6d"
+          "size": 493,
+          "sha256": "7b7dab9f71812fd29c86762001b165206ef5c3f0e4c9ee29aa522b4ba1dc928b"
         },
         "x86_64-macos": {
           "file": "lyric-9.0.0-dev.20261031-osx-x64.tar.gz",
           "size": 494,
-          "sha256": "3ab20d2ce8386a430907a8d368d5ce84e235d7e38d72f124453885383e419a93"
+          "sha256": "704a929980134bb669dab2651efb239153612fdc76faee90534879c910b35d16"
         }
       }
     }

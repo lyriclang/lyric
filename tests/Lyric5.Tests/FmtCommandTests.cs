@@ -120,7 +120,7 @@ public class FmtCommandTests
         var (exit, _, error) = RunRaw("fmt", "-C", root);
         Assert.Equal(2, exit);
         Assert.Contains("LYR-CLI0004", error);
-        Assert.Contains("lyric5 fmt <file.lyr>", error);
+        Assert.Contains("lyric fmt <file.lyr>", error);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class FmtCommandTests
     {
         var (exit, output, _) = RunRaw("fmt", "--help");
         Assert.Equal(0, exit);
-        Assert.Contains("usage: lyric5 fmt [<file.lyr>…]", output);
+        Assert.Contains("usage: lyric fmt [<file.lyr>…]", output);
         Assert.Contains("--check", output);
         Assert.Contains("--diff", output);
     }

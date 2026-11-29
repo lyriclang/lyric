@@ -59,7 +59,7 @@ public static partial class Program
         {
             if (Project.TestsOf(baseDirectory, flags.Contains("--offline"), flags.Contains("--locked")) is not { } found)
             {
-                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", $"lyric5 {verb} runs a package's {what}");
+                Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", $"lyric {verb} runs a package's {what}");
                 return 2;
             }
             project = found with { LintArgs = lints };

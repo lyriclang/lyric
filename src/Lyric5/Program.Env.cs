@@ -68,7 +68,7 @@ public static partial class Program
             : Where(compiler);
         settings.Add(new("cc", compiler?.ToString() ?? "none found", ccOrigin));
         var zig = installed ?? CCompiler.Locate(CCompilerKind.Zig);
-        settings.Add(new("zig", zig?.ToString() ?? $"none found (lyric5 toolchain install zig installs {LyricHome.ZigVersion})", zig is null ? "default" : Where(zig)));
+        settings.Add(new("zig", zig?.ToString() ?? $"none found (lyric toolchain install zig installs {LyricHome.ZigVersion})", zig is null ? "default" : Where(zig)));
         var cache = Environment.GetEnvironmentVariable("LYRIC_CACHE");
         settings.Add(new("cache", UserCache.Root, cache is { Length: > 0 } ? "LYRIC_CACHE" : "default"));
 

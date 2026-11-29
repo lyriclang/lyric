@@ -67,7 +67,7 @@ public static class ToolchainSwitch
             ? new SwitchDecision.Installed(version, source == Variable ? $"{Variable}={asked}" : $"{source} {asked}")
             : throw new ToolchainException("LYR-CLI0025",
                 $"{source} names lyric {asked}, which is not installed in {home.Toolchains}",
-                $"lyric5 toolchain install {asked} — or {localHint} runs this toolchain");
+                $"lyric toolchain install {asked} — or {localHint} runs this toolchain");
     }
 
     /// <summary>Where the active toolchain choice came from for <c>lyric env</c>.</summary>

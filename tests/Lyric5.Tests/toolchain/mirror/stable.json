@@ -8,28 +8,28 @@
       "archives": {
         "x86_64-linux-gnu": {
           "file": "lyric-8.0.0-linux-x64.tar.gz",
-          "size": 452,
-          "sha256": "e5177f5a56ea3191ae7f3c75e9621a7fa457cdc22b60a0db13b730d288d4df9c"
+          "size": 453,
+          "sha256": "0f77b9bc4de91f34029ccd57cac821ba1b60ff365feda504438056839bf201aa"
         },
         "aarch64-linux-gnu": {
           "file": "lyric-8.0.0-linux-arm64.tar.gz",
-          "size": 451,
-          "sha256": "47c1f1d8ed55c4542175432d6711fdcb3044a98d534b6b9e6f4a01e12f126e9e"
+          "size": 453,
+          "sha256": "1520f6e9c75611839230f9dbfaf28ebed0c3bdcb9920bb30c9c417f8b1417d69"
         },
         "x86_64-windows-gnu": {
           "file": "lyric-8.0.0-win-x64.zip",
-          "size": 770,
-          "sha256": "06209a75d27bd9bfad938b9f231db73867773b1c1935c62cce0ff3354055597f"
+          "size": 767,
+          "sha256": "12d7b9ad365c1032e4c4f2b5984ffa99433fcded6b25c98faab5b9fec6fc6ae2"
         },
         "aarch64-macos": {
           "file": "lyric-8.0.0-osx-arm64.tar.gz",
-          "size": 444,
-          "sha256": "24796cbfd1467d674d84a2ac4786f08e9f017234396f7e1e4db1ff9cad0ad37b"
+          "size": 445,
+          "sha256": "6e900733e923e89af23e5329183f2cb2896f488390c4d74d6b31f7ed85695ce0"
         },
         "x86_64-macos": {
           "file": "lyric-8.0.0-osx-x64.tar.gz",
-          "size": 447,
-          "sha256": "5f9e327cbbedce242b5a8dd1c5882c62b11dbe3c9b6d8ed24ac81ed9c19adbd4"
+          "size": 449,
+          "sha256": "ef5b42217ba7ddf2b9d585f3295c4e22e515ccb428a20985d99360f59a58fd33"
         }
       }
     }

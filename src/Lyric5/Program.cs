@@ -145,7 +145,7 @@ public static partial class Program
         }
         Console.Error.WriteLine($"error[LYR-ICE0001]: {message}");
         if (place is not null) Console.Error.WriteLine($"  while {place}");
-        Console.Error.WriteLine("  = help: this is a bug in lyric5 — please report it with the program that triggered it");
+        Console.Error.WriteLine("  = help: this is a bug in lyric — please report it with the program that triggered it");
         if (report is not null) Console.Error.WriteLine($"  = note: a report to attach is in {report}");
         Console.Error.WriteLine(trace);
         return 101;
@@ -201,7 +201,7 @@ public static partial class Program
                 if (Lyric.Core.DiagnosticCatalog.Select(selector) is null)
                     return Unknown(Lyric.Core.DiagnosticCatalog.Nearest(selector) is { } near
                         ? $"no lint, group or warning code '{selector}'; did you mean '{near}'?"
-                        : $"no lint, group or warning code '{selector}' — 'lyric5 explain <name>' says what a lint is");
+                        : $"no lint, group or warning code '{selector}' — 'lyric explain <name>' says what a lint is");
                 var level = arg switch { "-A" => Lyric.Core.LintLevel.Allow, "-W" => Lyric.Core.LintLevel.Warn, _ => Lyric.Core.LintLevel.Deny };
                 lints.Add(new Lyric.Core.LintSettings.Rule(selector, level, $"'{arg} {selector}' on the command line"));
                 continue;
@@ -258,7 +258,7 @@ public static partial class Program
 
     private static int Unknown(string what)
     {
-        Say.Error(Console.Error, "LYR-CLI0003", $"{what}", "lyric5 help lists what exists");
+        Say.Error(Console.Error, "LYR-CLI0003", $"{what}", "lyric help lists what exists");
         return 2;
     }
 
@@ -291,5 +291,5 @@ public static partial class Program
     }
 
     private static string DescribeCompiler(CCompiler? compiler) =>
-        compiler?.ToString() ?? "none found — lyric5 toolchain install zig installs one";
+        compiler?.ToString() ?? "none found — lyric toolchain install zig installs one";
 }
