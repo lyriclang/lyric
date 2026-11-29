@@ -114,11 +114,12 @@ public class ToolchainTests
         var gcc = new CCompiler(CCompilerKind.Gcc, "/usr/bin/gcc", "15");
         var unit = new CUnit("a.c", [], []);
 
-        var zigRelease = new CBuild(zig, Target.Host, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
+        var target = Target.Parse("x86_64-linux-gnu");
+        var zigRelease = new CBuild(zig, target, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
         Assert.Contains("-g", zigRelease);
         Assert.Contains("-flto=thin", zigRelease);
 
-        var gccRelease = new CBuild(gcc, Target.Host, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
+        var gccRelease = new CBuild(gcc, target, BuildProfile.Of(Profile.Release) with { Lto = true }, cache).FlagsFor(unit);
         Assert.Contains("-g", gccRelease);
         Assert.Contains("-flto", gccRelease);
         Assert.DoesNotContain("-flto=thin", gccRelease);

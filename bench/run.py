@@ -6,7 +6,7 @@ several runs, prints a table, and with --ratchet fails when Lyric is slower than
 (the plan's bounds; point 3 has no C twin). --bound X is the wide fence for a shared CI runner,
 whose timings are too noisy for the ratchet: it fails when Lyric is slower than X times Go.
 
-    python3 bench/run.py [--runs 5] [--lyric5 <exe>] [--ratchet] [--bound 3.0]
+    python3 bench/run.py [--runs 5] [--lyric <exe>] [--ratchet] [--bound 3.0]
 
 C is built by the same compiler with the flags of Lyric's release profile (-O2, no contraction),
 Go by 'go build', C# by 'dotnet build -c Release' and run through the host (its JIT start is in
@@ -75,7 +75,7 @@ def measure(cmd, runs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--runs', type=int, default=5)
-    ap.add_argument('--lyric5', default=str(ROOT / 'src' / 'Lyric5' / 'bin' / 'Release' / 'net10.0' / 'lyric5'))
+    ap.add_argument('--lyric', '--lyric5', dest='lyric5', default=str(ROOT / 'src' / 'Lyric5' / 'bin' / 'Release' / 'net10.0' / 'lyric'))
     ap.add_argument('--ratchet', action='store_true', help='exit 1 when Lyric exceeds 3x C or 1.5x Go')
     ap.add_argument('--bound', type=float, help='exit 1 when Lyric exceeds this many times Go (needs Go)')
     ap.add_argument('benches', nargs='*', help='the programs to measure (default: all)')
