@@ -11,7 +11,7 @@ and how the work is done. The decisions themselves live in [`design/v5/spec/`](d
 - **Last Lyric 4 release: v4.5.0.** 4.6 was cut but never released; the 4.x line continues as
   [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script) (the 4.6 cut without the
   Lyric 5 migration warnings), on its own roadmap toward `lyric-script 1.0.0`.
-- **Lyric 5.0.0** is ready locally on branch `feat/lsp-intellisense-3-17` (version `5.0.0`). `src/Lyric5`
+- **`main` carries Lyric 5.0.0** (the `dev` channel continues on `5.1.0-dev` thereafter). `src/Lyric5`
   builds the unified `lyric` NativeAOT binary; of Lyric 4 only `src/Lyric4.Frontend` stays, frozen,
   for `lyric fix --from-4`. The 4.x guide and references are in `docs/archive/4.x/`; the VM and the
   tools live on in `lyric-script`.
@@ -60,12 +60,12 @@ and how the work is done. The decisions themselves live in [`design/v5/spec/`](d
 | M16 | Migration (`lyric fix --from-4`) | L | **done** 2026-11-06 |
 | P | std by subject module (design 10 P1–P12, plan in 13) | L | **done** 2026-11-04 |
 | M17 | Spec 5.0, suite, Book; the 4.x remains leave | XL (measured, was L) | **done** 2026-11-29 |
-| M18 | Release 5.0.0 | M | **ready locally** 2026-11-29 (awaiting PR merge, CI matrix, signing, tag `v5.0.0`) |
+| M18 | Release 5.0.0 | M | **done** 2026-11-29 (`v5.0.0`) |
 
 Sizes are sessions, not dates: S days, M 1–2 weeks, L 3–4 weeks, XL more. A milestone more than
 100 % over its size is re-cut here (CONTRIBUTING, scope check).
 
-### M18 — Release 5.0.0 local preparation (2026-11-29)
+### M18 — done (2026-11-29)
 
 - Renamed toolchain CLI binary from `lyric5` to `lyric` across `Lyric5.csproj`, `ToolchainHome`
   (retaining `lyric5` lookup fallback), workflows, tooling, `diagnostics.toml`, Book, and Site docs.
