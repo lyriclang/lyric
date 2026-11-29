@@ -11,10 +11,10 @@ and how the work is done. The decisions themselves live in [`design/v5/spec/`](d
 - **Last Lyric 4 release: v4.5.0.** 4.6 was cut but never released; the 4.x line continues as
   [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script) (the 4.6 cut without the
   Lyric 5 migration warnings), on its own roadmap toward `lyric-script 1.0.0`.
-- **`main` is Lyric 5 in development**, no promise of any kind. The tree says **5.0.0** (`dev` builds:
-  `5.0.0-dev.<date>+<sha>`). `src/Lyric5` is the command line, one NativeAOT binary; of Lyric 4 only
-  `src/Lyric4.Frontend` stays, frozen, for `lyric fix --from-4`. The 4.x guide and references are in
-  `docs/archive/4.x/`; the VM and the tools live on in `lyric-script`.
+- **Lyric 5.0.0** is ready locally on branch `feat/lsp-intellisense-3-17` (version `5.0.0`). `src/Lyric5`
+  builds the unified `lyric` NativeAOT binary; of Lyric 4 only `src/Lyric4.Frontend` stays, frozen,
+  for `lyric fix --from-4`. The 4.x guide and references are in `docs/archive/4.x/`; the VM and the
+  tools live on in `lyric-script`.
 - **Specification**: `lyriclang/lyric-spec` — `main` is the Lyric 5.0 text, written milestone by
   milestone; branch `script` holds the 4.x text, which checks `lyric-script`, not this tree: the
   milestones move the language away from it, so the 4.x conformance gate ended with M2 S0.
@@ -59,11 +59,37 @@ and how the work is done. The decisions themselves live in [`design/v5/spec/`](d
 | M15 | Distribution | M | **done** 2026-11-10 (S1–S5, S8 on 2026-10-29; the halts S6 signing and S7 mirror with the maintainer) |
 | M16 | Migration (`lyric fix --from-4`) | L | **done** 2026-11-06 |
 | P | std by subject module (design 10 P1–P12, plan in 13) | L | **done** 2026-11-04 |
-| M17 | Spec 5.0, suite, Book; the 4.x remains leave | XL (measured, was L) | open: plan in 13 |
-| M18 | Release 5.0.0 | M | — |
+| M17 | Spec 5.0, suite, Book; the 4.x remains leave | XL (measured, was L) | **done** 2026-11-29 |
+| M18 | Release 5.0.0 | M | **ready locally** 2026-11-29 (awaiting PR merge, CI matrix, signing, tag `v5.0.0`) |
 
 Sizes are sessions, not dates: S days, M 1–2 weeks, L 3–4 weeks, XL more. A milestone more than
 100 % over its size is re-cut here (CONTRIBUTING, scope check).
+
+### M18 — Release 5.0.0 local preparation (2026-11-29)
+
+- Renamed toolchain CLI binary from `lyric5` to `lyric` across `Lyric5.csproj`, `ToolchainHome`
+  (retaining `lyric5` lookup fallback), workflows, tooling, `diagnostics.toml`, Book, and Site docs.
+- Build performance & C compiler support: memoized C header hashing in `CBuild`, parallelized object
+  mapping, deterministic 32-bucket instance unit emission (`CEmitter` `r1j`), `--cc <compiler>` flag,
+  GCC `-flto` flag translation, and Zig `>= 0.14` discovery fallback.
+- CLI UX: deduplicated double `Toolchain` status line and added structured status/timing output for
+  library checks, `test`, and `bench`.
+- Release benchmark check (`bench/run.py --runs 3`, `x86_64-linux-gnu`): `loops` 0.827s (`0.99×` C, `0.95×` Go),
+  `arith` 0.473s (`1.08×` C, `1.15×` Go), `structs` 0.262s (`0.96×` C, `0.60×` Go), `maps` 0.437s
+  (`1.48×` Go), `sorting` 0.157s (`1.18×` Go), `strings` 0.062s (`1.22×` Go); `examples/hello.lyr`
+  release binary 965 KiB (`0.84 ms` min exec).
+
+### M17 — done (2026-11-29)
+
+- Completed LSP 3.17 async dispatcher, cancellation, stdlib analysis cache, and quick-fix actions.
+- Added shared runtime (`--runtime shared`), `[lib]` artifact config, `@Layout(C)` interface vtables,
+  `?extern "C" fn` struct fields, `Ptr.of`/`copyBytes`, symmetric literals, `if (let ...)` exprs,
+  class `this` mutation with `Closeable { type Error :: [Error] = never }`, grouped/self/block-scoped
+  imports, `@ForbidImport`, and `std.term` raw mode (`TermSession`/`TermDecoder`).
+- Tightened diagnostic spans, labels, `@Allow` on `module;`, and rewrote the 5-part *The Lyric Book*.
+- Synchronized `lyric-spec` (branch `spec/release-5.0`, pinned in `spec.pin`): 1226/1226 conformance +
+  142/142 stdlib/examples grammar checks, 52 lints (0 missing), 372 diagnostics (0 missing), and
+  1842/1842 conformance tests passing in both `debug` and `release`.
 
 ### M0 — done (2026-09-29)
 

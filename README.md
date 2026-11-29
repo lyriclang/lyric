@@ -1,132 +1,130 @@
 # Lyric
 
-> **`main` is Lyric 5 in development** (`5.0.0-dev`, no promise of any kind): a native successor
-> compiled through C, designed in [`design/v5/spec/`](design/v5/spec/) and built along the plan in
-> [`13-umsetzungsplan.md`](design/v5/spec/13-umsetzungsplan.md). The **last Lyric 4 release is
-> [v4.5.0](https://github.com/lyriclang/lyric/releases/tag/v4.5.0)**; the 4.x line continues as
-> [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script).
+**Lyric 5.0.0** is a statically typed, garbage-collected systems and application language that compiles to native binaries through C (`zig cc`, Clang, or GCC), with a C runtime (`liblyr`), stackful coroutines, structured concurrency, and direct C FFI/embedding.
 
-A statically typed, GC-managed application language. Lyric 5 compiles to native code through C
-(`zig cc`), with a runtime in C and a compiler in C#; it embeds as a C library.
+- **Website & Docs:** <https://lyriclang.de>
+- **Normative Specification:** [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) (`5.0.0`)
+- **4.x / Bytecode Line:** [v4.5.0](https://github.com/lyriclang/lyric/releases/tag/v4.5.0) — the 4.x line continues as [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script).
 
 ![CI](https://github.com/lyriclang/lyric/actions/workflows/ci.yml/badge.svg)
 
 Source files use `.lyr`.
 
-## Status
+## Highlights in Lyric 5
 
-[`STATUS.md`](STATUS.md) says which milestone is open. What the tree holds today:
-
-- **`runtime/`** — the Lyric 5 runtime in C (M1): the collector contract with Boehm behind it,
-  the object model, strings, arrays, panics with backtraces. Built for every Tier 1 target.
-- **`src/Lyric5`** and **`src/Lyric5.Toolchain`** — the Lyric 5 command line as one NativeAOT
-  binary (`lyric5` is its working name until M18) and the C build driver behind it.
-- **`src/Lyric.Frontend`** — the front end: lexer, parser, resolver, checker, IR.
-- **`src/Lyric4.Frontend`** — Lyric 4.6's front end, frozen; `lyric fix --from-4` reads a Lyric 4
-  program with it. The 4.x line lives on in `lyric-script`.
-
-The tree says **5.0.0**; `dev` builds say `5.0.0-dev.<date>+<sha>`.
+- **Native compilation through C:** compiles modules, monomorphized generics, and checked arithmetic to C (`zig`, `clang`, or `gcc`, with cross-compilation via `zig cc`), backed by deterministic content-hashed C caching and 32-bucket instance emission.
+- **Generational Immix GC (`liblyr`):** inline bump allocation, card barriers, safepoints without signals, precise heap maps, parallel marking for large heaps, and `--gc boehm` available for comparison.
+- **Zero-table checked errors:** typed `throws` sets, mandatory `try` / `try?` / `try!` call marks, `using let` (`Closeable` with `Error = never` default inference), `defer`, and full panic backtraces.
+- **Stackful coroutines & concurrency:** symmetric generators (`yield`, `sequence { }`), cooperative tasks (`std.task.spawn`, `TaskScope`, cancellation, channels, `Select`), and multi-threaded `std.thread` pools.
+- **Compile-time evaluation & hygienic macros:** `comptime` IR interpreter, `std.meta`, interface conformance synthesis (`Equatable`, `Hashable`, `Ordered`, `Clone`, `Debug`, `Codable`), `embed(path)`, and `std.syntax` procedural/attribute macros.
+- **C FFI & library embedding:** `extern "C"`, `@Layout(C)` structs, enums, and vtable interfaces, nullable C function pointers, `unsafe` pointer ops (`Ptr.of`, `copyBytes`), `lyric bindgen`, and `lyric build --lib` (`--shared`, `--runtime shared`) generating `<name>.h` + `lyr_init`.
+- **Unified `lyric` CLI & IDE tooling:** `build`, `run`, `check`, `test`, `bench`, `fmt`, `doc`, `api`, `fix --from-4`, `explain`, `toolchain`, built-in `lyric lsp` (LSP 3.17) and `lyric dap` (LLDB).
 
 ## Example
 
-```lyr
-import std.io.console { println };
-import std.collections { List };
+```lyric
+import std { io { println }, math { pi } };
 
-enum Shape {
+enum Shape :: Debug {
     Circle(float),
     Rectangle(float, float);
 
     fn area(): float {
         return match (this) {
-            Circle(r)       => 3.14159 * r * r,
+            Circle(r) => pi * r * r,
             Rectangle(w, h) => w * h,
         };
     }
 }
 
-fn main(): int {
-    let shapes = List<Shape>.empty();
-    shapes.push(Shape.Circle(2.5));
-    shapes.push(Shape.Rectangle(3.0, 4.0));
-
+fn main(): void {
+    let shapes: Shape[] = [.Circle(2.5), .Rectangle(3.0, 4.0)];
     for (s in shapes) {
-        println(f"area = {s.area():N2}");
+        println(f"{s:?}: area = {s.area():,.2f}");
     }
-    return 0;
 }
 ```
 
-This is 4.x Lyric, as the [`examples/`](examples/) are; `lyric fix --from-4` (M16) will carry
-them over, and the milestones on the way say what changes.
-
-## Requirements
-
-.NET 10 SDK, and a C compiler for the runtime and the native programs: `zig` (recommended, the
-version in [`tooling/zig-version`](tooling/zig-version)), clang or gcc. The sanitizer profiles
-need clang.
-
-## Build and run
+Run it directly with:
 
 ```bash
-dotnet build
+lyric run example.lyr
 ```
 
-```bash
-dotnet test
+Output:
+
+```
+Shape.Circle(2.5): area = 19.63
+Shape.Rectangle(3.0, 4.0): area = 12.00
 ```
 
+## Quick start
+
+Requirements:
+
+- **.NET 10 SDK** (to build the toolchain from source)
+- **A C compiler:** `zig` (`>= 0.14`, recommended `0.16.0` in [`tooling/zig-version`](tooling/zig-version), or installed via `lyric toolchain install zig`), `clang` (required for `asan`/`tsan`), or `gcc`
+
+Build, test, and inspect the toolchain from source:
+
 ```bash
-dotnet run --project src/Lyric5 -- --version
+dotnet build -c Release
+dotnet test -c Release
+dotnet run --project src/Lyric5 -c Release -- --version
+```
+
+Create and run a new package:
+
+```bash
+lyric new myapp
+cd myapp
+lyric run
 ```
 
 ## Repository layout
 
 ```
 lyric/
-├── runtime/              the Lyric 5 runtime in C: include/lyr, src, tests, third_party
+├── runtime/              Lyric 5 C runtime (liblyr): Immix/Boehm GC, coroutines, panic/unwind, std C shims
 ├── src/
-│   ├── Lyric5/           → lyric5        the Lyric 5 command line, NativeAOT
-│   ├── Lyric5.Toolchain/ → the C side: compiler, targets, profiles, cached C builds of the runtime
-│   ├── Lyric.Core/       → lyrcore.dll   diagnostics, source manager, shared tool basics
-│   ├── Lyric.Frontend/   → lyrfe.dll     lexer, parser, resolver, sema, IR
-│   └── Lyric.Lsp/        → Lyric.Lsp.dll the language server behind `lyric5 lsp`: protocol and analysis
-├── stdlib5/              the standard library in Lyric
-├── tests/                xUnit test projects
-├── examples/             example programs
-├── design/v5/            the Lyric 5 design round: corpus and decisions (spec/00–14)
-├── tooling/              zig-version and c-smoke/ — the C toolchain; valgrind/ — memcheck locally;
-│                         textmate/ — the editor grammar, pinned against the lexer by the tests
-├── tools/                Site, the website: home, Book, spec, diagnostics, releases
-└── docs/                 book/ — the Book; archive/4.x/ — the 4.x guide, references and planning
+│   ├── Lyric5/           → lyric         Lyric 5 NativeAOT CLI (`build`, `run`, `test`, `lsp`, `dap`, ...)
+│   ├── Lyric5.Toolchain/ C toolchain driver, targets, profiles, content-hashed runtime & C unit cache
+│   ├── Lyric5.Compiler/  C emitter (CEmitter) & release-profile IR optimization
+│   ├── Lyric5.Build/     Package manager, resolver, lockfile, native/vendor builds, test & bench runners
+│   ├── Lyric5.Doc/       API/doc extractor & reference generator
+│   ├── Lyric.Core/       Diagnostics catalog (`diagnostics.toml`), source manager, spans
+│   ├── Lyric.Frontend/   Lexer, parser, resolver, type checker, IR lowering, comptime interpreter, formatter
+│   ├── Lyric4.Frontend/  Frozen Lyric 4.6 front end used by `lyric fix --from-4`
+│   └── Lyric.Lsp/        Language Server Protocol 3.17 implementation
+├── stdlib5/              Standard library in Lyric (`std.core`, `std.io`, `std.task`, `std.net`, `std.term`, ...)
+├── tests/                xUnit test suites (`Lyric.Tests.*`, `Lyric5.Tests`)
+├── examples/             Verified sample programs & multi-module/FFI/macro packages
+├── docs/book/            The Lyric Book (5-part verified guide)
+├── tools/Site/           Static website & search builder (`lyriclang.de`)
+├── tooling/              Conformance wrapper, diagnostic catalog generator, TextMate grammar, release keys
+└── design/v5/            Design rationale documents (`spec/00`–`14`)
 ```
 
 ## Documentation
 
-| Document | Contents |
+| Resource | Contents |
 |---|---|
-| [`design/v5/spec/`](design/v5/spec/) | The Lyric 5 decisions, one document per area, and the plan (13) |
-| [`STATUS.md`](STATUS.md) | The open milestone, what was learned on the way |
-| [`docs/book/`](docs/book/) | The Book |
-| [`docs/archive/4.x/`](docs/archive/4.x/) | The 4.x guide, grammar, bytecode and pack references, frozen at the 4.6 cut |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | The three rules and the process |
-| [`CHANGELOG.md`](CHANGELOG.md) | What changed per release, from v1.0.0 on |
+| [`docs/book/`](docs/book/) | *The Lyric Book* — five-part hands-on language & tooling curriculum |
+| [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) | Normative grammar, semantics, CLI/ABI specification & conformance suite (pinned in [`spec.pin`](spec.pin)) |
+| [`STATUS.md`](STATUS.md) | Milestone history (M0–M18) & architectural measurements |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes from v1.0.0 through v5.0.0 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Design rules, verification checks, and workflow |
 
-The normative specification lives in [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec):
-`main` is the Lyric 5.0 text, written milestone by milestone; `script` is the 4.x text.
-
-`tools/Site` renders the website — the home page, the Book (`docs/book/`), the specification at
-`spec.pin`, the diagnostic catalog and the releases — into one directory per version; the `Site`
-workflow publishes `dev` from `main`.
+Build and link-check the website locally (against a local `lyric-spec` checkout):
 
 ```bash
-dotnet run --project tools/Site -- --out artifacts/site --version dev --spec ../lyric-spec
-dotnet run --project tools/Site -- check --site artifacts/site/dev
+dotnet run --project tools/Site -c Release -- --out artifacts/site --version 5.0 --spec ../lyric-spec
+dotnet run --project tools/Site -c Release -- check --site artifacts/site/5.0
 ```
 
 ## Versioning
 
-From v1.0 the project follows semantic versioning with three components, `vMAJOR.MINOR.PATCH`:
+From v1.0 the project follows semantic versioning (`vMAJOR.MINOR.PATCH`):
 
 | Component | Increments on |
 |---|---|
@@ -134,24 +132,10 @@ From v1.0 the project follows semantic versioning with three components, `vMAJOR
 | MINOR | backwards-compatible additions |
 | PATCH | backwards-compatible fixes |
 
-## Branches
+## Release channels
 
-| Branch | Purpose |
-|---|---|
-| `main` | Always green. Every commit passes CI on Linux, Windows and macOS. |
-| `feature/<name>`, `fix/<name>`, `m<N>/<slice>` | Work, merged into `main` through a pull request. |
-
-## Releases
-
-Two channels ([11 T5](design/v5/spec/11-werkzeuge-interop.md)):
-
-- **dev** — every push to `main` is built and replaces the rolling `dev` prerelease: one archive
-  per Tier 1 target with `lyric5`. No promise of any kind.
-- **Stable** — an annotated tag `vX.Y.Z`; the first Lyric 5 release is `v5.0.0` (M18).
-
-The editor clients live in their own repositories and release on their own cadence:
-[vscode-lyric](https://github.com/lyriclang/vscode-lyric) and
-[jetbrains-lyric](https://github.com/lyriclang/jetbrains-lyric).
+- **dev** — development builds with no stability guarantees (`5.1.0-dev.<date>+<sha>` after 5.0.0).
+- **Stable** — signed archives per Tier 1 target (`linux-x64`, `linux-arm64`, `win-x64`, `osx-arm64`) tagged as `vX.Y.Z`.
 
 ## License
 

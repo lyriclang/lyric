@@ -10,11 +10,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
-## v5.0.0 — in development
+## v5.0.0 — 2026-11-29
 
-Lyric 5 is built on `main` along [`design/v5/spec/13-umsetzungsplan.md`](design/v5/spec/13-umsetzungsplan.md).
-Nothing here is released; the rolling `dev` prerelease carries the current state without any
-promise. This entry fills with the milestones.
+**Lyric 5.0.0** is a major release moving the language to ahead-of-time native compilation through C (`zig cc`, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked `throws` error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified **`lyric`** CLI toolchain.
+
+The 4.x bytecode line ended at v4.5.0 and continues independently as [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script).
+
+### Highlights and milestones
 
 - **The website moved to <https://lyriclang.de>.** Every diagnostic's link and the editor's
   "explain" action point there. <https://lyric.oil1i.de> sends every address on to the same path at the
@@ -573,6 +575,30 @@ promise. This entry fills with the milestones.
   and in `obj.each { x => // … }` the comment was dropped, and the trailing block then fitted on
   one line; with a free function it stayed. A single method call was printed as a chain of calls
   first, which took the comments, then again without them.
+- **LSP IntelliSense 3.17, caches & shared libraries (M17–M18):** async LSP dispatcher with
+  cancellation, checked stdlib caching across edits, `match`/interface quick-fix stubs, and import
+  code actions; `--runtime shared` for building and linking shared runtime artifacts (`liblyric.so`,
+  `liblyric.dylib`, `lyric.dll` + `lyric.lib`), `[lib] kind = ["static", "shared"]`, and `@Layout(C)`
+  interface vtable exports.
+- **Language ergonomics, imports & capability guards:** `?extern "C" fn(...)` struct fields and
+  direct coercion of non-capturing Lyric functions/lambdas; `Ptr.of(&x)`, `Ptr.fromAddress`,
+  `Ptr.address()`, `Ptr<T> :: Equatable & Hashable`, and `copyBytes`; symmetric numeric literal
+  typing across binary/comparison/range operations; `if (let pat = expr) thenExpr else elseExpr`
+  expressions; regular `fn` mutation of `this` on classes (`mut fn` stays required on structs);
+  modernized `Closeable` defaulting `type Error :: [Error] = never`; grouped import trees
+  (`import std { io { println }, path { stem } };`), `self.` package-root prefix, block-scoped
+  `import` statements, and module capability guards via `@ForbidImport("...")` (`forbidden-import`,
+  `LYR-SEM0239`, overridable with `@Allow("forbidden-import")`).
+- **`std.term` raw mode and event decoder:** `TermSession` (`Closeable`) with automatic state
+  restoration on exit, unwind, panic, or crash signals, `TermDecoder`, and typed `TermEvent` /
+  `KeyEvent` / `MouseEvent` decoding.
+- **Diagnostics polish, *The Lyric Book*, binary rename & build performance (M18):** tighter primary
+  spans and secondary labels (including `lyric.toml` key spans and `@Allow` on `module;`), five-part
+  *The Lyric Book* curriculum with verified runnable snippets and website download page, `lyric5`
+  binary renamed to **`lyric`** across CLI/CI/tools (keeping `lyric5` lookup fallback), `--cc <compiler>`
+  selection alongside Clang/GCC/`zig >= 0.14` compatibility, `--toolchain <version|local>`, cleaner
+  single-`Toolchain` build status with `test`/`bench`/library reporting, memoized C header hashing,
+  and deterministic 32-bucket generic instance C emission.
 
 ---
 
