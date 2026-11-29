@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -50,22 +50,23 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/io/">std.io</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">ConsoleWriter</span></nav>
 <h1>class ConsoleWriter</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">ConsoleWriter</span> :: [<span class="ty">Writer</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">ConsoleWriter</span> :: [<a href="../../../std/io/Writer/"><span class="ty">Writer</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Writer</code>.</p>
 <p>One of the console's output streams as a <code>Writer</code> (<code>stdout()</code>, <code>stderr()</code>). What it takes goes
 into the same buffer as print's; a flush that fails throws — a pipe nobody reads is
 <code>BrokenPipe</code>. Not <code>Closeable</code>: the console is not the program's to close.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.write">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> write(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> write(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Writes all of <code>from</code> into the buffer, flushed wherever a flush is due, and returns its
 length.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>IoError</code> where a due flush fails.</p>
 </section>
 <section class="member" id="method.flush">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> flush(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> flush(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Writes out what the stream holds now.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>IoError</code> where the write fails — <code>BrokenPipe</code> for a pipe nobody reads.</p>

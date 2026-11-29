@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -34,14 +34,15 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/time/">std.time</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Instant</span></nav>
 <h1>struct Instant</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Instant</span> :: <span class="ty">Equatable</span>
-    &amp; <span class="ty">Ordered</span>
-    &amp; <span class="ty">TotalOrder</span>
-    &amp; <span class="ty">Hashable</span>
-    &amp; <span class="ty">Add</span>&lt;<span class="ty">Duration</span>&gt;
-    &amp; <span class="ty">Display</span>
-    &amp; <span class="ty">Parse</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Instant</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a>
+    &amp; <a href="../../../std/core/Ordered/"><span class="ty">Ordered</span></a>
+    &amp; <a href="../../../std/core/TotalOrder/"><span class="ty">TotalOrder</span></a>
+    &amp; <a href="../../../std/core/Hashable/"><span class="ty">Hashable</span></a>
+    &amp; <a href="../../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../../std/time/Duration/"><span class="ty">Duration</span></a>&gt;
+    &amp; <a href="../../../std/core/Display/"><span class="ty">Display</span></a>
+    &amp; <a href="../../../std/core/Parse/"><span class="ty">Parse</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Ordered</code>, <code>TotalOrder</code>, <code>Hashable</code>, <code>Add&lt;Duration&gt;</code>, <code>Display</code>, <code>Parse</code>.</p>
 <p>A moment on the wall clock, in nanoseconds since 1970-01-01T00:00:00Z — POSIX time, no leap
 seconds counted: the years 1677 to 2262. Two compare and order as the moments they are.
@@ -70,15 +71,15 @@ negative count).</p>
 <p>Returns the whole milliseconds since the epoch, rounded down.</p>
 </section>
 <section class="member" id="method.add">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> add(d: <span class="ty">Duration</span>): <span class="ty">Instant</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> add(d: <a href="../../../std/time/Duration/"><span class="ty">Duration</span></a>): <span class="ty">Instant</span></code></pre>
 <p>Returns the moment <code>d</code> later — earlier for a negative <code>d</code>.</p>
 </section>
 <section class="member" id="method.since">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> since(earlier: <span class="ty">Instant</span>): <span class="ty">Duration</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> since(earlier: <span class="ty">Instant</span>): <a href="../../../std/time/Duration/"><span class="ty">Duration</span></a></code></pre>
 <p>Returns how long after <code>earlier</code> this moment is — negative where it is before.</p>
 </section>
 <section class="member" id="method.toDateTime">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toDateTime(zone: <span class="ty">Zone</span>): <span class="ty">DateTime</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toDateTime(zone: <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a>): <a href="../../../std/time/DateTime/"><span class="ty">DateTime</span></a></code></pre>
 <p>Returns the date, the time of day and the offset of this moment in <code>zone</code>.</p>
 </section>
 <section class="member" id="method.show">
@@ -86,7 +87,7 @@ negative count).</p>
 <p>Returns the moment as RFC 3339 text in UTC.</p>
 </section>
 <section class="member" id="method.parse">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">Instant</span> <span class="kw">throws</span> <span class="ty">ParseError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">Instant</span> <span class="kw">throws</span> <a href="../../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses an RFC 3339 date-time at any offset and returns the moment it names.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>ParseError</code> as <code>DateTime.parse</code> does.</p>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -24,6 +24,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.fmt</span></nav>
 <h1>std.fmt</h1>
 <p>Formats text from a template read at run time.</p>
 <p><a href="../../std/fmt/#fn.format">format</a> speaks the f-strings' format language, with the values given apart from the
@@ -32,15 +33,15 @@ checked here when it runs, and a mistake panics: a template that leaves a brace 
 one it did not open, a value it names that is not given, a spec that is no format or does not
 apply to its value.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.fmt;
 
 <span class="kw">let</span> template = <span class="str">"{} has {1:&gt;4} items"</span>;
-println(fmt.format(template, <span class="str">"cart"</span>, <span class="num">12</span>));</code></pre>
+println(fmt.format(template, <span class="str">"cart"</span>, <span class="num">12</span>));</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>cart has   12 items</code></pre>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.format">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> format(template: <span class="ty">string</span>, args: <span class="ty">Display</span>...): <span class="ty">string</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> format(template: <span class="ty">string</span>, args: <a href="../../std/core/Display/"><span class="ty">Display</span></a>...): <span class="ty">string</span></code></pre>
 <p>Returns the template's text with each hole replaced by its value.</p>
 <p><code>{}</code> takes the next value and <code>{i}</code> the i-th, counted from 0. The two forms mix; the counter
 of <code>{}</code> advances only on <code>{}</code>. Either may carry a <code>:spec</code> before its closing brace: a format

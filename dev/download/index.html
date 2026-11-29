@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-root="../" data-version="dev">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Download — Lyric</title>
+<link rel="stylesheet" href="../site.css" />
+<script src="../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../">Lyric</a><span class="version" id="version">dev</span></div>
+<nav class="areas" aria-label="Areas"><a href="../book/">Book</a><a href="../std/">std</a><a href="../spec/">Spec</a><a href="../diagnostics/">Diagnostics</a><a class="current" href="../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Download</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="#installing">Installing</a></li>
+<li><a href="#managing-toolchains">Managing toolchains</a></li>
+<li><a href="#editor-setup-lsp-and-debugger">Editor setup (LSP and debugger)</a></li>
+<li><a href="#releases">Releases</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Download" data-pagefind-meta="area:Download">
+<h1>Download</h1>
+<p>Lyric 5 is in <strong>5.0 preview (<code>dev</code>)</strong>. Rolling development builds are published for Linux,
+macOS, and Windows from every change on <code>main</code> — see <a href="../releases/">Releases</a> and
+<a href="https://github.com/lyriclang/lyric/releases">GitHub Releases</a>.</p>
+<h2 id="installing">Installing<a class="heading-anchor" href="#installing" aria-label="Link to this section">#</a></h2>
+<p>Take the archive for your platform from
+<a href="https://github.com/lyriclang/lyric/releases/tag/dev">the <code>dev</code> prerelease on GitHub</a>
+and unpack it where you keep tools.</p>
+<h3 id="linux-x64-and-arm64">Linux (x64 and ARM64)<a class="heading-anchor" href="#linux-x64-and-arm64" aria-label="Link to this section">#</a></h3>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">mkdir</span> -p ~/.local/lyric
+<span class="kw">tar</span> -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+<span class="kw">export</span> PATH=<span class="str">"$HOME/.local/lyric:$PATH"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>For ARM64 (<code>aarch64</code>), use <code>lyric-5.0.0-dev.*-linux-arm64.tar.gz</code>.</p>
+<h3 id="macos-apple-silicon-and-intel">macOS (Apple Silicon and Intel)<a class="heading-anchor" href="#macos-apple-silicon-and-intel" aria-label="Link to this section">#</a></h3>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">mkdir</span> -p ~/.local/lyric
+<span class="kw">tar</span> -xzf lyric-5.0.0-dev.*-macos-arm64.tar.gz -C ~/.local/lyric
+<span class="kw">export</span> PATH=<span class="str">"$HOME/.local/lyric:$PATH"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>For Intel Macs, use <code>lyric-5.0.0-dev.*-macos-x64.tar.gz</code>.</p>
+<h3 id="windows-x64">Windows (x64)<a class="heading-anchor" href="#windows-x64" aria-label="Link to this section">#</a></h3>
+<p>Download <code>lyric-5.0.0-dev.*-windows-x64.zip</code>, extract it, and add the directory to <code>PATH</code>:</p>
+<div class="code-block"><pre><code class="language-text">Expand-Archive lyric-5.0.0-dev.*-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="c-compiler-and-verification">C compiler and verification<a class="heading-anchor" href="#c-compiler-and-verification" aria-label="Link to this section">#</a></h3>
+<p>Lyric compiles programs through C into native binaries. Install the pinned <code>zig</code> C compiler
+with <code>lyric toolchain install zig</code> (or ensure <code>zig</code>, <code>clang</code>, or <code>gcc</code> is on <code>PATH</code>, or
+set <code>LYRIC_CC</code>), then verify your installation:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> --version</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>For signature verification keys and step-by-step setup, see <a href="../book/getting-started/">Getting started</a>.</p>
+<h2 id="managing-toolchains">Managing toolchains<a class="heading-anchor" href="#managing-toolchains" aria-label="Link to this section">#</a></h2>
+<p><code>lyric toolchain</code> manages side-by-side toolchain installations under <code>~/.lyric</code> (or
+<code>LYRIC_HOME</code>), verifying signatures and hashes before activating them:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install dev          <span class="com"># or stable, or a version such as 5.0.0</span>
+<span class="kw">lyric</span> toolchain install zig          <span class="com"># installs the pinned Zig C compiler</span>
+<span class="kw">lyric</span> toolchain list                 <span class="com"># installed toolchains (--available for channels)</span>
+<span class="kw">lyric</span> toolchain default 5.0.0        <span class="com"># sets the default toolchain</span>
+<span class="kw">lyric</span> toolchain update               <span class="com"># installs the newest build on the active channel</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Pin a package's minimum toolchain in <code>lyric.toml</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"hello"</span>
+<span class="ty">version</span> = <span class="str">"0.1.0"</span>
+<span class="ty">toolchain</span> = <span class="str">"5.0"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="editor-setup-lsp-and-debugger">Editor setup (LSP and debugger)<a class="heading-anchor" href="#editor-setup-lsp-and-debugger" aria-label="Link to this section">#</a></h2>
+<p>The toolchain ships both a Language Server Protocol server (<code>lyric lsp</code>) and a Debug
+Adapter Protocol bridge (<code>lyric dap</code> over <code>lldb-dap</code>):</p>
+<ul>
+<li><strong>Diagnostics, hover, go-to-definition, completion, rename, and quick fixes</strong>: run <code>lyric lsp</code>
+over stdio.</li>
+<li><strong>Source-level debugging</strong>: run <code>lyric dap</code> with <code>lldb-dap</code> installed beside the toolchain.</li>
+<li><strong>IDE extensions</strong>: install the Lyric extension for VS Code or JetBrains IDEs, or point any
+LSP-capable editor (such as Neovim or Helix) at <code>lyric lsp</code>:</li>
+</ul>
+<div class="code-block"><pre><code class="language-toml"><span class="com"># Example editor LSP command</span>
+<span class="ty">command</span> = <span class="str">"lyric"</span>
+<span class="ty">args</span> = [<span class="str">"lsp"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="releases">Releases<a class="heading-anchor" href="#releases" aria-label="Link to this section">#</a></h2>
+<p>Read the changelog on <a href="../releases/">Releases</a> or download release archives and checksums from
+<a href="https://github.com/lyriclang/lyric/releases">GitHub Releases</a>.</p>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#installing">Installing</a></li>
+<li class="level-3"><a href="#linux-x64-and-arm64">Linux (x64 and ARM64)</a></li>
+<li class="level-3"><a href="#macos-apple-silicon-and-intel">macOS (Apple Silicon and Intel)</a></li>
+<li class="level-3"><a href="#windows-x64">Windows (x64)</a></li>
+<li class="level-3"><a href="#c-compiler-and-verification">C compiler and verification</a></li>
+<li class="level-2"><a href="#managing-toolchains">Managing toolchains</a></li>
+<li class="level-2"><a href="#editor-setup-lsp-and-debugger">Editor setup (LSP and debugger)</a></li>
+<li class="level-2"><a href="#releases">Releases</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../nav.js" defer="defer"></script>
+<script src="../version.js" defer="defer"></script>
+<script src="../search.js" defer="defer"></script>
+</body>
+</html>

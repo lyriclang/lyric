@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -23,6 +23,14 @@
 <li><a href="../../std/term/StdStream/">StdStream</a></li>
 <li><a href="../../std/term/Color/">Color</a></li>
 <li><a href="../../std/term/Style/">Style</a></li>
+<li><a href="../../std/term/KeyCode/">KeyCode</a></li>
+<li><a href="../../std/term/KeyMods/">KeyMods</a></li>
+<li><a href="../../std/term/KeyEvent/">KeyEvent</a></li>
+<li><a href="../../std/term/MouseKind/">MouseKind</a></li>
+<li><a href="../../std/term/MouseEvent/">MouseEvent</a></li>
+<li><a href="../../std/term/TermEvent/">TermEvent</a></li>
+<li><a href="../../std/term/TermDecoder/">TermDecoder</a></li>
+<li><a href="../../std/term/TermSession/">TermSession</a></li>
 <li><a href="../../std/term/#fn.isTerminal">isTerminal()</a></li>
 <li><a href="../../std/term/#fn.size">size()</a></li>
 <li><a href="../../std/term/#fn.colorsEnabled">colorsEnabled()</a></li>
@@ -44,6 +52,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.term</span></nav>
 <h1>std.term</h1>
 <p>The terminal, driven by ECMA-48 escape sequences.</p>
 <p><a href="../../std/term/#fn.isTerminal">isTerminal</a> asks whether a standard stream is a terminal, <a href="../../std/term/#fn.size">size</a> how wide and high the
@@ -52,21 +61,32 @@ background <a href="../../std/term/Color/">Color</a> (the 16, one of the 256, or
 strike — whose <a href="../../std/term/Style/#method.apply">Style.apply</a> wraps a text in the SGR sequence and the reset where styles are
 on (see <a href="../../std/term/#fn.colorsEnabled">colorsEnabled</a>). <a href="../../std/term/#fn.cursorUp">cursorUp</a> and the functions after it return the sequences
 themselves, to print. Under Windows the runtime switches the console to virtual-terminal
-processing once, so the same bytes mean the same there. The module has no raw mode.</p>
+processing once, so the same bytes mean the same there.</p>
+<p><a href="../../std/term/TermSession/">TermSession</a> switches the terminal into raw mode and restores it when closed (or on a panic
+or crash signal), decoding keyboard, mouse, bracketed-paste, and resize input into <a href="../../std/term/TermEvent/">TermEvent</a>
+values via <a href="../../std/term/TermDecoder/">TermDecoder</a>.</p>
 <h4 id="examples">Examples</h4>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.term { <span class="ty">Style</span> };
 
 <span class="kw">let</span> warn = <span class="ty">Style</span> { fg = .<span class="ty">Yellow</span>, bold = <span class="kw">true</span> };
-println(warn.apply(<span class="str">"careful"</span>));</code></pre>
+println(warn.apply(<span class="str">"careful"</span>));</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/term/StdStream/">StdStream</a> <span class="kind">enum</span> <span class="summary">— One of the three standard streams of the process.</span></div>
 <div class="listed"><a href="../../std/term/Color/">Color</a> <span class="kind">enum</span> <span class="summary">— A terminal color: one of the 16 of ECMA-48 and aixterm, one of the 256, or RGB.</span></div>
 <div class="listed"><a href="../../std/term/Style/">Style</a> <span class="kind">struct</span> <span class="summary">— A set of attributes to put on a text: colors and SGR flags, all off by default.</span></div>
+<div class="listed"><a href="../../std/term/KeyCode/">KeyCode</a> <span class="kind">enum</span> <span class="summary">— A keyboard key decoded from terminal input.</span></div>
+<div class="listed"><a href="../../std/term/KeyMods/">KeyMods</a> <span class="kind">struct</span> <span class="summary">— Modifier keys active alongside a key or mouse event.</span></div>
+<div class="listed"><a href="../../std/term/KeyEvent/">KeyEvent</a> <span class="kind">struct</span> <span class="summary">— A keyboard press event.</span></div>
+<div class="listed"><a href="../../std/term/MouseKind/">MouseKind</a> <span class="kind">enum</span> <span class="summary">— The kind of a terminal mouse event.</span></div>
+<div class="listed"><a href="../../std/term/MouseEvent/">MouseEvent</a> <span class="kind">struct</span> <span class="summary">— A terminal mouse event at 1-based column (<code>col</code>) and row (<code>row</code>) coordinates.</span></div>
+<div class="listed"><a href="../../std/term/TermEvent/">TermEvent</a> <span class="kind">enum</span> <span class="summary">— An event decoded from a terminal session.</span></div>
+<div class="listed"><a href="../../std/term/TermDecoder/">TermDecoder</a> <span class="kind">class</span> <span class="summary">— Incremental decoder turning raw terminal input bytes into <a href="../../std/term/TermEvent/">TermEvent</a> values.</span></div>
+<div class="listed"><a href="../../std/term/TermSession/">TermSession</a> <span class="kind">class</span> <span class="summary">— An active raw terminal session, restoring original terminal state when closed or on panic.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.isTerminal">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> isTerminal(stream: <span class="ty">StdStream</span>): <span class="ty">bool</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> isTerminal(stream: <a href="../../std/term/StdStream/"><span class="ty">StdStream</span></a>): <span class="ty">bool</span></code></pre>
 <p>Returns whether the stream is a terminal.</p>
 <p>A stream redirected to a pipe or a file, or not open at all, is not one.</p>
 </section>

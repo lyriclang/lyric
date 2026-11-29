@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -35,8 +35,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/collections/">std.collections</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">List</span></nav>
 <h1>class List</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; :: <span class="ty">IndexSet</span>&lt;<span class="ty">int</span>&gt; &amp; <span class="ty">Length</span> &amp; <span class="ty">Iterable</span> &amp; <span class="ty">AsSlice</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; :: <a href="../../../std/core/IndexSet/"><span class="ty">IndexSet</span></a>&lt;<span class="ty">int</span>&gt; &amp; <a href="../../../std/core/Length/"><span class="ty">Length</span></a> &amp; <a href="../../../std/core/Iterable/"><span class="ty">Iterable</span></a> &amp; <a href="../../../std/core/AsSlice/"><span class="ty">AsSlice</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
 <p class="conforms">Conforms to <code>IndexSet&lt;int&gt;</code>, <code>Length</code>, <code>Iterable</code>, <code>AsSlice&lt;T&gt;</code>, <code>FromArrayLiteral&lt;T&gt;</code>, <code>Equatable</code>, <code>Debug</code>, <code>Display</code>, <code>FromIterator&lt;T&gt;</code>, <code>Contains&lt;T&gt;</code>, <code>Clone</code>.</p>
 <p>A growing array: its elements in order, indexed from 0.</p>
 <p><code>list[i]</code> and <code>list[i] = v</code> work as on an array; <code>list[a..b]</code> is a view of the elements, as
@@ -72,23 +73,23 @@ across threads.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> index(i: <span class="ty">int</span>): <span class="ty">T</span></code></pre>
 <p>Returns the element at <code>i</code>; this is <code>list[i]</code>.</p>
 <h4 id="panics">Panics</h4>
-<p>Outside <code>0 ≤ i &lt; length()</code>, with <code>LYR-RT0003</code>.</p>
+<p>Outside <code>0 ≤ i &lt; length()</code>, with <a href="../../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a>.</p>
 </section>
 <section class="member" id="method.setIndex">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> setIndex(i: <span class="ty">int</span>, v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
 <p>Replaces the element at <code>i</code> with <code>v</code>; this is <code>list[i] = v</code>.</p>
 <h4 id="panics">Panics</h4>
-<p>Outside <code>0 ≤ i &lt; length()</code>, with <code>LYR-RT0003</code>.</p>
+<p>Outside <code>0 ≤ i &lt; length()</code>, with <a href="../../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a>.</p>
 </section>
 <section class="member" id="method.get">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> get(i: <span class="ty">int</span>): ?<span class="ty">T</span></code></pre>
 <p>Returns the element at <code>i</code>, or <code>null</code> outside <code>0 ≤ i &lt; length()</code>.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">let</span> xs = <span class="ty">List</span>.of([<span class="num">10</span>, <span class="num">20</span>]);
 println(xs.get(<span class="num">1</span>) ?? -<span class="num">1</span>);
-println(xs.get(<span class="num">2</span>) ?? -<span class="num">1</span>);</code></pre>
+println(xs.get(<span class="num">2</span>) ?? -<span class="num">1</span>);</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>20
 -1</code></pre>
 </section>
@@ -107,23 +108,23 @@ past the room moves the list to a new buffer; a view taken before stays on the o
 <p>Appends <code>v</code> at the end.</p>
 <p>Amortized constant time: a full buffer is replaced by one twice its size.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">let</span> xs = <span class="ty">List</span>.of([<span class="num">1</span>, <span class="num">2</span>]);
 xs.push(<span class="num">3</span>);
-println(xs.length());</code></pre>
+println(xs.length());</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>3</code></pre>
 <p>The element has the list's type:</p>
-<p class="snippet-note fails">Does not compile — the compiler reports <code>LYR-SEM0001</code></p>
-<pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../../diagnostics/LYR-SEM0001/"><code>LYR-SEM0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> xs = <span class="ty">List</span>.of([<span class="num">1</span>, <span class="num">2</span>]);
     xs.push(<span class="str">"three"</span>);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="diagnostic"><code>error[LYR-SEM0001]: cannot assign 'string' to 'int'
  --&gt; src/main.lyr:3:13
   |
 3 |     xs.push("three");
-  |             ^^^^^^^</code></pre>
+  |             ^^^^^^^ expected 'int' for parameter 'v'</code></pre>
 </section>
 <section class="member" id="method.pushAll">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> pushAll(xs: <span class="ty">T</span>[]): <span class="ty">void</span></code></pre>
@@ -145,10 +146,10 @@ println(xs.length());</code></pre>
 <p>Removes and returns the element at <code>i</code>, moving those after it one place towards the front.</p>
 <p>Takes time linear in the number of elements moved.</p>
 <h4 id="panics">Panics</h4>
-<p>When <code>i</code> is outside <code>0 ≤ i &lt; length()</code>, with <code>LYR-RT0003</code>.</p>
+<p>When <code>i</code> is outside <code>0 ≤ i &lt; length()</code>, with <a href="../../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a>.</p>
 </section>
 <section class="member" id="method.removeWhere">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> removeWhere&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">T</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">E</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> removeWhere&lt;<span class="ty">E</span> :: [<a href="../../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">T</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">E</span></code></pre>
 <p>Removes the elements for which <code>p</code> holds, keeping the others in order, and returns how many
 were removed.</p>
 <p>One pass, linear time.</p>
@@ -174,14 +175,14 @@ kept, and the rest stay in the list in their order.</p>
 <p>When <code>i</code> or <code>j</code> is outside <code>0 ≤ i &lt; length()</code>.</p>
 </section>
 <section class="member" id="method.iter">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <span class="ty">ListIter</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <a href="../../../std/collections/ListIter/"><span class="ty">ListIter</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
 <p>Returns an iterator over the elements, front to back.</p>
 <h4 id="panics">Panics</h4>
-<p>The next pull panics (<code>LYR-RT0016</code>) after a push, a pop or another change of the length while
+<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a push, a pop or another change of the length while
 the iterator walks.</p>
 </section>
 <section class="member" id="method.from">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> from&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(items: <span class="ty">I</span>): <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> from&lt;<span class="ty">I</span> :: [<a href="../../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(items: <span class="ty">I</span>): <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Creates a list of the values of an iterator, in order: <code>List.from(words.iter())</code>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of <code>items</code> throws.</p>
@@ -209,16 +210,16 @@ the iterator walks.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debug(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.debugTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.show">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> show(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.showTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.fromIter">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<a href="../../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">List</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 </section>
 <section class="member" id="method.contains">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> contains(x: <span class="ty">T</span>): <span class="ty">bool</span></code></pre>

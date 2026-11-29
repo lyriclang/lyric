@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -63,6 +63,7 @@
 <li><a href="../../../std/core/Allow/">Allow</a></li>
 <li><a href="../../../std/core/Warn/">Warn</a></li>
 <li><a href="../../../std/core/Deny/">Deny</a></li>
+<li><a href="../../../std/core/ForbidImport/">ForbidImport</a></li>
 <li><a href="../../../std/core/Closeable/">Closeable</a></li>
 <li><a href="../../../std/core/Add/">Add</a></li>
 <li><a href="../../../std/core/Sub/">Sub</a></li>
@@ -164,8 +165,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/core/">std.core</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">SeesConformer</span></nav>
 <h1>struct SeesConformer</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">SeesConformer</span> :: [<span class="ty">OnInterface</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">SeesConformer</span> :: [<a href="../../../std/core/OnInterface/"><span class="ty">OnInterface</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>OnInterface</code>.</p>
 <p>Lets an interface's defaults see every field of the conformer, whatever its visibility.</p>
 <p>The defaults over <code>fields&lt;Self&gt;()</code>, <code>variants&lt;Self&gt;()</code> and <code>members&lt;Self&gt;()</code> ask with the
@@ -174,11 +176,6 @@ module of the conformer they are instantiated for. <a href="../../../std/core/Eq
 it. Without it a default sees what the interface's
 module may name: another package's <code>pub</code> fields alone.</p>
 </main>
-<aside class="on-this-page" aria-label="On this page">
-<p class="aside-title">On this page</p>
-<ul>
-</ul>
-</aside>
 </div>
 <footer class="footer"><a href="../../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../../nav.js" defer="defer"></script>

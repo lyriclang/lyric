@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -33,27 +33,28 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/compress/">std.compress</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">GzipWriter</span></nav>
 <h1>class GzipWriter</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">GzipWriter</span>&lt;<span class="ty">W</span> :: [<span class="ty">Writer</span>]&gt; :: <span class="ty">Writer</span> &amp; <span class="ty">Closeable</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">GzipWriter</span>&lt;<span class="ty">W</span> :: [<a href="../../../std/io/Writer/"><span class="ty">Writer</span></a>]&gt; :: <a href="../../../std/io/Writer/"><span class="ty">Writer</span></a> &amp; <a href="../../../std/core/Closeable/"><span class="ty">Closeable</span></a></code></pre>
 <p class="conforms">Conforms to <code>Writer</code>, <code>Closeable</code>.</p>
 <p>A <code>Writer</code> that compresses into a gzip file: the header, the deflate blocks, the CRC-32 and the
 size at <code>close</code>.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.new">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(inner: <span class="ty">W</span>, level: <span class="ty">int</span> = <span class="num">6</span>): <span class="ty">GzipWriter</span>&lt;<span class="ty">W</span>&gt; <span class="kw">throws</span> <span class="ty">CompressError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(inner: <span class="ty">W</span>, level: <span class="ty">int</span> = <span class="num">6</span>): <span class="ty">GzipWriter</span>&lt;<span class="ty">W</span>&gt; <span class="kw">throws</span> <a href="../../../std/compress/CompressError/"><span class="ty">CompressError</span></a></code></pre>
 </section>
 <section class="member" id="method.bytesIn">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> bytesIn(): <span class="ty">int</span></code></pre>
 <p>Returns the number of bytes taken so far.</p>
 </section>
 <section class="member" id="method.write">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> write(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> write(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 </section>
 <section class="member" id="method.flush">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> flush(): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> flush(): <span class="ty">void</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 </section>
 <section class="member" id="method.close">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 </section>
 </main>
 <aside class="on-this-page" aria-label="On this page">

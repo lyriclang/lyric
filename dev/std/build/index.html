@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -41,6 +41,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.build</span></nav>
 <h1>std.build</h1>
 <p>The build script's view of its build.</p>
 <p>A package's <code>build.lyr</code> is an ordinary program that <code>lyric5</code> runs before it compiles the
@@ -53,18 +54,18 @@ what the build is comes from the environment the toolchain sets.</p>
 environment is not set, and where a directive cannot be written.</p>
 <h4 id="examples">Examples</h4>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.build;
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.build;
 
 build.cLibrary(<span class="str">"fast"</span>).sources(<span class="str">"native/fast.c"</span>).define(<span class="str">"LEVEL"</span>, <span class="str">"2"</span>).flags(<span class="str">"-O3"</span>).compile();
 build.linkLib(<span class="str">"m"</span>);
 <span class="kw">if</span> (build.target().os == .<span class="ty">MacOS</span>) {
     build.linkFramework(<span class="str">"Accelerate"</span>);
 }
-build.rerunIfChanged(<span class="str">"native/fast.c"</span>);</code></pre>
+build.rerunIfChanged(<span class="str">"native/fast.c"</span>);</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>A library from an SDK outside the package — SDL3 on Windows, its directory in <code>SDL3_DIR</code> —
 is linked from where the SDK lies, and its DLL goes beside the program:</p>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.build;
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.build;
 <span class="kw">import</span> std.os;
 
 build.rerunIfEnvChanged(<span class="str">"SDL3_DIR"</span>);
@@ -74,13 +75,13 @@ build.rerunIfEnvChanged(<span class="str">"SDL3_DIR"</span>);
     build.besideBinary(<span class="str">f"</span>{sdk}<span class="str">/x86_64-w64-mingw32/bin/SDL3.dll</span><span class="str">"</span>);
 } <span class="kw">else</span> {
     build.warn(<span class="str">"set SDL3_DIR to the SDL3 SDK"</span>);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/build/BuildTarget/">BuildTarget</a> <span class="kind">struct</span> <span class="summary">— What a package is built for: its triple, such as <code>x86_64-linux-gnu</code>, its system and its machine as the prelude names them, and whether it is the machine the script runs on.</span></div>
 <div class="listed"><a href="../../std/build/CLibrary/">CLibrary</a> <span class="kind">class</span> <span class="summary">— A C library a build script compiles with the program (see <a href="../../std/build/#fn.cLibrary">cLibrary</a>).</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.target">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> target(): <span class="ty">BuildTarget</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> target(): <a href="../../std/build/BuildTarget/"><span class="ty">BuildTarget</span></a></code></pre>
 <p>Returns the target the package is built for: <code>build.target().os == .Windows</code>.</p>
 <p>The script itself runs on the host; <code>isHost</code> says whether the build is for it too.</p>
 </section>
@@ -131,7 +132,7 @@ MinGW SDK's import library <code>libX.dll.a</code> is found as well.</p>
 loads when it starts, most of all. Such a binary searches its own directory for shared
 libraries first. A file is copied only where the bytes beside the binary differ.</p>
 <p>The paths are relative to the package's root, or absolute. A file that is not there when the
-script has ended, and two files of one name, stop the build (<code>LYR-BLD0006</code>).</p>
+script has ended, and two files of one name, stop the build (<a href="../../diagnostics/LYR-BLD0006/"><code>LYR-BLD0006</code></a>).</p>
 </section>
 <section class="member" id="fn.linkArchive">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> linkArchive(path: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
@@ -141,13 +142,13 @@ package, or of a source tree (<code>@name/…</code>).</p>
 <section class="member" id="fn.linkFramework">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> linkFramework(name: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
 <p>Links the macOS framework <code>name</code>, as <code>[native.macos]</code>'s <code>frameworks</code> does: <code>-framework Cocoa</code>.</p>
-<p>A framework comes from the macOS SDK: a build for macOS from another system stops (<code>LYR-BLD0004</code>).</p>
+<p>A framework comes from the macOS SDK: a build for macOS from another system stops (<a href="../../diagnostics/LYR-BLD0004/"><code>LYR-BLD0004</code></a>).</p>
 </section>
 <section class="member" id="fn.pkgConfig">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> pkgConfig(name: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
 <p>Links a library of the system as <code>pkg-config</code> knows it, as <code>[native]</code>'s <code>pkgConfig</code> does: its
 include directories and definitions go to the package's C sources, the rest to the link.</p>
-<p>The system is the host's: a build for another target stops (<code>LYR-BLD0004</code>).</p>
+<p>The system is the host's: a build for another target stops (<a href="../../diagnostics/LYR-BLD0004/"><code>LYR-BLD0004</code></a>).</p>
 </section>
 <section class="member" id="fn.vendorDir">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> vendorDir(name: <span class="ty">string</span>): <span class="ty">string</span></code></pre>
@@ -158,7 +159,7 @@ the script runs again from its start with the tree there — so a script that as
 asks before it does anything it would not do twice.</p>
 </section>
 <section class="member" id="fn.cLibrary">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cLibrary(name: <span class="ty">string</span>): <span class="ty">CLibrary</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cLibrary(name: <span class="ty">string</span>): <a href="../../std/build/CLibrary/"><span class="ty">CLibrary</span></a></code></pre>
 <p>Returns a C library this script compiles with the program: its sources, its include
 directories, its definitions and its own flags, added by <a href="../../std/build/CLibrary/#method.compile">CLibrary.compile</a>.</p>
 <p><code>build.cLibrary(&quot;lua&quot;).sources(&quot;@lua/src/*.c&quot;).include(&quot;@lua/src&quot;).define(&quot;LUA_USE_POSIX&quot;).compile();</code></p>

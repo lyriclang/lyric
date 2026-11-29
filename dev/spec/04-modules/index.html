@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 Modules</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Module names from paths, visibility (<code>private</code>, <code>internal</code>, <code>pub</code>), imports, the prelude, editions, packages and their resolution; module-level bindings.</p>
-<h2 id="1-module-level-bindings">1. Module-level bindings</h2>
+<h2 id="1-module-level-bindings">1. Module-level bindings<a class="heading-anchor" href="#1-module-level-bindings" aria-label="Link to this section">#</a></h2>
 <p>A <code>let</code> or a <code>var</code> at the top of a module
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V5</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/04-modules/</code>.</p>
@@ -83,19 +83,20 @@ none names itself. Anything else — a call, an operation, an object of a class 
 (<code>LYR-SEM0169</code>): a value that is computed is a <code>static fn</code>. <em>(Richer constant expressions
 come with <code>comptime</code>.)</em></li>
 </ol>
-<h2 id="2-module-names">2. Module names</h2>
+<h2 id="2-module-names">2. Module names<a class="heading-anchor" href="#2-module-names" aria-label="Link to this section">#</a></h2>
 <p>A module is a file, and its name comes from one source: its path
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V1</a>). A package gathers modules under one name
 (<a href="../../spec/15-project/">15 §1</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/04-modules/</code> — a rule about a package as a package case, a
-directory (<a href="https://github.com/lyriclang/lyric-spec/blob/fbf02b4757ed0657e482e9d04ba37e39b5cad69a/conformance/README.md">the format</a>); what only the command line shows, in the
+directory (<a href="https://github.com/lyriclang/lyric-spec/blob/30a4a5eafd2a7baea74fdbe5cc600fcce241d813/conformance/README.md">the format</a>); what only the command line shows, in the
 toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>PackageTests</code>).</p>
 <ol>
 <li>A <strong>package</strong> is a directory with a manifest, <code>lyric.toml</code>; its modules are the <code>.lyr</code> files
 under its <code>src/</code>. A module's <strong>path</strong> is its file's path below <code>src/</code> without <code>.lyr</code>, with the
-package's name in front: <code>src/net/http.lyr</code> in the package <code>app</code> is <code>app.net.http</code> (M1). The
-package's own modules write the path the same way — there is no second, package-relative
-spelling.</li>
+package's name in front: <code>src/net/http.lyr</code> in the package <code>app</code> is <code>app.net.http</code> (M1). Within
+a package, an <code>import</code> may also write <strong><code>self.</code></strong> in place of the package's own name —
+<code>import self.net.http { … };</code>; a single-file program without a manifest has no <code>self.</code> root
+(<code>LYR-RES0003</code>).</li>
 </ol>
 <p>1a. One file is named apart: <strong><code>src/lib.lyr</code> is the package's root module</strong>, and its path is the
 package's name alone — <code>import geo { Circle }</code> (the review's M7-1). There is no module
@@ -127,7 +128,7 @@ program at once (M7a).
 <code>app.b.Cat</code> — and the two are two declarations. Two such types stay two everywhere, also as
 the type arguments of one generic function, block or type: <code>first([a.Cat { … }])</code> and
 <code>first([b.Cat { … }])</code> call two instances, each with its own type's fields (M1).</p>
-<h2 id="3-visibility">3. Visibility</h2>
+<h2 id="3-visibility">3. Visibility<a class="heading-anchor" href="#3-visibility" aria-label="Link to this section">#</a></h2>
 <p>Who may name a declaration and a member
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V2</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/04-modules/</code>; the routes one by one in the toolchain's own
@@ -202,7 +203,7 @@ it hands out. A member counts as its own word narrowed to its type's.
 allowed and warned (<code>LYR-SEM0152</code>): it is exported only once the type is (S3). A member
 without a word follows its type and is not warned. The same holds in a block of rule 9: for
 a member's own word, and for the block's — said once, at the block, for its members.</p>
-<h2 id="4-imports">4. Imports</h2>
+<h2 id="4-imports">4. Imports<a class="heading-anchor" href="#4-imports" aria-label="Link to this section">#</a></h2>
 <p>How a module names what other modules declare (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V3</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/04-modules/</code>; the forms one by one in the toolchain's own
 tests (<code>tests/Lyric5.Tests</code>, <code>ImportTests</code>).</p>
@@ -212,10 +213,21 @@ binds the names it lists; <strong>qualified</strong>, <code>import app.util;</co
 segment — <code>util.answer()</code>; <strong>aliased</strong>, <code>import app.util as u;</code>, under another name. A
 selective item may be <strong>renamed</strong>: <code>{ answer as reply }</code> binds <code>reply</code>, and <code>answer</code> is not
 bound (I2). There is no import of everything (I3).
+A selective list may also hold <strong>grouped subtrees</strong>, <code>import std { io { println }, fs as f, math.abs, self };</code>, where a path with <code>{ … }</code> descends into that submodule and a <code>self</code> leaf
+imports the prefix module itself (<code>std</code>) beside its submodules (<code>std.fs as f</code>, <code>std.io.println</code>).
+Each leaf expands to its own binding under the same rules.
 1a. The forms of one module <strong>stand side by side</strong> (I6): <code>import app.util;</code> beside
 <code>import app.util { answer }</code> and <code>{ answer as reply }</code>. An import is <strong>written once</strong>: a name
 bound again to what it already names — a selective name listed twice, in one list or in two
-imports, a qualified or an aliased import repeated — is refused (<code>LYR-RES0001</code>).</li>
+imports, a qualified or an aliased import repeated — is refused (<code>LYR-RES0001</code>).
+1b. An <strong><code>import</code></strong> without <code>pub</code> may also stand inside a statement block (<strong>block-scoped
+import</strong>): its bindings, aliases and extension blocks live for that enclosing block alone and
+shadow outer module imports without leaking outside the block. <code>pub</code> before a local import is
+refused (<code>LYR-PAR0053</code>).
+1c. <strong><code>@ForbidImport(&quot;mod&quot;)</code></strong> on <code>module;</code> (<a href="../../spec/11-metaprogramming/">11 §1</a>) forbids any top-level
+or block-scoped import of <code>&quot;mod&quot;</code> or any of its submodules (<code>&quot;mod.*&quot;</code>) within the module
+(<code>forbidden-import</code>, <code>LYR-SEM0239</code>, deny by default), unless an enclosing declaration opts in
+with <code>@Allow(&quot;forbidden-import&quot;)</code>.</li>
 <li><strong><code>pub import</code></strong> passes on what it binds (I4): <code>pub import app.util { answer };</code> in <code>app.facade</code>
 makes <code>answer</code> a <code>pub</code> member of <code>app.facade</code> — imported from there, named as <code>facade.answer</code>,
 under the name it was renamed to; a module imported qualified or aliased is passed on as a
@@ -236,6 +248,7 @@ blocks, one stays.</li>
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 B2</a>): <code>panic</code>, <code>assert</code>, <code>unreachable</code>, <code>todo</code>, <code>same</code>, <code>sequence</code>; <code>Error</code>, <code>Exception</code>, <code>Result</code>, <code>Box</code>,
 <code>Ordering</code>, <code>Range</code>, <code>RangeInclusive</code>, <code>RangeFrom</code>, <code>RangeTo</code>, <code>RangeFull</code>; <code>Equatable</code>,
 <code>Hashable</code>, <code>Ordered</code>, <code>TotalOrder</code>, <code>Display</code>, <code>Debug</code>, <code>Default</code>, <code>Clone</code>, <code>VariantName</code>, <code>Variants</code>, <code>Closeable</code>,
+<code>ForbidImport</code>,
 <code>Num</code>, <code>Integer</code>, <code>Float</code>, <code>Iterator</code>, <code>Iterable</code>, <code>FromIterator</code>, <code>Into</code>, <code>From</code>, <code>Index</code>, <code>IndexSet</code>, <code>Length</code>; <code>List</code>, <code>Map</code>, <code>Set</code>,
 the collections' vocabulary — what signatures and the language need, not effects: <code>println</code>
 is <code>std.io</code>'s. The rest of the
@@ -267,7 +280,7 @@ method a block adds to the type — a block on the type, on a shape, or a blanke
 constraints the type satisfies — in a module this one cannot see — not imported, or kept to its
 module — names it, its module and why. A module the program does not hold has no blocks to name.</li>
 </ol>
-<h2 id="5-a-types-members-by-their-bare-names">5. A type's members by their bare names</h2>
+<h2 id="5-a-types-members-by-their-bare-names">5. A type's members by their bare names<a class="heading-anchor" href="#5-a-types-members-by-their-bare-names" aria-label="Link to this section">#</a></h2>
 <p>What a bare name means between the braces of a type
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V6</a>, the review's M6-30).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/04-modules/</code>.</p>

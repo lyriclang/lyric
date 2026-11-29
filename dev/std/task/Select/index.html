@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -34,11 +34,13 @@
 <li><a href="../../../std/task/#fn.sleep">sleep()</a></li>
 <li><a href="../../../std/task/#fn.yieldNow">yieldNow()</a></li>
 <li><a href="../../../std/task/#fn.spawn">spawn()</a></li>
+<li><a href="../../../std/task/#fn.spawnWithStack">spawnWithStack()</a></li>
 <li><a href="../../../std/task/#fn.withTimeout">withTimeout()</a></li>
 <li><a href="../../../std/task/#fn.spawnDetached">spawnDetached()</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/task/">std.task</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Select</span></nav>
 <h1>class Select</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Select</span></code></pre>
 <p>The way into a select, a wait on several channels at once.</p>
@@ -46,7 +48,7 @@
 once and runs the case of the first to have a value — or the timeout's, when <code>d</code> passed first.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.on">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> on&lt;<span class="ty">T</span>&gt;(c: <span class="ty">Channel</span>&lt;<span class="ty">T</span>&gt;, body: <span class="kw">fn</span>(?<span class="ty">T</span>) -&gt; <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span>): <span class="ty">Selection</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> on&lt;<span class="ty">T</span>&gt;(c: <a href="../../../std/task/Channel/"><span class="ty">Channel</span></a>&lt;<span class="ty">T</span>&gt;, body: <span class="kw">fn</span>(?<span class="ty">T</span>) -&gt; <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/core/Error/"><span class="ty">Error</span></a>): <a href="../../../std/task/Selection/"><span class="ty">Selection</span></a></code></pre>
 <p>Creates a select with its first case: a receive from <code>c</code> (see <a href="../../../std/task/Selection/#method.on">Selection.on</a>).</p>
 </section>
 </main>

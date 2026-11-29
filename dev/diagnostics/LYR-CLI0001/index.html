@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -56,9 +56,9 @@
 <p><code>-C &lt;dir&gt;</code> says where the search for the package starts, and a file named on the command line is taken relative to it. When the directory or the file is not there, there is nothing to look at, and the command stops before reading any manifest.</p>
 <p>Check the path: a relative file is relative to <code>-C</code>, not to the current directory, when both are given.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 build -C nowhere
+<pre><code>$ lyric build -C nowhere
 error[LYR-CLI0001]: no such directory '/home/ada/nowhere'
-$ lyric5 build missing.lyr
+$ lyric build missing.lyr
 error[LYR-CLI0001]: no such file '/home/ada/app/missing.lyr'</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">

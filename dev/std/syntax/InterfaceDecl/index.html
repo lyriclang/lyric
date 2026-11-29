@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,39 +69,40 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">InterfaceDecl</span></nav>
 <h1>struct InterfaceDecl</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">InterfaceDecl</span> :: [<span class="ty">Debug</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">InterfaceDecl</span> :: [<a href="../../../std/core/Debug/"><span class="ty">Debug</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Debug</code>.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.visibility">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> visibility: <span class="ty">Visibility</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> visibility: <a href="../../../std/syntax/Visibility/"><span class="ty">Visibility</span></a></code></pre>
 </section>
 <section class="member" id="field.isSealed">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> isSealed: <span class="ty">bool</span></code></pre>
 </section>
 <section class="member" id="field.name">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> name: <span class="ty">Ident</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> name: <a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a></code></pre>
 </section>
 <section class="member" id="field.generics">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> generics: <span class="ty">GenericParam</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> generics: <a href="../../../std/syntax/GenericParam/"><span class="ty">GenericParam</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.interfaces">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> interfaces: <span class="ty">Type</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> interfaces: <a href="../../../std/syntax/Type/"><span class="ty">Type</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.types">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> types: <span class="ty">AssocType</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> types: <a href="../../../std/syntax/AssocType/"><span class="ty">AssocType</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.statics">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> statics: <span class="ty">LetDecl</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> statics: <a href="../../../std/syntax/LetDecl/"><span class="ty">LetDecl</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.members">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> members: <span class="ty">FnDecl</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> members: <a href="../../../std/syntax/FnDecl/"><span class="ty">FnDecl</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.attributes">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> attributes: <span class="ty">Attribute</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> attributes: <a href="../../../std/syntax/Attribute/"><span class="ty">Attribute</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.span">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> span: <span class="ty">Span</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> span: <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a></code></pre>
 </section>
 </main>
 <aside class="on-this-page" aria-label="On this page">

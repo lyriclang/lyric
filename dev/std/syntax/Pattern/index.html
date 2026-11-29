@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,54 +69,55 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Pattern</span></nav>
 <h1>enum Pattern</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Pattern</span> :: [<span class="ty">Debug</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Pattern</span> :: [<a href="../../../std/core/Debug/"><span class="ty">Debug</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Debug</code>.</p>
 <p>A pattern, each form a variant.</p>
 <h2 id="variants">Variants</h2>
 <section class="member" id="variant.Wildcard">
-<pre class="signature"><code class="language-lyric"><span class="ty">Wildcard</span>(<span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Wildcard</span>(<a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Literal">
-<pre class="signature"><code class="language-lyric"><span class="ty">Literal</span>(<span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/syntax/Literal/"><span class="ty">Literal</span></a>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<a href="../../../std/syntax/Expr/"><span class="ty">Expr</span></a>&gt;, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Binding">
-<pre class="signature"><code class="language-lyric"><span class="ty">Binding</span>(<span class="ty">Ident</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Binding</span>(<a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.TypePat">
-<pre class="signature"><code class="language-lyric"><span class="ty">TypePat</span>(?<span class="ty">Ident</span>, <span class="ty">Type</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">TypePat</span>(?<a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a>, <a href="../../../std/syntax/Type/"><span class="ty">Type</span></a>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.TypeSet">
-<pre class="signature"><code class="language-lyric"><span class="ty">TypeSet</span>(?<span class="ty">Ident</span>, <span class="ty">Type</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">TypeSet</span>(?<a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a>, <a href="../../../std/syntax/Type/"><span class="ty">Type</span></a>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Variant">
-<pre class="signature"><code class="language-lyric"><span class="ty">Variant</span>(<span class="ty">string</span>[], ?<span class="ty">Pattern</span>[], ?<span class="ty">FieldPattern</span>[], <span class="ty">bool</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/syntax/Variant/"><span class="ty">Variant</span></a>(<span class="ty">string</span>[], ?<span class="ty">Pattern</span>[], ?<a href="../../../std/syntax/FieldPattern/"><span class="ty">FieldPattern</span></a>[], <span class="ty">bool</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Tuple">
-<pre class="signature"><code class="language-lyric"><span class="ty">Tuple</span>(<span class="ty">Pattern</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Tuple</span>(<span class="ty">Pattern</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Range">
-<pre class="signature"><code class="language-lyric"><span class="ty">Range</span>(<span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;, <span class="ty">Box</span>&lt;<span class="ty">Expr</span>&gt;, <span class="ty">bool</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/core/Range/"><span class="ty">Range</span></a>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<a href="../../../std/syntax/Expr/"><span class="ty">Expr</span></a>&gt;, <a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<a href="../../../std/syntax/Expr/"><span class="ty">Expr</span></a>&gt;, <span class="ty">bool</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Or">
-<pre class="signature"><code class="language-lyric"><span class="ty">Or</span>(<span class="ty">Pattern</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Or</span>(<span class="ty">Pattern</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Array">
-<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<span class="ty">Pattern</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<span class="ty">Pattern</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Rest">
-<pre class="signature"><code class="language-lyric"><span class="ty">Rest</span>(?<span class="ty">Ident</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Rest</span>(?<a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.span">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <span class="ty">Span</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a></code></pre>
 <p>Returns where this pattern stands.</p>
 </section>
 <section class="member" id="method.toSource">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toSource(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.children">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <span class="ty">Node</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <a href="../../../std/syntax/Node/"><span class="ty">Node</span></a>[]</code></pre>
 <p>Returns the nodes directly inside this one, in source order.</p>
 </section>
 </main>

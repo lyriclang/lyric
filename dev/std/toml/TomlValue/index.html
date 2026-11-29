@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -34,6 +34,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/toml/">std.toml</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">TomlValue</span></nav>
 <h1>enum TomlValue</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">TomlValue</span></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Display</code>, <code>Debug</code>, <code>Index&lt;string&gt;</code>, <code>Codable</code>.</p>
@@ -46,19 +47,19 @@
 <pre class="signature"><code class="language-lyric"><span class="ty">Int</span>(<span class="ty">int</span>)</code></pre>
 </section>
 <section class="member" id="variant.Float">
-<pre class="signature"><code class="language-lyric"><span class="ty">Float</span>(<span class="ty">float</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/core/Float/"><span class="ty">Float</span></a>(<span class="ty">float</span>)</code></pre>
 </section>
 <section class="member" id="variant.Bool">
 <pre class="signature"><code class="language-lyric"><span class="ty">Bool</span>(<span class="ty">bool</span>)</code></pre>
 </section>
 <section class="member" id="variant.Datetime">
-<pre class="signature"><code class="language-lyric"><span class="ty">Datetime</span>(<span class="ty">TomlDatetime</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Datetime</span>(<a href="../../../std/toml/TomlDatetime/"><span class="ty">TomlDatetime</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Array">
-<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<span class="ty">List</span>&lt;<span class="ty">TomlValue</span>&gt;)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<a href="../../../std/collections/List/"><span class="ty">List</span></a>&lt;<span class="ty">TomlValue</span>&gt;)</code></pre>
 </section>
 <section class="member" id="variant.Table">
-<pre class="signature"><code class="language-lyric"><span class="ty">Table</span>(<span class="ty">TomlTable</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Table</span>(<a href="../../../std/toml/TomlTable/"><span class="ty">TomlTable</span></a>)</code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.equals">
@@ -71,13 +72,13 @@ when they have the same keys with equal values, in any order.</p>
 <p>Returns a table as a document, any other value as its inline text.</p>
 </section>
 <section class="member" id="method.showTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.debug">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debug(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.debugTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.index">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> index(k: <span class="ty">string</span>): ?<span class="ty">TomlValue</span></code></pre>
@@ -106,26 +107,26 @@ the path does not exist.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asBool(): ?<span class="ty">bool</span></code></pre>
 </section>
 <section class="member" id="method.asDatetime">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asDatetime(): ?<span class="ty">TomlDatetime</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asDatetime(): ?<a href="../../../std/toml/TomlDatetime/"><span class="ty">TomlDatetime</span></a></code></pre>
 </section>
 <section class="member" id="method.asArray">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asArray(): ?<span class="ty">List</span>&lt;<span class="ty">TomlValue</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asArray(): ?<a href="../../../std/collections/List/"><span class="ty">List</span></a>&lt;<span class="ty">TomlValue</span>&gt;</code></pre>
 </section>
 <section class="member" id="method.asTable">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asTable(): ?<span class="ty">TomlTable</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> asTable(): ?<a href="../../../std/toml/TomlTable/"><span class="ty">TomlTable</span></a></code></pre>
 </section>
 <section class="member" id="method.encode">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> encode&lt;<span class="ty">E</span> :: [<span class="ty">Encoder</span>]&gt;(&amp;e: <span class="ty">E</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">EncodeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> encode&lt;<span class="ty">E</span> :: [<a href="../../../std/codec/Encoder/"><span class="ty">Encoder</span></a>]&gt;(&amp;e: <span class="ty">E</span>): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/codec/EncodeError/"><span class="ty">EncodeError</span></a></code></pre>
 </section>
 <section class="member" id="method.decode">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decode&lt;<span class="ty">D</span> :: [<span class="ty">Decoder</span>]&gt;(&amp;d: <span class="ty">D</span>): <span class="ty">TomlValue</span> <span class="kw">throws</span> <span class="ty">DecodeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decode&lt;<span class="ty">D</span> :: [<a href="../../../std/codec/Decoder/"><span class="ty">Decoder</span></a>]&gt;(&amp;d: <span class="ty">D</span>): <span class="ty">TomlValue</span> <span class="kw">throws</span> <a href="../../../std/codec/DecodeError/"><span class="ty">DecodeError</span></a></code></pre>
 </section>
 <section class="member" id="method.reader">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> reader(): <span class="ty">TomlReader</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> reader(): <a href="../../../std/toml/TomlReader/"><span class="ty">TomlReader</span></a></code></pre>
 <p>Returns a decoder over this tree, to pass on.</p>
 </section>
 <section class="member" id="method.read">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> read&lt;<span class="ty">T</span> :: [<span class="ty">Decode</span>]&gt;(): <span class="ty">T</span> <span class="kw">throws</span> <span class="ty">DecodeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> read&lt;<span class="ty">T</span> :: [<a href="../../../std/codec/Decode/"><span class="ty">Decode</span></a>]&gt;(): <span class="ty">T</span> <span class="kw">throws</span> <a href="../../../std/codec/DecodeError/"><span class="ty">DecodeError</span></a></code></pre>
 <p>Decodes a value of type <code>T</code> from this tree.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>DecodeError</code> where the tree does not fit <code>T</code>.</p>

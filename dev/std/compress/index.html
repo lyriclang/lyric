@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -33,6 +33,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.compress</span></nav>
 <h1>std.compress</h1>
 <p>Compresses and decompresses DEFLATE (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952), written
 entirely in Lyric.</p>
@@ -44,7 +45,7 @@ Adler-32, <code>GzipReader</code>/<code>GzipWriter</code> with the gzip header a
 one). <code>Gzip</code>, <code>Zlib</code> and <code>Deflate</code> compress and decompress bytes held in memory. Corrupt input
 is reported as <code>IoError { kind = .InvalidData }</code> carrying a <code>CompressError</code>.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println, <span class="ty">IoError</span> };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println, <span class="ty">IoError</span> };
 <span class="kw">import</span> std.compress { <span class="ty">Gzip</span>, <span class="ty">CompressError</span> };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">CompressError</span>, <span class="ty">IoError</span>] {
@@ -54,7 +55,7 @@ is reported as <code>IoError { kind = .InvalidData }</code> carrying a <code>Com
     println(packed.length() &lt; text.length());
     <span class="kw">let</span> back = <span class="kw">try</span> <span class="ty">Gzip</span>.decompress(packed);
     println(back.length() == text.length());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>true
 true</code></pre>
 <h2 id="types">Types</h2>

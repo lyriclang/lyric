@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -29,6 +29,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.sync</span></nav>
 <h1>std.sync</h1>
 <p>Synchronization between tasks and threads: <a href="../../std/sync/Atomic/">Atomic</a>, <a href="../../std/sync/Mutex/">Mutex</a>, <a href="../../std/sync/RwLock/">RwLock</a>, <a href="../../std/sync/Once/">Once</a> and
 <a href="../../std/sync/Semaphore/">Semaphore</a>.</p>
@@ -36,7 +37,7 @@
 panicked. A task that waits for a lock or a permit is parked while the other tasks of its
 thread run.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.sync { <span class="ty">Atomic</span> };
 <span class="kw">import</span> std.task { spawn };
 
@@ -47,7 +48,7 @@ thread run.</p>
         <span class="kw">try</span> t.await();
     }
     println(hits.load());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>3</code></pre>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/sync/AtomicValue/">AtomicValue</a> <span class="kind">interface</span> <span class="summary">— The types an <a href="../../std/sync/Atomic/">Atomic</a> holds: those the machine reads and writes in one step.</span></div>
@@ -58,11 +59,11 @@ thread run.</p>
 <div class="listed"><a href="../../std/sync/Semaphore/">Semaphore</a> <span class="kind">class</span> <span class="summary">— A count of permits that tasks take and give back.</span></div>
 <h2 id="extensions">Extensions</h2>
 <section class="member" id="ext.int">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: [<span class="ty">AtomicValue</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: [<a href="../../std/sync/AtomicValue/"><span class="ty">AtomicValue</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>AtomicValue</code>.</p>
 </section>
 <section class="member" id="ext.bool">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">bool</span> :: [<span class="ty">AtomicValue</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">bool</span> :: [<a href="../../std/sync/AtomicValue/"><span class="ty">AtomicValue</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>AtomicValue</code>.</p>
 </section>
 </main>

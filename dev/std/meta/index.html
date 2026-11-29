@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -23,6 +23,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.meta</span></nav>
 <h1>std.meta</h1>
 <p>Compile-time questions about a type: its name, its kind, its fields, an enum's variants, the
 interfaces it conforms to.</p>
@@ -42,7 +43,7 @@ level a macro reads through <code>std.syntax</code>.</p>
 <p>The questions and the infos are declared in <code>std.core</code>, whose synthesized members are written
 over them and which imports nothing: this module is their name to the program.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.meta { fields, typeName };
 
 <span class="kw">struct</span> <span class="ty">Point</span> {
@@ -55,16 +56,11 @@ over them and which imports nothing: this module is their name to the program.</
     <span class="kw">comptime</span> <span class="kw">for</span> (f <span class="kw">in</span> fields&lt;<span class="ty">Point</span>&gt;()) {
         println(f.name);
     }
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>Point
 x
 y</code></pre>
 </main>
-<aside class="on-this-page" aria-label="On this page">
-<p class="aside-title">On this page</p>
-<ul>
-</ul>
-</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

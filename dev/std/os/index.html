@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -39,6 +39,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.os</span></nav>
 <h1>std.os</h1>
 <p>The program and the operating system it runs on: the arguments (<a href="../../std/os/#fn.args">args</a>), the environment
 (<a href="../../std/os/#fn.env">env</a>, <a href="../../std/os/#fn.envs">envs</a>, <a href="../../std/os/#fn.setEnv">setEnv</a>), the working directory (<a href="../../std/os/#fn.cwd">cwd</a>, <a href="../../std/os/#fn.setCwd">setCwd</a>), ending the program
@@ -46,11 +47,11 @@
 <a href="../../std/os/#fn.homeDir">homeDir</a>, <a href="../../std/os/#fn.tempDir">tempDir</a>), and the system's signals (<a href="../../std/os/Signal/">Signal</a>, <a href="../../std/os/#fn.signals">signals</a>). A signal's watcher is a
 thread of its own, whose one task hands each caught signal on.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.os;
 
 println(os.env(<span class="str">"LYRIC_EXAMPLE_UNSET"</span>) ?? <span class="str">"not set"</span>);
-println(os.cpuCount() &gt; <span class="num">0</span>);</code></pre>
+println(os.cpuCount() &gt; <span class="num">0</span>);</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>not set
 true</code></pre>
 <h2 id="types">Types</h2>
@@ -66,7 +67,7 @@ read from the command line as UTF-16, so a name that is not ASCII comes as it wa
 <p>Returns the value of the environment variable <code>name</code>, or <code>null</code> where it is not set.</p>
 </section>
 <section class="member" id="fn.envs">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> envs(): <span class="ty">Map</span>&lt;<span class="ty">string</span>, <span class="ty">string</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> envs(): <a href="../../std/collections/Map/"><span class="ty">Map</span></a>&lt;<span class="ty">string</span>, <span class="ty">string</span>&gt;</code></pre>
 <p>Returns a snapshot of the whole environment, mapping names to values.</p>
 </section>
 <section class="member" id="fn.setEnv">
@@ -79,13 +80,13 @@ guard against: set variables before the threads start.</p>
 system refuses the change.</p>
 </section>
 <section class="member" id="fn.cwd">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cwd(): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cwd(): <span class="ty">string</span> <span class="kw">throws</span> <a href="../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns the working directory.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../std/io/IoError/">IoError</a> when the system cannot report it.</p>
 </section>
 <section class="member" id="fn.setCwd">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> setCwd(path: <span class="ty">StringView</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> setCwd(path: <span class="ty">StringView</span>): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Makes <code>path</code> the working directory.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../std/io/IoError/">IoError</a> when the system refuses, for example for a path that does not exist.</p>
@@ -96,11 +97,11 @@ system refuses the change.</p>
 <code>defer</code> or <code>using</code> runs and no other task is waited for.</p>
 </section>
 <section class="member" id="fn.platform">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> platform(): <span class="ty">Platform</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> platform(): <a href="../../std/core/Platform/"><span class="ty">Platform</span></a></code></pre>
 <p>Returns the system the program runs on.</p>
 </section>
 <section class="member" id="fn.arch">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> arch(): <span class="ty">Arch</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> arch(): <a href="../../std/core/Arch/"><span class="ty">Arch</span></a></code></pre>
 <p>Returns the machine architecture the program runs on.</p>
 </section>
 <section class="member" id="fn.homeDir">
@@ -117,7 +118,7 @@ in it.</p>
 <p>Panics when the runtime cannot report the directory.</p>
 </section>
 <section class="member" id="fn.hostname">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> hostname(): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> hostname(): <span class="ty">string</span> <span class="kw">throws</span> <a href="../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns the machine's name.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../std/io/IoError/">IoError</a> when the system cannot report it.</p>
@@ -131,7 +132,7 @@ in it.</p>
 <p>Returns the process's id.</p>
 </section>
 <section class="member" id="fn.signals">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signals(wanted: <span class="ty">Signal</span>...): <span class="ty">Channel</span>&lt;<span class="ty">Signal</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signals(wanted: <a href="../../std/os/Signal/"><span class="ty">Signal</span></a>...): <a href="../../std/task/Channel/"><span class="ty">Channel</span></a>&lt;<a href="../../std/os/Signal/"><span class="ty">Signal</span></a>&gt;</code></pre>
 <p>Returns a channel the given signals arrive on: from now on they no longer do what the system
 does with them — mostly end the program — but arrive here. Each comes to every channel that
 asked for it. Signals are not counted: two that come before the first was delivered may arrive

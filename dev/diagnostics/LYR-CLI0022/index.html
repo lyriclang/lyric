@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -56,7 +56,7 @@
 <p><code>--diff &lt;rev&gt;</code> reads the package as the revision <code>&lt;rev&gt;</code> of its git repository holds it — never the working tree — and compares that surface with the one here. The revision is anything git takes: a commit, a branch, a tag such as <code>v1.2.0</code>.</p>
 <p>Run it inside the package's repository, name a revision that exists (<code>git log --oneline</code>), and one at which the package was already there.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 api --diff v9.9.9
+<pre><code>$ lyric api --diff v9.9.9
 error[LYR-CLI0022]: git cannot read 'v9.9.9': fatal: not a valid object name v9.9.9</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">

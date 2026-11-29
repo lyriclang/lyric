@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -47,7 +47,7 @@ value and the error, each in plain sight
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/05-fehler.md">05 E1–E12</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L5</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 D9, D18, Y4, Y5</a>).</p>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>What is thrown, the <code>throws</code> set, the <code>try</code> mark and what covers a thrown type (S1a); the <code>try</code>
 block with its clauses and the error path at run time — propagation, <code>defer</code> on the way out,
 <code>main</code>'s report (S1b); the expression forms <code>try?</code>, <code>try!</code> and <code>try … catch</code> (S2a); a clause over
@@ -57,7 +57,7 @@ that keeps it (S3c); the thrown set of a function type (S4a); panics and <code>n
 with M5; what a clause's binding tells of the error it took (§4 rule 4) with M8c. What is not
 written here yet is decided in the design documents, not here.</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/06-errors/</code>.</p>
-<h2 id="1-what-is-thrown">1. What is thrown</h2>
+<h2 id="1-what-is-thrown">1. What is thrown<a class="heading-anchor" href="#1-what-is-thrown" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>Error</code></strong> of <code>std.core</code> is the root of everything thrown, caught and declared:
 <code>interface Error { fn message(): string; fn cause(): ?Error { return null; } }</code> (05 E6 O1).
@@ -75,7 +75,7 @@ expression may stand (<code>x ?? throw NotFound { }</code>). <code>e</code> is t
 rule 4); the fields behind it are <code>text</code> and <code>inner</code>, not <code>message</code> and <code>cause</code>: a type's
 members share one name space, and those two are <code>Error</code>'s methods.</li>
 </ol>
-<h2 id="2-the-throws-set">2. The <code>throws</code> set</h2>
+<h2 id="2-the-throws-set">2. The <code>throws</code> set<a class="heading-anchor" href="#2-the-throws-set" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A function that may throw declares it after its return type: <strong><code>throws E</code></strong> for one type,
 <strong><code>throws [A, B]</code></strong> for several — a <strong>set</strong>, in brackets from two on like every list
@@ -95,7 +95,7 @@ like any function; its return type is <code>int</code> or <code>void</code>, wit
 <li>A <strong>function type</strong> has a set too, <code>fn(string) -&gt; int throws ParseError</code>: a function value and
 a lambda throw what their type says (<a href="#8-function-values-that-throw">§8</a>).</li>
 </ol>
-<h2 id="3-the-try-mark-and-coverage">3. The <code>try</code> mark and coverage</h2>
+<h2 id="3-the-try-mark-and-coverage">3. The <code>try</code> mark and coverage<a class="heading-anchor" href="#3-the-try-mark-and-coverage" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>Every call of a throwing function is <strong>marked</strong>: it stands under <strong><code>try</code></strong> — the prefix
 <code>try e</code>, <code>try? e</code> or <code>try! e</code> (<a href="#6-the-expression-forms">§6</a>), or the body of a <code>try { … }</code>
@@ -128,7 +128,7 @@ covers everything thrown.</li>
 <li>A call throws its function's set <strong>in the instance's terms</strong>: a method of <code>Box&lt;int&gt;</code> declared
 <code>throws Wrong&lt;T&gt;</code> throws <code>Wrong&lt;int&gt;</code>.</li>
 </ol>
-<h2 id="4-the-try-block-and-its-clauses">4. The <code>try</code> block and its clauses</h2>
+<h2 id="4-the-try-block-and-its-clauses">4. The <code>try</code> block and its clauses<a class="heading-anchor" href="#4-the-try-block-and-its-clauses" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>try { … } catch (e: T) { … } catch (e) { … }</code> runs the body; when something in it throws,
 the clauses are asked <strong>in order</strong>, and the first whose type covers the thrown value's type
@@ -182,7 +182,7 @@ throws — the clauses above cover every type of it — the clause is dead, and 
 the value's type descriptor, an interface clause a search of the type's short conformance
 list.</li>
 </ol>
-<h2 id="5-the-error-path">5. The error path</h2>
+<h2 id="5-the-error-path">5. The error path<a class="heading-anchor" href="#5-the-error-path" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A throw site that is not caught where it stands <strong>leaves</strong>: the function returns to its caller
 at once, without a value, and the caller's marked call is now the site — caught there, or
@@ -205,7 +205,7 @@ before it run all the same. One that <strong>throws while an error is in flight<
 it: the <strong>first error wins</strong>, the second is appended to it as <strong>suppressed</strong>, and the remaining
 <code>defer</code>s run (05 E7). Of two that throw on a normal exit, the first that ran wins.</li>
 </ol>
-<h2 id="6-the-expression-forms">6. The expression forms</h2>
+<h2 id="6-the-expression-forms">6. The expression forms<a class="heading-anchor" href="#6-the-expression-forms" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>try? e</code></strong> is worth <code>?T</code> for an <code>e</code> of type <code>T</code>: the value, or <strong><code>null</code></strong> when something
 under it throws — the error is dropped. It is <strong>not flattened</strong>: for an <code>e</code> of type <code>?int</code> it
@@ -235,7 +235,7 @@ give it to the outer <code>try</code>. <code>try?</code> and <code>try!</code> t
 error and gives <code>null</code> there, <code>try!</code> panics there, the clauses are tested there. Nothing is
 unwound; the cost is the block's (§4 rule 7, §5 rule 1).</li>
 </ol>
-<h2 id="7-closing-using">7. Closing: <code>using</code></h2>
+<h2 id="7-closing-using">7. Closing: <code>using</code><a class="heading-anchor" href="#7-closing-using" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>using let f = e;</code></strong> binds <code>f</code> like a <code>let</code> and <strong>closes</strong> it — calls <code>f.close()</code> — when its
 scope is left, on every way out but a panic, in the scope's one LIFO list with its <code>defer</code>s
@@ -243,7 +243,9 @@ scope is left, on every way out but a panic, in the scope's one LIFO list with i
 <code>using var</code>, and a <code>using</code> without one name and a value, are refused (<code>LYR-PAR0052</code>). <code>using</code>
 is a word only before <code>let</code> or <code>var</code>.</li>
 <li>What <code>using</code> binds is a <strong><code>Closeable</code></strong> of <code>std.core</code>,
-<code>interface Closeable { fn close(): void throws Error; }</code> (<code>LYR-SEM0143</code>, R6). The close is a
+<code>interface Closeable { type Error :: [Error] = never; mut fn close(): void throws Self.Error; }</code>
+(<code>LYR-SEM0143</code>, R6). Conforming types that omit <code>type Error = …;</code> infer <code>Error</code> from their
+<code>close()</code> method's <code>throws</code> clause (defaulting to <code>never</code>). The close is a
 site of the scope, <code>using</code> its mark: what <code>close()</code> throws on the bound type is covered as any
 site is (<a href="#3-the-try-mark-and-coverage">§3</a>) — and a close that cannot throw needs no mark
 and draws no warning (no <code>LYR-SEM0139</code>).</li>
@@ -255,7 +257,7 @@ statement drops, or a plain <code>let</code> used only to call its other methods
 <li><em>(Informative.)</em> A use after the close is a run-time error once the library's types track it
 (R5); a <code>for</code> loop closes a <code>Closeable</code> iterator (R7) with the iterators.</li>
 </ol>
-<h2 id="8-function-values-that-throw">8. Function values that throw</h2>
+<h2 id="8-function-values-that-throw">8. Function values that throw<a class="heading-anchor" href="#8-function-values-that-throw" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <strong>function type</strong> may say what a call of it throws, after its return type and under the
 rules of a function's clause (<a href="#2-the-throws-set">§2</a>): <code>fn(string) -&gt; int throws ParseError</code>,
@@ -302,7 +304,7 @@ throws or not, so the coercion of rule 3 changes nothing at run time and wraps n
 that cannot throw never writes the slot. An instance whose <code>E</code> is <code>never</code> is compiled as a
 function that does not throw.</li>
 </ol>
-<h2 id="9-panics-and-never">9. Panics and <code>never</code></h2>
+<h2 id="9-panics-and-never">9. Panics and <code>never</code><a class="heading-anchor" href="#9-panics-and-never" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <strong>panic</strong> is no error: nothing throws it and no clause takes it. It ends the program with
 its report and the exit code 101, and no <code>defer</code> and no <code>using</code> close runs past it (05 E8) —

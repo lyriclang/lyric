@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,11 +69,13 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Span</span></nav>
 <h1>struct Span</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Span</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Debug</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Span</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a> &amp; <a href="../../../std/core/Debug/"><span class="ty">Debug</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Debug</code>.</p>
-<p>Where a node stands: a file as the diagnostics name it, a line and a column from 1; <code>&quot;&quot;</code> and
-<code>0</code> where the node was built, not read.</p>
+<p>Where a node stands: a file as the diagnostics name it, a line and a column from 1, plus
+optional end line and end column (<code>0</code> when omitted or built rather than read); <code>&quot;&quot;</code> and <code>0</code>
+where the node was built, not read.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.file">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> file: <span class="ty">string</span></code></pre>
@@ -83,6 +85,12 @@
 </section>
 <section class="member" id="field.column">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> column: <span class="ty">int</span></code></pre>
+</section>
+<section class="member" id="field.endLine">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> endLine: <span class="ty">int</span> = <span class="num">0</span></code></pre>
+</section>
+<section class="member" id="field.endColumn">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> endColumn: <span class="ty">int</span> = <span class="num">0</span></code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.none">
@@ -97,6 +105,8 @@
 <li class="level-3"><a href="#field.file">file</a></li>
 <li class="level-3"><a href="#field.line">line</a></li>
 <li class="level-3"><a href="#field.column">column</a></li>
+<li class="level-3"><a href="#field.endLine">endLine</a></li>
+<li class="level-3"><a href="#field.endColumn">endColumn</a></li>
 <li class="level-2"><a href="#methods">Methods</a></li>
 <li class="level-3"><a href="#method.none">none</a></li>
 </ul>

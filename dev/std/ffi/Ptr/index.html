@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -24,17 +24,21 @@
 <li><a href="../../../std/ffi/Callback/">Callback</a></li>
 <li><a href="../../../std/ffi/GcHandle/">GcHandle</a></li>
 <li><a href="../../../std/ffi/CEnum/">CEnum</a></li>
+<li><a href="../../../std/ffi/UnloadResult/">UnloadResult</a></li>
 <li><a href="../../../std/ffi/Library/">Library</a></li>
 <li><a href="../../../std/ffi/CStr/">CStr</a></li>
 <li><a href="../../../std/ffi/#fn.stash">stash()</a></li>
 <li><a href="../../../std/ffi/#fn.takeStashed">takeStashed()</a></li>
 <li><a href="../../../std/ffi/#fn.alloc">alloc()</a></li>
 <li><a href="../../../std/ffi/#fn.free">free()</a></li>
+<li><a href="../../../std/ffi/#fn.copyBytes">copyBytes()</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/ffi/">std.ffi</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Ptr</span></nav>
 <h1>struct Ptr</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Ptr</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<p class="conforms">Conforms to <code>Equatable</code>, <code>Hashable</code>.</p>
 <p>A pointer to a <code>T</code> in memory C manages, never null: <code>T *</code> where a C function takes or returns
 one.</p>
 <p>A value of it comes from C, from <a href="../../../std/ffi/#fn.alloc">alloc</a> or from an array's <code>asPtr()</code>, and goes back to C. A
@@ -59,6 +63,24 @@ nothing says the memory goes on.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cast&lt;<span class="ty">U</span>&gt;(): <span class="ty">Ptr</span>&lt;<span class="ty">U</span>&gt;</code></pre>
 <p>Returns the same address as a pointer to a <code>U</code>. Unsafe: nothing says a <code>U</code> lies there.</p>
 </section>
+<section class="member" id="method.address">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> address(): <span class="ty">uint</span></code></pre>
+<p>Returns the raw address held by this pointer.</p>
+</section>
+<section class="member" id="method.fromAddress">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> fromAddress(address: <span class="ty">uint</span>): <span class="ty">Ptr</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<p>Constructs a pointer from a raw <code>uint</code> address. Unsafe: the address must be non-null and
+point to valid memory for <code>T</code>.</p>
+</section>
+<section class="member" id="method.of">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> of(&amp;value: <span class="ty">T</span>): <span class="ty">Ptr</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.equals">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> equals(o: <span class="ty">Ptr</span>&lt;<span class="ty">T</span>&gt;): <span class="ty">bool</span></code></pre>
+</section>
+<section class="member" id="method.hash">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> hash&lt;<span class="ty">H</span> :: [<a href="../../../std/core/Hasher/"><span class="ty">Hasher</span></a>]&gt;(&amp;h: <span class="ty">H</span>): <span class="ty">void</span></code></pre>
+</section>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>
@@ -68,6 +90,11 @@ nothing says the memory goes on.</p>
 <li class="level-3"><a href="#method.write">write</a></li>
 <li class="level-3"><a href="#method.offset">offset</a></li>
 <li class="level-3"><a href="#method.cast">cast</a></li>
+<li class="level-3"><a href="#method.address">address</a></li>
+<li class="level-3"><a href="#method.fromAddress">fromAddress</a></li>
+<li class="level-3"><a href="#method.of">of</a></li>
+<li class="level-3"><a href="#method.equals">equals</a></li>
+<li class="level-3"><a href="#method.hash">hash</a></li>
 </ul>
 </aside>
 </div>

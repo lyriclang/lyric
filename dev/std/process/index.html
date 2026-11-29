@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,6 +30,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.process</span></nav>
 <h1>std.process</h1>
 <p>Starts child processes and talks to them. A <a href="../../std/process/Command/">Command</a> says what to start, <a href="../../std/process/Command/#method.spawn">Command.spawn</a>
 starts it as a <a href="../../std/process/Child/">Child</a> — its standard streams pipes (<a href="../../std/process/PipeReader/">PipeReader</a>, <a href="../../std/process/PipeWriter/">PipeWriter</a>) where the
@@ -42,14 +43,14 @@ Windows a child is its process handle, its end wakes the reaper from a registere
 kill is the only signal there is.</p>
 <h4 id="examples">Examples</h4>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.process { <span class="ty">Command</span> };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
     <span class="kw">let</span> run = <span class="ty">Command</span> { program = <span class="str">"git"</span>, args = [<span class="str">"--version"</span>], stdout = .<span class="ty">Piped</span> };
     <span class="kw">let</span> out = <span class="kw">try</span> run.output();
     println(out.status.success());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/process/Stdio/">Stdio</a> <span class="kind">enum</span> <span class="summary">— What a child's standard stream is connected to: the parent's, a pipe to the parent, or nothing.</span></div>
 <div class="listed"><a href="../../std/process/Command/">Command</a> <span class="kind">struct</span> <span class="summary">— Describes a process to start: the program — a path, or a name looked up on PATH —, its arguments, its working directory (the parent's where <code>null</code>), variables set over the parent's environment, and its three standard streams.</span></div>

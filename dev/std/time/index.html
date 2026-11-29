@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -34,6 +34,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.time</span></nav>
 <h1>std.time</h1>
 <p>Measures time, and reads and writes dates, times of day and time zones.</p>
 <p>The main types are <code>Duration</code>, a span; <code>Instant</code>, a moment on the wall clock in UTC;
@@ -43,7 +44,7 @@ UTC, a fixed offset or a zone of the time zone database (TZif, RFC 8536). <code>
 and <code>DateTime.parseWith</code> use the date patterns of UTS #35. <code>sleep</code> and the timers live in
 <code>std.task</code>.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
 <span class="kw">import</span> std.time { <span class="ty">Date</span>, <span class="ty">Duration</span>, <span class="ty">TimeError</span> };
 
@@ -52,7 +53,7 @@ and <code>DateTime.parseWith</code> use the date patterns of UTS #35. <code>slee
     println(d.plusDays(<span class="num">10</span>));
     println(<span class="kw">try</span> <span class="ty">Duration</span>.parse(<span class="str">"1h30m"</span>));
     println(<span class="kw">try</span> <span class="ty">Date</span>.parse(<span class="str">"2024-02-29"</span>));
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>2026-11-03
 1h30m0s
 2024-02-29</code></pre>

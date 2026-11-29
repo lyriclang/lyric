@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -50,7 +50,7 @@ reported. The <strong>code and the severity are contract</strong>; the message's
 prints a code's whole entry: its explanation, a program that reports it and the program put right. A retired
 code is no longer reported, and its number is not given again.</p>
 <p>Severities: <strong>E</strong> error, <strong>W</strong> warning, <strong>H</strong> hint, <strong>P</strong> panic (at run time, exit code 101).</p>
-<h2 id="a1-lex--lexical-errors">A.1 LEX — Lexical errors</h2>
+<h2 id="a1-lex--lexical-errors">A.1 LEX — Lexical errors<a class="heading-anchor" href="#a1-lex--lexical-errors" aria-label="Link to this section">#</a></h2>
 <p>The lexer's: a token that cannot be formed.</p>
 <table>
 <thead>
@@ -177,7 +177,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a2-par--syntax-errors">A.2 PAR — Syntax errors</h2>
+<h2 id="a2-par--syntax-errors">A.2 PAR — Syntax errors<a class="heading-anchor" href="#a2-par--syntax-errors" aria-label="Link to this section">#</a></h2>
 <p>The parser's. A declaration that does not parse reports these and nothing that follows from them (16 §2).</p>
 <table>
 <thead>
@@ -619,7 +619,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a3-res--names-and-modules">A.3 RES — Names and modules</h2>
+<h2 id="a3-res--names-and-modules">A.3 RES — Names and modules<a class="heading-anchor" href="#a3-res--names-and-modules" aria-label="Link to this section">#</a></h2>
 <p>The resolver's: what a name, an import or a module path refers to.</p>
 <table>
 <thead>
@@ -746,7 +746,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a4-sem--semantic-errors-and-warnings">A.4 SEM — Semantic errors and warnings</h2>
+<h2 id="a4-sem--semantic-errors-and-warnings">A.4 SEM — Semantic errors and warnings<a class="heading-anchor" href="#a4-sem--semantic-errors-and-warnings" aria-label="Link to this section">#</a></h2>
 <p>The checker's: types, interfaces, errors, patterns, and the warnings.</p>
 <table>
 <thead>
@@ -1331,7 +1331,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/03-types/">03-types</a></td>
 <td>a range value without std.core's 'Range' <em>(retired)</em></td>
-<td>A range expression is used as a value while <code>Range</code>/<code>RangeInclusive</code> of <code>std.core</code> is not loaded. Retired: lyric5 always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check</td>
+<td>A range expression is used as a value while <code>Range</code>/<code>RangeInclusive</code> of <code>std.core</code> is not loaded. Retired: lyric always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check</td>
 </tr>
 <tr>
 <td>LYR-SEM0091</td>
@@ -2320,9 +2320,16 @@ code is no longer reported, and its number is not given again.</p>
 <td>a task's type that names several thrown types <em>(retired)</em></td>
 <td>A task's type was written <code>Task&lt;T&gt; throws [A, B]</code>, a set of several thrown types. Retired: sets as type arguments: a body that throws several makes a task that throws their set, and a task's type writes the set as a clause does, 'Task<int> throws [A, B]'</td>
 </tr>
+<tr>
+<td>LYR-SEM0239</td>
+<td>W</td>
+<td><a href="../../spec/04-modules/">04-modules</a></td>
+<td>an import forbidden by '@ForbidImport'</td>
+<td>An <code>import</code> brings in a module or submodule forbidden by <code>@ForbidImport</code> on the module header.</td>
+</tr>
 </tbody>
 </table>
-<h2 id="a5-mac--macros">A.5 MAC — Macros</h2>
+<h2 id="a5-mac--macros">A.5 MAC — Macros<a class="heading-anchor" href="#a5-mac--macros" aria-label="Link to this section">#</a></h2>
 <p>A macro's own refusal, at its site.</p>
 <table>
 <thead>
@@ -2358,7 +2365,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a6-mig--the-migration">A.6 MIG — The migration</h2>
+<h2 id="a6-mig--the-migration">A.6 MIG — The migration<a class="heading-anchor" href="#a6-mig--the-migration" aria-label="Link to this section">#</a></h2>
 <p><code>lyric fix --from-4</code>: a Lyric 4 program it does not read, and what it leaves to a person.</p>
 <table>
 <thead>
@@ -2618,7 +2625,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a7-ct--compile-time-evaluation">A.7 CT — Compile-time evaluation</h2>
+<h2 id="a7-ct--compile-time-evaluation">A.7 CT — Compile-time evaluation<a class="heading-anchor" href="#a7-ct--compile-time-evaluation" aria-label="Link to this section">#</a></h2>
 <p>The evaluation of <code>comptime</code>, a macro or a synthesis at build time.</p>
 <table>
 <thead>
@@ -2682,7 +2689,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a8-cg--code-generation">A.8 CG — Code generation</h2>
+<h2 id="a8-cg--code-generation">A.8 CG — Code generation<a class="heading-anchor" href="#a8-cg--code-generation" aria-label="Link to this section">#</a></h2>
 <p>What the C backend does not take.</p>
 <table>
 <thead>
@@ -2711,7 +2718,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a9-pkg--packages-and-manifests">A.9 PKG — Packages and manifests</h2>
+<h2 id="a9-pkg--packages-and-manifests">A.9 PKG — Packages and manifests<a class="heading-anchor" href="#a9-pkg--packages-and-manifests" aria-label="Link to this section">#</a></h2>
 <p><code>lyric.toml</code>, the lock file, dependencies.</p>
 <table>
 <thead>
@@ -2810,7 +2817,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a10-bld--the-build">A.10 BLD — The build</h2>
+<h2 id="a10-bld--the-build">A.10 BLD — The build<a class="heading-anchor" href="#a10-bld--the-build" aria-label="Link to this section">#</a></h2>
 <p>The C toolchain, the runtime, the build script.</p>
 <table>
 <thead>
@@ -2867,7 +2874,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a11-lnk--the-link">A.11 LNK — The link</h2>
+<h2 id="a11-lnk--the-link">A.11 LNK — The link<a class="heading-anchor" href="#a11-lnk--the-link" aria-label="Link to this section">#</a></h2>
 <p>What the linker says, read: a symbol nothing defines, a library it does not find, a symbol defined twice (15 §5.2 rule 12).</p>
 <table>
 <thead>
@@ -2903,7 +2910,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a12-cli--the-command-line">A.12 CLI — The command line</h2>
+<h2 id="a12-cli--the-command-line">A.12 CLI — The command line<a class="heading-anchor" href="#a12-cli--the-command-line" aria-label="Link to this section">#</a></h2>
 <p>The driver's options and verbs.</p>
 <table>
 <thead>
@@ -2956,7 +2963,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/14-cli/">14-cli</a></td>
 <td>the external runtime could not be started <em>(retired)</em></td>
-<td>Reported by the 4.x drivers when the bytecode VM or another tool they started as a separate process could not be launched. Retired: Lyric 5: lyric5 builds native binaries and starts no VM</td>
+<td>Reported by the 4.x drivers when the bytecode VM or another tool they started as a separate process could not be launched. Retired: Lyric 5: lyric builds native binaries and starts no VM</td>
 </tr>
 <tr>
 <td>LYR-CLI0007</td>
@@ -2977,7 +2984,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/14-cli/">14-cli</a></td>
 <td>the function named by <code>--function</code> is not in the module <em>(retired)</em></td>
-<td>Reported by the 4.x compiler's dump commands when <code>--function</code> named a function the module does not have. Retired: Lyric 5: lyric5 has no --function option; the constant has no use outside its declaration</td>
+<td>Reported by the 4.x compiler's dump commands when <code>--function</code> named a function the module does not have. Retired: Lyric 5: lyric has no --function option; the constant has no use outside its declaration</td>
 </tr>
 <tr>
 <td>LYR-CLI0010</td>
@@ -3047,14 +3054,14 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/14-cli/">14-cli</a></td>
 <td><code>--only</code> named an artifact the build script did not declare <em>(retired)</em></td>
-<td>Reported by the 4.x <code>lyrbuild</code> when <code>--only &lt;name&gt;</code> named no artifact of the build script. Retired: Lyric 5: lyric5 has no --only option; programs are chosen with --bin (LYR-CLI0003 for an unknown one); the constant has no use outside its declaration</td>
+<td>Reported by the 4.x <code>lyrbuild</code> when <code>--only &lt;name&gt;</code> named no artifact of the build script. Retired: Lyric 5: lyric has no --only option; programs are chosen with --bin (LYR-CLI0003 for an unknown one); the constant has no use outside its declaration</td>
 </tr>
 <tr>
 <td>LYR-CLI0020</td>
 <td>E</td>
 <td><a href="../../spec/14-cli/">14-cli</a></td>
 <td>an internal failure of the 4.x compiler <em>(retired)</em></td>
-<td>Reported by the 4.x drivers when the compiler reached a state it believed impossible. Retired: Lyric 5: lyric5 reports its own failures as LYR-ICE0001 (exit 101); nothing in lyric5 calls CliDiagnostics.FailInternal</td>
+<td>Reported by the 4.x drivers when the compiler reached a state it believed impossible. Retired: Lyric 5: lyric reports its own failures as LYR-ICE0001 (exit 101); nothing in lyric calls CliDiagnostics.FailInternal</td>
 </tr>
 <tr>
 <td>LYR-CLI0021</td>
@@ -3093,7 +3100,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a13-ir--the-lowering">A.13 IR — The lowering</h2>
+<h2 id="a13-ir--the-lowering">A.13 IR — The lowering<a class="heading-anchor" href="#a13-ir--the-lowering" aria-label="Link to this section">#</a></h2>
 <p>Retired: each refusal of the lowering has a code of its own.</p>
 <table>
 <thead>
@@ -3115,7 +3122,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a14-ice--internal-compiler-errors">A.14 ICE — Internal compiler errors</h2>
+<h2 id="a14-ice--internal-compiler-errors">A.14 ICE — Internal compiler errors<a class="heading-anchor" href="#a14-ice--internal-compiler-errors" aria-label="Link to this section">#</a></h2>
 <p>The toolchain's own failure: a bug to report, never the program's fault.</p>
 <table>
 <thead>
@@ -3133,7 +3140,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/16-diagnostics/">16-diagnostics</a></td>
 <td>the toolchain crashed</td>
-<td><code>lyric5</code> met an exception it did not expect. It prints the exception, where it was in the program if it knows, and its own stack trace, writes the same with the version, the command and the machine to a report under <code>out/</code> (<code>lyric5-ice-&lt;time&gt;-&lt;pid&gt;.txt</code>), and exits with 101.</td>
+<td><code>lyric</code> met an exception it did not expect. It prints the exception, where it was in the program if it knows, and its own stack trace, writes the same with the version, the command and the machine to a report under <code>out/</code> (<code>lyric-ice-&lt;time&gt;-&lt;pid&gt;.txt</code>), and exits with 101.</td>
 </tr>
 <tr>
 <td>LYR-ICE0002</td>
@@ -3144,7 +3151,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a15-rt--runtime-panics">A.15 RT — Runtime panics</h2>
+<h2 id="a15-rt--runtime-panics">A.15 RT — Runtime panics<a class="heading-anchor" href="#a15-rt--runtime-panics" aria-label="Link to this section">#</a></h2>
 <p>A panic ends the program with exit code 101 and a backtrace; the compile-time evaluation reports the same codes inside <code>LYR-CT0001</code>.</p>
 <table>
 <thead>
@@ -3320,7 +3327,7 @@ code is no longer reported, and its number is not given again.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="a16-lints">A.16 Lints</h2>
+<h2 id="a16-lints">A.16 Lints<a class="heading-anchor" href="#a16-lints" aria-label="Link to this section">#</a></h2>
 <p>Every warning is a lint (16 §5): its name, its code, its group and its level unless said. <code>warnings</code> names them all.</p>
 <table>
 <thead>
@@ -3423,6 +3430,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>correctness</td>
 <td>allow</td>
 <td>an equality test on floats</td>
+</tr>
+<tr>
+<td><code>forbidden-import</code></td>
+<td>LYR-SEM0239</td>
+<td>style</td>
+<td>deny</td>
+<td>an import forbidden by '@ForbidImport'</td>
 </tr>
 <tr>
 <td><code>foreign-conformance</code></td>

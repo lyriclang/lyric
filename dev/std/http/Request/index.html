@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -38,33 +38,34 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/http/">std.http</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Request</span></nav>
 <h1>struct Request</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Request</span></code></pre>
 <p>A request: the method, the URI, the headers, and a body — a <code>Reader</code> with its length where
 known (<code>Content-Length</code>), sent in chunks otherwise.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.method">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> method: <span class="ty">Method</span> = <span class="ty">Method</span>.<span class="ty">Get</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> method: <a href="../../../std/http/Method/"><span class="ty">Method</span></a> = <a href="../../../std/http/Method/"><span class="ty">Method</span></a>.<span class="ty">Get</span></code></pre>
 </section>
 <section class="member" id="field.uri">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> uri: <span class="ty">Uri</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> uri: <a href="../../../std/uri/Uri/"><span class="ty">Uri</span></a></code></pre>
 </section>
 <section class="member" id="field.headers">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> headers: <span class="ty">Headers</span> = <span class="ty">Headers</span>.new()</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> headers: <a href="../../../std/http/Headers/"><span class="ty">Headers</span></a> = <a href="../../../std/http/Headers/"><span class="ty">Headers</span></a>.new()</code></pre>
 </section>
 <section class="member" id="field.body">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> body: ?<span class="ty">Reader</span> = <span class="kw">null</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> body: ?<a href="../../../std/io/Reader/"><span class="ty">Reader</span></a> = <span class="kw">null</span></code></pre>
 </section>
 <section class="member" id="field.contentLength">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> contentLength: ?<span class="ty">int</span> = <span class="kw">null</span></code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.get">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> get(uri: <span class="ty">Uri</span>): <span class="ty">Request</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> get(uri: <a href="../../../std/uri/Uri/"><span class="ty">Uri</span></a>): <span class="ty">Request</span></code></pre>
 </section>
 <section class="member" id="method.post">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> post(
-    uri: <span class="ty">Uri</span>,
+    uri: <a href="../../../std/uri/Uri/"><span class="ty">Uri</span></a>,
     body: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;,
     contentType: <span class="ty">string</span> = <span class="str">"application/octet-stream"</span>
 ): <span class="ty">Request</span></code></pre>
@@ -79,7 +80,7 @@ known (<code>Content-Length</code>), sent in chunks otherwise.</p>
 <p>Sets the text as the body, UTF-8, and the <code>Content-Type</code>.</p>
 </section>
 <section class="member" id="method.bytes">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> bytes(): <span class="ty">uint8</span>[] <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> bytes(): <span class="ty">uint8</span>[] <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads the body whole (a server's handler reads the request it was given this way); empty
 where there is none.</p>
 <h4 id="errors">Errors</h4>
@@ -87,13 +88,13 @@ where there is none.</p>
 while reading.</p>
 </section>
 <section class="member" id="method.text">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> text(): <span class="ty">string</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> text(): <span class="ty">string</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads the body whole as text (UTF-8, a wrong byte U+FFFD).</p>
 <h4 id="errors">Errors</h4>
 <p>Throws as <code>bytes</code> does.</p>
 </section>
 <section class="member" id="method.json">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> json&lt;<span class="ty">T</span> :: [<span class="ty">Decode</span>]&gt;(): <span class="ty">T</span> <span class="kw">throws</span> [<span class="ty">JsonError</span>, <span class="ty">DecodeError</span>, <span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> json&lt;<span class="ty">T</span> :: [<a href="../../../std/codec/Decode/"><span class="ty">Decode</span></a>]&gt;(): <span class="ty">T</span> <span class="kw">throws</span> [<a href="../../../std/json/JsonError/"><span class="ty">JsonError</span></a>, <a href="../../../std/codec/DecodeError/"><span class="ty">DecodeError</span></a>, <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads the body whole and decodes it as JSON into <code>T</code>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>JsonError</code> for a body that is no JSON, <code>DecodeError</code> where it does not fit <code>T</code>,

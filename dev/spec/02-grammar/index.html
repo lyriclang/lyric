@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -43,11 +43,11 @@
 <h1>Grammar</h1>
 <p>The syntax of Lyric 5 as one EBNF: what a file may hold, token by token. Source of the decisions:
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Syntax</a>.</p>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>The canonical EBNF of Lyric 5 and the rules around it: the notation, the declarations, types,
 statements, expressions and patterns, the choices the parser makes where the grammar leaves two
 readings, and how the grammar is checked against the suite.</p>
-<h2 id="1-notation-and-reading">1. Notation and reading</h2>
+<h2 id="1-notation-and-reading">1. Notation and reading<a class="heading-anchor" href="#1-notation-and-reading" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>The grammar is EBNF. <code>Rule = … .</code> defines a rule; <code>'x'</code> is a terminal; <code>A B</code> is a sequence,
 <code>A | B</code> a choice, <code>[ A ]</code> an option, <code>{ A }</code> any number of <code>A</code>, <code>( … )</code> a group; <code>(* … *)</code> is
@@ -115,8 +115,8 @@ the last interface begins the next parameter.</li>
 </tr>
 </tbody>
 </table>
-<h2 id="2-files-and-declarations">2. Files and declarations</h2>
-<pre><code class="language-ebnf">Module          = { Attribute } [ 'module' ';' ] { TopLevelDecl } .
+<h2 id="2-files-and-declarations">2. Files and declarations<a class="heading-anchor" href="#2-files-and-declarations" aria-label="Link to this section">#</a></h2>
+<div class="code-block"><pre><code class="language-ebnf">Module          = { Attribute } [ 'module' ';' ] { TopLevelDecl } .
 TopLevelDecl    = ImportDecl
                 | { Attribute } [ Visibility ] Declaration .
 Visibility      = 'pub' | 'internal' | 'private' .
@@ -126,21 +126,21 @@ Name            = IDENTIFIER | Splice .
 
 ImportDecl      = [ 'pub' ] 'import' Path [ ImportList | 'as' IDENTIFIER ] ';' .
 ImportList      = '{' ImportItem { ',' ImportItem } [ ',' ] '}' .
-ImportItem      = IDENTIFIER [ 'as' IDENTIFIER ] .
+ImportItem      = Path ( ImportList | [ 'as' IDENTIFIER ] ) .
 Path            = IDENTIFIER { '.' IDENTIFIER } .
 
 Attribute       = AT_NAME AttributeRest
                 | '@[' IDENTIFIER AttributeRest { ',' IDENTIFIER AttributeRest } [ ',' ] ']' .
 AttributeRest   = { '.' IDENTIFIER } [ '{' [ FieldValue { ',' FieldValue } [ ',' ] ] '}'
                                      | '(' Expr ')' ] .
-FieldValue      = IDENTIFIER '=' Expr .</code></pre>
+FieldValue      = IDENTIFIER '=' Expr .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol>
 <li>A file is a module (<a href="../../spec/04-modules/">04 §2</a>). <code>module;</code> alone is its header, which names
 nothing and carries the module's attributes; attributes at the top of a file without it belong
 to the first declaration.</li>
 <li>An import takes no attribute, and of the visibility words only <code>pub</code> (<code>LYR-PAR0053</code>).</li>
 </ol>
-<pre><code class="language-ebnf">FunctionDecl    = FunctionHead ( Block | ';' ) .
+<div class="code-block"><pre><code class="language-ebnf">FunctionDecl    = FunctionHead ( Block | ';' ) .
 FunctionHead    = [ 'inline' ] [ 'mut' ] ( 'fn' | 'macro' ) Name [ GenericParams ]
                   '(' [ Params ] ')' [ ':' ReturnType ] [ ThrowsClause ] .
 Params          = Param { ',' Param } [ ',' ] .
@@ -161,7 +161,7 @@ GenericParams   = '&lt;' GenericParam { ',' GenericParam } [ ',' ] '&gt;' .
 GenericParam    = IDENTIFIER [ '::' Bounds ] [ '=' Type ] .
 Bounds          = Bound { '&amp;' Bound } .
 Bound           = Type | '[' Type [ ',' ] ']' .
-TypeSet         = Type | '[' Type { ',' Type } [ ',' ] ']' .</code></pre>
+TypeSet         = Type | '[' Type { ',' Type } [ ',' ] ']' .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol start="3">
 <li>A function's <code>throws</code> is the function's own, written after its return type; <code>throws</code> alone
 is <code>Error</code> (<a href="../../spec/06-errors/">06</a>). In a member, <code>static</code> stands before <code>inline</code> and <code>mut</code>
@@ -170,7 +170,7 @@ is <code>Error</code> (<a href="../../spec/06-errors/">06</a>). In a member, <co
 variadic. A bare <code>...</code> is C's variadic arguments and closes the parameters of an <code>extern</code>
 function alone (<a href="../../spec/13-abi/">13</a>).</li>
 </ol>
-<pre><code class="language-ebnf">StructDecl      = 'struct' Name [ GenericParams ] [ '::' Conformances ] TypeBody .
+<div class="code-block"><pre><code class="language-ebnf">StructDecl      = 'struct' Name [ GenericParams ] [ '::' Conformances ] TypeBody .
 ClassDecl       = 'class' Name [ GenericParams ] [ '::' Conformances ] TypeBody .
 Conformances    = Conformance { '&amp;' Conformance } .
 Conformance     = ( Type [ 'by' IDENTIFIER ] | '[' Type [ 'by' IDENTIFIER ] [ ',' ] ']' ) .
@@ -193,7 +193,7 @@ MemberDecl      = { Attribute } MemberBody .
 MemberBody      = AssociatedType
                 | [ Visibility ] ( 'static' StaticBinding | [ 'static' ] FunctionDecl ) .
 StaticBinding   = ( 'let' | 'var' ) IDENTIFIER [ ':' Type ] [ '=' Expr ] ';' .
-AssociatedType  = 'type' Name [ '::' Bounds ] [ '=' Type ] ';' .</code></pre>
+AssociatedType  = 'type' Name [ '::' Bounds ] [ '=' Type ] ';' .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol start="5">
 <li>In a struct or a class, a <strong>field</strong> is followed by <code>,</code> unless it stands last; a member that
 closes itself — a body's <code>}</code>, a <code>;</code> — needs none and may have one (08 D1). In an enum the
@@ -202,8 +202,8 @@ variants are separated by <code>,</code> and end with <code>;</code> before the 
 <li><code>by</code> delegates a conformance of a struct or a class to one of its fields (08 D7); after an
 enum's, an interface's or an <code>extend</code> block's <code>::</code> it has no place (<code>LYR-PAR0047</code>).</li>
 </ol>
-<h2 id="3-types">3. Types</h2>
-<pre><code class="language-ebnf">Type            = { '?' | '??' } TypeCore [ 'throws' [ TypeSet ] ] .
+<h2 id="3-types">3. Types<a class="heading-anchor" href="#3-types" aria-label="Link to this section">#</a></h2>
+<div class="code-block"><pre><code class="language-ebnf">Type            = { '?' | '??' } TypeCore [ 'throws' [ TypeSet ] ] .
 ReturnType      = { '?' | '??' } TypeCore .
 TypeCore        = TypeAtom [ '.' '[' IDENTIFIER ']' ] { '[' [ INT_LITERAL ] ']' } .
 TypeAtom        = Path [ TypeArgs ]
@@ -218,7 +218,7 @@ FunctionType    = 'fn' '(' [ FnTypeParam { ',' FnTypeParam } [ ',' ] ] ')' '-&gt
                   [ 'throws' [ ReturnType | '[' Type { ',' Type } [ ',' ] ']' ] ] .
 FnTypeParam     = [ '&amp;' ] Type .
 TupleType       = '(' TupleElement ',' TupleElement { ',' TupleElement } [ ',' ] ')' .
-TupleElement    = [ IDENTIFIER ':' ] Type .</code></pre>
+TupleElement    = [ IDENTIFIER ':' ] Type .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol>
 <li><code>?</code> makes an optional of what follows it with its suffixes: <code>?T[]</code> is an optional array, an
 array of optionals is <code>(?T)[]</code>; <code>??T</code> is an optional of an optional (<a href="../../spec/03-types/">03 §3</a>).
@@ -233,12 +233,13 @@ a return type is read as <code>ReturnType</code>. Where a function type is itsel
 <code>throws</code> behind it says neither whose it is, and parentheses must (<code>LYR-PAR0056</code>).</li>
 <li><code>T.[f]</code> is the type of the field a <code>comptime for</code> round names (<a href="../../spec/11-metaprogramming/">11</a>).</li>
 </ol>
-<h2 id="4-statements">4. Statements</h2>
-<pre><code class="language-ebnf">Block           = '{' { Statement } '}' .
+<h2 id="4-statements">4. Statements<a class="heading-anchor" href="#4-statements" aria-label="Link to this section">#</a></h2>
+<div class="code-block"><pre><code class="language-ebnf">Block           = '{' { Statement } '}' .
 ValueBlock      = '{' { Statement } [ Expr | 'throw' Expr ] '}' .
 Statement       = ';'
                 | Block
                 | 'unsafe' Block
+                | LocalImport
                 | LetStmt
                 | 'using' 'let' IDENTIFIER [ ':' Type ] '=' Expr ';'
                 | FunctionDecl
@@ -256,6 +257,7 @@ Statement       = ';'
                 | 'try' Block { CatchClause }
                 | ExprStmt .
 
+LocalImport     = 'import' Path [ ImportList | 'as' IDENTIFIER ] ';' .
 LetStmt         = ( 'let' | 'var' ) ( IDENTIFIER [ ':' Type ] [ '=' Expr [ 'else' Block ] ]
                                     | Pattern [ ':' Type ] '=' Expr [ 'else' Block ] ) ';' .
 IfStmt          = 'if' '(' Condition ')' Block [ 'else' ( IfStmt | Block ) ] .
@@ -270,7 +272,7 @@ ExprStmt        = Expr ';'
                 | BlockEnded [ ';' ] .
 BlockEnded      = Postfix TrailingLambda
                 | MacroCall
-                | Splice .</code></pre>
+                | Splice .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol>
 <li>A statement's body is a block, always (08 S1): <code>if (c) x;</code> is refused (<code>LYR-PAR0017</code>).</li>
 <li>A <strong>value block</strong> — a match arm, a lambda's body, a branch of an <code>if</code> expression, a clause of
@@ -288,7 +290,7 @@ before its <code>{</code>, <code>unsafe</code> only before its block, <code>usin
 <li>A <code>;</code> alone is an <strong>empty statement</strong> (08 S10): it stands wherever a statement may, a value
 block's included, does nothing, and <code>lyric fmt</code> drops it.</li>
 </ol>
-<h2 id="5-expressions">5. Expressions</h2>
+<h2 id="5-expressions">5. Expressions<a class="heading-anchor" href="#5-expressions" aria-label="Link to this section">#</a></h2>
 <table>
 <thead>
 <tr>
@@ -380,7 +382,7 @@ block's included, does nothing, and <code>lyric fmt</code> drops it.</li>
 </tr>
 </tbody>
 </table>
-<pre><code class="language-ebnf">Expr            = 'try' Expr { CatchExpr }
+<div class="code-block"><pre><code class="language-ebnf">Expr            = 'try' Expr { CatchExpr }
                 | 'try' ( '?' | '!' ) Expr
                 | Assignment .
 CatchExpr       = 'catch' '(' CatchBinding ')' ( ValueBlock | Expr ) .
@@ -455,14 +457,14 @@ InitItem        = IDENTIFIER [ '=' Expr ]
 LambdaParam     = [ '&amp;' ] IDENTIFIER [ ':' Type ]
                 | TuplePattern [ ':' Type ] .
 LambdaBody      = ValueBlock | Expr .
-IfExpr          = 'if' '(' Expr ')' ( ValueBlock | Expr ) 'else' ( ValueBlock | Expr ) .
+IfExpr          = 'if' '(' Condition ')' ( ValueBlock | Expr ) 'else' ( ValueBlock | Expr ) .
 MatchExpr       = 'match' '(' Expr ')' '{' { MatchArm ',' | BlockArm [ ',' ] } [ MatchArm ] '}' .
 MatchArm        = Pattern [ 'if' Expr ] '=&gt;' Expr .
 BlockArm        = Pattern [ 'if' Expr ] '=&gt;' ValueBlock .
 LoopExpr        = [ IDENTIFIER ':' ] 'loop' Block .
 MacroCall       = IDENTIFIER '!' ( '(' [ Expr { ',' Expr } [ ',' ] ] ')' [ ValueBlock ]
                                  | ValueBlock ) .
-Splice          = '#' '{' Expr '}' .</code></pre>
+Splice          = '#' '{' Expr '}' .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol>
 <li><strong>Assignment is an expression</strong> (08 S8), the lowest level, right-associative. A comparison and
 an equality do not chain: <code>a &lt; b &lt; c</code> is refused with the form to write (<code>LYR-PAR0059</code>), and
@@ -490,8 +492,8 @@ expression, a type or a declaration's name stands.</li>
 of an initializer reach fields and variants by a compile-time info
 (<a href="../../spec/11-metaprogramming/">11</a>).</li>
 </ol>
-<h2 id="6-patterns">6. Patterns</h2>
-<pre><code class="language-ebnf">Pattern         = PatternTerm { '|' PatternTerm } .
+<h2 id="6-patterns">6. Patterns<a class="heading-anchor" href="#6-patterns" aria-label="Link to this section">#</a></h2>
+<div class="code-block"><pre><code class="language-ebnf">Pattern         = PatternTerm { '|' PatternTerm } .
 PatternTerm     = PatternLiteral [ ( '..' | '..=' ) PatternLiteral ]
                 | IDENTIFIER ( ':' Type | 'in' TypeSet )
                 | Path [ Payload ]
@@ -504,7 +506,7 @@ Payload         = '(' [ Pattern { ',' Pattern } [ ',' ] ] ')'
                 | '{' [ FieldPattern { ',' FieldPattern } [ ',' ] ] '}' .
 FieldPattern    = IDENTIFIER [ '=' Pattern ] .
 ArrayElement    = Pattern | '..' [ IDENTIFIER ] .
-TuplePattern    = '(' Pattern { ',' Pattern } [ ',' ] ')' .</code></pre>
+TuplePattern    = '(' Pattern { ',' Pattern } [ ',' ] ')' .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol>
 <li>A name alone binds, always; a variant is written <code>.Red</code> or <code>Signal.Red</code> (08 Y6,
 <a href="../../spec/09-patterns/">09</a>). <code>_</code> binds nothing. <code>c: Circle</code> tests a type and <code>s in [Circle, Rect]</code>
@@ -512,7 +514,7 @@ a set of them.</li>
 <li>A pattern's literal may be negative; a range's bounds are literals. One parenthesized pattern
 is a group, two or more a tuple. An array pattern holds at most one <code>..</code> (<code>LYR-PAR0033</code>).</li>
 </ol>
-<h2 id="7-where-the-grammar-leaves-two-readings">7. Where the grammar leaves two readings</h2>
+<h2 id="7-where-the-grammar-leaves-two-readings">7. Where the grammar leaves two readings<a class="heading-anchor" href="#7-where-the-grammar-leaves-two-readings" aria-label="Link to this section">#</a></h2>
 <p>The EBNF is ambiguous at a few places, on purpose: each is settled by looking ahead at the
 tokens, never by meaning. In order of how often a program meets them:</p>
 <ol>
@@ -544,7 +546,7 @@ else it unwraps: <code>x! in xs</code>, <code>x!.f()</code>.</li>
 <li><strong><code>.</code> and a digit</strong>: <code>t.0</code> is a tuple's element, <code>t.0.1</code> two of them; <code>3.show()</code> calls on <code>3</code>;
 <code>1..3</code> is a range.</li>
 </ol>
-<h2 id="8-the-check">8. The check</h2>
+<h2 id="8-the-check">8. The check<a class="heading-anchor" href="#8-the-check" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>tools/grammar.py</code> reads the EBNF of this chapter, cuts a program into the tokens of 01 and
 asks whether it is a <code>Module</code>. Every program the suite expects to compile — each case that

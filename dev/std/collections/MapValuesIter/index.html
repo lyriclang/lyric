@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -35,8 +35,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/collections/">std.collections</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">MapValuesIter</span></nav>
 <h1>struct MapValuesIter</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">MapValuesIter</span>&lt;<span class="ty">K</span> :: [<span class="ty">Hashable</span>], <span class="ty">V</span>, <span class="ty">H</span> :: [<span class="ty">Hasher</span>]&gt; :: [<span class="ty">Iterator</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">MapValuesIter</span>&lt;<span class="ty">K</span> :: [<a href="../../../std/core/Hashable/"><span class="ty">Hashable</span></a>], <span class="ty">V</span>, <span class="ty">H</span> :: [<a href="../../../std/core/Hasher/"><span class="ty">Hasher</span></a>]&gt; :: [<a href="../../../std/core/Iterator/"><span class="ty">Iterator</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Iterator</code>.</p>
 <p>Iterates over a map's values; made by <a href="../../../std/collections/Map/#method.values">Map.values</a>.</p>
 <h2 id="methods">Methods</h2>

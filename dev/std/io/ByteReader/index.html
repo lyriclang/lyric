@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -50,8 +50,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/io/">std.io</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">ByteReader</span></nav>
 <h1>class ByteReader</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">ByteReader</span> :: <span class="ty">Reader</span> &amp; <span class="ty">Seek</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">ByteReader</span> :: <a href="../../../std/io/Reader/"><span class="ty">Reader</span></a> &amp; <a href="../../../std/io/Seek/"><span class="ty">Seek</span></a></code></pre>
 <p class="conforms">Conforms to <code>Reader</code>, <code>Seek</code>.</p>
 <p>A <code>Reader</code> over bytes in memory: it reads them from the front, and <code>seek</code> moves it. A position
 past the end reads nothing.</p>
@@ -62,10 +63,10 @@ past the end reads nothing.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(bytes: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">ByteReader</span></code></pre>
 </section>
 <section class="member" id="method.read">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> read(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> read(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 </section>
 <section class="member" id="method.seek">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> seek(to: <span class="ty">SeekFrom</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> seek(to: <a href="../../../std/io/SeekFrom/"><span class="ty">SeekFrom</span></a>): <span class="ty">int</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 </section>
 <section class="member" id="method.position">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> position(): <span class="ty">int</span></code></pre>

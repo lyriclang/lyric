@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,69 +20,139 @@
 <div class="sidebar-bar"><span class="where">Functions and closures</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a class="current" href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Functions and closures</h1>
-<p>A function names its parameters and their types, the type it gives back, and a body. Lyric
-reads a function's signature as its promise: callers are checked against it, and the body is
-checked against it once, where it is written. This chapter goes from plain functions to the
-functions that are values — lambdas, and the closures they make.</p>
-<h2 id="parameters-and-results">Parameters and results</h2>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<p>Functions are the building blocks of every Lyric program. A function's signature is a strict contract: callers are checked against the declared parameter and return types, and the body is checked once against those same declarations.</p>
+<p>In this chapter, we move from plain functions—parameters, return types, defaults, overloading, and <code>&amp;</code> mutable place parameters—to functions as first-class values: function types, lambdas, trailing blocks, closures, and local helper functions.</p>
+<h2 id="parameters-and-return-types">Parameters and return types<a class="heading-anchor" href="#parameters-and-return-types" aria-label="Link to this section">#</a></h2>
+<p>A function declares each parameter's name and type, followed by <code>:</code> and its return type. Functions that perform an action without producing a value return <code>void</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> area(width: <span class="ty">int</span>, height: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> width * height;
 }
 
-<span class="kw">fn</span> main(): <span class="ty">void</span> {
-    println(<span class="str">f"</span>{area(<span class="num">3</span>, <span class="num">4</span>)}<span class="str">"</span>);
-}</code></pre>
-<pre class="output"><code>12</code></pre>
-<p>A function that gives nothing back declares no result type, or <code>void</code>; <code>main</code> is one. A
-<code>return</code> may stand anywhere in a body, and every way through a function that gives a value must
-end in one: the compiler checks that none falls off the end.</p>
-<h2 id="defaults-and-names">Defaults and names</h2>
-<p>A parameter may have a default, used where the call leaves it out. Every parameter can be named
-at the call, which helps where two arguments of one type would be easy to swap. The positional
-arguments come first; the named ones follow in any order:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">fn</span> printArea(width: <span class="ty">int</span>, height: <span class="ty">int</span>): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{width}<span class="str">x</span>{height}<span class="str"> = </span>{area(width, height)}<span class="str">"</span>);
+}
 
-<span class="kw">fn</span> greet(name: <span class="ty">string</span>, greeting: <span class="ty">string</span> = <span class="str">"Hello"</span>): <span class="ty">string</span> {
-    <span class="kw">return</span> <span class="str">f"</span>{greeting}<span class="str">, </span>{name}<span class="str">!</span><span class="str">"</span>;
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    printArea(<span class="num">3</span>, <span class="num">4</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3x4 = 12</code></pre>
+<p>Every execution path in a non-<code>void</code> function must end in a <code>return</code> (or diverge via <code>throw</code> or <code>panic</code>); falling off the end of a value-returning function is caught at compile time.</p>
+<h2 id="default-arguments-and-named-calls">Default arguments and named calls<a class="heading-anchor" href="#default-arguments-and-named-calls" aria-label="Link to this section">#</a></h2>
+<p>Parameters at the end of a parameter list may specify default values with <code>=</code>. Callers can omit defaulted parameters or pass any parameter by name (<code>name: value</code>). Positional arguments always come first, while named arguments can follow in any order:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> greet(name: <span class="ty">string</span>, greeting: <span class="ty">string</span> = <span class="str">"Hello"</span>, punctuation: <span class="ty">string</span> = <span class="str">"!"</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="str">f"</span>{greeting}<span class="str">, </span>{name}{punctuation}<span class="str">"</span>;
 }
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     println(greet(<span class="str">"Ada"</span>));
     println(greet(<span class="str">"Ada"</span>, greeting: <span class="str">"Hi"</span>));
-    println(greet(greeting: <span class="str">"Hey"</span>, name: <span class="str">"Bo"</span>));
-}</code></pre>
+    println(greet(punctuation: <span class="str">"."</span>, greeting: <span class="str">"Hey"</span>, name: <span class="str">"Bo"</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>Hello, Ada!
 Hi, Ada!
-Hey, Bo!</code></pre>
-<h2 id="one-name-several-counts">One name, several counts</h2>
-<p>Two functions may share a name when they take different numbers of arguments — the call picks
-by its count:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+Hey, Bo.</code></pre>
+<p>Named arguments make call sites self-documenting whenever several parameters share the same type (such as <code>copy(from: src, to: dst)</code>).</p>
+<h2 id="parameter-passing-value-place-parameters-and-classes">Parameter passing: value, <code>&amp;</code> place parameters, and classes<a class="heading-anchor" href="#parameter-passing-value-place-parameters-and-classes" aria-label="Link to this section">#</a></h2>
+<p>Value types in Lyric—integers, floats, <code>bool</code>, <code>char</code>, <code>struct</code>, <code>enum</code>, and inline arrays <code>T[N]</code>—are passed <strong>by value</strong>: modifying a normal parameter inside a function would not affect the caller's variable (in fact, normal parameters are immutable).</p>
+<p>When you <em>want</em> a function to mutate a caller's variable in place, mark the parameter with <strong><code>&amp;</code></strong> before its name (<code>&amp;x: T</code>) and pass <strong><code>&amp;</code></strong> at the call site (<code>&amp;x</code>). Requiring <code>&amp;</code> at <em>both</em> the definition and the call site ensures a reader can see at a glance when a function call may modify a variable.</p>
+<table>
+<thead>
+<tr>
+<th>Passing form</th>
+<th>Declaration</th>
+<th>Call site</th>
+<th>Who sees mutations?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Value (<code>x: T</code>)</td>
+<td><code>fn f(x: int)</code></td>
+<td><code>f(n)</code></td>
+<td>Parameter is immutable; caller's variable is untouched</td>
+</tr>
+<tr>
+<td>Place (<code>&amp;x: T</code>)</td>
+<td><code>fn f(&amp;x: int)</code></td>
+<td><code>f(&amp;n)</code></td>
+<td>Caller's variable (<code>var</code>) is mutated directly in place</td>
+</tr>
+<tr>
+<td>Reference (<code>c: Class</code>)</td>
+<td><code>fn f(c: Buffer)</code></td>
+<td><code>f(buf)</code></td>
+<td><code>buf</code> and <code>c</code> refer to the same heap object</td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> swap(&amp;a: <span class="ty">int</span>, &amp;b: <span class="ty">int</span>): <span class="ty">void</span> {
+    <span class="kw">let</span> tmp = a;
+    a = b;
+    b = tmp;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> left = <span class="num">10</span>;
+    <span class="kw">var</span> right = <span class="num">25</span>;
+    swap(&amp;left, &amp;right);
+    println(<span class="str">f"</span><span class="str">left=</span>{left}<span class="str"> right=</span>{right}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>left=25 right=10</code></pre>
+<p>Passing a <code>let</code> binding to a <code>&amp;</code> place parameter, or forgetting <code>&amp;</code> at the call site, is a compile-time error:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0157/"><code>LYR-SEM0157</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> bump(&amp;x: <span class="ty">int</span>): <span class="ty">void</span> {
+    x += <span class="num">1</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> count = <span class="num">0</span>;
+    bump(count);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0157]: parameter 'x' takes a place: hand it one with '&amp;', so the call shows what it may write
+ --&gt; src/main.lyr:7:10
+  |
+7 |     bump(count);
+  |          ^^^^^</code></pre>
+<h2 id="overloading-by-arity">Overloading by arity<a class="heading-anchor" href="#overloading-by-arity" aria-label="Link to this section">#</a></h2>
+<p>Two functions in the same scope may share a name <strong>only if they take different numbers of arguments</strong>. Call sites pick the overload strictly by argument count:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> area(side: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> side * side;
@@ -94,18 +164,15 @@ by its count:</p>
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     println(<span class="str">f"</span>{area(<span class="num">3</span>)}<span class="str"> </span>{area(<span class="num">3</span>, <span class="num">4</span>)}<span class="str">"</span>);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>9 12</code></pre>
-<p>That is the only overloading there is: never by the parameters' types. A name means at most one
-function per count, so a call never needs the arguments' types to know which function it calls.
-Named without a call, such a name has no count to pick by: the function type it is wanted as
-picks instead, <code>let h: fn(int, int) -&gt; int = area;</code>, and where nothing says which the compiler
-refuses (<code>LYR-SEM0089</code>). A name reached through a value, a type or a module picks the same way.</p>
-<h2 id="functions-are-values">Functions are values</h2>
-<p>A function's type is written <code>fn(int) -&gt; int</code>: what it takes and what it gives. A function by
-its name is a value of such a type, and so is a <strong>lambda</strong>, a function written where it is used —
-its parameters in parentheses, then <code>=&gt;</code> and its result:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<blockquote>
+<p><strong>Note:</strong> Lyric <strong>never</strong> overloads functions by parameter types. Each <code>(name, arity)</code> pair refers to at most one function, so overload resolution never depends on argument type inference. If you reference an overloaded function <em>without</em> calling it, supply an expected function type (such as <code>let f: fn(int, int) -&gt; int = area;</code>); otherwise the compiler rejects the ambiguity (<code>LYR-SEM0089</code>).</p>
+</blockquote>
+<h2 id="functions-as-values-and-lambdas">Functions as values and lambdas<a class="heading-anchor" href="#functions-as-values-and-lambdas" aria-label="Link to this section">#</a></h2>
+<p>Function types are written <code>fn(ParamTypes) -&gt; ReturnType</code> (or <code>fn(ParamTypes) -&gt; ReturnType throws ErrorType</code> for throwing callbacks). Named functions and anonymous <strong>lambdas</strong>—written <code>(params) =&gt; expr</code> or <code>(params) =&gt; { ... }</code>—are both values of function type.</p>
+<p>When a lambda is passed where its target function type is already known, you can omit the parameter types:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> apply(f: <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">int</span>, x: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> f(x);
@@ -118,64 +185,29 @@ its parameters in parentheses, then <code>=&gt;</code> and its result:</p>
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> addOne = (x: <span class="ty">int</span>) =&gt; x + <span class="num">1</span>;
     println(<span class="str">f"</span>{apply(double, <span class="num">21</span>)}<span class="str"> </span>{apply(addOne, <span class="num">1</span>)}<span class="str"> </span>{apply((x) =&gt; x * x, <span class="num">5</span>)}<span class="str">"</span>);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>42 2 25</code></pre>
-<p>Where the lambda goes to a parameter whose type is known, its own parameters need no types:
-<code>(x) =&gt; x * x</code> is a <code>fn(int) -&gt; int</code> because <code>apply</code> asks for one. A lambda's body may also be a
-block, with a <code>return</code> of its own:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
-
-<span class="kw">let</span> clamp = (x: <span class="ty">int</span>): <span class="ty">int</span> =&gt; {
-    <span class="kw">if</span> (x &lt; <span class="num">0</span>) {
-        <span class="kw">return</span> <span class="num">0</span>;
-    }
-    <span class="kw">return</span> x;
-};
-println(<span class="str">f"</span>{clamp(-<span class="num">5</span>)}<span class="str"> </span>{clamp(<span class="num">5</span>)}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>0 5</code></pre>
-<h2 id="closures">Closures</h2>
-<p>A lambda sees the names around it. It <strong>captures</strong> them: a <code>let</code> by its value, a <code>var</code> as the
-variable itself, so that a change on either side is seen on the other. Here the counter's <code>n</code>
-lives on in the closure after <code>counter</code> has returned:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
-
-<span class="kw">fn</span> counter(): <span class="kw">fn</span>() -&gt; <span class="ty">int</span> {
-    <span class="kw">var</span> n = <span class="num">0</span>;
-    <span class="kw">return</span> () =&gt; {
-        n += <span class="num">1</span>;
-        <span class="kw">return</span> n;
-    };
-}
+<p>A lambda body can also be a value block <code>{ stmts; tailExpr }</code> or use explicit <code>return</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    <span class="kw">let</span> next = counter();
-    <span class="kw">let</span> _ = next();
-    <span class="kw">let</span> _ = next();
-    println(<span class="str">f"</span>{next()}<span class="str">"</span>);
-}</code></pre>
-<pre class="output"><code>3</code></pre>
-<p>Each call of <code>counter</code> makes a closure of its own, with an <code>n</code> of its own.</p>
-<h2 id="blocks-after-a-call">Blocks after a call</h2>
-<p>A function whose last parameter is a function can take it as a block after the call's
-parentheses, or without them where it is the only argument. That is how code reads that runs a
-body for you — twice here, and in the library a test, a benchmark's loop or a task:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+    <span class="kw">let</span> clampNonNeg = (x: <span class="ty">int</span>): <span class="ty">int</span> =&gt; {
+        <span class="kw">if</span> (x &lt; <span class="num">0</span>) {
+            <span class="kw">return</span> <span class="num">0</span>;
+        }
+        <span class="kw">return</span> x;
+    };
+    println(<span class="str">f"</span>{clampNonNeg(-<span class="num">5</span>)}<span class="str"> </span>{clampNonNeg(<span class="num">5</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0 5</code></pre>
+<h2 id="trailing-lambdas-blocks-after-a-call">Trailing lambdas (blocks after a call)<a class="heading-anchor" href="#trailing-lambdas-blocks-after-a-call" aria-label="Link to this section">#</a></h2>
+<p>When a function's last parameter is a function type, you can pass the lambda as a trailing block right after the call's parentheses—or omit the parentheses altogether if the lambda is the only argument. This makes control abstractions, tests, benchmarks, and <code>assert(cond) { message }</code> read naturally:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> twice(body: <span class="kw">fn</span>() -&gt; <span class="ty">void</span>): <span class="ty">void</span> {
     body();
     body();
 }
-
-<span class="kw">fn</span> main(): <span class="ty">void</span> {
-    twice {
-        println(<span class="str">"again"</span>);
-    }
-}</code></pre>
-<pre class="output"><code>again
-again</code></pre>
-<p>The block follows the parentheses where there are other arguments, and names its own parameters
-before a <code>=&gt;</code> where the function it stands for takes some:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> repeat(times: <span class="ty">int</span>, body: <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">void</span>): <span class="ty">void</span> {
     <span class="kw">for</span> (i <span class="kw">in</span> <span class="num">0</span>..times) {
@@ -184,28 +216,100 @@ before a <code>=&gt;</code> where the function it stands for takes some:</p>
 }
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
+    twice {
+        println(<span class="str">"again"</span>);
+    }
+
     repeat(<span class="num">2</span>) { round =&gt;
         println(<span class="str">f"</span><span class="str">round </span>{round}<span class="str">"</span>);
     }
-}</code></pre>
-<pre class="output"><code>round 0
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>again
+again
+round 0
 round 1</code></pre>
-<h2 id="lambdas-over-collections">Lambdas over collections</h2>
-<p>Most lambdas are short and go to a library function that calls them for each element. An array's
-<code>iter()</code> walks it, <code>filter</code> keeps what a lambda says yes to, <code>map</code> turns each element into another,
-and <code>collect</code> gathers what comes out:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<h2 id="closures-and-capture-semantics">Closures and capture semantics<a class="heading-anchor" href="#closures-and-capture-semantics" aria-label="Link to this section">#</a></h2>
+<p>A lambda (or local function) is a <strong>closure</strong>: it can reference variables from its enclosing scope. Lyric captures variables according to how they were declared:</p>
+<ul>
+<li>A <strong><code>let</code> binding</strong> is captured <strong>by value</strong>, keeping a snapshot of that value.</li>
+<li>A <strong><code>var</code> binding</strong> is captured <strong>by reference</strong> (in a shared heap cell), so mutations inside the closure and in the enclosing scope observe each other—and the variable stays alive even after the creating function returns:</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
-<span class="kw">let</span> numbers = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>, <span class="num">5</span>, <span class="num">6</span>];
-<span class="kw">let</span> tens = numbers.iter().filter((x) =&gt; x % <span class="num">2</span> == <span class="num">0</span>).map((x) =&gt; x * <span class="num">10</span>).collect&lt;<span class="ty">List</span>&lt;<span class="ty">int</span>&gt;&gt;();
-println(<span class="str">f"</span>{tens}<span class="str">"</span>);</code></pre>
+<span class="kw">fn</span> makeCounter(start: <span class="ty">int</span>): <span class="kw">fn</span>() -&gt; <span class="ty">int</span> {
+    <span class="kw">var</span> n = start;
+    <span class="kw">return</span> () =&gt; {
+        n += <span class="num">1</span>;
+        <span class="kw">return</span> n;
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> counterA = makeCounter(<span class="num">0</span>);
+    <span class="kw">let</span> counterB = makeCounter(<span class="num">10</span>);
+    println(<span class="str">f"</span>{counterA()}<span class="str"> </span>{counterA()}<span class="str"> </span>{counterB()}<span class="str"> </span>{counterA()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>1 2 11 3</code></pre>
+<p>Each call to <code>makeCounter</code> allocates a fresh <code>n</code>, so <code>counterA</code> and <code>counterB</code> advance independently.</p>
+<h2 id="local-helper-functions-and-recursion">Local helper functions and recursion<a class="heading-anchor" href="#local-helper-functions-and-recursion" aria-label="Link to this section">#</a></h2>
+<p>Functions can call themselves recursively, and you can also declare a <strong>local <code>fn</code></strong> inside another function. A local <code>fn</code> behaves like a named closure: it can capture surrounding <code>let</code> and <code>var</code> bindings <em>and</em> call itself recursively by name, making recursive helpers clean without polluting the module's top-level namespace:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> sumDigits(n: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">var</span> steps = <span class="num">0</span>;
+
+    <span class="kw">fn</span> loopDigits(rest: <span class="ty">int</span>): <span class="ty">int</span> {
+        <span class="kw">if</span> (rest == <span class="num">0</span>) {
+            <span class="kw">return</span> <span class="num">0</span>;
+        }
+        steps += <span class="num">1</span>;
+        <span class="kw">return</span> (rest % <span class="num">10</span>) + loopDigits(rest / <span class="num">10</span>);
+    }
+
+    <span class="kw">let</span> sum = loopDigits(n);
+    println(<span class="str">f"</span><span class="str">steps=</span>{steps}<span class="str">"</span>);
+    <span class="kw">return</span> sum;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span><span class="str">sum=</span>{sumDigits(<span class="num">4729</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>steps=4
+sum=22</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Local functions are single closures, so they cannot declare generic type parameters, default values, or variadic parameters (<code>LYR-PAR0060</code>).</p>
+</blockquote>
+<h2 id="lambdas-over-collections">Lambdas over collections<a class="heading-anchor" href="#lambdas-over-collections" aria-label="Link to this section">#</a></h2>
+<p>In everyday Lyric code, most lambdas are short predicates or transforms handed to lazy iterator adapters: <code>iter()</code> walks a collection, <code>filter</code> keeps matching elements, <code>map</code> transforms each item, and <code>collect</code> materializes the result:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> numbers = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>, <span class="num">5</span>, <span class="num">6</span>];
+    <span class="kw">let</span> tens = numbers.iter()
+        .filter((x) =&gt; x % <span class="num">2</span> == <span class="num">0</span>)
+        .map((x) =&gt; x * <span class="num">10</span>)
+        .collect&lt;<span class="ty">List</span>&lt;<span class="ty">int</span>&gt;&gt;();
+    println(<span class="str">f"</span>{tens}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>[20, 40, 60]</code></pre>
-<p>Nothing is copied along the way: the iterator pulls one element at a time through the chain. The
-collections and their iterators have a chapter of their own later in the Book.</p>
-<p>The next chapter, <a href="../../book/structs-classes-enums/">Structs, classes and enums</a>, gives values a shape and
-functions a home: the methods of a type.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/values-and-types/">← Values and types</a><a class="next" href="../../book/structs-classes-enums/">Structs, classes and enums →</a></nav>
+<p>Nothing allocates an intermediate list during <code>filter</code> and <code>map</code>—each element flows one by one through the pipeline until <code>collect</code> builds the final <code>List&lt;int&gt;</code>.</p>
+<p>Next, in <a href="../../book/structs-classes-enums/">Structs, classes and enums</a>, we give values their own structure and attach methods directly to types.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/control-flow/">← Control flow</a><a class="next" href="../../book/structs-classes-enums/">Structs, classes and enums →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#parameters-and-return-types">Parameters and return types</a></li>
+<li class="level-2"><a href="#default-arguments-and-named-calls">Default arguments and named calls</a></li>
+<li class="level-2"><a href="#parameter-passing-value-place-parameters-and-classes">Parameter passing: value, &amp; place parameters, and classes</a></li>
+<li class="level-2"><a href="#overloading-by-arity">Overloading by arity</a></li>
+<li class="level-2"><a href="#functions-as-values-and-lambdas">Functions as values and lambdas</a></li>
+<li class="level-2"><a href="#trailing-lambdas-blocks-after-a-call">Trailing lambdas (blocks after a call)</a></li>
+<li class="level-2"><a href="#closures-and-capture-semantics">Closures and capture semantics</a></li>
+<li class="level-2"><a href="#local-helper-functions-and-recursion">Local helper functions and recursion</a></li>
+<li class="level-2"><a href="#lambdas-over-collections">Lambdas over collections</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

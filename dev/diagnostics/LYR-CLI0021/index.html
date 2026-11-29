@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -56,11 +56,11 @@
 <p><code>new &lt;name&gt;</code> makes the directory <code>&lt;name&gt;</code> and the package in it; it does not write into a directory that is there. <code>init</code> makes the package in the directory it runs in, and not where one is already. With <code>--git</code>, a repository is made beside the package; when git refuses, so does the command, after the files are written.</p>
 <p>Choose another name, run <code>init</code> in the directory instead, or leave the package that is there as it is.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 new app
+<pre><code>$ lyric new app
 created program package 'app' in /home/ada/app
-$ lyric5 new app
+$ lyric new app
 error[LYR-CLI0021]: '/home/ada/app' exists already
-  = help: lyric5 init makes a package in a directory that is there</code></pre>
+  = help: lyric init makes a package in a directory that is there</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -56,9 +56,9 @@
 <p>The toolchains live under <code>~/.lyric</code> — or the directory <code>LYRIC_HOME</code> names —, each in <code>toolchains/&lt;version&gt;/</code>; <code>config.toml</code> holds the one key <code>default</code>, and <code>bin</code> is a link to the default's directory. The default cannot be removed before another is made the default, nor can the toolchain a command runs from remove itself.</p>
 <p>Install the version first, make another the default (<code>lyric toolchain default &lt;version&gt;</code>), or run the removal from another toolchain.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 toolchain remove 5.0.0
+<pre><code>$ lyric toolchain remove 5.0.0
 error[LYR-CLI0025]: lyric 5.0.0 is the default
-  = help: make another the default first: lyric5 toolchain default &lt;version&gt;</code></pre>
+  = help: make another the default first: lyric toolchain default &lt;version&gt;</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>

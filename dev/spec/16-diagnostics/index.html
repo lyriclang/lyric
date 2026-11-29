@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 Tooling and interop W6/W7</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>The diagnostic record, codes and areas, severities, lints and their levels, fixes, the output forms.</p>
-<h2 id="1-the-text-form">1. The text form</h2>
+<h2 id="1-the-text-form">1. The text form<a class="heading-anchor" href="#1-the-text-form" aria-label="Link to this section">#</a></h2>
 <p>What the toolchain writes to the standard error for a person to read
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G5, C7</a>). A
 program reads the JSON form instead (§4).</p>
@@ -76,7 +76,7 @@ the same input and is not otherwise a contract. Each is said once.</li>
 <li>Rules 1, 2 and 6 and what rules 3–4 show are normative; the widths, the spacing and the colours
 chosen are not.</li>
 </ol>
-<h2 id="2-what-follows-from-an-error">2. What follows from an error</h2>
+<h2 id="2-what-follows-from-an-error">2. What follows from an error<a class="heading-anchor" href="#2-what-follows-from-an-error" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G6</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/16-diagnostics/</code>.</p>
 <ol>
@@ -108,7 +108,7 @@ find is said.</li>
 after is counted, and one closing line, <code>note: …</code>, says how many errors and other findings were
 not drawn. The exit code is what it would be without the limit.</li>
 </ol>
-<h2 id="3-codes-and-the-catalogue">3. Codes and the catalogue</h2>
+<h2 id="3-codes-and-the-catalogue">3. Codes and the catalogue<a class="heading-anchor" href="#3-codes-and-the-catalogue" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G9, G10</a>)</p>
 <p><strong>Conformance.</strong> Every rejecting case names its codes; the catalogue against the compiler in the toolchain's
 own tests (<code>tests/Lyric5.Tests</code>, <code>CatalogTests</code>); rule 5 by <code>tools/check_coverage.py</code>.</p>
@@ -132,7 +132,7 @@ file a checkout cannot hold. Each section of chapters 03 to 13, 15 and 16 is cit
 comment (<code>08 §5</code>, <code>12 §Time</code>) or listed with its reason. <code>tools/check_coverage.py</code> holds both
 and holds the lists short: a code a case names is taken off.</li>
 </ol>
-<h2 id="4-the-json-form">4. The JSON form</h2>
+<h2 id="4-the-json-form">4. The JSON form<a class="heading-anchor" href="#4-the-json-form" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G8, C6</a>)</p>
 <p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>JsonFormTests</code>; <code>tests/Lyric.Tests.Core</code>,
 <code>EventWriterTests</code>).</p>
@@ -162,7 +162,7 @@ of the finding it answers, and the <code>text</code> put in.</li>
 before its program runs. <strong><code>ice</code></strong>: the toolchain's own failure (<code>LYR-ICE…</code>) — <code>code</code>, <code>message</code>, where
 it was (<code>while</code>) and its <code>trace</code>.</li>
 </ol>
-<h2 id="5-lints">5. Lints</h2>
+<h2 id="5-lints">5. Lints<a class="heading-anchor" href="#5-lints" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W7 L1–L5</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A10, A11</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/16-diagnostics/</code>; the places and the precedence in the toolchain's own tests
@@ -204,7 +204,7 @@ file Windows cannot hold — the toolchain's own tests read it where such a file
 <code>deprecated-edition</code> by neither, as it names the warning on a construct an edition retires and there is
 no edition yet.</li>
 </ol>
-<h2 id="6-fixes-and-lyric-fix">6. Fixes and <code>lyric fix</code></h2>
+<h2 id="6-fixes-and-lyric-fix">6. Fixes and <code>lyric fix</code><a class="heading-anchor" href="#6-fixes-and-lyric-fix" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G7</a>)</p>
 <p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>FixTests</code>): the suite compiles and runs
 programs; it does not change them.</p>

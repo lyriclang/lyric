@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,13 +30,14 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/net/">std.net</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">SocketAddr</span></nav>
 <h1>struct SocketAddr</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">SocketAddr</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Debug</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">SocketAddr</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a> &amp; <a href="../../../std/core/Debug/"><span class="ty">Debug</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Debug</code>, <code>Display</code>, <code>Parse</code>.</p>
 <p>An IP address and a port.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.ip">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> ip: <span class="ty">IpAddr</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> ip: <a href="../../../std/net/IpAddr/"><span class="ty">IpAddr</span></a></code></pre>
 </section>
 <section class="member" id="field.port">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> port: <span class="ty">uint16</span></code></pre>
@@ -47,7 +48,7 @@
 <p>Returns <code>192.0.2.1:8080</code>; a version 6 address in brackets, <code>[::1]:8080</code> (RFC 3986).</p>
 </section>
 <section class="member" id="method.parse">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">SocketAddr</span> <span class="kw">throws</span> <span class="ty">ParseError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">SocketAddr</span> <span class="kw">throws</span> <a href="../../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses <code>192.0.2.1:8080</code> or <code>[2001:db8::1]:8080</code>: the address as <a href="../../../std/net/IpAddr/#method.parse">IpAddr.parse</a> takes it —
 a version 6 address in brackets, a version 4 one without —, then a decimal port up to
 65535.</p>

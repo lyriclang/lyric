@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -34,8 +34,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/time/">std.time</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">DateTime</span></nav>
 <h1>struct DateTime</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">DateTime</span> :: <span class="ty">Display</span> &amp; <span class="ty">Parse</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">DateTime</span> :: <a href="../../../std/core/Display/"><span class="ty">Display</span></a> &amp; <a href="../../../std/core/Parse/"><span class="ty">Parse</span></a></code></pre>
 <p class="conforms">Conforms to <code>Display</code>, <code>Parse</code>, <code>Equatable</code>.</p>
 <p>A date and a time of day at an offset from UTC: the moment it names, and how it was
 written. Its text is RFC 3339, <code>2026-10-08T12:34:56.5+02:00</code>, <code>Z</code> for no offset. Two compare
@@ -43,22 +44,22 @@ field by field: the same moment at two offsets is two date-times — <code>toIns
 as moments.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.of">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> of(date: <span class="ty">Date</span>, time: <span class="ty">Time</span>, zone: <span class="ty">Zone</span>): <span class="ty">DateTime</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> of(date: <a href="../../../std/time/Date/"><span class="ty">Date</span></a>, time: <a href="../../../std/time/Time/"><span class="ty">Time</span></a>, zone: <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a>): <span class="ty">DateTime</span></code></pre>
 <p>Returns the date and time in the zone: for a zone of the database, at the offset in force
 then. A local time that does not exist (the hour a clock springs forward) moves forward by
 the gap; one that exists twice (the hour it falls back) takes the earlier moment.</p>
 </section>
 <section class="member" id="method.date">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> date(): <span class="ty">Date</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> date(): <a href="../../../std/time/Date/"><span class="ty">Date</span></a></code></pre>
 </section>
 <section class="member" id="method.time">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> time(): <span class="ty">Time</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> time(): <a href="../../../std/time/Time/"><span class="ty">Time</span></a></code></pre>
 </section>
 <section class="member" id="method.offset">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> offset(): <span class="ty">Duration</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> offset(): <a href="../../../std/time/Duration/"><span class="ty">Duration</span></a></code></pre>
 </section>
 <section class="member" id="method.zone">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zone(): <span class="ty">Zone</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zone(): <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a></code></pre>
 </section>
 <section class="member" id="method.plusDays">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> plusDays(n: <span class="ty">int</span>): <span class="ty">DateTime</span></code></pre>
@@ -66,15 +67,15 @@ the gap; one that exists twice (the hour it falls back) takes the earlier moment
 offset follows the zone (a day may be 23 or 25 hours).</p>
 </section>
 <section class="member" id="method.withZone">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> withZone(zone: <span class="ty">Zone</span>): <span class="ty">DateTime</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> withZone(zone: <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a>): <span class="ty">DateTime</span></code></pre>
 <p>Returns the same moment in another zone.</p>
 </section>
 <section class="member" id="method.zoneInfo">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zoneInfo(): <span class="ty">ZoneInfo</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zoneInfo(): <a href="../../../std/time/ZoneInfo/"><span class="ty">ZoneInfo</span></a></code></pre>
 <p>Returns what the zone says at this moment: the offset, the abbreviation, daylight time.</p>
 </section>
 <section class="member" id="method.format">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> format(pattern: <span class="ty">string</span>): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">TimeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> format(pattern: <span class="ty">string</span>): <span class="ty">string</span> <span class="kw">throws</span> <a href="../../../std/time/TimeError/"><span class="ty">TimeError</span></a></code></pre>
 <p>Formats the date and time by a pattern of UTS #35, such as <code>yyyy-MM-dd HH:mm:ss</code>. The
 fields: <code>y</code> the year (<code>yy</code> its last two digits, <code>yyyy</code> padded to four), <code>M</code> the month
 (<code>MM</code> padded, <code>MMM</code> <code>Jan</code>, <code>MMMM</code> <code>January</code>, <code>MMMMM</code> <code>J</code>), <code>d</code> the day (<code>dd</code> padded), <code>H</code>
@@ -90,8 +91,8 @@ letter as it is. Names are English.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> parseWith(
     pattern: <span class="ty">string</span>,
     text: <span class="ty">string</span>,
-    zone: <span class="ty">Zone</span> = <span class="ty">Zone</span>.utc
-): <span class="ty">DateTime</span> <span class="kw">throws</span> <span class="ty">ParseError</span></code></pre>
+    zone: <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a> = <a href="../../../std/time/Zone/"><span class="ty">Zone</span></a>.utc
+): <span class="ty">DateTime</span> <span class="kw">throws</span> <a href="../../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses a date and time by a pattern of UTS #35, the fields as <code>format</code> writes them: a
 number takes as many digits as it finds (a padded field at least its width), a name is
 matched without case, a fraction as many digits as there are. What the pattern does not
@@ -101,7 +102,7 @@ name is 1970-01-01 00:00:00; without an offset field the zone given decides.</p>
 fit it, or the fields name no existing date, time of day or offset.</p>
 </section>
 <section class="member" id="method.toInstant">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toInstant(): <span class="ty">Instant</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toInstant(): <a href="../../../std/time/Instant/"><span class="ty">Instant</span></a></code></pre>
 <p>Returns the moment this date-time names.</p>
 <h4 id="panics">Panics</h4>
 <p>Panics with an overflow (RT0002) outside the years an <code>Instant</code> reaches.</p>
@@ -110,7 +111,7 @@ fit it, or the fields name no existing date, time of day or offset.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> show(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.parse">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">DateTime</span> <span class="kw">throws</span> <span class="ty">ParseError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">DateTime</span> <span class="kw">throws</span> <a href="../../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses RFC 3339's date-time (§5.6), strictly: <code>T</code> or <code>t</code> between the date and the time, a
 fraction of any length — cut to nanoseconds —, <code>Z</code>, <code>z</code> or <code>±hh:mm</code>; no space for the <code>T</code>,
 no second 60.</p>

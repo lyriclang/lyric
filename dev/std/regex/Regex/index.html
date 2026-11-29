@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -27,12 +27,13 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/regex/">std.regex</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Regex</span></nav>
 <h1>class Regex</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Regex</span></code></pre>
 <p>A compiled regular expression.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.new">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(pattern: <span class="ty">string</span>): <span class="ty">Regex</span> <span class="kw">throws</span> <span class="ty">RegexError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(pattern: <span class="ty">string</span>): <span class="ty">Regex</span> <span class="kw">throws</span> <a href="../../../std/regex/RegexError/"><span class="ty">RegexError</span></a></code></pre>
 <p>Compiles <code>pattern</code>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>RegexError { offset, detail }</code> where the pattern is not RE2's syntax.</p>
@@ -46,7 +47,7 @@
 <p>Returns how many capture groups the pattern has, the whole match not counted.</p>
 </section>
 <section class="member" id="method.groupNames">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> groupNames(): <span class="ty">Map</span>&lt;<span class="ty">string</span>, <span class="ty">int</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> groupNames(): <a href="../../../std/collections/Map/"><span class="ty">Map</span></a>&lt;<span class="ty">string</span>, <span class="ty">int</span>&gt;</code></pre>
 <p>Returns the names of the named groups with their indices.</p>
 </section>
 <section class="member" id="method.isMatch">
@@ -54,16 +55,16 @@
 <p>Returns whether the text holds a match.</p>
 </section>
 <section class="member" id="method.find">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> find(s: <span class="ty">StringView</span>): ?<span class="ty">Match</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> find(s: <span class="ty">StringView</span>): ?<a href="../../../std/regex/Match/"><span class="ty">Match</span></a></code></pre>
 <p>Returns the leftmost match, with its groups; <code>null</code> where there is none.</p>
 </section>
 <section class="member" id="method.findFrom">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> findFrom(s: <span class="ty">StringView</span>, from: <span class="ty">int</span>): ?<span class="ty">Match</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> findFrom(s: <span class="ty">StringView</span>, from: <span class="ty">int</span>): ?<a href="../../../std/regex/Match/"><span class="ty">Match</span></a></code></pre>
 <p>Returns the leftmost match at or after the byte offset <code>from</code>; <code>null</code> where there is none
 or <code>from</code> lies past the end of the text.</p>
 </section>
 <section class="member" id="method.findAll">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> findAll(s: <span class="ty">StringView</span>): <span class="ty">Matches</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> findAll(s: <span class="ty">StringView</span>): <a href="../../../std/regex/Matches/"><span class="ty">Matches</span></a></code></pre>
 <p>Returns every match in turn, left to right, none overlapping; an empty match right after a
 match is skipped.</p>
 </section>

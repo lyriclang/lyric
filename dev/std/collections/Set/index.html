@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -35,8 +35,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/collections/">std.collections</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Set</span></nav>
 <h1>class Set</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Set</span>&lt;<span class="ty">T</span> :: [<span class="ty">Hashable</span>], <span class="ty">H</span> :: [<span class="ty">Hasher</span>] = <span class="ty">DefaultHasher</span>&gt; :: <span class="ty">Iterable</span> &amp; <span class="ty">Contains</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Set</span>&lt;<span class="ty">T</span> :: [<a href="../../../std/core/Hashable/"><span class="ty">Hashable</span></a>], <span class="ty">H</span> :: [<a href="../../../std/core/Hasher/"><span class="ty">Hasher</span></a>] = <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt; :: <a href="../../../std/core/Iterable/"><span class="ty">Iterable</span></a> &amp; <a href="../../../std/core/Contains/"><span class="ty">Contains</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
 <p class="conforms">Conforms to <code>Iterable</code>, <code>Contains&lt;T&gt;</code>, <code>FromArrayLiteral&lt;T&gt;</code>, <code>Equatable</code>, <code>Debug</code>, <code>Display</code>, <code>FromIterator&lt;T&gt;</code>, <code>Clone</code>.</p>
 <p>A hash set: values, each once, in no order of its own.</p>
 <p>It is a <a href="../../../std/collections/Map/">Map</a>'s keys over the same table, so membership, insertion and removal take expected
@@ -73,22 +74,22 @@ set. Not safe across threads.</p>
 <p>Removes every value.</p>
 </section>
 <section class="member" id="method.iter">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <span class="ty">MapKeysIter</span>&lt;<span class="ty">T</span>, <span class="ty">bool</span>, <span class="ty">H</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <a href="../../../std/collections/MapKeysIter/"><span class="ty">MapKeysIter</span></a>&lt;<span class="ty">T</span>, <span class="ty">bool</span>, <span class="ty">H</span>&gt;</code></pre>
 <p>Returns an iterator over the values, in no order of the set's own.</p>
 <h4 id="panics">Panics</h4>
-<p>The next pull panics (<code>LYR-RT0016</code>) after a value is inserted or removed, or the set
+<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a value is inserted or removed, or the set
 cleared, while the iterator walks.</p>
 </section>
 <section class="member" id="method.new">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">DefaultHasher</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt;</code></pre>
 <p>Creates an empty set hashing with the process's key; its order differs from run to run.</p>
 </section>
 <section class="member" id="method.of">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> of(xs: <span class="ty">T</span>[]): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">DefaultHasher</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> of(xs: <span class="ty">T</span>[]): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt;</code></pre>
 <p>Creates a set of the array's elements, each once.</p>
 </section>
 <section class="member" id="method.withCapacity">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> withCapacity(n: <span class="ty">int</span>): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">DefaultHasher</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> withCapacity(n: <span class="ty">int</span>): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt;</code></pre>
 <p>Creates an empty set with room for <code>n</code> values before it grows.</p>
 <h4 id="panics">Panics</h4>
 <p>When <code>n</code> is negative.</p>
@@ -123,7 +124,7 @@ cleared, while the iterator walks.</p>
 <p>Returns whether the two sets have no value in common.</p>
 </section>
 <section class="member" id="method.fromLiteral">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromLiteral(items: <span class="ty">T</span>[]): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">DefaultHasher</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromLiteral(items: <span class="ty">T</span>[]): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt;</code></pre>
 </section>
 <section class="member" id="method.equals">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> equals(o: <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">H</span>&gt;): <span class="ty">bool</span></code></pre>
@@ -132,16 +133,16 @@ cleared, while the iterator walks.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debug(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.debugTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.show">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> show(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.showTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.fromIter">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">DefaultHasher</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<a href="../../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 </section>
 <section class="member" id="method.clone">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> clone(): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <span class="ty">H</span>&gt;</code></pre>

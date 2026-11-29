@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -50,15 +50,16 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/io/">std.io</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">IoError</span></nav>
 <h1>struct IoError</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">IoError</span> :: [<span class="ty">Error</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">IoError</span> :: [<a href="../../../std/core/Error/"><span class="ty">Error</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Error</code>.</p>
 <p>The error every input and output throws: its kind, the path it concerns, what more is known,
 and what caused it. The cause is the field <code>inner</code>: <code>Error</code> asks for a method <code>cause()</code>, and a
 field and a method of one type cannot share a name.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.kind">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> kind: <span class="ty">IoErrorKind</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> kind: <a href="../../../std/io/IoErrorKind/"><span class="ty">IoErrorKind</span></a></code></pre>
 </section>
 <section class="member" id="field.path">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> path: ?<span class="ty">string</span></code></pre>
@@ -67,7 +68,7 @@ field and a method of one type cannot share a name.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> detail: <span class="ty">string</span> = <span class="str">""</span></code></pre>
 </section>
 <section class="member" id="field.inner">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> inner: ?<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> inner: ?<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.message">
@@ -76,7 +77,7 @@ field and a method of one type cannot share a name.</p>
 <code>not found: data.txt</code>.</p>
 </section>
 <section class="member" id="method.cause">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cause(): ?<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cause(): ?<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 </section>
 </main>
 <aside class="on-this-page" aria-label="On this page">

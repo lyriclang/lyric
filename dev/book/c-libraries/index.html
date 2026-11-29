@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,362 +20,345 @@
 <div class="sidebar-bar"><span class="where">C libraries</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a class="current" href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a class="current" href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>C libraries</h1>
-<p>Lyric compiles through C, and C is the one language it talks to directly. This chapter shows how a
-package calls C, brings C of its own, compiles a C library from its source, and links one — prebuilt,
-from the system, or from an SDK that lies somewhere on your machine. Three complete packages go
-along: <a href="https://github.com/lyriclang/lyric/blob/main/examples/ffi"><code>examples/ffi</code></a> calls C of its own, <a href="https://github.com/lyriclang/lyric/blob/main/examples/native-prebuilt"><code>examples/native-prebuilt</code></a>
-links prebuilt archives and a macOS framework, and <a href="https://github.com/lyriclang/lyric/blob/main/examples/raylib"><code>examples/raylib</code></a> builds a real library
-from its source and calls it through bindings made from its header.</p>
-<h2 id="calling-c">Calling C</h2>
-<p>A C function is declared with <code>extern &quot;C&quot;</code> and called like any other. The C library is always
-there, so a program can call <code>abs</code> right away:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<p>Lyric compiles through C, and C is the one foreign language it talks to directly. This chapter
+covers declaring and calling C functions, sharing structs, enums, interfaces, strings, pointers,
+callbacks, and GC handles across the boundary, loading shared libraries dynamically, generating
+bindings from headers, and linking native code in <code>lyric.toml</code> and <code>build.lyr</code>.</p>
+<p>Complete working packages live in <a href="https://github.com/lyriclang/lyric/blob/main/examples/ffi"><code>examples/ffi</code></a>,
+<a href="https://github.com/lyriclang/lyric/blob/main/examples/native-prebuilt"><code>examples/native-prebuilt</code></a>, and
+<a href="https://github.com/lyriclang/lyric/blob/main/examples/raylib"><code>examples/raylib</code></a>.</p>
+<h2 id="calling-c-with-extern-c">Calling C with <code>extern &quot;C&quot;</code><a class="heading-anchor" href="#calling-c-with-extern-c" aria-label="Link to this section">#</a></h2>
+<p>Declare a C function with <code>extern &quot;C&quot; fn</code> (or group several inside an <code>extern &quot;C&quot; { ... }</code> block).
+Because the C standard library is always linked, libc functions like <code>abs</code>, <code>strlen</code>, or <code>printf</code>
+can be called right away:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">CStr</span> }, io { println } };
 
-<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span> abs(n: <span class="ty">int32</span>): <span class="ty">int32</span>;
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> abs(n: <span class="ty">int32</span>): <span class="ty">int32</span>;
+    <span class="kw">fn</span> strlen(s: <span class="ty">CStr</span>): <span class="ty">uint</span>;
+}
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    println(<span class="str">f"</span>{abs(-<span class="num">7</span>)}<span class="str">"</span>);
-}</code></pre>
-<pre class="output"><code>7</code></pre>
-<p>The declaration has to say what C says: C's <code>int</code> is 32 bits, so the parameter is an <code>int32</code>, not
-Lyric's 64-bit <code>int</code>. The compiler checks that every type of an <code>extern &quot;C&quot;</code> function can cross into
-C — integers by their width, <code>float</code>, <code>bool</code>, <code>Ptr&lt;T&gt;</code>, <code>CStr</code>, structs marked <code>@Layout(C)</code> — and
-refuses the others. <code>std.ffi</code> has the types for pointers, C strings and callbacks.</p>
-<p>An enum C knows is marked <code>@Layout(C)</code> — C's <code>int</code> — or with its integer type, <code>@Layout(uint8)</code>.
-Its variants are the integers C gives its constants: written after <code>=</code>, else one more than the
-variant before, the first 0, as C counts them:</p>
-<pre><code class="language-text">@Layout(C)
-enum Mode :: [CEnum] { Read = 1, Write = 2, Exec = 4, After }</code></pre>
-<p>Such an enum crosses as its integer, both ways; an integer C hands back that no variant is gives a
-panic, <code>LYR-RT0021</code>, before any <code>match</code> could miss it. Where C keeps the integer as a plain <code>int</code> —
-a struct's field, a constant of a binding —, <code>std.ffi</code>'s <code>CEnum</code> reads it: <code>Mode.from(n)</code> is the
-variant or <code>null</code>, and <code>m.value()</code> gives the integer back.</p>
-<h2 id="c-in-the-package">C in the package</h2>
-<p>C sources of your own go into the package and are named in the manifest's <code>[native]</code> section:</p>
-<pre><code class="language-toml">[native]
-sources = ["native/*.c"]
-include = ["native/include"]</code></pre>
-<p>The build compiles them with the program, under its profile, and links them in; an <code>extern &quot;C&quot;</code>
-declaration in any module of the package calls them. A dependency's native part comes along with
-the dependency.</p>
-<p><code>defines</code> gives the sources their preprocessor definitions — the manifest's way of saying <code>-D</code>:</p>
-<pre><code class="language-toml">[native]
-sources = ["native/*.c"]
-defines = ["RAYLIB_STATIC", "LEVEL=2"]</code></pre>
-<p>Besides the directories of <code>include</code>, every source finds <code>&lt;lyric.h&gt;</code>, the toolchain's header for C
-that works with Lyric, and the <code>include</code> directories of each package your package names under
-<code>[dependencies]</code> — so a package that wraps a C library shares its headers with the packages that
-use it. Only direct dependencies count: a package does not see the headers of a package it never
-named.</p>
-<h2 id="prebuilt-libraries">Prebuilt libraries</h2>
-<p>A library you already have built goes into the package and is named by its path. A static library
-is an <strong>archive</strong>:</p>
-<pre><code class="language-toml">[native.x86_64-linux-gnu]
-archives = ["native/lib/x86_64-linux-gnu/libraylib.a"]
+    println(<span class="str">f"</span>{abs(-<span class="num">7</span>)}<span class="str"> </span>{strlen(<span class="str">"hello"</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>7 5</code></pre>
+<p>Match C's exact ABI types in <code>extern &quot;C&quot;</code> signatures: C's <code>int</code> is <code>int32</code> (32 bits), whereas
+Lyric's <code>int</code> is <code>int64</code> (64 bits). You can also rename a symbol with <code>= &quot;c_name&quot;</code>, or accept C
+variadic arguments with a trailing <code>, ...</code> (where <code>float32</code> promotes to <code>float</code> and smaller integers
+and <code>bool</code> promote to <code>int</code> according to C's default argument promotions).</p>
+<blockquote>
+<p><strong>Note:</strong> Calling an <code>extern &quot;C&quot;</code> function is <strong>not</strong> <code>unsafe</code> by itself; the compiler enforces
+at compile time (<code>LYR-SEM0099</code>) that every parameter and return type can cross into C (<code>int*</code>,
+<code>uint*</code>, <code>float</code>, <code>float32</code>, <code>bool</code>, <code>char</code>, <code>Ptr&lt;T&gt;</code>, <code>?Ptr&lt;T&gt;</code>, <code>CStr</code>, <code>?CStr</code>,
+<code>extern &quot;C&quot; fn(...)</code>, <code>?extern &quot;C&quot; fn(...)</code>, <code>@Layout(C)</code> structs/enums, and <code>@Layout(C)</code>
+interfaces). Managed Lyric types such as <code>string</code>, <code>T[]</code>, <code>Slice&lt;T&gt;</code>, <code>throws</code> clauses, and
+regular classes are refused.</p>
+</blockquote>
+<h2 id="c-strings-cstr-and-function-pointer-coercions">C strings (<code>CStr</code>) and function-pointer coercions<a class="heading-anchor" href="#c-strings-cstr-and-function-pointer-coercions" aria-label="Link to this section">#</a></h2>
+<p><code>CStr</code> (<code>std.ffi.CStr</code>) represents a borrowed NUL-terminated <code>const char *</code>; <code>?CStr</code> represents one
+that may be <code>NULL</code>. Call <code>cstr.length()</code> to count bytes before NUL or <code>try cstr.toString()</code> to
+decode UTF-8 into a Lyric <code>string</code> (throwing <code>Utf8Error</code> on invalid bytes).</p>
+<p>Passing a Lyric <code>string</code> where C expects <code>CStr</code> or <code>?CStr</code> converts without copying for the duration
+of the call — and this coercion works identically for <strong>both</strong> <code>extern &quot;C&quot;</code> declarations and
+<code>extern &quot;C&quot; fn(...)</code> function-pointer values (including <code>null</code> for <code>?CStr</code>):</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">CStr</span> }, io { println } };
 
-[native.x86_64-windows-gnu]
-archives = ["native/lib/x86_64-windows-gnu/libraylib.a"]</code></pre>
-<p>An archive is built for one target, so it goes into the table of that target's triple. The tables
-layer: <code>[native]</code> holds for every build, <code>[native.linux]</code> and its siblings add to it for one system,
-and <code>[native.x86_64-linux-gnu]</code> and its siblings add to that for one target. Because the archive is
-named by its path, a build for another target links it from any machine:
-<code>lyric build --target x86_64-windows-gnu</code> on Linux links the Windows archive. On Windows the
-archive must be built for the GNU ABI — by MinGW or <code>zig cc</code>; one built by MSVC does not link.</p>
-<p>A <strong>shared library</strong> is a <code>.so</code>, a <code>.dylib</code> or a DLL, named in <code>dylibs</code>:</p>
-<pre><code class="language-toml">[native.linux]
-dylibs = ["native/linux/libgreet.so"]
-
-[native.macos]
-dylibs = ["native/macos/libgreet.dylib"]
-
-[native.windows]
-dylibs = [{ dll = "native/windows/greet.dll", lib = "native/windows/libgreet.dll.a" }]</code></pre>
-<p>On Windows the link reads the DLL's import library, so an entry names both. The build puts every
-shared library beside each binary it makes — <code>lyric build</code>, <code>run</code>, <code>test</code> and <code>bench</code> — and the
-binary looks there first: copy the directory, and the program runs anywhere. For that the library
-has to name itself by its file name, which most do; one that names the directory it was built in is
-refused with <code>LYR-BLD0006</code>, and the message says how to rename it.</p>
-<p>A prebuilt file has to be part of the package — under <code>native/</code>, or named in <code>[package] include</code> —
-because that is what the package is when someone else gets it from git, and what the lock holds
-the bytes of. When you replace one, the next build links again, even if the file kept its time.</p>
-<h2 id="c-from-its-source">C from its source</h2>
-<p>Most C libraries are easiest to build from their own source, with the program. You don't copy the
-source into your package: <code>[native.vendor]</code> names it as a <strong>source tree</strong>, and the native part's
-paths reach into it with <code>@name/</code>:</p>
-<pre><code class="language-toml">[native.vendor]
-raylib = { git = "https://github.com/raysan5/raylib", tag = "5.5" }
-
-[native]
-sources = ["@raylib/src/rcore.c", "@raylib/src/rshapes.c", "@raylib/src/utils.c"]
-include = ["@raylib/src"]
-defines = ["PLATFORM_DESKTOP"]</code></pre>
-<p>A tree from git names its revision as a dependency does — <code>tag</code>, <code>branch</code>, <code>rev</code>, or none for the
-default branch. It is no package: it needs no <code>lyric.toml</code>, and every file of the revision is part
-of it. The build fetches it into your user cache, once for every project, and <code>lyric.lock</code> holds
-the commit and a hash of its content with <code>kind = &quot;native&quot;</code>; check the lock in, and every build reads
-the same C. <code>lyric update raylib</code> moves the tree to its branch's head or its tag's new commit, as
-it does a package.</p>
-<p>A tree can also be a release file — a <code>.tar.gz</code> or a <code>.zip</code> — at a URL, pinned by its SHA-256:</p>
-<pre><code class="language-toml">[native.vendor]
-sqlite = { url = "https://www.sqlite.org/2024/sqlite-amalgamation-3460000.zip", hash = "sha256:…" }</code></pre>
-<p>The build loads the file once, checks its hash, and unpacks it, leaving out the single top directory
-most release files have. You don't compute the hash yourself: <code>lyric add</code> loads the file and writes
-the line with it,</p>
-<pre><code class="language-sh">lyric add sqlite --vendor --url https://www.sqlite.org/2024/sqlite-amalgamation-3460000.zip
-lyric add raylib --vendor --git https://github.com/raysan5/raylib --tag 5.5</code></pre>
-<p>and a URL written without its hash is refused, the message giving the hash of what it loaded. A
-<code>.tar.xz</code> is not unpacked; take such a library from git.</p>
-<p>A tree is read only when a build needs it: one named only in <code>[native.windows]</code> is never fetched
-by a build for Linux. <code>--offline</code> reads the cache alone, and <code>--locked</code> refuses a tree the lock
-does not hold. Compiling a tree runs nothing of it — there is no script in it to trust.</p>
-<p>A tree belongs to the package that names it. If two packages of a program compile the same C, its
-symbols are defined twice and the link fails, naming both (<code>LYR-LNK0003</code>) — share a C library by wrapping it in one package
-that the others depend on.</p>
-<h2 id="bindings-from-the-header">Bindings from the header</h2>
-<p>Declaring every function by hand is where binding C gets tedious. A library's header already says
-what it has, so the build can write the declarations for you:</p>
-<pre><code class="language-toml">[native]
-sources  = ["@raylib/src/rcore.c", "@raylib/src/rshapes.c", "@raylib/src/utils.c"]
-include  = ["@raylib/src"]
-bindings = [{ header = "@raylib/src/raylib.h", module = "rl" }]</code></pre>
-<p>The build reads <code>raylib.h</code> with the C compiler, as your package's sources see it — the same
-<code>include</code> and <code>defines</code>, for the target you build for — and makes the module <code>rl</code> of your package:
-in a package <code>game</code>, <code>game.rl</code>. You import it like any module you wrote:</p>
-<pre><code class="language-text">import game.rl { InitWindow, WindowShouldClose, BeginDrawing, EndDrawing, CloseWindow };
-
-fn main(): void {
-    InitWindow(800, 450, "hello");
-    while (!WindowShouldClose()) {
-        BeginDrawing();
-        EndDrawing();
+<span class="kw">fn</span> measure(s: ?<span class="ty">CStr</span>): <span class="ty">int</span> {
+    <span class="kw">if</span> (<span class="kw">let</span> text = s) {
+        <span class="kw">return</span> text.length();
     }
-    CloseWindow();
-}</code></pre>
-<p>The module holds the header's functions as <code>extern &quot;C&quot;</code> declarations — a variadic one with its
-<code>...</code> —, its structs as <code>@Layout(C)</code> structs, its enums as constants with the enum's name as their
-type, its typedefs as aliases, its pointers to functions as <code>extern &quot;C&quot; fn</code> types, and every
-<code>#define</code> that is one number or one string as a constant. Names stay C's: <code>InitWindow</code>, not
-<code>initWindow</code>. A name Lyric reserves gets a <code>_</code> after it — a parameter <code>in</code> is <code>in_</code>, a type
-<code>string</code> is <code>string_</code> — and no lint looks at the module, since you did not write it.</p>
-<p>The types are what each C type is <strong>on your target</strong>: a <code>long</code> is <code>int</code> on Linux and macOS and
-<code>int32</code> on Windows, a <code>char</code> is <code>uint8</code> on Linux for Arm, so the module is made for every target
-you build for. A pointer may be null, so <code>const char *</code> is <code>?CStr</code> — a string goes in as it is —
-and <code>T *</code> is <code>?Ptr&lt;T&gt;</code>, as a parameter, as a result and as a struct's field: a <code>?Ptr</code> is one word,
-C's pointer, and a null C left in a struct reads as <code>null</code>. A pointer to a function is its type in a
-field, never optional, and a null there is yours to look for. A struct the header names without its
-fields is a <code>Ptr&lt;void&gt;</code> behind its pointer.</p>
-<p>A struct's fields are <code>var</code>, as C's are: write them in place.</p>
-<pre><code class="language-text">var at = Vector2 { x = 400.0, y = 225.0 };
-at.x += 240.0 * GetFrameTime();</code></pre>
-<p>What the module cannot hold is left out and listed at its end, with the place in the header and why:</p>
-<pre><code class="language-text">// Left out:
-// - union Any (geo.h:16): a union does not cross
-// - geo_twice (geo.h:27): a static or inline function has no symbol to link
-// - GEO_SQ (geo.h:10): a function-like macro is no declaration</code></pre>
-<p>Unions, bit fields, function-like macros, <code>static inline</code> functions and variables are not in it;
-for one of those, write the declaration yourself, or a small C function in your package that wraps
-it. The module is made again only when the header, a header it includes, <code>include</code>, <code>defines</code>, the
-target or the toolchain changes.</p>
-<p>To see the module — or to keep it in your package instead of making it every build —, write it
-out:</p>
-<pre><code class="language-sh">lyric bindgen native/geo.h &gt; src/geo.lyr</code></pre>
-<p><code>lyric bindgen</code> uses the package's <code>include</code> and <code>defines</code>, <code>--target</code> picks another target, and a
-path <code>@name/…</code> reads a header of a source tree. A header that does not compile stops the build with
-<code>LYR-BLD0005</code> and what the C compiler said; a module that also lies under <code>src/</code> is
-<code>LYR-RES0016</code>.</p>
-<h2 id="libraries-of-the-system">Libraries of the system</h2>
-<p><code>libs</code> links libraries by name — <code>&quot;m&quot;</code> is <code>-lm</code>. What a build needs only on one system goes into a
-table for that system:</p>
-<pre><code class="language-toml">[native.linux]
-libs = ["X11"]
+    <span class="kw">return</span> -<span class="num">1</span>;
+}
 
-[native.windows]
-libs = ["gdi32", "winmm"]</code></pre>
-<p><code>[native.linux]</code>, <code>[native.windows]</code> and <code>[native.macos]</code> add to <code>[native]</code> for a build for that
-system. A build for Windows links Windows' system libraries from any machine; a library of a Linux
-system is found only when you build on Linux.</p>
-<p>A library installed on the machine often knows best how it is linked, and tells <code>pkg-config</code>.
-<code>pkgConfig</code> asks it:</p>
-<pre><code class="language-toml">[native.linux]
-pkgConfig = ["sdl2", "zlib"]</code></pre>
-<p>The build runs <code>pkg-config --cflags --libs sdl2 zlib</code>; the include directories and definitions it
-answers go to your package's C sources (and to its bindings), the libraries and flags to the link.
-<code>PKG_CONFIG</code> names another <code>pkg-config</code>. Its answer is about this machine, so it holds for a build
-for this machine only: a build for another target stops with <code>LYR-BLD0004</code>.</p>
-<p>On macOS, system libraries come as <strong>frameworks</strong>:</p>
-<pre><code class="language-toml">[native.macos]
-frameworks = ["Cocoa", "IOKit", "CoreVideo"]</code></pre>
-<p>Each is linked as <code>-framework Cocoa</code>. A framework is part of the macOS SDK, which only a Mac has,
-and the C compiler finds it for the Mac it runs on: a build for macOS from Linux or Windows — or
-for an Intel Mac from an Apple-silicon one — stops with <code>LYR-BLD0004</code>; build it on the Mac it is
-for. <code>frameworks</code>
-belongs in <code>[native.macos]</code> or a macOS triple's table; anywhere else it is refused.</p>
-<h2 id="a-library-from-an-sdk">A library from an SDK</h2>
-<p>Many libraries come as an SDK you unpack somewhere: SDL3 for Windows, say, with the import library
-<code>libSDL3.dll.a</code> under <code>lib/</code> and <code>SDL3.dll</code> under <code>bin/</code>. Where that lies differs from machine to
-machine, so the manifest cannot name it. A <strong>build script</strong> can: <code>build.lyr</code> at the package's root
-is a program that runs before the package compiles, and <code>std.build</code> is how it talks to the build.</p>
-<pre><code class="language-text">// build.lyr
-import std.build;
-import std.os;
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> fnPtr: <span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(?<span class="ty">CStr</span>) -&gt; <span class="ty">int</span> = measure;
+    println(<span class="str">f"</span>{fnPtr(<span class="str">"lyric"</span>)}<span class="str"> </span>{fnPtr(<span class="kw">null</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>5 -1</code></pre>
+<h2 id="layoutc-structs-enums-and-interfaces"><code>@Layout(C)</code> structs, enums, and interfaces<a class="heading-anchor" href="#layoutc-structs-enums-and-interfaces" aria-label="Link to this section">#</a></h2>
+<h3 id="structs">Structs<a class="heading-anchor" href="#structs" aria-label="Link to this section">#</a></h3>
+<p>By default, the compiler is free to reorder or optimize struct fields. Mark a struct <code>@Layout(C)</code> to
+keep its fields in declaration order using the target's C ABI alignment and padding rules. Use <code>var</code>
+on fields that C or Lyric mutates in place.</p>
+<h3 id="enums-and-cenum">Enums and <code>CEnum</code><a class="heading-anchor" href="#enums-and-cenum" aria-label="Link to this section">#</a></h3>
+<p>An enum without payloads marked <code>@Layout(C)</code> (C's <code>int</code>) or <code>@Layout(uint8)</code> (or any fixed-width
+integer type) crosses C by value as that integer. Variants count up from <code>0</code>, or from any explicit
+integer literal after <code>=</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">CEnum</span> };
 
-fn main(): void {
-    build.rerunIfEnvChanged("SDL3_DIR");
-    if (let sdk = os.env("SDL3_DIR")) {
-        build.linkSearch(f"{sdk}/x86_64-w64-mingw32/lib");
-        build.linkLib("SDL3");
-        build.besideBinary(f"{sdk}/x86_64-w64-mingw32/bin/SDL3.dll");
-    } else {
-        build.warn("set SDL3_DIR to the SDL3 SDK");
-    }
-}</code></pre>
+@Layout(<span class="ty">C</span>)
+<span class="kw">enum</span> <span class="ty">Mode</span> :: <span class="ty">CEnum</span> {
+    <span class="ty">Read</span> = <span class="num">1</span>,
+    <span class="ty">Write</span> = <span class="num">2</span>,
+    <span class="ty">Exec</span> = <span class="num">4</span>,
+    <span class="ty">After</span>,
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>If C returns an integer that matches no variant, Lyric panics immediately with <code>LYR-RT0021</code>. Where
+a C struct stores an enum as a plain integer field, conform the enum to <code>CEnum</code> to get <code>Mode.from(n)</code>
+(returning <code>?Mode</code>) and <code>mode.value()</code>.</p>
+<h3 id="layoutc-interfaces-abi-stable-vtables"><code>@Layout(C)</code> interfaces (ABI-stable vtables)<a class="heading-anchor" href="#layoutc-interfaces-abi-stable-vtables" aria-label="Link to this section">#</a></h3>
+<p>For plugin boundaries between a Lyric host and a Lyric-built shared library (<code>--lib --shared</code>), you
+can mark a <code>pub interface</code> with <code>@Layout(C)</code>. The compiler fixes its vtable layout in declaration
+order and records a layout hash that <code>Library.verifyInterface&lt;I&gt;()</code> checks at load time.</p>
+<h3 id="nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (<code>?extern &quot;C&quot; fn(...)</code>)<a class="heading-anchor" href="#nullable-c-function-pointers-extern-c-fn" aria-label="Link to this section">#</a></h3>
+<p>A C struct of optional callbacks can use <code>?extern &quot;C&quot; fn(...)</code> directly as a field type. It occupies
+one C function pointer with <code>NULL</code> representing <code>null</code>, and narrows cleanly with <code>if (let cb = ...)</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">struct</span> <span class="ty">Hooks</span> {
+    onDone: ?<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> double(x: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> x * <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> empty = <span class="ty">Hooks</span> { onDone = <span class="kw">null</span> };
+    <span class="kw">let</span> active = <span class="ty">Hooks</span> { onDone = double };
+    <span class="kw">let</span> r1 = <span class="kw">if</span> (<span class="kw">let</span> f = empty.onDone) f(<span class="num">21</span>) <span class="kw">else</span> -<span class="num">1</span>;
+    <span class="kw">let</span> r2 = <span class="kw">if</span> (<span class="kw">let</span> f = active.onDone) f(<span class="num">21</span>) <span class="kw">else</span> -<span class="num">1</span>;
+    println(<span class="str">f"</span>{r1}<span class="str"> </span>{r2}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>-1 42</code></pre>
+<h2 id="unsafe.and-ptrt"><code>unsafe { ... }</code> and <code>Ptr&lt;T&gt;</code><a class="heading-anchor" href="#unsafe.and-ptrt" aria-label="Link to this section">#</a></h2>
+<p><code>Ptr&lt;T&gt;</code> (<code>std.ffi.Ptr</code>) is a non-null pointer to <code>T</code> (<code>?Ptr&lt;T&gt;</code> may be <code>null</code>). Operations that
+dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
+<code>unsafe { ... }</code> statement block, where you take responsibility for pointer validity, alignment, and
+lifetimes:</p>
 <ul>
-<li><strong><code>linkSearch(dir)</code></strong> tells the link where to look for the libraries of <code>linkLib</code> and of <code>libs</code>,
-before the linker's own directories. For Windows it finds a MinGW SDK's <code>libX.dll.a</code> too. The
-directory is never written into the program: the binary does not depend on where the build found
-the library.</li>
-<li><strong><code>besideBinary(paths…)</code></strong> copies files into the directory of every binary the build makes — of
-<code>lyric build</code> and <code>lyric run</code>, of <code>lyric test</code> and <code>lyric bench</code>. A binary looks for shared
-libraries in its own directory first, so the program starts from wherever you copy it, as long as
-<code>SDL3.dll</code> comes along. A file that is not there, or two files with one name, stop the build with
-<code>LYR-BLD0006</code> — <code>lyric explain LYR-BLD0006</code> says more.</li>
-<li><strong><code>rerunIfEnvChanged(names…)</code></strong> runs the script again when <code>SDL3_DIR</code> changes. A script runs only
-when something it depends on changed; without this line, a new value would keep what the last run
-asked.</li>
+<li><strong><code>Ptr.of(&amp;place)</code></strong>: takes a pointer to a mutable local <code>var</code>, a <code>var</code> struct field, or an array
+element <code>&amp;xs[i]</code> (must not outlive the storage).</li>
+<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>.</li>
+<li><strong><code>p.offset(n)</code> / <code>p.cast&lt;U&gt;()</code></strong>: advances by <code>n</code> elements of <code>T</code>, or reinterprets as <code>Ptr&lt;U&gt;</code>.</li>
+<li><strong><code>p.address()</code> / <code>Ptr&lt;T&gt;.fromAddress(addr)</code></strong>: converts to/from a raw <code>uint</code> address (<code>address()</code>
+is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>
+<li><strong><code>alloc&lt;T&gt;(count)</code> / <code>free(p)</code> / <code>copyBytes(dst, src, count)</code></strong>: zero-initialized C heap
+allocation (<code>calloc</code>), deallocation (<code>free</code>), and overlap-safe byte copying (<code>memmove</code>).</li>
+<li><strong>Safe array/slice pointers</strong>: <code>xs.asPtr()</code> and <code>slice.asPtr()</code> obtain a <code>Ptr&lt;T&gt;</code> without <code>unsafe</code>
+(the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).</li>
+<li><strong>Equality &amp; hashing</strong>: <code>Ptr&lt;T&gt;</code> conforms to <code>Equatable &amp; Hashable</code>, so pointers can be compared
+with <code>==</code> and used as keys in <code>Map</code> or <code>Set</code>.</li>
 </ul>
-<p>The root package's build script always runs. A dependency's runs only where your manifest trusts
-it, under <code>[trust] build-scripts = [&quot;name&quot;]</code>: a build script is a program, and you decide whose
-programs run on your machine.</p>
-<h2 id="c-a-build-script-compiles">C a build script compiles</h2>
-<p>The manifest says what is always so. A build script decides what depends on the build — the target,
-the profile, the environment. <code>build.target()</code> tells it what the build is for:</p>
-<pre><code class="language-text">// build.lyr
-import std.build;
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std {
+    ffi { <span class="ty">Ptr</span>, alloc, copyBytes, free },
+    io { println },
+};
 
-fn main(): void {
-    let target = build.target();
-    let lua = build.cLibrary("lua").sources("@lua/src/*.c").include("@lua/src").flags("-O2");
-    if (target.os == .Windows) {
-        lua.define("LUA_USE_WINDOWS");
-    } else {
-        lua.define("LUA_USE_POSIX");
+@Layout(<span class="ty">C</span>)
+<span class="kw">struct</span> <span class="ty">Pair</span> {
+    <span class="kw">var</span> a: <span class="ty">int</span>,
+    <span class="kw">var</span> b: <span class="ty">int</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> pair = <span class="ty">Pair</span> { a = <span class="num">10</span>, b = <span class="num">20</span> };
+    <span class="kw">let</span> xs = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>];
+    <span class="kw">let</span> seen = <span class="ty">Map</span>&lt;<span class="ty">Ptr</span>&lt;<span class="ty">int</span>&gt;, <span class="ty">string</span>&gt;.new();
+
+    unsafe {
+        <span class="kw">let</span> pb = <span class="ty">Ptr</span>.of(&amp;pair.b);
+        pb.write(<span class="num">99</span>);
+        <span class="kw">let</span> pSame = <span class="ty">Ptr</span>&lt;<span class="ty">int</span>&gt;.fromAddress(pb.address());
+        seen.insert(pb, <span class="str">"pair-b"</span>);
+
+        <span class="kw">let</span> px = <span class="ty">Ptr</span>.of(&amp;xs[<span class="num">1</span>]);
+        px.write(<span class="num">77</span>);
+
+        <span class="kw">let</span> buf = alloc&lt;<span class="ty">uint8</span>&gt;(<span class="num">4</span>);
+        buf.write(<span class="num">65u8</span>);
+        buf.offset(<span class="num">1</span>).write(<span class="num">66u8</span>);
+        copyBytes(buf.offset(<span class="num">2</span>), buf, <span class="num">2</span>);
+        println(<span class="str">f"</span>{pair.b}<span class="str"> </span>{xs[<span class="num">1</span>]}<span class="str"> </span>{pb == pSame}<span class="str"> </span>{seen.get(pSame) ?? <span class="str">"-"</span>}<span class="str"> </span>{buf.offset(<span class="num">2</span>).read()}<span class="str"> </span>{buf.offset(<span class="num">3</span>).read()}<span class="str">"</span>);
+        free(buf);
     }
-    lua.compile();
-    if (target.os == .MacOS) {
-        build.linkFramework("Accelerate");
-    }
-}</code></pre>
-<p><strong><code>cLibrary(name)</code></strong> is a C library the script compiles with the program. Its <code>define</code>s and
-<code>flags</code> are its own — your package's other C does not see them, so a flag one library needs does
-not change another. Its sources see their own <code>include</code> first, then what the package's sources see.
-Its paths are your package's or a source tree's, as in the manifest.</p>
-<p><code>target()</code> holds the <code>triple</code>, the <code>os</code> and <code>arch</code> as <code>Platform</code> and <code>Arch</code> name them, and whether
-the build <code>isHost</code>. The script also has the manifest's keys as calls — <code>linkLib</code>, <code>linkArchive</code>,
-<code>linkFramework</code>, <code>pkgConfig</code> —, for what it decides while it runs.</p>
-<p>Some libraries are built by their own build system — CMake, a <code>configure</code> script. <strong><code>cEnv()</code></strong>
-gives the environment they compile C under with Lyric's C compiler, for the build's target: <code>CC</code>,
-<code>AR</code> and <code>CFLAGS</code>, to hand to a <code>std.process.Command</code>. Run the library's build into <code>outDir()</code>,
-then link what it made with <code>linkArchive</code>. <strong><code>vendorDir(&quot;name&quot;)</code></strong> is where a source tree lies —
-the tree is fetched when the script first asks, and the script runs again from its start, so ask
-before doing anything you would not do twice.</p>
-<h2 id="a-library-for-c">A library for C</h2>
-<p>The other way round: <strong><code>lyric build --lib</code></strong> builds a package's <code>src/lib.lyr</code> as a library a C
-program links. Its <code>@Export</code> functions are C functions, declared in the header beside it. Under
-<code>out/&lt;profile&gt;/&lt;target&gt;/</code> it writes <code>lib&lt;name&gt;.a</code> and <code>&lt;name&gt;.h</code>, and with <code>--shared</code> a shared library
-instead of the archive. <a href="https://github.com/lyriclang/lyric/blob/main/examples/embedded-host"><code>examples/embedded-host</code></a> is such a C program.</p>
-<p>The archive holds the library, the runtime and the <strong>archives of the packages' native parts</strong>, so a C
-program links one file. What it links beside that file, the build says once the archive is written:</p>
-<pre><code class="language-text">note: link out/debug/x86_64-linux-gnu/libcalc.a with out/debug/x86_64-linux-gnu/libgreet.so -lrt -lpthread -lm -ldl -lunwind</code></pre>
-<p>That covers the packages' shared libraries (<code>dylibs</code>), which lie beside the archive, and their
-libraries by name with the directories they are searched in. It also covers what <code>pkg-config</code> gave,
-the frameworks, and the system's libraries the runtime calls. Hand those words to the C compiler after the
-archive, in that order. They are the target's: a build for Windows says <code>-lshell32 -lws2_32</code>, and one
-for macOS often says nothing. <code>--json</code> gives the same words as the artifact's <code>linkArgs</code>, for a
-script or a build system to take:</p>
-<pre><code class="language-text">{"type":"artifact","version":1,"kind":"library","name":"calc","path":"…/libcalc.a","linkArgs":["…/libgreet.so","-lrt","-lpthread","-lm","-ldl","-lunwind"]}</code></pre>
-<p>Where the C program finds a shared library while it runs is the program's own choice. Put the
-files beside it and give it a run path of its own directory (<code>-Wl,-rpath,$ORIGIN</code>, on macOS
-<code>-Wl,-rpath,@executable_path</code>); Windows looks there first anyway. A shared library made with
-<code>--shared</code> is linked against all of this itself, so nothing is said beside it, and only the packages'
-shared libraries lie beside it.</p>
-<h2 id="when-the-link-fails">When the link fails</h2>
-<p>The compiler trusts an <code>extern</code> declaration; the linker checks it. When the link fails, the
-build reads what the linker said and points where the fix belongs:</p>
-<pre><code class="language-text">error[LYR-LNK0001]: nothing the link takes defines 'sqlite3_libversion'
- --&gt; src/main.lyr:1:1
-  |
-1 | extern "C" fn sqlite3_libversion(): CStr;
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declared here, and defined nowhere the link looks
-  |
-  = help: name the library that defines it in the package's [native] — 'libs', 'archives', 'frameworks' or 'pkgConfig' — or link it from the build script</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>99 77 true pair-b 65 66</code></pre>
+<p>Calling <code>Ptr.of</code>, <code>Ptr.read</code>, <code>Ptr.write</code>, <code>Ptr.offset</code>, <code>Ptr.cast</code>, <code>Ptr.fromAddress</code>, <code>alloc</code>,
+<code>free</code>, <code>copyBytes</code>, or <code>GcHandle.from</code> outside <code>unsafe { ... }</code> is rejected with <code>LYR-SEM0233</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0233/"><code>LYR-SEM0233</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">Ptr</span> };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> x = <span class="num">1</span>;
+    <span class="kw">let</span> _ = <span class="ty">Ptr</span>.of(&amp;x);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Warning:</strong> <code>unsafe { ... }</code> is a <strong>statement block</strong>, not an expression (<code>LYR-PAR0067</code>), so
+assign to an outer <code>var</code> instead of writing <code>let x = unsafe { ... };</code>. An <code>unsafe</code> block that
+contains no memory operation triggers the <code>unused-unsafe</code> warning (<code>LYR-SEM0234</code>).</p>
+</blockquote>
+<h2 id="callbacks-gchandlet-and-errors-across-c">Callbacks, <code>GcHandle&lt;T&gt;</code>, and errors across C<a class="heading-anchor" href="#callbacks-gchandlet-and-errors-across-c" aria-label="Link to this section">#</a></h2>
 <ul>
-<li><strong><code>LYR-LNK0001</code></strong> — a symbol nothing defines, at the <code>extern</code> line that declares it. Most often
-the library is not named yet; else the name differs from the header's.</li>
-<li><strong><code>LYR-LNK0002</code></strong> — a library or framework the linker does not find, at the manifest line that
-names it (or naming the build script or <code>pkgConfig</code> that did). Install its development package,
-or let <code>pkgConfig</code> say where it lies.</li>
-<li><strong><code>LYR-LNK0003</code></strong> — a symbol two packages define, naming both.</li>
+<li><strong>Stateless function pointers</strong>: a top-level <code>fn</code> or non-capturing lambda converts directly to
+<code>extern &quot;C&quot; fn(...)</code> (for example, passing a comparator to <code>qsort</code>).</li>
+<li><strong>Capturing closures (<code>Callback&lt;C&gt;</code>)</strong>: when a C API takes a function pointer plus <code>void *userdata</code>
+(either as the first or last parameter), wrap a capturing closure in
+<code>Callback&lt;extern &quot;C&quot; fn(Ptr&lt;void&gt;, ...) -&gt; ...&gt;.new((...) =&gt; { ... })</code>, pass <code>cb.function</code> and
+<code>cb.userdata</code> to C, and call <code>cb.release()</code> once C will no longer invoke it.
+<ul>
+<li>A <code>void</code>-returning <code>Callback</code> invoked from an external OS thread created by C safely marshals the
+call back to the Lyric thread that created the callback.</li>
+<li>Calling a non-<code>void</code> callback from a non-Lyric thread panics with <code>LYR-RT0022</code>.</li>
 </ul>
-<p>Anything else the linker says comes as it is (<code>LYR-BLD0001</code>). A C source whose <code>#include</code> finds
-nothing also says which directories were searched — the package's <code>include</code>, then its
-dependencies'.</p>
-<p>A build says its steps as it goes: <code>Fetching raylib</code> the first time a source tree is read from git,
-<code>Binding</code> a module made from a header, <code>Compiling 7 of 9 C units of app</code> — those whose object is
-not cached yet; on a terminal a counter under it names each unit as it finishes — and <code>Linking</code>.
-To see the commands themselves, build with <strong><code>-v</code></strong>: each run of the C compiler, the archiver and
-the linker is said as it starts, <code>running: zig cc …</code>. What is up to date runs nothing, and says
-nothing.</p>
-<h2 id="loading-a-library-while-the-program-runs">Loading a library while the program runs</h2>
-<p>A library the program picks while it runs — a plugin — is not linked at all: <code>std.ffi</code>'s <code>Library</code>
-opens it by its path and looks up its functions by name. <a href="https://github.com/lyriclang/lyric/blob/main/examples/ffi"><code>examples/ffi</code></a> shows
-both, a library linked into the program and one loaded while it runs.</p>
-<h2 id="two-packages-to-read">Two packages to read</h2>
-<p><strong><a href="https://github.com/lyriclang/lyric/blob/main/examples/native-prebuilt"><code>examples/native-prebuilt</code></a></strong> brings a CRC-32 library prebuilt: one archive for
-each target under <code>native/lib/&lt;triple&gt;/</code>, named in the table of its triple, and the script that made them,
-<code>native/make-archives.sh</code> — the same zig makes the same bytes on any machine, so an archive in the package is one
-anybody can make again. On macOS it counts a text with CoreFoundation, a framework; elsewhere a few lines of C do
-it. The Lyric side declares one <code>extern</code> and never asks which.</p>
-<p><strong><a href="https://github.com/lyriclang/lyric/blob/main/examples/raylib"><code>examples/raylib</code></a></strong> is a window with a bouncing ball. Its whole C side is a manifest and
-a short build script:</p>
-<pre><code class="language-toml">[native.vendor]
-raylib = { url = "https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz", hash = "sha256:aea98ecf…" }
+</li>
+<li><strong>Pinning Lyric class objects (<code>GcHandle&lt;T&gt;</code>)</strong>: use <code>GcHandle.pin(obj)</code> to obtain a <code>Ptr&lt;void&gt;</code>
+via <code>handle.asPtr()</code> that keeps <code>obj</code> alive across GC cycles while C holds it. Inside a callback,
+recover the object inside <code>unsafe</code> via <code>GcHandle&lt;MyClass&gt;.from(userdata).get()</code> (<code>LYR-RT0023</code> on
+type mismatch), and call <code>handle.release()</code> when done.</li>
+<li><strong>Errors across C (<code>stash</code> / <code>takeStashed</code>)</strong>: <code>extern &quot;C&quot;</code> callbacks cannot <code>throw</code> through C
+stack frames. Instead, call <code>stash(err)</code> inside the callback and check <code>if (let e = takeStashed()) { throw e; }</code> right after the C call returns.</li>
+</ul>
+<h2 id="dynamic-shared-libraries-library">Dynamic shared libraries (<code>Library</code>)<a class="heading-anchor" href="#dynamic-shared-libraries-library" aria-label="Link to this section">#</a></h2>
+<p><code>std.ffi.Library</code> loads <code>.so</code>, <code>.dylib</code>, or <code>.dll</code> plugins at runtime (<code>Library</code> conforms to
+<code>Closeable</code>, so <code>using let lib = ...</code> closes it on scope exit):</p>
+<ul>
+<li><code>Library.open(path)</code> / <code>Library.openResident(path)</code> (pins permanently with <code>RTLD_NODELETE</code> /
+<code>GET_MODULE_HANDLE_EX_FLAG_PIN</code>).</li>
+<li><code>lib.symbol&lt;extern &quot;C&quot; fn(...)&gt;(name)</code> looks up a symbol and returns <code>?F</code>.</li>
+<li><code>try lib.verifyAbi()</code> checks that a Lyric-built shared library matches the host runtime ABI
+version; <code>try lib.verifyInterface&lt;I&gt;()</code> additionally verifies that the plugin exports <code>@Layout(C)</code>
+interface <code>I</code> with an identical vtable layout (throwing <code>IoError</code> on mismatch).</li>
+<li><code>lib.tryUnload()</code> runs a cooperative GC pass and unmaps the library only if no live objects,
+vtables, callbacks, or coroutine stacks still reference it, returning <code>UnloadResult</code> (<code>.Unloaded</code>,
+<code>.StillReferenced(reason)</code>, or <code>.KeptByPlatform</code>).</li>
+</ul>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { ffi { <span class="ty">Library</span> }, io { println } };
 
-[native]
-bindings = [{ header = "@raylib/src/raylib.h", module = "rl" }]
+@Layout(<span class="ty">C</span>)
+<span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Greeter</span> {
+    <span class="kw">fn</span> greet(delta: <span class="ty">int</span>): <span class="ty">int</span>;
+}
 
-[native.linux]
-libs = ["GL", "X11", "m", "pthread", "dl", "rt"]</code></pre>
-<p>The build fetches raylib's release once, checks its hash, compiles its sources as a <code>cLibrary</code> with the
-definitions raylib's own Makefile uses, and makes <code>bounce.rl</code> from <code>raylib.h</code> — <code>import bounce.rl { InitWindow, DrawCircleV, Color, Vector2 }</code>, and the program draws. raylib's colours are macros, which no binding holds: the
-example writes them out. It builds for Linux on Linux (X11 and OpenGL come from the system), for Windows from any
-machine, and for macOS on a Mac.</p>
-<p>The next chapter is about the work a program can do while it is compiled: <a href="../../book/comptime-and-macros/">comptime and
-macros</a>.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/diagnostics/">← What the compiler tells you</a><a class="next" href="../../book/comptime-and-macros/">Comptime and macros →</a></nav>
+<span class="kw">fn</span> loadPlugin(path: <span class="ty">string</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    using <span class="kw">let</span> lib = <span class="kw">try</span> <span class="ty">Library</span>.open(path);
+    <span class="kw">try</span> lib.verifyAbi();
+    <span class="kw">try</span> lib.verifyInterface&lt;<span class="ty">Greeter</span>&gt;();
+    <span class="kw">if</span> (<span class="kw">let</span> make = lib.symbol&lt;<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span>(<span class="ty">int</span>) -&gt; <span class="ty">Greeter</span>&gt;(<span class="str">"greeter_make"</span>)) {
+        <span class="kw">let</span> g = make(<span class="num">5</span>);
+        println(g.greet(<span class="num">4</span>));
+    }
+    <span class="kw">let</span> _ = lib.tryUnload();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="c-in-the-package-native-and-native.vendor">C in the package (<code>[native]</code> and <code>[native.vendor]</code>)<a class="heading-anchor" href="#c-in-the-package-native-and-native.vendor" aria-label="Link to this section">#</a></h2>
+<p>Your own C sources live in the package and are compiled alongside your Lyric code via <code>lyric.toml</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native]</span>
+<span class="ty">sources</span> = [<span class="str">"native/*.c"</span>]
+<span class="ty">include</span> = [<span class="str">"native/include"</span>]
+<span class="ty">defines</span> = [<span class="str">"RAYLIB_STATIC"</span>, <span class="str">"LEVEL=2"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Every C source automatically sees <code>&lt;lyric.h&gt;</code> and the <code>include</code> directories of direct dependencies.
+Per-OS and per-target tables layer on top of <code>[native]</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native.linux]</span>
+<span class="ty">libs</span> = [<span class="str">"X11"</span>]
+<span class="ty">pkgConfig</span> = [<span class="str">"sdl2"</span>, <span class="str">"zlib"</span>]
+
+<span class="kw">[native.macos]</span>
+<span class="ty">frameworks</span> = [<span class="str">"Cocoa"</span>, <span class="str">"IOKit"</span>, <span class="str">"CoreVideo"</span>]
+
+<span class="kw">[native.x86_64-linux-gnu]</span>
+<span class="ty">archives</span> = [<span class="str">"native/lib/x86_64-linux-gnu/libraylib.a"</span>]
+
+<span class="kw">[native.windows]</span>
+<span class="ty">dylibs</span> = [{ dll = <span class="str">"native/windows/greet.dll"</span>, lib = <span class="str">"native/windows/libgreet.dll.a"</span> }]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>External C sources do not need to be copied into your repo: <code>[native.vendor]</code> fetches git tags/revs
+or SHA-256-pinned <code>.tar.gz</code>/<code>.zip</code> archives into the user cache, pins them in <code>lyric.lock</code>, and
+exposes them under <code>@name/</code> paths (add them cleanly with <code>lyric add &lt;name&gt; --vendor ...</code>):</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native.vendor]</span>
+<span class="ty">raylib</span> = { git = <span class="str">"https://github.com/raysan5/raylib"</span>, tag = <span class="str">"5.5"</span> }
+
+<span class="kw">[native]</span>
+<span class="ty">sources</span> = [<span class="str">"@raylib/src/rcore.c"</span>, <span class="str">"@raylib/src/utils.c"</span>]
+<span class="ty">include</span> = [<span class="str">"@raylib/src"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="bindings-from-headers-lyric-bindgen">Bindings from headers (<code>lyric bindgen</code>)<a class="heading-anchor" href="#bindings-from-headers-lyric-bindgen" aria-label="Link to this section">#</a></h2>
+<p>Rather than transcribing hundreds of <code>extern &quot;C&quot;</code> declarations by hand, let the build generate a
+target-accurate module from a C header:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[native]</span>
+<span class="ty">bindings</span> = [{ header = <span class="str">"@raylib/src/raylib.h"</span>, module = <span class="str">"rl"</span> }]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Or write the generated module directly to stdout so you can inspect or check it in:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> bindgen native/geo.h --target x86_64-linux-gnu &gt; src/geo.lyr</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>bindgen</code> maps <code>const char *</code> to <code>?CStr</code>, <code>T *</code> to <code>?Ptr&lt;T&gt;</code>, C structs to <code>@Layout(C)</code> structs
+with <code>var</code> fields, function pointers to <code>extern &quot;C&quot; fn(...)</code>, enums to integer constants, and simple
+numeric/string <code>#define</code>s to constants, while listing unsupported constructs (unions, bitfields,
+<code>static inline</code> functions, function-like macros) in a comment at the bottom.</p>
+<h2 id="custom-builds-build.lyr-and-exporting-to-c-lib">Custom builds (<code>build.lyr</code>) and exporting to C (<code>--lib</code>)<a class="heading-anchor" href="#custom-builds-build.lyr-and-exporting-to-c-lib" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Build scripts (<code>build.lyr</code>)</strong>: place a <code>build.lyr</code> at the package root importing <code>std.build</code>
+when linking depends on environment variables, SDK paths, or target checks:
+<ul>
+<li><code>build.target()</code> (<code>triple</code>, <code>os</code>, <code>arch</code>, <code>isHost</code>), <code>build.rerunIfEnvChanged(...)</code>,
+<code>build.rerunIfChanged(...)</code>.</li>
+<li><code>build.cLibrary(name).sources(...).include(...).define(...).flags(...).compile()</code>.</li>
+<li><code>build.linkSearch(dir)</code>, <code>build.linkLib(name)</code>, <code>build.linkArchive(path)</code>,
+<code>build.linkFramework(name)</code>, <code>build.pkgConfig(name)</code>, <code>build.besideBinary(paths...)</code>.</li>
+<li><code>build.cEnv()</code> (<code>CC</code>, <code>AR</code>, <code>CFLAGS</code>) and <code>build.vendorDir(name)</code> for driving CMake/Make via
+<code>std.process.Command</code>.</li>
+<li>Dependency build scripts run only when opted in via <code>[trust] build-scripts = [&quot;dep&quot;]</code> in
+<code>lyric.toml</code>.</li>
+</ul>
+</li>
+<li><strong>Exporting Lyric to C</strong>: mark <code>pub fn</code>s with <code>@Export</code> (or <code>@Export(&quot;c_symbol&quot;)</code>) in
+<code>src/lib.lyr</code> and run <code>lyric build --lib</code> (or <code>--shared</code>) to emit <code>lib&lt;name&gt;.a</code> / shared library +
+<code>&lt;name&gt;.h</code> (see <a href="https://github.com/lyriclang/lyric/blob/main/examples/embedded-host"><code>examples/embedded-host</code></a>).</li>
+<li><strong>Linker diagnostics</strong>: <code>LYR-LNK0001</code> flags missing symbols at their <code>extern &quot;C&quot;</code> declaration,
+<code>LYR-LNK0002</code> flags missing libraries/frameworks in <code>lyric.toml</code>, and <code>LYR-LNK0003</code> flags
+duplicate symbols across packages. Build with <code>-v</code> to inspect exact <code>zig cc</code> invocations.</li>
+</ul>
+<p>The next chapter explores compile-time computation and metaprogramming:
+<a href="../../book/comptime-and-macros/">Comptime and macros</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/comptime-and-macros/">← Comptime and macros</a><a class="next" href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages) →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#calling-c-with-extern-c">Calling C with extern "C"</a></li>
+<li class="level-2"><a href="#c-strings-cstr-and-function-pointer-coercions">C strings (CStr) and function-pointer coercions</a></li>
+<li class="level-2"><a href="#layoutc-structs-enums-and-interfaces">@Layout(C) structs, enums, and interfaces</a></li>
+<li class="level-3"><a href="#structs">Structs</a></li>
+<li class="level-3"><a href="#enums-and-cenum">Enums and CEnum</a></li>
+<li class="level-3"><a href="#layoutc-interfaces-abi-stable-vtables">@Layout(C) interfaces (ABI-stable vtables)</a></li>
+<li class="level-3"><a href="#nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (?extern "C" fn(...))</a></li>
+<li class="level-2"><a href="#unsafe.and-ptrt">unsafe { ... } and Ptr&lt;T&gt;</a></li>
+<li class="level-2"><a href="#callbacks-gchandlet-and-errors-across-c">Callbacks, GcHandle&lt;T&gt;, and errors across C</a></li>
+<li class="level-2"><a href="#dynamic-shared-libraries-library">Dynamic shared libraries (Library)</a></li>
+<li class="level-2"><a href="#c-in-the-package-native-and-native.vendor">C in the package ([native] and [native.vendor])</a></li>
+<li class="level-2"><a href="#bindings-from-headers-lyric-bindgen">Bindings from headers (lyric bindgen)</a></li>
+<li class="level-2"><a href="#custom-builds-build.lyr-and-exporting-to-c-lib">Custom builds (build.lyr) and exporting to C (--lib)</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

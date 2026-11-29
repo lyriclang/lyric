@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -38,20 +38,21 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/http/">std.http</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Client</span></nav>
 <h1>class Client</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Client</span></code></pre>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.new">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(options: <span class="ty">ClientOptions</span> = <span class="ty">ClientOptions</span> { }): <span class="ty">Client</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(options: <a href="../../../std/http/ClientOptions/"><span class="ty">ClientOptions</span></a> = <a href="../../../std/http/ClientOptions/"><span class="ty">ClientOptions</span></a> { }): <span class="ty">Client</span></code></pre>
 </section>
 <section class="member" id="method.get">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> get(uri: <span class="ty">Uri</span>): <span class="ty">Response</span> <span class="kw">throws</span> [<span class="ty">HttpError</span>, <span class="ty">IoError</span>, <span class="ty">TimedOut</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> get(uri: <a href="../../../std/uri/Uri/"><span class="ty">Uri</span></a>): <a href="../../../std/http/Response/"><span class="ty">Response</span></a> <span class="kw">throws</span> [<a href="../../../std/http/HttpError/"><span class="ty">HttpError</span></a>, <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/TimedOut/"><span class="ty">TimedOut</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Sends a GET of the URI; see <code>send</code>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws as <code>send</code> does.</p>
 </section>
 <section class="member" id="method.send">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> send(request: <span class="ty">Request</span>): <span class="ty">Response</span> <span class="kw">throws</span> [<span class="ty">HttpError</span>, <span class="ty">IoError</span>, <span class="ty">TimedOut</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> send(request: <a href="../../../std/http/Request/"><span class="ty">Request</span></a>): <a href="../../../std/http/Response/"><span class="ty">Response</span></a> <span class="kw">throws</span> [<a href="../../../std/http/HttpError/"><span class="ty">HttpError</span></a>, <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/TimedOut/"><span class="ty">TimedOut</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Sends the request and reads its response's head; the body is read from the response.
 Redirects are followed where the options say so (303 and, for a POST, 301 and 302 as a
 GET; 307 and 308 with the method kept — a body cannot be sent again); <code>timeout</code> spans the

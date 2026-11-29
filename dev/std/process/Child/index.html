@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,26 +30,27 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/process/">std.process</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Child</span></nav>
 <h1>class Child</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Child</span></code></pre>
 <p>A started child process: its standard streams where the command piped them, waiting for its
 end, and signalling it.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.stdin">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> stdin: ?<span class="ty">PipeWriter</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">var</span> stdin: ?<a href="../../../std/process/PipeWriter/"><span class="ty">PipeWriter</span></a></code></pre>
 <p>The child's standard input, where the command piped it: close it to end the child's input.</p>
 </section>
 <section class="member" id="field.stdout">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdout: ?<span class="ty">PipeReader</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdout: ?<a href="../../../std/process/PipeReader/"><span class="ty">PipeReader</span></a></code></pre>
 <p>The child's standard output, where the command piped it.</p>
 </section>
 <section class="member" id="field.stderr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stderr: ?<span class="ty">PipeReader</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stderr: ?<a href="../../../std/process/PipeReader/"><span class="ty">PipeReader</span></a></code></pre>
 <p>The child's standard error, where the command piped it.</p>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.wait">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> wait(): <span class="ty">ExitStatus</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> wait(): <a href="../../../std/process/ExitStatus/"><span class="ty">ExitStatus</span></a> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Waits until the child has ended and returns how. A piped standard input is closed first:
 otherwise a child reading it would wait for the parent while the parent waits for the child.</p>
 <h4 id="errors">Errors</h4>
@@ -57,14 +58,14 @@ otherwise a child reading it would wait for the parent while the parent waits fo
 task is cancelled.</p>
 </section>
 <section class="member" id="method.kill">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> kill(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> kill(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Ends the child now — SIGKILL on POSIX, TerminateProcess on Windows (code 1). A child that has
 ended already is not touched: its process id may belong to another process by then.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> when the system refuses the signal.</p>
 </section>
 <section class="member" id="method.signal">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signal(s: <span class="ty">Signal</span>): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signal(s: <a href="../../../std/os/Signal/"><span class="ty">Signal</span></a>): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Sends the signal <code>s</code> to the child, where it has not ended.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a>: <code>Unsupported</code> for a signal the system does not have — on Windows every

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -27,6 +27,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.random</span></nav>
 <h1>std.random</h1>
 <p>Random numbers: <a href="../../std/random/Random/">Random</a>, a ChaCha8 generator, and free functions over the running thread's
 own generator.</p>
@@ -37,21 +38,21 @@ the low half of each first —, the nonce is zero, a 64-bit block counter runs f
 words 12 and 13, and each block's sixteen words are used in order, two of them a <code>uint64</code>,
 the first the low half.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.random { <span class="ty">Random</span> };
 
 <span class="kw">let</span> a = <span class="ty">Random</span>.seeded(<span class="num">7</span>);
 <span class="kw">let</span> b = <span class="ty">Random</span>.seeded(<span class="num">7</span>);
 <span class="kw">let</span> x = a.nextInRange(<span class="num">1</span>..<span class="num">7</span>);
 println(x == b.nextInRange(<span class="num">1</span>..<span class="num">7</span>));
-println(x &gt;= <span class="num">1</span> &amp;&amp; x &lt; <span class="num">7</span>);</code></pre>
+println(x &gt;= <span class="num">1</span> &amp;&amp; x &lt; <span class="num">7</span>);</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>true
 true</code></pre>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/random/Random/">Random</a> <span class="kind">class</span> <span class="summary">— A generator of random numbers: ChaCha8 (eight rounds), 64 bits a draw.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.nextInRange">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> nextInRange(r: <span class="ty">Range</span>&lt;<span class="ty">int</span>&gt;): <span class="ty">int</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> nextInRange(r: <a href="../../std/core/Range/"><span class="ty">Range</span></a>&lt;<span class="ty">int</span>&gt;): <span class="ty">int</span></code></pre>
 <p>Returns an integer of <code>r</code>, each alike, from the thread's generator.</p>
 <h4 id="panics">Panics</h4>
 <p>Panics if <code>r</code> is empty.</p>

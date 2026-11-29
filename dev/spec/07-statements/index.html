@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Syntax</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Bindings, blocks, <code>if</code>, <code>while</code>, <code>loop</code>, <code>for</code> over <code>Iterable</code> (with <code>try</code> for throwing iterators), labels, <code>break</code>/<code>continue</code>/<code>return</code>, <code>defer</code>.</p>
-<h2 id="1-loop-and-the-jumps">1. <code>loop</code> and the jumps</h2>
+<h2 id="1-loop-and-the-jumps">1. <code>loop</code> and the jumps<a class="heading-anchor" href="#1-loop-and-the-jumps" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>loop { … }</code></strong> runs its block again and again; only a <code>break</code> leaves it (05 E11, 08 S3). At
 the start of a statement it is the statement, with no <code>;</code> after its block; anywhere else it is
@@ -99,7 +99,7 @@ is warned about (<code>LYR-SEM0073</code>); the statement behind a loop a jump l
 written <code>: void</code> does — the type is never inferred from the body (03 T8): its end and
 <code>return;</code> leave it, and <code>return v;</code> in it is refused (<code>LYR-SEM0001</code>).</li>
 </ol>
-<h2 id="2-for">2. <code>for</code></h2>
+<h2 id="2-for">2. <code>for</code><a class="heading-anchor" href="#2-for" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>for (x in e) { … }</code></strong> walks an <strong><code>Iterable</code></strong> (design 10 B6 I2): <code>e.iter()</code> gives the
 iterator, once, and the loop calls its <code>next()</code> before every pass, running the block with <code>x</code>
@@ -154,7 +154,7 @@ it is not. That close throws what the loop's <code>next()</code> throws — the 
 is all a Closeable iterator's <code>close()</code> may throw (<a href="../../spec/12-stdlib/">12 §Iteration</a>,
 <code>LYR-SEM0174</code>) —, so the head's <code>try</code> and the clause that covers the pulls cover it.</li>
 </ol>
-<h2 id="3-value-blocks">3. Value blocks</h2>
+<h2 id="3-value-blocks">3. Value blocks<a class="heading-anchor" href="#3-value-blocks" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <strong>value block</strong> is a block that is worth a value, <code>{ …; v }</code>: statements, and last a
 <strong>tail</strong> — written without a <code>;</code>. It stands where the grammar puts one and nowhere else
@@ -184,7 +184,7 @@ trailing <code>{ x =&gt; … }</code>, and a trailing block that holds statement
 Its tail is the lambda's result, as <code>return tail;</code> at its end would be; a lambda nobody takes
 a value from may end in a tail worth nothing.</li>
 </ol>
-<h2 id="4-bindings">4. Bindings</h2>
+<h2 id="4-bindings">4. Bindings<a class="heading-anchor" href="#4-bindings" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>let</code></strong> and <strong><code>var</code></strong> bind a name in the scope of the block they stand in, from their
 statement to the end of the block; a <code>let</code> keeps its value, a <code>var</code> may be assigned. A local
@@ -201,7 +201,7 @@ its own — <code>null</code>, <code>[]</code> — are refused (<code>LYR-SEM001
 A binding with a type and no value is assigned before it is read (<a href="#1-loop-and-the-jumps">§1</a>
 rule 5).</li>
 </ol>
-<h2 id="5-if-while-and-do">5. <code>if</code>, <code>while</code> and <code>do</code></h2>
+<h2 id="5-if-while-and-do">5. <code>if</code>, <code>while</code> and <code>do</code><a class="heading-anchor" href="#5-if-while-and-do" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>if (c) { … }</code></strong>, with <strong><code>else { … }</code></strong> or <strong><code>else if (c) { … }</code></strong> after it: <code>c</code> is a <code>bool</code>
 (<code>LYR-SEM0004</code>). The body of an <code>if</code>, an <code>else</code>, a <code>while</code>, a <code>do</code> and a <code>for</code> is a <strong>block</strong>,
@@ -212,7 +212,7 @@ as a value is <a href="../../spec/08-expressions/#2-if-and-match-as-values">08 �
 round, so its block runs at least once, and a <code>;</code> ends it. A <code>continue</code> in a <code>do</code> goes to the
 test (<a href="#1-loop-and-the-jumps">§1</a>).</li>
 </ol>
-<h2 id="6-defer">6. <code>defer</code></h2>
+<h2 id="6-defer">6. <code>defer</code><a class="heading-anchor" href="#6-defer" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>defer</code> B</strong> — a block, or an expression and its <code>;</code> — registers B in the scope it stands
 in, when the statement is reached; one not reached registers nothing. B runs when the scope is

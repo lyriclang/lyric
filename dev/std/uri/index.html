@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -28,6 +28,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.uri</span></nav>
 <h1>std.uri</h1>
 <p>URI references as RFC 3986 defines them, strictly; section numbers below are RFC 3986's. <a href="../../std/uri/Uri/">Uri</a>
 holds the five parts of a reference — scheme, authority (user information, host, port), path,
@@ -38,7 +39,7 @@ address), <code>show</code> writes them back (§5.3), <a href="../../std/uri/Uri
 (§6.2). <a href="../../std/uri/Percent/#method.encode">Percent.encode</a> and <a href="../../std/uri/Percent/#method.decode">Percent.decode</a> encode a text for a <a href="../../std/uri/Component/">Component</a> and decode it
 again; <a href="../../std/uri/Query/">Query</a> holds the pairs of a query in their order.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
 <span class="kw">import</span> std.uri { <span class="ty">Uri</span>, <span class="ty">Query</span> };
 
@@ -48,7 +49,7 @@ again; <a href="../../std/uri/Query/">Query</a> holds the pairs of a query in th
     println(page.show());
     <span class="kw">let</span> q = <span class="kw">try</span> <span class="ty">Query</span>.parse(<span class="str">"a=1&amp;b=two&amp;a=3"</span>);
     println(q.all(<span class="str">"a"</span>).length());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>https://example.com/docs/api/index.html?lang=en
 2</code></pre>
 <h2 id="types">Types</h2>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,14 +44,14 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Syntax Y6</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 Type system T9</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Literal, binding (a bare name always binds), variant (<code>.Red</code>), field, tuple, array with rest, type and or patterns; exhaustiveness.</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/09-patterns/</code>.</p>
-<h2 id="1-where-a-pattern-stands">1. Where a pattern stands</h2>
+<h2 id="1-where-a-pattern-stands">1. Where a pattern stands<a class="heading-anchor" href="#1-where-a-pattern-stands" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A pattern stands in an arm of <code>match</code>, after <code>let</code> or <code>var</code> in a binding
-(<code>let .Num(n) = s else { … };</code>, <a href="../../spec/07-statements/">07</a>), and in <code>if (let P = e)</code> and
-<code>while (let P = e)</code>.</li>
+(<code>let .Num(n) = s else { … };</code>, <a href="../../spec/07-statements/">07</a>), in <code>if (let P = e)</code> (as a statement
+or an expression, <a href="../../spec/08-expressions/#2-if-and-match-as-values">08 §2</a>) and in <code>while (let P = e)</code>.</li>
 <li>A pattern is tried against the <strong>scrutinee</strong>; it <strong>matches</strong> or it does not, and when it
 matches its <strong>bindings</strong> hold parts of the value. A pattern that matches every value of the
 scrutinee's type is <strong>irrefutable</strong>.</li>
@@ -68,7 +68,7 @@ every path, or the statement is refused (<code>LYR-SEM0098</code>), since after 
 bound. Without <code>else</code> the pattern is irrefutable, or the statement is refused. An
 <code>if (let P = e)</code> whose pattern is irrefutable is a warning (<code>LYR-SEM0104</code>).</li>
 </ol>
-<h2 id="2-the-forms">2. The forms</h2>
+<h2 id="2-the-forms">2. The forms<a class="heading-anchor" href="#2-the-forms" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong>Wildcard.</strong> <code>_</code> matches every value and binds nothing.</li>
 <li><strong>Binding.</strong> A <strong>bare name</strong> binds the whole value it stands against, always, whatever the
@@ -128,7 +128,7 @@ binding does (05 K7): a <code>match</code> over a <code>let</code> binding of it
 type, and a <code>throw</code> of it throws the set. On a scrutinee whose type is no interface the
 pattern is refused (<code>LYR-SEM0131</code>).</li>
 </ol>
-<h2 id="3-exhaustiveness">3. Exhaustiveness</h2>
+<h2 id="3-exhaustiveness">3. Exhaustiveness<a class="heading-anchor" href="#3-exhaustiveness" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <code>match</code> is <strong>exhaustive</strong>: its arms cover every value of the scrutinee's type, or the
 <code>match</code> is refused (<code>LYR-SEM0050</code>). The diagnostic names a <strong>witness</strong>: a value no arm
@@ -155,7 +155,7 @@ match of type patterns needs <code>_</code> (<code>LYR-SEM0050</code>); over a <
 (<a href="../../spec/05-interfaces/#10-sealed-interfaces">05 §10</a>) the set is closed, and unguarded type
 patterns for every conformer make the match exhaustive — the diagnostic names the conformer
 missing as the pattern to add, <code>_: Rect</code>.</p>
-<h2 id="4-unreachable-arms">4. Unreachable arms</h2>
+<h2 id="4-unreachable-arms">4. Unreachable arms<a class="heading-anchor" href="#4-unreachable-arms" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>An arm no value can reach is a <strong>warning</strong> (<code>LYR-SEM0112</code>), not an error: every arm after
 an unguarded arm that is irrefutable, and an unguarded arm that repeats a unit variant, a

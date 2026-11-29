@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -50,6 +50,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.io</span></nav>
 <h1>std.io</h1>
 <p>Input and output: <code>import std.io { println }</code>. The module holds one error type (<code>IoError</code> with
 its <code>IoErrorKind</code>); the interfaces <code>Reader</code>, <code>Writer</code> and <code>Seek</code> with their defaults; <code>copy</code>;
@@ -59,7 +60,7 @@ and the text streams <code>TextReader</code> and <code>TextWriter</code>; the co
 pool that std.fs's calls run on. A reader's and a writer's call may throw <code>Cancelled</code> where it
 waits without bound.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println, print, <span class="ty">ByteBuffer</span>, <span class="ty">IoError</span> };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println, print, <span class="ty">ByteBuffer</span>, <span class="ty">IoError</span> };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span> {
     print(<span class="str">"one, "</span>);
@@ -67,7 +68,7 @@ waits without bound.</p>
     <span class="kw">let</span> buffer = <span class="ty">ByteBuffer</span>.new();
     <span class="kw">try</span> buffer.write(<span class="str">"written to memory"</span>.bytes());
     println(buffer.length());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>one, two
 17</code></pre>
 <h2 id="types">Types</h2>
@@ -91,19 +92,19 @@ waits without bound.</p>
 <div class="listed"><a href="../../std/io/TextWriter/">TextWriter</a> <span class="kind">class</span> <span class="summary">— A writer of text: its UTF-8, to the inner writer as it comes.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.print">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> print&lt;<span class="ty">T</span> :: [<span class="ty">Display</span>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> print&lt;<span class="ty">T</span> :: [<a href="../../std/core/Display/"><span class="ty">Display</span></a>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
 <p>Writes <code>v</code>'s text on the standard output.</p>
 </section>
 <section class="member" id="fn.println">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> println&lt;<span class="ty">T</span> :: [<span class="ty">Display</span>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> println&lt;<span class="ty">T</span> :: [<a href="../../std/core/Display/"><span class="ty">Display</span></a>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
 <p>Writes <code>v</code>'s text and a newline on the standard output.</p>
 </section>
 <section class="member" id="fn.eprint">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> eprint&lt;<span class="ty">T</span> :: [<span class="ty">Display</span>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> eprint&lt;<span class="ty">T</span> :: [<a href="../../std/core/Display/"><span class="ty">Display</span></a>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
 <p>Writes <code>v</code>'s text on the standard error.</p>
 </section>
 <section class="member" id="fn.eprintln">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> eprintln&lt;<span class="ty">T</span> :: [<span class="ty">Display</span>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> eprintln&lt;<span class="ty">T</span> :: [<a href="../../std/core/Display/"><span class="ty">Display</span></a>]&gt;(v: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
 <p>Writes <code>v</code>'s text and a newline on the standard error.</p>
 </section>
 <section class="member" id="fn.flush">
@@ -112,22 +113,22 @@ waits without bound.</p>
 before a prompt waits for its answer, or where the program's next lines take long.</p>
 </section>
 <section class="member" id="fn.stdin">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdin(): <span class="ty">Stdin</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdin(): <a href="../../std/io/Stdin/"><span class="ty">Stdin</span></a></code></pre>
 <p>Returns the program's standard input: one for the program, made at the first call. Its reads
 go through a buffer of its own, so <code>readLine</code>, <code>lines</code> and <code>read</code> take turns on it without a
 byte lost — on the I/O pool where a scheduler runs.</p>
 </section>
 <section class="member" id="fn.stdout">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdout(): <span class="ty">ConsoleWriter</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdout(): <a href="../../std/io/ConsoleWriter/"><span class="ty">ConsoleWriter</span></a></code></pre>
 <p>Returns the standard output as a <code>Writer</code>: the buffer print writes into, so the two keep their
 order.</p>
 </section>
 <section class="member" id="fn.stderr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stderr(): <span class="ty">ConsoleWriter</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stderr(): <a href="../../std/io/ConsoleWriter/"><span class="ty">ConsoleWriter</span></a></code></pre>
 <p>Returns the standard error as a <code>Writer</code>: the buffer eprint writes into.</p>
 </section>
 <section class="member" id="fn.copy">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> copy&lt;<span class="ty">R</span> :: [<span class="ty">Reader</span>], <span class="ty">W</span> :: [<span class="ty">Writer</span>]&gt;(r: <span class="ty">R</span>, w: <span class="ty">W</span>): <span class="ty">int</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> copy&lt;<span class="ty">R</span> :: [<a href="../../std/io/Reader/"><span class="ty">Reader</span></a>], <span class="ty">W</span> :: [<a href="../../std/io/Writer/"><span class="ty">Writer</span></a>]&gt;(r: <span class="ty">R</span>, w: <span class="ty">W</span>): <span class="ty">int</span> <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Copies everything <code>r</code> holds into <code>w</code>, through a buffer of its own, and returns how many bytes
 it copied. The two are read and written as the values handed in — the handles and the
 streams here are classes, so that is the object itself; a reader that is a struct is read
@@ -137,40 +138,40 @@ through a copy, and its position does not move for the caller.</p>
 </section>
 <h2 id="extensions">Extensions</h2>
 <section class="member" id="ext.R">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">R</span> :: [<span class="ty">Reader</span>]&gt; <span class="ty">R</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">R</span> :: [<a href="../../std/io/Reader/"><span class="ty">Reader</span></a>]&gt; <span class="ty">R</span></code></pre>
 </section>
 <section class="member" id="ext.R.method.readExact">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readExact(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readExact(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">void</span> <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Fills <code>into</code> whole, reading as often as it takes.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>UnexpectedEof</code> where the source ends before, the bytes that came in the detail,
 and what the reader's <code>read</code> throws.</p>
 </section>
 <section class="member" id="ext.R.method.readToEnd">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readToEnd(): <span class="ty">uint8</span>[] <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readToEnd(): <span class="ty">uint8</span>[] <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads everything to the end and returns it in one new array.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what the reader's <code>read</code> throws.</p>
 </section>
 <section class="member" id="ext.R.method.readToString">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readToString(): <span class="ty">string</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> readToString(): <span class="ty">string</span> <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads everything to the end and returns it as UTF-8 text.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>InvalidData</code> for bytes that are no UTF-8, with the decoder's error as the cause,
 and what the reader's <code>read</code> throws.</p>
 </section>
 <section class="member" id="ext.W">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">W</span> :: [<span class="ty">Writer</span>]&gt; <span class="ty">W</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">W</span> :: [<a href="../../std/io/Writer/"><span class="ty">Writer</span></a>]&gt; <span class="ty">W</span></code></pre>
 </section>
 <section class="member" id="ext.W.method.writeAll">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> writeAll(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> writeAll(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">void</span> <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Writes all of <code>from</code>, writing as often as it takes.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>Other { code = 0 }</code> where the writer takes no byte of a slice that has some (it
 would be asked forever), and what the writer's <code>write</code> throws.</p>
 </section>
 <section class="member" id="ext.W.method.writeString">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> writeString(s: <span class="ty">StringView</span>): <span class="ty">void</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> writeString(s: <span class="ty">StringView</span>): <span class="ty">void</span> <span class="kw">throws</span> [<a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Writes all the bytes of <code>s</code> (its UTF-8).</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what <code>writeAll</code> throws.</p>

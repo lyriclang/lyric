@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 Metaprogramming</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Attributes (data, compiler instructions, macros), <code>comptime</code>, <code>std.meta</code>, conditional compilation with <code>@When</code>, macros over <code>std.syntax</code>.</p>
-<h2 id="1-attributes">1. Attributes</h2>
+<h2 id="1-attributes">1. Attributes<a class="heading-anchor" href="#1-attributes" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A1–A3, A11</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>; what <code>lyric test</code> makes of a test, the
 toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>TestCommandTests</code>).</p>
@@ -121,8 +121,8 @@ and a <code>void</code> call gives nothing to use. In the standard library <code
 later version may add to it; inside, its variants or conformers cover it.
 <code>std.io.IoErrorKind</code> carries it.</li>
 <li><strong><code>@Allow</code>, <code>@Warn</code> and <code>@Deny</code></strong> with a lint, its code, its group or <code>warnings</code> —
-<code>@Allow(&quot;unused-variable&quot;)</code> — set the lint's level within the declaration they sit on: not said, a
-warning, an error (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>). An error that is no lint is never taken back.
+<code>@Allow(&quot;unused-variable&quot;)</code> — set the lint's level within the declaration they sit on — or on
+<code>module;</code>, for the whole module: not said, a warning, an error (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>). An error that is no lint is never taken back.
 An <code>@Allow</code> that takes back nothing warns (<code>useless-allow</code>, <code>LYR-SEM0180</code>), and a selector that names
 nothing is refused (<code>LYR-SEM0179</code>).</li>
 <li><strong><code>@Shared</code></strong> on a field: the <code>clone()</code> a <code>Clone</code> synthesis writes copies the field instead of
@@ -133,7 +133,7 @@ are set in place for (<a href="#4-type-information">§4</a> rule 10), and so see
 its word. std.core's family and std.codec's <code>Encode</code> and <code>Decode</code> carry it; an interface of the
 program that builds or reads a conformer whole — a parser of arguments, a codec — says so with
 it, and its documentation says that it does (the sweep after M10, W10).</li>
-<li><strong><code>@Layout(C)</code></strong> on a struct or an enum, <strong><code>@Layout(uint8)</code></strong> and the other integer types on an
+<li><strong><code>@Layout(C)</code></strong> on a struct, an enum or an interface, <strong><code>@Layout(uint8)</code></strong> and the other integer types on an
 enum: the type is laid out as C's and crosses into C (<a href="../../spec/13-abi/#3-the-type-table-stage-2">13 §3</a>).
 Its form is a name, as <code>@callerExpr</code>'s; a generic type does not take it, since one layout is
 not one per instance.</li>
@@ -141,8 +141,12 @@ not one per instance.</li>
 symbol, or by the function's own name (<a href="../../spec/13-abi/#4-exports-and-libraries">13 §4</a>). Its form is a
 string written out, which the header and the linker read before anything is computed; a generic
 function does not take it, since C has no type arguments.</li>
+<li><strong><code>@ForbidImport(&quot;std.fs&quot;)</code></strong> on <code>module;</code>: forbids any top-level or block-scoped import of the
+named module or any of its submodules in the annotated module (<code>forbidden-import</code>,
+<code>LYR-SEM0239</code>, deny by default; <a href="../../spec/04-modules/#4-imports">04 §4</a>), unless an enclosing
+declaration opts in with <code>@Allow(&quot;forbidden-import&quot;)</code>.</li>
 </ol>
-<h2 id="2-comptime">2. <code>comptime</code></h2>
+<h2 id="2-comptime">2. <code>comptime</code><a class="heading-anchor" href="#2-comptime" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A4, Q1–Q7</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>, the cases on <code>comptime</code>; that a site
 computes what the binary computes — the number tower, the texts of numbers, strings, containers,
@@ -194,7 +198,7 @@ its site may reach the world or exceed the budget without an error, as unreached
 panic —, and the program carries nothing of it. The standard library's tables cost a build
 only where it reads them.</li>
 </ol>
-<h2 id="3-target-profile-when">3. Target, profile, <code>@When</code></h2>
+<h2 id="3-target-profile-when">3. Target, profile, <code>@When</code><a class="heading-anchor" href="#3-target-profile-when" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A6</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2 P11</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>; what a cross-build emits, the toolchain's
 own tests (<code>tests/Lyric5.Tests</code>, <code>TargetTests</code>).</p>
@@ -221,7 +225,7 @@ one name stay refused (<code>LYR-RES0001</code>, <code>LYR-SEM0085</code>), and 
 <code>@When(target.os == .Windows) module;</code> leaves the whole module out of every other build. One
 module per target is a file per target, chosen between with <code>comptime if</code>.</li>
 </ol>
-<h2 id="4-type-information">4. Type information</h2>
+<h2 id="4-type-information">4. Type information<a class="heading-anchor" href="#4-type-information" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A5, A7</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 B13 M1</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>.</p>
 <ol>
@@ -343,7 +347,7 @@ request (<code>enum E :: [Variants]</code>), both named in the prelude. A varian
 value without it: <code>Variants</code> on such an enum is <code>LYR-SEM0135</code> at the entry, the variant named.
 (<code>all</code>, not <code>variants</code>: inside the default the latter is the question itself.)</li>
 </ol>
-<h2 id="5-macros">5. Macros</h2>
+<h2 id="5-macros">5. Macros<a class="heading-anchor" href="#5-macros" aria-label="Link to this section">#</a></h2>
 <p>A macro (design 09 A8, Q9; 08 Y12; 13 M9b) is a function over syntax that the compiler runs at a
 site's expansion, under the interpreter's rules of <a href="#2-comptime">§2</a>. This section is written
 slice by slice: the declaration and the sites (M9b S2), <code>quote</code> and <code>#{…}</code> with hygiene (S3),
@@ -378,8 +382,9 @@ declares to be used; an expansion that has not ended after 32 rounds — a resul
 site again and again — is <code>LYR-CT0007</code>. A program without a site pays nothing.</li>
 <li><strong>The macro runs under the interpreter's rules</strong> (<a href="#2-comptime">§2</a>; 09 Q9): pure, with the
 budget, a panic <code>LYR-CT0001</code> at the site with the chain of calls. <code>error(at, msg)</code> of
-<code>std.syntax</code> is the macro's own error, <code>LYR-MAC0001</code>: the main span at the node the macro
-names (<code>e.span()</code>, an argument's as written), a note at the site's <code>!</code>. <strong><code>warn(at, msg)</code></strong>
+<code>std.syntax</code> is the macro's own error, <code>LYR-MAC0001</code>: the main span covers the node the macro
+names (<code>e.span()</code>, an argument's full extent as written, or one character when <code>endLine</code> and
+<code>endColumn</code> are <code>0</code>), with a note at the site's <code>!</code>. <strong><code>warn(at, msg)</code></strong>
 and <strong><code>note(at, msg)</code></strong> say something at the same places and let the expansion go on: a warning,
 the lint <code>macro-warning</code> (<code>LYR-MAC0002</code>, <a href="../../spec/16-diagnostics/">16 §5</a>), and a hint
 (<code>LYR-MAC0003</code>). What a macro said before it failed is said too.</li>
@@ -424,9 +429,10 @@ of its own, synthesized from the result as source, whose origin is the site: an 
 check finds in it is reported at the site — <code>name!(…)</code>, or the <code>@Name</code> — with the message
 prefixed <code>in the expansion of 'name!'</code>, a note <code>synthesized as:</code> with the line of the
 expansion it stood on, and, where the result came from a <code>quote</code>, a note at the quote in the
-macro's module. What the caller wrote keeps its place: an argument's node stands where it was
-written, through the macro and back, so an error in it is the caller's, at its line, and a
-warning in it stays; a warning in the macro's own code is nobody's and falls. A site that an
+macro's module. What the caller wrote keeps its place and extent: an argument's node carries
+its start and exclusive end through the macro and back, so an error or warning in it underlines
+the whole node and any suggestion edits the whole node; a warning in the macro's own code is
+nobody's and falls. A site that an
 expansion holds chains: the notes of the inner expansion first, then the outer's, and the
 message names both. One mistake is said once, though a macro spliced the argument twice.
 <code>error(at, msg)</code> stays rule 5's; a panic in the macro stays <a href="#2-comptime">§2</a>'s.</li>

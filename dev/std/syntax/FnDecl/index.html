@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,15 +69,16 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">FnDecl</span></nav>
 <h1>struct FnDecl</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">FnDecl</span> :: [<span class="ty">Debug</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">FnDecl</span> :: [<a href="../../../std/core/Debug/"><span class="ty">Debug</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Debug</code>.</p>
 <p>A function or a method, free or a member. <code>throws</code> is the thrown set, <code>null</code> where none is
 written; <code>retGrouped</code> says the return type stands in parentheses; <code>externAbi</code> and
 <code>externSymbol</code> are an <code>extern &quot;abi&quot; fn</code>'s.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.visibility">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> visibility: <span class="ty">Visibility</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> visibility: <a href="../../../std/syntax/Visibility/"><span class="ty">Visibility</span></a></code></pre>
 </section>
 <section class="member" id="field.isStatic">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> isStatic: <span class="ty">bool</span></code></pre>
@@ -89,25 +90,25 @@ written; <code>retGrouped</code> says the return type stands in parentheses; <co
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> isInline: <span class="ty">bool</span></code></pre>
 </section>
 <section class="member" id="field.name">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> name: <span class="ty">Ident</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> name: <a href="../../../std/syntax/Ident/"><span class="ty">Ident</span></a></code></pre>
 </section>
 <section class="member" id="field.generics">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> generics: <span class="ty">GenericParam</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> generics: <a href="../../../std/syntax/GenericParam/"><span class="ty">GenericParam</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.params">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> params: <span class="ty">Param</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> params: <a href="../../../std/syntax/Param/"><span class="ty">Param</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.ret">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> ret: ?<span class="ty">Type</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> ret: ?<a href="../../../std/syntax/Type/"><span class="ty">Type</span></a></code></pre>
 </section>
 <section class="member" id="field.retGrouped">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> retGrouped: <span class="ty">bool</span></code></pre>
 </section>
 <section class="member" id="field.throws">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">throws</span>: ?<span class="ty">Type</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">throws</span>: ?<a href="../../../std/syntax/Type/"><span class="ty">Type</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.body">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> body: ?<span class="ty">Block</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> body: ?<a href="../../../std/syntax/Block/"><span class="ty">Block</span></a></code></pre>
 </section>
 <section class="member" id="field.externAbi">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> externAbi: ?<span class="ty">string</span></code></pre>
@@ -116,10 +117,10 @@ written; <code>retGrouped</code> says the return type stands in parentheses; <co
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> externSymbol: ?<span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="field.attributes">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> attributes: <span class="ty">Attribute</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> attributes: <a href="../../../std/syntax/Attribute/"><span class="ty">Attribute</span></a>[]</code></pre>
 </section>
 <section class="member" id="field.span">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> span: <span class="ty">Span</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> span: <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a></code></pre>
 </section>
 </main>
 <aside class="on-this-page" aria-label="On this page">

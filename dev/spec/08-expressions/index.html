@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,14 +44,14 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Syntax</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/04-abstraktion.md">04 Abstraction D6</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Precedence, evaluation order, assignment as an expression, <code>++</code>/<code>--</code>, wrapping operators, <code>??</code>, <code>if</code> and <code>match</code> as values, lambdas and trailing blocks, <code>with</code>.</p>
-<h2 id="1-calls">1. Calls</h2>
+<h2 id="1-calls">1. Calls<a class="heading-anchor" href="#1-calls" aria-label="Link to this section">#</a></h2>
 <p>A call names a function and gives it arguments
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/04-abstraktion.md">04 D4, D5</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Y9</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/08-expressions/</code>.</p>
-<h3 id="11-arguments">1.1 Arguments</h3>
+<h3 id="11-arguments">1.1 Arguments<a class="heading-anchor" href="#11-arguments" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An argument is <strong>positional</strong>, in parameter order, or <strong>named</strong>, <code>connect(host: &quot;h&quot;, port: 80)</code>:
 the name is the parameter's own, every parameter has one, and a parameter's name is therefore
@@ -87,7 +87,7 @@ not its value. The mark covers the whole argument and stands at an argument and 
 (04 D6: left to right everywhere) — for a member a block gives as for a type's own (M8a S15:
 a block's evaluated its arguments first).</li>
 </ol>
-<h3 id="12-one-name-several-counts">1.2 One name, several counts</h3>
+<h3 id="12-one-name-several-counts">1.2 One name, several counts<a class="heading-anchor" href="#12-one-name-several-counts" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>Functions and methods of one scope may share a name when they take <strong>different numbers of
 arguments</strong> — <code>of(hex)</code> beside <code>of(r, g, b)</code> — and never otherwise (D4): a call counts its
@@ -108,9 +108,10 @@ object its methods.</li>
 <li><code>Point(1, 2)</code> is <code>Point.new(1, 2)</code> (Y9): <code>new</code> is an ordinary static function, so <code>Point(4)</code>
 reaches a one-argument factory declared beside the two-argument one.</li>
 </ol>
-<h2 id="2-if-and-match-as-values">2. <code>if</code> and <code>match</code> as values</h2>
+<h2 id="2-if-and-match-as-values">2. <code>if</code> and <code>match</code> as values<a class="heading-anchor" href="#2-if-and-match-as-values" aria-label="Link to this section">#</a></h2>
 <ol>
-<li><strong><code>if (c) a else b</code></strong> is an expression: <code>c</code> is a <code>bool</code>, the <code>else</code> is required
+<li><strong><code>if (c) a else b</code></strong> and <strong><code>if (let P = e) a else b</code></strong> are expressions: <code>c</code> is a <code>bool</code>
+(or a pattern <code>P</code> tried against <code>e</code>, whose bindings are in scope in <code>a</code>), the <code>else</code> is required
 (<code>LYR-PAR0036</code>), and exactly one branch is evaluated. A branch is an expression or a <strong>value
 block</strong> (<a href="../../spec/07-statements/#3-value-blocks">07 §3</a>): <code>if (c) { …; a } else { …; b }</code>; the two
 forms mix, and <code>else if</code> goes on. A block ends its branch — an operator behind it takes the
@@ -137,7 +138,7 @@ every branch that completes assigned it.</li>
 expressions (<a href="../../spec/11-metaprogramming/">11 §4</a> rule 9): where a round decides <code>c</code>, the chosen arm
 alone is checked; otherwise both arms are, of one type, and the site chooses.</li>
 </ol>
-<h2 id="3-assignment">3. Assignment</h2>
+<h2 id="3-assignment">3. Assignment<a class="heading-anchor" href="#3-assignment" aria-label="Link to this section">#</a></h2>
 <p>An assignment is an expression
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/04-abstraktion.md">04 D6</a>:
 left to right everywhere, the target before the value).</p>
@@ -155,7 +156,7 @@ new value; <code>t++</code> the old one, <code>++t</code> the new.</li>
 about (<code>LYR-SEM0202</code>): a <code>==</code> is what is usually meant. A <strong>second pair of parentheses</strong> says
 the assignment is meant — <code>if ((done = check()))</code> — and nothing is warned.</li>
 </ol>
-<h2 id="4-precedence">4. Precedence</h2>
+<h2 id="4-precedence">4. Precedence<a class="heading-anchor" href="#4-precedence" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><p>The operators bind by these levels, the tightest first (08 Y4):</p>
 <table>
@@ -210,7 +211,7 @@ say which: <code>(a == b) == c</code>. <em>(Informative.)</em> The diagnostic na
 <code>try (a + b)</code> (<a href="../../spec/06-errors/#3-the-try-mark-and-coverage">06 §3</a>).</p>
 </li>
 </ol>
-<h2 id="5-evaluation-order">5. Evaluation order</h2>
+<h2 id="5-evaluation-order">5. Evaluation order<a class="heading-anchor" href="#5-evaluation-order" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong>Left to right, everywhere</strong> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/04-abstraktion.md">04 D6</a>):
 the left operand of an operator before the right one; a call's receiver before its arguments,
@@ -220,7 +221,7 @@ initializer in the order they stand. An assignment evaluates its target before i
 <li><code>a &amp;&amp; b</code> evaluates <code>b</code> only when <code>a</code> is <code>true</code>, <code>a || b</code> only when <code>a</code> is <code>false</code>, <code>a ?? b</code> only
 when <code>a</code> is <code>null</code> (§2 rule 3).</li>
 </ol>
-<h2 id="6--and---">6. <code>++</code> and <code>--</code></h2>
+<h2 id="6--and---">6. <code>++</code> and <code>--</code><a class="heading-anchor" href="#6--and---" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>++</code> and <code>--</code></strong> add and take one on a place that holds an integer — a <code>var</code>, a field, an
 element: <code>x++</code>, <code>p.count--</code>, <code>++xs[i]</code>. On a <code>float</code> they are refused (<code>LYR-SEM0003</code>): a

@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,139 +20,299 @@
 <div class="sidebar-bar"><span class="where">What the compiler tells you</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a class="current" href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>What the compiler tells you</h1>
-<p>A compiler that refuses a program owes its writer more than &quot;no&quot;. This chapter is about what Lyric
-says when something is wrong, how to read it, which of it you decide, and the verbs of the <code>lyric</code>
-command that work with it.</p>
-<h2 id="reading-a-diagnostic">Reading a diagnostic</h2>
-<p>Here is a program with a mistake in it:</p>
-<p class="snippet-note fails">Does not compile — the compiler reports <code>LYR-SEM0001</code></p>
-<pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
-    <span class="kw">let</span> count: <span class="ty">int</span> = <span class="str">"three"</span>;
-    <span class="kw">let</span> _ = count;
-}</code></pre>
-<p><code>lyric build</code> answers:</p>
-<pre><code class="language-text">error[LYR-SEM0001]: cannot assign 'string' to 'int'
- --&gt; src/main.lyr:2:5
+<p>A compiler that rejects a program owes its writer more than &quot;no&quot;. Every diagnostic in Lyric carries
+a structured code, exact source spans, secondary context pointing to related declarations or calls,
+and concrete suggestions. This chapter explains how to read compiler output, navigate diagnostic
+categories, use <code>lyric explain</code>, <code>lyric fix</code>, and <code>--json</code>, and resolve the most common compile-time
+and runtime failures.</p>
+<h2 id="anatomy-of-a-diagnostic">Anatomy of a diagnostic<a class="heading-anchor" href="#anatomy-of-a-diagnostic" aria-label="Link to this section">#</a></h2>
+<p>Consider a program that divides two integers and assigns the result to a <code>float</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0001/"><code>LYR-SEM0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> count = <span class="num">3</span>;
+    <span class="kw">let</span> half: <span class="ty">float</span> = count / <span class="num">2</span>;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0001]: cannot assign 'int' to 'float'
+ --&gt; src/main.lyr:3:23
   |
-2 |     let count: int = "three";
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^</code></pre>
-<p>Every finding has the same parts. Its <strong>severity</strong> — <code>error</code>, which stops the build, or <code>warning</code>,
-which does not. Its <strong>code</strong>, <code>LYR-SEM0001</code>: the prefix says which part of the toolchain found it
-(<code>LEX</code> the lexer, <code>PAR</code> the parser, <code>RES</code> names and modules, <code>SEM</code> the checker, <code>PKG</code> the manifest,
-<code>CLI</code> the command line, <code>RT</code> a panic at run time). The <strong>message</strong> says what is wrong in one
-sentence. The <strong>place</strong>, a file, a line and a column, and under it the line itself with the part that
-is wrong marked.</p>
-<p>Below the source, a finding may carry <strong>notes</strong>: <code>note:</code> another place that belongs to the finding,
-<code>help:</code> what to do about it. A <code>help:</code> that shows the line as it would read is a <strong>suggestion</strong> — a
-change the compiler can make for you (see <code>lyric fix</code> below).</p>
-<p>A mistake is said once. What follows from it — the next statement that uses the broken value, the
-parser's way back into the file — is not reported again: when a build says three errors, there are
-three things to fix.</p>
-<h2 id="every-code-is-explained">Every code is explained</h2>
-<p><code>lyric explain</code> prints what a code means, why it is a rule, and a wrong and a right program:</p>
-<pre><code class="language-text">$ lyric explain LYR-SEM0001</code></pre>
-<p>The same text is in the reference of diagnostics on the website, one page a code. A code is
-written as you like — <code>sem0001</code>, <code>LYR-SEM0001</code> — and a lint (below) by its name.</p>
-<h2 id="warnings-are-lints">Warnings are lints</h2>
-<p>A warning does not stop the build, and every warning is a <strong>lint</strong>: it has a name, a group, and a
-level of its own. This program builds, and says so:</p>
-<pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
-    <span class="kw">let</span> unused = <span class="num">1</span>;
-}</code></pre>
-<pre><code class="language-text">warning[LYR-SEM0071]: 'unused' is never used
- --&gt; src/main.lyr:2:9
+3 |     let half: float = count / 2;
+  |               -----   ^^^^^^^^^
+  |               |
+  |               expected 'float' here
   |
-2 |     let unused = 1;
-  |         ^^^^^^
-  |
-  = note: name it '_' when the value is deliberately unused</code></pre>
-<p>The lint is <code>unused-variable</code>, in the group <code>unused</code>. The groups are <code>unused</code>, <code>correctness</code>,
-<code>resources</code>, <code>concurrency</code>, <code>deprecation</code>, <code>style</code>, <code>perf</code> and <code>docs</code>; <code>warnings</code> names them all.</p>
-<p>A lint's <strong>level</strong> is <code>allow</code> (not said), <code>warn</code> (said as a warning) or <code>deny</code> (said as an error: the
-build fails). Most lints warn; a few are allowed until you ask for them — <code>float-equality</code>,
-<code>shadowed-local</code>, <code>needless-return</code>, the documentation lints — and one, <code>reserved-device-name</code>,
-denies.</p>
-<h2 id="setting-a-lints-level">Setting a lint's level</h2>
-<p>There are three places to set a level, and they work the same way.</p>
-<p><strong>On a declaration</strong>, with an attribute. It holds for what the declaration contains:</p>
-<pre><code class="language-lyric">@Allow(<span class="str">"unused-variable"</span>)
+  = help: cast explicitly with 'as float'</code></pre>
+<p>Every diagnostic has the same parts:</p>
+<ol>
+<li><strong>Severity and code:</strong> <code>error[LYR-SEM0001]</code> (stops the build) or <code>warning[LYR-SEM0071]</code> (builds
+and runs unless denied).</li>
+<li><strong>Primary location (<code>--&gt;</code>):</strong> file, line, and column, with <code>^^^</code> underlining the offending
+expression.</li>
+<li><strong>Secondary spans (<code>---</code> and <code>:::</code>):</strong> related places on the same or earlier lines (<code>---</code>) or in
+another file (<code>:::</code>, for instance a <code>std</code> signature or another module's definition).</li>
+<li><strong>Notes and suggestions (<code>= note:</code> / <code>= help:</code>):</strong> explanations or a concrete edit. Suggestions
+marked safe can be applied automatically by <code>lyric fix</code>.</li>
+</ol>
+<p>Lyric suppresses cascading errors from broken values and parser recovery: if <code>lyric check</code> reports
+three errors, there are three distinct mistakes to fix.</p>
+<h2 id="diagnostic-categories">Diagnostic categories<a class="heading-anchor" href="#diagnostic-categories" aria-label="Link to this section">#</a></h2>
+<p>The prefix between <code>LYR-</code> and the four-digit number tells you which stage of the toolchain produced
+the finding:</p>
+<table>
+<thead>
+<tr>
+<th>Prefix</th>
+<th>Stage</th>
+<th>What goes wrong here</th>
+<th>Example codes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LYR-CLI</code></td>
+<td>Command line</td>
+<td>Unknown verb/option, missing directory or <code>lyric.toml</code></td>
+<td><a href="../../diagnostics/LYR-CLI0001/"><code>LYR-CLI0001</code></a>, <a href="../../diagnostics/LYR-CLI0003/"><code>LYR-CLI0003</code></a>, <a href="../../diagnostics/LYR-CLI0004/"><code>LYR-CLI0004</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-PKG</code></td>
+<td>Manifest &amp; lock</td>
+<td>Invalid <code>lyric.toml</code> / <code>lyric.lock</code>, missing dependency tag, lock mismatch</td>
+<td><a href="../../diagnostics/LYR-PKG0001/"><code>LYR-PKG0001</code></a>, <a href="../../diagnostics/LYR-PKG0002/"><code>LYR-PKG0002</code></a>, <a href="../../diagnostics/LYR-PKG0008/"><code>LYR-PKG0008</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-LEX</code></td>
+<td>Lexer</td>
+<td>Non-ASCII identifier, unclosed <code>/*</code> block comment, invalid numeric literal</td>
+<td><a href="../../diagnostics/LYR-LEX0001/"><code>LYR-LEX0001</code></a>, <a href="../../diagnostics/LYR-LEX0002/"><code>LYR-LEX0002</code></a>, <a href="../../diagnostics/LYR-LEX0004/"><code>LYR-LEX0004</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-PAR</code></td>
+<td>Parser</td>
+<td>Missing <code>;</code>, malformed expression, legacy <code>:: [A, B]</code> conformance list</td>
+<td><a href="../../diagnostics/LYR-PAR0002/"><code>LYR-PAR0002</code></a>, <a href="../../diagnostics/LYR-PAR0016/"><code>LYR-PAR0016</code></a>, <a href="../../diagnostics/LYR-PAR0066/"><code>LYR-PAR0066</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-RES</code></td>
+<td>Name &amp; module resolution</td>
+<td>Duplicate declaration, unknown type, missing module or imported symbol</td>
+<td><a href="../../diagnostics/LYR-RES0001/"><code>LYR-RES0001</code></a>, <a href="../../diagnostics/LYR-RES0002/"><code>LYR-RES0002</code></a>, <a href="../../diagnostics/LYR-RES0003/"><code>LYR-RES0003</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-SEM</code></td>
+<td>Type &amp; semantic checker</td>
+<td>Type mismatches, missing <code>try</code>, ownership/resource &amp; style lints</td>
+<td><a href="../../diagnostics/LYR-SEM0001/"><code>LYR-SEM0001</code></a>, <a href="../../diagnostics/LYR-SEM0138/"><code>LYR-SEM0138</code></a>, <a href="../../diagnostics/LYR-SEM0239/"><code>LYR-SEM0239</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-CT</code></td>
+<td>Compile-time evaluator</td>
+<td>Panic inside <code>comptime</code> or macro expansion, <code>std.syntax</code> parse failure</td>
+<td><a href="../../diagnostics/LYR-CT0001/"><code>LYR-CT0001</code></a>, <a href="../../diagnostics/LYR-CT0002/"><code>LYR-CT0002</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-BLD</code> / <code>CG</code> / <code>LNK</code></td>
+<td>Build &amp; native link</td>
+<td>Build script failure, C codegen or native linker error</td>
+<td><a href="../../diagnostics/LYR-BLD0001/"><code>LYR-BLD0001</code></a>, <a href="../../diagnostics/LYR-LNK0001/"><code>LYR-LNK0001</code></a></td>
+</tr>
+<tr>
+<td><code>LYR-RT</code></td>
+<td>Runtime panic</td>
+<td>Division by zero, integer overflow, out-of-bounds, <code>null!</code>, <code>try!</code> error (exit 101)</td>
+<td><a href="../../diagnostics/LYR-RT0001/"><code>LYR-RT0001</code></a>, <a href="../../diagnostics/LYR-RT0002/"><code>LYR-RT0002</code></a>, <a href="../../diagnostics/LYR-RT0004/"><code>LYR-RT0004</code></a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="querying-fixing-and-streaming-diagnostics">Querying, fixing, and streaming diagnostics<a class="heading-anchor" href="#querying-fixing-and-streaming-diagnostics" aria-label="Link to this section">#</a></h2>
+<h3 id="lyric-explain"><code>lyric explain</code><a class="heading-anchor" href="#lyric-explain" aria-label="Link to this section">#</a></h3>
+<p>Every code and every lint has built-in documentation with a wrong program and a fixed version. Codes
+are case-insensitive and the <code>LYR-</code> prefix is optional; lints can be queried by name:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> explain LYR-SEM0001
+<span class="kw">lyric</span> explain sem0138
+<span class="kw">lyric</span> explain unused-import
+<span class="kw">lyric</span> explain LYR-RT0004</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="lyric-fix-and-lyric-check"><code>lyric fix</code> and <code>lyric check</code><a class="heading-anchor" href="#lyric-fix-and-lyric-check" aria-label="Link to this section">#</a></h3>
+<p><code>lyric fix</code> applies safe automated edits (removing unused imports, replacing <code>var</code> with <code>let</code> when
+never reassigned, dropping redundant <code>try</code> marks, rewriting deprecated symbols) and leaves anything
+ambiguous for you to review:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check
+<span class="kw">lyric</span> fix --dry-run
+<span class="kw">lyric</span> fix</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Helpful rendering flags shared by <code>build</code>, <code>run</code>, <code>check</code>, <code>test</code>, and <code>fix</code>:</p>
+<ul>
+<li><code>--color auto|always|never</code> — control ANSI colors on diagnostics.</li>
+<li><code>--max-errors N</code> — cap the number of printed errors (<code>0</code> prints all; default is <code>50</code>).</li>
+<li><code>--absolute-paths</code> — emit full file paths instead of package-relative paths.</li>
+</ul>
+<h3 id="machine-readable-json-output">Machine-readable <code>--json</code> output<a class="heading-anchor" href="#machine-readable-json-output" aria-label="Link to this section">#</a></h3>
+<p>Pass <code>--json</code> to <code>build</code>, <code>run</code>, <code>check</code>, <code>test</code>, or <code>fix</code> to stream one JSON object per line
+(NDJSON) on stdout: each diagnostic with its code, spans, notes, and suggested replacements,
+followed by a closing summary line. Editors, CI reporters, and build scripts can read findings
+incrementally without scraping terminal text.</p>
+<h2 id="lint-levels-and-precedence">Lint levels and precedence<a class="heading-anchor" href="#lint-levels-and-precedence" aria-label="Link to this section">#</a></h2>
+<p>Every warning is a named <strong>lint</strong> belonging to one of the groups <code>unused</code>, <code>correctness</code>,
+<code>resources</code>, <code>concurrency</code>, <code>deprecation</code>, <code>style</code>, <code>perf</code>, or <code>docs</code> (with <code>warnings</code> selecting all
+active warnings). A lint's level is <code>allow</code>, <code>warn</code>, or <code>deny</code>.</p>
+<p>When multiple rules apply, the narrowest scope wins:</p>
+<ol>
+<li>Innermost <code>@Allow</code> / <code>@Warn</code> / <code>@Deny</code> attribute on a declaration or <code>module;</code></li>
+<li>Command-line flags (<code>-A</code>, <code>-W</code>, <code>-D</code>, <code>--deny-warnings</code>)</li>
+<li><code>[lints]</code> in <code>lyric.toml</code></li>
+<li>The lint's built-in default (<code>warn</code>, <code>allow</code> for opt-in lints like <code>float-equality</code> or
+<code>missing-docs</code>, and <code>deny</code> for <code>reserved-device-name</code> and <code>forbidden-import</code>)</li>
+</ol>
+<p>Dependencies and <code>std</code> are silenced by default so you only see warnings you can fix; pass
+<code>--warn-deps</code> to inspect them at warning level.</p>
+<h2 id="troubleshooting-gallery">Troubleshooting gallery<a class="heading-anchor" href="#troubleshooting-gallery" aria-label="Link to this section">#</a></h2>
+<p>Each example below is verified against the compiler or runtime so you can see the exact trigger and
+fix for common pitfalls.</p>
+<h3 id="non-ascii-identifier-lyr-lex0001">Non-ASCII identifier (<a href="../../diagnostics/LYR-LEX0001/"><code>LYR-LEX0001</code></a>)<a class="heading-anchor" href="#non-ascii-identifier-lyr-lex0001" aria-label="Link to this section">#</a></h3>
+<p>Identifiers must use ASCII letters, digits, and <code>_</code>. Non-ASCII text belongs in strings, chars, and
+comments:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-LEX0001/"><code>LYR-LEX0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric">fn main(): void {
+    let größe = 3;
+    let _ = größe;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="missing-expression-lyr-par0002">Missing expression (<a href="../../diagnostics/LYR-PAR0002/"><code>LYR-PAR0002</code></a>)<a class="heading-anchor" href="#missing-expression-lyr-par0002" aria-label="Link to this section">#</a></h3>
+<p>A semicolon or closing delimiter where an expression is expected stops the parser cleanly at that
+token:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-PAR0002/"><code>LYR-PAR0002</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> a = ;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="unknown-type-lyr-res0002">Unknown type (<a href="../../diagnostics/LYR-RES0002/"><code>LYR-RES0002</code></a>)<a class="heading-anchor" href="#unknown-type-lyr-res0002" aria-label="Link to this section">#</a></h3>
+<p>Types outside the prelude must be declared in the module or imported explicitly:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-RES0002/"><code>LYR-RES0002</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> area(s: <span class="ty">Shape</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> s.side * s.side;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="missing-try-on-a-throwing-call-lyr-sem0138">Missing <code>try</code> on a throwing call (<a href="../../diagnostics/LYR-SEM0138/"><code>LYR-SEM0138</code></a>)<a class="heading-anchor" href="#missing-try-on-a-throwing-call-lyr-sem0138" aria-label="Link to this section">#</a></h3>
+<p>Even when the enclosing function already declares <code>throws</code>, every call site that can throw must be
+marked <code>try</code>, <code>try?</code>, <code>try!</code>, or placed inside a <code>try { ... }</code> block:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0138/"><code>LYR-SEM0138</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+
+<span class="kw">fn</span> twice(text: <span class="ty">string</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">return</span> <span class="ty">int</span>.parse(text) * <span class="num">2</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">ParseError</span> {
+    <span class="kw">let</span> _ = <span class="kw">try</span> twice(<span class="str">"21"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="forbidden-module-import-lyr-sem0239">Forbidden module import (<a href="../../diagnostics/LYR-SEM0239/"><code>LYR-SEM0239</code></a>)<a class="heading-anchor" href="#forbidden-module-import-lyr-sem0239" aria-label="Link to this section">#</a></h3>
+<p><code>@ForbidImport</code> on <code>module;</code> rejects direct or submodule imports everywhere in the file except
+functions annotated with <code>@Allow(&quot;forbidden-import&quot;)</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0239/"><code>LYR-SEM0239</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric">@ForbidImport(<span class="str">"std.fs"</span>)
+module;
+
+<span class="kw">import</span> std.fs { exists };
+
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    <span class="kw">let</span> unused = <span class="num">1</span>;
-}</code></pre>
-<p><code>@Warn</code> and <code>@Deny</code> take a lint, a group or a code the same way. An <code>@Allow</code> that decides nothing
-— no such warning inside — is itself warned of (<code>useless-allow</code>), so that stale ones do not pile up.</p>
-<p><strong>For the package</strong>, in <code>lyric.toml</code>:</p>
-<pre><code class="language-toml">[lints]
-deny = ["unused"]
-allow = ["shadowed-local"]</code></pre>
-<p><strong>For one command</strong>, on the command line: <code>-A</code>, <code>-W</code> and <code>-D</code> with a lint, a group, a code or
-<code>warnings</code>:</p>
-<pre><code class="language-text">$ lyric build -D warnings</code></pre>
-<p>The narrowest attribute around a finding decides. Without one, the command line decides over the
-manifest, and the manifest over the lint's own level; within one place a lint decides over its group,
-and its group over <code>warnings</code>.</p>
-<p><code>warnings</code> stands for what warns: <code>-D warnings</code> makes each warning an error, and a lint that is
-allowed, such as <code>missing-docs</code>, stays silent. <code>--deny-warnings</code>, and a profile's
-<code>denyWarnings = true</code>, are <code>-D warnings</code>: the setting for a continuous build that must stay clean,
-and a build that checks without a warning passes it. A denied finding says who denied it.</p>
-<p>The warnings of your dependencies, and of the standard library, are not said: they are theirs to
-fix. <code>--warn-deps</code> says them, at their own levels, and never as errors.</p>
-<h2 id="letting-the-compiler-fix-it">Letting the compiler fix it</h2>
-<p>Many findings know their remedy. <code>lyric fix</code> makes the safe ones in your package's files — an
-import taken out, <code>var</code> written as <code>let</code>, a <code>try</code> nothing under it throws, a deprecated name replaced
-by its successor — and then says what is left:</p>
-<pre><code class="language-text">$ lyric fix
-       Fixed src/main.lyr (3 changes)
-warning[LYR-SEM0215]: 'my_val' is a local, and locals are named in camelCase
-...
-help: 'myVal'</code></pre>
-<p>A suggestion that needs a reader — a new name, a guess at what was meant — is shown and not made.
-<code>lyric fix --dry-run</code> prints the changes as a diff and writes nothing. A second <code>lyric fix</code> changes
-nothing.</p>
-<h2 id="checking-without-building">Checking without building</h2>
-<p><code>lyric check</code> takes the program through everything a build does before the machine code — the
-build scripts, the checker and its lints, what runs at compile time — and stops there. It says what
-<code>build</code> would say, faster, and writes no binary: the verb for an editor's save or a pre-commit hook.</p>
-<h2 id="the-findings-as-data">The findings as data</h2>
-<p><code>--json</code> on <code>build</code>, <code>run</code>, <code>test</code>, <code>check</code> and <code>fix</code> writes one JSON object a line instead of the
-text: every finding with its code, places, notes and suggested changes, what the build wrote, and a
-closing count. A tool reads a line at a time while the command runs.</p>
-<h2 id="a-packages-first-files-and-the-settings">A package's first files, and the settings</h2>
-<p><code>lyric new &lt;name&gt;</code> makes a directory with a package in it — <code>lyric.toml</code>, <code>src/main.lyr</code> printing
-<code>Hello, world!</code>, a <code>.gitignore</code> — and <code>lyric init</code> makes the package in the directory you are in.
-<code>--lib</code> makes a library instead, <code>--git</code> a git repository with it (or set <code>LYRIC_GIT_ON_NEW=1</code> once
-for every new package).</p>
-<p><code>lyric env</code> lists every setting a build reads — the toolchain, the C compiler, the profile and each
-of its fields, the target — and where each value comes from: the command line, an environment
-variable, <code>lyric.toml</code>, or the default.</p>
-<p><code>lyric help</code> lists the verbs, <code>lyric help &lt;verb&gt;</code> a verb's options, and
-<code>lyric completions bash|zsh|fish|pwsh</code> prints a script that teaches your shell all of them.</p>
-<p>The next chapter is about the one language Lyric talks to directly: <a href="../../book/c-libraries/">C libraries</a>.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/testing-and-tools/">← Testing and tools</a><a class="next" href="../../book/c-libraries/">C libraries →</a></nav>
+    <span class="kw">let</span> _ = exists(<span class="str">"."</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="panic-during-comptime-evaluation-lyr-ct0001">Panic during <code>comptime</code> evaluation (<a href="../../diagnostics/LYR-CT0001/"><code>LYR-CT0001</code></a>)<a class="heading-anchor" href="#panic-during-comptime-evaluation-lyr-ct0001" aria-label="Link to this section">#</a></h3>
+<p>A <code>comptime</code> expression runs with the same runtime checks as compiled code; any panic at compile
+time becomes a compile error naming the underlying <code>LYR-RT</code> code:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-CT0001/"><code>LYR-CT0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> ratio(a: <span class="ty">int</span>, b: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> a / b;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> r = <span class="kw">comptime</span> ratio(<span class="num">1</span>, <span class="num">0</span>);
+    assert(r == <span class="num">0</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="runtime-panics-lyr-rt">Runtime panics (<code>LYR-RT...</code>)<a class="heading-anchor" href="#runtime-panics-lyr-rt" aria-label="Link to this section">#</a></h3>
+<p>Unlike typed <code>throws</code> errors, panics indicate bugs or broken preconditions. They unwind the current
+task (or exit the process with code <code>101</code> and a backtrace on stderr):</p>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0001/"><code>LYR-RT0001</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> ratio(a: <span class="ty">int</span>, b: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> a / b;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = ratio(<span class="num">1</span>, <span class="num">0</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> at(xs: <span class="ty">int</span>[], i: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> xs[i];
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = at([<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>], <span class="num">5</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0004/"><code>LYR-RT0004</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> name: ?<span class="ty">string</span> = <span class="kw">null</span>;
+    <span class="kw">let</span> _ = name!;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p class="snippet-note fails">Panics at run time with <a href="../../diagnostics/LYR-RT0010/"><code>LYR-RT0010</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = <span class="kw">try</span>! <span class="ty">int</span>.parse(<span class="str">"not-a-number"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Tip:</strong> Replace <code>x!</code> with <code>x ?? default</code> or <code>if (let v = x)</code>, and reserve <code>try!</code> for constants
+or invariants where failure genuinely means a bug.</p>
+</blockquote>
+<p>With testing and diagnostics under your belt, you are ready to assemble everything from Parts I–III
+into a complete application: <a href="../../book/project-cli-tool/">Project: a command-line tool</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/testing-and-tools/">← Testing and tools</a><a class="next" href="../../book/project-cli-tool/">Project: a command-line tool →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#anatomy-of-a-diagnostic">Anatomy of a diagnostic</a></li>
+<li class="level-2"><a href="#diagnostic-categories">Diagnostic categories</a></li>
+<li class="level-2"><a href="#querying-fixing-and-streaming-diagnostics">Querying, fixing, and streaming diagnostics</a></li>
+<li class="level-3"><a href="#lyric-explain">lyric explain</a></li>
+<li class="level-3"><a href="#lyric-fix-and-lyric-check">lyric fix and lyric check</a></li>
+<li class="level-3"><a href="#machine-readable-json-output">Machine-readable --json output</a></li>
+<li class="level-2"><a href="#lint-levels-and-precedence">Lint levels and precedence</a></li>
+<li class="level-2"><a href="#troubleshooting-gallery">Troubleshooting gallery</a></li>
+<li class="level-3"><a href="#non-ascii-identifier-lyr-lex0001">Non-ASCII identifier (LYR-LEX0001)</a></li>
+<li class="level-3"><a href="#missing-expression-lyr-par0002">Missing expression (LYR-PAR0002)</a></li>
+<li class="level-3"><a href="#unknown-type-lyr-res0002">Unknown type (LYR-RES0002)</a></li>
+<li class="level-3"><a href="#missing-try-on-a-throwing-call-lyr-sem0138">Missing try on a throwing call (LYR-SEM0138)</a></li>
+<li class="level-3"><a href="#forbidden-module-import-lyr-sem0239">Forbidden module import (LYR-SEM0239)</a></li>
+<li class="level-3"><a href="#panic-during-comptime-evaluation-lyr-ct0001">Panic during comptime evaluation (LYR-CT0001)</a></li>
+<li class="level-3"><a href="#runtime-panics-lyr-rt">Runtime panics (LYR-RT...)</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

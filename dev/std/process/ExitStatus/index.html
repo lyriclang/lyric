@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,8 +30,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/process/">std.process</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">ExitStatus</span></nav>
 <h1>struct ExitStatus</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">ExitStatus</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Debug</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">ExitStatus</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a> &amp; <a href="../../../std/core/Debug/"><span class="ty">Debug</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Debug</code>, <code>Display</code>.</p>
 <p>How a child ended: with an exit code — 0 to 255 on POSIX, any 32 bits on Windows —, or, on
 POSIX, by a signal.</p>
@@ -45,7 +46,7 @@ POSIX, by a signal.</p>
 <p>Returns the exit code, or <code>null</code> where the child was ended by a signal.</p>
 </section>
 <section class="member" id="method.signal">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signal(): ?<span class="ty">Signal</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> signal(): ?<a href="../../../std/os/Signal/"><span class="ty">Signal</span></a></code></pre>
 <p>Returns the signal that ended the child, or <code>null</code> where it exited with a code.</p>
 </section>
 <section class="member" id="method.show">

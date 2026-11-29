@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -243,6 +243,7 @@
 <li><a href="../../diagnostics/LYR-SEM0236/">LYR-SEM0236</a></li>
 <li><a href="../../diagnostics/LYR-SEM0237/">LYR-SEM0237</a></li>
 <li><a href="../../diagnostics/LYR-SEM0238/">LYR-SEM0238</a></li>
+<li><a href="../../diagnostics/LYR-SEM0239/">LYR-SEM0239</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Diagnostics" data-pagefind-meta="area:Diagnostics">
@@ -255,7 +256,8 @@
 <p>The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 20 000 instances; past either it stops with this error, the chain's first and last links in the message. Give the recursion a type that stays the same — <code>grow(x, n - 1)</code>, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.</p>
 <h2 id="example">Example</h2>
 <pre><code>$ lyric build
-error[LYR-SEM0197]: the instantiation does not end: a chain of 128 instances, each body asking for the next — grow&lt;int&gt; → grow&lt;W&lt;int&gt;&gt; → grow&lt;W&lt;W&lt;int&gt;&gt;&gt; → … 126 more … → grow&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W…&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;. A function that calls itself with a type built from its own asks for a new instance at every level; give the recursion a type that stays the same</code></pre>
+error[LYR-SEM0197]: the instantiation does not end: a chain of 128 instances, each body asking for the next — grow&lt;int&gt; → grow&lt;W&lt;int&gt;&gt; → grow&lt;W&lt;W&lt;int&gt;&gt;&gt; → … 126 more … → grow&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W…&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;
+= note: a function that calls itself with a type built from its own asks for a new instance at every level — give the recursion a type that stays the same</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>

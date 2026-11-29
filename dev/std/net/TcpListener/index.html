@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,14 +30,15 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/net/">std.net</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">TcpListener</span></nav>
 <h1>class TcpListener</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">TcpListener</span> :: [<span class="ty">Closeable</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">TcpListener</span> :: [<a href="../../../std/core/Closeable/"><span class="ty">Closeable</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Closeable</code>.</p>
 <p>A listening TCP socket: <code>bind</code> creates it, <code>accept</code> returns each incoming connection as a
 <a href="../../../std/net/TcpStream/">TcpStream</a>.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.bind">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> bind(addr: <span class="ty">SocketAddr</span>): <span class="ty">TcpListener</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> bind(addr: <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a>): <span class="ty">TcpListener</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns a listener on <code>addr</code>; port 0 asks the system for a free one, which <code>localAddr</code>
 reports. A port that a closed listener's connections still hold (TIME_WAIT) is taken all the
 same.</p>
@@ -46,21 +47,21 @@ same.</p>
 listening, such as <code>AddrInUse</code>.</p>
 </section>
 <section class="member" id="method.accept">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> accept(): <span class="ty">TcpStream</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> accept(): <a href="../../../std/net/TcpStream/"><span class="ty">TcpStream</span></a> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Returns the next connection, waiting until one comes.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> — <code>Closed</code> once the listener is closed —, and <a href="../../../std/task/Cancelled/">Cancelled</a> when the waiting
 task is cancelled.</p>
 </section>
 <section class="member" id="method.localAddr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> localAddr(): <span class="ty">SocketAddr</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> localAddr(): <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns the address it listens on — with the port the system chose, where <code>bind</code> asked
 for 0.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a>: <code>Closed</code> after <code>close()</code>, else the system's failure.</p>
 </section>
 <section class="member" id="method.close">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Closes the socket; a task that waits in <code>accept</code> throws <code>Closed</code>. A second close does
 nothing.</p>
 <h4 id="errors">Errors</h4>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -243,6 +243,7 @@
 <li><a href="../../diagnostics/LYR-SEM0236/">LYR-SEM0236</a></li>
 <li><a href="../../diagnostics/LYR-SEM0237/">LYR-SEM0237</a></li>
 <li><a href="../../diagnostics/LYR-SEM0238/">LYR-SEM0238</a></li>
+<li><a href="../../diagnostics/LYR-SEM0239/">LYR-SEM0239</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Diagnostics" data-pagefind-meta="area:Diagnostics">
@@ -250,15 +251,10 @@
 <p class="code-title">a range value without std.core's 'Range'</p>
 <p class="meta">error, retired · <a href="../../spec/03-types/">spec 03-types</a></p>
 <div class="retired"><p><strong>Retired.</strong></p>
-<p>lyric5 always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check</p>
+<p>lyric always loads std.core, which declares 'Range' and 'RangeInclusive'; no program reaches the check</p>
 </div>
 <p>A range expression is used as a value while <code>Range</code>/<code>RangeInclusive</code> of <code>std.core</code> is not loaded.</p>
 </main>
-<aside class="on-this-page" aria-label="On this page">
-<p class="aside-title">On this page</p>
-<ul>
-</ul>
-</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

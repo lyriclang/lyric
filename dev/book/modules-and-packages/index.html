@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,114 +20,223 @@
 <div class="sidebar-bar"><span class="where">Modules and packages</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a class="current" href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Modules and packages</h1>
-<p>A program grows past one file. In Lyric every file is a <strong>module</strong>, every directory under <code>src/</code>
-groups modules, and a <strong>package</strong> — a directory with a <code>lyric.toml</code> — is what you build, publish
-and depend on. This chapter is about how modules name each other, what one module lets the others
-see, and how a package takes in another.</p>
-<h2 id="a-file-is-a-module">A file is a module</h2>
-<p>A module's name is its file's path below <code>src/</code>, without <code>.lyr</code>, with the package's name in front.
-In a package named <code>shop</code>:</p>
-<pre><code class="language-text">shop/
+<p>As a program grows beyond a single file, Lyric organizes code into <strong>modules</strong> and <strong>packages</strong>. Every <code>.lyr</code> file is one module, directories group modules hierarchically, and a <strong>package</strong> — a directory containing <code>lyric.toml</code> — is the unit of compilation, visibility, and dependencies.</p>
+<h2 id="one-file-one-module-module-header">One file, one module (<code>module;</code> header)<a class="heading-anchor" href="#one-file-one-module-module-header" aria-label="Link to this section">#</a></h2>
+<p>A module's full path is derived automatically from its file path under <code>src/</code>, without <code>.lyr</code>, prefixed by the package name from <code>lyric.toml</code>. In a package named <code>shop</code>:</p>
+<div class="code-block"><pre><code class="language-text">shop/
   lyric.toml
   src/
-    main.lyr          the module shop.main — the program starts at its main
-    cart.lyr          shop.cart
+    lib.lyr           shop (library root module)
+    main.lyr          shop.main (executable entry point)
+    utils.lyr         shop.utils
     pricing/
-      tax.lyr         shop.pricing.tax</code></pre>
-<p>A file writes no module header: where it lies is what it is called. A directory is no module of
-its own, only the place its files' names go through.</p>
-<h2 id="importing">Importing</h2>
-<p>An <code>import</code> names a module and what the file takes from it. The forms are the same for the
-standard library, for your own modules and for another package's:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println, print <span class="kw">as</span> write };
-<span class="kw">import</span> std.io;
-<span class="kw">import</span> std.math <span class="kw">as</span> m;
+      tax.lyr         shop.pricing.tax</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Because file paths determine module names, most files do not need a module declaration at all. When you want to attach <strong>module-level attributes</strong> (such as <code>@ForbidImport(...)</code> or <code>@When(...)</code>), write a bare <code>module;</code> header at the top of the file:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric">@ForbidImport(<span class="str">"std.fs"</span>)
+module;
+
+<span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    write(<span class="str">"6 * 7 = "</span>);
-    println(<span class="str">f"</span>{m.pow(<span class="num">6</span>, <span class="num">2</span>) + <span class="num">6</span>}<span class="str">"</span>);
-    io.println(<span class="str">"done"</span>);
-}</code></pre>
-<pre class="output"><code>6 * 7 = 42
-done</code></pre>
-<ul>
-<li><strong>Selective</strong>, <code>import std.io { println }</code>, takes the names in braces; <code>as</code> renames one.</li>
-<li><strong>Qualified</strong>, <code>import std.io;</code>, takes the module under its last name: <code>io.println</code>.</li>
-<li><strong>Aliased</strong>, <code>import std.math as m;</code>, takes it under another name: <code>m.pow</code>.</li>
-</ul>
-<p>The forms can stand side by side for one module, but each name is imported once: the same import
-written twice is an error. An import nothing uses is a warning, so a file's imports say what it
-really uses. There is no import of everything a module has.</p>
-<p>The <strong>prelude</strong> is imported everywhere without a line: <code>List</code>, <code>Map</code>, <code>Set</code>, <code>Result</code>, <code>Error</code>,
-<code>assert</code>, <code>panic</code> and the interfaces the language itself uses. <code>println</code> is not in it — writing to
-the console is something a file says it does.</p>
-<h2 id="what-a-module-shows">What a module shows</h2>
-<p>A declaration is seen by every module of its own package. A word in front changes that:</p>
-<pre><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> total(prices: <span class="ty">int</span>[]): <span class="ty">int</span> {
-    <span class="kw">var</span> sum = <span class="num">0</span>;
-    <span class="kw">for</span> (p <span class="kw">in</span> prices) {
-        sum += p;
+    println(<span class="str">"sandboxed module"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="visibility-pub-internal-and-private">Visibility: <code>pub</code>, <code>internal</code>, and <code>private</code><a class="heading-anchor" href="#visibility-pub-internal-and-private" aria-label="Link to this section">#</a></h2>
+<p>Every top-level declaration, struct/class field, and method carries one of three visibility levels:</p>
+<table>
+<thead>
+<tr>
+<th>Modifier</th>
+<th>Who can access it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pub</code></strong></td>
+<td>Any module in this package <em>and</em> any external package depending on it</td>
+</tr>
+<tr>
+<td><strong>no modifier</strong> or <strong><code>internal</code></strong></td>
+<td>Any module within the <em>same</em> package (package-internal default)</td>
+</tr>
+<tr>
+<td><strong><code>private</code></strong></td>
+<td>Only the file (module) where it is declared</td>
+</tr>
+</tbody>
+</table>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Receipt</span> {
+    <span class="kw">pub</span> total: <span class="ty">int</span>,
+    <span class="kw">internal</span> taxCents: <span class="ty">int</span>,
+    <span class="kw">private</span> auditId: <span class="ty">int</span>,
+
+    <span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> create(subtotal: <span class="ty">int</span>): <span class="ty">Receipt</span> {
+        <span class="kw">let</span> tax = computeTax(subtotal);
+        <span class="kw">return</span> <span class="ty">Receipt</span> { total = subtotal + tax, taxCents = tax, auditId = <span class="num">42</span> };
     }
-    <span class="kw">return</span> sum + tax(sum);
 }
 
-<span class="kw">private</span> <span class="kw">fn</span> tax(amount: <span class="ty">int</span>): <span class="ty">int</span> {
-    <span class="kw">return</span> amount / <span class="num">10</span>;
-}</code></pre>
-<ul>
-<li><strong><code>pub</code></strong> — every package may use it: it is the package's surface.</li>
-<li>no word — every module of this package, and no other package.</li>
-<li><strong><code>private</code></strong> — this module alone.</li>
-</ul>
-<p>A field or a method takes the same words: a <code>pub struct</code> may keep some fields <code>private</code>, so that
-only its own module can build it or change them.</p>
-<p>A package's <strong>root module</strong>, <code>src/lib.lyr</code>, is the name the package has for others: <code>import shop</code>
-reads it. With <code>pub import</code> it passes on what its modules declare, so that a user of the package
-writes <code>import shop { total }</code> without knowing which file <code>total</code> lives in:</p>
-<pre><code class="language-text">// src/lib.lyr
-pub import shop.cart { total };</code></pre>
-<h2 id="depending-on-another-package">Depending on another package</h2>
-<p>A package names the packages it uses under <code>[dependencies]</code> in its manifest — by a directory, or by
-a git repository and a tag:</p>
-<pre><code class="language-toml">[package]
-name = "shop"
-version = "0.1.0"
+<span class="kw">internal</span> <span class="kw">fn</span> formatCents(cents: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="str">f"</span>{cents}<span class="str">c</span><span class="str">"</span>;
+}
 
-[dependencies]
-money = { path = "../money" }
-http = { git = "https://github.com/example/http", tag = "v1.2.0" }</code></pre>
-<p><code>lyric add</code> writes such a line for you. The first build reads the git repositories, keeps them in
-the user's cache and writes <code>lyric.lock</code>: the exact commit of each, so that the next build — on
-another machine, in CI — reads the same code. <code>lyric update</code> reads the tags anew and moves the lock.</p>
-<p>A module imports from its own package, from <code>std</code>, and from the packages its manifest names — not
-from the packages those depend on. What a package uses, its manifest says.</p>
-<p>The next chapter puts the parts so far together in a whole program: <a href="../../book/project-cli-tool/">a command-line
-tool</a>.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/collections/">← Collections and iterators</a><a class="next" href="../../book/project-cli-tool/">Project: a command-line tool →</a></nav>
+<span class="kw">private</span> <span class="kw">fn</span> computeTax(amount: <span class="ty">int</span>): <span class="ty">int</span> {
+    <span class="kw">return</span> amount / <span class="num">10</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> r = <span class="ty">Receipt</span>.create(<span class="num">100</span>);
+    println(<span class="str">f"</span><span class="str">total=</span>{r.total}<span class="str"> tax=</span>{formatCents(r.taxCents)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>total=110 tax=10c</code></pre>
+<p>Keeping a <code>pub struct</code>'s sensitive fields <code>private</code> (or <code>internal</code>) forces external callers to go through a <code>pub static fn</code> constructor that enforces your invariants.</p>
+<blockquote>
+<p><strong>Note:</strong> Remember that the <strong>prelude</strong> (<code>std.prelude</code>) is imported automatically in every module: <code>panic</code>, <code>assert</code>, <code>Error</code>, <code>Result</code>, <code>Box</code>, <code>List</code>, <code>Map</code>, <code>Set</code>, core interfaces, and attributes. Side-effecting modules such as <code>std.io</code> or <code>std.fs</code> always require explicit <code>import</code>s.</p>
+</blockquote>
+<h2 id="imports-selective-grouped-trees-self.and-as">Imports: selective, grouped trees, <code>self.</code>, and <code>as</code><a class="heading-anchor" href="#imports-selective-grouped-trees-self.and-as" aria-label="Link to this section">#</a></h2>
+<p>Lyric imports are always explicit — there is no wildcard <code>*</code> import, and unused imports trigger a compiler warning (<code>LYR-SEM0072</code>). You can import items individually, qualify a module, rename bindings with <code>as</code>, or combine nested modules into a <strong>grouped import tree</strong>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std {
+    io { println, print <span class="kw">as</span> write },
+    math <span class="kw">as</span> m,
+    fs { self, readText },
+};
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    write(<span class="str">"sqrt(81) = "</span>);
+    println(<span class="str">f"</span>{m.sqrt(<span class="num">81.0</span>)}<span class="str">"</span>);
+    println(<span class="str">f"</span><span class="str">cwd exists: </span>{fs.exists(<span class="str">"."</span>)}<span class="str">"</span>);
+    <span class="kw">let</span> _ = <span class="kw">try</span>? readText(<span class="str">"missing.txt"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>sqrt(81) = 9.0
+cwd exists: true</code></pre>
+<p>In a grouped tree, <code>self</code> inside braces (<code>fs { self, readText }</code>) binds the module itself (<code>fs</code>) alongside individual members (<code>readText</code>).</p>
+<h3 id="package-root-prefix-self">Package-root prefix <code>self.</code><a class="heading-anchor" href="#package-root-prefix-self" aria-label="Link to this section">#</a></h3>
+<p>Inside a multi-file package, avoid hardcoding your own package name in imports by starting the path with <code>self.</code>. Whether your package is named <code>shop</code> or renamed later in <code>lyric.toml</code>, <code>import self.utils { helper };</code> always resolves from the package's <code>src/</code> root:</p>
+<div class="code-block"><pre><code class="language-text">// Inside src/main.lyr of any package:
+import self.utils { helper };
+import self.pricing.tax as tax;</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="local-block-scoped-import-statements">Local block-scoped <code>import</code> statements<a class="heading-anchor" href="#local-block-scoped-import-statements" aria-label="Link to this section">#</a></h2>
+<p>An <code>import</code> does not have to sit at the top of the file: you can place an <code>import</code> inside any <code>{ ... }</code> block (a function body, <code>if</code> branch, or inner block). Local imports are <strong>lexically scoped</strong> and <strong>order-sensitive</strong>:</p>
+<ol>
+<li>Neither imported symbols nor <code>extend</code> methods brought in by that module are visible before the <code>import</code> statement or after its enclosing <code>{ ... }</code> block closes.</li>
+<li>Sibling blocks stay completely isolated from each other's extensions and names.</li>
+<li>Visibility modifiers (<code>pub import</code>, <code>internal import</code>, <code>private import</code>) are forbidden on local imports (<code>LYR-PAR0053</code>) — only top-level module headers (such as <code>src/lib.lyr</code>) may re-export with <code>pub import</code>.</li>
+</ol>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> compute(): <span class="ty">int</span> {
+    <span class="kw">import</span> std.math { abs };
+    <span class="kw">return</span> abs(-<span class="num">42</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> value = <span class="kw">if</span> (<span class="kw">true</span>) {
+        <span class="kw">import</span> std.collections { <span class="ty">Deque</span> };
+        <span class="kw">let</span> q = <span class="ty">Deque</span>&lt;<span class="ty">int</span>&gt;.new();
+        q.pushBack(compute());
+        q.popFront() ?? <span class="num">0</span>
+    } <span class="kw">else</span> {
+        <span class="num">0</span>
+    };
+    println(<span class="str">f"</span>{value}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>42</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Combining local imports with <code>extend</code> blocks gives you surgical extension isolation: helper methods from an internal extension module only exist inside the exact block that imported them.</p>
+</blockquote>
+<h2 id="capability-guards-with-forbidimport">Capability guards with <code>@ForbidImport</code><a class="heading-anchor" href="#capability-guards-with-forbidimport" aria-label="Link to this section">#</a></h2>
+<p>Large codebases often want architectural boundaries — for example, keeping domain logic pure by forbidding filesystem or network imports across an entire module, while granting an explicit exception to one boundary function.</p>
+<p>Place <code>@ForbidImport(&quot;module.prefix&quot;)</code> on <code>module;</code> to ban importing that module or any of its submodules anywhere in the file. Violating it fails the build with <code>LYR-SEM0239</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0239/"><code>LYR-SEM0239</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric">@ForbidImport(<span class="str">"std.fs"</span>)
+module;
+
+<span class="kw">import</span> std.fs { exists };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = exists(<span class="str">"."</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>When a single function genuinely needs to cross that boundary, keep the module-wide guard in place and opt that one function in with <code>@Allow(&quot;forbidden-import&quot;)</code> plus a local <code>import</code>:</p>
+<div class="code-block"><pre><code class="language-lyric">@ForbidImport(<span class="str">"std.fs"</span>)
+module;
+
+<span class="kw">import</span> std.io { println };
+
+@Allow(<span class="str">"forbidden-import"</span>)
+<span class="kw">fn</span> checkWorkspace(): <span class="ty">bool</span> {
+    <span class="kw">import</span> std.fs { exists };
+    <span class="kw">return</span> exists(<span class="str">"."</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{checkWorkspace()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>true</code></pre>
+<h2 id="re-exports-and-package-dependencies">Re-exports and package dependencies<a class="heading-anchor" href="#re-exports-and-package-dependencies" aria-label="Link to this section">#</a></h2>
+<p>A library package exposes its public API from <code>src/lib.lyr</code> using <code>pub import</code> so callers write <code>import shop { Receipt };</code> without depending on internal file layout:</p>
+<div class="code-block"><pre><code class="language-text">// src/lib.lyr
+pub import self.cart { Receipt };
+pub import self.pricing.tax { computeRate };</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>To depend on other packages, declare them under <code>[dependencies]</code> in <code>lyric.toml</code> using a local <code>path</code> or a <code>git</code> repository and <code>tag</code> (or run <code>lyric add</code>):</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"shop"</span>
+<span class="ty">version</span> = <span class="str">"0.1.0"</span>
+
+<span class="kw">[dependencies]</span>
+<span class="ty">money</span> = { path = <span class="str">"../money"</span> }
+<span class="ty">http</span> = { git = <span class="str">"https://github.com/example/http"</span>, tag = <span class="str">"v1.2.0"</span> }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<ul>
+<li>On the first build, Lyric fetches remote git dependencies into the user cache and pins exact commits in <code>lyric.lock</code> for reproducible builds (<code>lyric update</code> refreshes locked versions).</li>
+<li>Dependencies are <strong>not transitive</strong>: your modules can only import from <code>self</code>, <code>std</code>, and packages explicitly listed in your own <code>lyric.toml</code>.</li>
+</ul>
+<p>The next chapter puts Part I and Part II together in a complete program: <a href="../../book/project-cli-tool/">A command-line tool</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/collections/">← Collections and iterators</a><a class="next" href="../../book/files-processes-network/">Files, processes, the network, and the terminal →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#one-file-one-module-module-header">One file, one module (module; header)</a></li>
+<li class="level-2"><a href="#visibility-pub-internal-and-private">Visibility: pub, internal, and private</a></li>
+<li class="level-2"><a href="#imports-selective-grouped-trees-self.and-as">Imports: selective, grouped trees, self., and as</a></li>
+<li class="level-3"><a href="#package-root-prefix-self">Package-root prefix self.</a></li>
+<li class="level-2"><a href="#local-block-scoped-import-statements">Local block-scoped import statements</a></li>
+<li class="level-2"><a href="#capability-guards-with-forbidimport">Capability guards with @ForbidImport</a></li>
+<li class="level-2"><a href="#re-exports-and-package-dependencies">Re-exports and package dependencies</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

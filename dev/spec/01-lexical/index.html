@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,10 +44,10 @@
 <p>The tokens of a source file — what separates them, the names and the words, the literals and the
 comments. Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Syntax</a> Y1 (the words), Y7 (the literals), Y8 (the
 comments).</p>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Source text, tokens, the reserved and contextual words, literals (integer, float, char, string,
 raw, multi-line, byte strings, f-strings), comments and doc comments.</p>
-<h2 id="1-source-text">1. Source text</h2>
+<h2 id="1-source-text">1. Source text<a class="heading-anchor" href="#1-source-text" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A source file is UTF-8 text; a byte order mark at its start is no part of it. A line ends at a
 line feed, or at a carriage return and a line feed — a string over lines (§4.4 rule 3) has
@@ -57,7 +57,7 @@ where one would otherwise run on into the next; the longest token that fits is t
 one token, <code>a-b</code> three. A list of type arguments closes on a <code>&gt;</code> the lexer read as part of
 <code>&gt;&gt;</code>, <code>&gt;=</code> or <code>&gt;&gt;=</code> (<a href="../../spec/03-types/">03 §9</a>): the parser takes it apart.</li>
 </ol>
-<h2 id="2-comments">2. Comments</h2>
+<h2 id="2-comments">2. Comments<a class="heading-anchor" href="#2-comments" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>//</code> begins a comment that runs to the end of its line. <code>/* … */</code> is a comment that may run
 over lines, and <strong>nests</strong>: <code>/* a /* b */ c */</code> is one comment.</li>
@@ -65,7 +65,7 @@ over lines, and <strong>nests</strong>: <code>/* a /* b */ c */</code> is one co
 variant — in Markdown (<a href="../../spec/11-metaprogramming/">11</a>); <code>//!</code> at the start of a file is the
 <strong>module's</strong> doc comment. Both are optional, and neither changes what the program means.</li>
 </ol>
-<h2 id="3-names-and-words">3. Names and words</h2>
+<h2 id="3-names-and-words">3. Names and words<a class="heading-anchor" href="#3-names-and-words" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A <strong>name</strong> begins with an ASCII letter or <code>_</code> and goes on with ASCII letters, digits and <code>_</code>. A
 character beyond ASCII stands in no name and is refused where it stands (<code>LYR-LEX0001</code>); a word
@@ -91,19 +91,20 @@ as they were, to be refused with what replaced them (<code>module;</code> alone 
 <code>float32</code>, <code>float64</code>, <code>bool</code>, <code>char</code>, <code>string</code>, <code>void</code>, <code>never</code>, <code>Self</code> — are names that no
 declaration takes (<a href="../../spec/03-types/">03</a>).</li>
 </ol>
-<h2 id="4-literals">4. Literals</h2>
-<h3 id="41-integers">4.1 Integers</h3>
+<h2 id="4-literals">4. Literals<a class="heading-anchor" href="#4-literals" aria-label="Link to this section">#</a></h2>
+<h3 id="41-integers">4.1 Integers<a class="heading-anchor" href="#41-integers" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An integer literal is decimal digits, or <code>0x</code> and hex digits, <code>0o</code> and octal digits, <code>0b</code> and
-binary digits. <code>_</code> may stand among and after the digits and means nothing: <code>1_000_000</code>, <code>0xFF</code>,
-<code>0o755</code>, <code>0b1010</code>. A suffix <code>i8</code>, <code>i16</code>, <code>i32</code>, <code>i64</code>, <code>u8</code>, <code>u16</code>, <code>u32</code> or <code>u64</code> gives the
+binary digits. <code>_</code> may separate digits and means nothing: <code>1_000_000</code>, <code>0xFF_FF</code>,
+<code>0o755</code>, <code>0b1010</code>; a <code>_</code> after a prefix, consecutive <code>_</code>, or a trailing <code>_</code> is refused
+(<code>LYR-LEX0005</code>). A suffix <code>i8</code>, <code>i16</code>, <code>i32</code>, <code>i64</code>, <code>u8</code>, <code>u16</code>, <code>u32</code> or <code>u64</code> gives the
 literal its type (<a href="../../spec/03-types/">03 §1</a>); without one its position does.</li>
 <li>A <code>-</code> directly before an integer literal belongs to it (08 Y7 L2): <code>-9223372036854775808</code> is
 <code>int</code>'s least value. Before parentheses the <code>-</code> is the operator, on the value inside them.</li>
 <li>A literal beyond 64 bits is refused (<code>LYR-PAR0007</code>), and so is an unknown suffix
 (<code>LYR-PAR0006</code>).</li>
 </ol>
-<h3 id="42-floats">4.2 Floats</h3>
+<h3 id="42-floats">4.2 Floats<a class="heading-anchor" href="#42-floats" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A float literal is digits, a <code>.</code> and digits, or an exponent — <code>e</code> or <code>E</code>, an optional sign,
 digits —, or both: <code>1.0</code>, <code>2.5e3</code>, <code>1e-2</code>, <code>1_000.5</code>. A digit stands on both sides of the <code>.</code>:
@@ -112,7 +113,7 @@ means, <code>1.0</code> and <code>0.5</code>. <code>1.</code> is it where no dig
 <code>3.show()</code> calls, <code>1..3</code> is a range —; <code>.5</code> where an operand begins — after one it names a
 tuple's element. A suffix <code>f32</code> or <code>f64</code> gives it its type.</li>
 </ol>
-<h3 id="43-characters">4.3 Characters</h3>
+<h3 id="43-characters">4.3 Characters<a class="heading-anchor" href="#43-characters" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A character literal is <strong>one Unicode scalar value</strong> between <code>'</code>, as written or escaped:
 <code>'a'</code>, <code>'😀'</code> (08 Y7 L3). None or two are refused (<code>LYR-LEX0008</code>).</li>
@@ -120,7 +121,7 @@ tuple's element. A suffix <code>f32</code> or <code>f64</code> gives it its type
 digits naming a scalar value — at most <code>10FFFF</code>, no surrogate (<code>LYR-LEX0007</code> for any other
 sequence). <code>\xNN</code> is a byte's and refused here (§4.5 rule 2).</li>
 </ol>
-<h3 id="44-strings">4.4 Strings</h3>
+<h3 id="44-strings">4.4 Strings<a class="heading-anchor" href="#44-strings" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A string literal is text between <code>&quot;</code> on one line, with the escapes of §4.3: <code>&quot;tab\there&quot;</code>. An
 unterminated one is refused (<code>LYR-LEX0009</code>).</li>
@@ -135,7 +136,7 @@ lines are joined by <code>\n</code>; the line break before the closing <code>&qu
 Escapes are resolved after the lines are read — an escaped <code>\n</code> is no line. <code>r&quot;&quot;&quot;…&quot;&quot;&quot;</code> is the
 raw form.</li>
 </ol>
-<h3 id="45-byte-strings">4.5 Byte strings</h3>
+<h3 id="45-byte-strings">4.5 Byte strings<a class="heading-anchor" href="#45-byte-strings" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>b&quot;…&quot;</code> is a <strong><code>uint8[]</code></strong> of its bytes (08 Y7 L7), a new array each time it is evaluated: ASCII
 text, the escapes of §4.3 but <code>\u{…}</code>, and <code>\xNN</code>, any byte by two hex digits. A character
@@ -144,7 +145,7 @@ written by their number.</li>
 <li><code>\xNN</code> is a byte's escape and stands in a byte string alone (L4): in a string, a character or an
 f-string it is refused (<code>LYR-LEX0013</code>) — a character is <code>\u{…}</code>.</li>
 </ol>
-<h3 id="46-f-strings">4.6 f-strings</h3>
+<h3 id="46-f-strings">4.6 f-strings<a class="heading-anchor" href="#46-f-strings" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>f&quot;…&quot;</code> is text with <strong>holes</strong>, <code>{expr}</code> and <code>{expr:spec}</code> in the format language of
 <a href="../../spec/12-stdlib/#2-the-format-language">12 §2</a>; <code>{{</code> and <code>}}</code> are a brace. A hole stays on one line.</li>
@@ -152,11 +153,11 @@ f-string it is refused (<code>LYR-LEX0013</code>) — a character is <code>\u{�
 §4.4 rule 3 says — a hole counts as text there, so a line that begins with one is indented as
 any other —, and <code>fr&quot;&quot;&quot;…&quot;&quot;&quot;</code> is both.</li>
 </ol>
-<h3 id="47-words-as-literals">4.7 Words as literals</h3>
+<h3 id="47-words-as-literals">4.7 Words as literals<a class="heading-anchor" href="#47-words-as-literals" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>true</code> and <code>false</code> are <code>bool</code>'s literals, <code>null</code> every optional's (<a href="../../spec/03-types/">03 §3</a>).</li>
 </ol>
-<h2 id="5-punctuation-and-operators">5. Punctuation and operators</h2>
+<h2 id="5-punctuation-and-operators">5. Punctuation and operators<a class="heading-anchor" href="#5-punctuation-and-operators" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>The punctuation: <code>(</code> <code>)</code> <code>[</code> <code>]</code> <code>{</code> <code>}</code> <code>,</code> <code>;</code> <code>:</code> <code>::</code> <code>.</code> <code>-&gt;</code> <code>=&gt;</code> <code>@</code> <code>@[</code> <code>..</code> <code>..=</code>
 <code>...</code> <code>?</code> <code>?.</code> <code>??</code> <code>!</code>.</li>

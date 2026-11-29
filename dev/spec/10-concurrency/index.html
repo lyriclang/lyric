@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 Concurrency</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 Runtime L4/L6</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Coroutines and generators, tasks and <code>TaskScope</code>, parking, threads with one scheduler each, channels, select and timers, atomics and synchronization, the memory model.</p>
-<h2 id="1-coroutines-and-generators">1. Coroutines and generators</h2>
+<h2 id="1-coroutines-and-generators">1. Coroutines and generators<a class="heading-anchor" href="#1-coroutines-and-generators" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A function whose declared result is <strong><code>Coroutine&lt;Y, R&gt;</code></strong> and whose body has a <code>yield</code> of its
 own — one outside every lambda in it — <strong>or returns no value</strong> is a <strong>coroutine function</strong>
@@ -150,7 +150,7 @@ its own yields. A yield in a lambda is not of this kind: it makes the lambda a g
 coroutines finds the same one twice, whatever its pulls throw. <code>std.core</code> gives it through
 one block on <code>Coroutine&lt;Y, R&gt;</code> (<a href="../../spec/05-interfaces/#13-generic-extends">05 §13</a> rule 6).</li>
 </ol>
-<h2 id="2-tasks">2. Tasks</h2>
+<h2 id="2-tasks">2. Tasks<a class="heading-anchor" href="#2-tasks" aria-label="Link to this section">#</a></h2>
 <p>A <strong>task</strong> is a body that the scheduler of its thread runs on a stack of its own
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N3–N6</a>). Unlike a generator it yields nothing: it <strong>waits</strong>. A wait parks
 the task at its thread's scheduler wherever it stands (<a href="../../spec/13-abi/">13 §1.6</a> rule 7), and the
@@ -221,7 +221,7 @@ oldest. It is that task's panic (§5): what awaits the task panics again with it
 <code>main</code>'s ends the program. While another thread lives nothing is proven and nothing is said —
 two threads whose tasks wait for each other wait —; once it has ended, it is.</li>
 </ol>
-<h2 id="3-cancellation">3. Cancellation</h2>
+<h2 id="3-cancellation">3. Cancellation<a class="heading-anchor" href="#3-cancellation" aria-label="Link to this section">#</a></h2>
 <p>A task is cancelled cooperatively (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N9</a>): a cancel marks it, and its waits
 throw.</p>
 <ol>
@@ -239,7 +239,7 @@ its error — unless <code>d</code> passes first: then the body is cancelled, an
 (<code>LYR-SEM0034</code>). Whenever it returns, the body has ended: a cancel of the caller cancels the
 body, and waits for it.</li>
 </ol>
-<h2 id="4-task-scopes">4. Task scopes</h2>
+<h2 id="4-task-scopes">4. Task scopes<a class="heading-anchor" href="#4-task-scopes" aria-label="Link to this section">#</a></h2>
 <p>The tasks of a scope end before the scope does (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 T5</a>): structured
 concurrency.</p>
 <ol>
@@ -258,7 +258,7 @@ them to end; then <code>close()</code> returns or throws as before.</li>
 or thrown is a panic (<code>LYR-RT0008</code>) — no <code>close()</code> would wait for it. A task given while
 <code>close()</code> waits is a task of the scope like any, and the wait takes it in.</li>
 </ol>
-<h2 id="5-panics-in-tasks">5. Panics in tasks</h2>
+<h2 id="5-panics-in-tasks">5. Panics in tasks<a class="heading-anchor" href="#5-panics-in-tasks" aria-label="Link to this section">#</a></h2>
 <p>A panic leaves the coroutine it happens in, without unwinding (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/05-fehler.md">05 E8</a>;
 <a href="../../spec/13-abi/">13 §1.6</a> rule 10), and the task it belongs to takes it (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 T4</a>).</p>
 <ol>
@@ -272,7 +272,7 @@ and <code>close()</code> panics again with it once they have all ended.</li>
 <li>A panic in <code>main</code>, or in a task started by <code>spawnDetached</code> — which nobody can look at — ends
 the program with its report (<a href="../../spec/13-abi/">13 §1.4</a>).</li>
 </ol>
-<h2 id="6-channels">6. Channels</h2>
+<h2 id="6-channels">6. Channels<a class="heading-anchor" href="#6-channels" aria-label="Link to this section">#</a></h2>
 <p>A channel carries values from one task to another (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N5 K1</a>).</p>
 <ol>
 <li>A <strong><code>Channel&lt;T&gt;</code></strong>, made by <code>Channel&lt;T&gt;.new(capacity)</code> — <code>0</code>, the default, for an unbuffered
@@ -291,7 +291,7 @@ channel does nothing.</li>
 <li><code>send</code> and <code>recv</code> are waits: in a cancelled task they throw <code>Cancelled</code>, and a cancel ends them
 (§3).</li>
 </ol>
-<h2 id="7-select-and-timers">7. Select and timers</h2>
+<h2 id="7-select-and-timers">7. Select and timers<a class="heading-anchor" href="#7-select-and-timers" aria-label="Link to this section">#</a></h2>
 <p>A select waits on several channels at once and goes on with the first that has something
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 N5 K2–K3</a>). It is library, no statement: <code>std.task</code>'s <code>Select.on(c) { … }</code>
 begins one, a <code>Selection</code>, whose <code>.on(c) { … }</code> adds a case, <code>.timeout(d) { … }</code> a timeout, and
@@ -320,7 +320,7 @@ closes, so a <code>recv()</code> from it answers <code>null</code> and a case on
 for a timer (§2 rule 1).</p>
 </li>
 </ol>
-<h2 id="8-atomics">8. Atomics</h2>
+<h2 id="8-atomics">8. Atomics<a class="heading-anchor" href="#8-atomics" aria-label="Link to this section">#</a></h2>
 <p><code>std.sync</code>'s <strong><code>Atomic&lt;T&gt;</code></strong> holds a value that every thread reads and writes in one step
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 G4, K6, N7</a>).</p>
 <ol>
@@ -340,7 +340,7 @@ the value after. The sum wraps around, as <code>+%</code> does.</li>
 order, and no read or write moves across one (P4). A store happens before a load that reads
 its value (P1).</li>
 </ol>
-<h2 id="9-threads">9. Threads</h2>
+<h2 id="9-threads">9. Threads<a class="heading-anchor" href="#9-threads" aria-label="Link to this section">#</a></h2>
 <p>A program runs on the threads it starts (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 G1–G3, N7</a>). Each has a scheduler of
 its own, which runs that thread's tasks as §2 says, and a task never moves to another thread.
 Threads run at the same time. <code>Thread</code> is <code>std.thread</code>'s (10 Q10; the module cut, M8b S1).</p>
@@ -361,7 +361,7 @@ P1), and what a task did before it ended happens before <code>await()</code> on 
 channel's (§6), an atomic's (§8), a lock's (§10) or a task's end (rule 4) — race: the program
 has an error, and the language makes no promise about what it then does (G3).</li>
 </ol>
-<h2 id="10-locks">10. Locks</h2>
+<h2 id="10-locks">10. Locks<a class="heading-anchor" href="#10-locks" aria-label="Link to this section">#</a></h2>
 <p>A lock hands a value to one task at a time (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 G4, K6, N10</a>). The types are
 <code>std.sync</code>'s (10 Q10; the module cut, M8b S1). A task that waits for a lock parks, as at every wait (§2): the other
 tasks of its thread run meanwhile — a lock is needed on one thread too, wherever a body waits.</p>
@@ -398,7 +398,7 @@ the count now. A release orders as a lock does (rule 5): what a task did before 
 happens before what a task does after the <code>acquire()</code> that takes that permit. A permit is no
 hold: a panic poisons no semaphore (rule 6).</li>
 </ol>
-<h2 id="11-pools">11. Pools</h2>
+<h2 id="11-pools">11. Pools<a class="heading-anchor" href="#11-pools" aria-label="Link to this section">#</a></h2>
 <p>A pool spreads tasks over threads of its own (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 G2, T1, P5</a>). <code>Pool</code> is
 <code>std.thread</code>'s (10 Q10; the module cut, M8b S1).</p>
 <ol>
@@ -420,7 +420,7 @@ ended, the error of the <strong>first element in order</strong> whose call throw
 was called once, a later one perhaps not. It is a wait (§3): a cancelled caller cancels the
 calls it started and throws <code>Cancelled</code>.</li>
 </ol>
-<h2 id="12-signals">12. Signals</h2>
+<h2 id="12-signals">12. Signals<a class="heading-anchor" href="#12-signals" aria-label="Link to this section">#</a></h2>
 <p>A program learns of the system's signals through a channel (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/06-nebenlaeufigkeit.md">06 K5</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 Q9</a>). <code>Signal</code> and <code>signals</code> are <code>std.os</code>'s (10 Q9, Q10; the
 module cut, M8b S1). No Lyric code runs in a signal handler.</p>

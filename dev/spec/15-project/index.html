@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 Tooling and interop W2/W3</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 Modules</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p><code>lyric.toml</code>, profiles, targets, the lock file, <code>out/</code>, build scripts and their trust rule, reproducibility.</p>
-<h2 id="1-the-manifest">1. The manifest</h2>
+<h2 id="1-the-manifest">1. The manifest<a class="heading-anchor" href="#1-the-manifest" aria-label="Link to this section">#</a></h2>
 <p>A package's manifest, <code>lyric.toml</code> at its root, is read and never run
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P1</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases; the TOML subset in the
@@ -69,6 +69,8 @@ an array of strings: they describe the package and change no build (<code>LYR-PK
 type).</li>
 <li>A key or a section the toolchain does not know is refused (<code>LYR-PKG0003</code>), as an unknown option
 is (<a href="../../spec/14-cli/">14 §1.1</a>). <code>[dependencies]</code>, <code>[override]</code>, <code>include</code> and <code>exclude</code> are §2's.
+<code>[lib]</code> configures library artifacts (<code>kind = [&quot;static&quot;]</code>, <code>[&quot;shared&quot;]</code>, or <code>[&quot;static&quot;, &quot;shared&quot;]</code>,
+<a href="../../spec/13-abi/">13 §4</a>).
 <code>[profile]</code> is §4's, <code>[native]</code> §5's, <code>[build-dependencies]</code> and <code>[trust]</code> §8's. <code>[lints]</code>
 holds <code>allow</code>, <code>warn</code> and <code>deny</code>, each an array of lints, groups or <code>warnings</code> — the levels of the
 package's lints in its files (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>): <code>[lints] deny = [&quot;unused&quot;]</code>; a
@@ -98,11 +100,11 @@ that meets it, where the one started does not (<a href="../../spec/14-cli/">14 �
 it stands in the root manifest; a dependency's changes no build. A number that is not positive, or another value,
 is refused (<code>LYR-PKG0002</code>).</li>
 </ol>
-<h2 id="2-dependencies">2. Dependencies</h2>
+<h2 id="2-dependencies">2. Dependencies<a class="heading-anchor" href="#2-dependencies" aria-label="Link to this section">#</a></h2>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/fbf02b4757ed0657e482e9d04ba37e39b5cad69a/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/30a4a5eafd2a7baea74fdbe5cc600fcce241d813/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
@@ -156,7 +158,7 @@ package's dependencies are built before it, and a cycle has no first one.</li>
 through the compiler, nothing built (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 B6</a>); <code>lyric run</code> has no program there
 (<code>LYR-CLI0005</code>).</li>
 </ol>
-<h2 id="3-the-lock-file">3. The lock file</h2>
+<h2 id="3-the-lock-file">3. The lock file<a class="heading-anchor" href="#3-the-lock-file" aria-label="Link to this section">#</a></h2>
 <p>What a build read from git, kept so that the next build reads the same
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 P5</a>): minimal version selection makes the choice, the lock makes the content
 reproducible.</p>
@@ -190,7 +192,7 @@ before anything is fetched, and so is a lock that holds what the graph does not 
 lock where the program reads from git (<code>LYR-PKG0011</code>, exit 1). A program that reads nothing
 from git needs none. Without the flag a build writes the lock on (rule 1).</li>
 </ol>
-<h2 id="4-profiles">4. Profiles</h2>
+<h2 id="4-profiles">4. Profiles<a class="heading-anchor" href="#4-profiles" aria-label="Link to this section">#</a></h2>
 <p>How a program is built — the compiler's settings, not the program
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P3</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases whose manifest changes the
@@ -205,12 +207,13 @@ and none inherits from itself (<code>LYR-PKG0002</code>). Only the root manifest
 program is built one way. <code>out/&lt;profile&gt;/</code> is named after the profile
 (<a href="../../spec/14-cli/">14 §1.2</a>).</li>
 <li>A profile sets <strong>fields</strong>: <code>opt</code>, the C optimization level from 0 to 3; <code>debugInfo</code>, <code>lto</code>,
-<code>denyWarnings</code>, <code>overflowChecks</code>, <code>fastMath</code>, each <code>true</code> or <code>false</code>; and <code>gc</code>, <code>&quot;immix&quot;</code> or
-<code>&quot;boehm&quot;</code> (<code>LYR-PKG0002</code> for another type or value, <code>LYR-PKG0003</code> for another key). A field a
+<code>denyWarnings</code>, <code>overflowChecks</code>, <code>fastMath</code>, each <code>true</code> or <code>false</code>; <code>gc</code>, <code>&quot;immix&quot;</code> or
+<code>&quot;boehm&quot;</code>; and <code>runtime</code>, <code>&quot;static&quot;</code> or <code>&quot;shared&quot;</code> (<code>LYR-PKG0002</code> for another type or value,
+<code>LYR-PKG0003</code> for another key). A field a
 profile does not set is the one it inherits — as the manifest has that profile. The built-in
 ones: <code>debug</code> <code>opt = 0</code>, <code>release</code> <code>opt = 2</code>, the sanitizers' <code>opt = 1</code>; all four with
-<code>debugInfo</code> and <code>overflowChecks</code>, none with <code>lto</code>, <code>denyWarnings</code> or <code>fastMath</code>, all with
-<code>gc = &quot;immix&quot;</code>.</li>
+<code>debugInfo</code>, <code>overflowChecks</code> and <code>runtime = &quot;static&quot;</code>, none with <code>lto</code>, <code>denyWarnings</code> or
+<code>fastMath</code>, all with <code>gc = &quot;immix&quot;</code>.</li>
 <li><strong><code>overflowChecks = false</code></strong> makes integer overflow wrap instead of panicking, for the whole
 program (<a href="../../spec/03-types/">03 §1.6</a>). Nothing is without the checks unless a profile says so.</li>
 <li><strong><code>denyWarnings = true</code></strong> fails a compilation that warns: it is <code>-D warnings</code>
@@ -227,13 +230,13 @@ program does is the same either way.</li>
 compare against. What a program does is the same under either; what it costs in time and
 memory is not.</li>
 </ol>
-<h2 id="5-the-native-part">5. The native part</h2>
+<h2 id="5-the-native-part">5. The native part<a class="heading-anchor" href="#5-the-native-part" aria-label="Link to this section">#</a></h2>
 <p>C a package brings with it, compiled with the program and linked into it
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 B5</a>; <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code> and <code>conformance/cases/15-project/</code>, package cases
 that call their native part or whose manifest a rule refuses; the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>, <code>NativeTests</code>, <code>VendorTests</code>, <code>BindingsTests</code>, <code>LinkDiagnosticsTests</code>, <code>LinkerTextTests</code>).</p>
-<h3 id="51-sources">5.1 Sources</h3>
+<h3 id="51-sources">5.1 Sources<a class="heading-anchor" href="#51-sources" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>[native]</code> names <code>sources</code>, patterns of the package's files as §2's <code>include</code> has them — the C
 sources compiled with the program under its profile —, <code>include</code>, directories of the package
@@ -257,7 +260,7 @@ break §6 and the builds for other targets.</li>
 declares as a dependency — not of the packages those depend on (§2 rule 5). Of the toolchain's
 headers only <code>lyric.h</code> is promised.</li>
 </ol>
-<h3 id="52-linking">5.2 Linking</h3>
+<h3 id="52-linking">5.2 Linking<a class="heading-anchor" href="#52-linking" aria-label="Link to this section">#</a></h3>
 <ol start="7">
 <li><p><strong><code>archives = [&quot;native/lib/libz.a&quot;]</code></strong> are static libraries the package brings, prebuilt — files
 of the package's content (§2) or of a source tree (§5.3): each is linked <strong>by its path</strong>, not
@@ -321,7 +324,7 @@ directories it was searched in. A binary is linked anew
 where an archive's or a shared library's bytes changed, not only its time.</p>
 </li>
 </ol>
-<h3 id="53-source-trees">5.3 Source trees</h3>
+<h3 id="53-source-trees">5.3 Source trees<a class="heading-anchor" href="#53-source-trees" aria-label="Link to this section">#</a></h3>
 <ol start="13">
 <li><p><strong><code>[native.vendor]</code></strong> names <strong>source trees</strong>: C that the package does not hold and that is no
 package — no manifest, no modules. <code>raylib = { git = &quot;https://…&quot;, tag = &quot;5.5&quot; }</code> is a revision
@@ -363,7 +366,7 @@ its commit; a tree's tag is not raised, as a tree has no version.</p>
 (§8 rule 6). What an archive does, its bytes say; the lock holds them.</p>
 </li>
 </ol>
-<h3 id="54-bindings">5.4 Bindings</h3>
+<h3 id="54-bindings">5.4 Bindings<a class="heading-anchor" href="#54-bindings" aria-label="Link to this section">#</a></h3>
 <ol start="17">
 <li><p><strong><code>bindings = [{ header = &quot;@raylib/src/raylib.h&quot;, module = &quot;rl&quot; }]</code></strong> makes a <strong>module of the
 package from a C header</strong>: <code>rl</code> in <code>game</code> is the module <code>game.rl</code>, a path of segments as §2's
@@ -415,7 +418,7 @@ header, a header it reads, the <code>defines</code>, the target or the toolchain
 <code>src/</code> instead (<a href="../../spec/14-cli/">14 §2</a> rule 6).</p>
 </li>
 </ol>
-<h2 id="6-reproducibility">6. Reproducibility</h2>
+<h2 id="6-reproducibility">6. Reproducibility<a class="heading-anchor" href="#6-reproducibility" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P6</a>)</p>
 <p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ReproducibilityTests</code>): one
 package built in two directories a second apart — for the host in both built-in profiles, and for
@@ -438,7 +441,7 @@ built — what it carries of the machine that built it is its own. A library lin
 through <code>pkgConfig</code> or from a directory a build script names (§8 rule 3.1) is the machine's:
 the same bytes need the same system libraries.</li>
 </ol>
-<h2 id="7-tests">7. Tests</h2>
+<h2 id="7-tests">7. Tests<a class="heading-anchor" href="#7-tests" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V4</a>)</p>
 <p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>TestCommandTests</code>).</p>
 <ol>
@@ -449,7 +452,7 @@ lie both under <code>src/tests/</code> and under <code>tests/</code> is refused 
 <li>Only <code>lyric test</code> compiles <code>tests/</code> (<a href="../../spec/14-cli/">14 §3</a>): no program's build reaches it, and a
 package's content (§2) leaves it out.</li>
 </ol>
-<h2 id="8-the-build-script">8. The build script</h2>
+<h2 id="8-the-build-script">8. The build script<a class="heading-anchor" href="#8-the-build-script" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W3 BS1–BS6</a>; M8b S13.)</p>
 <ol>
 <li>A package's <strong><code>build.lyr</code></strong>, at its root, is a program that runs before the package compiles.

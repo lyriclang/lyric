@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,37 +20,50 @@
 <div class="sidebar-bar"><span class="where">Comptime and macros</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a class="current" href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Comptime and macros</h1>
-<p>Some work is better done once, while the program is compiled, than every time it runs: a table
-computed from a formula, a choice between platforms, code that would be the same for every field
-of a struct. Lyric does this work in Lyric — the same language, run by the compiler — and in three
-steps, from the plainest to the most powerful: <code>comptime</code>, type information, and macros.</p>
-<h2 id="comptime"><code>comptime</code></h2>
-<p><code>comptime e</code> evaluates <code>e</code> while the program is compiled; the site stands for the value as if it
-had been written there. The functions it calls are ordinary functions:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<p>Some work belongs at compile time rather than at runtime: precomputing lookup tables, embedding
+static assets, specializing code per target OS or build profile, generating serialization from a
+struct's fields, or introducing syntax that a regular function cannot express. Lyric performs all of
+this in Lyric itself through three progressively more powerful tools:</p>
+<ol>
+<li><strong><code>comptime</code></strong> expressions and blocks (plus <code>embed</code> for static files)</li>
+<li><strong>Compile-time conditions and structural reflection</strong> (<code>comptime if</code>, <code>@When</code>, <code>comptime for</code>, <code>std.meta</code>)</li>
+<li><strong>Macros</strong> over <code>std.syntax</code> ASTs and <code>quote { ... }</code></li>
+</ol>
+<h2 id="comptime-values-and-blocks"><code>comptime</code> values and blocks<a class="heading-anchor" href="#comptime-values-and-blocks" aria-label="Link to this section">#</a></h2>
+<p><code>comptime e</code> evaluates <code>e</code> while compiling and embeds the resulting constant directly into the
+program. Any ordinary pure function can run at compile time:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> squares(n: <span class="ty">int</span>): <span class="ty">int</span>[] {
     <span class="kw">let</span> out = <span class="ty">List</span>&lt;<span class="ty">int</span>&gt;.new();
@@ -63,23 +76,88 @@ had been written there. The functions it calls are ordinary functions:</p>
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> table = <span class="kw">comptime</span> squares(<span class="num">8</span>);
     println(table[<span class="num">7</span>]);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>49</code></pre>
-<p>The binary holds the eight numbers; <code>squares</code> never runs in it. The evaluation is pure: code at
-compile time may compute anything, but may not print, read a file, look at the clock or start a
-task — a call that reaches the world is an error at the site, naming the call. That keeps a build
-the same on every machine. A panic during the evaluation is a compile error too, and a site that
-computes too long hits a budget instead of hanging the build.</p>
-<p>A value made at compile time is of a value type: a number, a string, an array, a struct, an enum,
-a tuple. An object of a class is not — it has an identity that belongs to a run.</p>
-<p><code>comptime { … }</code> evaluates a whole block, its last expression the value — the place for a few
-<code>let</code>s that only the computation needs.</p>
-<h2 id="choosing-by-target">Choosing by target</h2>
-<p><code>target</code> and <code>profile</code> are constants of the build: the operating system, the architecture, the
-pointer width and the byte order it is built for (<code>target.endian</code>), whether the profile is a debug
-one and the profile's name (<code>profile.name</code>). <code>comptime if</code> chooses by them; every branch is
-checked, only the chosen one is built:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<p>For multi-step setup with temporary locals, use a block: <code>comptime { ... }</code>, whose trailing
+expression is the result:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> mask = <span class="kw">comptime</span> {
+        <span class="kw">var</span> m = <span class="num">0u32</span>;
+        <span class="kw">for</span> (bit <span class="kw">in</span> [<span class="num">0</span>, <span class="num">2</span>, <span class="num">5</span>]) {
+            m |= <span class="num">1u32</span> &lt;&lt; bit;
+        }
+        m
+    };
+    println(mask);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>37</code></pre>
+<h3 id="purity-value-types-and-budgets">Purity, value types, and budgets<a class="heading-anchor" href="#purity-value-types-and-budgets" aria-label="Link to this section">#</a></h3>
+<p>Compile-time evaluation is strictly deterministic so every build produces the same result on every
+machine:</p>
+<ul>
+<li><strong>No I/O or ambient state (<code>LYR-CT0003</code>)</strong>: compile-time code cannot print, read files via
+<code>std.fs</code>, check the clock, read environment variables, or spawn tasks.</li>
+<li><strong>No captured locals or global mutation (<code>LYR-SEM0100</code>)</strong>: a <code>comptime</code> block cannot read locals
+from the surrounding runtime function or mutate module globals.</li>
+<li><strong>Value types only (<code>LYR-SEM0100</code>)</strong>: the result of a <code>comptime</code> expression must be a value type
+— integers, floats, <code>bool</code>, <code>char</code>, <code>string</code>, arrays, tuples, structs, enums (including recursive
+enums via <code>Box&lt;T&gt;</code>), or optionals of those. Class instances, slices/views, closures, and
+interface values cannot cross from compile time into the binary.</li>
+<li><strong>Panics and step budgets (<code>LYR-CT0001</code>, <code>LYR-CT0002</code>)</strong>: panics (such as division by zero or
+overflow when <code>overflowChecks</code> is enabled) become compile errors with a backtrace. Infinite or
+excessive loops stop at the site's step budget (configurable via <code>comptimeBudget</code> under
+<code>[package]</code> in <code>lyric.toml</code>).</li>
+</ul>
+<p>The program below is rejected at compile time because it tries to read a file via <code>std.fs</code> inside a
+<code>comptime</code> block:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-CT0003/"><code>LYR-CT0003</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.fs { readText };
+
+<span class="kw">fn</span> load(): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">try</span>! readText(<span class="str">"notes.txt"</span>);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = <span class="kw">comptime</span> load();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Note:</strong> An array of scalars produced by <code>comptime</code> (such as <code>uint32[]</code> or <code>int[]</code>) is emitted
+into C static read-only data and copied into each fresh array, and helper functions called <strong>only</strong>
+from <code>comptime</code> sites are omitted from the compiled binary.</p>
+</blockquote>
+<h2 id="embedding-files-with-embed">Embedding files with <code>embed</code><a class="heading-anchor" href="#embedding-files-with-embed" aria-label="Link to this section">#</a></h2>
+<p>To bake a static file (a lookup table, SQL template, or icon bytes) directly into the binary as a
+<code>uint8[]</code>, use <code>embed</code> from <code>std.core</code> inside a <code>comptime</code> expression. The path is resolved
+relative to the module that calls <code>embed</code> and must stay inside the package directory:</p>
+<p class="snippet-note no-run">Not compiled or run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { embed };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> bytes = <span class="kw">comptime</span> embed(<span class="str">"../assets/banner.txt"</span>);
+    println(<span class="ty">string</span>.fromUtf8Lossy(bytes[..]));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Calling <code>embed</code> outside <code>comptime</code> — or passing a missing file or a path escaping the package — fails
+at compile time with <code>LYR-CT0004</code>:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-CT0004/"><code>LYR-CT0004</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">import</span> std.core { embed };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = embed(<span class="str">"banner.txt"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="conditional-compilation-comptime-if-and-when">Conditional compilation: <code>comptime if</code> and <code>@When</code><a class="heading-anchor" href="#conditional-compilation-comptime-if-and-when" aria-label="Link to this section">#</a></h2>
+<p>The prelude provides two compile-time constants describing the target being built (not necessarily
+the host running the compiler) and the build profile:</p>
+<ul>
+<li><strong><code>target</code></strong>: <code>os: Platform</code> (<code>.Linux</code>, <code>.MacOS</code>, <code>.Windows</code>, <code>.Other</code>), <code>arch: Arch</code> (<code>.X86_64</code>,
+<code>.Aarch64</code>, <code>.Other</code>), <code>pointerWidth: int</code>, and <code>endian: Endian</code> (<code>.Little</code>, <code>.Big</code>).</li>
+<li><strong><code>profile</code></strong>: <code>debug: bool</code> and <code>name: string</code>.</li>
+</ul>
+<p><code>comptime if</code> selects a branch at compile time. All branches are type-checked, while only the chosen
+branch is lowered and compiled:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> lineEnd(): <span class="ty">string</span> {
     <span class="kw">comptime</span> <span class="kw">if</span> (target.os == .<span class="ty">Windows</span>) {
@@ -90,17 +168,83 @@ checked, only the chosen one is built:</p>
 }
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    println(lineEnd().length() &gt; <span class="num">0</span>);
-}</code></pre>
-<pre class="output"><code>true</code></pre>
-<p><code>@When(cond)</code> does the same for a whole declaration at a module's top level — a function that
-exists on one system only.</p>
-<h2 id="type-information">Type information</h2>
-<p><code>std.meta</code> answers questions about a type, as constants: <code>fields&lt;T&gt;()</code> lists a struct's fields,
-<code>variants&lt;E&gt;()</code> an enum's variants, <code>typeName&lt;T&gt;()</code> its name. <code>comptime for</code> walks such a list,
-its body once per element, and <code>e.[f]</code> is the field of <code>e</code> that the info <code>f</code> names:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
-<span class="kw">import</span> std.meta { fields };
+    println(<span class="str">f"</span><span class="str">bits=</span>{target.pointerWidth}<span class="str"> debug=</span>{profile.debug}<span class="str"> eol=</span>{lineEnd().length() &gt; <span class="num">0</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>bits=64 debug=true eol=true</code></pre>
+<p>For whole top-level declarations — or an entire module via <code>@When(...) module;</code> — use <code>@When(cond)</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+@When(target.os == .<span class="ty">Windows</span>)
+<span class="kw">fn</span> winLabel(): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="str">"win"</span>;
+}
+
+@When(target.os != .<span class="ty">Windows</span>)
+<span class="kw">fn</span> posixLabel(): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="str">"posix"</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">comptime</span> <span class="kw">if</span> (target.os == .<span class="ty">Windows</span>) {
+        println(winLabel());
+    } <span class="kw">else</span> {
+        println(posixLabel());
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Only the matching declaration is emitted for any given target, and <code>@When</code> suppresses the
+unused-branch declaration from being built. Each <code>@When</code> declaration keeps its own name within a
+module (selected at call sites with <code>comptime if</code>), and calling a declaration whose <code>@When</code>
+condition is false outside an untaken <code>comptime if</code> branch is a compile error (<code>LYR-CT0006</code>).</p>
+<h2 id="structural-reflection-with-std.meta-and-comptime-for">Structural reflection with <code>std.meta</code> and <code>comptime for</code><a class="heading-anchor" href="#structural-reflection-with-std.meta-and-comptime-for" aria-label="Link to this section">#</a></h2>
+<p><code>std.meta</code> exposes compile-time information about types, fields, enum variants, members,
+conformances, and attributes:</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns / Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fields&lt;T&gt;()</code></td>
+<td><code>FieldInfo[]</code> (<code>name</code>, <code>index</code>, <code>isVar</code>, <code>hasDefault</code>, <code>type</code>, visibility) for visible fields of <code>T</code></td>
+</tr>
+<tr>
+<td><code>variants&lt;E&gt;()</code></td>
+<td><code>VariantInfo[]</code> (<code>name</code>, <code>index</code>, <code>value</code>, <code>payload</code>) for an enum <code>E</code></td>
+</tr>
+<tr>
+<td><code>members&lt;T&gt;()</code></td>
+<td><code>MemberInfo[]</code> (<code>name</code>, <code>kind</code>, <code>isStatic</code>, <code>isMut</code>, <code>parameters</code>, <code>returnType</code>)</td>
+</tr>
+<tr>
+<td><code>typeName&lt;T&gt;()</code>, <code>isStruct&lt;T&gt;()</code>, <code>isClass&lt;T&gt;()</code>, <code>isEnum&lt;T&gt;()</code>, <code>isInterface&lt;T&gt;()</code></td>
+<td>Type name and kind queries</td>
+</tr>
+<tr>
+<td><code>conformances&lt;T&gt;()</code>, <code>hasConformance&lt;T, I&gt;()</code></td>
+<td>Interfaces <code>T</code> conforms to</td>
+</tr>
+<tr>
+<td><code>attribute&lt;A&gt;(f)</code>, <code>variantAttribute&lt;A&gt;(v)</code>, <code>memberAttribute&lt;A&gt;(m)</code>, <code>parameterAttribute&lt;A&gt;(p)</code>, <code>typeAttribute&lt;T, A&gt;()</code></td>
+<td>Inspect custom attributes attached to declarations</td>
+</tr>
+<tr>
+<td><code>sizeOf&lt;T&gt;()</code>, <code>alignOf&lt;T&gt;()</code></td>
+<td>C ABI size and alignment in bytes on the target (constants in C codegen; not callable inside pure <code>comptime</code> sites)</td>
+</tr>
+</tbody>
+</table>
+<p><code>comptime for</code> unrolls a loop over a compile-time array (such as <code>fields&lt;T&gt;()</code> or <code>variants&lt;E&gt;()</code>)
+into separate, statically typed statements per element. Inside the loop:</p>
+<ul>
+<li><code>x.[f]</code> reads or writes field <code>f</code> of <code>x</code> with that field's exact static type.</li>
+<li><code>x is v</code> tests whether enum value <code>x</code> is variant <code>v</code>, <code>E.[v]</code> constructs a unit variant, and
+<code>x.[v, p]</code> reads payload field <code>p</code> of variant <code>v</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { io { println }, meta { fields, typeName, variants } };
 
 <span class="kw">struct</span> <span class="ty">Config</span> {
     host: <span class="ty">string</span>,
@@ -108,33 +252,85 @@ its body once per element, and <code>e.[f]</code> is the field of <code>e</code>
     verbose: <span class="ty">bool</span>,
 }
 
-<span class="kw">fn</span> describe(c: <span class="ty">Config</span>): <span class="ty">void</span> {
+<span class="kw">enum</span> <span class="ty">Event</span> {
+    <span class="ty">Ping</span>,
+    <span class="ty">Resize</span> { w: <span class="ty">int</span>, h: <span class="ty">int</span> },
+}
+
+<span class="kw">fn</span> describeConfig(c: <span class="ty">Config</span>): <span class="ty">void</span> {
+    println(typeName&lt;<span class="ty">Config</span>&gt;());
     <span class="kw">comptime</span> <span class="kw">for</span> (f <span class="kw">in</span> fields&lt;<span class="ty">Config</span>&gt;()) {
-        println(<span class="str">f"</span>{f.name}<span class="str"> = </span>{c.[f]}<span class="str">"</span>);
+        println(<span class="str">f"</span><span class="str">  </span>{f.name}<span class="str"> = </span>{c.[f]}<span class="str">"</span>);
+    }
+}
+
+<span class="kw">fn</span> describeEvent(ev: <span class="ty">Event</span>): <span class="ty">void</span> {
+    <span class="kw">comptime</span> <span class="kw">for</span> (v <span class="kw">in</span> variants&lt;<span class="ty">Event</span>&gt;()) {
+        <span class="kw">if</span> (ev <span class="kw">is</span> v) {
+            println(<span class="str">f"</span><span class="str">variant </span>{v.name}<span class="str">:</span><span class="str">"</span>);
+            <span class="kw">comptime</span> <span class="kw">for</span> (p <span class="kw">in</span> v.payload) {
+                println(<span class="str">f"</span><span class="str">  </span>{p.name}<span class="str"> = </span>{ev.[v, p]}<span class="str">"</span>);
+            }
+        }
     }
 }
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
-    describe(<span class="ty">Config</span> { host = <span class="str">"localhost"</span>, port = <span class="num">8080</span>, verbose = <span class="kw">false</span> });
-}</code></pre>
-<pre class="output"><code>host = localhost
-port = 8080
-verbose = false</code></pre>
-<p>The loop is unrolled: the compiled <code>describe</code> is three <code>println</code>s, each reading its field
-directly, with its own type — nothing is looked up at run time. This is how the standard library
-writes <code>Debug</code>, <code>Equatable</code> and the JSON codec for any struct: a default method of an interface
-that walks <code>Self</code>'s fields.</p>
-<p><code>sizeOf&lt;T&gt;()</code> and <code>alignOf&lt;T&gt;()</code> give the size and the alignment of a type in bytes as C lays it
-out — what a buffer for a C library is measured in. The C compiler answers them, so they are
-constants in the binary, but not something a <code>comptime</code> site can ask.</p>
-<h2 id="macros">Macros</h2>
-<p>A macro is a function over syntax. It takes pieces of the program — expressions, blocks,
-declarations, as values of <code>std.syntax</code> — and gives back new ones, which stand in the place of the
-site before the module is checked. <code>quote { … }</code> writes the code it gives back, and <code>#{e}</code> puts a
-piece into it:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.syntax { <span class="ty">Block</span>, <span class="ty">Expr</span>, <span class="ty">Stmt</span> };
+    describeConfig(<span class="ty">Config</span> { host = <span class="str">"localhost"</span>, port = <span class="num">8080</span>, verbose = <span class="kw">false</span> });
+    describeEvent(<span class="ty">Event</span>.<span class="ty">Resize</span> { w = <span class="num">1280</span>, h = <span class="num">720</span> });
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>Config
+  host = localhost
+  port = 8080
+  verbose = false
+variant Resize:
+  w = 1280
+  h = 720</code></pre>
+<blockquote>
+<p><strong>Note:</strong> <code>fields&lt;T&gt;()</code> respects visibility from the asking module: inside a generic or default
+interface method defined in another package, it yields only <code>T</code>'s <code>pub</code> fields. This is also how
+<code>std.core</code> and <code>std.json</code> synthesize <code>Debug</code>, <code>Equatable</code>, <code>Hashable</code>, and <code>Codable</code> without
+runtime reflection.</p>
+</blockquote>
+<h2 id="macros-and-std.syntax">Macros and <code>std.syntax</code><a class="heading-anchor" href="#macros-and-std.syntax" aria-label="Link to this section">#</a></h2>
+<p>A <code>macro</code> is a compile-time function over syntax trees (<code>std.syntax</code>). Unlike <code>comptime</code> functions
+that compute values, a macro runs before type checking and transforms AST nodes (<code>Expr</code>, <code>Stmt</code>,
+<code>Decl</code>, <code>Type</code>, <code>Pattern</code>, <code>Block</code>) at the call site.</p>
+<blockquote>
+<p><strong>Important:</strong> A macro <strong>cannot</strong> be invoked in the same module that defines it (<code>LYR-SEM0189</code>).
+Define macros in a helper module (such as <code>app.macros</code>) and import them where they are used.</p>
+</blockquote>
+<h3 id="function-macros-vs-attribute-macros">Function macros vs attribute macros<a class="heading-anchor" href="#function-macros-vs-attribute-macros" aria-label="Link to this section">#</a></h3>
+<p>Lyric supports two macro invocation styles depending on the macro's signature:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Signature shape</th>
+<th>Invocation syntax</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Function / statement macro</strong></td>
+<td><code>macro name(arg: Expr, body: Block): Expr</code> or <code>Stmt[]</code></td>
+<td><code>name!(arg)</code> or <code>name!(arg) { ... }</code></td>
+<td>New control-flow forms, DSLs, custom expressions</td>
+</tr>
+<tr>
+<td><strong>Attribute macro</strong></td>
+<td><code>macro Name(target: StructDecl, ...): Decl</code> or <code>Decl[]</code> (first parameter is a <code>Decl</code> struct such as <code>StructDecl</code>, <code>ClassDecl</code>, <code>EnumDecl</code>, or <code>FnDecl</code>)</td>
+<td><code>@Name</code> or <code>@Name(arg)</code> placed on the target declaration</td>
+<td>Deriving sibling structs/builders, wrapping function bodies</td>
+</tr>
+</tbody>
+</table>
+<p>Here is a statement macro using <code>quote { ... }</code> and <code>#{...}</code> splicing:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.syntax { <span class="ty">Block</span>, <span class="ty">Expr</span>, <span class="ty">Stmt</span> };
 
-<span class="com">/// `retry!(n) { body }` runs the body up to n times, until it does not throw.</span>
+<span class="com">/// `retry!(n) { body }` runs `body` up to `n` times until it does not throw.</span>
 <span class="kw">pub</span> <span class="kw">macro</span> retry(n: <span class="ty">Expr</span>, body: <span class="ty">Block</span>): <span class="ty">Stmt</span>[] {
     <span class="kw">return</span> <span class="kw">quote</span> {
         <span class="kw">var</span> attempts = <span class="num">0</span>;
@@ -150,35 +346,76 @@ piece into it:</p>
             }
         }
     };
-}</code></pre>
-<p>A macro expands in the modules that import it, not in its own — so it lives in a module of its own,
-and a site calls it with a <code>!</code>:</p>
-<pre><code class="language-text">import app.tools { retry };
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>And here is an attribute macro that prepends logging to any function it decorates (using <code>with</code> on
+<code>FnDecl</code> from <code>std.syntax</code>):</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { collections { <span class="ty">List</span> }, io { println }, syntax { <span class="ty">Block</span>, <span class="ty">Decl</span>, <span class="ty">Expr</span>, <span class="ty">FnDecl</span>, <span class="ty">Literal</span>, <span class="ty">Span</span>, <span class="ty">Stmt</span> } };
 
-retry!(3) {
-    result = try fetch();
-};</code></pre>
-<p>The quote is hygienic: <code>attempts</code> and <code>e</code> are the macro's own, fresh at every site, so a variable
-<code>attempts</code> the caller has beside the site is not touched. <code>lyric expand</code> prints a module with its
-macros replaced by what they gave, which is the way to see what a site turned into. A macro can
-also be an attribute — <code>@Builder struct Point { … }</code> adding a <code>PointBuilder</code> beside the struct —
-and an expression macro can take a little language of its own in a string.</p>
-<p>A macro speaks to its user through <code>std.syntax</code>: <code>error(at, message)</code> refuses the site, at the
-node <code>at</code> names; <code>warn(at, message)</code> says something worth a look and lets the expansion stand — a
-warning like the compiler's own, the lint <code>macro-warning</code>; <code>note(at, message)</code> adds a hint, such
-as which of two forms the macro took. Each points at the node and at the site's <code>!</code>.</p>
-<p><a href="https://github.com/lyriclang/lyric/blob/main/examples/macros/src/main.lyr"><code>examples/macros</code></a> has all three kinds at work, and the test
-suite builds it and compares what <code>lyric expand</code> prints.</p>
-<h2 id="which-to-reach-for">Which to reach for</h2>
-<p>The order of this chapter is the order to try them in. A plain function first; <code>comptime</code> when its
-result is the same on every run; type information when the same code would be written once per
-field; a macro only when the code must take a shape a function cannot — a new kind of statement, a
-declaration made from another. A macro is the hardest of the three to read, to debug and to change,
-and the compiler can say least about what it will produce.</p>
-<p>The next chapter is for readers who know the language this one replaces: <a href="../../book/coming-from-lyric-4/">Coming from Lyric
-4</a>.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/c-libraries/">← C libraries</a><a class="next" href="../../book/coming-from-lyric-4/">Coming from Lyric 4 →</a></nav>
+<span class="com">/// `@Logged fn f() { ... }` prints the function's name on entry.</span>
+<span class="kw">pub</span> <span class="kw">macro</span> <span class="ty">Logged</span>(target: <span class="ty">FnDecl</span>): <span class="ty">Decl</span> {
+    <span class="kw">let</span> msg = <span class="ty">Expr</span>.<span class="ty">Literal</span>(<span class="ty">Literal</span>.<span class="ty">Str</span>(<span class="str">"enter "</span> + target.name.name), <span class="ty">Span</span>.none());
+    <span class="kw">let</span> pre: <span class="ty">Stmt</span>[] = <span class="kw">quote</span> { println(#{msg}); };
+    <span class="kw">let</span> stmts = <span class="ty">List</span>&lt;<span class="ty">Stmt</span>&gt;.new();
+    stmts.pushAll(pre);
+    stmts.pushAll(target.body!.stmts);
+    <span class="kw">return</span> <span class="ty">Decl</span>.<span class="ty">Fn</span>(target with { body = <span class="ty">Block</span> { stmts = stmts.toArray(), span = target.span } });
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="hygiene-std.syntax-and-span">Hygiene, <code>std.syntax</code>, and <code>Span</code><a class="heading-anchor" href="#hygiene-std.syntax-and-span" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Hygiene by default</strong>: identifiers bound inside <code>quote { ... }</code> (like <code>attempts</code> and <code>e</code> in
+<code>retry!</code>) are fresh per expansion and resolved in the macro's own module (so <code>println</code> in
+<code>Logged</code> resolves to <code>std.io.println</code> even if the caller did not import <code>println</code>). Spliced
+fragments (<code>#{n}</code>, <code>#{body}</code>) keep the caller's scope. If you construct AST nodes manually without
+<code>quote</code>, use <code>Ident.fresh(&quot;tmp&quot;)</code> to avoid variable capture.</li>
+<li><strong><code>std.syntax</code> toolkit</strong>:
+<ul>
+<li><code>parseExpr(s)</code>, <code>parseStmts(s)</code>, <code>parseDecls(s)</code> parse Lyric source strings into AST values.</li>
+<li><code>.toSource()</code> formats any <code>Expr</code>, <code>Stmt</code>, <code>Block</code>, <code>Decl</code>, <code>Type</code>, or <code>Pattern</code> back to source.</li>
+<li><code>.children()</code> and <code>Node.walk(f)</code> traverse syntax trees in source order.</li>
+<li><code>Span</code> carries <code>file</code>, <code>line</code>, <code>column</code>, <code>endLine</code>, and <code>endColumn</code> (<code>Span.none()</code> has <code>&quot;&quot;</code> and
+<code>0</code>s for synthesized nodes).</li>
+<li><code>error(at, msg)</code>, <code>warn(at, msg)</code>, and <code>note(at, msg)</code> emit compiler diagnostics anchored at a
+<code>Span</code> (for example <code>e.span()</code>), pointing at the offending argument and the macro invocation's
+<code>!</code>.</li>
+</ul>
+</li>
+</ul>
+<h3 id="inspecting-macro-expansions-with-lyric-expand">Inspecting macro expansions with <code>lyric expand</code><a class="heading-anchor" href="#inspecting-macro-expansions-with-lyric-expand" aria-label="Link to this section">#</a></h3>
+<p>To see the exact Lyric code produced by all function and attribute macros in a module, run:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> expand src/main.lyr</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>examples/macros</code> demonstrates statement macros (<code>retry!</code>), attribute macros (<code>@Builder</code>), and an
+expression DSL (<code>formula!</code>) together in <a href="https://github.com/lyriclang/lyric/blob/main/examples/macros/src/main.lyr"><code>examples/macros/src/main.lyr</code></a>.</p>
+<h2 id="which-to-reach-for">Which to reach for<a class="heading-anchor" href="#which-to-reach-for" aria-label="Link to this section">#</a></h2>
+<p>Reach for the simplest mechanism that solves the problem:</p>
+<ol>
+<li><strong>Plain function / generic</strong>: best readability, full IDE support, zero compile-time surprise.</li>
+<li><strong><code>comptime</code> / <code>embed</code> / <code>comptime if</code> / <code>@When</code></strong>: precompute pure tables, embed assets, or
+specialize by <code>target</code> and <code>profile</code>.</li>
+<li><strong><code>std.meta</code> + <code>comptime for</code></strong>: write one generic algorithm or interface default over arbitrary
+structs and enums (<code>fields&lt;T&gt;()</code>, <code>variants&lt;E&gt;()</code>).</li>
+<li><strong>Macros (<code>std.syntax</code> + <code>quote</code>)</strong>: only when you need new statement shapes, custom compile-time
+string DSLs, or generated declarations that <code>std.meta</code> cannot produce.</li>
+</ol>
+<p>The next chapter translates Lyric 5's concepts for readers arriving from Lyric 4 and other
+languages: <a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/project-server/">← Project: a server</a><a class="next" href="../../book/c-libraries/">C libraries →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#comptime-values-and-blocks">comptime values and blocks</a></li>
+<li class="level-3"><a href="#purity-value-types-and-budgets">Purity, value types, and budgets</a></li>
+<li class="level-2"><a href="#embedding-files-with-embed">Embedding files with embed</a></li>
+<li class="level-2"><a href="#conditional-compilation-comptime-if-and-when">Conditional compilation: comptime if and @When</a></li>
+<li class="level-2"><a href="#structural-reflection-with-std.meta-and-comptime-for">Structural reflection with std.meta and comptime for</a></li>
+<li class="level-2"><a href="#macros-and-std.syntax">Macros and std.syntax</a></li>
+<li class="level-3"><a href="#function-macros-vs-attribute-macros">Function macros vs attribute macros</a></li>
+<li class="level-3"><a href="#hygiene-std.syntax-and-span">Hygiene, std.syntax, and Span</a></li>
+<li class="level-3"><a href="#inspecting-macro-expansions-with-lyric-expand">Inspecting macro expansions with lyric expand</a></li>
+<li class="level-2"><a href="#which-to-reach-for">Which to reach for</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

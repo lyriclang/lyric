@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="dev">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Control flow — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Control flow</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a class="current" href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Control flow</h1>
+<p>Programs make decisions and repeat work. In Lyric, control-flow constructs fall into two families depending on whether they can always produce a value:</p>
+<ul>
+<li><strong>Branching constructs</strong> (<code>if</code>/<code>else</code>, <code>if (let ...)</code>, <code>match</code>) and infinite <strong><code>loop</code>s</strong> can be used as <strong>expressions</strong> that yield a value, because every path through them either produces a result or diverges (<code>break</code>, <code>return</code>, <code>throw</code>).</li>
+<li><strong>Conditional and bounded loops</strong> (<code>while</code>, <code>do ... while</code>, <code>for ... in</code>) are <strong>statements</strong>, because their condition might be false on entry or a collection might be empty—leaving no value to return.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Construct</th>
+<th>Role</th>
+<th>Yields a value?</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>if (cond) ... else ...</code></td>
+<td>Conditional branch</td>
+<td>Yes (with <code>else</code>)</td>
+<td>Symmetric literal adaptation across branches</td>
+</tr>
+<tr>
+<td><code>if (let pat = expr) ... else ...</code></td>
+<td>Pattern-matching branch</td>
+<td>Yes (with <code>else</code>)</td>
+<td>Unwraps <code>?T</code> or matches enum/tuple patterns</td>
+</tr>
+<tr>
+<td><code>{ stmts; tailExpr }</code></td>
+<td>Value block</td>
+<td>Yes (in value position)</td>
+<td>Tail expression omits <code>;</code>; stands in branches, arms, lambdas</td>
+</tr>
+<tr>
+<td><code>match (expr) { ... }</code></td>
+<td>Exhaustive pattern dispatch</td>
+<td>Yes (or statement)</td>
+<td>Compiler verifies every case is covered</td>
+</tr>
+<tr>
+<td><code>loop { ... }</code></td>
+<td>Infinite loop</td>
+<td>Yes (via <code>break val;</code>)</td>
+<td>Every <code>break</code> must agree on giving a value or not</td>
+</tr>
+<tr>
+<td><code>while (cond) { ... }</code></td>
+<td>Pre-test loop</td>
+<td>No (statement)</td>
+<td>Supports <code>while (let pat = expr)</code> and condition narrowing</td>
+</tr>
+<tr>
+<td><code>do { ... } while (cond);</code></td>
+<td>Post-test loop</td>
+<td>No (statement)</td>
+<td>Body runs at least once</td>
+</tr>
+<tr>
+<td><code>for (x in iter) { ... }</code></td>
+<td>Range / collection loop</td>
+<td>No (statement)</td>
+<td>Supports <code>0..n</code>, <code>0..=n</code>, iterables, tuple destructuring</td>
+</tr>
+</tbody>
+</table>
+<h2 id="if-and-else"><code>if</code> and <code>else</code><a class="heading-anchor" href="#if-and-else" aria-label="Link to this section">#</a></h2>
+<p>In statement position, <code>if</code> runs a block when a <code>bool</code> condition holds, optionally followed by <code>else if</code> and <code>else</code>. Braces are always required around statement bodies—even for a single line—so dangling-else bugs cannot happen:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> classify(n: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">if</span> (n &lt; <span class="num">0</span>) {
+        <span class="kw">return</span> <span class="str">"negative"</span>;
+    } <span class="kw">else</span> <span class="kw">if</span> (n == <span class="num">0</span>) {
+        <span class="kw">return</span> <span class="str">"zero"</span>;
+    } <span class="kw">else</span> {
+        <span class="kw">return</span> <span class="str">"positive"</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{classify(-<span class="num">3</span>)}<span class="str"> </span>{classify(<span class="num">0</span>)}<span class="str"> </span>{classify(<span class="num">9</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>negative zero positive</code></pre>
+<p>When <code>if</code> stands in an expression position—such as the right-hand side of <code>let</code> or a <code>return</code>—it <strong>must</strong> have an <code>else</code> branch so the expression always evaluates to a value:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> flag = <span class="kw">true</span>;
+    <span class="kw">let</span> label = <span class="kw">if</span> (flag) <span class="str">"on"</span> <span class="kw">else</span> <span class="str">"off"</span>;
+
+    <span class="kw">let</span> u: <span class="ty">uint32</span> = <span class="num">42</span>;
+    <span class="kw">let</span> a = <span class="kw">if</span> (flag) u <span class="kw">else</span> <span class="num">0</span>;
+    <span class="kw">let</span> b = <span class="kw">if</span> (!flag) <span class="num">0</span> <span class="kw">else</span> u;
+    println(<span class="str">f"</span>{label}<span class="str"> </span>{a}<span class="str"> </span>{b}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>on 42 42</code></pre>
+<blockquote>
+<p><strong>Tip:</strong> Notice <code>if (flag) u else 0</code> and <code>if (!flag) 0 else u</code>. Just like binary operators, <code>if</code>/<code>else</code> and <code>match</code> arms perform <strong>symmetric numeric literal adaptation</strong>: an untyped literal <code>0</code> adapts to <code>uint32</code> whether it appears in the <code>then</code> or <code>else</code> arm.</p>
+</blockquote>
+<p>In expression position, an <code>if</code> always requires an <code>else</code> branch (<code>LYR-PAR0036</code>), and both branches must produce compatible types:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0016/"><code>LYR-SEM0016</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> c = <span class="kw">true</span>;
+    <span class="kw">let</span> x = <span class="kw">if</span> (c) <span class="num">1</span> <span class="kw">else</span> <span class="str">"one"</span>;
+    <span class="kw">let</span> _ = x;
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0016]: incompatible branch types: 'int' vs 'string'
+ --&gt; src/main.lyr:3:27
+  |
+3 |     let x = if (c) 1 else "one";
+  |                    -      ^^^^^ found 'string' here
+  |                    |
+  |                    first branch has type 'int' here</code></pre>
+<h2 id="value-blocks">Value blocks<a class="heading-anchor" href="#value-blocks" aria-label="Link to this section">#</a></h2>
+<p>When a branch of an <code>if</code> expression, an arm of a <code>match</code>, a <code>try</code>/<code>catch</code> expression, a <code>??</code> fallback, a <code>comptime</code> block, or a lambda body needs intermediate statements before producing its result, write a <strong>value block</strong>: <code>{ stmts; tailExpr }</code>.</p>
+<p>Inside a value block, the final expression <strong>without a trailing semicolon</strong> becomes the value of the entire block:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> raw = <span class="num">15</span>;
+    <span class="kw">let</span> clamped = <span class="kw">if</span> (raw &gt; <span class="num">10</span>) {
+        <span class="kw">let</span> excess = raw - <span class="num">10</span>;
+        println(<span class="str">f"</span><span class="str">trimmed </span>{excess}<span class="str">"</span>);
+        <span class="num">10</span>
+    } <span class="kw">else</span> {
+        raw
+    };
+    println(<span class="str">f"</span><span class="str">clamped=</span>{clamped}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>trimmed 5
+clamped=10</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Putting a <code>;</code> after <code>10</code> turns the last line into an expression statement, making the block evaluate to <code>void</code> instead of <code>int</code>. Also note that value blocks live inside value-producing constructs (<code>if</code>/<code>else</code>, <code>match</code>, <code>try</code>/<code>catch</code>, <code>??</code>, lambdas, <code>comptime</code>)—a bare <code>{ ... }</code> on its own line is always a statement block.</p>
+</blockquote>
+<h2 id="if-let-pat-expr-expressions-and-statements"><code>if (let pat = expr)</code> expressions and statements<a class="heading-anchor" href="#if-let-pat-expr-expressions-and-statements" aria-label="Link to this section">#</a></h2>
+<p>Testing whether an optional holds a value (<code>x != null</code>) or matching a single enum variant comes up constantly. <code>if (let pat = expr)</code> matches <code>expr</code> against <code>pat</code> and binds any extracted variables in the <code>then</code> branch—and unlike a <code>match</code>, lets you handle all other cases in a single <code>else</code> branch.</p>
+<p>Even better, <code>if (let pat = expr) thenExpr else elseExpr</code> works directly in <strong>expression position</strong>, including with value blocks and chained <code>else if (let ...)</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">ParseResult</span> {
+    <span class="ty">Ok</span>(<span class="ty">int</span>),
+    <span class="ty">Fallback</span>(<span class="ty">int</span>),
+    <span class="ty">Invalid</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> maybePort: ?<span class="ty">int</span> = <span class="num">8080</span>;
+    <span class="kw">let</span> port = <span class="kw">if</span> (<span class="kw">let</span> p = maybePort) p <span class="kw">else</span> <span class="num">80</span>;
+
+    <span class="kw">let</span> pair: ?(<span class="ty">int</span>, <span class="ty">int</span>) = (<span class="num">3</span>, <span class="num">7</span>);
+    <span class="kw">let</span> area = <span class="kw">if</span> (<span class="kw">let</span> (w, h) = pair) {
+        <span class="kw">let</span> prod = w * h;
+        prod
+    } <span class="kw">else</span> {
+        <span class="num">0</span>
+    };
+
+    <span class="kw">let</span> primary = <span class="ty">ParseResult</span>.<span class="ty">Invalid</span>;
+    <span class="kw">let</span> secondary = <span class="ty">ParseResult</span>.<span class="ty">Fallback</span>(<span class="num">42</span>);
+    <span class="kw">let</span> chosen = <span class="kw">if</span> (<span class="kw">let</span> .<span class="ty">Ok</span>(n) = primary) n
+        <span class="kw">else</span> <span class="kw">if</span> (<span class="kw">let</span> .<span class="ty">Fallback</span>(n) = secondary) n
+        <span class="kw">else</span> -<span class="num">1</span>;
+
+    println(<span class="str">f"</span><span class="str">port=</span>{port}<span class="str"> area=</span>{area}<span class="str"> chosen=</span>{chosen}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>port=8080 area=21 chosen=42</code></pre>
+<p>In statement position, the <code>else</code> branch is optional:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> score: ?<span class="ty">int</span> = <span class="num">95</span>;
+    <span class="kw">if</span> (<span class="kw">let</span> s = score) {
+        println(<span class="str">f"</span><span class="str">recorded </span>{s}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>recorded 95</code></pre>
+<h2 id="loops-loop-while-do.while-and-for">Loops: <code>loop</code>, <code>while</code>, <code>do ... while</code>, and <code>for</code><a class="heading-anchor" href="#loops-loop-while-do.while-and-for" aria-label="Link to this section">#</a></h2>
+<h3 id="loop-and-breaking-with-a-value"><code>loop</code> and breaking with a value<a class="heading-anchor" href="#loop-and-breaking-with-a-value" aria-label="Link to this section">#</a></h3>
+<p><code>loop { ... }</code> repeats its body forever until a <code>break</code> (or <code>return</code>/<code>throw</code>) exits it. Because the compiler knows the loop cannot finish without hitting a <code>break</code>, <code>loop</code> is an expression whose value comes from <code>break value;</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> n = <span class="num">1</span>;
+    <span class="kw">let</span> firstOverHundred = loop {
+        n *= <span class="num">3</span>;
+        <span class="kw">if</span> (n &gt; <span class="num">100</span>) {
+            <span class="kw">break</span> n;
+        }
+    };
+    println(<span class="str">f"</span><span class="str">firstOverHundred=</span>{firstOverHundred}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>firstOverHundred=243</code></pre>
+<p>All <code>break</code> statements targeting the same <code>loop</code> must be consistent: either every <code>break</code> gives a value (all compatible with a common type), or every <code>break</code> is plain <code>break;</code> (making the <code>loop</code> evaluate to <code>void</code>). Mixing <code>break;</code> and <code>break value;</code> is rejected (<code>LYR-SEM0149</code>), and <code>break value;</code> inside a <code>while</code> or <code>for</code> loop is rejected (<code>LYR-SEM0148</code>) because those loops can exit normally without hitting a <code>break</code>.</p>
+<h3 id="while-while-let.and-do.while"><code>while</code>, <code>while (let ...)</code>, and <code>do ... while</code><a class="heading-anchor" href="#while-while-let.and-do.while" aria-label="Link to this section">#</a></h3>
+<p><code>while (cond) { ... }</code> checks <code>cond</code> before every iteration. Just like <code>if</code>, <code>while</code> supports <code>while (let pat = expr)</code>—ideal for draining an iterator or optional queue until it yields <code>null</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> iter = <span class="str">"a,b,c"</span>.split(<span class="str">','</span>);
+    <span class="kw">while</span> (<span class="kw">let</span> part = iter.next()) {
+        println(part);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>a
+b
+c</code></pre>
+<p>When a loop body must execute at least once before testing its condition, use <code>do { ... } while (cond);</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> countdown = <span class="num">3</span>;
+    <span class="kw">do</span> {
+        println(<span class="str">f"</span><span class="str">t=</span>{countdown}<span class="str">"</span>);
+        countdown -= <span class="num">1</span>;
+    } <span class="kw">while</span> (countdown &gt; <span class="num">0</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>t=3
+t=2
+t=1</code></pre>
+<h3 id="counted-and-collection-for-loops">Counted and collection <code>for</code> loops<a class="heading-anchor" href="#counted-and-collection-for-loops" aria-label="Link to this section">#</a></h3>
+<p><code>for (x in source)</code> walks ranges, arrays, slices, strings' iterators, and any type implementing <code>Iterable</code>:</p>
+<ul>
+<li><code>a..b</code> iterates from <code>a</code> up to (excluding) <code>b</code>.</li>
+<li><code>a..=b</code> iterates from <code>a</code> through (including) <code>b</code>.</li>
+<li><code>for ((a, b) in ...)</code> destructures tuple items directly in the loop header.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> halfOpen = <span class="num">0</span>;
+    <span class="kw">for</span> (i <span class="kw">in</span> <span class="num">0</span>..<span class="num">5</span>) {
+        halfOpen += i;
+    }
+
+    <span class="kw">var</span> inclusive = <span class="num">0</span>;
+    <span class="kw">for</span> (i <span class="kw">in</span> <span class="num">0</span>..=<span class="num">5</span>) {
+        inclusive += i;
+    }
+
+    <span class="kw">for</span> ((idx, ch) <span class="kw">in</span> <span class="str">"hi!"</span>.charIndices()) {
+        println(<span class="str">f"</span>{idx}<span class="str">:</span>{ch}<span class="str">"</span>);
+    }
+    println(<span class="str">f"</span><span class="str">halfOpen=</span>{halfOpen}<span class="str"> inclusive=</span>{inclusive}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0:h
+1:i
+2:!
+halfOpen=10 inclusive=15</code></pre>
+<h3 id="continue-break-and-labeled-loops"><code>continue</code>, <code>break</code>, and labeled loops<a class="heading-anchor" href="#continue-break-and-labeled-loops" aria-label="Link to this section">#</a></h3>
+<p>Inside any loop, <code>continue;</code> skips the rest of the current iteration and moves to the next check or item, while <code>break;</code> exits the innermost loop immediately.</p>
+<p>When working with nested loops, attach a label with <code>name:</code> before <code>loop</code>, <code>while</code>, <code>do</code>, or <code>for</code>, and pass that label to <code>break name;</code> (or <code>break name value;</code> for a <code>loop</code>) or <code>continue name;</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> found = outer: loop {
+        <span class="kw">for</span> (row <span class="kw">in</span> <span class="num">1</span>..=<span class="num">4</span>) {
+            <span class="kw">for</span> (col <span class="kw">in</span> <span class="num">1</span>..=<span class="num">4</span>) {
+                <span class="kw">if</span> (row * col == <span class="num">6</span>) {
+                    <span class="kw">break</span> outer (row, col);
+                }
+            }
+        }
+        <span class="kw">break</span> (<span class="num">0</span>, <span class="num">0</span>);
+    };
+    println(<span class="str">f"</span><span class="str">found=</span>{found}<span class="str">"</span>);
+
+    <span class="kw">var</span> pairs = <span class="num">0</span>;
+    rows: <span class="kw">for</span> (r <span class="kw">in</span> <span class="num">0</span>..<span class="num">3</span>) {
+        <span class="kw">for</span> (c <span class="kw">in</span> <span class="num">0</span>..<span class="num">3</span>) {
+            <span class="kw">if</span> (r == c) {
+                <span class="kw">continue</span> rows;
+            }
+            pairs += <span class="num">1</span>;
+        }
+    }
+    println(<span class="str">f"</span><span class="str">pairs=</span>{pairs}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>found=(2, 3)
+pairs=3</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Loop labels in Lyric are plain identifiers followed by <code>:</code> (<code>outer: loop { ... }</code>), with no leading quote mark.</p>
+</blockquote>
+<h2 id="match-expressions-and-statements"><code>match</code> expressions and statements<a class="heading-anchor" href="#match-expressions-and-statements" aria-label="Link to this section">#</a></h2>
+<p><code>match</code> compares a value against a sequence of arms in order, executing the first arm whose pattern (and optional <code>if</code> guard) matches. Every <code>match</code> must be <strong>exhaustive</strong>—the compiler verifies that no possible value can slip through unhandled.</p>
+<p>Arms can match literals, inclusive ranges (<code>1..=5</code>), enum variants, wildcards (<code>_</code>), and destructured values, and an arm's body can be either a single expression or a <code>{ ... }</code> value block:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> describeCode(code: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (code) {
+        <span class="num">200</span> =&gt; <span class="str">"OK"</span>,
+        <span class="num">201</span>..=<span class="num">299</span> =&gt; <span class="str">"Success"</span>,
+        <span class="num">404</span> =&gt; <span class="str">"Not Found"</span>,
+        n <span class="kw">if</span> n &gt;= <span class="num">500</span> &amp;&amp; n &lt; <span class="num">600</span> =&gt; {
+            <span class="kw">let</span> bucket = n / <span class="num">100</span>;
+            <span class="str">f"</span><span class="str">Server Error (</span>{bucket}<span class="str">xx)</span><span class="str">"</span>
+        },
+        _ =&gt; <span class="str">"Other"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(describeCode(<span class="num">200</span>));
+    println(describeCode(<span class="num">204</span>));
+    println(describeCode(<span class="num">503</span>));
+    println(describeCode(<span class="num">418</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>OK
+Success
+Server Error (5xx)
+Other</code></pre>
+<p>Leaving out a case (such as <code>_</code> when matching an <code>int</code>) fails compilation so unhandled cases are caught immediately:</p>
+<p class="snippet-note fails">Does not compile — the compiler reports <a href="../../diagnostics/LYR-SEM0050/"><code>LYR-SEM0050</code></a></p>
+<div class="code-block"><pre class="fails"><code class="language-lyric"><span class="kw">fn</span> label(n: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (n) {
+        <span class="num">0</span> =&gt; <span class="str">"zero"</span>,
+        <span class="num">1</span> =&gt; <span class="str">"one"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> _ = label(<span class="num">0</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="diagnostic"><code>error[LYR-SEM0050]: match on 'int' is not exhaustive — add a '_' or binding arm to cover the remaining values
+ --&gt; src/main.lyr:2:19
+  |
+2 |     return match (n) {
+  |                   ^</code></pre>
+<p><code>match</code> also works as a standalone statement when the arms perform actions returning <code>void</code>. We cover the full range of structural, or-(<code>|</code>), and type patterns in <a href="../../book/patterns/">Patterns</a>.</p>
+<p>Next, <a href="../../book/functions-and-closures/">Functions and closures</a> explores how Lyric structures reusable behavior—from <code>&amp;</code> place parameters and arity overloading to lambdas, trailing blocks, and closures.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/values-and-types/">← Values and types</a><a class="next" href="../../book/functions-and-closures/">Functions and closures →</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#if-and-else">if and else</a></li>
+<li class="level-2"><a href="#value-blocks">Value blocks</a></li>
+<li class="level-2"><a href="#if-let-pat-expr-expressions-and-statements">if (let pat = expr) expressions and statements</a></li>
+<li class="level-2"><a href="#loops-loop-while-do.while-and-for">Loops: loop, while, do ... while, and for</a></li>
+<li class="level-3"><a href="#loop-and-breaking-with-a-value">loop and breaking with a value</a></li>
+<li class="level-3"><a href="#while-while-let.and-do.while">while, while (let ...), and do ... while</a></li>
+<li class="level-3"><a href="#counted-and-collection-for-loops">Counted and collection for loops</a></li>
+<li class="level-3"><a href="#continue-break-and-labeled-loops">continue, break, and labeled loops</a></li>
+<li class="level-2"><a href="#match-expressions-and-statements">match expressions and statements</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

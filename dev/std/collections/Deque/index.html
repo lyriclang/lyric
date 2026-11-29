@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -35,8 +35,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/collections/">std.collections</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Deque</span></nav>
 <h1>class Deque</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt; :: <span class="ty">Index</span>&lt;<span class="ty">int</span>&gt; &amp; <span class="ty">Length</span> &amp; <span class="ty">Iterable</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt; :: <a href="../../../std/core/Index/"><span class="ty">Index</span></a>&lt;<span class="ty">int</span>&gt; &amp; <a href="../../../std/core/Length/"><span class="ty">Length</span></a> &amp; <a href="../../../std/core/Iterable/"><span class="ty">Iterable</span></a></code></pre>
 <p class="conforms">Conforms to <code>Index&lt;int&gt;</code>, <code>Length</code>, <code>Iterable</code>, <code>FromArrayLiteral&lt;T&gt;</code>, <code>Equatable</code>, <code>Debug</code>, <code>Display</code>, <code>FromIterator&lt;T&gt;</code>, <code>Clone</code>.</p>
 <p>A double-ended queue: values pushed and popped at either end in amortized constant time.</p>
 <p>The values lie in a ring buffer that doubles when full. <code>deque[i]</code> counts from the front; an
@@ -90,13 +91,13 @@ iterator walks front to back. Not safe across threads.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> index(i: <span class="ty">int</span>): <span class="ty">T</span></code></pre>
 <p>Returns the value <code>i</code> places from the front; this is <code>deque[i]</code>.</p>
 <h4 id="panics">Panics</h4>
-<p>Outside <code>0 ≤ i &lt; length()</code>, with <code>LYR-RT0003</code>.</p>
+<p>Outside <code>0 ≤ i &lt; length()</code>, with <a href="../../../diagnostics/LYR-RT0003/"><code>LYR-RT0003</code></a>.</p>
 </section>
 <section class="member" id="method.iter">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <span class="ty">DequeIter</span>&lt;<span class="ty">T</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <a href="../../../std/collections/DequeIter/"><span class="ty">DequeIter</span></a>&lt;<span class="ty">T</span>&gt;</code></pre>
 <p>Returns an iterator over the values, front to back.</p>
 <h4 id="panics">Panics</h4>
-<p>The next pull panics (<code>LYR-RT0016</code>) after a push or a pop while the iterator walks.</p>
+<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a push or a pop while the iterator walks.</p>
 </section>
 <section class="member" id="method.fromLiteral">
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromLiteral(items: <span class="ty">T</span>[]): <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt;</code></pre>
@@ -108,16 +109,16 @@ iterator walks front to back. Not safe across threads.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debug(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.debugTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.show">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> show(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.showTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <span class="ty">StringBuilder</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="method.fromIter">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromIter&lt;<span class="ty">I</span> :: [<a href="../../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;]&gt;(it: <span class="ty">I</span>): <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt; <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 </section>
 <section class="member" id="method.clone">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> clone(): <span class="ty">Deque</span>&lt;<span class="ty">T</span>&gt;</code></pre>

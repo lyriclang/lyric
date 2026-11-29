@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,54 +69,55 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Decl</span></nav>
 <h1>enum Decl</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Decl</span> :: [<span class="ty">Debug</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Decl</span> :: [<a href="../../../std/core/Debug/"><span class="ty">Debug</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Debug</code>.</p>
 <p>A declaration, each kind a variant.</p>
 <h2 id="variants">Variants</h2>
 <section class="member" id="variant.Fn">
-<pre class="signature"><code class="language-lyric"><span class="ty">Fn</span>(<span class="ty">FnDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Fn</span>(<a href="../../../std/syntax/FnDecl/"><span class="ty">FnDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Struct">
-<pre class="signature"><code class="language-lyric"><span class="ty">Struct</span>(<span class="ty">StructDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Struct</span>(<a href="../../../std/syntax/StructDecl/"><span class="ty">StructDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Class">
-<pre class="signature"><code class="language-lyric"><span class="ty">Class</span>(<span class="ty">ClassDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Class</span>(<a href="../../../std/syntax/ClassDecl/"><span class="ty">ClassDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Enum">
-<pre class="signature"><code class="language-lyric"><span class="ty">Enum</span>(<span class="ty">EnumDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Enum</span>(<a href="../../../std/syntax/EnumDecl/"><span class="ty">EnumDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Interface">
-<pre class="signature"><code class="language-lyric"><span class="ty">Interface</span>(<span class="ty">InterfaceDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Interface</span>(<a href="../../../std/syntax/InterfaceDecl/"><span class="ty">InterfaceDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Extend">
-<pre class="signature"><code class="language-lyric"><span class="ty">Extend</span>(<span class="ty">ExtendDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Extend</span>(<a href="../../../std/syntax/ExtendDecl/"><span class="ty">ExtendDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Let">
-<pre class="signature"><code class="language-lyric"><span class="ty">Let</span>(<span class="ty">LetDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Let</span>(<a href="../../../std/syntax/LetDecl/"><span class="ty">LetDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Field">
-<pre class="signature"><code class="language-lyric"><span class="ty">Field</span>(<span class="ty">FieldDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Field</span>(<a href="../../../std/syntax/FieldDecl/"><span class="ty">FieldDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.AssocType">
-<pre class="signature"><code class="language-lyric"><span class="ty">AssocType</span>(<span class="ty">AssocType</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/syntax/AssocType/"><span class="ty">AssocType</span></a>(<a href="../../../std/syntax/AssocType/"><span class="ty">AssocType</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Alias">
-<pre class="signature"><code class="language-lyric"><span class="ty">Alias</span>(<span class="ty">AliasDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Alias</span>(<a href="../../../std/syntax/AliasDecl/"><span class="ty">AliasDecl</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Import">
-<pre class="signature"><code class="language-lyric"><span class="ty">Import</span>(<span class="ty">ImportDecl</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Import</span>(<a href="../../../std/syntax/ImportDecl/"><span class="ty">ImportDecl</span></a>)</code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.span">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <span class="ty">Span</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a></code></pre>
 <p>Returns where this declaration stands.</p>
 </section>
 <section class="member" id="method.toSource">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toSource(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.children">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <span class="ty">Node</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <a href="../../../std/syntax/Node/"><span class="ty">Node</span></a>[]</code></pre>
 <p>Returns the nodes directly inside this one, in source order.</p>
 </section>
 </main>

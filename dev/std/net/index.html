@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,6 +30,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.net</span></nav>
 <h1>std.net</h1>
 <p>The network: IP addresses (<a href="../../std/net/IpAddr/">IpAddr</a>) and socket addresses (<a href="../../std/net/SocketAddr/">SocketAddr</a>), TCP — a
 <a href="../../std/net/TcpListener/">TcpListener</a> that accepts, a <a href="../../std/net/TcpStream/">TcpStream</a> that is a <code>Reader</code> and a <code>Writer</code> —, UDP
@@ -41,14 +42,14 @@ are polled with epoll or kqueue; on Windows they use Winsock, with an AFD poll r
 socket on the thread's completion port.</p>
 <h4 id="examples">Examples</h4>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.net { <span class="ty">TcpListener</span>, <span class="ty">SocketAddr</span> };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.net { <span class="ty">TcpListener</span>, <span class="ty">SocketAddr</span> };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
     <span class="kw">let</span> listener = <span class="kw">try</span> <span class="ty">TcpListener</span>.bind(<span class="ty">SocketAddr</span>.parse(<span class="str">"127.0.0.1:8080"</span>));
     <span class="kw">let</span> stream = <span class="kw">try</span> listener.accept();
     <span class="kw">try</span> stream.write(<span class="str">"hello\n"</span>.bytes());
     <span class="kw">try</span> stream.close();
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/net/IpAddr/">IpAddr</a> <span class="kind">enum</span> <span class="summary">— An IP address: version 4's four bytes, or version 6's eight groups of 16 bits.</span></div>
 <div class="listed"><a href="../../std/net/SocketAddr/">SocketAddr</a> <span class="kind">struct</span> <span class="summary">— An IP address and a port.</span></div>
@@ -58,7 +59,7 @@ socket on the thread's completion port.</p>
 <div class="listed"><a href="../../std/net/UdpSocket/">UdpSocket</a> <span class="kind">class</span> <span class="summary">— A UDP socket: datagrams sent to an address, and received with their sender's.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.resolve">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> resolve(host: <span class="ty">StringView</span>): <span class="ty">List</span>&lt;<span class="ty">IpAddr</span>&gt; <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> resolve(host: <span class="ty">StringView</span>): <a href="../../std/collections/List/"><span class="ty">List</span></a>&lt;<a href="../../std/net/IpAddr/"><span class="ty">IpAddr</span></a>&gt; <span class="kw">throws</span> <a href="../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns the addresses <code>host</code> names: a name the system's resolver knows — <code>localhost</code>,
 <code>example.org</code> — or an address's own text; each address once, in the resolver's order. It runs
 on the I/O pool, as a file's call does, so it is not a point of cancellation: a cancel shows at

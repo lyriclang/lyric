@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -63,6 +63,7 @@
 <li><a class="current" href="../../../std/core/Allow/">Allow</a></li>
 <li><a href="../../../std/core/Warn/">Warn</a></li>
 <li><a href="../../../std/core/Deny/">Deny</a></li>
+<li><a href="../../../std/core/ForbidImport/">ForbidImport</a></li>
 <li><a href="../../../std/core/Closeable/">Closeable</a></li>
 <li><a href="../../../std/core/Add/">Add</a></li>
 <li><a href="../../../std/core/Sub/">Sub</a></li>
@@ -164,8 +165,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/core/">std.core</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Allow</span></nav>
 <h1>struct Allow</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Allow</span> :: [<span class="ty">OnAny</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Allow</span> :: [<a href="../../../std/core/OnAny/"><span class="ty">OnAny</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>OnAny</code>.</p>
 <p>Silences a lint where this attribute stands.</p>
 <p><code>@Allow(&quot;unused-variable&quot;)</code> on a declaration, or on the module's head, silences the lint

@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,102 +20,187 @@
 <div class="sidebar-bar"><span class="where">Testing and tools</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a class="current" href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Testing and tools</h1>
-<p>A program that works today should still work after the next change. This chapter is about the
-tests that make sure of it, and the other tools <code>lyric</code> brings along: the formatter, the fixer, the
-documentation, the editor support.</p>
-<h2 id="tests">Tests</h2>
-<p>A test is a function marked <code>@Test</code>: no parameters, returning nothing, allowed to throw. It
-checks with the assertions of <code>std.test</code>, and fails when one does not hold:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.test { assertEq, assertTrue };
+<p>A program that works today should still work after the next refactor. This chapter covers writing
+and organizing tests with <code>@Test</code> and <a href="../../std/test/"><code>std.test</code></a>, benchmarking with <code>@Bench</code>,
+formatting, static checks and automated fixes, lint control with attributes and <code>lyric.toml</code>,
+documentation and public API diffing, and editor/debugger support.</p>
+<h2 id="writing-tests-test-and-std.test">Writing tests (<code>@Test</code> and <code>std.test</code>)<a class="heading-anchor" href="#writing-tests-test-and-std.test" aria-label="Link to this section">#</a></h2>
+<p>A test is a non-private function marked <code>@Test</code> with no parameters and a <code>void</code> return type (it may
+declare <code>throws</code>). Assertions live in <a href="../../std/test/"><code>std.test</code></a>, and any failed assertion or
+unhandled error fails the test:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.test { assertEq, assertTrue };
 
 <span class="kw">fn</span> discounted(cents: <span class="ty">int</span>, percent: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> cents - cents * percent / <span class="num">100</span>;
 }
 
 @Test
-<span class="kw">fn</span> aFifthOffAHundred() {
+<span class="kw">fn</span> aFifthOffAHundred(): <span class="ty">void</span> {
     assertEq(discounted(<span class="num">10000</span>, <span class="num">20</span>), <span class="num">8000</span>);
 }
 
 @Test
-<span class="kw">fn</span> nothingOffIsTheSame() {
+<span class="kw">fn</span> nothingOffIsTheSame(): <span class="ty">void</span> {
     <span class="kw">let</span> price = <span class="num">999</span>;
     assertEq(discounted(price, <span class="num">0</span>), price);
     assertTrue(discounted(price, <span class="num">100</span>) == <span class="num">0</span>);
-}</code></pre>
-<p>Tests can stand beside the code they test, in a module under <code>src/</code>, or in modules of their own
-under <code>tests/</code>. A module under <code>tests/</code> is part of the package: it imports the package's modules by
-their names, and sees what is not private. A package <code>prices</code> with its code in <code>src/discount.lyr</code>
-has its tests in, say, <code>tests/discount.lyr</code>:</p>
-<pre><code class="language-text">prices/
-├── lyric.toml
-├── src/
-│   ├── discount.lyr      fn discounted(…)
-│   └── main.lyr
-└── tests/
-    └── discount.lyr      import prices.discount { discounted };</code></pre>
-<p><code>lyric test</code> builds every <code>@Test</code> of the package into one program and runs it. Each test runs in a
-task of its own, so one that panics fails and the others still run:</p>
-<pre><code class="language-sh">lyric test</code></pre>
-<pre><code class="language-text">ok    prices.tests.discount.aFifthOffAHundred
-ok    prices.tests.discount.nothingOff
-FAIL  prices.tests.discount.halfOfAnOddPrice
-      panic [LYR-RT0008]: discounted(999, 50) = 500, expected 499
+}
 
-3 tests: 2 passed, 1 failed, 0 skipped</code></pre>
-<p>A failed assertion says what it got, from which expression, and what it expected — the actual
-value first — and a backtrace below it says where. The exit code is 1 when a test failed, so a CI
-job fails with it. <code>lyric test -f discount</code> runs only the tests whose name holds <code>discount</code>.</p>
-<p>The other assertions follow the same pattern: <code>assertNotEq</code>, <code>assertLess</code>, <code>assertContains</code>,
-<code>assertClose</code> for floats, <code>assertNull</code>. <code>assertThrows</code> runs a function and expects an error of a
-type, which it returns for a closer look:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
-<span class="kw">import</span> std.test { assertThrows, assertTrue };
+<span class="kw">fn</span> main(): <span class="ty">void</span> {}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="assertions-and-subtests">Assertions and subtests<a class="heading-anchor" href="#assertions-and-subtests" aria-label="Link to this section">#</a></h3>
+<p><a href="../../std/test/"><code>std.test</code></a> provides expressive assertions whose failure messages include the actual
+expression text (via <code>@callerExpr</code>), the actual and expected <code>Debug</code> values, and — for long strings
+or multi-line output — the exact line or character where they first diverge:</p>
+<table>
+<thead>
+<tr>
+<th>Assertion</th>
+<th>What it checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assertEq(actual, expected)</code> / <code>assertNotEq</code></td>
+<td>Equality / inequality (<code>Equatable &amp; Debug</code>)</td>
+</tr>
+<tr>
+<td><code>assertTrue(cond)</code> / <code>assertFalse(cond)</code></td>
+<td>Boolean condition</td>
+</tr>
+<tr>
+<td><code>assertNull(opt)</code> / <code>assertNotNull(opt)</code></td>
+<td>Optional presence (<code>assertNotNull</code> unwraps and returns <code>T</code>)</td>
+</tr>
+<tr>
+<td><code>assertClose(actual, expected, tol)</code></td>
+<td>Floating-point comparison within <code>tol</code></td>
+</tr>
+<tr>
+<td><code>assertLess(a, b)</code> / <code>assertGreater(a, b)</code></td>
+<td>Ordering (<code>Ordered &amp; Debug</code>)</td>
+</tr>
+<tr>
+<td><code>assertContains(container, item)</code></td>
+<td>Membership via <code>Contains</code></td>
+</tr>
+<tr>
+<td><code>assertEmpty(iterable)</code></td>
+<td>Empty collection or iterator</td>
+</tr>
+<tr>
+<td><code>assertThrows&lt;E&gt;(fn)</code></td>
+<td>Runs <code>fn</code>, fails if <code>E</code> is not thrown, returns the caught <code>E</code></td>
+</tr>
+<tr>
+<td><code>assertPanics(fn)</code></td>
+<td>Runs <code>fn</code> in an isolated task, fails unless it panics, returns <code>PanicInfo</code></td>
+</tr>
+<tr>
+<td><code>fail(message)</code></td>
+<td>Unconditional failure (<code>never</code>)</td>
+</tr>
+<tr>
+<td><code>subtest(name, fn)</code></td>
+<td>Runs a named sub-case inside a sequential test (<code>parent/name</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>In addition, <code>assert(cond)</code> is in the prelude for general invariants (panicking with <code>LYR-RT0011</code>).</p>
+<p>Here <code>assertThrows</code> and <code>assertPanics</code> verify failure paths directly:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+<span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.test { assertEq, assertPanics, assertThrows, assertTrue };
 
-@Test
-<span class="kw">fn</span> aWordIsNoNumber() {
-    <span class="kw">let</span> e = assertThrows&lt;<span class="ty">ParseError</span>&gt;(() =&gt; {
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> err = assertThrows&lt;<span class="ty">ParseError</span>&gt;(() =&gt; {
         <span class="kw">let</span> _ = <span class="kw">try</span> <span class="ty">int</span>.parse(<span class="str">"seven"</span>);
     });
-    assertTrue(e.message().length() &gt; <span class="num">0</span>);
-}</code></pre>
-<p>A test the attribute gives fields to can be skipped with a reason, given a time limit in seconds,
-or run beside the other parallel ones: <code>@Test { skip = &quot;needs a network&quot; }</code>,
-<code>@Test { timeout = 10 }</code>, <code>@Test { parallel = true }</code>. Parallel is a choice, not the default:
-tests share the working directory, the environment and the globals, as threads do.</p>
-<h2 id="examples-in-documentation-are-tests">Examples in documentation are tests</h2>
-<p>A <code>```lyric</code> block in a documentation comment is a test too. <code>lyric test</code> builds and runs it,
-and compares what it prints with the <code>```output</code> block below it — the same rules as this Book's
-snippets. Its line names the element it documents, <code>ok    doc: prices.discount.discounted (src/discount.lyr:3)</code>, so an example in the documentation cannot go stale unnoticed:</p>
-<pre><code class="language-lyric"><span class="com">/// The price with the discount taken off, in cents.</span>
+    assertTrue(err.message().length() &gt; <span class="num">0</span>);
+
+    <span class="kw">let</span> p = assertPanics(() =&gt; {
+        <span class="kw">let</span> xs = [<span class="num">10</span>, <span class="num">20</span>];
+        <span class="kw">let</span> _ = xs[<span class="num">5</span>];
+    });
+    assertEq(p.code, <span class="str">"LYR-RT0003"</span>);
+    println(<span class="str">f"</span><span class="str">caught expected </span>{p.code}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>caught expected LYR-RT0003</code></pre>
+<p><code>@Test</code> also accepts optional fields:</p>
+<ul>
+<li><code>@Test { skip = &quot;needs network&quot; }</code> — records the test as skipped with the given reason.</li>
+<li><code>@Test { timeout = 10 }</code> — sets the watchdog deadline in seconds (default is 60s).</li>
+<li><code>@Test { parallel = true }</code> — runs alongside other <code>parallel</code> tests on a thread pool after
+sequential tests finish. Keep shared state (working directory, environment variables, global <code>var</code>)
+out of <code>parallel</code> tests, and note that <code>subtest(...)</code> is only allowed in sequential tests.</li>
+</ul>
+<h3 id="organizing-src-and-tests">Organizing <code>src/</code> and <code>tests/</code><a class="heading-anchor" href="#organizing-src-and-tests" aria-label="Link to this section">#</a></h3>
+<p>Unit tests can live right beside the code they test in <code>src/</code>, where they can see <code>private</code> helpers
+in the same module. Integration tests live under <code>tests/</code>, which are part of the same package and
+import its modules by package name (<code>import prices.discount { discounted };</code>):</p>
+<div class="code-block"><pre><code class="language-text">prices/
+├── lyric.toml
+├── src/
+│   ├── discount.lyr      pub fn discounted(...)
+│   └── main.lyr
+└── tests/
+    └── discount.lyr      import prices.discount { discounted };</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="running-lyric-test-and-doc-tests">Running <code>lyric test</code> and doc-tests<a class="heading-anchor" href="#running-lyric-test-and-doc-tests" aria-label="Link to this section">#</a></h3>
+<p><code>lyric test</code> compiles every <code>@Test</code> in <code>src/</code> and <code>tests/</code>, plus every runnable <code>```lyric</code> code
+fence inside <code>///</code> and <code>//!</code> documentation comments, into one test binary and runs each test in its
+own task:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> test
+<span class="kw">lyric</span> test -f discount
+<span class="kw">lyric</span> test --no-run
+<span class="kw">lyric</span> test --json</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<ul>
+<li><code>-f &lt;text&gt;</code> / <code>--filter &lt;text&gt;</code> runs only tests whose full name contains <code>&lt;text&gt;</code>.</li>
+<li><code>--no-run</code> compiles the test binary and prints its path without executing it (useful under a
+debugger).</li>
+<li><code>--json</code> emits one JSON object per test (<code>{&quot;type&quot;:&quot;test&quot;,...}</code>) and a closing summary line.</li>
+</ul>
+<p>Any <code>```lyric</code> block inside a doc comment is compiled and run by <code>lyric test</code>, with its stdout
+checked against the <code>```output</code> block right below it:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="com">/// Returns the discounted price in cents.</span>
 <span class="com">///</span>
 <span class="com">/// ```lyric</span>
 <span class="com">/// import std.io { println };</span>
 <span class="com">///</span>
-<span class="com">/// println(discounted(1000, 15));</span>
+<span class="com">/// fn main(): void {</span>
+<span class="com">///     println(discounted(1000, 15));</span>
+<span class="com">/// }</span>
 <span class="com">/// ```</span>
 <span class="com">///</span>
 <span class="com">/// ```output</span>
@@ -123,53 +208,134 @@ snippets. Its line names the element it documents, <code>ok    doc: prices.disco
 <span class="com">/// ```</span>
 <span class="kw">pub</span> <span class="kw">fn</span> discounted(cents: <span class="ty">int</span>, percent: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> cents - cents * percent / <span class="num">100</span>;
-}</code></pre>
-<h2 id="benchmarks">Benchmarks</h2>
-<p>A function marked <code>@Bench</code> takes a <code>Bench</code> and gives it the code to time. <code>lyric bench</code> builds the
-benchmarks in the release profile and runs each many times over:</p>
-<pre><code class="language-lyric">@Bench
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="benchmarks-bench">Benchmarks (<code>@Bench</code>)<a class="heading-anchor" href="#benchmarks-bench" aria-label="Link to this section">#</a></h2>
+<p>A function marked <code>@Bench</code> takes <code>&amp;b: Bench</code>, runs its timed body inside <code>b.iter { ... }</code>, and
+optionally records bytes processed per iteration with <code>b.bytes(n)</code> so <code>lyric bench</code> reports
+throughput in MB/s. Use <code>blackBox(x)</code> from <code>std.core</code> so the optimizer does not discard unused work:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { blackBox };
+
+@Bench
 <span class="kw">fn</span> sumAThousand(&amp;b: <span class="ty">Bench</span>): <span class="ty">void</span> {
     b.iter {
         <span class="kw">var</span> total = <span class="num">0</span>;
         <span class="kw">for</span> (i <span class="kw">in</span> <span class="num">0</span>..<span class="num">1000</span>) {
             total += i;
         }
+        <span class="kw">let</span> _ = blackBox(total);
     }
-}</code></pre>
-<p>Each prints its nanoseconds and allocations per run. <code>--save base.txt</code> keeps the numbers and
-<code>--compare base.txt</code> shows the change against them — run before and after an optimization.</p>
-<h2 id="the-formatter">The formatter</h2>
-<p><code>lyric fmt</code> puts the package's files into the one form: indentation, spaces, where lines break.
-There are no settings, so every Lyric program looks the same and a diff shows only what changed.
-<code>lyric fmt --check</code> changes nothing and fails where a file is not in form — the line for a CI job.</p>
-<h2 id="check-fix-explain">Check, fix, explain</h2>
-<p><code>lyric check</code> says everything <code>build</code> would say, without making a binary — fast enough to run on
-every save. Many findings come with a suggested change, shown as <code>help:</code> with the fixed line;
-<code>lyric fix</code> applies the ones that are safe and says what is left. Each finding has a code, and the
-<a href="../../book/diagnostics/">diagnostics chapter</a> shows how to read them and where each code is explained.</p>
-<p>Lints are warnings about code that works but is likely not what was meant — an unused import, a
-string grown with <code>+</code> in a loop. They are set in <code>lyric.toml</code>, per package:</p>
-<pre><code class="language-toml">[lints]
-deny = ["unused-import"]
-allow = ["string-concat-in-loop"]</code></pre>
-<p>and one place in the code can allow a lint with an attribute, <code>@Allow(&quot;unused-variable&quot;)</code>, on the
-declaration it concerns.</p>
-<h2 id="documentation">Documentation</h2>
-<p><code>lyric doc</code> writes the package's reference under <code>out/doc/</code>: every <code>pub</code> module, type and function
-with its documentation comment, linked to each other — the standard library's reference is made
-the same way. <code>lyric api</code> prints the public surface, one line per element; <code>lyric api --diff v1.0.0</code>
-shows what changed against a git tag, which is how a library sees a breaking change before its
-users do.</p>
-<h2 id="in-the-editor">In the editor</h2>
-<p><code>lyric lsp</code> is a language server: an editor that speaks LSP gets the diagnostics as you type, go
-to definition, hover with the type and the documentation, completion, rename, and the fixes of
-<code>lyric fix</code> as code actions. <code>lyric dap</code> is a debug adapter with lldb behind it: breakpoints in
-Lyric source, stepping, and the values of variables. The extensions for VS Code and the JetBrains
-IDEs start both.</p>
-<p>The next chapter is about what the compiler says when a program is not right yet: <a href="../../book/diagnostics/">What the
-compiler tells you</a>.</p>
-<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/project-server/">← Project: a server</a><a class="next" href="../../book/diagnostics/">What the compiler tells you →</a></nav>
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> bench
+<span class="kw">lyric</span> bench --save base.txt
+<span class="kw">lyric</span> bench --compare base.txt</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>lyric bench</code> builds with the <code>release</code> profile by default and reports nanoseconds, allocations, and
+bytes allocated per iteration.</p>
+<h2 id="formatting-lyric-fmt">Formatting (<code>lyric fmt</code>)<a class="heading-anchor" href="#formatting-lyric-fmt" aria-label="Link to this section">#</a></h2>
+<p><code>lyric fmt</code> formats all Lyric source files in <code>src/</code>, <code>tests/</code>, and <code>build.lyr</code> (or specific paths
+passed as arguments) into a single canonical layout with zero configuration options:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> fmt
+<span class="kw">lyric</span> fmt --check
+<span class="kw">lyric</span> fmt --check --diff</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>In CI, run <code>lyric fmt --check</code> (and optionally <code>--diff</code>) to reject unformatted code with exit code 1
+without modifying any files.</p>
+<h2 id="static-checking-and-automatic-fixes-lyric-check-lyric-fix">Static checking and automatic fixes (<code>lyric check</code>, <code>lyric fix</code>)<a class="heading-anchor" href="#static-checking-and-automatic-fixes-lyric-check-lyric-fix" aria-label="Link to this section">#</a></h2>
+<p><code>lyric check</code> runs the full front end — parsing, resolution, type checking, lints, and <code>comptime</code> /
+macro evaluation — without generating C or linking a binary, making it fast enough to run on every
+save.</p>
+<p>Many diagnostics carry machine-applicable <code>help:</code> suggestions. <code>lyric fix</code> applies safe fixes in
+place across your package's own files (removing unused imports, turning unmodified <code>var</code> bindings into
+<code>let</code>, removing redundant <code>try</code> marks, updating deprecated names) and prints any remaining findings
+that need human judgment:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check
+<span class="kw">lyric</span> fix --dry-run
+<span class="kw">lyric</span> fix</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="controlling-lints-allow-warn-deny-module">Controlling lints (<code>@Allow</code>, <code>@Warn</code>, <code>@Deny</code>, <code>module;</code>)<a class="heading-anchor" href="#controlling-lints-allow-warn-deny-module" aria-label="Link to this section">#</a></h2>
+<p>Lints are configured in three places, from broadest to narrowest:</p>
+<ol>
+<li><strong>Command line:</strong> <code>-A &lt;lint&gt;</code>, <code>-W &lt;lint&gt;</code>, <code>-D &lt;lint&gt;</code>, or <code>--deny-warnings</code> (same as
+<code>-D warnings</code>).</li>
+<li><strong>Package manifest (<code>lyric.toml</code>):</strong>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[lints]</span>
+<span class="ty">deny</span> = [<span class="str">"unused-import"</span>, <span class="str">"closeable-never-closed"</span>]
+<span class="ty">warn</span> = [<span class="str">"missing-docs"</span>]
+<span class="ty">allow</span> = [<span class="str">"shadowed-local"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+</li>
+<li><strong>In source code:</strong> <code>@Allow(&quot;...&quot;)</code>, <code>@Warn(&quot;...&quot;)</code>, and <code>@Deny(&quot;...&quot;)</code> on any declaration — or on
+the module header <code>module;</code> to apply to an entire file.</li>
+</ol>
+<p>Attributes can be <strong>stacked</strong> cleanly on both declarations and <code>module;</code>:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric">@Allow(<span class="str">"naming"</span>)
+@Allow(<span class="str">"unused-variable"</span>)
+module;
+
+@Warn(<span class="str">"needless-return"</span>)
+@Deny(<span class="str">"string-concat-in-loop"</span>)
+<span class="kw">fn</span> buildBanner(): <span class="ty">void</span> {
+    <span class="kw">let</span> raw_count = <span class="num">1</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    buildBanner();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Two rules keep lint suppression honest:</p>
+<ul>
+<li>An <code>@Allow</code> that suppresses nothing inside its scope triggers the <code>useless-allow</code> warning
+(<a href="../../diagnostics/LYR-SEM0180/"><code>LYR-SEM0180</code></a>) so stale suppressions are cleaned up.</li>
+<li>Capability boundaries pair <code>@ForbidImport(&quot;...&quot;)</code> on <code>module;</code> with <code>@Allow(&quot;forbidden-import&quot;)</code>
+on the narrow boundary functions permitted to perform that import (see
+<a href="../../book/project-cli-tool/">Project: a command-line tool</a>).</li>
+</ul>
+<h2 id="documentation-and-public-api-surface-lyric-doc-lyric-api">Documentation and public API surface (<code>lyric doc</code>, <code>lyric api</code>)<a class="heading-anchor" href="#documentation-and-public-api-surface-lyric-doc-lyric-api" aria-label="Link to this section">#</a></h2>
+<p><code>lyric doc</code> generates the package's HTML reference site under <code>out/doc/</code> from its <code>pub</code> modules,
+types, functions, and <code>///</code> / <code>//!</code> doc comments:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> doc
+<span class="kw">lyric</span> doc --out site/api
+<span class="kw">lyric</span> doc --std</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>lyric api</code> prints the public surface of your package (one line per exported type, field, function,
+variant, or conformance), and <code>--diff &lt;rev&gt;</code> compares the current surface against any git revision
+or tag, categorizing additions, removals, and signature changes and exiting with code 1 when any
+breaking change is found:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> api
+<span class="kw">lyric</span> api --diff v1.0.0
+<span class="kw">lyric</span> api --diff main --json</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Tip:</strong> Adding a <code>pub</code> function or an enum variant? <code>lyric api --diff</code> catches breaking changes
+automatically — for example, adding a required struct field without a default value, removing a
+<code>pub</code> member, or adding a new variant to an exhaustive <code>enum</code>.</p>
+</blockquote>
+<h2 id="editor-and-debugger-lyric-lsp-lyric-dap">Editor and debugger (<code>lyric lsp</code>, <code>lyric dap</code>)<a class="heading-anchor" href="#editor-and-debugger-lyric-lsp-lyric-dap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><code>lyric lsp</code> runs the Language Server Protocol server over stdio (<code>--stdio</code>), providing live
+diagnostics, hover types and docs, go-to-definition, completion, rename, and <code>lyric fix</code> code
+actions.</li>
+<li><code>lyric dap</code> runs the Debug Adapter Protocol server backed by <code>lldb-dap</code>, supporting source-level
+breakpoints, stepping, and variable inspection.</li>
+</ul>
+<p>Next, learn how to read compiler diagnostics, query any error code, and troubleshoot common failures:
+<a href="../../book/diagnostics/">What the compiler tells you</a>.</p>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/data-and-formats/">← Data, formats, and time</a><a class="next" href="../../book/diagnostics/">What the compiler tells you →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#writing-tests-test-and-std.test">Writing tests (@Test and std.test)</a></li>
+<li class="level-3"><a href="#assertions-and-subtests">Assertions and subtests</a></li>
+<li class="level-3"><a href="#organizing-src-and-tests">Organizing src/ and tests/</a></li>
+<li class="level-3"><a href="#running-lyric-test-and-doc-tests">Running lyric test and doc-tests</a></li>
+<li class="level-2"><a href="#benchmarks-bench">Benchmarks (@Bench)</a></li>
+<li class="level-2"><a href="#formatting-lyric-fmt">Formatting (lyric fmt)</a></li>
+<li class="level-2"><a href="#static-checking-and-automatic-fixes-lyric-check-lyric-fix">Static checking and automatic fixes (lyric check, lyric fix)</a></li>
+<li class="level-2"><a href="#controlling-lints-allow-warn-deny-module">Controlling lints (@Allow, @Warn, @Deny, module;)</a></li>
+<li class="level-2"><a href="#documentation-and-public-api-surface-lyric-doc-lyric-api">Documentation and public API surface (lyric doc, lyric api)</a></li>
+<li class="level-2"><a href="#editor-and-debugger-lyric-lsp-lyric-dap">Editor and debugger (lyric lsp, lyric dap)</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,6 +69,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.syntax</span></nav>
 <h1>std.syntax</h1>
 <p>The syntax tree as values: what a program can write, as enums and structs a <code>comptime</code>
 function or a macro reads, builds and writes back. The main types are <code>Expr</code>, <code>Stmt</code>, <code>Decl</code>,
@@ -78,18 +79,18 @@ formatter would; <code>children()</code> and <code>walk(f)</code> go over a tree
 quote binds; <code>error(at, msg)</code> ends a macro's expansion with an error. The enums are
 <code>@NonExhaustive</code>: a <code>match</code> over them outside std writes a
 <code>_</code>, and a form the compiler has that this module has not - the rounds of a <code>comptime for</code>
-over fields and variants among them - is refused where it is read (<code>LYR-CT0005</code>).</p>
+over fields and variants among them - is refused where it is read (<a href="../../diagnostics/LYR-CT0005/"><code>LYR-CT0005</code></a>).</p>
 <p>A node built here, not read, has a <code>Span</code> of nothing: file <code>&quot;&quot;</code>, line and column <code>0</code>.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.syntax { parseExpr };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     println(<span class="kw">comptime</span> parseExpr(<span class="str">"1+2 *  3"</span>).toSource());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>1 + 2 * 3</code></pre>
 <h2 id="types">Types</h2>
-<div class="listed"><a href="../../std/syntax/Span/">Span</a> <span class="kind">struct</span> <span class="summary">— Where a node stands: a file as the diagnostics name it, a line and a column from 1; <code>&quot;&quot;</code> and <code>0</code> where the node was built, not read.</span></div>
+<div class="listed"><a href="../../std/syntax/Span/">Span</a> <span class="kind">struct</span> <span class="summary">— Where a node stands: a file as the diagnostics name it, a line and a column from 1, plus optional end line and end column (<code>0</code> when omitted or built rather than read); <code>&quot;&quot;</code> and <code>0</code> where the node was built, not read.</span></div>
 <div class="listed"><a href="../../std/syntax/Ident/">Ident</a> <span class="kind">struct</span> <span class="summary">— A name as written, with where it was written.</span></div>
 <div class="listed"><a href="../../std/syntax/Visibility/">Visibility</a> <span class="kind">enum</span> <span class="summary">— The word in front of a declaration: none, <code>private</code>, <code>internal</code>, <code>pub</code>.</span></div>
 <div class="listed"><a href="../../std/syntax/Literal/">Literal</a> <span class="kind">enum</span> <span class="summary">— A literal as written: an integer with its suffix (<code>u8</code>, <code>i32</code>, ... or none), a float with its, a string, a byte string, a character, a bool, <code>null</code>.</span></div>
@@ -131,30 +132,30 @@ over fields and variants among them - is refused where it is read (<code>LYR-CT0
 <div class="listed"><a href="../../std/syntax/Node/">Node</a> <span class="kind">enum</span> <span class="summary">— Any node, for a walk over a tree: what <code>children()</code> gives and <code>walk(f)</code> visits.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.parseExpr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseExpr(s: <span class="ty">string</span>): <span class="ty">Expr</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseExpr(s: <span class="ty">string</span>): <a href="../../std/syntax/Expr/"><span class="ty">Expr</span></a></code></pre>
 <p>Parses the expression a text holds, as the compiler parses it. A text that is no expression is
-an error at the call (<code>LYR-CT0001</code>, with the parser's message).</p>
+an error at the call (<a href="../../diagnostics/LYR-CT0001/"><code>LYR-CT0001</code></a>, with the parser's message).</p>
 </section>
 <section class="member" id="fn.parseStmts">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseStmts(s: <span class="ty">string</span>): <span class="ty">Stmt</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseStmts(s: <span class="ty">string</span>): <a href="../../std/syntax/Stmt/"><span class="ty">Stmt</span></a>[]</code></pre>
 <p>Parses the statements a text holds, as a block body would.</p>
 </section>
 <section class="member" id="fn.parseDecls">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseDecls(s: <span class="ty">string</span>): <span class="ty">Decl</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parseDecls(s: <span class="ty">string</span>): <a href="../../std/syntax/Decl/"><span class="ty">Decl</span></a>[]</code></pre>
 <p>Parses the declarations a text holds, as a module would.</p>
 </section>
 <section class="member" id="fn.error">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> error(at: <span class="ty">Span</span>, msg: <span class="ty">string</span>): <span class="ty">never</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> error(at: <a href="../../std/syntax/Span/"><span class="ty">Span</span></a>, msg: <span class="ty">string</span>): <span class="ty">never</span></code></pre>
 <p>Reports a macro's own error and ends the expansion: the message at <code>at</code>, a node of the site -
 <code>error(e.span(), &quot;...&quot;)</code> - and a note at the site's <code>!</code>.</p>
 </section>
 <section class="member" id="fn.warn">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> warn(at: <span class="ty">Span</span>, msg: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> warn(at: <a href="../../std/syntax/Span/"><span class="ty">Span</span></a>, msg: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
 <p>Reports a warning about the site and goes on: the message at <code>at</code>, a node of the site, and a
 note at the site's <code>!</code>. The expansion stands; the warning is the user's to act on.</p>
 </section>
 <section class="member" id="fn.note">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> note(at: <span class="ty">Span</span>, msg: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> note(at: <a href="../../std/syntax/Span/"><span class="ty">Span</span></a>, msg: <span class="ty">string</span>): <span class="ty">void</span></code></pre>
 <p>Reports a note about the site and goes on, as <a href="../../std/syntax/#fn.warn">warn</a> does: what the macro made of its
 arguments, where a reader would ask.</p>
 </section>

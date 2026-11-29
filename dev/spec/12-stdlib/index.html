@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,9 +44,9 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 Standard library</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>What of the standard library is language: the prelude, the core interfaces and their contracts (hash, order, clone), the answer forms and the panic rule, the naming law, the syntax tree as values (<code>std.syntax</code>), serialization as a pair (<code>std.codec</code>), JSON (<code>std.json</code>), TOML (<code>std.toml</code>).</p>
-<h2 id="1-the-converters">1. The converters</h2>
+<h2 id="1-the-converters">1. The converters<a class="heading-anchor" href="#1-the-converters" aria-label="Link to this section">#</a></h2>
 <p>The functions of <code>std.string</code> that give a scalar's text — the text an f-string hole writes
 (<a href="#2-the-format-language">§2</a> rule 4) — and the one <code>+</code> on strings compiles to, by name
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 S-series</a>): a
@@ -93,7 +93,7 @@ same functions.</p>
 <p>A narrower integer in a hole writes its value's text, widened (<a href="../../spec/03-types/">03 §1.3</a>):
 <code>f&quot;{x}&quot;</code> with <code>x: int8</code> writes what <code>fromInt(x)</code> gives. A <code>float32</code> has a converter of its own:
 with <code>x: float32</code> the hole writes what <code>fromFloat32(x)</code> gives.</p>
-<h2 id="2-the-format-language">2. The format language</h2>
+<h2 id="2-the-format-language">2. The format language<a class="heading-anchor" href="#2-the-format-language" aria-label="Link to this section">#</a></h2>
 <p>A hole may name a format after a colon — <code>{x:&gt;8}</code>, <code>{n:#x}</code>, <code>{f:.2f}</code>, <code>{v:?}</code> — in one
 language, without locale, checked where it is written
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Y7</a>,
@@ -143,7 +143,7 @@ too. What the compiler refuses in an f-string <strong>panics</strong> here (<cod
 brace left open or closed without being opened, a value named that is not given, a spec that
 is no format or holds a part the value's type does not take, <code>?</code> on a value without <code>Debug</code>.</li>
 </ol>
-<h2 id="numbers">Numbers</h2>
+<h2 id="numbers">Numbers<a class="heading-anchor" href="#numbers" aria-label="Link to this section">#</a></h2>
 <p>The ten number types conform, in <code>std.core</code>, to a tower of interfaces (design 10 B5 Z1), whose
 parent lists fix the operators' <code>Out</code> to <code>Self</code> (<a href="../../spec/05-interfaces/">05 §8</a> rule 7), so
 arithmetic stays in the type:</p>
@@ -215,7 +215,7 @@ defaults over <code>Self</code>, what describes the value:</p>
 where <code>float</code> has no <code>TotalOrder</code> of its own;</li>
 <li><code>toBits(): uint64</code>, a <code>float32</code>'s 32 bits in the low ones.</li>
 </ul>
-<h3 id="stdmath-clamp-a-chars-code-point"><code>std.math</code>, <code>clamp</code>, a <code>char</code>'s code point</h3>
+<h3 id="stdmath-clamp-a-chars-code-point"><code>std.math</code>, <code>clamp</code>, a <code>char</code>'s code point<a class="heading-anchor" href="#stdmath-clamp-a-chars-code-point" aria-label="Link to this section">#</a></h3>
 <p>What one computes with numbers is <code>std.math</code>'s (design 10 B5 Z2, &quot;Review 2026-10-12&quot;): free
 functions, generic over the tower, so that a reader finds <code>sqrt(x)</code> where every language puts
 it and the type keeps what describes it. The elementary functions over <code>Float</code> are computed in
@@ -257,7 +257,7 @@ comes back as it is. A <code>char</code>'s code point is <code>c as uint32</code
 said the same is gone), and <code>char.fromUint32(n): ?char</code> is
 <code>null</code> for a surrogate or beyond <code>0x10FFFF</code> (Z8), where <code>n as char</code> panics
 (<a href="../../spec/03-types/">03 §1.4</a>).</p>
-<h2 id="iteration">Iteration</h2>
+<h2 id="iteration">Iteration<a class="heading-anchor" href="#iteration" aria-label="Link to this section">#</a></h2>
 <p>The protocol <code>for</code> walks (design 10 B6) is <code>std.core</code>'s; the prelude passes <code>Iterator</code>,
 <code>Iterable</code> and <code>FromIterator</code> on.</p>
 <ul>
@@ -362,7 +362,7 @@ or of <code>float</code> values, a <code>float</code>, <code>null</code> without
 elements — nothing is copied, and a write to a later element is seen; its <code>sizeHint()</code> is
 exact. <code>T[]</code> and <code>Slice&lt;T&gt;</code> are <code>Iterable</code> through it: <code>xs.iter()</code>.</li>
 </ul>
-<h3 id="parsing">Parsing</h3>
+<h3 id="parsing">Parsing<a class="heading-anchor" href="#parsing" aria-label="Link to this section">#</a></h3>
 <p>A type read from a text conforms to <strong><code>Parse</code></strong>, <code>static fn parse(s: StringView): Self throws ParseError</code> (design 10 B4, B5 Z6): every number type through <code>Num</code>, and <code>bool</code>. The text is
 taken whole — no whitespace, nothing after the value — and what is wrong with it is thrown,
 never panicked (10 B3): a <strong><code>ParseError</code></strong>, whose <code>kind</code> is a <strong><code>ParseErrorKind</code></strong> — <code>Empty</code> for
@@ -385,7 +385,7 @@ two digits; or the sign and <code>inf</code> or <code>nan</code>. The value is t
 the range an infinity, below it a zero, as IEEE 754 rounds — a float has no <code>Overflow</code>.</li>
 <li>A <strong>bool</strong> is <code>true</code> or <code>false</code>.</li>
 </ul>
-<h2 id="answer-forms-and-the-panic-rule">Answer forms and the panic rule</h2>
+<h2 id="answer-forms-and-the-panic-rule">Answer forms and the panic rule<a class="heading-anchor" href="#answer-forms-and-the-panic-rule" aria-label="Link to this section">#</a></h2>
 <p>What a function of the library answers says what kind of question it is
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 B3</a>). One operation has one form; the caller chooses what to make of it (<code>try?</code>,
 <code>try!</code>, <code>Result.of</code>, <a href="../../spec/06-errors/#6-the-expression-forms">06 §6</a>), and no name carries the
@@ -407,7 +407,7 @@ programmer writes — an index, a separator, a format, the bound of a range — 
 outside <code>xs</code> panics (<code>LYR-RT0003</code>), <code>xs.get(i)</code> answers <code>null</code>. No parser, decoder or path of
 input and output of the library panics on its input.</li>
 </ol>
-<h2 id="the-naming-law">The naming law</h2>
+<h2 id="the-naming-law">The naming law<a class="heading-anchor" href="#the-naming-law" aria-label="Link to this section">#</a></h2>
 <p><em>(Informative.)</em> How the library names what it has (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 B2</a>); a library of a program that
 follows it reads like the standard one.</p>
 <table>
@@ -486,7 +486,7 @@ follows it reads like the standard one.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="results-and-conversions">Results and conversions</h2>
+<h2 id="results-and-conversions">Results and conversions<a class="heading-anchor" href="#results-and-conversions" aria-label="Link to this section">#</a></h2>
 <p>A failure kept as a value, and a value made from another (design 05 E1, 10 B3, B4) — both
 <code>std.core</code>'s, and named in the prelude (<a href="../../spec/04-modules/">04</a>).</p>
 <ul>
@@ -507,7 +507,7 @@ where none is expected the call is refused (<code>LYR-SEM0060</code>), and a tar
 the value's type too (<code>LYR-SEM0028</code>). A constraint <code>T :: [Into&lt;X&gt;]</code> holds for every type <code>X</code>
 is a <code>From</code> of. <code>as</code> converts numbers only (<a href="../../spec/03-types/">03 §1.4</a>).</li>
 </ul>
-<h2 id="arrays-and-views">Arrays and views</h2>
+<h2 id="arrays-and-views">Arrays and views<a class="heading-anchor" href="#arrays-and-views" aria-label="Link to this section">#</a></h2>
 <p>The members of an array and of a view are <code>std.core</code>'s (design 10 C2), written once on
 <code>Slice&lt;T&gt;</code> and reached on an array through a view of all of it (<a href="../../spec/03-types/">03 §5.2</a> rule 4)
 — and so on an inline array that lies in the heap (<a href="../../spec/03-types/">03 §5.3</a> rule 6): a write
@@ -555,7 +555,7 @@ one ends leaves every element in the slice, in some order.</li>
 <li><code>arrayOf(n, f)</code> (<a href="../../spec/03-types/">03 §8</a>) calls <code>f</code> once per index, in order; a negative <code>n</code>
 panics; what <code>f</code> throws, the call throws, and no array is made.</li>
 </ul>
-<h2 id="hashing">Hashing</h2>
+<h2 id="hashing">Hashing<a class="heading-anchor" href="#hashing" aria-label="Link to this section">#</a></h2>
 <p>A hash is computed with a <strong><code>Hasher</code></strong> of <code>std.core</code> (design 10 Q3, K2): <code>writeByte(b)</code> writes a
 byte; <code>write(bytes)</code> the bytes of a <code>Slice&lt;uint8&gt;</code>, <code>writeUint(v)</code> and <code>writeInt(v)</code> the eight
 bytes of a word, the lowest first — defaults over <code>writeByte</code> a hasher may replace; <code>finish()</code>
@@ -581,7 +581,7 @@ the same nine bytes.</li>
 <li><strong><code>adler32(bytes, running = 1)</code></strong>, RFC 1950's (zlib): <code>adler32(&quot;Wikipedia&quot;.bytes())</code> is
 <code>0x11E60398</code>.</li>
 </ul>
-<h2 id="input-and-output">Input and output</h2>
+<h2 id="input-and-output">Input and output<a class="heading-anchor" href="#input-and-output" aria-label="Link to this section">#</a></h2>
 <p>The core of <code>std.io</code>, its buffers and its text (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O1–O3</a>;
 M8b S2, S3 and S10a). The files, the console's streams and the network have sections of their
 own below.</p>
@@ -645,7 +645,7 @@ is text, <code>U+FEFF</code>, unless <code>skipBom: true</code> drops it from th
 <li><strong><code>TextWriter.new(w)</code></strong>: <code>write(s)</code> writes the text's UTF-8, <code>writeLine(s)</code> that and a <code>\n</code>, on
 every system. It holds nothing back, and throws what <code>w</code> may.</li>
 </ol>
-<h2 id="encodings">Encodings</h2>
+<h2 id="encodings">Encodings<a class="heading-anchor" href="#encodings" aria-label="Link to this section">#</a></h2>
 <p><code>std.encoding</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 Q5</a>; M8b S4a): bytes as text and
 back, and the integers of a byte slice. Each encoding is a struct of static members, a name
 space: <code>Base64.encode(bytes)</code>.</p>
@@ -676,7 +676,7 @@ gives no view (<a href="../../spec/03-types/">03 §5.3</a>): <code>T.fromBytesLE
 are members of the module's blocks, there where <code>std.encoding</code> is imported. <em>(Informative.)</em> A string's bytes
 are <code>bytes()</code> (§Strings).</li>
 </ol>
-<h2 id="cryptography">Cryptography</h2>
+<h2 id="cryptography">Cryptography<a class="heading-anchor" href="#cryptography" aria-label="Link to this section">#</a></h2>
 <p><code>std.crypto</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 Q4</a>; M8b S4b): the hashes for security, HMAC,
 the system's random bytes, and a comparison of secrets. The doors are Ed25519, X25519,
 ChaCha20-Poly1305 and Argon2.</p>
@@ -696,7 +696,7 @@ that gives none panics (<code>LYR-RT0015</code>).</li>
 <li><strong><code>constantTimeEq(a, b): bool</code></strong> compares two byte slices in a time that depends on their
 lengths alone — not on where they first differ. Slices of different lengths are unequal.</li>
 </ol>
-<h2 id="random-numbers">Random numbers</h2>
+<h2 id="random-numbers">Random numbers<a class="heading-anchor" href="#random-numbers" aria-label="Link to this section">#</a></h2>
 <p><code>std.random</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 Q2</a>; M8b S4c): a generator, its draws, and the free
 forms over the running thread's own. Not for secrets — <code>randomBytes</code> of §Cryptography is.</p>
 <ol>
@@ -722,7 +722,7 @@ from the running thread's generator — its own, keyed from the system at its fi
 <em>(Informative.)</em> Q2 names them <code>random.int</code> and <code>random.float</code>; no declaration takes a builtin
 type's name (<a href="../../spec/07-statements/">07</a> K5), so they carry <code>Random</code>'s names.</li>
 </ol>
-<h2 id="time">Time</h2>
+<h2 id="time">Time<a class="heading-anchor" href="#time" aria-label="Link to this section">#</a></h2>
 <p><code>std.time</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 Q1</a>; M8b S5a, S5b): spans, the system's two clocks,
 the calendar and RFC 3339; the time zones' database and the format patterns are <strong>The zones</strong>
 below.</p>
@@ -803,7 +803,7 @@ least its width), a name is matched without case, a fraction as many digits as t
 makes a fixed zone, without one the zone given resolves the local time; what does not fit is
 <code>ParseError { kind = .Invalid }</code>.</li>
 </ol>
-<h2 id="paths">Paths</h2>
+<h2 id="paths">Paths<a class="heading-anchor" href="#paths" aria-label="Link to this section">#</a></h2>
 <p><code>std.path</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O6</a>; M8b S6a): a path is a string, and there is no
 <code>Path</code> type. These functions take a path apart and put one together lexically, as Go's
 <code>path/filepath</code> does; none of them asks the file system.</p>
@@ -828,7 +828,7 @@ a base that climbs above where the target is.</li>
 <li><strong><code>components(p)</code></strong> lists the root — with its volume — and then the elements, without the
 empty ones and <code>.</code>, keeping <code>..</code>; nothing is normalized.</li>
 </ol>
-<h2 id="files">Files</h2>
+<h2 id="files">Files<a class="heading-anchor" href="#files" aria-label="Link to this section">#</a></h2>
 <p><code>std.fs</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O4, O5</a>; M8b S6b, S6c): <code>File</code>, a handle on a file, and the
 conveniences that read or write a file whole or its lines one by one. The directories are the
 next section's.</p>
@@ -869,7 +869,7 @@ at its first error, a loop that leaves it early closes it (<a href="../../spec/0
 and so does <code>close()</code>. After its end or an error it gives no more; after <code>close()</code> a call
 throws <code>Closed</code>, and what it had read ahead is not given.</li>
 </ol>
-<h2 id="directories">Directories</h2>
+<h2 id="directories">Directories<a class="heading-anchor" href="#directories" aria-label="Link to this section">#</a></h2>
 <p><code>std.fs</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O5</a>; M8b S7a, S7b): what a path names, the directories and
 their entries, and what is put together from them. Each call of the system's runs on the I/O pool
 (§Files rule 5).</p>
@@ -910,7 +910,7 @@ and answers its path; <strong><code>fs.tempFile()</code></strong> makes a new em
 Each name is made where nothing was, so it is the program's alone. Neither is removed by
 itself.</li>
 </ol>
-<h2 id="the-console">The console</h2>
+<h2 id="the-console">The console<a class="heading-anchor" href="#the-console" aria-label="Link to this section">#</a></h2>
 <p><code>std.io</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O9</a>; M8b S8a–S8c): the program's standard input, output and
 error.</p>
 <ol>
@@ -943,10 +943,10 @@ a shell shows as 141 —, what the error holds written first. A <code>Writer</co
 such signal (Windows), the write is dropped and the program goes on; where a host embeds the
 program (<a href="../../spec/13-abi/">13</a>), the host's signals decide.</li>
 </ol>
-<h2 id="the-terminal">The terminal</h2>
+<h2 id="the-terminal">The terminal<a class="heading-anchor" href="#the-terminal" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.term</code></strong> (design 10 Q7; M10 S10) is the terminal as ECMA-48 writes it: questions about the
-standard streams, styles as SGR sequences, the cursor and the screen as sequences to print. No
-raw mode (a door).</p>
+standard streams, styles as SGR sequences, the cursor and the screen as sequences to print, and
+raw-mode input sessions with event decoding.</p>
 <ol>
 <li><strong>The questions.</strong> <code>isTerminal(stream)</code> for <code>StdStream.Stdin</code>, <code>Stdout</code> or <code>Stderr</code>: whether
 the stream is a terminal (a pipe, a file or nothing is none). <code>size()</code>: the columns and rows
@@ -969,8 +969,15 @@ being a terminal decides. An empty value counts as not set (<code>std.os</code> 
 <code>cursorShow()</code> <code>ESC [?25h</code>, <code>cursorSave()</code> <code>ESC [s</code>, <code>cursorRestore()</code> <code>ESC [u</code>,
 <code>clearScreen()</code> <code>ESC [2J ESC [H</code>, <code>clearToEnd()</code> <code>ESC [0J</code>, <code>eraseLine()</code> <code>ESC [2K</code> and a
 carriage return, <code>eraseToEndOfLine()</code> <code>ESC [0K</code>.</li>
+<li><strong>Raw mode and events.</strong> <code>TermSession</code> (<code>Closeable</code>) enters raw mode via
+<code>TermSession.enter()</code> (throwing <code>IoError</code> when stdin is not a terminal or a raw session is
+already active), enables bracketed paste and resize reporting, and restores original terminal
+state on <code>close()</code>, unwind, panic, or crash signal; <code>enableMouse()</code> / <code>disableMouse()</code> control
+SGR mouse reporting, and <code>readEvent(timeoutMs = -1)</code> reads the next <code>?TermEvent</code> (<code>Key(KeyEvent)</code>,
+<code>Mouse(MouseEvent)</code>, <code>Resize(cols, rows)</code>, <code>Paste(text)</code>, or <code>Eof</code>), using the incremental
+<code>TermDecoder</code> (<code>feed(bytes)</code>, <code>hasPending()</code>, <code>nextEvent()</code>, <code>flushTimeout()</code>).</li>
 </ol>
-<h2 id="the-system">The system</h2>
+<h2 id="the-system">The system<a class="heading-anchor" href="#the-system" aria-label="Link to this section">#</a></h2>
 <p><code>std.os</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 Q9</a>; M8b S9): the program's arguments, its environment, its
 working directory, its end, and the facts of the system it runs on. A text the system holds
 that is no UTF-8 is taken with U+FFFD for its bad bytes, as <code>string.fromUtf8Lossy</code> takes it.</p>
@@ -991,7 +998,7 @@ cannot do is an <code>IoError</code> with the path.</li>
 <code>os.tempDir()</code>, the system's directory for temporary files, absolute (<code>fs.tempDir()</code> makes a new
 one in it); <code>os.hostname()</code>; <code>os.cpuCount()</code>, one at least; <code>os.pid()</code>.</li>
 </ol>
-<h2 id="the-network">The network</h2>
+<h2 id="the-network">The network<a class="heading-anchor" href="#the-network" aria-label="Link to this section">#</a></h2>
 <p><code>std.net</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O7</a>; M8b S10b, S10c): IP addresses, socket addresses,
 TCP, UDP and the resolver. A call that would block parks the task until the thread's poller says the socket is ready,
 and is a wait in the sense of <a href="../../spec/10-concurrency/">10 §1</a> rule 7: a cancel ends it with
@@ -1031,7 +1038,7 @@ resolver knows, or an address's own text — each once, in the resolver's order,
 <code>List&lt;IpAddr&gt;</code>; a name nobody knows is <code>NotFound</code>. It runs on the I/O pool as a file's call does
 (§Files rule 5): no wait in the sense of 10 §1 rule 7.</li>
 </ol>
-<h2 id="uris">URIs</h2>
+<h2 id="uris">URIs<a class="heading-anchor" href="#uris" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.uri</code></strong> (design 10 O11; M10 S5) is RFC 3986, strictly: <code>Uri</code> is a reference in its five
 parts, <code>Uri.parse</code> reads one as the grammar allows, <code>show</code> writes it back, <code>resolve</code> and
 <code>normalize</code> are the RFC's algorithms, <code>Percent.encode</code>/<code>Percent.decode</code> the encoding per
@@ -1079,7 +1086,7 @@ pair and drops its others (appends where the key is new), <code>remove</code> dr
 writes <code>key=value</code> joined by <code>&amp;</code>, each encoded for <code>Pair</code> (a space is <code>%20</code>). <code>uri.queryPairs()</code>
 is the query parsed, empty where there is none.</li>
 </ol>
-<h2 id="http">HTTP</h2>
+<h2 id="http">HTTP<a class="heading-anchor" href="#http" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.http</code></strong> (design 10 Q6; M10 S7 the client, S8 the server) is HTTP/1.1 over <code>Reader</code> and
 <code>Writer</code>: the message types, a client that keeps its connections, a server with a task per connection. No TLS of its own (a
 package's transport brings it), no HTTP/2, no cookies.</p>
@@ -1141,7 +1148,7 @@ the connection closed. <code>shutdown()</code> closes the listener (<code>serve<
 connections waiting for a request, and lets a request under way be answered first.</p>
 </li>
 </ol>
-<h2 id="processes">Processes</h2>
+<h2 id="processes">Processes<a class="heading-anchor" href="#processes" aria-label="Link to this section">#</a></h2>
 <p><code>std.process</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O8, Q9</a>; M8b S12a): a child started, its
 streams, its end.</p>
 <ol>
@@ -1171,7 +1178,7 @@ signal would outlive the exec. On Windows (M8b S12b) a child gets its arguments 
 line, quoted as the C runtime reads them back, and inherits its three handles alone; its pipes'
 calls block, and run on the I/O pool as a file's do (§Files rule 5).</li>
 </ol>
-<h2 id="characters">Characters</h2>
+<h2 id="characters">Characters<a class="heading-anchor" href="#characters" aria-label="Link to this section">#</a></h2>
 <p>A <code>char</code> is a Unicode scalar value (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 S4, S5</a>; M8c S1). What it is,
 <code>std.core</code> answers from the Unicode Character Database, its version pinned:
 <code>std.string.unicodeVersion</code> is <code>&quot;18.0.0&quot;</code> for Lyric 5.0.</p>
@@ -1199,7 +1206,7 @@ or <code>A</code>–<code>Z</code> as 10 to 35, and is <code>null</code> for a c
 <code>char.fromDigit(n, radix): ?char</code> writes the digit <code>n</code>, its letters lowercase, and is <code>null</code>
 where <code>n</code> is no digit of the base. A radix outside 2–36 panics (<code>LYR-RT0008</code>).</li>
 </ol>
-<h2 id="strings">Strings</h2>
+<h2 id="strings">Strings<a class="heading-anchor" href="#strings" aria-label="Link to this section">#</a></h2>
 <p>A <code>string</code> is immutable UTF-8 (design 10 S1). Its members stand <strong>once on <code>StringView</code></strong> (below),
 which a string reaches through a view of all of itself (rule 4); <code>length()</code> and <code>isEmpty()</code> it has
 itself. What describes the text — <code>length</code>, <code>isEmpty</code>, <code>charCount</code>, <code>chars</code>, <code>charIndices</code>,
@@ -1311,7 +1318,7 @@ so <code>[&quot;a\&quot;b&quot;, &quot;c&quot;]</code> shows as it is written.</
 <p><strong>Repetition</strong> (design 10 C7): <code>s * n</code> is the text <code>s</code> <code>n</code> times over — <code>&quot;&quot;</code> for <code>n</code> of 0 — and a
 negative <code>n</code> panics with <code>LYR-RT0007</code>, as <code>[x] * n</code> does; <code>n * s</code> is refused, the one order of
 <a href="../../spec/03-types/">03 §5.1</a>.</p>
-<h2 id="compression">Compression</h2>
+<h2 id="compression">Compression<a class="heading-anchor" href="#compression" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.compress</code></strong> (design 10 Q8; M10 S9) is DEFLATE (RFC 1951), zlib (RFC 1950) and gzip (RFC
 1952), whole in Lyric: an inflater, a deflater at the levels 0 to 9, the two wrappings, each as a
 stream adapter and whole in memory.</p>
@@ -1347,7 +1354,7 @@ a wrapper reads its trailer where the stream ended.</li>
 <code>x-gzip</code>, or <code>deflate</code> as zlib) as the body is read; the response's headers then lose
 <code>Content-Encoding</code> and <code>Content-Length</code>; the connection returns as the raw body ends.</li>
 </ol>
-<h2 id="regular-expressions">Regular expressions</h2>
+<h2 id="regular-expressions">Regular expressions<a class="heading-anchor" href="#regular-expressions" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.regex</code></strong> (design 10 S8, B1; M10 S6) is RE2's syntax matched in linear time: a pattern
 is a tree, the tree a Thompson NFA, the NFA run by a Pike VM that carries the captures with
 each thread — every character of the text meets each instruction at most once, so the time is
@@ -1389,7 +1396,7 @@ thousand <code>x</code>, <code>(a?){30}a{30}</code> over thirty <code>a</code>: 
 DFA for <code>isMatch</code> and <code>find</code> without captures is a door the plan opens at Messpunkt 4; a
 <code>comptime Regex.new</code> is one of the macro line.)</em></li>
 </ol>
-<h2 id="collections">Collections</h2>
+<h2 id="collections">Collections<a class="heading-anchor" href="#collections" aria-label="Link to this section">#</a></h2>
 <p><code>std.collections</code> holds the containers (design 10 B7); none is safe across threads (C11). An
 element is whatever a container's bounds admit, an object included, and every slot holds its own
 (M8a S16).</p>
@@ -1479,7 +1486,7 @@ it. An integer writes its word (<code>writeInt</code>, <code>writeUint</code> fo
 C8): their slots can be written. A type's own hash is synthesized (<a href="../../spec/05-interfaces/">05 §14</a>).
 An object hashes by its address where its class is <code>Identity</code> (<a href="../../spec/05-interfaces/">05 §14</a> rule
 8): <code>hashIdentityInto(o, &amp;h)</code> writes it as <code>writeInt</code> does.</p>
-<h2 id="testing">Testing</h2>
+<h2 id="testing">Testing<a class="heading-anchor" href="#testing" aria-label="Link to this section">#</a></h2>
 <p><code>std.test</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 B12 X1</a>; M8a, the review's S12a) holds the
 assertions a test fails by; <code>lyric test</code> runs a package's tests and <code>subtest</code> splits one
 (<a href="../../spec/14-cli/">14 §3</a>). An assertion is a call like any other: outside a test it panics all the
@@ -1501,7 +1508,7 @@ for floating point, NaN on either side failing; <code>assertLess</code> and <cod
 it throws. <strong><code>assertPanics(f)</code></strong> runs <code>f</code> in a task of its own and fails unless it panics; it
 gives the <code>PanicInfo</code> the panic left — its <code>code</code>, <code>message</code> and <code>trace</code>.</li>
 </ol>
-<h2 id="benchmarks">Benchmarks</h2>
+<h2 id="benchmarks">Benchmarks<a class="heading-anchor" href="#benchmarks" aria-label="Link to this section">#</a></h2>
 <p>A function marked <strong><code>@Bench</code></strong> is a benchmark (design 10 X4; M8c S12b): <code>fn name(&amp;b: Bench)</code>, in
 a module under <code>src/</code> or <code>tests/</code>, which <code>lyric bench</code> runs (<a href="../../spec/14-cli/">14 §4</a>). <code>Bench</code> is
 <code>std.core</code>'s, and in the prelude as <code>Test</code> is; the bench a benchmark is handed is its measure.</p>
@@ -1515,7 +1522,7 @@ it and their <code>allocatedBytes</code>. The loop's call of the block is in the
 through: what computed it is not dropped as unused, and the value that comes out is not known
 in advance.</li>
 </ul>
-<h2 id="codecs">Codecs</h2>
+<h2 id="codecs">Codecs<a class="heading-anchor" href="#codecs" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.codec</code></strong> (design 10 B10 E1–E2, E5–E6; M10 S1) is serialization as a pair: <code>Encode</code>
 writes a value into an encoder, <code>Decode</code> reads one out of a decoder, <code>Codable</code> is both. A
 format — <code>std.json</code>, <code>std.toml</code> — is an encoder and a decoder of its own; <code>std.codec</code> holds the
@@ -1584,7 +1591,7 @@ field the data has and the type has not (<code>UnknownField</code>); on an enum,
 variant as a struct of the tag and the payload's fields — under their names, a positional
 payload's by position (<code>&quot;0&quot;</code>, <code>&quot;1&quot;</code>) —, and reads it by the tag. <code>default</code> is not read in 5.0: a field marked so reads as absent.</li>
 </ol>
-<h2 id="json">JSON</h2>
+<h2 id="json">JSON<a class="heading-anchor" href="#json" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.json</code></strong> (design 10 B10 E7; M10 S3) is RFC 8259, strictly: an encoder and a decoder of
 <a href="#codecs">§Codecs</a>' model, and <code>JsonValue</code>, the tree.</p>
 <ol>
@@ -1622,7 +1629,7 @@ widened)/<code>asString</code>/<code>asBool</code>/<code>asArray</code>/<code>as
 itself: it writes its forms into any format and reads any value's forms from one; <code>v.read&lt;T&gt;()</code>
 reads a value out of the tree, <code>v.reader()</code> is the decoder to pass on.</li>
 </ol>
-<h2 id="toml">TOML</h2>
+<h2 id="toml">TOML<a class="heading-anchor" href="#toml" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.toml</code></strong> (design 10 B10 E8; M10 S4) is TOML 1.0: an encoder and a decoder of
 <a href="#codecs">§Codecs</a>' model, and <code>TomlValue</code>, the tree. The toolchain's manifest reader is not
 it (15 §1): <code>std.toml</code> is for programs.</p>
@@ -1671,7 +1678,7 @@ document into a table; <code>v[&quot;key&quot;]</code>, <code>v.at(i)</code>, <c
 (an <code>Int</code> widened)/<code>asBool</code>/<code>asDatetime</code>/<code>asArray</code>/<code>asTable</code> ask. A <code>TomlValue</code> is <code>Codable</code>
 itself; <code>v.read&lt;T&gt;()</code> reads a value out of the tree, <code>v.reader()</code> is the decoder to pass on.</li>
 </ol>
-<h2 id="syntax">Syntax</h2>
+<h2 id="syntax">Syntax<a class="heading-anchor" href="#syntax" aria-label="Link to this section">#</a></h2>
 <p><strong><code>std.syntax</code></strong> (design 10 B13 M2; M9b S1) is the syntax tree as values: what a program can
 write, as enums and structs a <code>comptime</code> function reads, builds and writes back. The macros of
 <a href="../../spec/11-metaprogramming/">11 §5</a> take and give these values (M9b S2–S5).</p>
@@ -1682,9 +1689,11 @@ write, as enums and structs a <code>comptime</code> function reads, builds and w
 a declaration's body is a struct — <code>FnDecl</code>, <code>StructDecl</code>, <code>ClassDecl</code>, <code>EnumDecl</code>, <code>InterfaceDecl</code>, <code>ExtendDecl</code>, <code>LetDecl</code>,
 <code>FieldDecl</code>, <code>AssocType</code>, <code>AliasDecl</code>, <code>ImportDecl</code> — as are <code>Param</code>, <code>GenericParam</code>,
 <code>Attribute</code>, <code>Arg</code>, <code>FieldInit</code>, <code>WithField</code>, <code>Arm</code>, <code>Catch</code>, <code>LambdaParam</code> and <code>Variant</code>;
-<code>Body</code> is an expression or a block, <code>Node</code> any of the five kinds, for a walk. A <code>Span</code> is a
-file as the diagnostics name it, a line and a column from 1 — <code>&quot;&quot;</code> and <code>0</code> for a node that was
-built, not read (<code>Span.none()</code>). The enums are <code>@NonExhaustive</code> (10 B13 M3): a <code>match</code> over
+<code>Body</code> is an expression or a block, <code>Node</code> any of the five kinds, for a walk. A <code>Span</code> holds
+<code>file</code> as the diagnostics name it, its start (<code>line</code>, <code>column</code>) and its exclusive end
+(<code>endLine</code>, <code>endColumn</code>, each defaulting to <code>0</code>), all 1-based — a node read from source carries
+its full extent; a node built, not read, carries none (<code>&quot;&quot;</code> and <code>0</code>, <code>Span.none()</code>); a <code>Span</code>
+with <code>endLine</code> or <code>endColumn</code> set to <code>0</code> names a point of one character. The enums are <code>@NonExhaustive</code> (10 B13 M3): a <code>match</code> over
 them outside the standard library writes a <code>_</code>, and a form the compiler has that the module
 has not — the rounds of a <code>comptime for</code> over fields (<a href="../../spec/11-metaprogramming/#4-type-information">§4</a>), a local
 function, a node the parser could not read — is refused where it is read (<code>LYR-CT0005</code>). Every

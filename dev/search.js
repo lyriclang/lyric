@@ -108,4 +108,23 @@
   document.addEventListener("click", function (event) {
     if (!form.contains(event.target)) close();
   });
+
+  document.addEventListener("keydown", function (event) {
+    if (input.disabled) return;
+    var key = event.key;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "k") {
+      event.preventDefault();
+      input.focus();
+      input.select();
+      return;
+    }
+    if (key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      var activeEl = document.activeElement;
+      if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable))
+        return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
 })();

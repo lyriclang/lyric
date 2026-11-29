@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -24,30 +24,42 @@
 <li><a href="../../../std/ffi/Callback/">Callback</a></li>
 <li><a href="../../../std/ffi/GcHandle/">GcHandle</a></li>
 <li><a href="../../../std/ffi/CEnum/">CEnum</a></li>
+<li><a href="../../../std/ffi/UnloadResult/">UnloadResult</a></li>
 <li><a class="current" href="../../../std/ffi/Library/">Library</a></li>
 <li><a href="../../../std/ffi/CStr/">CStr</a></li>
 <li><a href="../../../std/ffi/#fn.stash">stash()</a></li>
 <li><a href="../../../std/ffi/#fn.takeStashed">takeStashed()</a></li>
 <li><a href="../../../std/ffi/#fn.alloc">alloc()</a></li>
 <li><a href="../../../std/ffi/#fn.free">free()</a></li>
+<li><a href="../../../std/ffi/#fn.copyBytes">copyBytes()</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/ffi/">std.ffi</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Library</span></nav>
 <h1>class Library</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Library</span> :: [<span class="ty">Closeable</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">Library</span> :: [<a href="../../../std/core/Closeable/"><span class="ty">Closeable</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Closeable</code>.</p>
 <p>A shared library loaded while the program runs — a <code>.so</code>, <code>.dylib</code> or <code>.dll</code> — and the C
 functions in it, found by their names.</p>
 <p><code>let lib = try Library.open(&quot;libm.so.6&quot;);</code>, then
 <code>lib.symbol&lt;extern &quot;C&quot; fn(float) -&gt; float&gt;(&quot;cos&quot;)</code> is the function <code>cos</code> as a value C's type
 says, <code>null</code> where the library has no such symbol. The type is the program's word: the loader
-knows a name, not a signature. A function of the library is called while the library is open;
-<a href="../../../std/ffi/Library/#method.close">Library.close</a> gives it back.</p>
+knows a name, not a signature. <a href="../../../std/ffi/Library/#method.open">Library.open</a> opens it by path and <a href="../../../std/ffi/Library/#method.symbol">Library.symbol</a> asks for a
+function by name. A function of the library is called while the library is open;
+<a href="../../../std/ffi/Library/#method.close">Library.close</a>, <a href="../../../std/ffi/Library/#method.tryUnload">Library.tryUnload</a>, or <a href="../../../std/ffi/Library/#method.openResident">Library.openResident</a> governs its lifetime.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.open">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> open(path: <span class="ty">string</span>): <span class="ty">Library</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> open(path: <span class="ty">string</span>): <span class="ty">Library</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Loads the library at <code>path</code>; a name without a directory goes where the system's loader
 looks.</p>
+<h4 id="errors">Errors</h4>
+<p>Throws <a href="../../../std/io/IoError/">IoError</a> with the path and the loader's words where it cannot load it.</p>
+</section>
+<section class="member" id="method.openResident">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> openResident(path: <span class="ty">string</span>): <span class="ty">Library</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
+<p>Loads the library at <code>path</code> and pins it permanently in memory (<code>RTLD_NODELETE</code> /
+<code>GET_MODULE_HANDLE_EX_FLAG_PIN</code>) so callbacks, types, or objects created by it stay valid
+even if <a href="../../../std/ffi/Library/#method.close">close</a> is called.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> with the path and the loader's words where it cannot load it.</p>
 </section>
@@ -59,10 +71,33 @@ the address; this body never runs.</p>
 <h4 id="panics">Panics</h4>
 <p>Where the library was closed.</p>
 </section>
+<section class="member" id="method.tryUnload">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> tryUnload(): <a href="../../../std/ffi/UnloadResult/"><span class="ty">UnloadResult</span></a></code></pre>
+<p>Attempts cooperative GC-verified unloading: runs a full GC pass and unmaps the library only
+when no live objects, vtables, callbacks, or coroutine stacks point into it.</p>
+</section>
+<section class="member" id="method.verifyAbi">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> verifyAbi(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
+<p>Verifies that the loaded Lyric shared library matches this host's runtime ABI version.</p>
+<h4 id="panics">Panics</h4>
+<p>Where the library was closed.</p>
+<h4 id="errors">Errors</h4>
+<p>Throws <a href="../../../std/io/IoError/">IoError</a> where the library exports no Lyric module stamp or uses another ABI version.</p>
+</section>
+<section class="member" id="method.verifyInterface">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> verifyInterface&lt;<span class="ty">I</span>&gt;(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
+<p>Verifies that the loaded Lyric shared library matches this host's runtime ABI version and
+exports the same <code>@Layout(C)</code> interface layout for <code>I</code>.</p>
+<h4 id="panics">Panics</h4>
+<p>Where the library was closed.</p>
+<h4 id="errors">Errors</h4>
+<p>Throws <a href="../../../std/io/IoError/">IoError</a> where the library exports no Lyric module stamp, uses another ABI version,
+does not export <code>I</code>, or exposes an incompatible layout for <code>I</code>.</p>
+</section>
 <section class="member" id="method.close">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span></code></pre>
 <p>Gives the library back to the system; its functions are not called again. A second close
-does nothing.</p>
+does nothing. Resident libraries stay mapped safely in memory.</p>
 </section>
 </main>
 <aside class="on-this-page" aria-label="On this page">
@@ -70,7 +105,11 @@ does nothing.</p>
 <ul>
 <li class="level-2"><a href="#methods">Methods</a></li>
 <li class="level-3"><a href="#method.open">open</a></li>
+<li class="level-3"><a href="#method.openResident">openResident</a></li>
 <li class="level-3"><a href="#method.symbol">symbol</a></li>
+<li class="level-3"><a href="#method.tryUnload">tryUnload</a></li>
+<li class="level-3"><a href="#method.verifyAbi">verifyAbi</a></li>
+<li class="level-3"><a href="#method.verifyInterface">verifyInterface</a></li>
 <li class="level-3"><a href="#method.close">close</a></li>
 </ul>
 </aside>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -23,6 +23,14 @@
 <li><a class="current" href="../../../std/term/StdStream/">StdStream</a></li>
 <li><a href="../../../std/term/Color/">Color</a></li>
 <li><a href="../../../std/term/Style/">Style</a></li>
+<li><a href="../../../std/term/KeyCode/">KeyCode</a></li>
+<li><a href="../../../std/term/KeyMods/">KeyMods</a></li>
+<li><a href="../../../std/term/KeyEvent/">KeyEvent</a></li>
+<li><a href="../../../std/term/MouseKind/">MouseKind</a></li>
+<li><a href="../../../std/term/MouseEvent/">MouseEvent</a></li>
+<li><a href="../../../std/term/TermEvent/">TermEvent</a></li>
+<li><a href="../../../std/term/TermDecoder/">TermDecoder</a></li>
+<li><a href="../../../std/term/TermSession/">TermSession</a></li>
 <li><a href="../../../std/term/#fn.isTerminal">isTerminal()</a></li>
 <li><a href="../../../std/term/#fn.size">size()</a></li>
 <li><a href="../../../std/term/#fn.colorsEnabled">colorsEnabled()</a></li>
@@ -44,13 +52,14 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/term/">std.term</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">StdStream</span></nav>
 <h1>enum StdStream</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">StdStream</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Debug</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">StdStream</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a> &amp; <a href="../../../std/core/Debug/"><span class="ty">Debug</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Debug</code>.</p>
 <p>One of the three standard streams of the process.</p>
 <h2 id="variants">Variants</h2>
 <section class="member" id="variant.Stdin">
-<pre class="signature"><code class="language-lyric"><span class="ty">Stdin</span></code></pre>
+<pre class="signature"><code class="language-lyric"><a href="../../../std/io/Stdin/"><span class="ty">Stdin</span></a></code></pre>
 </section>
 <section class="member" id="variant.Stdout">
 <pre class="signature"><code class="language-lyric"><span class="ty">Stdout</span></code></pre>

@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../book/">Book</a><a href="../std/">std</a><a href="../spec/">Spec</a><a href="../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../book/">Book</a><a href="../std/">std</a><a href="../spec/">Spec</a><a href="../diagnostics/">Diagnostics</a><a href="../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -19,7 +19,7 @@
 <nav class="sidebar" aria-label="Contents">
 <div class="sidebar-bar"><span class="where">Releases</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
-<li><a href="#v5.0.0-in-development">v5.0.0 — in development</a></li>
+<li><a href="#v5.0.0-2026-11-29">v5.0.0 — 2026-11-29</a></li>
 <li><a href="#v4.6.0-never-released">v4.6.0 — never released</a></li>
 <li><a href="#v4.5.0-2026-09-22">v4.5.0 — 2026-09-22</a></li>
 <li><a href="#v4.4.1-2026-09-04">v4.4.1 — 2026-09-04</a></li>
@@ -102,10 +102,10 @@
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Releases" data-pagefind-meta="area:Releases">
 <h1>Releases</h1>
-<h2 id="v5.0.0-in-development">v5.0.0 — in development</h2>
-<p>Lyric 5 is built on <code>main</code> along <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/13-umsetzungsplan.md"><code>design/v5/spec/13-umsetzungsplan.md</code></a>.
-Nothing here is released; the rolling <code>dev</code> prerelease carries the current state without any
-promise. This entry fills with the milestones.</p>
+<h2 id="v5.0.0-2026-11-29">v5.0.0 — 2026-11-29<a class="heading-anchor" href="#v5.0.0-2026-11-29" aria-label="Link to this section">#</a></h2>
+<p><strong>Lyric 5.0.0</strong> is a major release moving the language to ahead-of-time native compilation through C (<code>zig cc</code>, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked <code>throws</code> error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified <strong><code>lyric</code></strong> CLI toolchain.</p>
+<p>The 4.x bytecode line ended at v4.5.0 and continues independently as <a href="https://github.com/lyriclang/lyric-script">lyriclang/lyric-script</a>.</p>
+<h3 id="highlights-and-milestones">Highlights and milestones<a class="heading-anchor" href="#highlights-and-milestones" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The website moved to <a href="https://lyriclang.de">https://lyriclang.de</a>.</strong> Every diagnostic's link and the editor's
 &quot;explain&quot; action point there. <a href="https://lyric.oil1i.de">https://lyric.oil1i.de</a> sends every address on to the same path at the
@@ -114,20 +114,19 @@ new name, so the links older toolchains print keep working.</p>
 <li><p><strong>The Lyric 5 migration warnings are gone</strong> (<code>LYR-SEM0107</code>–<code>SEM0110</code>, added for 4.6): the
 design decided a hard cut with no 4.x warning stages toward 5.</p>
 </li>
-<li><p><strong>A runtime in C (M1</strong> — <code>design/v5/spec/01</code>, spec chapter 13 §1**):** a program links
+<li><p><strong>A runtime in C:</strong> a program links
 <code>liblyr.a</code>, built by the toolchain for every Tier 1 target: objects behind a header with a
 descriptor, a collector (Boehm, conservative, behind the allocation API), strings and arrays,
 roots and weak references; a panic prints its code and a backtrace with the <code>.lyr</code> lines, a
 stack overflow is a panic, and a crash is reported, on Linux, Windows and macOS.</p>
 </li>
-<li><p><strong>The first native programs (M2</strong> — spec chapter 14 §1**):** <code>lyric5 build &lt;file&gt;</code> and
+<li><p><strong>The first native programs:</strong> <code>lyric5 build &lt;file&gt;</code> and
 <code>lyric5 run &lt;file&gt; [-- args]</code> compile through C with <code>zig cc</code> into a binary under
 <code>out/&lt;profile&gt;/&lt;target&gt;/</code>; <code>--profile</code>, <code>--target</code> for a cross build, <code>--emit ir|c</code>; checked
 integer arithmetic, <code>#line</code> into the source; an unchanged program compiles nothing twice.
 Hello is 1.2 MB with its debug information and starts in about 2 ms.</p>
 </li>
-<li><p><strong>The value model and the type system (M3</strong> — <code>design/v5/spec/02</code>, <code>03</code>, spec chapters 03 and
-09**):** the number tower with <code>int64</code>/<code>uint64</code>/<code>float64</code> as aliases, lossless widening only,
+<li><p><strong>The value model and the type system:</strong> the number tower with <code>int64</code>/<code>uint64</code>/<code>float64</code> as aliases, lossless widening only,
 the wrap operators <code>+% -% *%</code>; classes as objects, structs as values whose methods write the
 caller's place; optionals (<code>?T</code>, <code>x!</code>, narrowing), enums with payloads, patterns where a bare
 name binds and <code>.Red</code> takes the expected enum; <code>T[]</code>, <code>Slice&lt;T&gt;</code> views and inline <code>T[N]</code>;
@@ -135,7 +134,7 @@ tuples, ranges, <code>with</code>, module-level <code>let</code>/<code>var</code
 generics by monomorphization with <code>_</code> placeholders and the expected type binding what the
 arguments leave open.</p>
 </li>
-<li><p><strong>Interfaces and abstraction (M4</strong> — <code>design/v5/spec/04</code>, spec chapter 05**):** interface
+<li><p><strong>Interfaces and abstraction:</strong> interface
 values as fat pointers with a table per conformance; one method set per type, overloading by
 arity and arguments by name; <code>Self</code>, static members through a constraint, associated types;
 <code>Any</code>, <code>is</code> and type patterns; <code>sealed</code>; the operator interfaces of <code>std.core</code> (<code>a + b</code> is
@@ -144,7 +143,7 @@ conformance and coherence, extends on <code>T[]</code>, <code>?T</code>, tuples 
 synthesis</strong> — a conformance written without a body is implemented from the fields, and every
 type that can have one has a <code>Debug</code>; <code>?T == ?T</code>; <code>[x] * n</code> clones objects into every slot.</p>
 </li>
-<li><p><strong>Errors (M5</strong> — <code>design/v5/spec/05</code>, spec chapter 06**):** <code>Error</code> as the root of everything
+<li><p><strong>Errors:</strong> <code>Error</code> as the root of everything
 thrown; <code>throws</code> sets (<code>throws [A, B]</code>, bare <code>throws</code> meaning <code>Error</code>) declared and checked, the
 <code>try</code> mark on every throwing call, each thrown type covered by a clause or the function's set;
 <code>try?</code> (an absent value), <code>try!</code> (a panic) and <code>try … catch</code> as expressions; clauses by type,
@@ -156,7 +155,7 @@ profile also where it was thrown — and exits 1; function types carry their set
 <code>todo</code>; <code>loop</code> with <code>break value</code> and labels. An error costs one branch per call, no unwinding
 tables.</p>
 </li>
-<li><p><strong>Coroutines, tasks and threads (M6</strong> — <code>design/v5/spec/06</code>, spec chapter 10**):** stackful
+<li><p><strong>Coroutines, tasks and threads:</strong> stackful
 coroutines — generators with <code>yield</code>, <code>next()</code>, <code>result()</code>, <code>close()</code> and <code>using</code>, generator
 lambdas and <code>sequence { }</code>, a <code>yield</code> in any function a coroutine calls; tasks in <code>std.task</code> —
 <code>spawn</code> with a <code>Task&lt;T&gt; throws E</code> handle, <code>await()</code>, <code>status()</code>, <code>cancel()</code> (cooperative: every
@@ -167,8 +166,7 @@ wait of a cancelled task throws <code>Cancelled</code>), <code>TaskScope</code>,
 <code>Atomic&lt;T&gt;</code>; the system's signals as a channel — <code>signals(Signal.Interrupt)</code>. <code>main</code> is a task
 wherever a program waits.</p>
 </li>
-<li><p><strong>Modules and packages (M7</strong> — <code>design/v5/spec/07</code>, <code>11</code> W2/W4, spec chapters 04, 13 §2, 14,
-15**):** a package is <code>lyric.toml</code> and <code>src/</code>, a module is named by its path (<code>app.net.http</code>,
+<li><p><strong>Modules and packages:</strong> a package is <code>lyric.toml</code> and <code>src/</code>, a module is named by its path (<code>app.net.http</code>,
 no header), <code>src/main.lyr</code> and every <code>[[bin]]</code> are its programs, a package without any a
 library that <code>build</code> checks; <code>private</code>, <code>internal</code> (the default) and <code>pub</code> on every
 declaration and member, checked on every way a name is reached, a declaration no more visible
@@ -183,7 +181,7 @@ toolchain pin; <code>out/.lock</code>; <code>lyric clean</code>, <code>lyric met
 package lies and whenever it is built, on every platform — the PDB and the <code>.dSYM</code> beside the
 binary.</p>
 </li>
-<li><p><strong>The standard library's core (M8a</strong> — <code>design/v5/spec/10</code>, spec chapter 12**):** <code>lyric test</code>
+<li><p><strong>The standard library's core:</strong> <code>lyric test</code>
 with <code>@Test</code>, <code>std.test</code> and subtests; the number tower <code>Num</code>/<code>Signed</code>/<code>Integer</code>/<code>Float</code> with
 checked, saturating and wrapping arithmetic, <code>parse</code> and the shortest float text; the iterator
 protocol (<code>Iterator</code>, <code>Iterable</code>, a walk's <code>Error</code>), the adapters (<code>map</code>, <code>filter</code>, <code>take</code>,
@@ -201,8 +199,7 @@ Of the review of 2026-10-05 besides: the depth limit, <code>lyric.lock</code> wi
 <code>lyric update</code> raising a tag's line, the IR optimizer in the release profile, <code>lto</code> on every
 target.</p>
 </li>
-<li><p><strong>Input, output and the system (M8b</strong> — <code>design/v5/spec/10</code>, <code>11</code> W3, spec chapters 12 and
-15 §8**):** <code>std.io</code> — <code>Reader</code>, <code>Writer</code> and <code>Seek</code> in Go's form, a read or a write that may
+<li><p><strong>Input, output and the system:</strong> <code>std.io</code> — <code>Reader</code>, <code>Writer</code> and <code>Seek</code> in Go's form, a read or a write that may
 wait throwing <code>[IoError, Cancelled]</code>; <code>BufReader</code>, <code>BufWriter</code>, <code>TextReader</code> (lines and chars,
 UTF-8 checked) and <code>TextWriter</code>; <code>IoError</code> with its kind and path. The console: <code>print</code>,
 <code>println</code>, <code>eprint</code>, <code>eprintln</code>, buffered and flushed at every end, the standard error a line at
@@ -222,8 +219,7 @@ hash and print, optionals are <code>Equatable</code> and <code>Hashable</code>, 
 <code>Identity</code>, <code>Point { x, y }</code>, a type set in a pattern, raw, multi-line and byte strings; a
 comparison does not chain.</p>
 </li>
-<li><p><strong>The rest of the standard library (M8c</strong> — <code>design/v5/spec/10</code>, <code>13</code> M8c, spec chapters 01,
-03, 05, 06, 12 and 14**):** Unicode 18.0 from the UCD's files — <code>char</code>'s category and
+<li><p><strong>The rest of the standard library:</strong> Unicode 18.0 from the UCD's files — <code>char</code>'s category and
 predicates, the simple case mappings, <code>trim</code> over White_Space, <code>toUpper</code>/<code>toLower</code> on text,
 <code>chars()</code> from both ends, <code>charIndices()</code>; lambdas that throw through every adapter,
 terminator and higher function, and the rest of the adapters (<code>flatMap</code>, <code>flatten</code>, <code>chunks</code>,
@@ -244,7 +240,7 @@ a parameter bounded by <code>Error</code>, and as such a parameter's default —
 adapter of a function that throws nothing; <code>list[a..b]</code> through <code>AsSlice&lt;T&gt;</code>; a constraint
 inside a written type said once; an empty trailing block.</p>
 </li>
-<li><p><strong>Compile time (M9a</strong> — <code>design/v5/spec/09</code>, spec chapter 11**):** <code>comptime e</code> evaluates
+<li><p><strong>Compile time:</strong> <code>comptime e</code> evaluates
 through an IR interpreter — any value type as the result, <code>comptime { … }</code>, <code>comptime if</code>,
 <code>comptime for</code>, a budget per site, a panic or a call into the world an error at the site —;
 <code>embed(path)</code>; attributes on every declaration, each a value computed while compiling, and
@@ -264,7 +260,7 @@ ordered by subject; <code>assert(c) { f&quot;…&quot; }</code> with a message b
 form is refused); a module binding's <code>comptime</code> site is evaluated only where the program
 reaches the binding. <code>std.hash</code>'s CRC tables are computed while compiling.</p>
 </li>
-<li><p><strong>Macros (M9b</strong> — <code>design/v5/spec/09</code> A8, Q9; spec chapter 11 §5, 12 §Syntax, 14 §1.1**):**
+<li><p><strong>Macros:</strong>
 <code>std.syntax</code> is the syntax tree as a Lyric library — <code>Expr</code>, <code>Stmt</code>, <code>Decl</code>, <code>Type</code>, <code>Pattern</code>
 and the structs of the declarations, with <code>parseExpr</code>/<code>parseStmts</code>/<code>parseDecls</code>, <code>toSource()</code>,
 <code>children()</code>/<code>walk(f)</code>, <code>Ident.fresh</code>. A <code>macro name(params): Ret { … }</code> is a function over
@@ -280,7 +276,7 @@ the line of the expansion and the quote it came from; what the caller wrote keep
 its macros expanded. <code>examples/macros</code> shows the three forms. Codes <code>LYR-SEM0186</code>–<code>0194</code>,
 <code>LYR-CT0007</code>, <code>LYR-MAC0001</code>, <code>LYR-CG0002</code>, <code>LYR-PAR0063</code>.</p>
 </li>
-<li><p><strong>The standard library after rule D (M10</strong> — <code>design/v5/spec/10</code> B10, B11, Q1, Q6, Q7, S12b; 09 D7; spec chapter 12 §Codecs, §JSON, §TOML, §URI, §Regex, §HTTP, §Compression, §Terminal, §Time, §std.math**):**
+<li><p><strong>The standard library after rule D:</strong>
 <code>std.codec</code> is the pair <code>Encode</code>/<code>Decode</code> (<code>Codable</code> both) over a ten-form container model a
 format implements as primitives, with <code>Value</code> as the tree of the forms; a struct or an enum
 writes itself through the synthesis (<code>Codable</code> without a line; <code>@Codec { name, skip, tag, rename, denyUnknown }</code>). <code>std.json</code> (RFC 8259, strictly; <code>JsonValue</code>, <code>pretty</code>, <code>sortKeys</code>,
@@ -299,8 +295,7 @@ across a gap or an overlap — and UTS #35 <code>format</code>/<code>parseWith</
 functions are musl's on every platform, bit for bit, and <code>comptime exp(1.0)</code> answers. A child's
 pipes on Windows park on the poller. <code>examples/jsonserver</code> and <code>examples/logfilter</code>.</p>
 </li>
-<li><p><strong>The runtime's own collector (M11</strong> — <code>design/v5/spec/01</code> L1 stages 2 and 3, 13 M11; spec chapters 13 §1.4,
-10 §8, 14, 15 §4**):** the default, replacing Boehm, which stays as the profile field <code>gc = &quot;boehm&quot;</code> (and
+<li><p><strong>The runtime's own collector:</strong> the default, replacing Boehm, which stays as the profile field <code>gc = &quot;boehm&quot;</code> (and
 <code>--gc boehm</code>) to compare against. Non-moving Immix — one reservation of address space, 32 KiB blocks of
 256-byte lines, a bump allocation inline in the program, large objects in pages and chunks of their own —,
 the heap marked precisely by the descriptors' maps and every stack conservatively. Generational over sticky
@@ -318,8 +313,7 @@ identity. Measured (bench/gc, against the same programs under Boehm): binarytree
 Boehm's where short-lived objects share lines with long-lived ones. A build that switches the collector, or
 goes back to any variant built before, links again.</p>
 </li>
-<li><p><strong>Diagnostics and lints (M12a</strong> — <code>design/v5/spec/11</code> W6, W7, C2–C4, 13 M12a; spec chapters 16, 14 §1, §5–§7, 04
-§4, Appendix A**):** every finding is one record — a code, its severity, a primary place with an optional label,
+<li><p><strong>Diagnostics and lints:</strong> every finding is one record — a code, its severity, a primary place with an optional label,
 labelled secondary places, notes that are a place, advice, a suggested change or a category — drawn as rustc
 draws it, with <code>--color</code>, <code>--absolute-paths</code> and <code>--max-errors N</code>, and as one JSON object a line with <code>--json</code>
 (<code>build</code>, <code>run</code>, <code>test</code>, <code>check</code>, <code>fix</code>). A mistake is said once: what follows from an error, or from a
@@ -345,8 +339,7 @@ it comes from; <strong><code>lyric new</code></strong> and <strong><code>lyric i
 the completions and the spec's table. A build that finds its C up to date says the warnings again. A build
 script that fails is exit 1.</p>
 </li>
-<li><p><strong>Inference and abstraction (M12b</strong> — <code>design/v5/spec/03</code> S5, S15a, S16, T8, T19, N2b, <code>04</code> R4a3, R4b, S7, 13 M12b;
-spec chapters 03 §9, 05 §2–§5, §11, §13, 08 §1.2, Appendix A**):** type arguments are written at a method as at
+<li><p><strong>Inference and abstraction:</strong> type arguments are written at a method as at
 a function, <code>it.collect&lt;List&lt;int&gt;&gt;()</code>, <code>s.parse&lt;int&gt;()</code>; a parameter only a fixation names is inferred, <code>fn countOf&lt;I :: [Iterator&lt;Item = T&gt;], T&gt;(it: I)</code>; a plain value binds <code>?U</code> — <code>mapNotNull((s) =&gt; try int.parse(s))</code>
 —, and an array literal takes the type the other arguments bound, <code>assertEq(x.toBytesBE(), [2u8, 1u8])</code>. A
 written instance meets its bounds where it is written, <code>fn f(s: Set&lt;NoHash&gt;)</code> is the signature's error. An
@@ -361,7 +354,7 @@ refused; an import of another module's import is refused. A mismatch at a bindin
 labels the written type; a count only a hidden overload takes names it in a note; <code>lyric fix</code> keeps a module
 import whose blocks the file calls.</p>
 </li>
-<li><p><strong>The website and the Book (M12c</strong> — <code>design/v5/spec/14</code><strong>):</strong> <a href="https://lyric.oil1i.de/dev/">https://lyric.oil1i.de/dev/</a> is the Lyric 5
+<li><p><strong>The website and the Book:</strong> <a href="https://lyric.oil1i.de/dev/">https://lyric.oil1i.de/dev/</a> is the Lyric 5
 site, rebuilt on every push to <code>main</code>: a home page, <em>The Lyric Book</em> (Getting started, A first program, What the
 compiler tells you — every snippet built and run by the test suite; one that must fail says so and shows the
 compiler's message), the specification at the pinned commit, a page for every diagnostic code, the releases,
@@ -384,8 +377,7 @@ the one form, with no options to change it; comments and the parentheses a progr
 a file that does not parse is left as it is. <code>--check</code> writes nothing and fails where a file would
 change; <code>--diff</code> shows how. The standard library is in the form.</p>
 </li>
-<li><p><strong>C libraries (M14b</strong> — <code>design/v5/spec/11</code> and <code>07</code> &quot;Review 2026-10-28&quot;; spec chapters 13 §4, 14, 15 §5,
-§8, 16**):** a package's <code>[native]</code> part names <code>archives</code> and <code>dylibs</code> it brings prebuilt, <code>defines</code>, <code>include</code>,
+<li><p><strong>C libraries:</strong> a package's <code>[native]</code> part names <code>archives</code> and <code>dylibs</code> it brings prebuilt, <code>defines</code>, <code>include</code>,
 <code>libs</code>, macOS <code>frameworks</code> and <code>pkgConfig</code>, in tables per system and per triple; <code>[native.vendor]</code> names C source
 trees from git or from a URL checked by its SHA-256, fetched when a target needs them and kept in the lock
 (<code>lyric add --vendor</code>); <code>bindings</code> make a module from a C header for each target, and <code>lyric bindgen</code> prints one.
@@ -396,7 +388,7 @@ failed link is said where the fix belongs — <code>LYR-LNK0001</code> at the <c
 <code>LNK0003</code> with the packages that define a symbol twice —, and <code>-v</code> shows each command of the C compiler and the
 linker. A finding's message keeps its lines. <code>examples/native-prebuilt</code> and <code>examples/raylib</code> show it.</p>
 </li>
-<li><p><strong>FFI and embedding (M14</strong> — <code>design/v5/spec/11</code> X1–X8, H1–H7, 01 K4; spec chapter 13 §2–§6**):**
+<li><p><strong>FFI and embedding:</strong>
 <code>extern &quot;C&quot;</code> takes C's types: <code>std.ffi</code>'s <code>Ptr&lt;T&gt;</code>, <code>?Ptr&lt;T&gt;</code> and <code>CStr</code> — a <code>string</code> passes as one without a
 copy —, <code>@Layout(C)</code> structs by value and behind a pointer, <code>@Layout</code> enums, <code>char</code>, C function pointers
 <code>extern &quot;C&quot; fn(…) -&gt; …</code>, the block <code>extern &quot;C&quot; { … }</code> and C's <code>...</code>. Memory through <code>alloc</code>/<code>free</code> and
@@ -409,7 +401,7 @@ an object for C. <code>@Export(&quot;sym&quot;)</code> makes a function C calls;
 <code>std.ffi.Library</code> loads a shared library while the program runs. <code>examples/ffi</code> and <code>examples/embedded-host</code> go
 each way.</p>
 </li>
-<li><p><strong>The editor and the debugger (M13b</strong> — <code>design/v5/spec/11</code> E1–E4, E8; spec chapter 14 §11, §12**):**
+<li><p><strong>The editor and the debugger:</strong>
 <code>lyric lsp</code> is the language server of a package — diagnostics as you type, quick fixes from the compiler's
 suggestions and an <code>@Allow</code> for a lint, a finding's link to its page, formatting, hover with a declaration's head as
 written, definition, references and rename across the packages open, completion, test lenses (<code>lyric/tests</code>) and
@@ -420,7 +412,7 @@ the tests and prints the binary's path. The grammar for editors is
 <a href="https://github.com/lyriclang/tree-sitter-lyric">tree-sitter-lyric</a>; vscode-lyric and jetbrains-lyric 2.0.0
 speak to Lyric 5.</p>
 </li>
-<li><p><strong>Formatting, documentation and the API (M13a</strong> — <code>design/v5/spec/11</code> E5, E7, 07 B3; spec chapter 14 §3, §8–§10**):**
+<li><p><strong>Formatting, documentation and the API:</strong>
 <code>lyric fmt</code> writes the one form there is — comments and written parentheses kept, a file that does not parse left
 as it is; <code>--check</code> names a file that would change. <code>lyric doc</code> writes a package's reference: a page per module and
 type from its <code>pub</code> declarations and their comments — a module's documentation is the <code>//!</code> lines that open its
@@ -733,9 +725,37 @@ and in <code>obj.each { x =&gt; // … }</code> the comment was dropped, and the
 one line; with a free function it stayed. A single method call was printed as a chain of calls
 first, which took the comments, then again without them.</p>
 </li>
+<li><p><strong>LSP IntelliSense 3.17, caches &amp; shared libraries (M17–M18):</strong> async LSP dispatcher with
+cancellation, checked stdlib caching across edits, <code>match</code>/interface quick-fix stubs, and import
+code actions; <code>--runtime shared</code> for building and linking shared runtime artifacts (<code>liblyric.so</code>,
+<code>liblyric.dylib</code>, <code>lyric.dll</code> + <code>lyric.lib</code>), <code>[lib] kind = [&quot;static&quot;, &quot;shared&quot;]</code>, and <code>@Layout(C)</code>
+interface vtable exports.</p>
+</li>
+<li><p><strong>Language ergonomics, imports &amp; capability guards:</strong> <code>?extern &quot;C&quot; fn(...)</code> struct fields and
+direct coercion of non-capturing Lyric functions/lambdas; <code>Ptr.of(&amp;x)</code>, <code>Ptr.fromAddress</code>,
+<code>Ptr.address()</code>, <code>Ptr&lt;T&gt; :: Equatable &amp; Hashable</code>, and <code>copyBytes</code>; symmetric numeric literal
+typing across binary/comparison/range operations; <code>if (let pat = expr) thenExpr else elseExpr</code>
+expressions; regular <code>fn</code> mutation of <code>this</code> on classes (<code>mut fn</code> stays required on structs);
+modernized <code>Closeable</code> defaulting <code>type Error :: [Error] = never</code>; grouped import trees
+(<code>import std { io { println }, path { stem } };</code>), <code>self.</code> package-root prefix, block-scoped
+<code>import</code> statements, and module capability guards via <code>@ForbidImport(&quot;...&quot;)</code> (<code>forbidden-import</code>,
+<code>LYR-SEM0239</code>, overridable with <code>@Allow(&quot;forbidden-import&quot;)</code>).</p>
+</li>
+<li><p><strong><code>std.term</code> raw mode and event decoder:</strong> <code>TermSession</code> (<code>Closeable</code>) with automatic state
+restoration on exit, unwind, panic, or crash signals, <code>TermDecoder</code>, and typed <code>TermEvent</code> /
+<code>KeyEvent</code> / <code>MouseEvent</code> decoding.</p>
+</li>
+<li><p><strong>Diagnostics polish, <em>The Lyric Book</em>, binary rename &amp; build performance (M18):</strong> tighter primary
+spans and secondary labels (including <code>lyric.toml</code> key spans and <code>@Allow</code> on <code>module;</code>), five-part
+<em>The Lyric Book</em> curriculum with verified runnable snippets and website download page, <code>lyric5</code>
+binary renamed to <strong><code>lyric</code></strong> across CLI/CI/tools (keeping <code>lyric5</code> lookup fallback), <code>--cc &lt;compiler&gt;</code>
+selection alongside Clang/GCC/<code>zig &gt;= 0.14</code> compatibility, <code>--toolchain &lt;version|local&gt;</code>, cleaner
+single-<code>Toolchain</code> build status with <code>test</code>/<code>bench</code>/library reporting, memoized C header hashing,
+and deterministic 32-bucket generic instance C emission.</p>
+</li>
 </ul>
 <hr />
-<h2 id="v4.6.0-never-released">v4.6.0 — never released</h2>
+<h2 id="v4.6.0-never-released">v4.6.0 — never released<a class="heading-anchor" href="#v4.6.0-never-released" aria-label="Link to this section">#</a></h2>
 <blockquote>
 <p><strong>This version was never published.</strong> The Lyric 4 line ended with <strong>v4.5.0</strong>. The state
 described below continues in <a href="https://github.com/lyriclang/lyric-script">lyriclang/lyric-script</a>,
@@ -745,7 +765,7 @@ without the Lyric 5 migration warnings, which were reverted there and here.</p>
 answers with values.</strong> A minor: the bytecode format stays 4.0, and every 4.5 project still
 builds — except where it relied on something that was silently wrong, which is the one list to
 read before upgrading.</p>
-<h3 id="refused-now-accepted-before">Refused now, accepted before</h3>
+<h3 id="refused-now-accepted-before">Refused now, accepted before<a class="heading-anchor" href="#refused-now-accepted-before" aria-label="Link to this section">#</a></h3>
 <p>Each of these compiled in 4.5 and gave an answer nobody asked for. They are listed first because
 they are the only way this release can break a build.</p>
 <ul>
@@ -769,7 +789,7 @@ default used to win; the resolution order the specification states now holds at 
 parameter won every lookup, and the argument written for the second went nowhere — <code>f(1, 2)</code>
 returning <code>x</code> answered <code>1</code>. <code>_</code> is the deliberate non-name and may still repeat.</li>
 </ul>
-<h3 id="added-the-language">Added — the language</h3>
+<h3 id="added-the-language">Added — the language<a class="heading-anchor" href="#added-the-language" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Patterns test and bind at every depth.</strong> Nested variant patterns, tuple patterns containing
 variants and literals, field patterns whose sub-pattern can fail (<code>Point { x = 3, y }</code>), and
@@ -799,7 +819,7 @@ with width-exact marshalling and a capability check.</li>
 <li><strong>Exhaustiveness names a WITNESS</strong>: a missing case is reported as the pattern that reaches no
 arm rather than as a list.</li>
 </ul>
-<h3 id="added-the-standard-library">Added — the standard library</h3>
+<h3 id="added-the-standard-library">Added — the standard library<a class="heading-anchor" href="#added-the-standard-library" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>std.result</code></strong> with <code>Result&lt;T, E&gt;</code> and the bridges <code>parseIntOrErr</code>, <code>textOrErr</code>, <code>parseOrErr</code>.
 A value, not a second error mechanism: <code>throws</code> stays the one way an error propagates.</li>
@@ -815,7 +835,7 @@ longer breaks at its end.</li>
 <code>assertLess</code>, <code>assertContains</code>, <code>fail</code>.</li>
 <li><strong><code>std.io.file.modifiedMillis</code></strong>, <code>parseIntRadix</code>, <code>hexDecodeOrErr</code>, <code>option.orElse</code>.</li>
 </ul>
-<h3 id="fixed">Fixed</h3>
+<h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A <code>do-while</code>'s jump target landed inside a handler's block range.</strong> A <code>break</code> inside a <code>try</code>
 put the code after the loop under a handler that belongs inside it: a <code>throw</code> behind the loop
@@ -859,7 +879,7 @@ apart, and neither could a reader of <code>lyrc lower</code>. Free functions and
 overload suffix since 3.0; extensions now do too. Programs without overloaded extensions keep
 the bytes they had.</li>
 </ul>
-<h3 id="changed">Changed</h3>
+<h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>The grammar (§2) describes the forms above. Seven of them were shipping without being in it.</li>
 <li><code>LYR-IR0001</code> covers two constructs fewer; the appendix says which.</li>
@@ -885,12 +905,12 @@ be a debug build's alone, which meant no automated run of this project verified 
 extension-overload collision above is what it found on being switched on.</li>
 </ul>
 <hr />
-<h2 id="v4.5.0-2026-09-22">v4.5.0 — 2026-09-22</h2>
+<h2 id="v4.5.0-2026-09-22">v4.5.0 — 2026-09-22<a class="heading-anchor" href="#v4.5.0-2026-09-22" aria-label="Link to this section">#</a></h2>
 <p><strong>The project system.</strong> A compile is one of two named profiles and the default is <code>debug</code>; a
 build script names what it builds; a project builds, runs, packs, checks and tests without
 anybody naming a file; and <code>lyric.json</code> says what the project is called, what it depends on and
 which toolchain it needs.</p>
-<h3 id="added">Added</h3>
+<h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Profiles.</strong> A compile is one of two named shapes. <code>debug</code> runs no IR optimizations and keeps
 the source map and the debug info; <code>release</code> runs them and drops the debug info, keeping the
@@ -957,7 +977,7 @@ project (<code>lyric.json</code>'s <code>name</code>, or the directory); a sourc
 library and is checked as a whole. Neither is <code>LYR-CLI0011</code>, naming both ways.</p>
 </li>
 </ul>
-<h3 id="changed-1">Changed</h3>
+<h3 id="changed-1">Changed<a class="heading-anchor" href="#changed-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric new</code> writes a <code>tests/</code> directory</strong> with one test in it, and the app template gains a
 module beside <code>main.lyr</code> for that test to import: a scaffold whose shape is the shape a
@@ -1029,7 +1049,7 @@ profile still splices them away.</p>
 the compiler, which ignored it, and the program ran with every capability.</p>
 </li>
 </ul>
-<h3 id="fixed-1">Fixed</h3>
+<h3 id="fixed-1">Fixed<a class="heading-anchor" href="#fixed-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The standard library's own tests are checked for warnings again.</strong> The repository holds
 every Lyric file it tracks to complete diagnostic silence, and the sixteen files under
@@ -1043,9 +1063,9 @@ the driver's output directory did not get a copy of. The release archive always 
 so the failure was a developer's, which is why nothing caught it.</p>
 </li>
 </ul>
-<h2 id="v4.4.1-2026-09-04">v4.4.1 — 2026-09-04</h2>
+<h2 id="v4.4.1-2026-09-04">v4.4.1 — 2026-09-04<a class="heading-anchor" href="#v4.4.1-2026-09-04" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 1 of the sweep after M36.</strong> Two findings, both older than the feature that surfaced them.</p>
-<h3 id="fixed-2">Fixed</h3>
+<h3 id="fixed-2">Fixed<a class="heading-anchor" href="#fixed-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A pattern may no longer bind the same name twice</strong> (<code>LYR-SEM0097</code>). <code>P { n, n }</code>,
 <code>P { n = x, m = x }</code> and <code>E.B(x, x)</code> each name one binding twice, and the second was <strong>dropped
@@ -1063,20 +1083,20 @@ name failed as <code>reference to 'x'</code> — a message about a name that onl
 or-pattern that binds nothing, which is what the form is usually for, is unaffected.</p>
 </li>
 </ul>
-<h2 id="v4.4.0-2026-09-04">v4.4.0 — 2026-09-04</h2>
+<h2 id="v4.4.0-2026-09-04">v4.4.0 — 2026-09-04<a class="heading-anchor" href="#v4.4.0-2026-09-04" aria-label="Link to this section">#</a></h2>
 <p><strong>Pattern matching becomes complete.</strong> Two forms the grammar always admitted, the checker always
 accepted, and the lowering never built. Both are additive: every program that compiled before
 compiles unchanged, and the bytecode format is untouched.</p>
-<h3 id="added-1">Added</h3>
+<h3 id="added-1">Added<a class="heading-anchor" href="#added-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A <code>match</code> takes a struct or a class apart.</strong></p>
-<pre><code class="language-lyr">struct Point { x: int, y: int }
+<div class="code-block"><pre><code class="language-lyr">struct Point { x: int, y: int }
 
 fn sum(p: Point): int {
     return match (p) {
         Point { x, y } =&gt; x + y,
     };
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>It tests nothing — the value is already of that type — so one arm covers the whole <code>match</code>.
 <code>Point { x = across }</code> binds under a name of your own, <code>_</code> in a field's place skips the field,
 and a field left out is not read at all. A bound field is a <strong>copy</strong>, exactly as <code>let x = p.x;</code>
@@ -1085,13 +1105,13 @@ is.</p>
 refusal names the field it sits on.</p>
 </li>
 <li><p><strong>A <code>match</code> over an optional enum takes both states.</strong></p>
-<pre><code class="language-lyr">fn area(s: ?Shape): int {
+<div class="code-block"><pre><code class="language-lyr">fn area(s: ?Shape): int {
     return match (s) {
         null                =&gt; -1,
         Shape.Dot           =&gt; 0,
         Shape.Rect { w, h } =&gt; w * h,
     };
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Presence is settled before any variant is examined, because the tag lives inside the optional —
 and that changes nothing about which arm answers: the arms are tried in the order they were
 written, wherever the <code>null</code> arm stands among them.</p>
@@ -1099,9 +1119,9 @@ written, wherever the <code>null</code> arm stands among them.</p>
 changed.</p>
 </li>
 </ul>
-<h2 id="v4.3.6-2026-09-04">v4.3.6 — 2026-09-04</h2>
+<h2 id="v4.3.6-2026-09-04">v4.3.6 — 2026-09-04<a class="heading-anchor" href="#v4.3.6-2026-09-04" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 8 of the sweep.</strong> One finding, and it is a sentence I wrote in 4.3.5 that was not true.</p>
-<h3 id="fixed-3">Fixed</h3>
+<h3 id="fixed-3">Fixed<a class="heading-anchor" href="#fixed-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Disposing a VM now frees a guest that is only sleeping.</strong> A task can be waiting in three
 ways. A descriptor wait ends because <code>Dispose</code> closes the descriptor under it, and an interrupt
@@ -1114,10 +1134,10 @@ measurement — and guide 14 names all three waits rather than the two that happ
 case the contract exists for, missing for the second round running.</p>
 </li>
 </ul>
-<h2 id="v4.3.5-2026-09-04">v4.3.5 — 2026-09-04</h2>
+<h2 id="v4.3.5-2026-09-04">v4.3.5 — 2026-09-04<a class="heading-anchor" href="#v4.3.5-2026-09-04" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 7 of the sweep.</strong> Three findings: one is round 6's own, and two are the ownership rule of
 4.3.0 meeting tools nobody had checked against it.</p>
-<h3 id="fixed-4">Fixed</h3>
+<h3 id="fixed-4">Fixed<a class="heading-anchor" href="#fixed-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A task that re-parks on <code>Wait.Interrupt</code> ends when the VM is disposed, instead of spinning.</strong>
 4.3.4 taught a disposed VM to answer that wait the way an interrupt does, so shutdown code gets
@@ -1139,10 +1159,10 @@ or a way to release a VM's handles without ending it.</p>
 longer holds it until the process ends.</p>
 </li>
 </ul>
-<h2 id="v4.3.4-2026-09-04">v4.3.4 — 2026-09-04</h2>
+<h2 id="v4.3.4-2026-09-04">v4.3.4 — 2026-09-04<a class="heading-anchor" href="#v4.3.4-2026-09-04" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 6 of the sweep</strong>, aimed at what round 5 built. Two findings in it, both mine, and one
 older one found while checking that round 5 had broken nothing.</p>
-<h3 id="fixed-5">Fixed</h3>
+<h3 id="fixed-5">Fixed<a class="heading-anchor" href="#fixed-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Disposing a VM now frees a guest parked on <code>Wait.Interrupt</code>.</strong> It did not, and the reason it
 looked like it did is the point: a guest waiting on a SOCKET is woken because <code>Dispose</code> closes
@@ -1178,11 +1198,11 @@ rather than at the missing lowering. It now names the optional and says what to 
 <code>narrow it first, then match the value</code>. Matching an optional with a binding arm is unaffected.</p>
 </li>
 </ul>
-<h2 id="v4.3.2-2026-09-03">v4.3.2 — 2026-09-03</h2>
+<h2 id="v4.3.2-2026-09-03">v4.3.2 — 2026-09-03<a class="heading-anchor" href="#v4.3.2-2026-09-03" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 5 of the sweep</strong>, aimed at 4.3's ownership rebuild and at the specification's own
 sentences. Four findings in the toolchain and two in the documents; the heaviest is again in what
 the release before it built.</p>
-<h3 id="fixed-6">Fixed</h3>
+<h3 id="fixed-6">Fixed<a class="heading-anchor" href="#fixed-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Disposing a VM while its guest is still running no longer throws, and strands nothing.</strong></p>
 <p>A host may do this, and for one case it is the only thing it can do: a guest parked in a
@@ -1215,7 +1235,7 @@ stranding the first debuggee's sockets, children and files. No client should sen
 why the adapter must not be the one to leak when it happens.</p>
 </li>
 </ul>
-<h3 id="documentation">Documentation</h3>
+<h3 id="documentation">Documentation<a class="heading-anchor" href="#documentation" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The specification stopped contradicting itself.</strong> <code>spec/02-grammar.md</code> §3.5 said an
 interface's parent list &quot;holds at most one entry&quot; — false since 2.16, and said the other way
@@ -1229,9 +1249,9 @@ everything it has accumulated on every entry — so a declaration whose initiali
 effect repeats that effect once per entry. Measured: four entries, four executions.</p>
 </li>
 </ul>
-<h2 id="v4.3.1-2026-08-27">v4.3.1 — 2026-08-27</h2>
+<h2 id="v4.3.1-2026-08-27">v4.3.1 — 2026-08-27<a class="heading-anchor" href="#v4.3.1-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 4 of the sweep, aimed at what 4.3.0 rebuilt.</strong> Two findings, and both are 4.3.0's own.</p>
-<h3 id="fixed-7">Fixed</h3>
+<h3 id="fixed-7">Fixed<a class="heading-anchor" href="#fixed-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A disposed VM no longer opens handles it will never release.</strong> <code>Dispose</code> returns early the
 second time, so anything a script acquired AFTER the first call was skipped — the fix for a
@@ -1254,14 +1274,14 @@ sockets and files accumulated in it. Attached rather than launched, nothing is r
 registry is the host's, exactly as the controller only detaches.</p>
 </li>
 </ul>
-<h2 id="v4.3.0-2026-08-27">v4.3.0 — 2026-08-27</h2>
+<h2 id="v4.3.0-2026-08-27">v4.3.0 — 2026-08-27<a class="heading-anchor" href="#v4.3.0-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>A VM owns what its scripts open.</strong> The heaviest finding of the 4.2 sweep, fixed.</p>
-<h3 id="added-2">Added</h3>
+<h3 id="added-2">Added<a class="heading-anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>LangVm</code> is <code>IDisposable</code>, and disposing it closes every socket, child process and file its
 scripts left open.</strong></p>
-<pre><code class="language-csharp">using var vm = new LangVm(new HostOptions { Capabilities = Capability.FileAccess });
-// leaving the block closes whatever the script still held</code></pre>
+<div class="code-block"><pre><code class="language-csharp">using var vm = new LangVm(new HostOptions { Capabilities = Capability.FileAccess });
+// leaving the block closes whatever the script still held</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>A script has no obligation to close what it opens: it may be stopped by an <code>ExecutionBudget</code>,
 it may panic, or it may simply return with a handle in hand. Until now those handles were held
 per THREAD, so neither dropping the VM nor collecting it released them — a host that stopped an
@@ -1274,13 +1294,13 @@ touch another's. The two-VMs-on-two-threads case is a deterministic test now rat
 timing argument.</p>
 </li>
 </ul>
-<h3 id="changed-2">Changed</h3>
+<h3 id="changed-2">Changed<a class="heading-anchor" href="#changed-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A child process is DISOWNED, not killed, when a VM is disposed</strong> — what <code>std.process.close</code>
 already does by hand. Releasing a handle automatically must not mean more than releasing it by
 hand; kill it from the script, or hold the pid in the host.</li>
 </ul>
-<h3 id="deliberately-unchanged">Deliberately unchanged</h3>
+<h3 id="deliberately-unchanged">Deliberately unchanged<a class="heading-anchor" href="#deliberately-unchanged" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>There is no finalizer.</strong> A VM that is merely dropped keeps its handles until the process
 ends. A finalizer here would run against <code>Socket</code>, <code>FileStream</code> and <code>Process</code> objects that have
@@ -1290,11 +1310,11 @@ it. Guide 14 says so plainly instead.</li>
 count and the self-pipe. Only the programmatic <code>interrupt()</code> and the listening flag became
 per-VM, which is what they had always meant; they were per-thread standing in for it.</li>
 </ul>
-<h2 id="v4.2.3-2026-08-27">v4.2.3 — 2026-08-27</h2>
+<h2 id="v4.2.3-2026-08-27">v4.2.3 — 2026-08-27<a class="heading-anchor" href="#v4.2.3-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 3 of the sweep.</strong> No behaviour changed: two gaps the earlier rounds named are now pinned
 by tests, one sentence of the 4.2.1 notes is corrected, and the heaviest finding is recorded
 rather than fixed.</p>
-<h3 id="documentation-1">Documentation</h3>
+<h3 id="documentation-1">Documentation<a class="heading-anchor" href="#documentation-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A correction to the v4.2.1 notes.</strong> They said the zero-<code>max</code> pins live in the CLI suite
 &quot;because a panic ends the program the lyrtest runner is running&quot;. That is not true: <code>lyrtest</code>
@@ -1302,14 +1322,14 @@ runs each test in a fresh instance, reports a panic as a FAIL with its backtrace
 one raised deep under the scheduler — and carries on. The real reason is that <code>std.test</code> has no
 expect-a-panic assertion, so a panic can only ever be a red test there.</li>
 </ul>
-<h3 id="testing">Testing</h3>
+<h3 id="testing">Testing<a class="heading-anchor" href="#testing" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Two questions the sweep had answered with prose are answered with pins.</strong> A host granted only
 <code>fileAccess</code> cannot run a <code>std.io.stream</code> script — the refusal comes by the time it runs, not at
 compile time — and an <code>ExecutionBudget</code> does reach inside a task that is waiting on a file,
 stopping the drain with <code>LYR-CAP0002</code> rather than letting it wait its way out of the budget.</li>
 </ul>
-<h3 id="known-not-fixed">Known, not fixed</h3>
+<h3 id="known-not-fixed">Known, not fixed<a class="heading-anchor" href="#known-not-fixed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A guest's OS handles outlive the guest.</strong> A file opened through <code>std.io.stream</code> and not closed
 stays open for the lifetime of the thread — measured surviving a budget stop, a guest panic, an
@@ -1319,10 +1339,10 @@ an untrusted script is therefore left holding handles the guest opened. The fix 
 resource ownership rather than per-thread, which is a design decision; it is recorded in
 <code>STATUS.md</code> under §Still open.</li>
 </ul>
-<h2 id="v4.2.2-2026-08-27">v4.2.2 — 2026-08-27</h2>
+<h2 id="v4.2.2-2026-08-27">v4.2.2 — 2026-08-27<a class="heading-anchor" href="#v4.2.2-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 2 of the sweep.</strong> One diagnostic fixed, one limit documented, and two language questions
 recorded rather than answered — deciding them is not a sweep's job.</p>
-<h3 id="fixed-8">Fixed</h3>
+<h3 id="fixed-8">Fixed<a class="heading-anchor" href="#fixed-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A diagnostic no longer tells you to wait for a newer compiler when your program is simply
 wrong.</strong> <code>x == null</code>, <code>x ?? y</code> and <code>x ??= y</code> on a value that is not optional reported
@@ -1336,25 +1356,25 @@ monomorphization knows. The code stays <code>LYR-IR0001</code> — codes are sta
 where the default category was false.</p>
 </li>
 </ul>
-<h3 id="documentation-2">Documentation</h3>
+<h3 id="documentation-2">Documentation<a class="heading-anchor" href="#documentation-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>An f-string interpolation holds a scalar, and the guide now says so.</strong> <code>f&quot;{p}&quot;</code> on a struct
 is refused even when the type conforms to <code>Display</code>, while <code>println(p)</code> works through the
 constraint. v4.1.0 made that gap felt rather than created it, by giving <code>Instant</code> and <code>Duration</code>
 a <code>Display</code>; guide 2 and guide 13 now state the limit and show <code>.show()</code> as the way through.</li>
 </ul>
-<h3 id="probed-and-clean">Probed and clean</h3>
+<h3 id="probed-and-clean">Probed and clean<a class="heading-anchor" href="#probed-and-clean" aria-label="Link to this section">#</a></h3>
 <p>Round 1's own fix re-checked: the guard's panic is NOT catchable as an <code>IoError</code>, and a computed
 <code>max</code> walking down to exactly one still reads. Beyond that: a <code>LineReader</code> walked inside a
 coroutine that is itself pulled from a task — a chain in a chain, with the file read at the bottom
 yielding past the inner chain to the scheduler; the same walk through <code>map</code> and <code>filter</code>; one
 handle used across two separate <code>run()</code> calls; fifty queued writes all landing; and the time types
 carried through a coroutine by value.</p>
-<h2 id="v4.2.1-2026-08-27">v4.2.1 — 2026-08-27</h2>
+<h2 id="v4.2.1-2026-08-27">v4.2.1 — 2026-08-27<a class="heading-anchor" href="#v4.2.1-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>The sweep after 4.1.0 and 4.2.0.</strong> Ten probe groups against what the two releases added; one
 real finding, fixed failing-test-first, and it turned out to be older and wider than the release
 that surfaced it.</p>
-<h3 id="fixed-9">Fixed</h3>
+<h3 id="fixed-9">Fixed<a class="heading-anchor" href="#fixed-9" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A <code>readSome</code> of zero or fewer bytes no longer returns one byte.</strong> The natives clamped <code>max</code>
 into <code>[1, 1MB]</code>, so asking for nothing handed back a byte nobody asked for. A caller computing
@@ -1371,7 +1391,7 @@ value to return instead: an empty array already means EOF, and <code>null</code>
 with a reason behind it. <code>max</code> of one is unchanged and still reads one byte.</p>
 </li>
 </ul>
-<h3 id="probed-and-clean-1">Probed and clean</h3>
+<h3 id="probed-and-clean-1">Probed and clean<a class="heading-anchor" href="#probed-and-clean-1" aria-label="Link to this section">#</a></h3>
 <p>Worth not re-running: two tasks sharing one handle (300 of 300 bytes, both finish); a 200 000-byte
 line and a CRLF pair split across the 64 KB refill boundary (exact); 2 000 open/close rounds with
 no descriptor leak; a directory opened as a file, and a write to a read-only handle, both refused
@@ -1379,24 +1399,24 @@ with the twin naming why; <code>close</code> while a read is outstanding — the
 answers <code>null</code> rather than taking the process down; reads after EOF staying empty; <code>create</code>
 truncating; the time conformances at both ends of <code>int</code>, including <code>sortList</code>, <code>Set</code> and <code>Map</code>;
 the whole stdlib suite under <code>LYRIC_JIT=1</code>; and a packed executable.</p>
-<h2 id="v4.2.0-2026-08-27">v4.2.0 — 2026-08-27</h2>
+<h2 id="v4.2.0-2026-08-27">v4.2.0 — 2026-08-27<a class="heading-anchor" href="#v4.2.0-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>Open files, read and written in pieces, inside tasks</strong> — and a scheduler bug the feature's own
 test exposed. Additive: nothing was deprecated or removed, and no existing program changes
 meaning.</p>
-<h3 id="added-3">Added</h3>
+<h3 id="added-3">Added<a class="heading-anchor" href="#added-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.io.stream</code> — a file HANDLE, and it waits without blocking the thread.</strong> <code>std.io.file</code>
 reads a file in one call and holds the thread while it does. That is right for a config file
 and wrong for two things: a file too large to hold, and a program with tasks, where one
 blocking read stalls every other task.</p>
-<pre><code class="language-lyr">let f = stream.open(path)!;
+<div class="code-block"><pre><code class="language-lyr">let f = stream.open(path)!;
 let reader = stream.lineReader(f);
 while (true) {
     let line = reader.next();
     if (line == null) { break; }
     // …
 }
-stream.close(f);</code></pre>
+stream.close(f);</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>open</code>, <code>create</code>, <code>openAppend</code>, <code>readSome</code>, <code>write</code>, <code>close</code>, each with its <code>OrThrow</code> twin per
 §9.0. <code>readSome</code> speaks the 2.14 three truths — bytes are bytes, an EMPTY array is the end of
 the file, <code>null</code> is a failure. The waiting happens INSIDE the module, so no signature says
@@ -1424,7 +1444,7 @@ calls <code>text</code>. It is the <code>std.io.path</code> split of 4.0 in the 
 capability and moved out, a handle costs an extra one and stays out.</p>
 </li>
 </ul>
-<h3 id="fixed-10">Fixed</h3>
+<h3 id="fixed-10">Fixed<a class="heading-anchor" href="#fixed-10" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A task yielding <code>Wait.Now</code> in a loop no longer starves every other kind of wait.</strong>
 <code>std.task.run</code> reached its poll only with an EMPTY run queue, and the poll is the one place a
@@ -1438,20 +1458,20 @@ still looked at every round. Pinned in <code>task_tests</code> with a 5ms sleepe
 spinner — the bound is the assertion, because without the fix the loop never ends.</p>
 </li>
 </ul>
-<h2 id="v4.1.0-2026-08-27">v4.1.0 — 2026-08-27</h2>
+<h2 id="v4.1.0-2026-08-27">v4.1.0 — 2026-08-27<a class="heading-anchor" href="#v4.1.0-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong><code>Instant</code> and <code>Duration</code> join the library's conformances.</strong> Additive: no existing program
 changes meaning, and nothing was deprecated or removed.</p>
-<h3 id="added-4">Added</h3>
+<h3 id="added-4">Added<a class="heading-anchor" href="#added-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>Instant</code> and <code>Duration</code> conform to <code>Equatable</code>, <code>Ordered</code>, <code>Hashable</code> and <code>Display</code>.</strong>
 Every other value type in the library has carried these; the two time types never did, so
 comparing two instants meant unwrapping both to <code>epochMillis()</code>, sorting a <code>List&lt;Instant&gt;</code>
 was not possible at all, and neither type could be printed or used as a <code>Map</code> key.</p>
-<pre><code class="language-lyr">if (started &lt; finished) {              // Ordered
+<div class="code-block"><pre><code class="language-lyr">if (started &lt; finished) {              // Ordered
     println(finished.since(started));  // Display -&gt; "3500ms"
 }
 sortList(stamps);                      // the reason Ordered is on the type
-seen.set(finished, "done");            // Hashable</code></pre>
+seen.set(finished, "done");            // Hashable</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>Instant.show()</code> is the text <code>iso()</code> writes — the one textual form the type has.
 <code>Duration.show()</code> is the millisecond count with its unit (<code>3500ms</code>, <code>-500ms</code>), NOT a scaled
 <code>3.5s</code>: the type counts whole milliseconds, and a rendering that divides them promises a
@@ -1463,10 +1483,10 @@ operator beside them would be a second way to write one calculation; <code>Insta
 <code>Duration</code> besides, which the homogeneous operator interfaces do not express.</p>
 </li>
 </ul>
-<h2 id="v4.0.1-2026-08-27">v4.0.1 — 2026-08-27</h2>
+<h2 id="v4.0.1-2026-08-27">v4.0.1 — 2026-08-27<a class="heading-anchor" href="#v4.0.1-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p><strong>The sweep after 4.0.0.</strong> Eight probes against what the major added; four real findings, all
 fixed failing-test-first. Nothing in the language or the format changed.</p>
-<h3 id="fixed-11">Fixed</h3>
+<h3 id="fixed-11">Fixed<a class="heading-anchor" href="#fixed-11" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A read of a CLOSED socket no longer crashes the process.</strong> <code>netReadReady</code> answered &quot;no
 bytes&quot; for a descriptor the table does not know without recording a reason, so the previous
@@ -1492,7 +1512,7 @@ another VM was waiting for it. Listening is counted now, and the count moves on 
 conversion overflowed into a negative number, which <code>Select</code> reads as &quot;no deadline&quot;; the
 clamp now happens before the multiplication.</li>
 </ul>
-<h2 id="v4.0.0-2026-08-27">v4.0.0 — 2026-08-27</h2>
+<h2 id="v4.0.0-2026-08-27">v4.0.0 — 2026-08-27<a class="heading-anchor" href="#v4.0.0-2026-08-27" aria-label="Link to this section">#</a></h2>
 <p>The major (the basket is <code>lyric#121</code>, decided 2026-08-25 and delivered whole). One sentence
 carries it: <strong><code>yield</code> works from any call depth, and everything the standard library waits
 for is built on that.</strong> Coroutines became stackful, <code>std.task</code> turned them into cooperative
@@ -1500,7 +1520,7 @@ tasks, and TCP, UDP, child processes and Ctrl+C are all &quot;a task yields a <c
 syntax, no threads, no second mechanism. Every language rule landed spec-first
 (<code>lyric-spec#26</code>–<code>#28</code>); format 3.6 → 4.0; a 4.0 runtime runs every 3.x module unchanged, a
 3.x runtime rejects 4.0 modules — which is the correct answer.</p>
-<h3 id="added-5">Added</h3>
+<h3 id="added-5">Added<a class="heading-anchor" href="#added-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Stackful coroutines.</strong> A coroutine is a chain of captured frames, and <code>yield</code> works from
 ANY call depth beneath a running <code>resume</code> — a helper can wait so its callers do not have to,
@@ -1570,7 +1590,7 @@ March. <code>null</code> answers whether; <code>fromIsoOrThrow</code> names the 
 §9.0's twin doctrine). Written in Lyric, the exact inverse of <code>iso()</code>'s civil-from-days.</p>
 </li>
 </ul>
-<h3 id="moved">Moved</h3>
+<h3 id="moved">Moved<a class="heading-anchor" href="#moved" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The path helpers left <code>std.io.file</code> for <code>std.io.path</code></strong> — <code>joinPath</code>, <code>fileName</code>,
 <code>parentDir</code>, <code>extension</code>, <code>stem</code>, <code>withExtension</code>, <code>isAbsolute</code>, unchanged in behavior.
@@ -1579,7 +1599,7 @@ capability — a sandboxed guest can assemble the path it hands its host without
 granted <code>fileAccess</code>. The old names in <code>io.file</code> are gone, not doubled; the 4.0 major
 pays the rename.</li>
 </ul>
-<h3 id="removed-the-clocks-came-due">Removed — the clocks came due</h3>
+<h3 id="removed-the-clocks-came-due">Removed — the clocks came due<a class="heading-anchor" href="#removed-the-clocks-came-due" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>listDir</code> is gone</strong>, as its <code>until = &quot;4.0&quot;</code> promised since 3.7: it answered an empty
 array to both &quot;empty&quot; and &quot;unreadable&quot;. <code>entries</code> says <code>null</code>, <code>entriesOrThrow</code> says why.
@@ -1588,7 +1608,7 @@ Modules compiled before 4.0 still bind the native.</li>
 announced: a handle is issued, not assembled — the declaring module offers a constructor
 function for values rebuilt from stored numbers.</li>
 </ul>
-<h3 id="fixed-12">Fixed</h3>
+<h3 id="fixed-12">Fixed<a class="heading-anchor" href="#fixed-12" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A module-qualified call sees the whole overload set.</strong> Since 3.0, <code>net.localPort(x)</code>
 through a module alias bound only the FIRST function of the name and refused the call with
@@ -1596,10 +1616,10 @@ a type mismatch, while the selective import chose correctly — overload resolut
 on the import style, against §4.3a. Surfaced by UDP's <code>localPort</code>/<code>close</code> sharing their
 TCP names; the qualified route now collects the same candidate set.</li>
 </ul>
-<h2 id="v3.9.1-2026-08-25">v3.9.1 — 2026-08-25</h2>
+<h2 id="v3.9.1-2026-08-25">v3.9.1 — 2026-08-25<a class="heading-anchor" href="#v3.9.1-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><strong>The sweep after 3.9.0</strong> (spec: <code>lyric-spec#25</code>). Twelve probes; two real findings and one
 recovery wart, all three fixed failing-test-first.</p>
-<h3 id="fixed-13">Fixed</h3>
+<h3 id="fixed-13">Fixed<a class="heading-anchor" href="#fixed-13" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>An attribute field no row can hold is refused instead of crashing the compiler</strong>
 (<code>LYR-SEM0096</code>). <code>struct Odd :: [OnFunction] { n: ?int }</code> with <code>@Odd { n = 3 }</code> passed the
@@ -1616,11 +1636,11 @@ the conformance now, so it lands with whoever ships the attribute.</li>
 parenthesis; before, the leftovers reached the declaration parser, which blamed the
 attribute for missing its declaration (<code>LYR-PAR0042</code>) on top of the real message.</li>
 </ul>
-<h2 id="v3.9.0-2026-08-25">v3.9.0 — 2026-08-25</h2>
+<h2 id="v3.9.0-2026-08-25">v3.9.0 — 2026-08-25<a class="heading-anchor" href="#v3.9.0-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><strong>Attributes: one value in parentheses, and the group spelling.</strong> The twin of <code>lyric-spec#24</code>.
 No format change — the row of a positional use is byte-identical to its braces twin, so
 nothing about the bytecode, its readers or a host changes.</p>
-<h3 id="added-6">Added</h3>
+<h3 id="added-6">Added<a class="heading-anchor" href="#added-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>@On(Event.Damage)</code></strong> — an attribute takes its one value positionally (spec §4.7). The
 parenthesized form carries exactly one value under the existing value rules and fills the
@@ -1634,26 +1654,26 @@ group, behind the new token <code>@[</code> (spec §1.1, §2). The group is the 
 spelling declares: the parser flattens it, the rows land in written order, and the
 one-per-attribute rule counts across both spellings.</li>
 </ul>
-<h3 id="changed-3">Changed</h3>
+<h3 id="changed-3">Changed<a class="heading-anchor" href="#changed-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>lyric fmt</code> canonicalizes attribute lists</strong>: two or more attributes on one declaration
 take the group shape, a single-entry group unfolds to <code>@Name</code>, and a group that outgrows
 the line breaks one entry per line. Module-header attributes keep their stacked lines.</li>
 </ul>
-<h3 id="documentation-3">Documentation</h3>
+<h3 id="documentation-3">Documentation<a class="heading-anchor" href="#documentation-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 15 documents both forms; <code>docs/Grammar.md</code> mirrors the amended spec chapter.</li>
 </ul>
-<h2 id="v3.8.2-2026-08-25">v3.8.2 — 2026-08-25</h2>
+<h2 id="v3.8.2-2026-08-25">v3.8.2 — 2026-08-25<a class="heading-anchor" href="#v3.8.2-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><strong>The release 3.8.1 could not be.</strong> The <code>v3.8.1</code> tag points at a tree whose README still said
 3.8.0, and the release gate did its job: the version test failed on both platforms and no
 archives were published. This release is that tree with the README telling the truth — nothing
 else changed. There is no v3.8.1 download, and the tag stays as the record of why.</p>
-<h2 id="v3.8.1-2026-08-25">v3.8.1 — 2026-08-25</h2>
+<h2 id="v3.8.1-2026-08-25">v3.8.1 — 2026-08-25<a class="heading-anchor" href="#v3.8.1-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><em>Tagged, never released — the gate refused it (see v3.8.2, which carries this content).</em></p>
 <p><strong>The sweep after 3.8.0.</strong> One finding, one cause, two faces: a global initializer was checked
 as if it stood in no module at all.</p>
-<h3 id="fixed-14">Fixed</h3>
+<h3 id="fixed-14">Fixed<a class="heading-anchor" href="#fixed-14" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The inward privilege reaches global initializers</strong> (<code>LYR-SEM0093</code>). <code>let g = 42 as Entity;</code>
 at module scope compiled without the 3.8.0 warning — a global's initializer is checked before
@@ -1663,12 +1683,12 @@ never imported</strong>: <code>let n = &quot;ab&quot;.length();</code> with no i
 function body was refused. Both positions now follow the rules the rest of the language
 follows — the cast warns toward its 4.0 refusal, the extension needs its import.</li>
 </ul>
-<h2 id="v3.8.0-2026-08-25">v3.8.0 — 2026-08-25</h2>
+<h2 id="v3.8.0-2026-08-25">v3.8.0 — 2026-08-25<a class="heading-anchor" href="#v3.8.0-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><strong>Round 3: the opaque clock.</strong> <code>opaque type</code> has promised since 1.15 that &quot;a script cannot
 forge one&quot; — and any module that could see the alias could: <code>42 as Entity</code> compiled anywhere.
 This release starts the clock that closes the hole, on the warn-then-error path <code>LYR-SEM0074</code>
 took into 2.0. No format change; no correct program changes meaning today.</p>
-<h3 id="added-7">Added</h3>
+<h3 id="added-7">Added<a class="heading-anchor" href="#added-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Making an opaque value is the declaring module's privilege</strong> (<code>LYR-SEM0093</code>, spec §3.5,
 <code>lyric-spec#23</code>). The INWARD cast — <code>value as Entity</code> — warns outside the module that
@@ -1681,25 +1701,25 @@ function (<code>pub fn entityFromRaw(raw: int): Entity</code>), and issuing stay
 warning now, rather than the error, is what gives running code a line of releases to move.</p>
 </li>
 </ul>
-<h3 id="also-in-this-release">Also in this release</h3>
+<h3 id="also-in-this-release">Also in this release<a class="heading-anchor" href="#also-in-this-release" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>The M35 sweep ran and found nothing; its two probes with pin value land as stdlib tests
 (no stale error classification across two failures; <code>removeOrThrow</code> keeps <code>remove</code>'s
 success-when-never-existed semantics). Per the pipeline, the loop exits without a patch.</li>
 </ul>
-<h3 id="documentation-4">Documentation</h3>
+<h3 id="documentation-4">Documentation<a class="heading-anchor" href="#documentation-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 12 stops claiming a script &quot;can neither forge one&quot; — it could, until now — and
 documents the privilege, the clock, and the constructor pattern.</li>
 </ul>
-<h2 id="v3.7.0-2026-08-25">v3.7.0 — 2026-08-25</h2>
+<h2 id="v3.7.0-2026-08-25">v3.7.0 — 2026-08-25<a class="heading-anchor" href="#v3.7.0-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p><strong>M35 — the reason.</strong> The gap <code>std.io.file</code> has carried since 2.14 — &quot;a missing file and a
 permission denied look the same&quot; — closes, and it closes as a LIBRARY DOCTRINE rather than a
 one-module patch (spec §9.0, <code>lyric-spec#22</code>): a value answers <em>whether</em>, a throw answers <em>why</em>.
 Everything is additive — no silent form changes, no format change (bytecode stays 3.6) — and
 every twin derives from the same implementation as its silent sibling, so the two can never
 drift.</p>
-<h3 id="added-8">Added</h3>
+<h3 id="added-8">Added<a class="heading-anchor" href="#added-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.io.error</code></strong> — <code>IoError</code> and <code>IoErrorKind</code>, the reason an I/O operation failed: which
 kind (<code>NotFound</code>, <code>PermissionDenied</code>, <code>InvalidPath</code>, <code>Other</code> — a matchable enum behind a
@@ -1730,29 +1750,29 @@ character offset and what a canonical string would have had there.</p>
 <li><p><strong><code>std.string.utf8DecodeOrThrow</code></strong> — a <code>Utf8Error</code> naming the byte that broke the sequence.</p>
 </li>
 </ul>
-<h3 id="deliberately-unchanged-1">Deliberately unchanged</h3>
+<h3 id="deliberately-unchanged-1">Deliberately unchanged<a class="heading-anchor" href="#deliberately-unchanged-1" aria-label="Link to this section">#</a></h3>
 <p><code>parseInt</code> and <code>parseFloat</code> stay <code>?T</code> alone — the reason of a five-character input is the input.
 <code>std.os</code> stays silent throughout: an unset variable, an unanswered <code>hostName</code> — <code>null</code> IS the
 whole truth there. <code>Map.get</code>, <code>List</code> and the option helpers keep absence as a value, and panics
 keep programming errors.</p>
-<h3 id="fixed-15">Fixed</h3>
+<h3 id="fixed-15">Fixed<a class="heading-anchor" href="#fixed-15" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>An import mentioned only in a PATTERN warned as unused</strong> (<code>LYR-SEM0072</code>). <code>match (e.kind)</code>
 over an imported enum — the exact shape the new convention recommends — left the import
 &quot;unused&quot;, which under <code>--deny-warnings</code> fails the build. The 3.3.0 type-path fix, one node
 kind further: a pattern's path is strings, and its qualifier is recorded now.</li>
 </ul>
-<h3 id="documentation-5">Documentation</h3>
+<h3 id="documentation-5">Documentation<a class="heading-anchor" href="#documentation-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 10 gains &quot;Whether, or why&quot; — both shapes side by side, <code>??</code> for the fallback and
 <code>match (e.kind)</code> for the reason. Guide 13 lists <code>std.io.error</code>, the twin convention, and the
 <code>listDir</code> deprecation.</li>
 </ul>
-<h2 id="v3.6.1-2026-08-25">v3.6.1 — 2026-08-25</h2>
+<h2 id="v3.6.1-2026-08-25">v3.6.1 — 2026-08-25<a class="heading-anchor" href="#v3.6.1-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p>The sweep after 3.6.0, per the pipeline: adversarial probes against what the four changes make
 newly reachable. Two findings, both fixed with a failing test first; a second probe wave over
 the fixes found nothing.</p>
-<h3 id="fixed-16">Fixed</h3>
+<h3 id="fixed-16">Fixed<a class="heading-anchor" href="#fixed-16" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric fmt</code> no longer strips the type from <code>catch (_: Boom)</code>.</strong> The clause printer read a
 null binding name as &quot;the whole binding is <code>_</code>&quot; and dropped the annotation — a selective
@@ -1768,19 +1788,19 @@ that is really a language rule. Both doors now say the same thing, and <code>m.i
 position — stays untouched.</p>
 </li>
 </ul>
-<h3 id="noted-not-changed">Noted, not changed</h3>
+<h3 id="noted-not-changed">Noted, not changed<a class="heading-anchor" href="#noted-not-changed" aria-label="Link to this section">#</a></h3>
 <p>Three pre-existing edges the sweep recorded in <code>STATUS.md</code> rather than fixing, because each
 needs a decision before code: a transparent type alias is refused in a <code>::</code> list although §3.5
 says aliases serve everywhere; a fully substituted static method as a VALUE
 (<code>let f = List&lt;int&gt;.empty;</code>) is an <code>LYR-IR0001</code> whose message names <code>&lt;?&gt;</code>; and a duplicate
 CONSTRAINT entry (<code>&lt;T :: [Ord, Ord]&gt;</code>) is silently deduplicated — the 3.6.0 list rule
 deliberately covers conformance and parent lists only.</p>
-<h2 id="v3.6.0-2026-08-25">v3.6.0 — 2026-08-25</h2>
+<h2 id="v3.6.0-2026-08-25">v3.6.0 — 2026-08-25<a class="heading-anchor" href="#v3.6.0-2026-08-25" aria-label="Link to this section">#</a></h2>
 <p>The toolchain twin of the specification round <code>lyric-spec#21</code>: the inference rules are written
 down in spec §8.3, and the two places where the compiler silently chose or silently accepted now
 say so out loud. No format change — the bytecode stays <strong>3.6</strong> — and no correct, order-independent
 program changes meaning.</p>
-<h3 id="fixed-17">Fixed</h3>
+<h3 id="fixed-17">Fixed<a class="heading-anchor" href="#fixed-17" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The order of a <code>::</code> list no longer decides a call</strong> (<code>LYR-SEM0092</code>). Type-argument inference
 through a conformance took the FIRST conformance in declaration order, so with
@@ -1813,7 +1833,7 @@ documented refusal (<code>LYR-IR0001</code>) instead of the crash.</p>
 lambda that calls it.</p>
 </li>
 </ul>
-<h3 id="documentation-6">Documentation</h3>
+<h3 id="documentation-6">Documentation<a class="heading-anchor" href="#documentation-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 7 stops claiming that <code>v.mul(2.0)</code> is ambiguous (it resolves by the overload rules since
 3.0, exactly where <code>v * 2.0</code> does) and that the arithmetic interfaces are &quot;the one place&quot; a
@@ -1822,15 +1842,15 @@ the release that wrote them.</li>
 <li>Guide 8 gains inference through a conformance, the several-conformances refusal and its
 explicit-argument way out, and the rule that a generic function is not a function value.</li>
 </ul>
-<h2 id="v3.5.0-2026-08-24">v3.5.0 — 2026-08-24</h2>
+<h2 id="v3.5.0-2026-08-24">v3.5.0 — 2026-08-24<a class="heading-anchor" href="#v3.5.0-2026-08-24" aria-label="Link to this section">#</a></h2>
 <p>The standard library learns structured data: JSON in and out, and the binary-to-text encodings
 beside it. Both modules are written in Lyric; no language change, no format change — with one
 exception underneath, where <code>std.string.parseFloat</code> had to become native to make the numbers
 honest.</p>
-<h3 id="added-9">Added</h3>
+<h3 id="added-9">Added<a class="heading-anchor" href="#added-9" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.json</code> — reading and writing JSON (RFC 8259).</strong> One value type carries a whole document:</p>
-<pre><code class="language-lyr">import std.json { JsonValue, parse, serialize };</code></pre>
+<div class="code-block"><pre><code class="language-lyr">import std.json { JsonValue, parse, serialize };</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>JsonValue</code> is an enum over the six JSON shapes, with arrays as <code>List&lt;JsonValue&gt;</code> and objects
 as <code>Map&lt;string, JsonValue&gt;</code> — the existing collections, not a second container API. Accessors
 (<code>asString</code>, <code>asInt</code>, <code>asFloat</code>, <code>asBool</code>, <code>asArray</code>, <code>asObject</code>, <code>at</code>, <code>field</code>, <code>isNull</code>)
@@ -1863,7 +1883,7 @@ characters outside the alphabet, and base64 refuses padding whose unused bits ar
 so accepted input is exactly what the encoder produces.</p>
 </li>
 </ul>
-<h3 id="changed-4">Changed</h3>
+<h3 id="changed-4">Changed<a class="heading-anchor" href="#changed-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.string.parseFloat</code> is native now — correctly rounded, exponent-capable.</strong> The Lyric
 predecessor summed fractional digits one by one, which drifts by an ulp on long fractions,
@@ -1880,17 +1900,17 @@ name — the designed forward path, as with <code>co.next()</code> in 2.2.0 — 
 calls <code>parseFloat</code> loads everywhere it always did.</p>
 </li>
 </ul>
-<h3 id="documentation-7">Documentation</h3>
+<h3 id="documentation-7">Documentation<a class="heading-anchor" href="#documentation-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 13 gains the two module sections and their rows in the module table, and its
 capabilities line stops naming <code>std.io.net</code> — a module that does not exist.</li>
 </ul>
-<h2 id="v3.4.1-2026-08-24">v3.4.1 — 2026-08-24</h2>
+<h2 id="v3.4.1-2026-08-24">v3.4.1 — 2026-08-24<a class="heading-anchor" href="#v3.4.1-2026-08-24" aria-label="Link to this section">#</a></h2>
 <p>A ground-up bug sweep through the pipeline. Every fix carries a failing test written first, and
 none changes the behaviour of a correct, documented program — what they change is that malformed
 input, whether hand-written source or crafted bytecode, is now refused with a message instead of
 crashing, corrupting, or slipping through.</p>
-<h3 id="fixed-18">Fixed</h3>
+<h3 id="fixed-18">Fixed<a class="heading-anchor" href="#fixed-18" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A Unicode escape past the last scalar no longer crashes the compiler.</strong> <code>&quot;\u{80000000}&quot;</code> —
 eight hex digits with the high bit set — wrapped to a negative number and took the compiler
@@ -1935,19 +1955,19 @@ point to sixteen bits. It now crosses as its code-point integer — a host askin
 a checked error, one asking for <code>int</code> gets the whole code point.</p>
 </li>
 </ul>
-<h3 id="docs">Docs</h3>
+<h3 id="docs">Docs<a class="heading-anchor" href="#docs" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>The guide called <code>int</code> an alias for <code>int64</code>; both are distinct types of the same width, as the
 specification says. A literal adapts to either, a variable crosses with <code>as</code>.</li>
 </ul>
-<h3 id="added-10">Added</h3>
+<h3 id="added-10">Added<a class="heading-anchor" href="#added-10" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A chain can be started from an array, a range, or a table with holes in it.</strong> <code>std.iter</code>
 gains four entrances:</p>
-<pre><code class="language-lyr">over(xs).map(f)                 // an array
+<div class="code-block"><pre><code class="language-lyr">over(xs).map(f)                 // an array
 range(1, 4)                     // what '1..4' walks in a loop
 rangeInclusive(1, 4)            // what '1..=4' walks
-compact(slots).map(f)           // the non-null values of a '(?T)[]'</code></pre>
+compact(slots).map(f)           // the non-null values of a '(?T)[]'</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The adapters have been methods since 2.17, but the three built-in forms could not start a
 pipeline: an array and a string have no declaration to hang an <code>Iterable</code> conformance on, and a
 range is not a value at all — <code>a..b</code> is a loop head, so <code>(a..b).iter()</code> is not something that
@@ -1962,13 +1982,13 @@ would need <code>??T</code>, and <code>?</code> does not nest. Reading the slots
 distinction available. It is lazy like every other adapter.</p>
 </li>
 </ul>
-<h2 id="v3.3.0-2026-08-24">v3.3.0 — 2026-08-24</h2>
-<h3 id="fixed-19">Fixed</h3>
+<h2 id="v3.3.0-2026-08-24">v3.3.0 — 2026-08-24<a class="heading-anchor" href="#v3.3.0-2026-08-24" aria-label="Link to this section">#</a></h2>
+<h3 id="fixed-19">Fixed<a class="heading-anchor" href="#fixed-19" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A module that only CALLS through an interface no longer fails to load.</strong> A library — an
 interface, a class calling through it, and the implementing left to whoever imports it —
 produced a <code>.lyrbc</code> its own loader refused:</p>
-<pre><code>function 'kit.props.Field.take' at 70: stack depth 5 exceeds the declared maximum of 4</code></pre>
+<div class="code-block"><pre><code>function 'kit.props.Field.take' at 70: stack depth 5 exceeds the declared maximum of 4</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The bytecode was correct. The loader reads a <code>callvirt</code>'s argument count off an Impls row,
 because every implementation of a slot shares its signature and the Types section carries slot
 names alone; with nothing implementing the interface there is no row, and the missing count was
@@ -2020,19 +2040,19 @@ yet&quot;</em>. The message names the construct; the category is a note beneath 
 </li>
 <li><p><strong>A keyword written where a name belongs says so.</strong> <code>keep.resume();</code> reported <code>expected member name after '.', got Resume</code> — the way a parser talks about a typo, which costs a reader a look at
 the spelling before they suspect the word. The identifier expectations now carry a note:</p>
-<pre><code>note: 'resume' is a keyword and cannot be used as a name</code></pre>
+<div class="code-block"><pre><code>note: 'resume' is a keyword and cannot be used as a name</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Only those: <code>got Return</code> where a <code>;</code> was expected is not a naming problem.</p>
 </li>
 </ul>
-<h3 id="added-11">Added</h3>
+<h3 id="added-11">Added<a class="heading-anchor" href="#added-11" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>lyric check &lt;file&gt; --emit</code></strong> answers the question plain <code>check</code> cannot: not &quot;does this
 program compile&quot; but &quot;does the module it produces LOAD&quot;. It emits, reads back, and writes
 nothing. For a project that compiles every one of its files as an entry — to read each file's
 attributes — that was the missing invariant.</li>
 </ul>
-<h2 id="v3.2.0-2026-08-23">v3.2.0 — 2026-08-23</h2>
-<h3 id="added-12">Added</h3>
+<h2 id="v3.2.0-2026-08-23">v3.2.0 — 2026-08-23<a class="heading-anchor" href="#v3.2.0-2026-08-23" aria-label="Link to this section">#</a></h2>
+<h3 id="added-12">Added<a class="heading-anchor" href="#added-12" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A host can read and write a module's globals</strong>: <code>LoadedProgram.GlobalCount</code>, <code>ReadGlobal(int)</code>
 and <code>WriteGlobal(int, LyrValue)</code>.</p>
@@ -2047,8 +2067,8 @@ nobody can explain rather than an error. <code>Module.Globals</code> carries the
 to have looked.</p>
 </li>
 </ul>
-<h2 id="v3.1.0-2026-08-23">v3.1.0 — 2026-08-23</h2>
-<h3 id="added-13">Added</h3>
+<h2 id="v3.1.0-2026-08-23">v3.1.0 — 2026-08-23<a class="heading-anchor" href="#v3.1.0-2026-08-23" aria-label="Link to this section">#</a></h2>
+<h3 id="added-13">Added<a class="heading-anchor" href="#added-13" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Packed programs run on macOS</strong> (#54). <code>lyric pack</code> produced a working executable on Windows
 and Linux and a dead one on macOS: a Mach-O declares its own extent in its load commands, and
@@ -2072,8 +2092,8 @@ loader would kill. Packing ON macOS FOR another platform works as it always did.
 its signature — the part no test elsewhere can answer.</p>
 </li>
 </ul>
-<h2 id="v3.0.2-2026-08-23">v3.0.2 — 2026-08-23</h2>
-<h3 id="fixed-20">Fixed</h3>
+<h2 id="v3.0.2-2026-08-23">v3.0.2 — 2026-08-23<a class="heading-anchor" href="#v3.0.2-2026-08-23" aria-label="Link to this section">#</a></h2>
+<h3 id="fixed-20">Fixed<a class="heading-anchor" href="#fixed-20" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The build sometimes produced a <code>lyric pack</code> that could not pack</strong> (#101). Intermittent on
 Linux, on an unchanged tree, and the message pointed at the packer — where nothing was wrong.</p>
@@ -2094,10 +2114,10 @@ platform writes to <code>bin/&lt;config&gt;/&lt;tfm&gt;/&lt;rid&gt;/</code>, so 
 so, in the build, instead of shipping an archive whose driver could not pack.</p>
 </li>
 </ul>
-<h2 id="v3.0.1-2026-08-23">v3.0.1 — 2026-08-23</h2>
+<h2 id="v3.0.1-2026-08-23">v3.0.1 — 2026-08-23<a class="heading-anchor" href="#v3.0.1-2026-08-23" aria-label="Link to this section">#</a></h2>
 <p><strong>The first sweep after the major</strong>, and the reason the pipeline now has one: four defects, none
 of which a test had asked about, all in what the new features do to EACH OTHER.</p>
-<h3 id="fixed-21">Fixed</h3>
+<h3 id="fixed-21">Fixed<a class="heading-anchor" href="#fixed-21" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Static methods did not overload.</strong> <code>Id.of(7)</code> beside <code>Id.of(&quot;seven&quot;)</code> took the first
 declaration and then failed to type the argument. A static call names the type rather than
@@ -2125,7 +2145,7 @@ fires when two of them share a name AND their parameters, which is the case noth
 apart.</p>
 </li>
 </ul>
-<h3 id="documentation-8">Documentation</h3>
+<h3 id="documentation-8">Documentation<a class="heading-anchor" href="#documentation-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Guide 13 no longer says the language has no overloading. The <code>minInt</code>/<code>clampInt</code> family keeps
 its names — they were chosen when that was true — and the chapter says so rather than pretending
@@ -2135,7 +2155,7 @@ future major version&quot;. It became one in 2.0.</li>
 <li>Guide 3 gains where overloading works (statics and extensions included), that an import brings
 the whole set, and that <code>@Deprecated</code> sits on one overload rather than on the name.</li>
 </ul>
-<h2 id="v3.0.0-2026-08-23">v3.0.0 — 2026-08-23</h2>
+<h2 id="v3.0.0-2026-08-23">v3.0.0 — 2026-08-23<a class="heading-anchor" href="#v3.0.0-2026-08-23" aria-label="Link to this section">#</a></h2>
 <p><strong>The major.</strong> Everything the 2.x line had deferred, in one release: heterogeneous arithmetic,
 throwability that survives being stored, overloading, and a compiler that turns hot functions into
 machine code. The <code>.lyrbc</code> format is unchanged at <strong>3.6</strong> — a 3.0.0 module loads in a 2.12 runtime
@@ -2151,14 +2171,14 @@ and a field or optional holding one says so;</li>
 2.14 and 2.17.</li>
 </ol>
 <p>Nothing else in a 2.x program changes meaning.</p>
-<h3 id="changed-breaking">Changed — breaking</h3>
+<h3 id="changed-breaking">Changed — breaking<a class="heading-anchor" href="#changed-breaking" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The arithmetic interfaces take two type arguments.</strong> <code>Add&lt;T&gt;</code> is now <code>Add&lt;T, R&gt;</code>, likewise
 <code>Sub</code>, <code>Mul</code> and <code>Div</code>: what stands on the right of the operator, and what the operation gives
 back. Every existing conformance and constraint gains a second argument, and the compiler names
 the count (<code>LYR-SEM0026</code>):</p>
-<pre><code class="language-lyr">struct Vec2 :: [Add&lt;Vec2, Vec2&gt;] { … }        // was: [Add&lt;Vec2&gt;]
-fn total&lt;T :: [Add&lt;T, T&gt;]&gt;(a: T, b: T): T     // was: &lt;T :: [Add&lt;T&gt;]&gt;</code></pre>
+<div class="code-block"><pre><code class="language-lyr">struct Vec2 :: [Add&lt;Vec2, Vec2&gt;] { … }        // was: [Add&lt;Vec2&gt;]
+fn total&lt;T :: [Add&lt;T, T&gt;]&gt;(a: T, b: T): T     // was: &lt;T :: [Add&lt;T&gt;]&gt;</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The result could not be read off the operand, or <code>Vec2 * 2.0</code> would have to give a <code>float</code>.</p>
 </li>
 <li><p><strong>Every deprecation whose promise named 3.0 is gone.</strong> The <code>until</code> field is a commitment, and
@@ -2197,12 +2217,12 @@ type does not monomorphize).</p>
 belongs to, so the specification suite runs the right cases against it.</p>
 </li>
 </ul>
-<h3 id="added-14">Added</h3>
+<h3 id="added-14">Added<a class="heading-anchor" href="#added-14" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Overloading</strong>: several functions may share a name, told apart by their parameters.</p>
-<pre><code class="language-lyr">fn describe(n: int): string { … }
+<div class="code-block"><pre><code class="language-lyr">fn describe(n: int): string { … }
 fn describe(s: string): string { … }
-fn describe(a: int, b: int): string { … }</code></pre>
+fn describe(a: int, b: int): string { … }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The second answer this language has to &quot;one name, several types&quot; — generics with constraints
 being the first — and admitted deliberately, which is why its rules are written out in the
 specification (§4.3a) rather than left to be discovered.</p>
@@ -2228,7 +2248,7 @@ matches on the argument count and says so when that is not enough.</p>
 <li><p><strong>A type may conform to one arithmetic interface several times</strong>, and the operator picks the
 conformance by the type of its <strong>right operand</strong>. This is the one exception to &quot;one conformance
 per interface&quot; in the language:</p>
-<pre><code class="language-lyr">struct Vec2 :: [Mul&lt;Vec2, Vec2&gt;] {
+<div class="code-block"><pre><code class="language-lyr">struct Vec2 :: [Mul&lt;Vec2, Vec2&gt;] {
     x: float, y: float,
     fn mul(other: Vec2): Vec2 { … }
 }
@@ -2238,7 +2258,7 @@ extend Vec2 :: [Mul&lt;float, Vec2&gt;] {
 }
 
 let scaled = v * 2.0;                          // Mul&lt;float, Vec2&gt;
-let square = v * v;                            // Mul&lt;Vec2, Vec2&gt;</code></pre>
+let square = v * v;                            // Mul&lt;Vec2, Vec2&gt;</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Both implementations are called <code>mul</code>, so the NAME never decides — which is also the limit of
 it: a written <code>v.mul(2.0)</code> stays ambiguous, because a call has only the name to go on. Free
 overloading is a separate feature and comes in v3.1.0.</p>
@@ -2259,7 +2279,7 @@ Reported where the operator is used, not at the declaration: a conformance anoth
 </li>
 </ul>
 <hr />
-<h3 id="fixed-22">Fixed</h3>
+<h3 id="fixed-22">Fixed<a class="heading-anchor" href="#fixed-22" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A generic interface member called on an instance of a generic class.</strong>
 <code>ArrayIterator&lt;int&gt;.zip&lt;string&gt;(…)</code> did not compile: the receiver took the instance path, which
@@ -2272,7 +2292,7 @@ reachable in a test.</p>
 <li><p><strong>Scripts can run compiled.</strong> <code>HostOptions.Compile = true</code> and each function is compiled to IL
 the first time it is called; a loop over <code>float</code>s stops being limited by the VM and starts being
 limited by the CPU.</p>
-<pre><code class="language-csharp">var vm = new LangVm(new HostOptions { Capabilities = Capability.None, Compile = true });</code></pre>
+<div class="code-block"><pre><code class="language-csharp">var vm = new LangVm(new HostOptions { Capabilities = Capability.None, Compile = true });</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><strong>Off by default, and opt-in is the whole design.</strong> Compiled code has no instruction boundaries:
 a debugger cannot stop inside it and a budget cannot count it. So the shape is develop on the
 interpreter — breakpoints, stepping and hot reload all work there — and ship with this on.</p>
@@ -2291,9 +2311,9 @@ a runtime that can, and a NativeAOT build cannot. There every function is declin
 </li>
 <li><p><strong>A coroutine's throwability is part of its TYPE</strong> (#73). <code>fn gen(): Coroutine&lt;int&gt; throws Exception</code> produces a <code>Coroutine&lt;int&gt; throws Exception</code>, and that type keeps its demand through
 a field, an optional, a parameter and a return:</p>
-<pre><code class="language-lyr">class Runner {
+<div class="code-block"><pre><code class="language-lyr">class Runner {
     current: ?Coroutine&lt;int&gt; throws Exception = null,
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The clause was checked at the <strong>call</strong> until 3.0 — the one event that runs no body and therefore
 cannot throw. It looked right while the coroutine stayed a local beside its <code>try</code>, and the demand
 vanished the moment it reached a field or an optional; the exception then left the entry point
@@ -2314,10 +2334,10 @@ already says what it throws.</li>
 </li>
 </ul>
 <hr />
-<h2 id="v2.17.0-2026-08-22">v2.17.0 — 2026-08-22</h2>
+<h2 id="v2.17.0-2026-08-22">v2.17.0 — 2026-08-22<a class="heading-anchor" href="#v2.17.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p><strong>M33 — iterator chaining.</strong> The last thing this project had written down as a documented No.</p>
-<pre><code class="language-lyr">xs.iter().map&lt;int&gt;((n: int) =&gt; n * 2).filter((n: int) =&gt; n &gt; 4).take(2)</code></pre>
-<h3 id="added-15">Added</h3>
+<div class="code-block"><pre><code class="language-lyr">xs.iter().map&lt;int&gt;((n: int) =&gt; n * 2).filter((n: int) =&gt; n &gt; 4).take(2)</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h3 id="added-15">Added<a class="heading-anchor" href="#added-15" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>An interface member may have type parameters of its own</strong>, and it is not dispatched: a method
 table holds one function per slot, and such a member is one function per instantiation. It gets
@@ -2342,7 +2362,7 @@ declaration, which is not where the program was wrong. All three take the instan
 <code>until = &quot;3.0&quot;</code>.</p>
 </li>
 </ul>
-<h3 id="the-two-that-stay-free-and-why">The two that stay free, and why</h3>
+<h3 id="the-two-that-stay-free-and-why">The two that stay free, and why<a class="heading-anchor" href="#the-two-that-stay-free-and-why" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><code>sum</code>, <code>sumFloat</code>, <code>minValue</code>, <code>maxValue</code> ask something of the ELEMENT type, and an interface
 cannot require that of its own parameter.</li>
@@ -2352,7 +2372,7 @@ the next — <strong>the monomorphization does not terminate</strong>. It was tr
 answering. <code>map</code> and <code>flatMap</code> change the element type safely because they are generic: built
 per use rather than per instance.</li>
 </ul>
-<h3 id="fixed-23">Fixed</h3>
+<h3 id="fixed-23">Fixed<a class="heading-anchor" href="#fixed-23" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A non-terminating monomorphization is a diagnostic instead of a hang.</strong> The lowering now
 reports it with the advice that fixes it — write the method as a free function — where it
@@ -2363,10 +2383,10 @@ type nobody wrote.</p>
 further types; one pass left those types without rows of their own.</p>
 </li>
 </ul>
-<h2 id="v2.16.0-2026-08-22">v2.16.0 — 2026-08-22</h2>
+<h2 id="v2.16.0-2026-08-22">v2.16.0 — 2026-08-22<a class="heading-anchor" href="#v2.16.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>An interface may declare several parents. The rule that said otherwise rested on a claim about the
 runtime, and the claim was wrong.</p>
-<h3 id="added-16">Added</h3>
+<h3 id="added-16">Added<a class="heading-anchor" href="#added-16" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Several parent interfaces</strong>: <code>interface Item :: [Counted, Scaled]</code>. Conforming to the child
 implies conforming to every ancestor, as before.</p>
@@ -2385,16 +2405,16 @@ check they were silently merged, which is worse than either answer.</p>
 one declaration, so there is nothing to pick, and an implementation supplies it once.</p>
 </li>
 </ul>
-<h3 id="changed-5">Changed</h3>
+<h3 id="changed-5">Changed<a class="heading-anchor" href="#changed-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><code>LYR-SEM0078</code> no longer includes &quot;more than one parent&quot;; <code>LYR-SEM0079</code> gains the clash. Three
 conformance cases replace the one that pinned the old rule — including a default on the SECOND
 parent running behind a child receiver, which is the case the old reasoning said would break.</li>
 </ul>
-<h2 id="v2.15.0-2026-08-22">v2.15.0 — 2026-08-22</h2>
+<h2 id="v2.15.0-2026-08-22">v2.15.0 — 2026-08-22<a class="heading-anchor" href="#v2.15.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>Two small things off the list before v3, both of the same kind: something written in the source
 that the compiler looked past.</p>
-<h3 id="fixed-24">Fixed</h3>
+<h3 id="fixed-24">Fixed<a class="heading-anchor" href="#fixed-24" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A <code>::</code> list takes interfaces only.</strong> <code>struct S :: [Vec2]</code> was SKIPPED — the entry resolved to
 something that is not an interface, and the check moved on. The declaration claimed a
@@ -2403,7 +2423,7 @@ survive a compiler. It is <code>LYR-SEM0078</code> now, on struct, class, enum a
 already meant exactly this for an interface's parent list, so the catalogue entry is widened
 rather than a second number spent on the same sentence.</li>
 </ul>
-<h3 id="added-17">Added</h3>
+<h3 id="added-17">Added<a class="heading-anchor" href="#added-17" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>An interface member may carry <code>@Deprecated</code>.</strong> It was refused because a conformance question
 had no answer: <em>do implementations inherit the clock?</em></p>
@@ -2418,10 +2438,10 @@ rows. An attribute on the interface DECLARATION is still refused.</p>
 what a pin is for — it made the change a decision instead of a drift.</p>
 </li>
 </ul>
-<h2 id="v2.14.0-2026-08-22">v2.14.0 — 2026-08-22</h2>
+<h2 id="v2.14.0-2026-08-22">v2.14.0 — 2026-08-22<a class="heading-anchor" href="#v2.14.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>The second link of the patch train. <code>std.io.file</code> had three conventions for &quot;it did not work&quot;,
 and one of them could not be told from success.</p>
-<h3 id="added-18">Added</h3>
+<h3 id="added-18">Added<a class="heading-anchor" href="#added-18" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A read answers <code>?T</code>.</strong> <code>text</code>, <code>bytes</code> and <code>lines</code> replace <code>readText</code>, <code>readBytes</code> and
 <code>readLines</code>:</p>
@@ -2459,7 +2479,7 @@ three levels of type, because only the element below the optional and the array 
 lines, and the mistake would surface somewhere else entirely.</p>
 </li>
 </ul>
-<h3 id="the-rule-written-down">The rule, written down</h3>
+<h3 id="the-rule-written-down">The rule, written down<a class="heading-anchor" href="#the-rule-written-down" aria-label="Link to this section">#</a></h3>
 <p>Two shapes, and each says what it is for:</p>
 <ul>
 <li>a <strong>read</strong> answers <code>?T</code> — <code>null</code> is &quot;could not&quot;, an empty result is an empty file;</li>
@@ -2470,15 +2490,15 @@ answer rather than a failure.</p>
 <p><strong>What none of them carries is a REASON</strong>: a missing file and a permission denied look the same.
 That gap is real and left open deliberately — carrying reasons means an error type and a decision
 about <code>throws</code>, which is the larger question this release deliberately did not answer.</p>
-<h2 id="v2.13.0-2026-08-22">v2.13.0 — 2026-08-22</h2>
+<h2 id="v2.13.0-2026-08-22">v2.13.0 — 2026-08-22<a class="heading-anchor" href="#v2.13.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>The first link of the train that runs ahead of v3.0.0: everything that does not need a major
 ships first, on its own, and deprecates what it replaces. This is the mechanism those
 deprecations will be written with.</p>
-<h3 id="added-19">Added</h3>
+<h3 id="added-19">Added<a class="heading-anchor" href="#added-19" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A deprecation may name the version that removes it.</strong> <code>@Deprecated</code> carries a second field:</p>
-<pre><code class="language-lyr">@Deprecated { message = "use renew", until = "3.5" }
-pub fn old(): int { return 1; }</code></pre>
+<div class="code-block"><pre><code class="language-lyr">@Deprecated { message = "use renew", until = "3.5" }
+pub fn old(): int { return 1; }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Building with a toolchain that has reached that version is an error (<code>LYR-SEM0081</code>), as is a
 version the compiler cannot read. A deprecation makes two promises — use something else, and
 this will disappear — and only the first was ever written where anyone could see it; the second
@@ -2498,17 +2518,17 @@ is going away&quot;, and the two would eventually disagree about a declaration c
 the other. An empty <code>until</code> is the ordinary policy — warn now, remove at the next major.</p>
 </li>
 </ul>
-<h2 id="v2.12.0-2026-08-22">v2.12.0 — 2026-08-22</h2>
+<h2 id="v2.12.0-2026-08-22">v2.12.0 — 2026-08-22<a class="heading-anchor" href="#v2.12.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>Bytecode format <strong>3.6</strong>. The interpreter runs the same programs in a third of the instructions,
 and the release is about why that is the number that mattered.</p>
-<h3 id="the-measurement-it-started-from">The measurement it started from</h3>
+<h3 id="the-measurement-it-started-from">The measurement it started from<a class="heading-anchor" href="#the-measurement-it-started-from" aria-label="Link to this section">#</a></h3>
 <p>An instruction on this VM costs ~6 ns — and costs it <strong>regardless of what it does</strong>. A <code>br</code>, an
 <code>add f64</code> and an <code>and i64</code> lie within twenty percent of each other. That is the normal price of a
 switch-dispatch stack machine, not a slow interpreter: the dispatch is the whole bill. So nothing
 that makes an instruction cheaper moves a program's time, and the only lever is executing fewer.</p>
 <p>The loop test of every <code>while</code> in the language was four instructions, of which three existed to
 move a value onto the operand stack and off it again.</p>
-<h3 id="added-20">Added</h3>
+<h3 id="added-20">Added<a class="heading-anchor" href="#added-20" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Fused instructions</strong> (format 3.6). Four opcodes that read local slots and write local slots,
 touching the operand stack not at all:</p>
@@ -2534,10 +2554,10 @@ touching the operand stack not at all:</p>
 the stack; the destination may be one of the sources, which is what makes <code>i = i + 1</code> a single
 instruction. Instruction selection is in the emitter, not in the IR — a fused instruction is a
 property of the encoding, and the IR is the machine-independent form every pass reads.</p>
-<pre><code>brcmpk lt i64 l0, 10000000 -&gt; bb2, bb3
+<div class="code-block"><pre><code>brcmpk lt i64 l0, 10000000 -&gt; bb2, bb3
 binlk add f64 l1 = l1, 1.5
 binlk add i64 l0 = l0, 1
-br bb1</code></pre>
+br bb1</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 </li>
 <li><p><strong><code>std.random</code> draws in a native round.</strong> Three shifts and three exclusive ors written in Lyric
 were 53 instructions, and on this VM a crossing into the host costs about what one instruction
@@ -2546,7 +2566,7 @@ is unchanged</strong>, including the replaced zero seed, and it is pinned by a t
 beside it compared two generators with each other and would have held for any algorithm at all.</p>
 </li>
 </ul>
-<h3 id="measured">Measured</h3>
+<h3 id="measured">Measured<a class="heading-anchor" href="#measured" aria-label="Link to this section">#</a></h3>
 <p>Same harness, same machine, same session; the baseline is a build with selection switched off and
 the old <code>nextInt</code>. Two iteration counts differenced, so nothing that happens once is in the
 figure, and the instruction counts are read from an <code>ExecutionBudget</code> rather than counted by hand.</p>
@@ -2633,7 +2653,7 @@ rose is the average price per instruction (≈4.9 → ≈6.3 ns), and that is th
 the instructions the fusion removed were the cheapest ones, the moves.</p>
 <p>The rows that gain least say where the remaining work is: a nested expression keeps its
 intermediate on the stack, and neither fused form can reach a value that is not in a slot.</p>
-<h3 id="format">Format</h3>
+<h3 id="format">Format<a class="heading-anchor" href="#format" aria-label="Link to this section">#</a></h3>
 <p><strong>3.6 against 3.5</strong>: four new opcodes. A producer may emit the unfused sequences instead, and one
 that never emits a fused form writes a module any 3.5 runtime accepts; a module that uses one
 needs a 3.6 runtime, named at load time.</p>
@@ -2641,22 +2661,22 @@ needs a 3.6 runtime, named at load time.</p>
 skippable sections&quot;, which 3.4 was not — the note beside that version said as much, so the
 document had contradicted itself since the day it shipped. It now states the compatibility the
 format has actually delivered: per MODULE, not per version.</p>
-<h2 id="v2.11.0-2026-08-22">v2.11.0 — 2026-08-22</h2>
+<h2 id="v2.11.0-2026-08-22">v2.11.0 — 2026-08-22<a class="heading-anchor" href="#v2.11.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>Bytecode format <strong>3.5</strong>. One new section, and the whole release is about a name that used to get
 lost.</p>
-<h3 id="added-21">Added</h3>
+<h3 id="added-21">Added<a class="heading-anchor" href="#added-21" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A module records the <code>opaque type</code> a field was declared with</strong> (section 14, format 3.5).
 An opaque alias is a distinct type in the language and its underlying type everywhere below the
 checker — that is what makes <code>x as Entity</code> free and lets a handle cross a native boundary
 unchanged. The cost showed up on the other side: a host reading the shape of an attributed
 class saw</p>
-<pre><code>@Saved class Holder { hero: world.Entity, stage: int }   →   i64, i64</code></pre>
+<div class="code-block"><pre><code>@Saved class Holder { hero: world.Entity, stage: int }   →   i64, i64</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>and a save writer that WANTS to refuse a handle — the slot it names belongs to something else
 after a restart — had nothing to refuse it by. Now:</p>
-<pre><code class="language-csharp">foreach (var field in module.Attributes.FieldsOf(saved.Target)!)
+<div class="code-block"><pre><code class="language-csharp">foreach (var field in module.Attributes.FieldsOf(saved.Target)!)
     if (field.OpaqueName is { } opaque)
-        throw new InvalidOperationException($"{field.Name} is a '{opaque}' handle");</code></pre>
+        throw new InvalidOperationException($"{field.Name} is a '{opaque}' handle");</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>FieldsOf</code> returns <code>AttributeField</code> records instead of tuples; <code>Name</code> and <code>Type</code> are unchanged,
 <code>OpaqueName</code> is the addition and is <code>null</code> for every ordinary field. The name is the leaf
 through arrays and optionals — a field of type <code>Entity[]</code> answers <code>Entity</code>, and its type still
@@ -2666,17 +2686,17 @@ not a type of its own.</p>
 and a runtime that ignores the section is a runtime that knows what it knew before. <code>lyric disasm</code> shows the names where they exist: <code>names Holder(hero: Entity, stage)</code>.</p>
 </li>
 </ul>
-<h3 id="format-1">Format</h3>
+<h3 id="format-1">Format<a class="heading-anchor" href="#format-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>3.5 against 3.4</strong>: one new section, OpaqueFields (id 14), skippable in the plainest way — no
 other section refers to it and none of it affects execution. A 3.4 reader loads a 3.5 module
 unchanged, and the other way round; the only difference is whether a host can tell a handle
 from the number it is made of. Unlike 3.4, this one asks nothing of anybody.</li>
 </ul>
-<h2 id="v2.10.1-2026-08-22">v2.10.1 — 2026-08-22</h2>
+<h2 id="v2.10.1-2026-08-22">v2.10.1 — 2026-08-22<a class="heading-anchor" href="#v2.10.1-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>One fix, reported the day 2.10.0 landed: the new enum argument was unusable in the shape an SDK
 actually writes.</p>
-<h3 id="fixed-25">Fixed</h3>
+<h3 id="fixed-25">Fixed<a class="heading-anchor" href="#fixed-25" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>An attribute's field default holds in every module that uses the attribute.</strong> A default is
 written where the attribute is DECLARED — <code>layout: Layout = Layout.Shared</code> in the SDK — and read
@@ -2712,18 +2732,18 @@ taken since 2.8, and for the same reason.</p>
 value (2.4).</p>
 </li>
 </ul>
-<h2 id="v2.10.0-2026-08-22">v2.10.0 — 2026-08-22</h2>
+<h2 id="v2.10.0-2026-08-22">v2.10.0 — 2026-08-22<a class="heading-anchor" href="#v2.10.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>An attribute argument may name an enum variant. The bytecode format goes <strong>3.3 → 3.4</strong>, and this
 is the first change to it that an older reader cannot ignore — see below.</p>
-<h3 id="added-22">Added</h3>
+<h3 id="added-22">Added<a class="heading-anchor" href="#added-22" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A unit enum variant is an attribute argument.</strong></p>
-<pre><code class="language-lyr">pub enum Layout { Packed, Separate }
+<div class="code-block"><pre><code class="language-lyr">pub enum Layout { Packed, Separate }
 
 pub struct Saved :: [OnFunction] { layout: Layout = Layout.Packed }
 
 @Saved { layout = Layout.Separate }
-pub fn store(): void { }</code></pre>
+pub fn store(): void { }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>A vocabulary written as an enum is checked by the TYPE SYSTEM at the use site: <code>Layout.Seperate</code>
 is a compile error, where the same typo in a string is a row nobody ever matches — the fault
 class attributes closed for entry points, one field deeper. It works as a written argument, as a
@@ -2735,7 +2755,7 @@ a literal&quot;: a row holds one value per field, and a payload is values of its
 The disassembler prints the name too.</p>
 </li>
 </ul>
-<h3 id="changed-6">Changed</h3>
+<h3 id="changed-6">Changed<a class="heading-anchor" href="#changed-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Bytecode format 3.4</strong>: <code>ConstValue</code> gains one form, an attribute value of enum type written as
 the variant's tag. The value names no enum — the field's type does, and the enum's entry names
@@ -2750,10 +2770,10 @@ module that uses the new thing is the module that needs the new runtime.</p>
 variant, or a <code>let</code> bound to one.</p>
 </li>
 </ul>
-<h2 id="v2.9.0-2026-08-22">v2.9.0 — 2026-08-22</h2>
+<h2 id="v2.9.0-2026-08-22">v2.9.0 — 2026-08-22<a class="heading-anchor" href="#v2.9.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>An editor can attach to a program a host is already running. The bytecode format stays <strong>3.3</strong> and
 the language gains nothing.</p>
-<h3 id="added-23">Added</h3>
+<h3 id="added-23">Added<a class="heading-anchor" href="#added-23" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>DapServer</code> serves a controller you already hold.</strong> A second constructor takes a
 <code>DebugController</code> and the directory the scripts were compiled from; the client sends <code>attach</code>
@@ -2776,10 +2796,10 @@ one.</p>
 answer.</p>
 </li>
 </ul>
-<h2 id="v2.8.0-2026-08-22">v2.8.0 — 2026-08-22</h2>
+<h2 id="v2.8.0-2026-08-22">v2.8.0 — 2026-08-22<a class="heading-anchor" href="#v2.8.0-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>Module constants initialize in dependency order, so a file compiles the same way whoever compiles
 it. The bytecode format stays <strong>3.3</strong>; more programs compile than before and none fewer.</p>
-<h3 id="fixed-26">Fixed</h3>
+<h3 id="fixed-26">Fixed<a class="heading-anchor" href="#fixed-26" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A module-level <code>let</code> may read one from a module it imports.</strong> The order of initialization
 followed the order in which the entry file happened to discover the modules, so a THIRD module
@@ -2823,9 +2843,9 @@ look green for months and still refuse to start.</p>
 question arises. The diagnostic's message says what the order is now.</p>
 </li>
 </ul>
-<h2 id="v2.7.1-2026-08-22">v2.7.1 — 2026-08-22</h2>
+<h2 id="v2.7.1-2026-08-22">v2.7.1 — 2026-08-22<a class="heading-anchor" href="#v2.7.1-2026-08-22" aria-label="Link to this section">#</a></h2>
 <p>One fix, to a request the debug adapter left unanswered.</p>
-<h3 id="fixed-27">Fixed</h3>
+<h3 id="fixed-27">Fixed<a class="heading-anchor" href="#fixed-27" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyrdbg</code> answers <code>setExceptionBreakpoints</code>.</strong> An editor configures exception breakpoints as
 part of its startup sequence — after the <code>initialized</code> event, before <code>configurationDone</code> —
@@ -2838,10 +2858,10 @@ is that it is an answer. Nothing about breakpoints, stepping or a running sessio
 differently, and a client that never sends the request sees no change at all.</p>
 </li>
 </ul>
-<h2 id="v2.7.0-2026-08-21">v2.7.0 — 2026-08-21</h2>
+<h2 id="v2.7.0-2026-08-21">v2.7.0 — 2026-08-21<a class="heading-anchor" href="#v2.7.0-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>One overload, and with it the debugger reaches the shape an embedded script actually has. The
 bytecode format stays <strong>3.3</strong> and the language gains nothing.</p>
-<h3 id="added-24">Added</h3>
+<h3 id="added-24">Added<a class="heading-anchor" href="#added-24" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>LoadedProgram.Invoke(index, debugController, args)</code>.</strong> Since 2.3 the toolchain has had
 breakpoints, stepping, the call stack, locals and evaluate — offered at exactly one place,
@@ -2862,11 +2882,11 @@ later, and this one keeps its frame stack on the CLR stack. Guide 21 says so rat
 it to be discovered.</p>
 </li>
 </ul>
-<h2 id="v2.6.0-2026-08-21">v2.6.0 — 2026-08-21</h2>
+<h2 id="v2.6.0-2026-08-21">v2.6.0 — 2026-08-21<a class="heading-anchor" href="#v2.6.0-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>A compilation error tells an embedding host WHERE it happened, and a panic hands over its
 backtrace. Both were already known inside the toolchain and stopped at the boundary. The bytecode
 format stays <strong>3.3</strong> and the language gains nothing.</p>
-<h3 id="added-25">Added</h3>
+<h3 id="added-25">Added<a class="heading-anchor" href="#added-25" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>EmbeddingException.Diagnostics</code> carries file, line and column.</strong> A compiler diagnostic holds
 a span, which is an index into the compilation's source manager plus offsets — and that manager
@@ -2883,16 +2903,16 @@ its line while the module carries a source map. The frames existed; reaching the
 <code>LyricPanic</code>, a type of the runtime assembly this API exists so a host need not reference.</p>
 </li>
 </ul>
-<h3 id="changed-7">Changed</h3>
+<h3 id="changed-7">Changed<a class="heading-anchor" href="#changed-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The element type of <code>EmbeddingException.Diagnostics</code> is now <code>ScriptDiagnostic</code></strong> rather than
 the compiler's <code>Diagnostic</code>. <code>Code</code>, <code>Severity</code> and <code>Message</code> keep their names, so host code
 reading those compiles unchanged; what goes is <code>Span</code>, which no host could resolve — the very
 reason for this release.</li>
 </ul>
-<h2 id="v2.5.1-2026-08-21">v2.5.1 — 2026-08-21</h2>
+<h2 id="v2.5.1-2026-08-21">v2.5.1 — 2026-08-21<a class="heading-anchor" href="#v2.5.1-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>One fix, to a promise the formatter's own chapter makes.</p>
-<h3 id="fixed-28">Fixed</h3>
+<h3 id="fixed-28">Fixed<a class="heading-anchor" href="#fixed-28" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric fmt</code> breaks operator chains at the 100-column limit.</strong> A condition of three
 comparisons ran to 140 characters and stayed there, idempotently: <code>BinaryDoc</code> held no line
@@ -2910,10 +2930,10 @@ clean before. Nothing in this repository's own corpus changed, which is how narr
 reformatting turned out to be.</p>
 </li>
 </ul>
-<h2 id="v2.5.0-2026-08-21">v2.5.0 — 2026-08-21</h2>
+<h2 id="v2.5.0-2026-08-21">v2.5.0 — 2026-08-21<a class="heading-anchor" href="#v2.5.0-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>One requirement from the embedder, and the documentation gap beside it. The bytecode format stays
 <strong>3.3</strong>; nothing on the wire changes, which is the whole finding.</p>
-<h3 id="fixed-29">Fixed</h3>
+<h3 id="fixed-29">Fixed<a class="heading-anchor" href="#fixed-29" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A native signature may name a value struct of ANOTHER SDK module.</strong> An SDK of several files
 declares its <code>Vec2</code> once; before this only the declaring module could name it, so a second
@@ -2932,7 +2952,7 @@ an array or an object is still refused — crossing a module line changes nothin
 host would have to know.</p>
 </li>
 </ul>
-<h3 id="documentation-9">Documentation</h3>
+<h3 id="documentation-9">Documentation<a class="heading-anchor" href="#documentation-9" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The <code>…Int</code> family of <code>std.math</code> is named in the guide.</strong> <code>clamp</code> takes floats and <code>clampInt</code>
 takes ints, as <code>min</code>/<code>minInt</code> and <code>abs</code>/<code>absInt</code> do, because the language has no overloading and
@@ -2940,17 +2960,17 @@ the library distinguishes by the type in the name. Reaching for <code>clamp</cod
 getting <code>cannot assign 'int' to 'float'</code> is the convention working as designed — but chapter 13
 never said so where someone would look for it.</li>
 </ul>
-<h2 id="v2.4.0-2026-08-21">v2.4.0 — 2026-08-21</h2>
+<h2 id="v2.4.0-2026-08-21">v2.4.0 — 2026-08-21<a class="heading-anchor" href="#v2.4.0-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>M31: two additive answers to what an embedder found in production. A host can bound how long
 foreign code runs, and an attribute argument may name its value instead of repeating it. The
 bytecode format stays <strong>3.3</strong>, and a module compiled by 2.3 loads unchanged. Two conformance
 cases activate with this release (<code>//! since: 2.4.0</code>); the suite stands at 90.</p>
-<h3 id="added-26">Added</h3>
+<h3 id="added-26">Added<a class="heading-anchor" href="#added-26" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>An instruction budget for embedded code.</strong> <code>new ExecutionBudget(2_000_000)</code>, handed to
 <code>Instantiate</code> or to a call, stops a script that will not stop by itself:</p>
-<pre><code class="language-csharp">try { instance.CallVoid("onUpdate", budget, 0.016); }
-catch (ScriptBudgetException) { mods.Disable(instance); }</code></pre>
+<div class="code-block"><pre><code class="language-csharp">try { instance.CallVoid("onUpdate", budget, 0.016); }
+catch (ScriptBudgetException) { mods.Disable(instance); }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>A capability decides what a script may REACH; <code>while (true) { }</code> needs none, and until now
 nothing bounded it. The budget counts <strong>instructions, not milliseconds</strong>, so the same script
 under the same limit stops at the same instruction on every machine — a wall clock cannot
@@ -2970,10 +2990,10 @@ that blocks for a second is charged one instruction.</p>
 <li><p><strong>An attribute argument may name its value.</strong> Beside a literal, an argument may be a <code>let</code>
 whose initializer is one — through a chain of them, across modules, imported selectively or
 written module-qualified, and a <code>static let</code> on a type the same way:</p>
-<pre><code class="language-lyr">pub let CLEARED = "tetris.cleared";
+<div class="code-block"><pre><code class="language-lyr">pub let CLEARED = "tetris.cleared";
 
 @On { event = CLEARED }
-pub fn onCleared(): void { }</code></pre>
+pub fn onCleared(): void { }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>This is what lets a program publish a vocabulary — event names, kinds, versions — and have
 its consumers checked. Repeating the raw string was the last place where a typo produced a
 handler nobody ever calls, which is the fault class attributes closed for entry points.</p>
@@ -2984,12 +3004,12 @@ to a narrow field while <code>let N = 5;</code> is already an <code>int</code> �
 <code>let N: int32 = 5;</code>.</p>
 </li>
 </ul>
-<h2 id="v2.3.1-2026-08-21">v2.3.1 — 2026-08-21</h2>
+<h2 id="v2.3.1-2026-08-21">v2.3.1 — 2026-08-21<a class="heading-anchor" href="#v2.3.1-2026-08-21" aria-label="Link to this section">#</a></h2>
 <p>The post-2.3.0 audit's patch wave: four measured bugs, none of them reachable from a program
 that was doing anything unusual. The bytecode format stays <strong>3.3</strong>, and the language gains
 nothing — three of the four were valid programs the toolchain mishandled. Three conformance
 cases activate with this release (<code>//! since: 2.3.1</code>); the suite stands at 88.</p>
-<h3 id="fixed-30">Fixed</h3>
+<h3 id="fixed-30">Fixed<a class="heading-anchor" href="#fixed-30" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A parent interface's default method works through a child-typed value.</strong> <code>c.describe()</code>,
 where <code>describe</code> is a default declared on the parent of <code>c</code>'s interface, was an internal
@@ -3018,12 +3038,12 @@ and scientific outside it, <code>Infinity</code> / <code>-Infinity</code> / <cod
 disassembler, the IR printer and the debugger's variables panel render through the same one
 place.</li>
 </ul>
-<h2 id="v2.3.0-2026-08-20">v2.3.0 — 2026-08-20</h2>
+<h2 id="v2.3.0-2026-08-20">v2.3.0 — 2026-08-20<a class="heading-anchor" href="#v2.3.0-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>M30: the toolchain learns to debug. Breakpoints, stepping, the call stack and the variables
 panel, in any editor that speaks the Debug Adapter Protocol — the VS Code extension wires it to
 F5. The bytecode format goes <strong>3.2 → 3.3</strong>; the change is one strippable section, so a 3.2
 runtime loads a 3.3 module unchanged, and every 2.x module keeps loading here.</p>
-<h3 id="added-27">Added</h3>
+<h3 id="added-27">Added<a class="heading-anchor" href="#added-27" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>lyrdbg</code>, the debug adapter — the eleventh binary.</strong> An editor launches it over stdio. It
 compiles the program itself, in the debug shape — source map, debug info, optimizations OFF,
@@ -3049,18 +3069,18 @@ debug shape is available to any host that compiles.</li>
 runs before the debugger attaches, standard-library lines are not steppable, and optimized
 bytecode shows the optimizer's world.</li>
 </ul>
-<h3 id="fixed-31">Fixed</h3>
+<h3 id="fixed-31">Fixed<a class="heading-anchor" href="#fixed-31" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>tools/Bench</code> compiles again.</strong> The 2.0 deprecation removal took <code>std.collections.emptySet</code>
 with it and the harness's <code>set_iter</code> case was never migrated; every run died before the first
 number. The case uses <code>Set&lt;int&gt;.empty()</code> now, and a case that fails to compile names itself
 and its diagnostics.</li>
 </ul>
-<h2 id="v2.2.1-2026-08-20">v2.2.1 — 2026-08-20</h2>
+<h2 id="v2.2.1-2026-08-20">v2.2.1 — 2026-08-20<a class="heading-anchor" href="#v2.2.1-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>One fix, found by the embedder the same day: the specification's §3.5 promises that an opaque
 alias resolves to its underlying in a native signature — without restricting where the alias
 was declared. The toolchain under-delivered.</p>
-<h3 id="fixed-32">Fixed</h3>
+<h3 id="fixed-32">Fixed<a class="heading-anchor" href="#fixed-32" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>An imported opaque type resolves in a native signature.</strong> An SDK of several modules
 declares its handle type once (<code>engine.world</code> owns <code>TextureId</code>) and names it in a sibling's
@@ -3071,12 +3091,12 @@ module-qualified, in scalar and array positions; transparent aliases resolve the
 Value structs stay module-local in native signatures — that restriction is documented and
 deliberate, an alias has nothing to flatten.</li>
 </ul>
-<h2 id="v2.2.0-2026-08-20">v2.2.0 — 2026-08-20</h2>
+<h2 id="v2.2.0-2026-08-20">v2.2.0 — 2026-08-20<a class="heading-anchor" href="#v2.2.0-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>The A8 wave: both coroutine edges Erato's register filed after building its cutscene driver,
 plus one the fix uncovered. The bytecode format stays <strong>3.2</strong>; a module that never calls
 <code>next()</code> loads on every 2.x runtime. Four conformance cases activate with this release
 (<code>//! since: 2.2.0</code>); the suite stands at 85.</p>
-<h3 id="added-28">Added</h3>
+<h3 id="added-28">Added<a class="heading-anchor" href="#added-28" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>co.next()</code> — the safe pull.</strong> It advances a coroutine exactly like <code>resume</code> and answers
 <code>?T</code>: the value, or <code>null</code> once the body has run to its end — and <code>null</code> stays the answer on
@@ -3092,7 +3112,7 @@ Python, JavaScript or C# has one. The pull with an end signal is the honest form
 with that name in the message — the format's designed forward path.</p>
 </li>
 </ul>
-<h3 id="fixed-33">Fixed</h3>
+<h3 id="fixed-33">Fixed<a class="heading-anchor" href="#fixed-33" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>Coroutine&lt;T&gt;</code> works as a field type.</strong> A class or struct field, and a type argument
 (<code>List&lt;Coroutine&lt;T&gt;&gt;</code>), used to be refused with <code>LYR-IR0001</code> (&quot;type 'Coroutine' (not a
@@ -3104,10 +3124,10 @@ Release, and the coroutine was never marked exhausted. It is now exactly the run
 the next <code>resume</code> panics, the next <code>next()</code> answers <code>null</code>. (<code>return;</code> in tail position, the
 common form, was always fine.)</li>
 </ul>
-<h2 id="v2.1.1-2026-08-20">v2.1.1 — 2026-08-20</h2>
+<h2 id="v2.1.1-2026-08-20">v2.1.1 — 2026-08-20<a class="heading-anchor" href="#v2.1.1-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>One fix, found the day of 2.1.0 by the first embedder to re-pin: a compiler crash on a form
 the language always meant to allow.</p>
-<h3 id="fixed-34">Fixed</h3>
+<h3 id="fixed-34">Fixed<a class="heading-anchor" href="#fixed-34" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A static call through a module-qualified type works.</strong> <code>import std.random;</code> followed by
 <code>random.Random.seeded(1234)</code> crashed the compiler with an internal error out of the lowering
@@ -3117,11 +3137,11 @@ selective import; a qualified type name standing alone in value position reports
 <code>LYR-SEM0052</code>, and a qualified generic without type arguments reports <code>LYR-SEM0063</code>, both as
 the bare name always has.</li>
 </ul>
-<h2 id="v2.1.0-2026-08-20">v2.1.0 — 2026-08-20</h2>
+<h2 id="v2.1.0-2026-08-20">v2.1.0 — 2026-08-20<a class="heading-anchor" href="#v2.1.0-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>The ergonomics wave: two additive changes the audit measured the edges of. Four conformance
 cases activate with this release (<code>//! since: 2.1.0</code>); one 2.0 case pinning the old
 non-context rule retires with its sentence.</p>
-<h3 id="added-29">Added</h3>
+<h3 id="added-29">Added<a class="heading-anchor" href="#added-29" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>@Deprecated</code> reaches members.</strong> A method, field or <code>static let</code> of a struct, class or
 enum — and an extend method — may carry <code>@Deprecated</code>; every use warns at the use site,
@@ -3135,11 +3155,11 @@ array elements and the arms check against the context type, an unsuffixed litera
 and a misfit errors at the element or arm. Without a context, elements and arms unify among
 themselves as before. Parameter defaults thread their context too.</li>
 </ul>
-<h2 id="v2.0.1-2026-08-20">v2.0.1 — 2026-08-20</h2>
+<h2 id="v2.0.1-2026-08-20">v2.0.1 — 2026-08-20<a class="heading-anchor" href="#v2.0.1-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>The first harvest of the deep audit: seven bugs measured against the now-normative
 specification, fixed as one wave. Seven new conformance cases activate with this release
 (<code>//! since: 2.0.1</code>); the suite stands at 78.</p>
-<h3 id="fixed-35">Fixed</h3>
+<h3 id="fixed-35">Fixed<a class="heading-anchor" href="#fixed-35" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>a..=hi</code> reaches the type's maximum.</strong> The inclusive range desugared to <code>..hi+1</code>, which
 wraps at the bound — <code>for (_ in max-2..=max)</code> ran ZERO times. Inclusive ranges ride their
@@ -3165,7 +3185,7 @@ adapted with a silent rounding; &quot;fits&quot; is exact now, for <code>float</
 exception left the program as the <code>LYR-VM0010</code> panic the specification calls unreachable
 from source.</li>
 </ul>
-<h3 id="improved">Improved</h3>
+<h3 id="improved">Improved<a class="heading-anchor" href="#improved" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>&quot;cannot assign 'T' to 'T'&quot; names its cause: when the two displays collide, the message says
 the types differ by identity — declared in different scopes, or a generic call
@@ -3175,12 +3195,12 @@ instantiating itself at a larger type, which monomorphization refuses.</li>
 <li>A new test pins the §11 contract: every native the shipped stdlib declares is bound by the
 default registry (<code>std.build</code> excepted — the build runner is its host, now said in §11).</li>
 </ul>
-<h2 id="v2.0.0-2026-08-20">v2.0.0 — 2026-08-20</h2>
+<h2 id="v2.0.0-2026-08-20">v2.0.0 — 2026-08-20<a class="heading-anchor" href="#v2.0.0-2026-08-20" aria-label="Link to this section">#</a></h2>
 <p>The specification is <strong>normative</strong> from this release on: <code>lyriclang/lyric-spec</code> defines the
 language, the toolchain implements it, and a divergence is a toolchain bug. The major cuts the
 SOURCE surface — everything the 1.x deprecation clocks announced — while the bytecode format
 stays <strong>3.2</strong> and bytecode compiled against 1.x keeps loading.</p>
-<h3 id="removed-the-2.0-cut">Removed — the 2.0 cut</h3>
+<h3 id="removed-the-2.0-cut">Removed — the 2.0 cut<a class="heading-anchor" href="#removed-the-2.0-cut" aria-label="Link to this section">#</a></h3>
 <p>Everything <code>@Deprecated</code> announced through 1.x is gone from the source surface. The registry
 still binds the old NATIVE names, so bytecode compiled against 1.x keeps loading; what the cut
 takes is the ability to write the old forms in new code.</p>
@@ -3196,7 +3216,7 @@ constructors live on the types (<code>List&lt;T&gt;.empty()</code>, <code>String
 the built string. (It never carried <code>@Deprecated</code> — an attribute cannot sit on a member —
 its doc announced the 2.0 removal instead.)</li>
 </ul>
-<h3 id="changed-8">Changed</h3>
+<h3 id="changed-8">Changed<a class="heading-anchor" href="#changed-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>Hashable&lt;T&gt;</code> declares <code>Equatable&lt;T&gt;</code> as its parent.</strong> A hash table cannot exist without
 equality; demanding the hash without the comparison was a lie by omission. A key constraint
@@ -3214,11 +3234,11 @@ its contents, and the standard library no longer ships whole inside every librar
 embedded script. Observable at the host boundary: a private function nothing public reaches
 is not in the module (<code>Defines</code> says so), which is why this waited for the major.</li>
 </ul>
-<h2 id="v1.16.0-2026-08-19">v1.16.0 — 2026-08-19</h2>
+<h2 id="v1.16.0-2026-08-19">v1.16.0 — 2026-08-19<a class="heading-anchor" href="#v1.16.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The language has a specification: <code>lyriclang/lyric-spec</code> holds twelve chapters and a
 conformance suite, non-normative until 2.0 — and from this release on the semantics are
 FROZEN. Two toolchain fixes came out of writing it. The bytecode format stays <strong>3.2</strong>.</p>
-<h3 id="fixed-36">Fixed</h3>
+<h3 id="fixed-36">Fixed<a class="heading-anchor" href="#fixed-36" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>{{</code> and <code>}}</code> in f-strings produce a literal brace</strong> — promised by the grammar since 1.0,
 honored by the lexer since this release: <code>f&quot;json: {{\&quot;k\&quot;: {n}}}&quot;</code> renders braces instead
@@ -3233,11 +3253,11 @@ any OTHER interface is refused with a diagnostic until the handler table can exp
 conformance test — the alternative was a clause that silently caught nothing.</p>
 </li>
 </ul>
-<h2 id="v1.15.0-2026-08-19">v1.15.0 — 2026-08-19</h2>
+<h2 id="v1.15.0-2026-08-19">v1.15.0 — 2026-08-19<a class="heading-anchor" href="#v1.15.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The freeze prep: the design leftovers settled before the spec freezes semantics. <code>opaque type</code>
 arrives, the string API becomes methods, iterator chaining gets its documented No — and a
 latent function-id collision in the lowering falls. The bytecode format stays <strong>3.2</strong>.</p>
-<h3 id="fixed-37">Fixed</h3>
+<h3 id="fixed-37">Fixed<a class="heading-anchor" href="#fixed-37" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A function-id collision in the lowering</strong>, latent since struct-returning natives: the
 global initializer's slot was reserved only for DECLARED globals, but a struct-return buffer
@@ -3247,7 +3267,7 @@ mis-spliced into the wrong function. The initializer draws from the shared id co
 and the function list refuses id holes with a named internal error instead of a silent
 mis-splice.</li>
 </ul>
-<h3 id="added-30">Added</h3>
+<h3 id="added-30">Added<a class="heading-anchor" href="#added-30" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Strings have methods</strong>: <code>s.trim()</code>, <code>s.split(&quot;,&quot;)</code>, <code>s.contains(x)</code>, <code>s.length()</code> — 26
 methods via <code>extend string</code> in <code>std.string</code>. The free forms warn as <strong>deprecated</strong> and go
@@ -3267,12 +3287,12 @@ while scripts can neither forge one nor leak it. Neither <code>opaque</code> nor
 both stay usable as identifiers.</p>
 </li>
 </ul>
-<h2 id="v1.14.0-2026-08-19">v1.14.0 — 2026-08-19</h2>
+<h2 id="v1.14.0-2026-08-19">v1.14.0 — 2026-08-19<a class="heading-anchor" href="#v1.14.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The std polish, born from a line-by-line audit. The string module stops being quadratic, the
 print family collapses to one generic concept, the collections learn the operations daily use
 kept reaching for, arrays cross the native boundary as parameters for the first time — and two
 new modules arrive: <code>std.random</code> and <code>std.time</code>. The bytecode format stays <strong>3.2</strong>.</p>
-<h3 id="added-31">Added</h3>
+<h3 id="added-31">Added<a class="heading-anchor" href="#added-31" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>print</code>, <code>println</code>, <code>eprint</code> and <code>eprintln</code> take any <code>Display</code> value</strong>: <code>println(42)</code>,
 <code>println(true)</code>. The string forms keep working unchanged — a string displays as itself — and
@@ -3307,7 +3327,7 @@ The subtraction is a named method, not an operator — <code>Instant - Instant</
 and the operator interfaces are homogeneous by the v1.13 decision.</p>
 </li>
 </ul>
-<h3 id="fixed-38">Fixed</h3>
+<h3 id="fixed-38">Fixed<a class="heading-anchor" href="#fixed-38" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.string</code> stops being quadratic.</strong> <code>StringBuilder.build</code> and <code>join</code> folded left and
 copied the whole result once per piece — both are one native join now; <code>replace</code> moves
@@ -3318,12 +3338,12 @@ array instead of calling O(n) <code>charAt</code> per position. Same results, di
 <code>std.io.console</code> sorts a native above the &quot;written in Lyric&quot; divider it contradicted.</p>
 </li>
 </ul>
-<h2 id="v1.13.0-2026-08-19">v1.13.0 — 2026-08-19</h2>
+<h2 id="v1.13.0-2026-08-19">v1.13.0 — 2026-08-19<a class="heading-anchor" href="#v1.13.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The language gaps close. Interface inheritance arrives — one parent, implied through the whole
 chain — compound assignment reaches through the operator interfaces, block lambdas infer their
 return type, and <code>std.core</code> becomes the import-free root of the library. One question got its
 documented No: heterogeneous operator arithmetic. The bytecode format stays <strong>3.2</strong>.</p>
-<h3 id="added-32">Added</h3>
+<h3 id="added-32">Added<a class="heading-anchor" href="#added-32" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Interface inheritance</strong>: an interface may declare one parent — <code>interface Labeled :: [Named]</code>.
 Conforming to the child implies conforming to the whole chain: implementing types provide the
@@ -3350,7 +3370,7 @@ open-generic case: <code>apply(5, (n) =&gt; { … })</code> binds <code>U</code>
 lambda still needs return coverage, and disagreeing returns are one error at the lambda.</p>
 </li>
 </ul>
-<h3 id="changed-9">Changed</h3>
+<h3 id="changed-9">Changed<a class="heading-anchor" href="#changed-9" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>LYR-PAR0039</code> retired</strong>: <code>interface B :: [A]</code> parses since this release; everything the
 parent list may not be is a semantic message now, not a parse error.</p>
@@ -3362,17 +3382,17 @@ makes <code>std.core</code> the library's root — and <code>import std.core { D
 <code>std.string</code> legal. Public API is unchanged; existing bytecode keeps running.</p>
 </li>
 </ul>
-<h3 id="fixed-39">Fixed</h3>
+<h3 id="fixed-39">Fixed<a class="heading-anchor" href="#fixed-39" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>@Deprecated</code> keeps its promise</strong>: it emits no metadata row and roots nothing. Previously a
 non-generic deprecated function survived dead-code pruning in every importing program — dead
 code carried along exactly because it was marked for removal.</li>
 </ul>
-<h2 id="v1.12.0-2026-08-19">v1.12.0 — 2026-08-19</h2>
+<h2 id="v1.12.0-2026-08-19">v1.12.0 — 2026-08-19<a class="heading-anchor" href="#v1.12.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The standard library grows up. Every public item is documented, constructors live on the types,
 the first real deprecations start their clock, and the library tests itself — in Lyric. Two
 compiler fixes came out of the work. The bytecode format stays <strong>3.2</strong>.</p>
-<h3 id="added-33">Added</h3>
+<h3 id="added-33">Added<a class="heading-anchor" href="#added-33" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Constructors on the types</strong>: <code>List&lt;T&gt;.empty()</code>, <code>Map&lt;K, V&gt;.empty()</code>, <code>Set&lt;T&gt;.empty()</code>,
 <code>StringBuilder.new()</code> and <code>Random.seeded(seed)</code>. The free functions <code>emptyList</code>, <code>emptyMap</code>,
@@ -3400,7 +3420,7 @@ out; using the shadowed name as a type is now a proper error naming the trap —
 CRASHED the compiler on the local-annotation path.</p>
 </li>
 </ul>
-<h3 id="changed-10">Changed</h3>
+<h3 id="changed-10">Changed<a class="heading-anchor" href="#changed-10" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>@Deprecated</code> may sit on generic declarations</strong> — the one exception to the
 no-attributes-on-generics rule, because its consumer is the compiler and no metadata row is
@@ -3415,11 +3435,11 @@ used to show a German name); every remaining German local and section header in 
 is English now.</p>
 </li>
 </ul>
-<h2 id="v1.11.0-2026-08-19">v1.11.0 — 2026-08-19</h2>
+<h2 id="v1.11.0-2026-08-19">v1.11.0 — 2026-08-19<a class="heading-anchor" href="#v1.11.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>Attributes stop being decoration. One is now read by the compiler — <code>@Deprecated</code> — and one by
 a new tool: <code>lyric test</code> runs every function marked <code>@Test</code>. The bytecode format stays <strong>3.2</strong>,
 and no existing program changes meaning.</p>
-<h3 id="added-34">Added</h3>
+<h3 id="added-34">Added<a class="heading-anchor" href="#added-34" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>@Deprecated</code>, the first attribute the compiler reads.</strong> From <code>std.core</code>, on a function, a
 type or a module: every use warns (<code>LYR-SEM0076</code>) at the use site, the note points at the
@@ -3435,7 +3455,7 @@ is in it, everything else stays inert.</p>
 <code>lyric.json</code> names) and only the test runner ever compiles them; production builds never see
 a test file. A test is a top-level function marked <code>@Test</code> from the new <strong><code>std.test</code></strong>, fails
 by panicking, and runs in a <strong>fresh instance</strong> — module state cannot leak between tests.</p>
-<pre><code class="language-bash">lyric test</code></pre>
+<div class="code-block"><pre><code class="language-bash"><span class="kw">lyric</span> test</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>std.test</code> ships the marker and the assertions: <code>assertTrue</code>, and <code>assertEq</code> over
 <code>[Equatable&lt;T&gt;, Display]</code>, naming both values when they differ. The report is plain text, one
 line per test; the exit code is <code>0</code> when everything passed and <code>1</code> otherwise. No <code>tests/</code>
@@ -3450,18 +3470,18 @@ resolve against a directory other than the file's own — the test runner compil
 against <code>src/</code> is the case that added it.</p>
 </li>
 </ul>
-<h3 id="not-in-this-release">Not in this release</h3>
+<h3 id="not-in-this-release">Not in this release<a class="heading-anchor" href="#not-in-this-release" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Test filters, parallel execution, expectPanic, fixtures and setup/teardown, JSON output,
 editor test integration</strong> — deliberately; each is an idea issue, none blocks running tests.</li>
 <li><strong>Suppressing a deprecation warning in code</strong>: the mechanism would be another compiler-read
 attribute, and the set grows by decision. <code>--deny-warnings</code> still means what it says.</li>
 </ul>
-<h2 id="v1.10.0-2026-08-19">v1.10.0 — 2026-08-19</h2>
+<h2 id="v1.10.0-2026-08-19">v1.10.0 — 2026-08-19<a class="heading-anchor" href="#v1.10.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The compiler learns to speak below &quot;error&quot;. Four severities, warnings that matter, notes that
 point at places, and a CI gate. The language, the bytecode format (<strong>3.2</strong>) and the embedding
 API are unchanged; every program that compiled still compiles — some now hear about themselves.</p>
-<h3 id="added-35">Added</h3>
+<h3 id="added-35">Added<a class="heading-anchor" href="#added-35" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Warnings.</strong> A local binding, loop variable, catch binding or pattern binding that is never
 referenced (<code>LYR-SEM0071</code> — naming it <code>_</code> is the opt-out; parameters and the shorthand field
@@ -3500,7 +3520,7 @@ gate, and what warns today. The repository holds itself to it — the standard l
 examples and the templates check in silence, and a test keeps them there.</p>
 </li>
 </ul>
-<h3 id="changed-11">Changed</h3>
+<h3 id="changed-11">Changed<a class="heading-anchor" href="#changed-11" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The editor clients live in their own repositories</strong> (<a href="https://github.com/lyriclang/vscode-lyric">vscode-lyric</a>,
 <a href="https://github.com/lyriclang/jetbrains-lyric">jetbrains-lyric</a>) and release their
@@ -3513,7 +3533,7 @@ them beside the archives; from this release on they are found there. The project
 states the problem in the message and its way out in a note.</p>
 </li>
 </ul>
-<h2 id="v1.9.1-2026-08-19">v1.9.1 — 2026-08-19</h2>
+<h2 id="v1.9.1-2026-08-19">v1.9.1 — 2026-08-19<a class="heading-anchor" href="#v1.9.1-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>The formatter reaches the editor. <code>textDocument/formatting</code> is served by the language server —
 format on save works wherever the editor offers it, in VS Code and the JetBrains IDEs alike,
 with no client update needed.</p>
@@ -3522,16 +3542,16 @@ already has the shape, and NO edits for a buffer that does not parse: the format
 writes a guess over broken text, behind the editor's gesture either. The editor's tab settings
 are deliberately ignored — one shape is the tool's contract, in every surface it has.</p>
 <p>The toolchain is otherwise unchanged.</p>
-<h2 id="v1.9.0-2026-08-19">v1.9.0 — 2026-08-19</h2>
+<h2 id="v1.9.0-2026-08-19">v1.9.0 — 2026-08-19<a class="heading-anchor" href="#v1.9.0-2026-08-19" aria-label="Link to this section">#</a></h2>
 <p>Two tools. <code>lyric pack</code> turns a program into one standalone executable, and <code>lyric fmt</code> gives
 every Lyric file the one shape there is. The language, the standard library, the bytecode
 format and the embedding API are untouched; the format stays <strong>3.2</strong>, and a <code>.lyrbc</code> built by
 1.8.0 packs and runs unchanged.</p>
-<h3 id="added-36">Added</h3>
+<h3 id="added-36">Added<a class="heading-anchor" href="#added-36" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric pack app.lyr</code> — a program becomes one file.</strong></p>
-<pre><code class="language-bash">lyric pack app.lyr
-./app arg1 arg2</code></pre>
+<div class="code-block"><pre><code class="language-bash"><span class="kw">lyric</span> pack app.lyr
+./app arg1 arg2</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The result is a copy of a prebuilt stub runtime with the compiled module and a 24-byte footer
 appended — a byte copy, no linker, no .NET on the target machine. The packed program owns its
 whole command line (no <code>--</code> protocol, no wrapper options), runs with every capability like
@@ -3556,13 +3576,13 @@ not parse is reported and left byte-for-byte untouched.</p>
 formatted, and a test fails when they stop being it.</p>
 </li>
 </ul>
-<h3 id="changed-12">Changed</h3>
+<h3 id="changed-12">Changed<a class="heading-anchor" href="#changed-12" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The standard library, the examples and the project templates are reformatted</strong> with the
 new formatter. No signature, no name and no behaviour changed — the test suite verifies the
 reformatted sources compile to the same programs.</li>
 </ul>
-<h3 id="not-in-this-release-1">Not in this release</h3>
+<h3 id="not-in-this-release-1">Not in this release<a class="heading-anchor" href="#not-in-this-release-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Packed executables that run on macOS.</strong> A Mach-O declares its own extent; appended bytes
 put the file beyond it, and <code>codesign</code> refuses the result — found by the release pipeline's
@@ -3579,18 +3599,18 @@ standalone program. Narrowing is a footer field for a future minor.</li>
 server already uses; the wiring is a later slice.</li>
 <li><strong>Format-on-save configuration, formatter style flags</strong>: deliberately never.</li>
 </ul>
-<h2 id="v1.8.1-2026-08-18">v1.8.1 — 2026-08-18</h2>
+<h2 id="v1.8.1-2026-08-18">v1.8.1 — 2026-08-18<a class="heading-anchor" href="#v1.8.1-2026-08-18" aria-label="Link to this section">#</a></h2>
 <p>A one-line fix for the JetBrains plugin (now 1.2.1): the TextMate bundle provider was registered
 under an extension-point namespace that does not exist, so <code>.lyr</code> files rendered uncolored while
 everything the language server answers worked. The point is declared by the TextMate plugin but
 qualified under <code>com.intellij</code>; the registration moved there, and highlighting appears. The
 toolchain itself is unchanged.</p>
-<h2 id="v1.8.0-2026-08-18">v1.8.0 — 2026-08-18</h2>
+<h2 id="v1.8.0-2026-08-18">v1.8.0 — 2026-08-18<a class="heading-anchor" href="#v1.8.0-2026-08-18" aria-label="Link to this section">#</a></h2>
 <p>The editors catch up with the compiler. No language change and no format change: the language
 server compiles the PROJECT instead of the open buffer, answers everything an editor asks, and
 two installable clients ship beside the toolchain — the VS Code extension as a <code>.vsix</code>, and a
 new JetBrains plugin.</p>
-<h3 id="changed-13">Changed</h3>
+<h3 id="changed-13">Changed<a class="heading-anchor" href="#changed-13" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The language server compiles the project, not the buffer.</strong> Under a <code>lyric.json</code>, every
 <code>.lyr</code> file beneath the source root is one compilation: find-references works in BOTH
@@ -3604,7 +3624,7 @@ project checks in the same time as a single file — the standard library domina
 instead of <code>p.x</code>, <code>Point</code> instead of <code>Point { x = 1 }</code>.</p>
 </li>
 </ul>
-<h3 id="added-37">Added</h3>
+<h3 id="added-37">Added<a class="heading-anchor" href="#added-37" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Rename</strong> (<code>F2</code> / <code>Shift+F6</code>), project-wide: the declaration, every use, and the <code>import</code>
 clauses that carry the name. What cannot be renamed says why — the standard library, a module,
@@ -3629,7 +3649,7 @@ the platform's own LSP integration. Install from disk; neither client is on a ma
 format change: the same programs compile to faster, smaller modules, run with far fewer heap
 allocations, and a host SDK can now put <code>Vec2</code> in a native signature. The numbers below come
 from <code>tools/Bench</code> (new in this release), Release, per operation, against v1.6.0.</p>
-<h3 id="changed-14">Changed</h3>
+<h3 id="changed-14">Changed<a class="heading-anchor" href="#changed-14" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A function call no longer allocates.</strong> Frames are pooled per function; a call went from
 <strong>176 B to 0 B</strong> and from ~50 ns to ~8 ns. Deep recursion still works, exceptions and panics
@@ -3661,17 +3681,17 @@ deliberate <code>panic(...)</code> keeps its full backtrace, because a function 
 not inlined.</p>
 </li>
 </ul>
-<h3 id="added-38">Added</h3>
+<h3 id="added-38">Added<a class="heading-anchor" href="#added-38" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The native boundary takes and returns value structs, without allocating.</strong> A native
 signature may use a <code>struct</code> declared in the same native module (scalar and string fields
 only). The declaration stays fully typed on the script side; on the wire it is flattened:</p>
-<pre><code class="language-lyr">module engine.geo;
+<div class="code-block"><pre><code class="language-lyr">module engine.geo;
 
 pub struct Vec2 { x: float, y: float }
 
 pub fn setPosition(entity: int, at: Vec2);
-pub fn positionOf(entity: int): Vec2;</code></pre>
+pub fn positionOf(entity: int): Vec2;</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>A struct parameter crosses as its fields — the host registers the delegate it would have
 written for scalars. A struct return comes back through a buffer the runtime owns
 (<code>NativeRegistry.RegisterStructReturning</code>): the implementation fills one value per field, the
@@ -3692,7 +3712,7 @@ scalar-loop baseline subtracted, round-robin against JIT tiering, raw-registry b
 probes.</p>
 </li>
 </ul>
-<h3 id="not-in-this-release-2">Not in this release</h3>
+<h3 id="not-in-this-release-2">Not in this release<a class="heading-anchor" href="#not-in-this-release-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Struct returns through the embedding layer's delegates.</strong> <code>RegisterStructReturning</code> is a
 <code>NativeRegistry</code> surface; a <code>LangVm.RegisterNative</code> overload that marshals a C# struct is
@@ -3707,17 +3727,17 @@ function that stays a function still allocates.</li>
 semantics; this release makes the representation keep that promise everywhere it matters,
 with no new mechanism.</li>
 </ul>
-<h2 id="v1.6.0-2026-08-18">v1.6.0 — 2026-08-18</h2>
+<h2 id="v1.6.0-2026-08-18">v1.6.0 — 2026-08-18<a class="heading-anchor" href="#v1.6.0-2026-08-18" aria-label="Link to this section">#</a></h2>
 <p>Attributes. A program can say things about itself that a tool outside it can read — which
 functions a host should call, what a script-declared type looks like, what a module is. The
 bytecode format goes <strong>3.1 → 3.2</strong>; both new sections are skippable, so a 1.5.0 runtime loads a
 1.6.0 module and runs it unchanged.</p>
-<h3 id="added-39">Added</h3>
+<h3 id="added-39">Added<a class="heading-anchor" href="#added-39" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Attributes, on a function, a type and the module header.</strong> An attribute is a struct type;
 where it may sit is the marker interface it declares — <code>OnModule</code>, <code>OnType</code> or <code>OnFunction</code>, all
 new in <code>std.core</code>:</p>
-<pre><code class="language-lyr">import std.core { OnType, OnFunction };
+<div class="code-block"><pre><code class="language-lyr">import std.core { OnType, OnFunction };
 
 pub struct Component :: [OnType] { }
 pub struct System :: [OnFunction] { order: int = 0 }
@@ -3726,7 +3746,7 @@ pub struct System :: [OnFunction] { order: int = 0 }
 pub struct Health { value: int, max: int }
 
 @System { order = 10 }
-pub fn damageTick(dt: float): void { }</code></pre>
+pub fn damageTick(dt: float): void { }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Conformance decides, not the name — no struct becomes an attribute by accident, the same nominal
 rule the operators follow. The arguments are the struct initializer restricted to literals; a
 field the use does not write carries the field's literal default, and a field with neither is an
@@ -3752,7 +3772,7 @@ named, typed shape of an attributed type.</p>
 counts them, and hovering <code>@System</code> in an editor answers with the struct.</p>
 </li>
 </ul>
-<h3 id="fixed-40">Fixed</h3>
+<h3 id="fixed-40">Fixed<a class="heading-anchor" href="#fixed-40" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A duplicate field in a struct initializer crashed the compiler.</strong> <code>P { x = 1, x = 2 }</code> passed
 the type checker and died in the lowering with an internal exception instead of an error
@@ -3760,7 +3780,7 @@ message. It is a diagnostic now (<code>LYR-SEM0070</code>), reported at each rep
 class initializers and in enum struct-variant initializers alike. Found while building the
 attribute checks, which validate their arguments the same way.</li>
 </ul>
-<h3 id="changed-15">Changed</h3>
+<h3 id="changed-15">Changed<a class="heading-anchor" href="#changed-15" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>@name</code> at declaration position is no longer &quot;attributes arrive later&quot;.</strong> It parses; what the
 name resolves to is the sema's question, so <code>@test</code> is now <code>unknown type 'test'</code> instead of
@@ -3768,7 +3788,7 @@ name resolves to is the sema's question, so <code>@test</code> is now <code>unkn
 that no longer promises the future. The reserved expression form <code>@name(args)</code> leaves the
 grammar; <code>LYR-SEM0053</code> now says an attribute is not an expression.</li>
 </ul>
-<h3 id="not-in-this-release-3">Not in this release</h3>
+<h3 id="not-in-this-release-3">Not in this release<a class="heading-anchor" href="#not-in-this-release-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Attributes on parameters, fields and members</strong> — top-level declarations and the module header
 only.</li>
@@ -3781,20 +3801,20 @@ wraps or replaces its target.</li>
 An SDK owns its attribute names the way it owns its native names.</li>
 <li><strong>Completion after <code>@</code>.</strong></li>
 </ul>
-<h2 id="v1.5.0-2026-08-18">v1.5.0 — 2026-08-18</h2>
+<h2 id="v1.5.0-2026-08-18">v1.5.0 — 2026-08-18<a class="heading-anchor" href="#v1.5.0-2026-08-18" aria-label="Link to this section">#</a></h2>
 <p>Operators on your types. Everything resolves through the one mechanism this language has for
 polymorphism — the interface a type declares — so there is no operator declaration syntax, no new
 opcode, and the <code>.lyrbc</code> format stays <strong>3.1</strong>.</p>
-<h3 id="added-40">Added</h3>
+<h3 id="added-40">Added<a class="heading-anchor" href="#added-40" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>==</code> and <code>!=</code> on every type conforming to <code>Equatable&lt;T&gt;</code>.</strong> The operator <em>is</em> the method:
 <code>a == b</code> calls <code>a.equals(b)</code>, and <code>a != b</code> negates it.</p>
-<pre><code class="language-lyr">struct Point :: [Equatable&lt;Point&gt;] {
+<div class="code-block"><pre><code class="language-lyr">struct Point :: [Equatable&lt;Point&gt;] {
     x: int,
     fn equals(other: Point): bool { return this.x == other.x; }
 }
 
-let same = a == b;</code></pre>
+let same = a == b;</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Conformance is required, not the method alone: a type with an <code>equals</code> nobody declared as
 <code>Equatable</code> stays rejected, so no method becomes an operator by accident of its name.</p>
 </li>
@@ -3818,14 +3838,14 @@ accident of how compounds were checked, recorded as a limit. The compound check 
 delivered them.</p>
 </li>
 </ul>
-<h3 id="fixed-41">Fixed</h3>
+<h3 id="fixed-41">Fixed<a class="heading-anchor" href="#fixed-41" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A compound assignment never checked its operator.</strong> <code>p += p</code> on a struct passed the compiler and
 produced an integer addition of two references at runtime — the <code>s += &quot;x&quot;</code> class of bug fixed in
 v1.1.0, one type over. <code>s &amp;= s</code> and <code>f &lt;&lt;= f</code> passed the same way. A compound is now typed as the
 binary it carries: whatever <code>a = a + b</code> says, <code>a += b</code> says too.</li>
 </ul>
-<h3 id="not-in-this-release-4">Not in this release</h3>
+<h3 id="not-in-this-release-4">Not in this release<a class="heading-anchor" href="#not-in-this-release-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Heterogeneous operands</strong> (<code>Vec2 * float</code>): needs a two-parameter interface and a rule for
 multiple conformances to one generic interface.</li>
@@ -3838,15 +3858,15 @@ the rule does not look into type arguments. A named function takes its place.</l
 <li><strong>Method overloading</strong>, considered and rejected: constraints plus generics are this language's
 overloading, and the standard library says so itself.</li>
 </ul>
-<h2 id="v1.4.0-2026-08-17">v1.4.0 — 2026-08-17</h2>
+<h2 id="v1.4.0-2026-08-17">v1.4.0 — 2026-08-17<a class="heading-anchor" href="#v1.4.0-2026-08-17" aria-label="Link to this section">#</a></h2>
 <p>Completion, and a standard library that says what it does. The language, the command line, the
 embedding API and the <code>.lyrbc</code> format are untouched; the format stays <strong>3.1</strong>.</p>
-<h3 id="added-41">Added</h3>
+<h3 id="added-41">Added<a class="heading-anchor" href="#added-41" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Completion.</strong> After a <code>.</code> the members of what stands before it; anywhere else the names in
 scope.</p>
-<pre><code class="language-lyr">let p = Point { x = 1 };
-p.          // x, y, and every method, extension and interface default the type has</code></pre>
+<div class="code-block"><pre><code class="language-lyr">let p = Point { x = 1 };
+p.          // x, y, and every method, extension and interface default the type has</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The member list is the one the compiler would accept, not an approximation of it: extension methods
 and interface default methods are in it, which matters because <strong>every string method of this
 standard library is an extension</strong> — a list without them would be empty on a <code>string</code>.</p>
@@ -3862,7 +3882,7 @@ is <code>.</code>; everything else is the editor asking on its own.</p>
 a signature and nothing else. All three are written now, interface members included.</p>
 </li>
 </ul>
-<h3 id="fixed-42">Fixed</h3>
+<h3 id="fixed-42">Fixed<a class="heading-anchor" href="#fixed-42" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A struct initializer is a reference to its type.</strong> Asking for the definition of <code>Point</code> in
 <code>let p = Point { x = 1 };</code> used to answer nothing, and find-references did not list it. Both do
@@ -3872,7 +3892,7 @@ now, and hovering it reports the type.</p>
 expression's type now rather than from that table, so the two no longer collide.</p>
 </li>
 </ul>
-<h3 id="not-in-this-release-5">Not in this release</h3>
+<h3 id="not-in-this-release-5">Not in this release<a class="heading-anchor" href="#not-in-this-release-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Completion does not offer keywords.</strong> <code>if</code>, <code>return</code> and the rest are not symbols; an editor gets
 them from the grammar it highlights with.</li>
@@ -3883,14 +3903,14 @@ system — and not the scope.</li>
 <li><strong>References and completion stop at the compilation.</strong> The server compiles the file you are in, so
 another file of your project that imports it is not searched.</li>
 </ul>
-<h2 id="v1.3.1-2026-08-17">v1.3.1 — 2026-08-17</h2>
-<h3 id="fixed-43">Fixed</h3>
+<h2 id="v1.3.1-2026-08-17">v1.3.1 — 2026-08-17<a class="heading-anchor" href="#v1.3.1-2026-08-17" aria-label="Link to this section">#</a></h2>
+<h3 id="fixed-43">Fixed<a class="heading-anchor" href="#fixed-43" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Eight diagnostics pointed at a document that does not exist.</strong> Five named <code>Sprache.md</code>, which has
 been <a href="https://github.com/lyriclang/lyric/blob/main/docs/Grammar.md"><code>docs/Grammar.md</code></a> for some time, and the sections they cited were wrong as
 well — §10 and §11 of a document that has seven. Following either reference led nowhere twice:</p>
-<pre><code>attributes are not part of v1 (Sprache.md §10); '@test' and 'lyric test' arrive after v1.0</code></pre>
-<pre><code>attributes are not part of v1; '@test' and 'lyric test' arrive later</code></pre>
+<div class="code-block"><pre><code>attributes are not part of v1 (Sprache.md §10); '@test' and 'lyric test' arrive after v1.0</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code>attributes are not part of v1; '@test' and 'lyric test' arrive later</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Rather than repair the citations, they are gone. <strong>A diagnostic names what is wrong, not where to
 read about it</strong> — a citation ages in two ways at once, and both had already happened here. Where a
 reference carried information (<code>§11 allows none or one 'string[]'</code>), the message now says it
@@ -3901,17 +3921,17 @@ changed and no behaviour changed</strong> — only the wording, so a program tha
 and one that did not still fails, with the same code on the same span.</p>
 </li>
 </ul>
-<h2 id="v1.3.0-2026-08-17">v1.3.0 — 2026-08-17</h2>
+<h2 id="v1.3.0-2026-08-17">v1.3.0 — 2026-08-17<a class="heading-anchor" href="#v1.3.0-2026-08-17" aria-label="Link to this section">#</a></h2>
 <p>Everything in this release is the language server. The language, the standard library, the command
 line and the <code>.lyrbc</code> format are untouched; the format stays <strong>3.1</strong>.</p>
-<h3 id="added-42">Added</h3>
+<h3 id="added-42">Added<a class="heading-anchor" href="#added-42" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Hover shows the documentation you wrote.</strong> A <code>///</code> block above a declaration appears under its
 signature, for declarations in the file you are editing and in every module it reads:</p>
-<pre><code>fn cpuCount() -&gt; int
+<div class="code-block"><pre><code>fn cpuCount() -&gt; int
 
 How many cores the machine has, for programs that split their work. The VM itself is
-single-threaded.</code></pre>
+single-threaded.</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The text goes through unchanged — there is no doc-comment vocabulary in the grammar, so nothing is
 interpreted, and nothing is composed from the signature. A declaration without a block is shown
 exactly as before.</p>
@@ -3929,7 +3949,7 @@ answer covers the program reachable from the file you are in, so a call into the
 is found in the module that declares it.</p>
 </li>
 </ul>
-<h3 id="changed-16">Changed</h3>
+<h3 id="changed-16">Changed<a class="heading-anchor" href="#changed-16" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Go to definition selects the NAME of a declaration</strong>, not the start of it. Previously the cursor
 landed on the first character of the whole declaration — on <code>for</code> for a loop variable, on <code>catch</code>
@@ -3937,14 +3957,14 @@ for a catch binding. An editor that announces <code>linkSupport</code> now also 
 the declaration beside the name, so a peek window shows the declaration and puts the cursor on its
 name.</li>
 </ul>
-<h3 id="fixed-44">Fixed</h3>
+<h3 id="fixed-44">Fixed<a class="heading-anchor" href="#fixed-44" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Go to definition on a struct initializer no longer jumps somewhere else.</strong> In
 <code>let p = Point { x = 1 };</code>, asking about <code>Point</code> used to land on <code>p</code> — the enclosing binding, which
 is not what the cursor was on. It now answers with nothing. What it <em>cannot</em> yet do is answer with
 <code>Point</code>; see below.</li>
 </ul>
-<h3 id="not-in-this-release-6">Not in this release</h3>
+<h3 id="not-in-this-release-6">Not in this release<a class="heading-anchor" href="#not-in-this-release-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A struct initializer is not a reference to its type.</strong> <code>Point { … }</code> is bound to no symbol, so
 neither find-references nor go-to-definition sees it. An annotation (<code>let p: Point</code>) is found.</li>
@@ -3955,25 +3975,25 @@ your project that imports it is not part of that compile, and its uses are there
 <li><strong>No completion.</strong> It is the first question asked at a position where the text does not parse,
 which is a compiler topic rather than another editor feature.</li>
 </ul>
-<h2 id="v1.2.0-2026-08-17">v1.2.0 — 2026-08-17</h2>
-<h3 id="changed-17">Changed</h3>
+<h2 id="v1.2.0-2026-08-17">v1.2.0 — 2026-08-17<a class="heading-anchor" href="#v1.2.0-2026-08-17" aria-label="Link to this section">#</a></h2>
+<h3 id="changed-17">Changed<a class="heading-anchor" href="#changed-17" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Only a field needs the <code>,</code> that separates members of a struct or class.</strong> A bodiless method used
 to need a semicolon <em>and</em> a comma in a row:</p>
-<pre><code class="language-lyr">class Builder {
+<div class="code-block"><pre><code class="language-lyr">class Builder {
     fn addExecutable(entry: string, output: string): Artifact;,   // no longer
     fn addTest(entry: string): Artifact;
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The rule is strictly more permissive, so every file that was valid stays valid — the comma is still
 accepted where it is now optional. Two fields still need one, or <code>a: int b: int</code> would read as a
 single field of a type nobody wrote.</p>
 </li>
 </ul>
-<h3 id="added-43">Added</h3>
+<h3 id="added-43">Added<a class="heading-anchor" href="#added-43" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric new</code> writes a project that builds.</strong></p>
-<pre><code class="language-bash">lyric new myapp          # lyric.json, build.lyr, .gitignore, src/main.lyr
-lyric new mylib --lib    # lyric.json, src/mylib.lyr — nothing to build</code></pre>
+<div class="code-block"><pre><code class="language-bash"><span class="kw">lyric</span> new myapp          <span class="com"># lyric.json, build.lyr, .gitignore, src/main.lyr</span>
+<span class="kw">lyric</span> new mylib --lib    <span class="com"># lyric.json, src/mylib.lyr — nothing to build</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Two shapes and two flags rather than a template system: with two variants a discovery mechanism is
 more machinery than content. The name becomes a module name, so it has to be one, and an existing
 directory that holds something is refused rather than merged into.</p>
@@ -3984,14 +4004,14 @@ identifier, so a template is compilable Lyric rather than text with holes in it.
 </li>
 <li><p><strong>A project may be built by a script, <code>build.lyr</code>.</strong> <code>lyric build</code> without a file argument runs it
 and compiles what it declares:</p>
-<pre><code class="language-lyr">import std.build { addExecutable };
+<div class="code-block"><pre><code class="language-lyr">import std.build { addExecutable };
 
 pub fn build() {
     let app = addExecutable("src/main.lyr", "out/app.lyrbc");
     app.sourceMap(false);
 
     addExecutable("tools/mktex.lyr", "out/mktex.lyrbc");
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Every artifact is compiled whole, from its entry file; there is no link step and nothing is shared
 between two of them but the source on disk. <code>lyric build</code> <strong>with</strong> a file still means &quot;compile this
 file&quot; and is unchanged.</p>
@@ -4006,11 +4026,11 @@ runs code you did not write</strong>, as <code>make</code> and <code>cmake</code
 build script has to run, and what it collects has to be compiled afterwards.</p>
 </li>
 <li><p><strong>A project may say where its modules are, in a <code>lyric.json</code>.</strong></p>
-<pre><code class="language-json">{
+<div class="code-block"><pre><code class="language-json">{
   // where our own modules live
   "sourceRoot": "src",
   "nativeRoots": { "engine": "sdk" },
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p><code>sourceRoot</code> replaces &quot;the directory of the entry file&quot; as the module root, and <code>nativeRoots</code> maps
 a module path segment to a directory whose modules may declare functions without a body. The file
 is searched for upwards from the file being compiled, and comments and trailing commas are allowed
@@ -4048,11 +4068,11 @@ rather than once per keystroke.</p>
 it. The server analyses one buffer at a time.</p>
 </li>
 </ul>
-<h2 id="v1.1.0-2026-08-15">v1.1.0 — 2026-08-15</h2>
+<h2 id="v1.1.0-2026-08-15">v1.1.0 — 2026-08-15<a class="heading-anchor" href="#v1.1.0-2026-08-15" aria-label="Link to this section">#</a></h2>
 <p>Bytecode format <strong>3.1</strong>. A minor of the format may only add skippable sections, so a 1.0 runtime
 reads a module built by this release and a 1.1 runtime reads one built by 1.0 — with one caveat
 below.</p>
-<h3 id="added-44">Added</h3>
+<h3 id="added-44">Added<a class="heading-anchor" href="#added-44" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A host may ship its API as <code>.lyr</code> files instead of generating it.</strong> <code>HostOptions.NativeRoots</code>
 names directories whose modules may declare functions without a body, keyed by the module path
@@ -4076,9 +4096,9 @@ error rather than a failure at load time.</p>
 <p>Everything still compiles into one <code>.lyrbc</code>. There is no separate compilation step per file.</p>
 </li>
 <li><p><strong>A panic names the line it happened on</strong>, not just the function:</p>
-<pre><code>panic [LYR-VM0002]: division by zero
+<div class="code-block"><pre><code>panic [LYR-VM0002]: division by zero
     in main.divide (app.lyr:3)
-    in main.main (app.lyr:8)</code></pre>
+    in main.main (app.lyr:8)</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The innermost frame points at the instruction that failed, every frame below it at the call it was
 waiting on.</p>
 </li>
@@ -4094,14 +4114,14 @@ library sits beside the toolchain — keeps its bare name. Nothing absolute reac
 module does not carry the directory layout of the machine that built it.</p>
 </li>
 </ul>
-<h3 id="fixed-45">Fixed</h3>
+<h3 id="fixed-45">Fixed<a class="heading-anchor" href="#fixed-45" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>s += &quot;x&quot;</code> on a string silently produced the empty string.</strong> <code>+</code> on a <code>string</code> is a call to
 <code>std.string.concat</code> and on an array an <code>arrcat</code> instruction, but the compound forms emitted a bare
 <code>add</code> with the operand type next to it. Nothing rejected that in a release build, and the runtime
 read the two strings as integers, so the variable ended up empty and the program kept running:</p>
-<pre><code class="language-lyr">var line = "";
-line += "0F ";     // line was "" afterwards, not "0F "</code></pre>
+<div class="code-block"><pre><code class="language-lyr">var line = "";
+line += "0F ";     // line was "" afterwards, not "0F "</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Affected were a local, a captured variable and a coroutine local. On an <strong>array</strong> the same
 instruction produced a value with no reference, and the next access to it ended the process with a
 host exception instead of a panic. A field (<code>obj.s += &quot;x&quot;</code>) and an array element
@@ -4125,7 +4145,7 @@ though the format says it must. Building with <code>--no-source-map</code> produ
 accept.</p>
 </li>
 </ul>
-<h3 id="not-in-this-release-7">Not in this release</h3>
+<h3 id="not-in-this-release-7">Not in this release<a class="heading-anchor" href="#not-in-this-release-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The command line does not know native roots.</strong> <code>HostOptions.NativeRoots</code> reaches the compiler
 through the embedding API alone, so <code>lyric check</code> and the language server report an unknown module
@@ -4137,8 +4157,8 @@ editing the importing file does.</li>
 </ul>
 <p>Both need a place where a project says what it consists of, and putting that on the command line
 would make a third place where the layout is written down.</p>
-<h2 id="v1.0.1-2026-08-14">v1.0.1 — 2026-08-14</h2>
-<h3 id="fixed-46">Fixed</h3>
+<h2 id="v1.0.1-2026-08-14">v1.0.1 — 2026-08-14<a class="heading-anchor" href="#v1.0.1-2026-08-14" aria-label="Link to this section">#</a></h2>
+<h3 id="fixed-46">Fixed<a class="heading-anchor" href="#fixed-46" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A module with both a module-level <code>let</code> and a <code>try</code>/<code>catch</code> compiled to a file that would not
 load.</strong> The compiler wrote the Globals section (id 10) ahead of the Handlers section (id 9), and
@@ -4150,12 +4170,12 @@ is unchanged. No <code>.lyrbc</code> file that used to be valid changes — the 
 were already right and the writer was not, so the bytecode format stays <strong>3.0</strong>.</p>
 </li>
 </ul>
-<h2 id="v1.0.0-2026-08-14">v1.0.0 — 2026-08-14</h2>
+<h2 id="v1.0.0-2026-08-14">v1.0.0 — 2026-08-14<a class="heading-anchor" href="#v1.0.0-2026-08-14" aria-label="Link to this section">#</a></h2>
 <p>The first release with a compatibility promise. Everything below describes the state it ships, not
 a change against v0.9.0: there is no earlier entry to compare against.</p>
 <p>From here on the <code>.lyrbc</code> format and the language carry the promise the versioning describes: a
 minor may add, a major may break.</p>
-<h3 id="language">Language</h3>
+<h3 id="language">Language<a class="heading-anchor" href="#language" aria-label="Link to this section">#</a></h3>
 <p>The whole grammar in <a href="https://github.com/lyriclang/lyric/blob/main/docs/Grammar.md"><code>docs/Grammar.md</code></a> compiles and runs: functions, structs and
 classes, enums with <code>match</code>, interfaces with default methods and <code>::</code> conformance, generics with
 constraints, optionals, exceptions with <code>throws</code> and <code>defer</code>, closures, coroutines, modules, and
@@ -4174,7 +4194,7 @@ it is reached through a vtable slot, which takes a receiver.</li>
 <li>A <strong>cyclic type alias</strong> (<code>type A = B; type B = A;</code>) is a diagnostic instead of ending the compiler
 process.</li>
 </ul>
-<h3 id="toolchain">Toolchain</h3>
+<h3 id="toolchain">Toolchain<a class="heading-anchor" href="#toolchain" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><code>lyric</code> (driver), <code>lyrc</code> (compiler), <code>lyrvm</code> (runtime), <code>lyrrepl</code> (interactive prompt), and
 <code>lyrembed.dll</code> for a C# host.</li>
@@ -4183,12 +4203,12 @@ and report <code>ok</code> for programs the backend could not express.</li>
 <li>Releases ship a <strong>self-contained archive per platform</strong> (<code>win-x64</code>, <code>linux-x64</code>, <code>osx-arm64</code>) that
 runs without a .NET install.</li>
 </ul>
-<h3 id="documentation-10">Documentation</h3>
+<h3 id="documentation-10">Documentation<a class="heading-anchor" href="#documentation-10" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>A static documentation site generated by <code>tools/DocGen</code>: the guide, both specifications, and a
 standard library reference generated from the <code>.lyr</code> signatures. One frozen directory per version.</li>
 </ul>
-<h3 id="not-in-this-release-8">Not in this release</h3>
+<h3 id="not-in-this-release-8">Not in this release<a class="heading-anchor" href="#not-in-this-release-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>No interface inheritance; require both interfaces side by side.</li>
 <li>No operator overloading, so <code>==</code> and <code>&lt;</code> on user types stay ordinary methods.</li>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -41,12 +41,13 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/codec/">std.codec</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Decode</span></nav>
 <h1>interface Decode</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Decode</span></code></pre>
 <p>A value that reads itself out of any decoder.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.decode">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decode&lt;<span class="ty">D</span> :: [<span class="ty">Decoder</span>]&gt;(&amp;d: <span class="ty">D</span>): <span class="ty">Self</span> <span class="kw">throws</span> <span class="ty">DecodeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decode&lt;<span class="ty">D</span> :: [<a href="../../../std/codec/Decoder/"><span class="ty">Decoder</span></a>]&gt;(&amp;d: <span class="ty">D</span>): <span class="ty">Self</span> <span class="kw">throws</span> <a href="../../../std/codec/DecodeError/"><span class="ty">DecodeError</span></a></code></pre>
 <p>Reads a value of this type out of <code>d</code>. Synthesized for a conformance without the member,
 as the mirror of <code>encode</code>: a struct's fields by their wire names, a field the data lacks
 as <code>decodeAbsent</code> gives it (<code>null</code> for an optional, <code>Missing</code> else), unknown fields passed
@@ -57,7 +58,7 @@ variant name or index the enum has not, <code>UnknownField</code> under <code>de
 the decoder throws for a mismatched or invalid value.</p>
 </section>
 <section class="member" id="method.decodeAbsent">
-<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decodeAbsent&lt;<span class="ty">D</span> :: [<span class="ty">Decoder</span>]&gt;(&amp;d: <span class="ty">D</span>, name: <span class="ty">string</span>): <span class="ty">Self</span> <span class="kw">throws</span> <span class="ty">DecodeError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> decodeAbsent&lt;<span class="ty">D</span> :: [<a href="../../../std/codec/Decoder/"><span class="ty">Decoder</span></a>]&gt;(&amp;d: <span class="ty">D</span>, name: <span class="ty">string</span>): <span class="ty">Self</span> <span class="kw">throws</span> <a href="../../../std/codec/DecodeError/"><span class="ty">DecodeError</span></a></code></pre>
 <p>Returns what a field the data lacks reads as: <code>null</code> for an optional (whose conformance
 overrides this member).</p>
 <h4 id="errors">Errors</h4>

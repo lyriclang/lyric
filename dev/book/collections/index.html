@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,144 +20,234 @@
 <div class="sidebar-bar"><span class="where">Collections and iterators</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a class="current" href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Collections and iterators</h1>
-<p>An array holds a fixed number of values. The library's three collections grow and shrink: a
-<strong>List</strong> keeps values in order, a <strong>Map</strong> finds a value by its key, a <strong>Set</strong> knows whether it holds
-a value. All three are in the prelude, and all three are walked by <strong>iterators</strong> — the same small
-set of steps for every collection, for a range, for the lines of a file.</p>
-<h2 id="list">List</h2>
-<p>A <code>List&lt;T&gt;</code> is an array that grows. <code>push</code> adds at the end, <code>pop</code> takes from the end, and the rest
-works as on an array — an index, a length, a <code>for</code> loop:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<p>An array <code>T[]</code> holds a fixed number of elements. When a program needs to grow, search by key, deduplicate, or stream values lazily without allocating intermediate buffers, it uses <code>Slice&lt;T&gt;</code>, the containers of <code>std.collections</code> (<code>List</code>, <code>Deque</code>, <code>Map</code>, <code>Set</code>, <code>Heap</code>), <code>StringBuilder</code>, and the <code>Iterator</code> / <code>Coroutine</code> protocols.</p>
+<h2 id="arrays-t-and-views-slicet">Arrays (<code>T[]</code>) and views (<code>Slice&lt;T&gt;</code>)<a class="heading-anchor" href="#arrays-t-and-views-slicet" aria-label="Link to this section">#</a></h2>
+<p>A plain array <code>T[]</code> is reference-counted/GC-managed on the heap with a fixed length. A <code>Slice&lt;T&gt;</code> is a lightweight, zero-copy <strong>view</strong> into an array (or a <code>List&lt;T&gt;</code>):</p>
+<ul>
+<li><code>xs[a..b]</code> creates a <code>Slice&lt;T&gt;</code> covering indices <code>a</code> through <code>b - 1</code> (use <code>xs[..]</code> for the whole array).</li>
+<li>Writes through a slice write directly into the underlying array.</li>
+<li>In-place algorithms (<code>sort()</code>, <code>reverse()</code>, <code>swap(i, j)</code>), binary search (<code>binarySearch(x)</code>), <code>find(x)</code>, and <code>reversed()</code> live on <code>Slice&lt;T&gt;</code> and automatically reach <code>T[]</code> as well.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
-<span class="kw">let</span> xs = <span class="ty">List</span>&lt;<span class="ty">int</span>&gt;.new();
-xs.push(<span class="num">3</span>);
-xs.push(<span class="num">1</span>);
-xs.push(<span class="num">2</span>);
-println(<span class="str">f"</span>{xs}<span class="str"> </span>{xs.length()}<span class="str"> </span>{xs[<span class="num">0</span>]}<span class="str"> </span>{xs.contains(<span class="num">2</span>)}<span class="str">"</span>);
-xs.insert(<span class="num">0</span>, <span class="num">9</span>);
-<span class="kw">let</span> removed = xs.removeAt(<span class="num">1</span>);
-println(<span class="str">f"</span>{xs}<span class="str"> </span>{removed}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>[3, 1, 2] 3 3 true
-[9, 1, 2] 3</code></pre>
-<p><code>List.of([…])</code> makes a list from an array's elements. A <code>List</code> is a class: two names that hold one
-list see the same elements, which is why a <code>let</code> list can still be pushed onto.</p>
-<p>Sorting works on a <strong>view</strong> of the elements, the list's <code>asSlice()</code>, and sorts them in place:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> nums = [<span class="num">40</span>, <span class="num">10</span>, <span class="num">30</span>, <span class="num">20</span>];
+    <span class="kw">let</span> middle = nums[<span class="num">1</span>..<span class="num">3</span>];
+    middle.sort();
+    println(<span class="str">f"</span>{nums}<span class="str"> | sorted=</span>{nums[..].reversed()}<span class="str"> | found=</span>{middle.find(<span class="num">30</span>) ?? -<span class="num">1</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[40, 10, 30, 20] | sorted=[20, 30, 10, 40] | found=1</code></pre>
+<h2 id="choosing-a-collection-in-std.collections">Choosing a collection in <code>std.collections</code><a class="heading-anchor" href="#choosing-a-collection-in-std.collections" aria-label="Link to this section">#</a></h2>
+<p><code>List</code>, <code>Map</code>, and <code>Set</code> are re-exported in the prelude so you can use them without an import; <code>Deque</code> and <code>Heap</code> are imported from <code>std.collections</code>. All five are <strong>classes</strong> (shared reference semantics) and are <strong>not thread-safe</strong> on their own (wrap shared mutations in a <code>std.sync.Mutex</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Mental model</th>
+<th>Key operations</th>
+<th>Ordering / Constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>List&lt;T&gt;</code></strong></td>
+<td>Growable dynamic array (like a <code>Vec</code>)</td>
+<td><code>push</code>, <code>pop</code>, <code>insert</code>, <code>removeAt</code>, <code>asSlice()</code></td>
+<td>Insertion order; <code>O(1)</code> amortized <code>push</code>/<code>pop</code></td>
+</tr>
+<tr>
+<td><strong><code>Deque&lt;T&gt;</code></strong></td>
+<td>Double-ended ring buffer</td>
+<td><code>pushFront</code>, <code>pushBack</code>, <code>popFront</code>, <code>popBack</code>, <code>peekFront</code></td>
+<td>Insertion order; <code>O(1)</code> amortized at both ends</td>
+</tr>
+<tr>
+<td><strong><code>Map&lt;K, V&gt;</code></strong></td>
+<td>Swiss-table hash map</td>
+<td><code>map[k]</code>, <code>map[k] = v</code>, <code>getOr</code>, <code>getOrInsert</code>, <code>remove</code></td>
+<td>Unordered; <code>K :: Hashable</code></td>
+</tr>
+<tr>
+<td><strong><code>Set&lt;T&gt;</code></strong></td>
+<td>Hash set (<code>Map&lt;T, bool&gt;</code> keys)</td>
+<td><code>insert</code>, <code>remove</code>, <code>contains</code> (<code>x in set</code>), <code>union</code>, <code>intersect</code>, <code>difference</code></td>
+<td>Unordered; <code>T :: Hashable</code></td>
+</tr>
+<tr>
+<td><strong><code>Heap&lt;T&gt;</code></strong></td>
+<td>Binary min-heap</td>
+<td><code>push</code>, <code>pop</code>, <code>peek</code></td>
+<td>Least element first; <code>T :: TotalOrder</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Warning:</strong> Modifying a <code>List</code>, <code>Deque</code>, <code>Map</code>, or <code>Set</code> (inserting, removing, or clearing) while an iterator is walking it triggers a fail-fast panic (<code>LYR-RT0016</code>) on the next pull.</p>
+</blockquote>
+<h3 id="listt-and-dequet"><code>List&lt;T&gt;</code> and <code>Deque&lt;T&gt;</code><a class="heading-anchor" href="#listt-and-dequet" aria-label="Link to this section">#</a></h3>
+<p><code>List&lt;T&gt;</code> replaces fixed arrays whenever elements are added or removed. <code>Deque&lt;T&gt;</code> supports fast queue/BFS workflows from both ends:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std { io { println }, collections { <span class="ty">Deque</span> } };
 
-<span class="kw">let</span> xs = <span class="ty">List</span>.of([<span class="num">3</span>, <span class="num">1</span>, <span class="num">2</span>]);
-xs.asSlice().sort();
-println(<span class="str">f"</span>{xs}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>[1, 2, 3]</code></pre>
-<h2 id="map">Map</h2>
-<p>A <code>Map&lt;K, V&gt;</code> holds a value for each key. Reading <code>map[key]</code> gives a <code>?V</code> — the key may not be
-there —, so a read is usually followed by a <code>??</code>. Writing <code>null</code> to a key removes it:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> xs = <span class="ty">List</span>.of([<span class="num">3</span>, <span class="num">1</span>, <span class="num">2</span>]);
+    xs.push(<span class="num">4</span>);
+    xs.asSlice().sort();
+    println(<span class="str">f"</span><span class="str">list=</span>{xs}<span class="str"> pop=</span>{xs.pop() ?? -<span class="num">1</span>}<span class="str">"</span>);
 
-<span class="kw">let</span> ages = <span class="ty">Map</span>&lt;<span class="ty">string</span>, <span class="ty">int</span>&gt;.new();
-ages[<span class="str">"ada"</span>] = <span class="num">36</span>;
-ages[<span class="str">"bob"</span>] = <span class="num">25</span>;
-println(<span class="str">f"</span>{ages[<span class="str">"ada"</span>] ?? <span class="num">0</span>}<span class="str"> </span>{ages[<span class="str">"zoe"</span>] ?? -<span class="num">1</span>}<span class="str"> </span>{ages.length()}<span class="str"> </span>{ages.containsKey(<span class="str">"bob"</span>)}<span class="str">"</span>);
-ages[<span class="str">"bob"</span>] = <span class="kw">null</span>;
-println(<span class="str">f"</span>{ages.length()}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>36 -1 2 true
-1</code></pre>
-<p>A key's type must be <code>Hashable</code> — the integers, <code>string</code>, and your own types that
-conform. A map promises no order of its keys: a program that prints them sorts them first, as the
-next example does.</p>
-<h2 id="set">Set</h2>
-<p>A <code>Set&lt;T&gt;</code> holds each value once; <code>insert</code> of a value it holds already changes nothing:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+    <span class="kw">let</span> q = <span class="ty">Deque</span>&lt;<span class="ty">string</span>&gt;.new();
+    q.pushBack(<span class="str">"second"</span>);
+    q.pushFront(<span class="str">"first"</span>);
+    q.pushBack(<span class="str">"third"</span>);
+    println(<span class="str">f"</span><span class="str">front=</span>{q.popFront() ?? <span class="str">"-"</span>}<span class="str"> back=</span>{q.popBack() ?? <span class="str">"-"</span>}<span class="str"> rest=</span>{q}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>list=[1, 2, 3, 4] pop=4
+front=first back=third rest=["second"]</code></pre>
+<h3 id="mapk-v-and-sett"><code>Map&lt;K, V&gt;</code> and <code>Set&lt;T&gt;</code><a class="heading-anchor" href="#mapk-v-and-sett" aria-label="Link to this section">#</a></h3>
+<p>Reading <code>map[key]</code> returns <code>?V</code> because the key may be absent. Assigning <code>map[key] = null</code> removes the entry. Both <code>Map</code> and <code>Set</code> use randomized SipHash (<code>DefaultHasher</code>) per process, so iteration order varies between runs — sort keys first whenever deterministic output matters:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
-<span class="kw">let</span> seen = <span class="ty">Set</span>&lt;<span class="ty">string</span>&gt;.new();
-seen.insert(<span class="str">"a"</span>);
-seen.insert(<span class="str">"a"</span>);
-seen.insert(<span class="str">"b"</span>);
-println(<span class="str">f"</span>{seen.length()}<span class="str"> </span>{seen.contains(<span class="str">"b"</span>)}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>2 true</code></pre>
-<h2 id="iterators">Iterators</h2>
-<p><code>iter()</code> gives an <strong>iterator</strong> over a collection, a range or an array: something that hands out one
-value at a time. On it stand the <strong>adapters</strong>, which make another iterator — <code>map</code>, <code>filter</code>, <code>take</code>,
-<code>skip</code>, <code>enumerate</code> —, and the <strong>terminators</strong>, which pull the values through and give a result —
-<code>collect</code>, <code>sum</code>, <code>count</code>, <code>fold</code>, <code>any</code>, <code>all</code>, <code>find</code>, <code>firstWhere</code>, <code>maxBy</code>. Nothing happens until
-a terminator pulls:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> ages = <span class="ty">Map</span>&lt;<span class="ty">string</span>, <span class="ty">int</span>&gt;.new();
+    ages[<span class="str">"ada"</span>] = <span class="num">36</span>;
+    ages[<span class="str">"bob"</span>] = <span class="num">25</span>;
+    println(<span class="str">f"</span>{ages[<span class="str">"ada"</span>] ?? <span class="num">0</span>}<span class="str"> </span>{ages[<span class="str">"zoe"</span>] ?? -<span class="num">1</span>}<span class="str"> hasBob=</span>{<span class="str">"bob"</span> <span class="kw">in</span> ages}<span class="str">"</span>);
+    ages[<span class="str">"bob"</span>] = <span class="kw">null</span>;
+    println(<span class="str">f"</span><span class="str">after remove: </span>{ages.length()}<span class="str">"</span>);
 
-<span class="kw">let</span> words = [<span class="str">"pear"</span>, <span class="str">"fig"</span>, <span class="str">"apple"</span>, <span class="str">"kiwi"</span>];
-<span class="kw">let</span> lengths = words.iter().map((w) =&gt; w.length()).collect&lt;<span class="ty">List</span>&lt;<span class="ty">int</span>&gt;&gt;();
-<span class="kw">let</span> total = words.iter().map((w) =&gt; w.length()).sum();
-<span class="kw">let</span> longest = words.iter().maxBy((w) =&gt; w.length());
-<span class="kw">let</span> firstLong = words.iter().firstWhere((w) =&gt; w.length() &gt; <span class="num">3</span>);
-println(<span class="str">f"</span>{lengths}<span class="str"> </span>{total}<span class="str"> </span>{longest ?? <span class="str">"-"</span>}<span class="str"> </span>{firstLong ?? <span class="str">"-"</span>}<span class="str">"</span>);
-println(<span class="str">f"</span>{words.iter().any((w) =&gt; w == <span class="str">"fig"</span>)}<span class="str"> </span>{words.iter().count()}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>[4, 3, 5, 4] 16 apple pear
-true 4</code></pre>
-<p><code>maxBy</code> and <code>firstWhere</code> give an optional: an empty input has no answer. A range is walked the same
-way, and <code>fold</code> carries a value through the walk:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+    <span class="kw">let</span> a = <span class="ty">Set</span>.of([<span class="str">"fig"</span>, <span class="str">"pear"</span>, <span class="str">"fig"</span>]);
+    <span class="kw">let</span> b = <span class="ty">Set</span>.of([<span class="str">"pear"</span>, <span class="str">"plum"</span>]);
+    println(<span class="str">f"</span><span class="str">union=</span>{a.union(b).length()}<span class="str"> inter=</span>{<span class="str">"pear"</span> <span class="kw">in</span> a.intersect(b)}<span class="str"> diff=</span>{a.difference(b).length()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>36 -1 hasBob=true
+after remove: 1
+union=3 inter=true diff=1</code></pre>
+<h2 id="stringbuilder"><code>StringBuilder</code><a class="heading-anchor" href="#stringbuilder" aria-label="Link to this section">#</a></h2>
+<p>Repeatedly concatenating strings in a loop with <code>+</code> allocates a new string every iteration. <code>StringBuilder</code> (in <code>std.core</code> / <code>std.string</code>) appends into a growing byte buffer and builds the final <code>string</code> once with <code>toString()</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">StringBuilder</span> };
+<span class="kw">import</span> std.io { println };
 
-<span class="kw">let</span> evens = (<span class="num">1</span>..=<span class="num">10</span>).iter().filter((n) =&gt; n % <span class="num">2</span> == <span class="num">0</span>).take(<span class="num">3</span>).collect&lt;<span class="ty">List</span>&lt;<span class="ty">int</span>&gt;&gt;();
-<span class="kw">let</span> sum = (<span class="num">1</span>..=<span class="num">4</span>).iter().fold(<span class="num">0</span>, (acc, n) =&gt; acc + n);
-println(<span class="str">f"</span>{evens}<span class="str"> </span>{sum}<span class="str">"</span>);</code></pre>
-<pre class="output"><code>[2, 4, 6] 10</code></pre>
-<p><code>enumerate</code> pairs each value with its place, and a <code>for</code> loop takes the pair apart:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
-
-<span class="kw">for</span> ((i, w) <span class="kw">in</span> [<span class="str">"pear"</span>, <span class="str">"fig"</span>].iter().enumerate()) {
-    println(<span class="str">f"</span>{i}<span class="str">: </span>{w}<span class="str">"</span>);
-}</code></pre>
-<pre class="output"><code>0: pear
-1: fig</code></pre>
-<h2 id="putting-them-together">Putting them together</h2>
-<p>A map from a word's length to the words of that length, printed in the order of the lengths —
-<code>sorted()</code> collects an iterator into a sorted list. A list of text prints its elements in quotes,
-as <code>Debug</code> writes them, so that an empty text or one with a comma in it can be told apart:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
-
-<span class="kw">let</span> words = [<span class="str">"pear"</span>, <span class="str">"fig"</span>, <span class="str">"apple"</span>, <span class="str">"kiwi"</span>];
-<span class="kw">let</span> byLength = <span class="ty">Map</span>&lt;<span class="ty">int</span>, <span class="ty">List</span>&lt;<span class="ty">string</span>&gt;&gt;.new();
-<span class="kw">for</span> (w <span class="kw">in</span> words) {
-    <span class="kw">let</span> key = w.length();
-    <span class="kw">if</span> (byLength[key] == <span class="kw">null</span>) {
-        byLength[key] = <span class="ty">List</span>&lt;<span class="ty">string</span>&gt;.new();
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> sb = <span class="ty">StringBuilder</span>.new();
+    <span class="kw">for</span> (i <span class="kw">in</span> <span class="num">1</span>..=<span class="num">4</span>) {
+        <span class="kw">if</span> (i &gt; <span class="num">1</span>) {
+            sb.appendStr(<span class="str">", "</span>);
+        }
+        sb.appendChar(<span class="str">'#'</span>);
+        sb.append(i);
     }
-    byLength[key]!.push(w);
+    println(sb.toString());
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>#1, #2, #3, #4</code></pre>
+<h2 id="iterator-iterable-and-lazy-pipelines"><code>Iterator</code>, <code>Iterable</code>, and lazy pipelines<a class="heading-anchor" href="#iterator-iterable-and-lazy-pipelines" aria-label="Link to this section">#</a></h2>
+<p>Iteration in Lyric is built on two core interfaces in <code>std.core</code>:</p>
+<ul>
+<li><strong><code>Iterator</code></strong> defines <code>type Item;</code>, <code>type Error :: Error = never;</code>, and <code>mut fn next(): ?Self.Item throws Self.Error;</code>. It yields <code>null</code> once exhausted.</li>
+<li><strong><code>Iterable</code></strong> defines <code>type Iter :: Iterator;</code> and <code>fn iter(): Self.Iter;</code>, allowing any collection, range, array, or slice to be walked by <code>for (x in xs)</code>.</li>
+</ul>
+<p>Every iterator is automatically <code>Iterable</code> and receives the lazy <strong>adapters</strong> and eager <strong>terminators</strong> from <code>std.iter</code> (in the prelude):</p>
+<ul>
+<li><strong>Lazy adapters</strong> do zero work until pulled: <code>map</code>, <code>filter</code>, <code>take</code>, <code>skip</code>, <code>takeWhile</code>, <code>skipWhile</code>, <code>enumerate</code>, <code>zip</code>, <code>chain</code>, <code>flatMap</code>, <code>flatten</code>, <code>dedup</code>, <code>scan</code>, <code>peekable</code>, <code>rev</code>, <code>cycle</code>.</li>
+<li><strong>Eager terminators</strong> drive the pipeline and produce a result: <code>collect</code>, <code>toList</code>, <code>toArray</code>, <code>toSet</code>, <code>toMap</code>, <code>fold</code>, <code>reduce</code>, <code>sum</code>, <code>product</code>, <code>count</code>, <code>any</code>, <code>all</code>, <code>none</code>, <code>firstWhere</code>, <code>min</code>, <code>max</code>, <code>minBy</code>, <code>maxBy</code>, <code>join</code>, <code>sorted</code>, <code>groupBy</code>, <code>partition</code>.</li>
+</ul>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> words = [<span class="str">"pear"</span>, <span class="str">"fig"</span>, <span class="str">"apple"</span>, <span class="str">"kiwi"</span>];
+    <span class="kw">let</span> summary = words.iter()
+        .filter((w) =&gt; w.length() &gt;= <span class="num">4</span>)
+        .map((w) =&gt; w.toUpper())
+        .enumerate()
+        .map((pair) =&gt; <span class="str">f"</span>{pair.<span class="num">0</span>}<span class="str">:</span>{pair.<span class="num">1</span>}<span class="str">"</span>)
+        .join(<span class="str">", "</span>);
+    println(summary);
+
+    <span class="kw">let</span> keys = [<span class="str">"a"</span>, <span class="str">"b"</span>, <span class="str">"c"</span>];
+    <span class="kw">let</span> vals = [<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>];
+    <span class="kw">let</span> total = keys.iter()
+        .zip(vals)
+        .fold(<span class="num">0</span>, (acc, pair) =&gt; acc + pair.<span class="num">1</span>);
+    <span class="kw">let</span> picked = (<span class="num">1</span>..=<span class="num">10</span>).iter().filter((n) =&gt; n % <span class="num">2</span> == <span class="num">0</span>).take(<span class="num">3</span>).toList();
+    println(<span class="str">f"</span><span class="str">total=</span>{total}<span class="str"> picked=</span>{picked}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0:PEAR, 1:APPLE, 2:KIWI
+total=60 picked=[2, 4, 6]</code></pre>
+<h2 id="custom-generators-with-yield-and-co.close">Custom generators with <code>yield</code> and <code>co.close()</code><a class="heading-anchor" href="#custom-generators-with-yield-and-co.close" aria-label="Link to this section">#</a></h2>
+<p>When writing a state-machine <code>Iterator</code> struct by hand is awkward, write a <strong>generator function</strong> returning <code>Coroutine&lt;T&gt;</code>. Calling a generator does not run its body yet; each <code>.next()</code> resumes execution until the next <code>yield</code> (or returns <code>null</code> when the function ends). Because every <code>Coroutine&lt;T&gt;</code> implements <code>Iterator</code>, all adapters (<code>map</code>, <code>filter</code>, <code>take</code>, <code>zip</code>, <code>for</code>) work on it directly.</p>
+<p>If a consumer stops pulling early (for example after <code>.take(2)</code>), any <code>defer</code> or <code>using let</code> inside the generator would remain suspended unless you close it. Calling <code>co.close()</code> (or binding the generator with <code>using let co = ...</code>) unwinds a suspended coroutine — raising <code>std.task.Cancelled</code> at the suspended <code>yield</code> so its cleanup runs cleanly — and is a safe no-op if the coroutine never started or already finished:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">fn</span> fibonacci(): <span class="ty">Coroutine</span>&lt;<span class="ty">int</span>&gt; {
+    <span class="kw">defer</span> println(<span class="str">"generator cleaned up"</span>);
+    <span class="kw">var</span> a = <span class="num">0</span>;
+    <span class="kw">var</span> b = <span class="num">1</span>;
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        <span class="kw">yield</span> a;
+        <span class="kw">let</span> next = a + b;
+        a = b;
+        b = next;
+    }
 }
-<span class="kw">for</span> (k <span class="kw">in</span> byLength.keys().sorted()) {
-    println(<span class="str">f"</span>{k}<span class="str">: </span>{byLength[k]!}<span class="str">"</span>);
-}
-println(words.join(<span class="str">", "</span>));</code></pre>
-<pre class="output"><code>3: ["fig"]
-4: ["pear", "kiwi"]
-5: ["apple"]
-pear, fig, apple, kiwi</code></pre>
-<p>The <code>!</code> after <code>byLength[key]</code> says that the key is there: the line before put it there. <code>join</code>
-writes an array's elements with a separator between them.</p>
-<p>The next chapter, <a href="../../book/modules-and-packages/">Modules and packages</a>, splits a program into files.</p>
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    {
+        using <span class="kw">let</span> fibs = fibonacci();
+        <span class="kw">let</span> firstFive = fibs.take(<span class="num">5</span>).toArray();
+        println(<span class="str">f"</span>{firstFive}<span class="str">"</span>);
+    }
+    println(<span class="str">"after scope"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>[0, 1, 1, 2, 3]
+generator cleaned up
+after scope</code></pre>
+<blockquote>
+<p><strong>Note:</strong> Generator functions can also declare <code>throws</code> (<code>fn lines(): Coroutine&lt;string&gt; throws IoError</code>). The errors belong to <code>.next()</code> pulls (and <code>.close()</code> if cleanup throws), not to the initial call that creates the coroutine. See <a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a> for concurrent tasks and <code>Channel&lt;T&gt;</code>.</p>
+</blockquote>
+<p>The final chapter of Part II, <a href="../../book/modules-and-packages/">Modules and packages</a>, shows how to organize code across files, visibility boundaries, capability guards, and external packages.</p>
 <nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/interfaces-and-generics/">← Interfaces and generics</a><a class="next" href="../../book/modules-and-packages/">Modules and packages →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#arrays-t-and-views-slicet">Arrays (T[]) and views (Slice&lt;T&gt;)</a></li>
+<li class="level-2"><a href="#choosing-a-collection-in-std.collections">Choosing a collection in std.collections</a></li>
+<li class="level-3"><a href="#listt-and-dequet">List&lt;T&gt; and Deque&lt;T&gt;</a></li>
+<li class="level-3"><a href="#mapk-v-and-sett">Map&lt;K, V&gt; and Set&lt;T&gt;</a></li>
+<li class="level-2"><a href="#stringbuilder">StringBuilder</a></li>
+<li class="level-2"><a href="#iterator-iterable-and-lazy-pipelines">Iterator, Iterable, and lazy pipelines</a></li>
+<li class="level-2"><a href="#custom-generators-with-yield-and-co.close">Custom generators with yield and co.close()</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

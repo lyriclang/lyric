@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -26,29 +26,30 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.thread</span></nav>
 <h1>std.thread</h1>
 <p>Threads and pools of them: <a href="../../std/thread/Thread/">Thread</a>, <a href="../../std/thread/Pool/">Pool</a> and <a href="../../std/thread/#fn.parallelMap">parallelMap</a>.</p>
 <p>Each thread runs a scheduler of its own from <code>std.task</code>; a task never moves to another
 thread. Threads run at the same time: what they share, they share through a channel, an
 atomic or a lock — anything else is a data race.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.thread { parallelMap };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
     <span class="kw">let</span> squares = <span class="kw">try</span> parallelMap([<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>], (n) =&gt; n * n);
     println(squares.iter().join(<span class="str">" "</span>));
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>1 4 9 16</code></pre>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/thread/Thread/">Thread</a> <span class="kind">class</span> <span class="summary">— An operating-system thread with a scheduler of its own.</span></div>
 <div class="listed"><a href="../../std/thread/Pool/">Pool</a> <span class="kind">class</span> <span class="summary">— A fixed set of threads that run the tasks given to the pool.</span></div>
 <h2 id="functions">Functions</h2>
 <section class="member" id="fn.parallelMap">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parallelMap&lt;<span class="ty">T</span>, <span class="ty">U</span>, <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> parallelMap&lt;<span class="ty">T</span>, <span class="ty">U</span>, <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     xs: <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;,
     f: <span class="kw">fn</span>(<span class="ty">T</span>) -&gt; <span class="ty">U</span> <span class="kw">throws</span> <span class="ty">E</span>
-): <span class="ty">U</span>[] <span class="kw">throws</span> [<span class="ty">E</span>, <span class="ty">Cancelled</span>]</code></pre>
+): <span class="ty">U</span>[] <span class="kw">throws</span> [<span class="ty">E</span>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Calls <code>f</code> on every element of <code>xs</code> on several threads and returns the results in the
 elements' order.</p>
 <p>The program's pool does the work — a thread for each processor, started at the first call

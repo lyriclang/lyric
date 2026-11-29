@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -54,14 +54,14 @@
 <p>Reported for an unknown verb, option or value, an option without its value, a profile or target that does not exist, a <code>--bin</code> the package does not have, a name <code>remove</code> or <code>update</code> does not find, and for <code>run</code> of a binary built for another machine. The exit code is 2.</p>
 <h2 id="explanation">Explanation</h2>
 <p>The command line is strict: what it does not know is refused rather than ignored, so a typo in an option never builds something other than what was asked for. The message names what was refused and, where the choice is closed, the values that exist.</p>
-<p><code>lyric5 help</code> lists the verbs and their options. A binary built with <code>--target</code> for another machine is built and kept; <code>run</code> refuses to start it and says where it is.</p>
+<p><code>lyric help</code> lists the verbs and their options. A binary built with <code>--target</code> for another machine is built and kept; <code>run</code> refuses to start it and says where it is.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 frobnicate
+<pre><code>$ lyric frobnicate
 error[LYR-CLI0003]: unknown verb 'frobnicate'
-  = help: lyric5 help lists what exists
-$ lyric5 build --frob
+  = help: lyric help lists what exists
+$ lyric build --frob
 error[LYR-CLI0003]: unknown option '--frob' for 'build'
-  = help: lyric5 help lists what exists</code></pre>
+  = help: lyric help lists what exists</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>

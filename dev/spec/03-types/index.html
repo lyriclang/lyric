@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -44,13 +44,13 @@
 <blockquote>
 <p>Source of the decisions: <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/02-wertmodell.md">02 Value model</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 Type system</a>.</p>
 </blockquote>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Scalars and their aliases, widening and coercions, overflow, <code>as</code>, structs and classes, mutability, optionals, arrays, <code>Slice&lt;T&gt;</code>, <code>StringView</code>, ranges, tuples, enums, generics by monomorphization.</p>
-<h2 id="1-scalars">1. Scalars</h2>
+<h2 id="1-scalars">1. Scalars<a class="heading-anchor" href="#1-scalars" aria-label="Link to this section">#</a></h2>
 <p>The number tower, <code>bool</code> and <code>char</code>
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T1, T2</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="11-the-scalar-types">1.1 The scalar types</h3>
+<h3 id="11-the-scalar-types">1.1 The scalar types<a class="heading-anchor" href="#11-the-scalar-types" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>The integer types are <code>int8</code>, <code>int16</code>, <code>int32</code>, <code>int</code> (signed, two's complement) and
 <code>uint8</code>, <code>uint16</code>, <code>uint32</code>, <code>uint</code> (unsigned), of the width their name says; <code>int</code> and
@@ -61,12 +61,12 @@ under a second name, not a distinct type. A diagnostic names the type as <code>i
 <code>float</code>.</li>
 <li>There is no <code>usize</code>: at the C boundary <code>size_t</code> is <code>uint</code> (<a href="../../spec/13-abi/">13</a>).</li>
 </ol>
-<h3 id="12-literals">1.2 Literals</h3>
+<h3 id="12-literals">1.2 Literals<a class="heading-anchor" href="#12-literals" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An unsuffixed integer literal takes the integer type its position expects — an
-initializer with a written type, an argument, a return, an operand beside a typed operand;
-without one it is <code>int</code>. An unsuffixed float literal likewise takes the float type its
-position expects, <code>float</code> otherwise.</li>
+initializer with a written type, an argument, a return, either operand beside a typed operand
+in a binary, comparison, or range operation; without one it is <code>int</code>. An unsuffixed float literal
+likewise takes the float type its position expects, <code>float</code> otherwise.</li>
 <li>A literal that does not fit its type is an error, not a wrapped value: <code>let x: uint8 = 300</code>
 is refused, and so is <code>-129</code> as an <code>int8</code>.</li>
 <li>An integer literal takes a float type only when the float holds its value exactly:
@@ -74,7 +74,7 @@ is refused, and so is <code>-129</code> as an <code>int8</code>.</li>
 <li>An integer literal never takes <code>char</code>: <code>let c: char = 65</code> is an error. A <code>char</code> is written
 as a character literal, or reached through <code>uint32</code> (§1.4).</li>
 </ol>
-<h3 id="13-widening">1.3 Widening</h3>
+<h3 id="13-widening">1.3 Widening<a class="heading-anchor" href="#13-widening" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>At a <strong>coercion site</strong> — an initializer with a written type, an assignment, an argument, a
 return, an arm under a written context type — an integer value stands where a wider integer
@@ -90,7 +90,7 @@ operator have one type, and <code>a + b</code> with <code>a: int8</code> and <co
 <code>if</code> or <code>match</code> without a context type unify exactly. Coercion follows the inference, it
 does not take part in it (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T8</a>).</li>
 </ol>
-<h3 id="14-as">1.4 <code>as</code></h3>
+<h3 id="14-as">1.4 <code>as</code><a class="heading-anchor" href="#14-as" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>x as T</code> converts between any two number types and always succeeds:
 <ul>
@@ -114,14 +114,14 @@ optional; a checked narrowing is a method (<a href="https://github.com/lyriclang
 a conversion is a method, <code>T.from(v)</code> or <code>v.into()</code> through a <code>From</code>
 (<a href="../../spec/12-stdlib/">12</a>), and no <code>From</code> makes a cast of it.</li>
 </ol>
-<h3 id="15-char-and-bool-are-not-numbers">1.5 <code>char</code> and <code>bool</code> are not numbers</h3>
+<h3 id="15-char-and-bool-are-not-numbers">1.5 <code>char</code> and <code>bool</code> are not numbers<a class="heading-anchor" href="#15-char-and-bool-are-not-numbers" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>char</code> has no arithmetic and no bit operators, and does not compare with a number: <code>c + 1</code>,
 <code>-c</code>, <code>c &lt;&lt; 1</code>, <code>c++</code>, <code>c &lt; 98</code>, <code>c == 97</code> are errors. Two <code>char</code> values compare with <code>==</code>,
 <code>!=</code> and the four orderings, by scalar value.</li>
 <li><code>bool</code> has the logical operators and equality, and nothing of arithmetic.</li>
 </ol>
-<h3 id="16-arithmetic-and-overflow">1.6 Arithmetic and overflow</h3>
+<h3 id="16-arithmetic-and-overflow">1.6 Arithmetic and overflow<a class="heading-anchor" href="#16-arithmetic-and-overflow" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>On integers, <code>+ - * / %</code> and unary <code>-</code> <strong>panic on overflow</strong> with <code>LYR-RT0002</code>, in every
 build profile that keeps its overflow checks — every one does unless it says otherwise (rule
@@ -156,7 +156,7 @@ out: <code>+</code>, <code>-</code>, <code>*</code> and unary <code>-</code> com
 and a shift keep their checks — a zero divisor or a shift past the width is no overflow to
 wrap. No profile is without the checks unless it says so.</li>
 </ol>
-<h3 id="17-the-text-of-a-number">1.7 The text of a number</h3>
+<h3 id="17-the-text-of-a-number">1.7 The text of a number<a class="heading-anchor" href="#17-the-text-of-a-number" aria-label="Link to this section">#</a></h3>
 <p>What an f-string hole and the converters of <code>std.string</code> write (<a href="../../spec/12-stdlib/">12 §1</a>):</p>
 <ol>
 <li>An integer is its decimal digits, with a leading <code>-</code> when negative.</li>
@@ -170,11 +170,11 @@ back as the same <code>float32</code> (the review's M8a-9): <code>0.1</code> as 
 to a <code>float</code> it prints <code>0.10000000149011612</code>, the value it holds.</li>
 <li><code>bool</code> is <code>true</code> or <code>false</code>; <code>char</code> is the character itself, UTF-8 encoded.</li>
 </ol>
-<h2 id="2-structs-and-classes">2. Structs and classes</h2>
+<h2 id="2-structs-and-classes">2. Structs and classes<a class="heading-anchor" href="#2-structs-and-classes" aria-label="Link to this section">#</a></h2>
 <p>Two forms of a composite type, chosen once at the type
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/02-wertmodell.md">02 M1–M5, M9, M10, M14</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="21-values-and-references">2.1 Values and references</h3>
+<h3 id="21-values-and-references">2.1 Values and references<a class="heading-anchor" href="#21-values-and-references" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A <code>struct</code> is a <strong>value</strong>: it is stored where it is declared — in a local, inline in the
 object or the struct that holds it — and a binding, an assignment, an argument and a return
@@ -184,7 +184,7 @@ argument and a return pass the reference, and every holder sees the one object.<
 <li>A struct has no identity. A class has: two references are the same object or they are not
 (§2.5).</li>
 </ol>
-<h3 id="22-fields-and-places">2.2 Fields and places</h3>
+<h3 id="22-fields-and-places">2.2 Fields and places<a class="heading-anchor" href="#22-fields-and-places" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A field is <strong>fixed</strong> once the value holding it is built, unless it is declared <code>var</code>:
 <code>var balance: int</code>. The rule is one for structs and classes.</li>
@@ -210,13 +210,15 @@ answers a reference, and that is a place.</li>
 refuses: the field without <code>var</code>, the <code>let</code> or the parameter at the root, the method
 without <code>mut</code>, the temporary.</li>
 </ol>
-<h3 id="23-methods-and-mut-fn">2.3 Methods and <code>mut fn</code></h3>
+<h3 id="23-methods-and-mut-fn">2.3 Methods and <code>mut fn</code><a class="heading-anchor" href="#23-methods-and-mut-fn" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>In a method of a struct, <code>this</code> <strong>is the caller's value</strong>, not a copy of it: what a method
 writes through <code>this</code>, the caller sees, and a write that happened before a panic stays.</li>
-<li>A method that writes <code>this</code> — a field of it, <code>this</code> as a whole, or by calling a <code>mut fn</code>
-on it — is declared <strong><code>mut fn</code></strong>, on a class as on a struct. A method without the word that
-does so is refused (<code>LYR-SEM0019</code>).</li>
+<li>On a struct, a method that writes <code>this</code> — a field of it, <code>this</code> as a whole, or by calling a
+<code>mut fn</code> on it — is declared <strong><code>mut fn</code></strong>. A struct method without the word that does so is
+refused (<code>LYR-SEM0019</code>). On a class, a reference type, regular <code>fn</code> methods may mutate fields
+of <code>this</code> and call <code>mut fn</code> on <code>this</code> through the reference; <code>mut fn</code> remains optional on class
+methods.</li>
 <li>A <code>mut fn</code> is called on a place (§2.2): on a struct bound with <code>let</code>, on a parameter of a
 struct type — a place parameter aside (§2.3a) — and on a temporary the call is refused. On a
 class it is called through any reference.</li>
@@ -226,7 +228,7 @@ class it is called through any reference.</li>
 replaces <code>this</code>, or it calls a <code>mut fn</code> on <code>this</code>, or an interface of the struct declares
 the method <code>mut</code>. Otherwise the declaration is refused (<code>LYR-SEM0023</code>).</li>
 </ol>
-<h3 id="23a-place-parameters">2.3a Place parameters</h3>
+<h3 id="23a-place-parameters">2.3a Place parameters<a class="heading-anchor" href="#23a-place-parameters" aria-label="Link to this section">#</a></h3>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T12</a>)</p>
 <ol>
 <li>A parameter written <strong><code>&amp;x: T</code></strong> takes a <strong>place</strong> of the caller, not a value: the function
@@ -261,7 +263,7 @@ coroutine function nor a generator lambda (<code>LYR-SEM0158</code>).</li>
 <li>Two places of one call may be the same place (<code>swap(&amp;a, &amp;a)</code>); what the function then reads
 after a write is not specified.</li>
 </ol>
-<h3 id="24-construction">2.4 Construction</h3>
+<h3 id="24-construction">2.4 Construction<a class="heading-anchor" href="#24-construction" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>The <strong>initializer</strong> <code>T { field = value, … }</code> builds a value of a struct or a class. Every
 field without a default is given; one diagnostic names all that are missing
@@ -278,7 +280,7 @@ no <code>static fn new</code> is not callable (<code>LYR-SEM0013</code>).</li>
 value the read of the binding of that name, and the two forms mix, <code>Point { x, y = 0 }</code>. A
 struct variant's initializer takes it too, <code>Shape.Rect { w, h }</code> and <code>.Rect { w, h }</code>.</li>
 </ol>
-<h3 id="25-with">2.5 <code>with</code></h3>
+<h3 id="25-with">2.5 <code>with</code><a class="heading-anchor" href="#25-with" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><strong><code>p with { x = 3, y = 4 }</code></strong> is a <strong>copy</strong> of the struct <code>p</code> with the named fields
 replaced, of <code>p</code>'s type; <code>p</code> is unchanged. It is the way to change a fixed field: no
@@ -297,7 +299,7 @@ swaps. A field named twice (<code>LYR-SEM0070</code>) and a field the type does 
 <code>q + (p with { … })</code>. As a statement it has no effect and is refused like any other value
 (<code>LYR-SEM0022</code>).</li>
 </ol>
-<h3 id="26-identity-and-equality">2.6 Identity and equality</h3>
+<h3 id="26-identity-and-equality">2.6 Identity and equality<a class="heading-anchor" href="#26-identity-and-equality" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>same(a, b)</code> answers whether two references are one object. Both arguments are references
 — class values, arrays, coroutines — of one type. On a value it is an error
@@ -305,11 +307,11 @@ swaps. A field named twice (<code>LYR-SEM0070</code>) and a field the type does 
 <li><code>==</code> and <code>!=</code> mean value equality and nothing else (<a href="../../spec/05-interfaces/">05</a>): a class
 without it has no <code>==</code>, and never falls back to identity.</li>
 </ol>
-<h2 id="3-optionals">3. Optionals</h2>
+<h2 id="3-optionals">3. Optionals<a class="heading-anchor" href="#3-optionals" aria-label="Link to this section">#</a></h2>
 <p>A value or nothing (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T4</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V5</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="31-the-type">3.1 The type</h3>
+<h3 id="31-the-type">3.1 The type<a class="heading-anchor" href="#31-the-type" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>?T</code> holds a value of <code>T</code> or nothing, written <code>null</code>. <code>T</code> is any type, an optional included:
 <code>??T</code> is a type, and its three states are distinct — nothing, a <code>?T</code> that is <code>null</code>, a <code>?T</code>
@@ -329,7 +331,7 @@ where a <code>?T</code> is. The ways down are a test (§3.2), <code>??</code> an
 <li><em>(Informative.)</em> An optional of a class value or of a string occupies the one word of the
 reference, null when there is no value. Any other optional holds its value and a flag.</li>
 </ol>
-<h3 id="32-tests-and-narrowing">3.2 Tests and narrowing</h3>
+<h3 id="32-tests-and-narrowing">3.2 Tests and narrowing<a class="heading-anchor" href="#32-tests-and-narrowing" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>x == null</code> and <code>x != null</code> ask whether the outermost level of <code>x</code> holds a value. They are
 asked of an optional only: on a type that is never <code>null</code> the test is refused
@@ -361,7 +363,7 @@ with <code>x: ?int</code> asks whether <code>x</code> holds a 5. A <code>T</code
 equality (<code>LYR-SEM0059</code>). There is <strong>no ordering</strong> on an optional: <code>&lt;</code> and its siblings are
 refused (<code>LYR-SEM0003</code>), and <code>null</code> orders with nothing.</li>
 </ol>
-<h3 id="33---and-">3.3 <code>??</code>, <code>!</code> and <code>?.</code></h3>
+<h3 id="33---and-">3.3 <code>??</code>, <code>!</code> and <code>?.</code><a class="heading-anchor" href="#33---and-" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>a ?? b</code> is the value of <code>a</code> when it holds one, <strong>one level down</strong>, and <code>b</code> otherwise. <code>b</code>
 is evaluated only when <code>a</code> holds nothing. The operator is right-associative. On a left side
@@ -378,7 +380,7 @@ arguments only when <code>a</code> holds a value. <code>a?.f</code> without a ca
 value (<a href="#84-functions-and-methods-as-values">§8.4</a>), so a <code>?fn(…)</code>.</li>
 <li>Nothing is assigned through <code>?.</code>: <code>a?.f = v</code> is refused (<code>LYR-SEM0019</code>). Narrow first.</li>
 </ol>
-<h3 id="34-equality-and-hashing">3.4 Equality and hashing</h3>
+<h3 id="34-equality-and-hashing">3.4 Equality and hashing<a class="heading-anchor" href="#34-equality-and-hashing" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An optional is <code>Equatable</code> and <code>Hashable</code> where its value's type is (N2a): <code>null</code> equals only
 <code>null</code>, and a <code>?int</code> is a set's element. It is <code>Debug</code> where its value's type is (M8c S16): its
@@ -386,13 +388,13 @@ debug text is <code>null</code> or the value's own, with no wrapper — <code>{d
 <code>assertEq('7'.toDigit(10), 7)</code> names both sides. It is no <code>Display</code>: a hole asks for a value,
 and a <code>null</code> is tested first (<code>LYR-SEM0006</code>).</li>
 </ol>
-<h2 id="4-enums">4. Enums</h2>
+<h2 id="4-enums">4. Enums<a class="heading-anchor" href="#4-enums" aria-label="Link to this section">#</a></h2>
 <p>One of several variants, each with a payload or none
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V5, V6</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/02-wertmodell.md">02 M13</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T9</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="41-variants-and-payloads">4.1 Variants and payloads</h3>
+<h3 id="41-variants-and-payloads">4.1 Variants and payloads<a class="heading-anchor" href="#41-variants-and-payloads" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An <code>enum</code> declares its <strong>variants</strong>, each of which is a <strong>unit</strong> variant (<code>Red</code>), a
 <strong>tuple</strong> variant with positional payload (<code>Num(int)</code>, <code>Tagged(string, Point)</code>) or a
@@ -420,7 +422,7 @@ class of one's own, or an array. <code>enum Tree { Leaf(int), Node(Box&lt;Tree&g
 <li><em>(Informative.)</em> An enum occupies a tag and the union of its payloads, inline. An optional
 of an enum is the enum with a tag no variant has (<a href="#31-the-type">§3.1</a>).</li>
 </ol>
-<h3 id="42-the-enum-the-position-names">4.2 The enum the position names</h3>
+<h3 id="42-the-enum-the-position-names">4.2 The enum the position names<a class="heading-anchor" href="#42-the-enum-the-position-names" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><strong><code>.Red</code></strong> is the member <code>Red</code> of the enum the position expects, the enum unnamed: a unit
 variant as it stands, the callee of <code>.Num(3)</code>, the head of <code>.Rect { w = 1, h = 2 }</code>. The
@@ -436,13 +438,13 @@ refused (<code>LYR-SEM0113</code>), and the diagnostic says to name the enum. Th
 <li>In a pattern the same form tests the variant (<a href="../../spec/09-patterns/">09 §2</a>); a bare name never
 does.</li>
 </ol>
-<h2 id="5-arrays-views-and-inline-arrays">5. Arrays, views and inline arrays</h2>
+<h2 id="5-arrays-views-and-inline-arrays">5. Arrays, views and inline arrays<a class="heading-anchor" href="#5-arrays-views-and-inline-arrays" aria-label="Link to this section">#</a></h2>
 <p>Elements in a row: behind a reference, through a view, or as a value
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V10</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T13, T14</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">10 C2, C7, N8</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="51-t">5.1 <code>T[]</code></h3>
+<h3 id="51-t">5.1 <code>T[]</code><a class="heading-anchor" href="#51-t" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>T[]</code> is an <strong>object</strong> of a fixed length holding its elements inline and contiguous — a
 struct element lies in the array, not behind it — reached through a <strong>reference</strong>
@@ -490,7 +492,7 @@ subtraction and nothing more — no type, no value of its own: outside <code>[�
 of a larger index expression, it is refused (<code>LYR-SEM0114</code>). <code>^0</code> as an index panics as
 <code>length()</code> does; as the end of a range (§5.2) it is the length.</li>
 </ol>
-<h3 id="52-slicet">5.2 <code>Slice&lt;T&gt;</code></h3>
+<h3 id="52-slicet">5.2 <code>Slice&lt;T&gt;</code><a class="heading-anchor" href="#52-slicet" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>Slice&lt;T&gt;</code> is a <strong>view</strong> of the elements of an array — a pointer into them and a length,
 a value of two words that is copied by a binding and <strong>shares the elements</strong>: what is
@@ -523,7 +525,7 @@ elements, which a write through it writes (design 03 &quot;Review 2026-10-09&quo
 its own <code>Index</code>: a second conformance for ranges would be two <code>index</code> of one arity (04 D4).
 A range on a value of any other type has no view to take (<code>LYR-SEM0007</code>).</li>
 </ol>
-<h3 id="53-tn">5.3 <code>T[N]</code></h3>
+<h3 id="53-tn">5.3 <code>T[N]</code><a class="heading-anchor" href="#53-tn" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>T[N]</code> is a <strong>value</strong> of exactly <code>N</code> elements, <code>N</code> a positive decimal literal, laid out
 inline where it lies — in a local, in a struct, in an object, in an element of an array —
@@ -561,7 +563,7 @@ neither leaves the array neither (<code>LYR-SEM0059</code> for <code>==</code>).
 the same — <code>{x.toBytesLE()}</code>, and a width pads it. Wherever it lies: <code>names.show()</code> on an array
 in a frame is its own member, not a view's (M8c S16).</li>
 </ol>
-<h2 id="6-tuples">6. Tuples</h2>
+<h2 id="6-tuples">6. Tuples<a class="heading-anchor" href="#6-tuples" aria-label="Link to this section">#</a></h2>
 <p>Positional elements in one value
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T16</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V11</a>).</p>
@@ -594,7 +596,7 @@ the elements in order, <code>hash</code> feeds them in order, <code>{t:?}</code>
 gives them through blocks, each under its own condition (<a href="../../spec/05-interfaces/">05 §13</a> rule 6); a
 longer tuple has none of them.</li>
 </ol>
-<h2 id="7-ranges">7. Ranges</h2>
+<h2 id="7-ranges">7. Ranges<a class="heading-anchor" href="#7-ranges" aria-label="Link to this section">#</a></h2>
 <p>The values <code>a..b</code> and <code>a..=b</code>
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T13 A3</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
@@ -612,14 +614,14 @@ characters in a head: its walk passes over the surrogates (<a href="../../spec/1
 <li>A range is an ordinary value everywhere else: bound, stored in a field or an array, passed
 and returned. A range is not an integer (<code>LYR-SEM0001</code>).</li>
 </ol>
-<h2 id="8-function-values">8. Function values</h2>
+<h2 id="8-function-values">8. Function values<a class="heading-anchor" href="#8-function-values" aria-label="Link to this section">#</a></h2>
 <p>Functions as values, and the lambdas that make them
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T17</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V8</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/02-wertmodell.md">02 M8</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 Y11, F6, F8, F9</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="81-the-type">8.1 The type</h3>
+<h3 id="81-the-type">8.1 The type<a class="heading-anchor" href="#81-the-type" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><code>fn(A, B) -&gt; R</code> is the type of a function value taking <code>A</code> and <code>B</code> and answering <code>R</code>;
 <code>fn() -&gt; void</code> takes nothing and answers nothing; <code>fn(A) -&gt; R throws E</code> may throw, its set part
@@ -633,7 +635,7 @@ a field, an array or an optional, passed and returned. Two function values are n
 <li><em>(Informative.)</em> A function value is a pointer to the code and the environment it runs in,
 two words; a function without an environment costs no allocation.</li>
 </ol>
-<h3 id="82-lambdas">8.2 Lambdas</h3>
+<h3 id="82-lambdas">8.2 Lambdas<a class="heading-anchor" href="#82-lambdas" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A lambda is written in <strong>three forms</strong> (Y11 F1): parenthesized, <code>(n: int): int =&gt; n + 1</code>,
 with the types and the return type as written or, when the position expects a function
@@ -667,7 +669,7 @@ therefore reads as an initializer of the name before it, and is refused where th
 no type (<code>LYR-SEM0011</code>). An initializer begins no statement — its value would be dropped
 (<code>LYR-PAR0055</code>) — and a call with a trailing block does.</li>
 </ol>
-<h3 id="83-captures">8.3 Captures</h3>
+<h3 id="83-captures">8.3 Captures<a class="heading-anchor" href="#83-captures" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A lambda uses the bindings of the scopes around it. A captured <strong><code>let</code></strong> — a parameter
 included — lies in the closure as a <strong>copy</strong> taken when the lambda is made, which nothing
@@ -679,7 +681,7 @@ answer 0, 1 and 2 (M8 C1).</li>
 <li><code>this</code> of a class is captured as the shared reference; <code>this</code> of a struct as a copy of the
 value (M8 C2).</li>
 </ol>
-<h3 id="84-functions-and-methods-as-values">8.4 Functions and methods as values</h3>
+<h3 id="84-functions-and-methods-as-values">8.4 Functions and methods as values<a class="heading-anchor" href="#84-functions-and-methods-as-values" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A <strong>free function</strong> named without a call is a value of its type; a <strong>static function</strong>
 named through its type, <code>Point.new</code>, likewise (F10). A function of another module is a value
@@ -699,7 +701,7 @@ only a call can bind is no value (<a href="#94-instantiated-functions-as-values"
 <li><code>arrayOf(n, f)</code> of <code>std.core</code> builds an array of <code>n</code> elements, the element at <code>i</code> the value
 of <code>f(i)</code> — fresh elements each, where <code>[x] * n</code> copies one (<a href="#51-t">§5.1</a>).</li>
 </ol>
-<h3 id="85-inline-functions">8.5 Inline functions</h3>
+<h3 id="85-inline-functions">8.5 Inline functions<a class="heading-anchor" href="#85-inline-functions" aria-label="Link to this section">#</a></h3>
 <ol>
 <li><strong><code>inline fn</code></strong> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 F6</a>) declares a function whose body is <strong>set in place</strong> at every
 call: a free function, a type's method or static, a block's, an enum's. The words stand
@@ -731,7 +733,7 @@ pulled, not where it is called.</li>
 caller, which the C compiler sees whole. <code>std.core</code>'s <code>forEach</code> is inline
 (<a href="../../spec/12-stdlib/">12 §Iteration</a>).</li>
 </ol>
-<h3 id="86-local-functions">8.6 Local functions</h3>
+<h3 id="86-local-functions">8.6 Local functions<a class="heading-anchor" href="#86-local-functions" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A <strong>local <code>fn</code></strong> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 F8</a>) in a block is a <strong>named closure</strong>,
 <code>fn fact(n: int): int { return if (n &lt;= 1) 1 else n * fact(n - 1); }</code>. It binds its name as a
@@ -742,12 +744,12 @@ function type, its <code>throws</code> included; its <code>return</code>, <code>
 <li>A closure is <strong>one function</strong> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/08-syntax.md">08 F9</a>): a local <code>fn</code> takes no type parameters, and its
 parameters take no default and no variadic rest (<code>LYR-PAR0060</code>).</li>
 </ol>
-<h2 id="9-generics">9. Generics</h2>
+<h2 id="9-generics">9. Generics<a class="heading-anchor" href="#9-generics" aria-label="Link to this section">#</a></h2>
 <p>Type parameters, their inference, and what an instance is
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T5–T8, T17, T18</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 C3</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/03-types/</code>.</p>
-<h3 id="91-type-parameters-and-instances">9.1 Type parameters and instances</h3>
+<h3 id="91-type-parameters-and-instances">9.1 Type parameters and instances<a class="heading-anchor" href="#91-type-parameters-and-instances" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A function, a struct, a class, an enum, an interface and a type alias (<a href="#10-aliases">§10</a>)
 may declare <strong>type parameters</strong>,
@@ -817,7 +819,7 @@ root does. The <code>Err</code> of a <code>Result&lt;int, [A, B]&gt;</code> is a
 because <code>A</code> and <code>B</code> are. A set is written where a thrown type is
 (<a href="../../spec/02-grammar/#3-types">02 §3</a>, <code>TypeSet</code>), not as a type argument of its own.</li>
 </ol>
-<h3 id="92-inference-at-a-call">9.2 Inference at a call</h3>
+<h3 id="92-inference-at-a-call">9.2 Inference at a call<a class="heading-anchor" href="#92-inference-at-a-call" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A call of a generic function may <strong>omit</strong> the type arguments: <code>ident(3)</code> is <code>ident&lt;int&gt;(3)</code>.
 Each argument's type binds the parameters that occur in the parameter type it is passed
@@ -862,7 +864,7 @@ bind what is open. A parameter neither determines is refused (<code>LYR-SEM0060<
 to write, <code>Cell&lt;…&gt;.none(…)</code>. Nothing else determines it — not a statement before, not a use
 behind. Without a call the bare name of a generic type names no member (<code>LYR-SEM0063</code>).</li>
 </ol>
-<h3 id="93-generic-types-in-an-initializer">9.3 Generic types in an initializer</h3>
+<h3 id="93-generic-types-in-an-initializer">9.3 Generic types in an initializer<a class="heading-anchor" href="#93-generic-types-in-an-initializer" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>An initializer of a generic type takes its arguments from what is <strong>written</strong>,
 <code>Pair&lt;int, string&gt; { first = 1, second = &quot;x&quot; }</code>, else from the <strong>context</strong> — a binding with
@@ -877,7 +879,7 @@ placeholder is filled from the context when the position names an instance, else
 <strong>field values</strong>, each checked with as much of its field's type as is known; a value that
 fixes no type of its own (<code>[]</code>, <code>null</code>) fills nothing (<code>LYR-SEM0060</code>).</li>
 </ol>
-<h3 id="94-instantiated-functions-as-values">9.4 Instantiated functions as values</h3>
+<h3 id="94-instantiated-functions-as-values">9.4 Instantiated functions as values<a class="heading-anchor" href="#94-instantiated-functions-as-values" aria-label="Link to this section">#</a></h3>
 <ol>
 <li>A generic function with its arguments written, <code>ident&lt;int&gt;</code>, is a <strong>value</strong> of the
 instance's type, <code>fn(int) -&gt; int</code> (T17): held, passed and called like any function value
@@ -900,7 +902,7 @@ type: nothing but a call binds them. A lambda that calls it is the value,
 their number, also for a function that is not generic (<code>plain&lt;int&gt;</code>), and their
 constraints.</li>
 </ol>
-<h2 id="10-aliases">10. Aliases</h2>
+<h2 id="10-aliases">10. Aliases<a class="heading-anchor" href="#10-aliases" aria-label="Link to this section">#</a></h2>
 <p>A <strong>type alias</strong> names a type (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T15</a>).</p>
 <ol>
 <li><code>type Name = T;</code> names <code>T</code>: the alias and <code>T</code> are one type — a value of either is a value of the

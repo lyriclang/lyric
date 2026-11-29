@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -28,6 +28,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/encoding/">std.encoding</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Hex</span></nav>
 <h1>struct Hex</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Hex</span></code></pre>
 <p>Hexadecimal, two digits per byte: <code>encode</code> writes small letters, <code>decode</code> reads either case.</p>
@@ -37,7 +38,7 @@
 <p>Returns <code>bytes</code> as hexadecimal text in small letters.</p>
 </section>
 <section class="member" id="method.decode">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> decode(s: <span class="ty">StringView</span>): <span class="ty">uint8</span>[] <span class="kw">throws</span> <span class="ty">EncodingError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> decode(s: <span class="ty">StringView</span>): <span class="ty">uint8</span>[] <span class="kw">throws</span> <a href="../../../std/encoding/EncodingError/"><span class="ty">EncodingError</span></a></code></pre>
 <p>Returns the bytes that the hexadecimal text <code>s</code> encodes, in either case.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/encoding/EncodingError/">EncodingError</a> for a character that is not a hexadecimal digit and for an odd

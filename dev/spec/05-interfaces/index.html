@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a class="current" href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -47,7 +47,7 @@ the language's one dynamic dispatch
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/04-abstraktion.md">04 D1–D15</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 V7</a>,
 <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T5–T7, T10, T11</a>).</p>
-<h2 id="scope">Scope</h2>
+<h2 id="scope">Scope<a class="heading-anchor" href="#scope" aria-label="Link to this section">#</a></h2>
 <p>Declaring an interface and a conformance, the interface value, how a call resolves. Written with
 M4 S1, S3, S4, S4b, S5a, S5b, S6, S7a and S7b; the chapter grows with the milestone's slices —
 synthesis (D7). Of the associated types (T6, <a href="#8-associated-types">§8</a>) the value form
@@ -55,7 +55,7 @@ synthesis (D7). Of the associated types (T6, <a href="#8-associated-types">§8</
 <a href="#12-the-operator-interfaces">§12</a>) the conversions <code>From</code>/<code>Into</code> stand in <a href="../../spec/12-stdlib/">12</a>,
 their blanket under <a href="#13-generic-extends">§13</a> rule 9. What is not written here yet is decided in the design documents, not here.</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/05-interfaces/</code>.</p>
-<h2 id="1-interfaces-and-conformance">1. Interfaces and conformance</h2>
+<h2 id="1-interfaces-and-conformance">1. Interfaces and conformance<a class="heading-anchor" href="#1-interfaces-and-conformance" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>interface I { … }</code> declares <strong>instance methods</strong>: abstract, <code>fn area(): int;</code>, or with a
 <strong>default</strong> body. A member carries no <code>pub</code> (<code>LYR-SEM0118</code>): an interface's members are
@@ -99,7 +99,7 @@ through a constraint, and where another default of the interface calls the membe
 only (§7 rule 3). A default of a <strong>generic interface</strong> is not replaced by a conformer's own
 yet (<code>LYR-SEM0082</code>).</li>
 </ol>
-<h2 id="2-interface-values">2. Interface values</h2>
+<h2 id="2-interface-values">2. Interface values<a class="heading-anchor" href="#2-interface-values" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A value whose static type is an interface holds <strong>any conforming value</strong> of a struct, a
 class or an enum: <code>let d: Damageable = Player.new(100);</code>,
@@ -125,7 +125,7 @@ stands behind the value.</li>
 like any value, and answers every member of the interface's chain. Two interface values are
 not compared.</li>
 </ol>
-<h2 id="3-one-method-set">3. One method set</h2>
+<h2 id="3-one-method-set">3. One method set<a class="heading-anchor" href="#3-one-method-set" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A type holds <strong>one function per name and count</strong> (D2, R4a3): its own members, the methods
 its inherent extend blocks add, and the implementations of its conformances — an own member,
@@ -166,7 +166,7 @@ one interface, <code>T :: From&lt;int&gt; &amp; From&lt;string&gt;</code>, the a
 an interface instance, its table does. There is no qualified form for a static member (§4
 rule 2).</li>
 </ol>
-<h2 id="4-the-qualified-call">4. The qualified call</h2>
+<h2 id="4-the-qualified-call">4. The qualified call<a class="heading-anchor" href="#4-the-qualified-call" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>I.m(x, …)</code> calls the member <code>m</code> of the interface <code>I</code> with <code>x</code> as its receiver — the
 implementation <code>x</code>'s type has for <code>I</code> (D2 R5). The receiver conforms to <code>I</code> (<code>LYR-SEM0125</code>
@@ -183,7 +183,7 @@ declares <code>m</code> without a default, that call is refused (<code>LYR-SEM02
 it does not make it one. It is called on a type that conforms, <code>Item.make(s)</code>, or through a
 type parameter the interface bounds, <code>T.make(s)</code> (<a href="#7-self-and-static-members">§7</a>).</li>
 </ol>
-<h2 id="5-delegation">5. Delegation</h2>
+<h2 id="5-delegation">5. Delegation<a class="heading-anchor" href="#5-delegation" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A struct or a class may conform <strong>by delegating</strong> to one of its fields: <code>class Dog :: Walker by legs { var legs: Legs, … }</code> (D1), each of several on its own,
 <code>class Dog :: Walker by legs &amp; Named</code>. The field exists and conforms to the
@@ -206,7 +206,7 @@ base.</li>
 <li>Two delegations that would answer one name are refused (<code>LYR-SEM0121</code>); an enum delegates
 nothing (<code>LYR-PAR0047</code>).</li>
 </ol>
-<h2 id="6-extend-blocks">6. Extend blocks</h2>
+<h2 id="6-extend-blocks">6. Extend blocks<a class="heading-anchor" href="#6-extend-blocks" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><code>extend T { … }</code> adds methods to a type and <code>extend T :: [I] { … }</code> a conformance, in any
 module (03 T7 X3): there is no orphan rule — coherence is checked for the whole program. An
@@ -220,7 +220,7 @@ block's constant repeating a member of the type or of another block is refused
 its constraints do not hold); in a conformance block it answers the interface's constant for
 those instances (<a href="#7-self-and-static-members">§7</a> rule 2).</li>
 </ol>
-<h2 id="7-self-and-static-members">7. <code>Self</code> and static members</h2>
+<h2 id="7-self-and-static-members">7. <code>Self</code> and static members<a class="heading-anchor" href="#7-self-and-static-members" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>In an interface, <strong><code>Self</code></strong> is the conforming type (03 T5): <code>fn equals(o: Self): bool</code>. An
 implementation writes its own type where the interface writes <code>Self</code> (<code>LYR-SEM0042</code>
@@ -249,7 +249,7 @@ optional of one, or holds one as an element of an array, a view or a tuple or as
 initializers and the calls of its function say nothing more. An interface with neither is a value as
 <a href="#2-interface-values">§2</a> says.</li>
 </ol>
-<h2 id="8-associated-types">8. Associated types</h2>
+<h2 id="8-associated-types">8. Associated types<a class="heading-anchor" href="#8-associated-types" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>An interface may declare an <strong>associated type</strong>, <code>type Item;</code> (03 T6): a type every
 conforming type names, once. Where a type parameter of the interface is an input — chosen
@@ -311,7 +311,7 @@ associated type the same way: <code>interface Num :: [Add&lt;Out = Self&gt;] { �
 answers as fixed — another answer does not conform (<code>LYR-SEM0042</code>) — and through a
 constraint <code>T :: [Num]</code> the answer is the fixed type: <code>a + b</code> is a <code>T</code>.</li>
 </ol>
-<h2 id="9-any-type-tests-and-type-patterns">9. <code>Any</code>, type tests and type patterns</h2>
+<h2 id="9-any-type-tests-and-type-patterns">9. <code>Any</code>, type tests and type patterns<a class="heading-anchor" href="#9-any-type-tests-and-type-patterns" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>Any</code></strong> is the empty interface of <code>std.core</code> (03 T10), imported as any other of its public types
 — the prelude does not pass it on (design 10 B2). Every struct, class and enum value is an
@@ -353,7 +353,7 @@ match of type patterns over an interface needs <code>_</code>: the set of confor
 <li>There is no <code>as?</code>: <code>as</code> is the bit-near conversion of scalars (03 T1d), and <code>is</code> with its
 narrowing is the downcast.</li>
 </ol>
-<h2 id="10-sealed-interfaces">10. Sealed interfaces</h2>
+<h2 id="10-sealed-interfaces">10. Sealed interfaces<a class="heading-anchor" href="#10-sealed-interfaces" aria-label="Link to this section">#</a></h2>
 <ol>
 <li><strong><code>sealed interface Shape { … }</code></strong> (04 D8) closes the set of its conformers: every struct,
 class and enum that conforms to it — in its own list or in a conformance block — and every
@@ -367,7 +367,7 @@ without it an error — the point of sealing. Against an enum: an enum is closed
 with payloads, a sealed interface closed types with members of their own.</li>
 <li><em>(Informative.)</em> The compiler may dispatch such a match as a switch over the descriptors.</li>
 </ol>
-<h2 id="11-the-child-interface-value-as-a-parent-value">11. The child interface value as a parent value</h2>
+<h2 id="11-the-child-interface-value-as-a-parent-value">11. The child interface value as a parent value<a class="heading-anchor" href="#11-the-child-interface-value-as-a-parent-value" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A value of an interface is a value of each <strong>parent</strong> in its chain (04 D10, <a href="#1-interfaces-and-conformance">§1</a>
 rule 4): <code>let d: Display = shape;</code> with <code>Shape :: [Display]</code> is a coercion at the ordinary
@@ -377,7 +377,7 @@ conformance list; the data stays the same object or box.</li>
 <li>Only up the chain: an unrelated interface and the way down are refused (<code>LYR-SEM0001</code>); the
 way down is <code>is</code> (<a href="#9-any-type-tests-and-type-patterns">§9</a>).</li>
 </ol>
-<h2 id="12-the-operator-interfaces">12. The operator interfaces</h2>
+<h2 id="12-the-operator-interfaces">12. The operator interfaces<a class="heading-anchor" href="#12-the-operator-interfaces" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>The operators on a struct, a class or an enum are <strong>method calls through the interfaces of
 <code>std.core</code></strong> (04 D6), one per operator: <code>a + b</code> is exactly <code>a.add(b)</code> through
@@ -447,7 +447,7 @@ the call is the container's. <code>in</code> and <code>!in</code> bind as the co
 (<code>LYR-SEM0059</code>), a method <code>contains</code> alone included; <code>[]</code> beside it fixes no element
 (<code>LYR-SEM0060</code>).</li>
 </ol>
-<h2 id="13-generic-extends">13. Generic extends</h2>
+<h2 id="13-generic-extends">13. Generic extends<a class="heading-anchor" href="#13-generic-extends" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>An extend block may carry <strong>type parameters</strong> of its own, <code>extend&lt;T&gt; List&lt;T&gt; { … }</code>
 (03 T7 X1), with constraints as a function's: <code>extend&lt;T :: [Display]&gt; List&lt;T&gt; { … }</code>. The
@@ -545,7 +545,7 @@ no other, so it excludes a type's own conformance (rule 8) at those alone, whole
 <code>Meters :: [Into&lt;int&gt;]</code> stands while <code>int</code> is no <code>From&lt;Meters&gt;</code>, and is refused where it is
 one (<code>LYR-SEM0133</code>), said at the type's conformance.</li>
 </ol>
-<h2 id="14-conformance-synthesis">14. Conformance synthesis</h2>
+<h2 id="14-conformance-synthesis">14. Conformance synthesis<a class="heading-anchor" href="#14-conformance-synthesis" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>A conformance to one of the <strong>family</strong> — <code>Equatable</code>, <code>Hashable</code>, <code>Ordered</code>, <code>TotalOrder</code>,
 <code>Clone</code>, <code>Default</code>, <code>Display</code>, <code>Debug</code> — written after a struct's, class's or enum's own <code>::</code>

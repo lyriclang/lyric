@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="dev">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cheat sheet — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="article">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">Cheat sheet</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
+<li><a href="../../book/getting-started/">Getting started</a></li>
+<li><a href="../../book/first-program/">A first program</a></li>
+<li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
+<li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
+<li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
+<li><a href="../../book/patterns/">Patterns</a></li>
+<li><a href="../../book/errors/">Errors</a></li>
+<li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
+<li><a href="../../book/collections/">Collections and iterators</a></li>
+<li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
+<li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
+<li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
+<li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a class="current" href="../../book/cheat-sheet/">Cheat sheet</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
+<h1>Cheat sheet</h1>
+<p>A dense one-page reference for Lyric 5 syntax, types, errors, imports, attributes, and CLI verbs.</p>
+<h2 id="bindings-places-and-cleanup">Bindings, places, and cleanup<a class="heading-anchor" href="#bindings-places-and-cleanup" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Construct</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let x = 1;</code>, <code>let x: int = 1;</code></td>
+<td>Immutable binding (type inferred or explicit)</td>
+</tr>
+<tr>
+<td><code>var x = 1;</code></td>
+<td>Reassignable binding (and mutable array elements / struct fields)</td>
+</tr>
+<tr>
+<td><code>let (a, b) = pair;</code></td>
+<td>Destructure tuple (or struct / enum pattern)</td>
+</tr>
+<tr>
+<td><code>using let f = try open(...);</code></td>
+<td>Closes <code>Closeable</code> resource automatically in LIFO order on block exit</td>
+</tr>
+<tr>
+<td><code>defer cleanup();</code></td>
+<td>Runs statement/block on any exit from the current block (LIFO)</td>
+</tr>
+<tr>
+<td><code>&amp;x</code> (parameter <code>&amp;x: T</code>, lambda <code>&amp;x =&gt; ...</code>)</td>
+<td>Mutable place reference (scoped; cannot outlive the call)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="types-and-numeric-literals">Types and numeric literals<a class="heading-anchor" href="#types-and-numeric-literals" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Type / Syntax</th>
+<th>Notes &amp; Literal Suffixes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Signed integers</td>
+<td><code>int</code> (alias for <code>int64</code>), <code>int8</code> (<code>i8</code>), <code>int16</code> (<code>i16</code>), <code>int32</code> (<code>i32</code>), <code>int64</code> (<code>i64</code>)</td>
+</tr>
+<tr>
+<td>Unsigned integers</td>
+<td><code>uint</code> (alias for <code>uint64</code>), <code>uint8</code> (<code>u8</code>), <code>uint16</code> (<code>u16</code>), <code>uint32</code> (<code>u32</code>), <code>uint64</code> (<code>u64</code>)</td>
+</tr>
+<tr>
+<td>Floats</td>
+<td><code>float</code> (alias for <code>float64</code>, <code>f64</code>), <code>float32</code> (<code>f32</code>)</td>
+</tr>
+<tr>
+<td>Arithmetic</td>
+<td>Checked overflow in all profiles (<code>LYR-RT0002</code>); wrapping: <code>+%</code>, <code>-%</code>, <code>*%</code>; explicit cast: <code>x as T</code></td>
+</tr>
+<tr>
+<td>Separators &amp; bases</td>
+<td><code>1_000_000</code>, <code>0xff_u8</code>, <code>0b1010_0101</code>, <code>1e-3</code></td>
+</tr>
+<tr>
+<td>Text &amp; bytes</td>
+<td><code>string</code> (UTF-8, <code>.length()</code> = bytes, <code>.chars()</code> = Unicode scalars), <code>char</code> (<code>'é'</code>), <code>b&quot;raw&quot;</code>, <code>f&quot;{x:.2f}&quot;</code></td>
+</tr>
+<tr>
+<td>Optionals</td>
+<td><code>?T</code> (<code>T</code> or <code>null</code>), <code>a ?? b</code>, <code>a?.m()</code>, <code>a!</code></td>
+</tr>
+<tr>
+<td>Containers &amp; functions</td>
+<td><code>T[]</code>, <code>T[N]</code> (inline array), <code>Slice&lt;T&gt;</code> (<code>xs[1..3]</code>, <code>xs[..]</code>), <code>(A, B)</code>, <code>fn(A) -&gt; R throws E</code></td>
+</tr>
+<tr>
+<td>Special types</td>
+<td><code>void</code>, <code>never</code> (diverging: <code>return</code>, <code>throw</code>, <code>panic</code>), <code>Any</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="control-flow-and-expressions">Control flow and expressions<a class="heading-anchor" href="#control-flow-and-expressions" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Conditionals</strong>: <code>if (cond) { ... } else { ... }</code>, and expression <code>let r = if (c) a else b;</code></li>
+<li><strong><code>if let</code> expression &amp; statement</strong>: <code>let n = if (let v = opt) v * 2 else 0;</code> and <code>if (let .Ok(x) = res) { ... }</code></li>
+<li><strong>Loops</strong>: <code>while (cond) { ... }</code>, <code>while (let x = next()) { ... }</code>, <code>do { ... } while (cond);</code>,
+<code>for (x in iter) { ... }</code>, <code>for (i in 0..n)</code>, <code>for (i in 0..=n)</code>, <code>loop { ... }</code>, labeled <code>'outer: for (...) { break 'outer; }</code></li>
+<li><strong>Pattern matching</strong>:</li>
+</ul>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">fn</span> label(value: ?<span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (value) {
+        <span class="kw">null</span> =&gt; <span class="str">"none"</span>,
+        n <span class="kw">if</span> n &lt; <span class="num">0</span> =&gt; <span class="str">"negative"</span>,
+        <span class="num">0</span> =&gt; <span class="str">"zero"</span>,
+        <span class="num">1</span>..=<span class="num">9</span> =&gt; <span class="str">"digit"</span>,
+        _ =&gt; <span class="str">"large"</span>,
+    };
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<h2 id="structs-classes-enums-and-interfaces">Structs, classes, enums, and interfaces<a class="heading-anchor" href="#structs-classes-enums-and-interfaces" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong><code>struct</code> (value type)</strong>: fields immutable by default (<code>var</code> for mutable fields); methods that
+mutate <code>this</code> require <code>mut fn</code>; functional update via <code>pt with { x = 10 }</code>.</li>
+<li><strong><code>class</code> (reference type, tracing GC)</strong>: fields immutable unless <code>var</code>; methods (<code>fn</code>) can
+mutate <code>this</code> directly without <code>mut</code>.</li>
+<li><strong><code>enum</code> (tagged union / C enum)</strong>: unit, tuple, or struct payload variants; shorthand <code>.Variant</code>
+when target type is known.</li>
+<li><strong><code>interface</code> &amp; <code>extend</code></strong>: multiple bounds/conformances join with <code>&amp;</code> (<code>:: Equatable &amp; Hashable</code>);
+<code>extend T :: I { ... }</code> adds methods or conformances to existing types.</li>
+</ul>
+<h2 id="error-handling">Error handling<a class="heading-anchor" href="#error-handling" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Declare</strong>: <code>fn load(p: string): Data throws IoError</code> or <code>throws [IoError, ParseError]</code></li>
+<li><strong>Call</strong>: <code>try load(p)</code> (propagate), <code>try? load(p)</code> (<code>?Data</code>), <code>try! load(p)</code> (panic on error),
+<code>try load(p) catch (e) fallback</code></li>
+<li><strong>Block</strong>: <code>try { ... } catch (e: IoError) { ... } catch (e in [A, B]) { ... } catch (e: Error) { ... }</code></li>
+<li><strong>Unrecoverable bug</strong>: <code>panic(&quot;...&quot;)</code> / <code>assert(cond)</code> / <code>unreachable(&quot;...&quot;)</code> (exits <code>101</code> or fails task)</li>
+</ul>
+<h2 id="imports-and-module-guards">Imports and module guards<a class="heading-anchor" href="#imports-and-module-guards" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Selective / renamed / qualified / aliased</strong>: <code>import std.io { println, print as p };</code>, <code>import std.fs;</code>, <code>import std.math as m;</code></li>
+<li><strong>Grouped import trees</strong>: <code>import std { fs, io { eprintln, println } };</code></li>
+<li><strong>Package root prefix</strong>: <code>import self.helpers { compute, self as h };</code></li>
+<li><strong>Block-scoped imports</strong>: <code>fn f(): int { import std.math { abs }; return abs(-5); }</code></li>
+<li><strong>Re-export</strong>: <code>pub import self.api { Client };</code></li>
+<li><strong>Module boundary guard</strong>: <code>@ForbidImport(&quot;std.fs&quot;)</code> on <code>module;</code> (override locally with <code>@Allow(&quot;forbidden-import&quot;)</code>)</li>
+</ul>
+<h2 id="key-attributes">Key attributes<a class="heading-anchor" href="#key-attributes" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Target &amp; Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Test</code>, <code>@Test { skip = &quot;...&quot;, timeout = 10, parallel = true }</code></td>
+<td>Unit test function</td>
+</tr>
+<tr>
+<td><code>@Bench</code></td>
+<td>Benchmark function (<code>&amp;b: Bench</code>)</td>
+</tr>
+<tr>
+<td><code>@Layout(C)</code>, <code>@Layout(uint8)</code></td>
+<td>C ABI field layout on <code>struct</code>/<code>interface</code>, integer backing on <code>enum</code></td>
+</tr>
+<tr>
+<td><code>@Export</code>, <code>@Export(&quot;sym&quot;)</code></td>
+<td>Export <code>pub fn</code> for <code>lyric build --lib</code> / <code>--shared</code></td>
+</tr>
+<tr>
+<td><code>@When(cond)</code></td>
+<td>Conditional compilation on top-level decls or <code>module;</code> (<code>target</code>, <code>profile</code>)</td>
+</tr>
+<tr>
+<td><code>@Allow(...)</code>, <code>@Warn(...)</code>, <code>@Deny(...)</code></td>
+<td>Set lint level on module or declaration (<code>&quot;unused&quot;</code>, <code>&quot;warnings&quot;</code>, code)</td>
+</tr>
+<tr>
+<td><code>@ForbidImport(&quot;mod&quot;)</code></td>
+<td>Forbid importing <code>mod</code> (and submodules) within the <code>module;</code></td>
+</tr>
+<tr>
+<td><code>@MustUse</code></td>
+<td>Warn if call result or value is discarded</td>
+</tr>
+<tr>
+<td><code>@NonExhaustive</code></td>
+<td>Require <code>_</code> arm when matching an <code>enum</code> or <code>sealed</code> interface outside its package</td>
+</tr>
+<tr>
+<td><code>@Deprecated(&quot;msg&quot;)</code>, <code>@AlwaysInline</code>, <code>@NoInline</code>, <code>@Cold</code></td>
+<td>Deprecation warning and optimizer hints</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cli-quick-reference">CLI quick reference<a class="heading-anchor" href="#cli-quick-reference" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lyric new &lt;name&gt;</code> / <code>lyric init</code></td>
+<td>Create a new package (<code>lyric.toml</code>, <code>src/main.lyr</code>)</td>
+</tr>
+<tr>
+<td><code>lyric build</code> / <code>lyric run [-- args]</code></td>
+<td>Compile (use <code>--release</code>, <code>--lib</code>, <code>--shared</code>, <code>--target &lt;triple&gt;</code>) or run</td>
+</tr>
+<tr>
+<td><code>lyric check</code></td>
+<td>Type-check and lint fast without C codegen</td>
+</tr>
+<tr>
+<td><code>lyric test [-f pat]</code> / <code>lyric bench</code></td>
+<td>Run <code>@Test</code> + doc tests (<code>test</code>) or <code>@Bench</code> (<code>bench</code>)</td>
+</tr>
+<tr>
+<td><code>lyric fmt [--check]</code> / <code>lyric fix [--from-4]</code></td>
+<td>Format source files or apply safe diagnostic fixes</td>
+</tr>
+<tr>
+<td><code>lyric doc</code> / <code>lyric api [--diff rev]</code></td>
+<td>Generate HTML docs (<code>out/doc/</code>) or inspect public API diff</td>
+</tr>
+<tr>
+<td><code>lyric expand [file]</code></td>
+<td>Print module after function and attribute macro expansion</td>
+</tr>
+<tr>
+<td><code>lyric bindgen &lt;header.h&gt;</code></td>
+<td>Emit Lyric FFI bindings for a C header</td>
+</tr>
+<tr>
+<td><code>lyric explain &lt;code&gt;</code></td>
+<td>Explain any <code>LYR-*</code> diagnostic code or lint name</td>
+</tr>
+<tr>
+<td><code>lyric add</code> / <code>remove</code> / <code>update</code></td>
+<td>Manage package &amp; <code>--vendor</code> dependencies and <code>lyric.lock</code></td>
+</tr>
+<tr>
+<td><code>lyric toolchain &lt;install\|list\|default\|remove\|update&gt;</code></td>
+<td>Manage side-by-side Lyric toolchains and <code>zig</code> under <code>LYRIC_HOME</code></td>
+</tr>
+<tr>
+<td><code>lyric clean</code> / <code>env</code> / <code>metadata</code> / <code>lsp</code> / <code>dap</code></td>
+<td>Clean <code>out/</code>, inspect config, emit JSON metadata, start IDE servers</td>
+</tr>
+</tbody>
+</table>
+<h2 id="complete-mini-showcase">Complete mini-showcase<a class="heading-anchor" href="#complete-mini-showcase" aria-label="Link to this section">#</a></h2>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std {
+    core { <span class="ty">Closeable</span> },
+    io { println },
+};
+
+<span class="kw">interface</span> <span class="ty">Labelled</span> {
+    <span class="kw">fn</span> label(): <span class="ty">string</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Point</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Labelled</span> {
+    x: <span class="ty">int</span>,
+    y: <span class="ty">int</span>,
+
+    <span class="kw">fn</span> label(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span><span class="str">(</span>{<span class="kw">this</span>.x}<span class="str">,</span>{<span class="kw">this</span>.y}<span class="str">)</span><span class="str">"</span>;
+    }
+}
+
+<span class="kw">class</span> <span class="ty">Ledger</span> :: <span class="ty">Closeable</span> &amp; <span class="ty">Labelled</span> {
+    <span class="kw">var</span> total: <span class="ty">int</span> = <span class="num">0</span>,
+    tag: <span class="ty">string</span>,
+
+    <span class="kw">fn</span> add(n: <span class="ty">int</span>): <span class="ty">void</span> {
+        <span class="kw">this</span>.total += n;
+    }
+
+    <span class="kw">fn</span> label(): <span class="ty">string</span> {
+        <span class="kw">return</span> <span class="str">f"</span>{<span class="kw">this</span>.tag}<span class="str">=</span>{<span class="kw">this</span>.total}<span class="str">"</span>;
+    }
+
+    <span class="kw">fn</span> close(): <span class="ty">void</span> {
+        println(<span class="str">f"</span><span class="str">closed:</span>{<span class="kw">this</span>.label()}<span class="str">"</span>);
+    }
+}
+
+<span class="kw">fn</span> parsePositive(raw: ?<span class="ty">string</span>): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">import</span> std.core { <span class="ty">ParseError</span> };
+    <span class="kw">let</span> text = raw ?? <span class="str">"0"</span>;
+    <span class="kw">let</span> n = <span class="kw">try</span> <span class="ty">int</span>.parse(text);
+    <span class="kw">if</span> (n &lt; <span class="num">0</span>) {
+        <span class="kw">throw</span> <span class="ty">ParseError</span> { kind = .<span class="ty">Invalid</span>, detail = <span class="str">"negative"</span>, offset = <span class="num">0</span> };
+    }
+    <span class="kw">return</span> n;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
+    <span class="kw">let</span> p1 = <span class="ty">Point</span> { x = <span class="num">1</span>, y = <span class="num">2</span> };
+    <span class="kw">let</span> p2 = p1 with { y = <span class="num">5</span> };
+    <span class="kw">let</span> maybe: ?<span class="ty">int</span> = <span class="kw">try</span>? parsePositive(<span class="str">"21"</span>);
+    <span class="kw">let</span> bonus = <span class="kw">if</span> (<span class="kw">let</span> v = maybe) v * <span class="num">2</span> <span class="kw">else</span> <span class="num">0</span>;
+
+    {
+        using <span class="kw">let</span> ledger = <span class="ty">Ledger</span> { tag = <span class="str">"sum"</span> };
+        ledger.add(bonus);
+        println(<span class="str">f"</span>{p1.label()}<span class="str">-&gt;</span>{p2.label()}<span class="str"> </span>{p1 == p2}<span class="str"> </span>{ledger.label()}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>(1,2)-&gt;(1,5) false sum=42
+closed:sum=42</code></pre>
+<nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/coming-from-lyric-4/">← Coming from Lyric 4 (and other languages)</a></nav>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#bindings-places-and-cleanup">Bindings, places, and cleanup</a></li>
+<li class="level-2"><a href="#types-and-numeric-literals">Types and numeric literals</a></li>
+<li class="level-2"><a href="#control-flow-and-expressions">Control flow and expressions</a></li>
+<li class="level-2"><a href="#structs-classes-enums-and-interfaces">Structs, classes, enums, and interfaces</a></li>
+<li class="level-2"><a href="#error-handling">Error handling</a></li>
+<li class="level-2"><a href="#imports-and-module-guards">Imports and module guards</a></li>
+<li class="level-2"><a href="#key-attributes">Key attributes</a></li>
+<li class="level-2"><a href="#cli-quick-reference">CLI quick reference</a></li>
+<li class="level-2"><a href="#complete-mini-showcase">Complete mini-showcase</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

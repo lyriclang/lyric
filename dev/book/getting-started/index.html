@@ -10,7 +10,7 @@
 <body class="article">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a class="current" href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -20,114 +20,96 @@
 <div class="sidebar-bar"><span class="where">Getting started</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="../../book/">The Lyric Book</a></li>
+<li class="sidebar-group">Part I: Getting started and foundations</li>
 <li><a class="current" href="../../book/getting-started/">Getting started</a></li>
 <li><a href="../../book/first-program/">A first program</a></li>
 <li><a href="../../book/values-and-types/">Values and types</a></li>
+<li><a href="../../book/control-flow/">Control flow</a></li>
 <li><a href="../../book/functions-and-closures/">Functions and closures</a></li>
+<li class="sidebar-group">Part II: Data, behavior and modularity</li>
 <li><a href="../../book/structs-classes-enums/">Structs, classes and enums</a></li>
 <li><a href="../../book/patterns/">Patterns</a></li>
 <li><a href="../../book/errors/">Errors</a></li>
 <li><a href="../../book/interfaces-and-generics/">Interfaces and generics</a></li>
 <li><a href="../../book/collections/">Collections and iterators</a></li>
 <li><a href="../../book/modules-and-packages/">Modules and packages</a></li>
-<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
-<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
-<li><a href="../../book/files-processes-network/">Files, processes, the network</a></li>
-<li><a href="../../book/project-server/">Project: a server</a></li>
+<li class="sidebar-group">Part III: Standard library, tools and projects</li>
+<li><a href="../../book/files-processes-network/">Files, processes, the network, and the terminal</a></li>
+<li><a href="../../book/data-and-formats/">Data, formats, and time</a></li>
 <li><a href="../../book/testing-and-tools/">Testing and tools</a></li>
 <li><a href="../../book/diagnostics/">What the compiler tells you</a></li>
-<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li><a href="../../book/project-cli-tool/">Project: a command-line tool</a></li>
+<li class="sidebar-group">Part IV: Concurrency, metaprogramming and C interop</li>
+<li><a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a></li>
+<li><a href="../../book/project-server/">Project: a server</a></li>
 <li><a href="../../book/comptime-and-macros/">Comptime and macros</a></li>
-<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a></li>
+<li><a href="../../book/c-libraries/">C libraries</a></li>
+<li class="sidebar-group">Part V: Transition and quick reference</li>
+<li><a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and other languages)</a></li>
+<li><a href="../../book/cheat-sheet/">Cheat sheet</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Book" data-pagefind-meta="area:Book">
 <h1>Getting started</h1>
-<p>This chapter installs the toolchain, makes a package and runs it. Lyric compiles a program through
-C into one native binary, so besides the toolchain you need a C compiler.</p>
-<h2 id="installing">Installing</h2>
-<p>Lyric 5 is in development; nothing is released yet. Every change to <code>main</code> is built into the <code>dev</code>
-prerelease on GitHub: <a href="https://github.com/lyriclang/lyric/releases/tag/dev">https://github.com/lyriclang/lyric/releases/tag/dev</a>. Take the archive for
-your system — Linux (x64 or ARM64), macOS (ARM64 or x64) or Windows (x64) — and unpack it where you keep
-tools:</p>
-<pre><code class="language-sh">mkdir -p ~/.local/lyric
-tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
-export PATH="$HOME/.local/lyric:$PATH"</code></pre>
-<p>The archive holds the command <code>lyric5</code>, the standard library and the runtime's C source. Until the
-first release the command is called <code>lyric5</code>; this Book writes <code>lyric</code>, and every <code>lyric</code> here is
-<code>lyric5</code> for now.</p>
-<p>The C compiler is <code>zig</code>, version 0.16.0. <code>lyric5 toolchain install zig</code> fetches it from zig's
-mirrors, checks zig's signature and puts it under <code>~/.lyric</code>, where <code>lyric</code> looks before your
-<code>PATH</code>; a zig, clang or gcc on the <code>PATH</code> works too, and <code>LYRIC_CC</code> names one over both.
-<code>lyric5 --version</code> says which one it found:</p>
-<pre><code class="language-text">$ lyric5 --version
-lyric 5.0.0-dev.20261023+6d7bd38
+<p>This chapter walks through installing the Lyric toolchain, creating a package, and running, checking, formatting, and testing your code. Lyric compiles programs through C into a single native binary, so alongside the Lyric toolchain you will have a C compiler ready to produce executables for your machine.</p>
+<h2 id="installing-the-toolchain">Installing the toolchain<a class="heading-anchor" href="#installing-the-toolchain" aria-label="Link to this section">#</a></h2>
+<p>Lyric 5 is in active preview (<code>5.0 preview</code>). Rolling development builds for Linux (<code>x64</code> and <code>ARM64</code>), macOS (<code>ARM64</code> and <code>x64</code>), and Windows (<code>x64</code>) are published on the <a href="../../download/">Download</a> page and in the <a href="https://github.com/lyriclang/lyric/releases/tag/dev"><code>dev</code> prerelease on GitHub</a>.</p>
+<p>Download the archive for your platform and unpack it into a directory on your <code>PATH</code>, for example <code>~/.local/lyric</code>:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">mkdir</span> -p ~/.local/lyric
+<span class="kw">tar</span> -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+<span class="kw">export</span> PATH=<span class="str">"$HOME/.local/lyric:$PATH"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The archive contains the compiler CLI (<code>lyric</code>), the standard library (<code>std</code>), and the C runtime source. To turn emitted C into native machine code, Lyric uses <code>zig</code> (<code>0.16.0</code>) by default. Install the pinned <code>zig</code> toolchain directly with:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install zig</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Lyric stores managed compilers under <code>~/.lyric</code>, checking there before your <code>PATH</code>. An existing <code>zig</code>, <code>clang</code>, or <code>gcc</code> on your <code>PATH</code> also works, and setting <code>LYRIC_CC</code> overrides both. Verify your setup with <code>--version</code>:</p>
+<div class="code-block"><pre><code class="language-text">$ lyric --version
+lyric 5.0.0
   edition     5
-  c compiler  zig 0.16.0 (/usr/bin/zig)</code></pre>
-<p>The runtime comes prebuilt for your system. A build with another C compiler than zig 0.16.0, for another
-target, or with another collector or a sanitizer builds it from its source first, once; that build
-takes a little longer than the ones after it.</p>
-<h2 id="several-toolchains">Several toolchains</h2>
-<p><code>lyric toolchain</code> keeps toolchains side by side under <code>~/.lyric</code> (<code>LYRIC_HOME</code> puts them elsewhere)
-and checks each before it is in place: the channel's list is signed, and every archive is checked
-against it. <code>~/.lyric/bin</code> on your <code>PATH</code> runs the default:</p>
-<pre><code class="language-sh">lyric toolchain install stable     # or dev, or a version such as 5.0.0
-lyric toolchain list               # the installed ones; --available, what the channels offer
-lyric toolchain default 5.0.0
-lyric toolchain update             # the newest of the default's channel, beside it</code></pre>
-<p>A package can name the least toolchain it needs, in <code>lyric.toml</code>:</p>
-<pre><code class="language-toml">[package]
-name = "hello"
-version = "0.1.0"
-toolchain = "5.1"</code></pre>
-<p>A command in that package then runs with an installed toolchain that is 5.1 or later — the default
-where it is — whichever one you started; at a terminal, one is offered for installing where none
-is. <code>LYRIC_TOOLCHAIN=local</code> runs the one you started, and <code>LYRIC_TOOLCHAIN=5.1.0</code> a version.</p>
-<p>A development build of 5.1 counts as 5.1 for that pin. Where a package needs a fix that only a
-newer development build has, it names that build by its day, <code>toolchain = &quot;5.0.0-dev.20261119&quot;</code>:
-the development build of that day or a later one meets it, and so does every release of 5.0.0 or
-after. At a terminal the newest development build is offered.</p>
-<p><code>lyric toolchain</code> asks the mirror first and GitHub after it. What one of them serves wrongly is said
-in a warning and the other asked: only a signature and a hash make anything acceptable, wherever it
-came from. <code>LYRIC_MIRROR</code> names a mirror of your own in place of both, with its key in
-<code>LYRIC_MIRROR_KEY</code>.</p>
-<p>To check a first download by hand, before you have a <code>lyric</code> to do it for you, use
-<a href="https://jedisct1.github.io/minisign/">minisign</a> and the key of its channel:</p>
-<pre><code class="language-text">dev      RWQM0eXpRYf8iCHBHUgYJPQOdE1oXy+fpGIov6Kz1PlP7Wp2llW+CCOv
+  c compiler  zig 0.16.0 (/usr/bin/zig)</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The runtime is shipped prebuilt for tier-1 targets. The first time you build with a different C compiler, target triple, or sanitizer profile, Lyric compiles the runtime from C once and caches it for subsequent builds.</p>
+<h2 id="managing-multiple-toolchains">Managing multiple toolchains<a class="heading-anchor" href="#managing-multiple-toolchains" aria-label="Link to this section">#</a></h2>
+<p><code>lyric toolchain</code> keeps multiple compiler versions side by side under <code>~/.lyric</code> (override with <code>LYRIC_HOME</code>) and verifies cryptographic signatures and hashes before activating any download. Put <code>~/.lyric/bin</code> on your <code>PATH</code> to run your chosen default:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install stable     <span class="com"># or dev, or an explicit version such as 5.0.0</span>
+<span class="kw">lyric</span> toolchain list               <span class="com"># installed toolchains (--available lists remote channels)</span>
+<span class="kw">lyric</span> toolchain default 5.0.0
+<span class="kw">lyric</span> toolchain update             <span class="com"># fetch the newest build on the active channel</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>A package can also declare the minimum toolchain version it requires inside <code>lyric.toml</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"hello"</span>
+<span class="ty">version</span> = <span class="str">"0.1.0"</span>
+<span class="ty">toolchain</span> = <span class="str">"5.1"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Inside that package, <code>lyric</code> automatically selects an installed toolchain matching <code>5.1</code> or newer (or prompts to install one in an interactive terminal). You can override that selection at any time with <code>LYRIC_TOOLCHAIN=local</code> or <code>LYRIC_TOOLCHAIN=5.1.0</code>. Where a package needs a fix from a specific development snapshot, pin the date tag such as <code>toolchain = &quot;5.0.0-dev.20261119&quot;</code>.</p>
+<p><code>lyric toolchain</code> queries the primary mirror first and falls back to GitHub if needed, validating signatures against embedded channel keys. (<code>LYRIC_MIRROR</code> and <code>LYRIC_MIRROR_KEY</code> configure a custom mirror.) To verify an initial download manually before you have <code>lyric</code> installed, use <a href="https://jedisct1.github.io/minisign/">minisign</a> with the channel public key:</p>
+<div class="code-block"><pre><code class="language-text">dev      RWQM0eXpRYf8iCHBHUgYJPQOdE1oXy+fpGIov6Kz1PlP7Wp2llW+CCOv
 stable   RWRzuPHBZrHnLIGQOgkuBJqmlH9C0P5rHYKFHlPd/8S1dreWrbTox657
-reserve  RWShnZuifvfSSrKoQURRq3baivxxQTHuAXLJxOgsLU0Sz/R1JJ1P8RTH</code></pre>
-<p>A signature says that a file came out of the project's release pipeline. It says nothing about
-whether the code is good, and a toolchain trusts the keys it was built with for as long as it runs.</p>
-<p><code>lyric env</code> says what a build here reads and where each value comes from — the C compiler and zig
-(<code>installed</code> or <code>PATH</code>), the profile, and each lint's level with who set it (<code>-D</code>, <code>[lints]</code>).</p>
-<h2 id="coming-from-lyric-4">Coming from Lyric 4</h2>
-<p><code>lyric fix --from-4</code> migrates a Lyric 4 program: run it in the directory of its <code>lyric.json</code>, or name one
-file. It reads the program with Lyric 4.6's own checker, so the program has to check with 4.6 first, then
-rewrites the files in place — the module headers go, the imports name Lyric 5's modules, <code>lyric.json</code>
-becomes <code>lyric.toml</code>, <code>resume c</code> becomes <code>c.next()!</code>, <code>{avg:N2}</code> becomes <code>{avg:,.2f}</code> — and lists in
-<code>fix-from-4.txt</code> what it leaves to you. <code>--dry-run</code> shows the changes
-as a diff first. Then <code>lyric check</code> says what is left.</p>
-<h2 id="a-package">A package</h2>
-<p>A program lives in a <strong>package</strong>: a directory with a manifest, <code>lyric.toml</code>, and its source under
-<code>src/</code>. <code>lyric new</code> makes one:</p>
-<pre><code class="language-text">$ lyric new hello
-created program package 'hello' in /home/you/hello</code></pre>
-<p>The manifest names the package and its version:</p>
-<pre><code class="language-toml">[package]
-name = "hello"
-version = "0.1.0"</code></pre>
-<p>and <code>src/main.lyr</code> is the program:</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+reserve  RWShnZuifvfSSrKoQURRq3baivxxQTHuAXLJxOgsLU0Sz/R1JJ1P8RTH</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>To inspect every active setting — the chosen C compiler, target, profile, and lint levels together with where each setting came from — run <code>lyric env</code>.</p>
+<h2 id="creating-your-first-package">Creating your first package<a class="heading-anchor" href="#creating-your-first-package" aria-label="Link to this section">#</a></h2>
+<p>Every Lyric program lives in a <strong>package</strong>: a directory containing a <code>lyric.toml</code> manifest and source files under <code>src/</code>. Create a new binary package with <code>lyric new</code>:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> new hello</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-text">created program package 'hello' in /home/you/hello</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<blockquote>
+<p><strong>Tip:</strong> Use <code>lyric init</code> to turn an existing directory into a package, or add <code>--lib</code> to create a library package instead of an executable program.</p>
+</blockquote>
+<p>Inside <code>hello/</code>, you will find two files and a <code>.gitignore</code>:</p>
+<ol>
+<li><strong><code>lyric.toml</code></strong> — the package manifest, declaring the package name, version, dependencies, profiles, and lint settings:</li>
+</ol>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"hello"</span>
+<span class="ty">version</span> = <span class="str">"0.1.0"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<ol start="2">
+<li><strong><code>src/main.lyr</code></strong> — the entry point of your program:</li>
+</ol>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> {
     println(<span class="str">"Hello, world!"</span>);
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>Hello, world!</code></pre>
-<p>A program starts at <code>main</code>. <code>println</code> comes from the standard library's module <code>std.io</code>, and the
-<code>import</code> at the top names what the file takes from it. A statement ends with <code>;</code>.</p>
-<h2 id="building-and-running">Building and running</h2>
-<p>In the package's directory, <code>lyric run</code> builds the program and runs it:</p>
-<pre><code class="language-text">$ cd hello
+<p>Every program begins at <code>fn main(): void</code>. Statements end with <code>;</code>, and <code>import std.io { println };</code> brings the <a href="../../std/io/"><code>println</code></a> function from the standard library's I/O module into scope.</p>
+<h2 id="running-building-and-checking">Running, building, and checking<a class="heading-anchor" href="#running-building-and-checking" aria-label="Link to this section">#</a></h2>
+<p>Move into the package directory and run <code>lyric run</code> to compile and execute the program:</p>
+<div class="code-block"><pre><code class="language-text">$ cd hello
 $ lyric run
    Compiling hello v0.1.0 (src/main.lyr)
      Parsing 13 modules 0.21s
@@ -140,36 +122,130 @@ $ lyric run
     Finished debug [opt 0, debug info] in 1.72s
     Produced out/debug/x86_64-linux-gnu/hello (558.4 KB)
      Running out/debug/x86_64-linux-gnu/hello
-Hello, world!</code></pre>
-<p>The lines before the greeting are the build's, on the standard error: each step that does work
-says what it works on and, when it is done, how long it took; <code>Finished</code> says how long it all took,
-<code>Produced</code> what came of it. Run it again and nothing has changed — no step is said, and a <code>Summary</code>
-says the C units came from the cache. In a log, where a line cannot be finished later, each step
-says its line as it starts and a <code>Timings</code> line gives the times at the end. The first build of a
-profile also compiles the runtime, once for every program on the machine. <code>-v</code> says more: each
-package, each C unit with its time, each command; <code>-q</code> says none of these lines, only the findings.</p>
-<p><code>lyric build</code> builds without running; the binary lands under <code>out/</code>, by profile and target —
-<code>out/debug/x86_64-linux-gnu/hello</code> on Linux. The default profile is <code>debug</code>: quick to build, with
-checks and debug information. <code>--profile release</code> builds the optimized program:</p>
-<pre><code class="language-text">$ lyric build --profile release
+Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The build pipeline prints its progress to standard error and caches compiled C units aggressively — run <code>lyric run</code> again without editing any files and cached units are reused immediately. Pass <code>-v</code> to inspect each C unit and command line, or <code>-q</code> to suppress progress lines and show only diagnostics and program output.</p>
+<p>When you want to compile without executing, use <code>lyric build</code>. By default, <code>lyric build</code> uses the <code>debug</code> profile and writes the binary under <code>out/debug/&lt;target&gt;/hello</code>. For an optimized executable, pass <code>--profile release</code>:</p>
+<div class="code-block"><pre><code class="language-text">$ lyric build --profile release
 $ ./out/release/x86_64-linux-gnu/hello
-Hello, world!</code></pre>
-<p><code>lyric check</code> says what a build would say about the program, without making a binary — the
-quickest way to hear about a mistake. The chapter <a href="../../book/diagnostics/">What the compiler tells you</a>
-reads what it says.</p>
-<h2 id="debugging">Debugging</h2>
-<p>A debug build carries debug information, and its C names a field and a local as the program
-does, so a debugger shows <code>p.x</code>, not a name the compiler made. <code>lyric dap</code> is the debug adapter
-an editor starts: it builds the program and hands it to LLVM's <code>lldb-dap</code>, which you install
-beside the toolchain (<code>LYRIC_LLDB_DAP</code> names one that is not on the <code>PATH</code>); a panic stops the
-program where it happens. In plain lldb, <code>command source lldb/lyric.lldbinit</code> from the
-toolchain's directory shows Lyric's strings, arrays and enums.</p>
-<p>On Windows <code>lyric dap</code> is measured, not promised: LLVM 20's <code>lldb-dap.exe</code> needs the Python its
-lldb was built with (<code>python310.dll</code>) and, on the machines measured, ends as it starts even
-then. The program carries a PDB there, which Visual Studio's debugger reads.</p>
-<p>Next, <a href="../../book/first-program/">a first program</a> that does a little more than greet.</p>
+Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Optimization</th>
+<th>Debug Info</th>
+<th>Overflow Checks</th>
+<th>Typical Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>debug</code> (default)</td>
+<td>None (<code>opt 0</code>)</td>
+<td>Included (DWARF / PDB)</td>
+<td>Enabled</td>
+<td>Everyday development, fast rebuilds, debugging</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>Optimized</td>
+<td>Stripped or minimal</td>
+<td>Enabled</td>
+<td>Production binaries and performance measurements</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Note:</strong> Integer overflow checks stay enabled in both <code>debug</code> and <code>release</code> profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in <a href="../../book/values-and-types/">Values and types</a>.</p>
+</blockquote>
+<p>During editing, <code>lyric check</code> runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>If the compiler rejects something, <a href="../../book/diagnostics/">What the compiler tells you</a> explains how to read diagnostics, and <code>lyric explain &lt;CODE&gt;</code> prints detailed help for any diagnostic code right in your terminal.</p>
+<h2 id="testing-and-formatting">Testing and formatting<a class="heading-anchor" href="#testing-and-formatting" aria-label="Link to this section">#</a></h2>
+<p>Lyric ships with a built-in test runner and canonical code formatter so every project follows the same conventions out of the box:</p>
+<ul>
+<li><strong><code>lyric test</code></strong> compiles all <code>@Test</code> functions (in <code>src/</code> and <code>tests/</code>) as well as runnable documentation examples (<code>/// ```lyric</code>) and runs each test in isolation. Filter tests by name with <code>lyric test -f &lt;pattern&gt;</code>.</li>
+<li><strong><code>lyric fmt</code></strong> formats every <code>.lyr</code> file in the package in place. Use <code>lyric fmt --check</code> (or <code>lyric fmt --check --diff</code>) in CI to verify formatting without modifying files.</li>
+<li><strong><code>lyric fix</code></strong> automatically applies safe compiler suggestions (such as removing unused imports or changing unmutated <code>var</code> bindings to <code>let</code>).</li>
+</ul>
+<p>See <a href="../../book/testing-and-tools/">Testing and tools</a> for a complete tour of writing tests, benchmarks, and doc tests.</p>
+<h2 id="toolchain-command-reference">Toolchain command reference<a class="heading-anchor" href="#toolchain-command-reference" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lyric new &lt;name&gt;</code></td>
+<td>Create a new package directory (<code>--lib</code> for a library)</td>
+</tr>
+<tr>
+<td><code>lyric init</code></td>
+<td>Initialize a package inside the current directory</td>
+</tr>
+<tr>
+<td><code>lyric run</code></td>
+<td>Build and run the current package</td>
+</tr>
+<tr>
+<td><code>lyric build</code></td>
+<td>Build an executable or library (<code>--profile release</code>)</td>
+</tr>
+<tr>
+<td><code>lyric check</code></td>
+<td>Type-check and run <code>comptime</code> checks without linking</td>
+</tr>
+<tr>
+<td><code>lyric test</code></td>
+<td>Run <code>@Test</code> unit tests and doc-comment examples</td>
+</tr>
+<tr>
+<td><code>lyric fmt</code></td>
+<td>Format Lyric source files (<code>--check</code>, <code>--diff</code>)</td>
+</tr>
+<tr>
+<td><code>lyric fix</code></td>
+<td>Apply safe automated fixes (<code>--from-4</code> for Lyric 4 migration)</td>
+</tr>
+<tr>
+<td><code>lyric explain &lt;code&gt;</code></td>
+<td>Explain a compiler error or lint code</td>
+</tr>
+<tr>
+<td><code>lyric toolchain</code></td>
+<td>Install, list, update, and select compiler toolchains</td>
+</tr>
+<tr>
+<td><code>lyric env</code></td>
+<td>Display resolved toolchain, C compiler, profile, and lint settings</td>
+</tr>
+<tr>
+<td><code>lyric lsp</code> / <code>lyric dap</code></td>
+<td>Start the Language Server or Debug Adapter for editors</td>
+</tr>
+</tbody>
+</table>
+<h2 id="debugging-and-migrating-from-lyric-4">Debugging and migrating from Lyric 4<a class="heading-anchor" href="#debugging-and-migrating-from-lyric-4" aria-label="Link to this section">#</a></h2>
+<p>Debug builds preserve source names in emitted C (<code>p.x</code> rather than mangled temporaries) and include full debug symbols. <code>lyric dap</code> launches LLVM's <code>lldb-dap</code> debugger (<code>LYRIC_LLDB_DAP</code> sets a custom path), stopping right where a panic occurs. In plain <code>lldb</code>, load <code>lldb/lyric.lldbinit</code> from the toolchain directory to pretty-print Lyric strings, arrays, and enums. On Windows, debug builds generate a PDB for Visual Studio's debugger (<code>lyric dap</code> is experimental on Windows because <code>lldb-dap.exe</code> depends on a matching <code>python310.dll</code>).</p>
+<p>If you have existing Lyric 4 code, <code>lyric fix --from-4</code> upgrades your package in place — rewriting module headers, updating imports to Lyric 5 modules, converting <code>lyric.json</code> to <code>lyric.toml</code>, updating <code>resume c</code> to <code>c.next()!</code>, and adjusting format strings — while writing remaining manual items to <code>fix-from-4.txt</code>. Preview changes first with <code>--dry-run</code>, or read <a href="../../book/coming-from-lyric-4/">Coming from Lyric 4</a>.</p>
+<p>Next, let's put this toolchain to work by building <a href="../../book/first-program/">A first program</a>.</p>
 <nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/">← The Lyric Book</a><a class="next" href="../../book/first-program/">A first program →</a></nav>
 </main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#installing-the-toolchain">Installing the toolchain</a></li>
+<li class="level-2"><a href="#managing-multiple-toolchains">Managing multiple toolchains</a></li>
+<li class="level-2"><a href="#creating-your-first-package">Creating your first package</a></li>
+<li class="level-2"><a href="#running-building-and-checking">Running, building, and checking</a></li>
+<li class="level-2"><a href="#testing-and-formatting">Testing and formatting</a></li>
+<li class="level-2"><a href="#toolchain-command-reference">Toolchain command reference</a></li>
+<li class="level-2"><a href="#debugging-and-migrating-from-lyric-4">Debugging and migrating from Lyric 4</a></li>
+</ul>
+</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -69,8 +69,9 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/syntax/">std.syntax</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Type</span></nav>
 <h1>enum Type</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Type</span> :: [<span class="ty">Debug</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">enum</span> <span class="ty">Type</span> :: [<a href="../../../std/core/Debug/"><span class="ty">Debug</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Debug</code>.</p>
 <p>A written type, each form a variant: a name with its arguments (and the names of the
 arguments that bind an associated type, <code>&quot;&quot;</code> where positional, none when none is named; then
@@ -80,33 +81,33 @@ thrown set and which parameters take a place, a throwing type with its set (<cod
 bare <code>throws</code>).</p>
 <h2 id="variants">Variants</h2>
 <section class="member" id="variant.Named">
-<pre class="signature"><code class="language-lyric"><span class="ty">Named</span>(<span class="ty">string</span>[], <span class="ty">Type</span>[], <span class="ty">string</span>[], ?<span class="ty">string</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Named</span>(<span class="ty">string</span>[], <span class="ty">Type</span>[], <span class="ty">string</span>[], ?<span class="ty">string</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Optional">
-<pre class="signature"><code class="language-lyric"><span class="ty">Optional</span>(<span class="ty">Box</span>&lt;<span class="ty">Type</span>&gt;, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Optional</span>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Array">
-<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<span class="ty">Box</span>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">int</span>, <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Array</span>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">int</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Tuple">
-<pre class="signature"><code class="language-lyric"><span class="ty">Tuple</span>(<span class="ty">Type</span>[], <span class="ty">string</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Tuple</span>(<span class="ty">Type</span>[], <span class="ty">string</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Fn">
-<pre class="signature"><code class="language-lyric"><span class="ty">Fn</span>(<span class="ty">Type</span>[], <span class="ty">Box</span>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">Type</span>[], <span class="ty">bool</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Fn</span>(<span class="ty">Type</span>[], <a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">Type</span>[], <span class="ty">bool</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <section class="member" id="variant.Throwing">
-<pre class="signature"><code class="language-lyric"><span class="ty">Throwing</span>(<span class="ty">Box</span>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">Type</span>[], <span class="ty">Span</span>)</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="ty">Throwing</span>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">Type</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.span">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <span class="ty">Span</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> span(): <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a></code></pre>
 <p>Returns where this type stands.</p>
 </section>
 <section class="member" id="method.toSource">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toSource(): <span class="ty">string</span></code></pre>
 </section>
 <section class="member" id="method.children">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <span class="ty">Node</span>[]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> children(): <a href="../../../std/syntax/Node/"><span class="ty">Node</span></a>[]</code></pre>
 <p>Returns the nodes directly inside this one, in source order.</p>
 </section>
 </main>

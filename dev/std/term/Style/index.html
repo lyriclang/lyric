@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -23,6 +23,14 @@
 <li><a href="../../../std/term/StdStream/">StdStream</a></li>
 <li><a href="../../../std/term/Color/">Color</a></li>
 <li><a class="current" href="../../../std/term/Style/">Style</a></li>
+<li><a href="../../../std/term/KeyCode/">KeyCode</a></li>
+<li><a href="../../../std/term/KeyMods/">KeyMods</a></li>
+<li><a href="../../../std/term/KeyEvent/">KeyEvent</a></li>
+<li><a href="../../../std/term/MouseKind/">MouseKind</a></li>
+<li><a href="../../../std/term/MouseEvent/">MouseEvent</a></li>
+<li><a href="../../../std/term/TermEvent/">TermEvent</a></li>
+<li><a href="../../../std/term/TermDecoder/">TermDecoder</a></li>
+<li><a href="../../../std/term/TermSession/">TermSession</a></li>
 <li><a href="../../../std/term/#fn.isTerminal">isTerminal()</a></li>
 <li><a href="../../../std/term/#fn.size">size()</a></li>
 <li><a href="../../../std/term/#fn.colorsEnabled">colorsEnabled()</a></li>
@@ -44,16 +52,17 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/term/">std.term</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Style</span></nav>
 <h1>struct Style</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Style</span> :: <span class="ty">Equatable</span> &amp; <span class="ty">Debug</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Style</span> :: <a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a> &amp; <a href="../../../std/core/Debug/"><span class="ty">Debug</span></a></code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>, <code>Debug</code>.</p>
 <p>A set of attributes to put on a text: colors and SGR flags, all off by default.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.fg">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> fg: ?<span class="ty">Color</span> = <span class="kw">null</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> fg: ?<a href="../../../std/term/Color/"><span class="ty">Color</span></a> = <span class="kw">null</span></code></pre>
 </section>
 <section class="member" id="field.bg">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> bg: ?<span class="ty">Color</span> = <span class="kw">null</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> bg: ?<a href="../../../std/term/Color/"><span class="ty">Color</span></a> = <span class="kw">null</span></code></pre>
 </section>
 <section class="member" id="field.bold">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> bold: <span class="ty">bool</span> = <span class="kw">false</span></code></pre>

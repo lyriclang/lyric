@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,20 +30,21 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/net/">std.net</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">UdpSocket</span></nav>
 <h1>class UdpSocket</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">UdpSocket</span> :: [<span class="ty">Closeable</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">UdpSocket</span> :: [<a href="../../../std/core/Closeable/"><span class="ty">Closeable</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Closeable</code>.</p>
 <p>A UDP socket: datagrams sent to an address, and received with their sender's.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.bind">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> bind(addr: <span class="ty">SocketAddr</span>): <span class="ty">UdpSocket</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> bind(addr: <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a>): <span class="ty">UdpSocket</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns a socket bound to <code>addr</code>; port 0 asks the system for a free one, which <code>localAddr</code>
 reports.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> with the address when the socket cannot be created or bound.</p>
 </section>
 <section class="member" id="method.sendTo">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> sendTo(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;, addr: <span class="ty">SocketAddr</span>): <span class="ty">int</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> sendTo(from: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;, addr: <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a>): <span class="ty">int</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Sends <code>from</code> as one datagram to <code>addr</code>, waiting until the system takes it, and returns how
 many bytes went — all of them, since a datagram goes whole or not at all.</p>
 <h4 id="errors">Errors</h4>
@@ -51,7 +52,7 @@ many bytes went — all of them, since a datagram goes whole or not at all.</p>
 and <a href="../../../std/task/Cancelled/">Cancelled</a> when the waiting task is cancelled.</p>
 </section>
 <section class="member" id="method.recvFrom">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> recvFrom(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): (<span class="ty">int</span>, <span class="ty">SocketAddr</span>) <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> recvFrom(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): (<span class="ty">int</span>, <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a>) <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Receives the next datagram, waiting until one comes, and returns how many of its bytes went
 into <code>into</code> — the rest of a longer one is lost — and who sent it.</p>
 <h4 id="errors">Errors</h4>
@@ -59,14 +60,14 @@ into <code>into</code> — the rest of a longer one is lost — and who sent it.
 cancelled.</p>
 </section>
 <section class="member" id="method.localAddr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> localAddr(): <span class="ty">SocketAddr</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> localAddr(): <a href="../../../std/net/SocketAddr/"><span class="ty">SocketAddr</span></a> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Returns the address it is bound to — with the port the system chose, where <code>bind</code> asked
 for 0.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a>: <code>Closed</code> after <code>close()</code>, else the system's failure.</p>
 </section>
 <section class="member" id="method.close">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Closes the socket; a task that waits in one of its calls throws <code>Closed</code>. A second close
 does nothing.</p>
 <h4 id="errors">Errors</h4>

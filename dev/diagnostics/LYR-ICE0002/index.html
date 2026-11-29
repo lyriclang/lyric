@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a href="../../std/">std</a><a href="../../spec/">Spec</a><a class="current" href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -33,7 +33,7 @@
 <p>The checker is meant to refuse every program the lowering cannot translate, with a code of the language's own. A program that reaches the lowering and is refused there has found a gap between the two: a compiler bug.</p>
 <p>Report it with the program. Until it is fixed, writing the construct differently usually avoids it.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ lyric5 build
+<pre><code>$ lyric build
 error[LYR-ICE0002]: …
  --&gt; src/main.lyr:7:9
   = note: the checker accepted this and the lowering cannot translate it — a compiler bug; please report it</code></pre>

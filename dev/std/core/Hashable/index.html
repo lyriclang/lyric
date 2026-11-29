@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -63,6 +63,7 @@
 <li><a href="../../../std/core/Allow/">Allow</a></li>
 <li><a href="../../../std/core/Warn/">Warn</a></li>
 <li><a href="../../../std/core/Deny/">Deny</a></li>
+<li><a href="../../../std/core/ForbidImport/">ForbidImport</a></li>
 <li><a href="../../../std/core/Closeable/">Closeable</a></li>
 <li><a href="../../../std/core/Add/">Add</a></li>
 <li><a href="../../../std/core/Sub/">Sub</a></li>
@@ -164,15 +165,16 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/core/">std.core</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Hashable</span></nav>
 <h1>interface Hashable</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Hashable</span> :: [<span class="ty">Equatable</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">interface</span> <span class="ty">Hashable</span> :: [<a href="../../../std/core/Equatable/"><span class="ty">Equatable</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>.</p>
 <p>A value that can be hashed, as a <code>Map</code> key and a <code>Set</code> element must be.</p>
 <p>The value's parts are written into a <a href="../../../std/core/Hasher/">Hasher</a>, in an order of the type's. Equal values must
 write the same; nothing checks it.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.hash">
-<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> hash&lt;<span class="ty">H</span> :: [<span class="ty">Hasher</span>]&gt;(&amp;h: <span class="ty">H</span>): <span class="ty">void</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> hash&lt;<span class="ty">H</span> :: [<a href="../../../std/core/Hasher/"><span class="ty">Hasher</span></a>]&gt;(&amp;h: <span class="ty">H</span>): <span class="ty">void</span></code></pre>
 <p>Writes this value's parts into <code>h</code>.</p>
 <p>Synthesized as the fields in declaration order; for an enum, its variant's position, then
 the payload.</p>

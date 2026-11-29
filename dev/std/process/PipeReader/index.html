@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,21 +30,22 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/process/">std.process</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">PipeReader</span></nav>
 <h1>class PipeReader</h1>
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">PipeReader</span> :: <span class="ty">Reader</span> &amp; <span class="ty">Closeable</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">class</span> <span class="ty">PipeReader</span> :: <a href="../../../std/io/Reader/"><span class="ty">Reader</span></a> &amp; <a href="../../../std/core/Closeable/"><span class="ty">Closeable</span></a></code></pre>
 <p class="conforms">Conforms to <code>Reader</code>, <code>Closeable</code>.</p>
 <p>The parent's end of a child's output or error pipe: a <code>Reader</code> that waits until bytes come, and
 returns 0 once the child has closed its end.</p>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.read">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> read(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> read(into: <span class="ty">Slice</span>&lt;<span class="ty">uint8</span>&gt;): <span class="ty">int</span> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Reads into <code>into</code>, waiting until bytes come, and returns how many; 0 at the end.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> — <code>Closed</code> for a closed pipe —, and <a href="../../../std/task/Cancelled/">Cancelled</a> when the waiting task is
 cancelled.</p>
 </section>
 <section class="member" id="method.close">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> close(): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Closes the pipe; a task that waits in a read throws <code>Closed</code>. A second close does nothing.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> when the system fails to close it.</p>

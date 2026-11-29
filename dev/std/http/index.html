@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -38,6 +38,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.http</span></nav>
 <h1>std.http</h1>
 <p>Speaks HTTP/1.1 (RFC 9110, RFC 9112) over <code>Reader</code> and <code>Writer</code>: the message types, a client
 and a server.</p>
@@ -54,14 +55,14 @@ length or in chunks, keeps the connection for the next request, and ends with <c
 The module has no TLS of its own, no HTTP/2 and no cookies.</p>
 <h4 id="examples">Examples</h4>
 <p class="snippet-note no-run">Compiles; not run here</p>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.http;
 
 <span class="kw">fn</span> main(): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Error</span> {
     <span class="kw">let</span> response = <span class="kw">try</span> http.get(<span class="str">"http://example.com/"</span>);
     println(response.status);
     println(<span class="kw">try</span> response.text());
-}</code></pre>
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/http/HttpErrorKind/">HttpErrorKind</a> <span class="kind">enum</span></div>
 <div class="listed"><a href="../../std/http/HttpError/">HttpError</a> <span class="kind">struct</span> <span class="summary">— The error the client throws beyond the I/O errors of the connection.</span></div>
@@ -83,14 +84,14 @@ The module has no TLS of its own, no HTTP/2 and no cookies.</p>
 without one here.</p>
 </section>
 <section class="member" id="fn.get">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> get(uri: <span class="ty">string</span>): <span class="ty">Response</span> <span class="kw">throws</span> [<span class="ty">HttpError</span>, <span class="ty">IoError</span>, <span class="ty">TimedOut</span>, <span class="ty">Cancelled</span>, <span class="ty">ParseError</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> get(uri: <span class="ty">string</span>): <a href="../../std/http/Response/"><span class="ty">Response</span></a> <span class="kw">throws</span> [<a href="../../std/http/HttpError/"><span class="ty">HttpError</span></a>, <a href="../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../std/task/TimedOut/"><span class="ty">TimedOut</span></a>, <a href="../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>, <a href="../../std/core/ParseError/"><span class="ty">ParseError</span></a>]</code></pre>
 <p>Sends a GET of the URI's text with a client of the default options, redirects followed.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <code>ParseError</code> for a text that is no URI, and otherwise as <code>Client.send</code> does.</p>
 </section>
 <h2 id="extensions">Extensions</h2>
 <section class="member" id="ext.TcpStream">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">TcpStream</span> :: [<span class="ty">Stream</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <a href="../../std/net/TcpStream/"><span class="ty">TcpStream</span></a> :: [<a href="../../std/http/Stream/"><span class="ty">Stream</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Stream</code>.</p>
 </section>
 </main>

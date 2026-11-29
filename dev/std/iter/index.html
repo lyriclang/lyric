@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -42,6 +42,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.iter</span></nav>
 <h1>std.iter</h1>
 <p>Provides the adapters and terminators of every iterator.</p>
 <p>The adapters — <code>map</code>, <code>filter</code>, <code>take</code>, <code>zip</code>, <code>chain</code>, <code>flatMap</code>, <code>peekable</code>, <code>rev</code>, <code>cycle</code>
@@ -53,12 +54,12 @@ type is written, the structs are named through it, as <code>iter.MapIter&lt;I, U
 <p>The protocol itself (<code>Iterator</code>, <code>Iterable</code>, <code>DoubleEnded</code>, <code>Step</code>, <code>FromIterator</code>), the ranges
 and the iterators of std.core's own types live in std.core.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">let</span> squares = (<span class="num">1</span>..=<span class="num">10</span>).filter((n) =&gt; n % <span class="num">2</span> == <span class="num">0</span>).map((n) =&gt; n * n).toArray();
 println(squares.length());
 println((<span class="num">1</span>..=<span class="num">4</span>).fold(<span class="num">0</span>, (sum, n) =&gt; sum + n));
-println([<span class="str">"a"</span>, <span class="str">"b"</span>, <span class="str">"c"</span>].iter().join(<span class="str">"-"</span>));</code></pre>
+println([<span class="str">"a"</span>, <span class="str">"b"</span>, <span class="str">"c"</span>].iter().join(<span class="str">"-"</span>));</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>5
 10
 a-b-c</code></pre>
@@ -84,186 +85,186 @@ a-b-c</code></pre>
 <div class="listed"><a href="../../std/iter/CycleIter/">CycleIter</a> <span class="kind">struct</span> <span class="summary">— Yields the values of an iterator over and over; made by <code>it.cycle()</code>.</span></div>
 <h2 id="extensions">Extensions</h2>
 <section class="member" id="ext.I">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I.method.map">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> map&lt;<span class="ty">U</span>, <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">U</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">MapIter</span>&lt;<span class="ty">I</span>, <span class="ty">U</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> map&lt;<span class="ty">U</span>, <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">U</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/MapIter/"><span class="ty">MapIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">U</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values, each passed through <code>f</code>.</p>
 <p>Lazy: <code>f</code> runs as values are pulled. See <a href="../../std/iter/MapIter/">MapIter</a>.</p>
 </section>
 <section class="member" id="ext.I.method.filter">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> filter&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">FilterIter</span>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> filter&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/FilterIter/"><span class="ty">FilterIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values for which <code>p</code> holds.</p>
 </section>
 <section class="member" id="ext.I.method.take">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> take(n: <span class="ty">int</span>): <span class="ty">TakeIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> take(n: <span class="ty">int</span>): <a href="../../std/iter/TakeIter/"><span class="ty">TakeIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the first <code>n</code> values, or all of them where there are fewer.</p>
 <p>A zero or negative <code>n</code> gives an empty iterator.</p>
 </section>
 <section class="member" id="ext.I.method.skip">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> skip(n: <span class="ty">int</span>): <span class="ty">SkipIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> skip(n: <span class="ty">int</span>): <a href="../../std/iter/SkipIter/"><span class="ty">SkipIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the values after the first <code>n</code>.</p>
 <p>A zero or negative <code>n</code> skips nothing.</p>
 </section>
 <section class="member" id="ext.I.method.takeWhile">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> takeWhile&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">TakeWhileIter</span>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> takeWhile&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/TakeWhileIter/"><span class="ty">TakeWhileIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values up to, not including, the first for which <code>p</code> does not
 hold.</p>
 </section>
 <section class="member" id="ext.I.method.skipWhile">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> skipWhile&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">SkipWhileIter</span>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> skipWhile&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/SkipWhileIter/"><span class="ty">SkipWhileIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values from the first for which <code>p</code> does not hold on.</p>
 </section>
 <section class="member" id="ext.I.method.stepBy">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stepBy(n: <span class="ty">int</span>): <span class="ty">StepByIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stepBy(n: <span class="ty">int</span>): <a href="../../std/iter/StepByIter/"><span class="ty">StepByIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the first value, then every <code>n</code>th after it.</p>
 <h4 id="panics">Panics</h4>
 <p>When <code>n</code> is less than 1.</p>
 </section>
 <section class="member" id="ext.I.method.enumerate">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> enumerate(): <span class="ty">EnumerateIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> enumerate(): <a href="../../std/iter/EnumerateIter/"><span class="ty">EnumerateIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over <code>(position, value)</code> pairs, positions counted from 0.</p>
 </section>
 <section class="member" id="ext.I.method.inspect">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> inspect&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">InspectIter</span>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> inspect&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/InspectIter/"><span class="ty">InspectIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values unchanged, calling <code>f</code> on each as it is pulled.</p>
 </section>
 <section class="member" id="ext.I.method.zip">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zip&lt;<span class="ty">B</span> :: [<span class="ty">Iterable</span>]&gt;(other: <span class="ty">B</span>): <span class="ty">ZipIter</span>&lt;<span class="ty">I</span>, <span class="ty">B</span>.<span class="ty">Iter</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> zip&lt;<span class="ty">B</span> :: [<a href="../../std/core/Iterable/"><span class="ty">Iterable</span></a>]&gt;(other: <span class="ty">B</span>): <a href="../../std/iter/ZipIter/"><span class="ty">ZipIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">B</span>.<span class="ty">Iter</span>&gt;</code></pre>
 <p>Returns an iterator over pairs of this iterator's values and <code>other</code>'s at the same position.</p>
 <p><code>other</code> is any <code>Iterable</code>. The pairs end where either side ends.</p>
 </section>
 <section class="member" id="ext.I.method.chain">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> chain&lt;<span class="ty">B</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">I</span>.<span class="ty">Item</span>&gt;]&gt;(other: <span class="ty">B</span>): <span class="ty">ChainIter</span>&lt;<span class="ty">I</span>, <span class="ty">B</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> chain&lt;<span class="ty">B</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">I</span>.<span class="ty">Item</span>&gt;]&gt;(other: <span class="ty">B</span>): <a href="../../std/iter/ChainIter/"><span class="ty">ChainIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">B</span>&gt;</code></pre>
 <p>Returns an iterator over the values, then those of <code>other</code>, an iterator of the same item type.</p>
 </section>
 <section class="member" id="ext.I.method.mapNotNull">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> mapNotNull&lt;<span class="ty">U</span>, <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; ?<span class="ty">U</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">MapNotNullIter</span>&lt;<span class="ty">I</span>, <span class="ty">U</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> mapNotNull&lt;<span class="ty">U</span>, <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; ?<span class="ty">U</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/MapNotNullIter/"><span class="ty">MapNotNullIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">U</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the results of <code>f</code> on the values, leaving out every <code>null</code>.</p>
 </section>
 <section class="member" id="ext.I.method.flatMap">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> flatMap&lt;<span class="ty">B</span> :: [<span class="ty">Iterable</span>], <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> flatMap&lt;<span class="ty">B</span> :: [<a href="../../std/core/Iterable/"><span class="ty">Iterable</span></a>], <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">B</span> <span class="kw">throws</span> <span class="ty">E</span>
-): <span class="ty">FlatMapIter</span>&lt;<span class="ty">I</span>, <span class="ty">B</span>, <span class="ty">B</span>.<span class="ty">Iter</span>, <span class="ty">E</span>&gt;</code></pre>
+): <a href="../../std/iter/FlatMapIter/"><span class="ty">FlatMapIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">B</span>, <span class="ty">B</span>.<span class="ty">Iter</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over the values of the iterables <code>f</code> returns for each value, one after
 the other.</p>
 </section>
 <section class="member" id="ext.I.method.dedupBy">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> dedupBy&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(same: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">DedupIter</span>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> dedupBy&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(same: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/DedupIter/"><span class="ty">DedupIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator that gives each run of consecutive values for which <code>same</code> holds once.</p>
 <p>The first value of a run is kept.</p>
 </section>
 <section class="member" id="ext.I.method.scan">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> scan&lt;<span class="ty">A</span>, <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(init: <span class="ty">A</span>, f: <span class="kw">fn</span>(<span class="ty">A</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">A</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">ScanIter</span>&lt;<span class="ty">I</span>, <span class="ty">A</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> scan&lt;<span class="ty">A</span>, <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(init: <span class="ty">A</span>, f: <span class="kw">fn</span>(<span class="ty">A</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">A</span> <span class="kw">throws</span> <span class="ty">E</span>): <a href="../../std/iter/ScanIter/"><span class="ty">ScanIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">A</span>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns an iterator over <code>init</code>, then each running value <code>f</code> makes of the previous one and
 the next value.</p>
 </section>
 <section class="member" id="ext.I.method.peekable">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> peekable(): <span class="ty">PeekableIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> peekable(): <a href="../../std/iter/PeekableIter/"><span class="ty">PeekableIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the values that can <a href="../../std/iter/PeekableIter/#method.peek">PeekableIter.peek</a> at the next one.</p>
 </section>
 <section class="member" id="ext.I.method.count">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> count(): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> count(): <span class="ty">int</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns how many values there are, walking them all.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I.method.fold">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> fold&lt;<span class="ty">A</span>, <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> fold&lt;<span class="ty">A</span>, <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     init: <span class="ty">A</span>,
     f: <span class="kw">fn</span>(<span class="ty">A</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">A</span> <span class="kw">throws</span> <span class="ty">E</span>
-): <span class="ty">A</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): <span class="ty">A</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Combines the values from <code>init</code> with <code>f</code> and returns the last result.</p>
 <p>Returns <code>init</code> where there are no values.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>f</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.reduce">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> reduce&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> reduce&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>, <span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">E</span>
-): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Combines the values with <code>f</code>, starting from the first, and returns the last result.</p>
 <p>Returns <code>null</code> where there are no values, and the only value where there is one.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>f</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.first">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> first(): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> first(): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the first value, or <code>null</code> where there is none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I.method.last">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> last(): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> last(): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the last value, or <code>null</code> where there is none, walking them all.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I.method.nth">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> nth(n: <span class="ty">int</span>): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> nth(n: <span class="ty">int</span>): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the value at position <code>n</code>, counted from 0, or <code>null</code> where there is none.</p>
 <p>A negative <code>n</code> returns <code>null</code> without pulling.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I.method.any">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> any&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> any&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns whether <code>p</code> holds for some value.</p>
 <p>Stops at the first value it holds for; <code>false</code> where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>p</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.all">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> all&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> all&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns whether <code>p</code> holds for every value.</p>
 <p>Stops at the first value it does not hold for; <code>true</code> where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>p</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.none">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> none&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> none&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns whether <code>p</code> holds for no value.</p>
 <p>Stops at the first value it holds for; <code>true</code> where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>p</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.firstWhere">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> firstWhere&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> firstWhere&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>
-): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns the first value for which <code>p</code> holds, or <code>null</code> where there is none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>p</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.find">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> find&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): ?<span class="ty">int</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> find&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(p: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span>): ?<span class="ty">int</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns the index, counted from 0, of the first value for which <code>p</code> holds, or <code>null</code> where
 there is none — as a text's and a slice's <code>find</code> give an index. <code>firstWhere</code> gives the value.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>p</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.minBy">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> minBy&lt;<span class="ty">K</span> :: [<span class="ty">TotalOrder</span>], <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> minBy&lt;<span class="ty">K</span> :: [<a href="../../std/core/TotalOrder/"><span class="ty">TotalOrder</span></a>], <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     key: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">K</span> <span class="kw">throws</span> <span class="ty">E</span>
-): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns the value whose <code>key</code> is least, or <code>null</code> where there is none.</p>
 <p>Of values with equal keys, the first wins. <code>key</code> is called once per value.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>key</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.maxBy">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> maxBy&lt;<span class="ty">K</span> :: [<span class="ty">TotalOrder</span>], <span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> maxBy&lt;<span class="ty">K</span> :: [<a href="../../std/core/TotalOrder/"><span class="ty">TotalOrder</span></a>], <span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     key: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">K</span> <span class="kw">throws</span> <span class="ty">E</span>
-): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): ?<span class="ty">I</span>.<span class="ty">Item</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Returns the value whose <code>key</code> is greatest, or <code>null</code> where there is none.</p>
 <p>Of values with equal keys, the first wins. <code>key</code> is called once per value.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator or <code>key</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.forEach">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> forEach&lt;<span class="ty">E</span> :: [<span class="ty">Error</span>]&gt;(
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> forEach&lt;<span class="ty">E</span> :: [<a href="../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(
     f: <span class="kw">fn</span>(<span class="ty">I</span>.<span class="ty">Item</span>) -&gt; <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">E</span>
-): <span class="ty">void</span> <span class="kw">throws</span> <span class="ty">Join</span>&lt;<span class="ty">I</span>.<span class="ty">Error</span>, <span class="ty">E</span>&gt;</code></pre>
+): <span class="ty">void</span> <span class="kw">throws</span> <a href="../../std/core/Join/"><span class="ty">Join</span></a>&lt;<span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a>, <span class="ty">E</span>&gt;</code></pre>
 <p>Calls <code>f</code> on every value, in order.</p>
 <p>The function is inline: a lambda written at the call is set in place, so a <code>return</code> in it
 leaves the enclosing function, and <code>break</code> and <code>continue</code> reach the enclosing loops.</p>
@@ -271,108 +272,108 @@ leaves the enclosing function, and <code>break</code> and <code>continue</code> 
 <p>Throws what a pull of the iterator or <code>f</code> throws.</p>
 </section>
 <section class="member" id="ext.I.method.toArray">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toArray(): <span class="ty">I</span>.<span class="ty">Item</span>[] <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> toArray(): <span class="ty">I</span>.<span class="ty">Item</span>[] <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the values in a new array, in order.</p>
 <p>Collects in one pass through the array's <code>FromIterator</code>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-2">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">B</span>&gt;], <span class="ty">B</span> :: [<span class="ty">Iterable</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">B</span>&gt;], <span class="ty">B</span> :: [<a href="../../std/core/Iterable/"><span class="ty">Iterable</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-2.method.flatten">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> flatten(): <span class="ty">FlattenIter</span>&lt;<span class="ty">I</span>, <span class="ty">B</span>, <span class="ty">B</span>.<span class="ty">Iter</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> flatten(): <a href="../../std/iter/FlattenIter/"><span class="ty">FlattenIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">B</span>, <span class="ty">B</span>.<span class="ty">Iter</span>&gt;</code></pre>
 <p>Returns an iterator over the values of the iterables this iterator gives, one after the
 other.</p>
 </section>
 <section class="member" id="ext.I-3">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<span class="ty">Equatable</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<a href="../../std/core/Equatable/"><span class="ty">Equatable</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-3.method.dedup">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> dedup(): <span class="ty">DedupIter</span>&lt;<span class="ty">I</span>, <span class="ty">never</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> dedup(): <a href="../../std/iter/DedupIter/"><span class="ty">DedupIter</span></a>&lt;<span class="ty">I</span>, <span class="ty">never</span>&gt;</code></pre>
 <p>Returns an iterator that gives each run of consecutive equal values once.</p>
 </section>
 <section class="member" id="ext.I-4">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">DoubleEnded</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/DoubleEnded/"><span class="ty">DoubleEnded</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-4.method.rev">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> rev(): <span class="ty">RevIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> rev(): <a href="../../std/iter/RevIter/"><span class="ty">RevIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the values from the back.</p>
 </section>
 <section class="member" id="ext.I-5">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: <span class="ty">Iterator</span> &amp; <span class="ty">Clone</span>&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: <a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a> &amp; <a href="../../std/core/Clone/"><span class="ty">Clone</span></a>&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-5.method.cycle">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cycle(): <span class="ty">CycleIter</span>&lt;<span class="ty">I</span>&gt;</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cycle(): <a href="../../std/iter/CycleIter/"><span class="ty">CycleIter</span></a>&lt;<span class="ty">I</span>&gt;</code></pre>
 <p>Returns an iterator over the values, repeated without end.</p>
 <p>Each round starts from a clone of this iterator as it was; an empty iterator yields nothing.</p>
 </section>
 <section class="member" id="ext.I-6">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">int</span>&gt;]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">int</span>&gt;]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-6.method.average">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> average(): ?<span class="ty">float</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> average(): ?<span class="ty">float</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the arithmetic mean of the values, or <code>null</code> where there are none.</p>
 <p>The values are summed as <code>float</code>, so the sum does not overflow.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-7">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">float</span>&gt;]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">float</span>&gt;]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-7.method.average">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> average(): ?<span class="ty">float</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> average(): ?<span class="ty">float</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the arithmetic mean of the values, or <code>null</code> where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-8">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<span class="ty">Num</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<a href="../../std/core/Num/"><span class="ty">Num</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-8.method.sum">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sum(): <span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sum(): <span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the sum of the values; zero where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-8.method.product">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> product(): <span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> product(): <span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the product of the values; one where there are none.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-9">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<span class="ty">Ordered</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-9.method.min">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> min(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> min(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the least value, or <code>null</code> where there is none.</p>
 <p>Of equal values, the first wins.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-9.method.max">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> max(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> max(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the greatest value, or <code>null</code> where there is none.</p>
 <p>Of equal values, the first wins.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-10">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<span class="ty">Display</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>&lt;<span class="ty">Item</span> = <span class="ty">T</span>&gt;], <span class="ty">T</span> :: [<a href="../../std/core/Display/"><span class="ty">Display</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-10.method.join">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> join(sep: <span class="ty">string</span>): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> join(sep: <span class="ty">string</span>): <span class="ty">string</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the display texts of the values joined into one string, with <code>sep</code> between each two.</p>
 <p>Returns the empty string where there are no values.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-11">
-<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<span class="ty">Iterator</span>]&gt; <span class="ty">I</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">I</span> :: [<a href="../../std/core/Iterator/"><span class="ty">Iterator</span></a>]&gt; <span class="ty">I</span></code></pre>
 </section>
 <section class="member" id="ext.I-11.method.collect">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> collect&lt;<span class="ty">C</span> :: [<span class="ty">FromIterator</span>&lt;<span class="ty">I</span>.<span class="ty">Item</span>&gt;]&gt;(): <span class="ty">C</span> <span class="kw">throws</span> <span class="ty">I</span>.<span class="ty">Error</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> collect&lt;<span class="ty">C</span> :: [<a href="../../std/core/FromIterator/"><span class="ty">FromIterator</span></a>&lt;<span class="ty">I</span>.<span class="ty">Item</span>&gt;]&gt;(): <span class="ty">C</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Collects the values into a new value of the expected type, built through its <code>FromIterator</code>.</p>
 <p>The target type comes from the context: <code>let names: Set&lt;string&gt; = words.iter().collect();</code>.</p>
 <h4 id="errors">Errors</h4>

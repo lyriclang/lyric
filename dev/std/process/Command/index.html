@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -30,6 +30,7 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/process/">std.process</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Command</span></nav>
 <h1>struct Command</h1>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Command</span></code></pre>
 <p>Describes a process to start: the program — a path, or a name looked up on PATH —, its
@@ -49,17 +50,17 @@ environment, and its three standard streams.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> env: (<span class="ty">string</span>, <span class="ty">string</span>)[] = []</code></pre>
 </section>
 <section class="member" id="field.stdin">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdin: <span class="ty">Stdio</span> = <span class="ty">Stdio</span>.<span class="ty">Inherit</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdin: <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a> = <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a>.<span class="ty">Inherit</span></code></pre>
 </section>
 <section class="member" id="field.stdout">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdout: <span class="ty">Stdio</span> = <span class="ty">Stdio</span>.<span class="ty">Inherit</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stdout: <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a> = <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a>.<span class="ty">Inherit</span></code></pre>
 </section>
 <section class="member" id="field.stderr">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stderr: <span class="ty">Stdio</span> = <span class="ty">Stdio</span>.<span class="ty">Inherit</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> stderr: <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a> = <a href="../../../std/process/Stdio/"><span class="ty">Stdio</span></a>.<span class="ty">Inherit</span></code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.spawn">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> spawn(): <span class="ty">Child</span> <span class="kw">throws</span> <span class="ty">IoError</span></code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> spawn(): <a href="../../../std/process/Child/"><span class="ty">Child</span></a> <span class="kw">throws</span> <a href="../../../std/io/IoError/"><span class="ty">IoError</span></a></code></pre>
 <p>Starts the process and returns it as a <a href="../../../std/process/Child/">Child</a>.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a>: <code>NotFound</code> for a program that is not there, <code>PermissionDenied</code> for one
@@ -67,7 +68,7 @@ that may not run — each with the program as the path —, and <code>InvalidInp
 name that is empty or holds <code>=</code>, or a NUL in an argument or a variable.</p>
 </section>
 <section class="member" id="method.output">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> output(): <span class="ty">Output</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> output(): <a href="../../../std/process/Output/"><span class="ty">Output</span></a> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Starts the child with its output and errors piped and nothing to read, reads both to their
 ends — concurrently, so a child that fills one pipe while the other is drained does not
 stall —, waits for its end, and returns all of it as <a href="../../../std/process/Output/">Output</a>.</p>
@@ -76,7 +77,7 @@ stall —, waits for its end, and returns all of it as <a href="../../../std/pro
 waiting task is cancelled.</p>
 </section>
 <section class="member" id="method.status">
-<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> status(): <span class="ty">ExitStatus</span> <span class="kw">throws</span> [<span class="ty">IoError</span>, <span class="ty">Cancelled</span>]</code></pre>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> status(): <a href="../../../std/process/ExitStatus/"><span class="ty">ExitStatus</span></a> <span class="kw">throws</span> [<a href="../../../std/io/IoError/"><span class="ty">IoError</span></a>, <a href="../../../std/task/Cancelled/"><span class="ty">Cancelled</span></a>]</code></pre>
 <p>Starts the child with the parent's streams, waits for its end and returns how it ended.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws <a href="../../../std/io/IoError/">IoError</a> when the child cannot be started, and <a href="../../../std/task/Cancelled/">Cancelled</a> when the waiting task is

@@ -10,7 +10,7 @@
 <body class="reference">
 <header class="topbar">
 <div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
-<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><span class="pending">Download</span></nav>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
 <form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
 <button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
 <a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
@@ -23,25 +23,21 @@
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.prelude</span></nav>
 <h1>std.prelude</h1>
 <p>The prelude: the names every module can use without an import.</p>
 <p>It holds what signatures and the language itself need, not effects: <code>println</code> is <code>std.io</code>'s.
 It passes on with <code>pub import</code> what other modules declare — the core interfaces, panics and
 attributes from <code>std.core</code>, and <code>List</code>, <code>Map</code> and <code>Set</code> from <code>std.collections</code>.</p>
 <h4 id="examples">Examples</h4>
-<pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
 <span class="kw">let</span> primes = <span class="ty">List</span>.of([<span class="num">2</span>, <span class="num">3</span>, <span class="num">5</span>, <span class="num">7</span>]);
 <span class="kw">let</span> ages = <span class="ty">Map</span>&lt;<span class="ty">string</span>, <span class="ty">int</span>&gt;.new();
 ages.insert(<span class="str">"ada"</span>, <span class="num">36</span>);
-println(primes.length() + (ages.get(<span class="str">"ada"</span>) ?? <span class="num">0</span>));</code></pre>
+println(primes.length() + (ages.get(<span class="str">"ada"</span>) ?? <span class="num">0</span>));</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>40</code></pre>
 </main>
-<aside class="on-this-page" aria-label="On this page">
-<p class="aside-title">On this page</p>
-<ul>
-</ul>
-</aside>
 </div>
 <footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
 <script src="../../nav.js" defer="defer"></script>
