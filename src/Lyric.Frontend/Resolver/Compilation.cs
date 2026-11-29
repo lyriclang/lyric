@@ -419,19 +419,24 @@ public sealed class Compilation
     public static IEnumerable<ImportDecl> AllImports(Node root)
     {
         var list = new List<ImportDecl>();
-        Collect(root, list);
-        return list;
-
-        static void Collect(Node node, List<ImportDecl> found)
+        var stack = new Stack<Node>();
+        var children = new List<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
         {
+            var node = stack.Pop();
             if (node is ImportDecl imp)
             {
-                found.Add(imp);
-                return;
+                list.Add(imp);
+                continue;
             }
+            children.Clear();
             foreach (var child in AstChildren.Of(node))
-                Collect(child, found);
+                children.Add(child);
+            for (var i = children.Count - 1; i >= 0; i--)
+                stack.Push(children[i]);
         }
+        return list;
     }
 
     public bool Reaches(ModuleSymbol? from, ExtensionBlock block, IReadOnlyList<ModuleSymbol>? localImports = null) =>
