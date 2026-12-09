@@ -130,6 +130,11 @@ public static class JsonRpcErrorCodes
     /// (<c>retriggerRequest</c>).</summary>
     public const int ServerCancelled = -32802;
 
+    /// <summary>The text the request was about is not the text the server could answer for: the
+    /// document moved on, or the analysis of its current version did not come. The client asks
+    /// again.</summary>
+    public const int ContentModified = -32801;
+
     /// <summary>The client withdrew the request (<c>$/cancelRequest</c>) before it was answered.
     /// </summary>
     public const int RequestCancelled = -32800;

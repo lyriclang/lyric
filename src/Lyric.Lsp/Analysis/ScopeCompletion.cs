@@ -65,13 +65,8 @@ public static class ScopeCompletion
 
         if (index is not null)
         {
-            var insertLine = 0;
-            foreach (var decl in model.Entry.Declarations)
-            {
-                if (decl is ImportDecl && decl.Span.File == model.Entry.Span.File)
-                    insertLine = Math.Max(insertLine, SpanMapper.ToRange(model.Compilation.Sources, decl.Span).End.Line + 1);
-            }
-            var insertPos = new Position { Line = insertLine, Character = 0 };
+            var insertPos = ImportPlacement.InsertPosition(
+                model.Compilation.Sources, model.Entry.Span.File, model.Entry);
             var insertRange = new Protocol.Range { Start = insertPos, End = insertPos };
 
             foreach (var exp in index.AllPublicExports())

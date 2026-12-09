@@ -78,6 +78,14 @@ public sealed class AnalysisService : IDisposable
         DateTime ManifestWriteUtc,
         DateTime LockWriteUtc);
 
+    /// <summary>What an analysis found in one file. <see cref="Version"/> is the version of the
+    /// open document the analysis read, or <c>null</c> for a file that was not open and was read
+    /// from disk. Every range in <see cref="Findings"/> counts in the text of that version.</summary>
+    public sealed record FileFindings(
+        Core.SourceManager Sources,
+        IReadOnlyList<Core.Diagnostic> Findings,
+        int? Version);
+
     public sealed record CachedSyntax(
         int Version,
         SourceManager Sources,
@@ -94,12 +102,12 @@ public sealed class AnalysisService : IDisposable
 
     /// <summary>What the newest analysis of each file found, as the compiler said it — with the
     /// changes its notes suggest, which the code actions offer.</summary>
-    private readonly ConcurrentDictionary<string, (Core.SourceManager Sources, IReadOnlyList<Core.Diagnostic> Findings)> _findings =
+    private readonly ConcurrentDictionary<string, FileFindings> _findings =
         new(DocumentUri.PathComparer);
 
     /// <summary>The findings of the newest analysis of a file, with the source manager their spans
-    /// count in; <c>null</c> before one.</summary>
-    public (Core.SourceManager Sources, IReadOnlyList<Core.Diagnostic> Findings)? FindingsOf(string path) =>
+    /// count in and the version of the document they were computed for; <c>null</c> before one.</summary>
+    public FileFindings? FindingsOf(string path) =>
         _findings.TryGetValue(path, out var found) ? found : null;
 
     /// <summary>The standard library parsed once, on a thread of its own from the start: an
@@ -850,7 +858,8 @@ public sealed class AnalysisService : IDisposable
             }
 
             published.Add(uri);
-            if (file.IsValid) _findings[path] = (result.Sources, diagnostics.Where(d => d.Span.File == file).ToList());
+            if (file.IsValid) _findings[path] = new FileFindings(result.Sources, diagnostics.Where(d => d.Span.File == file).ToList(),
+                capturedOpen?.Version);
 
             // A held hover is answered after the diagnostics, not before: settled first, its answer
             // could overtake them on the wire.
@@ -912,7 +921,8 @@ public sealed class AnalysisService : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (!_documents.IsCurrent(document)) return;
 
-        _findings[document.Path] = (sources, findings.Where(d => d.Span.File == file).ToList());
+        _findings[document.Path] = new FileFindings(sources, findings.Where(d => d.Span.File == file).ToList(),
+            document.Version);
         _unitOf[document.Path] = document.Path;
         _published[document.Path] = [document.Uri];
 
@@ -955,7 +965,9 @@ public sealed class AnalysisService : IDisposable
 
         var file = DiagnosticMapper.FindFile(result.Sources, document.Path);
         if (file.IsValid)
-            _findings[document.Path] = (result.Sources, result.Diagnostics.SortedSnapshot().Where(d => d.Span.File == file).ToList());
+            _findings[document.Path] = new FileFindings(
+                result.Sources, result.Diagnostics.SortedSnapshot().Where(d => d.Span.File == file).ToList(),
+                document.Version);
         var diagnostics = file.IsValid
             ? DiagnosticMapper.ForFile(result.Sources, result.Diagnostics.SortedSnapshot(), file, _toolVersion)
             : [];
