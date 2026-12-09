@@ -22,8 +22,17 @@ public static class CodeActionProvider
     public static IReadOnlyList<CodeAction> At(
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
         AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
-        IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null)
+        IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null,
+        AnalysisService.CachedSyntax? syntax = null, Func<string, int?>? versionOf = null)
     {
+        // The syntax of the buffer as it is now: what an import is placed by and organized from. The
+        // snapshot's own tree stands in only where its text is the one the findings are about.
+        var current = syntax is not null
+            ? (syntax.Sources, syntax.File, syntax.Root)
+            : snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                ? (snapshot.Sources, snapshot.File, snapshot.Root)
+                : ((SourceManager, FileId, Module)?)null;
+
         var actions = new List<CodeAction>();
         var safeEditsInFile = new List<TextEdit>();
         var seenMatches = new HashSet<Node>(ReferenceEqualityComparer.Instance);
@@ -87,7 +96,9 @@ public static class CodeActionProvider
                 {
                     foreach (var exp in index.FindExportsByName(unresolved))
                     {
-                        var insertPos = ImportInsertPosition(sources, finding.Span.File, snapshot?.Root);
+                        var insertPos = current is var (inSources, inFile, inRoot)
+                            ? ImportPlacement.InsertPosition(inSources, inFile, inRoot)
+                            : new Position { Line = 0, Character = 0 };
                         var importLine = $"import {exp.ModuleName} {{ {exp.Name} }};\n";
                         actions.Add(new CodeAction
                         {
@@ -144,8 +155,8 @@ public static class CodeActionProvider
         }
 
         if (KindAllowed("source.organizeImports", onlyKinds)
-            && snapshot is not null
-            && OrganizeImportsAction(uri, snapshot) is { } organize)
+            && current is var (orgSources, orgFile, orgRoot)
+            && OrganizeImportsAction(uri, orgSources, orgFile, orgRoot) is { } organize)
         {
             actions.Add(organize);
         }
@@ -164,11 +175,25 @@ public static class CodeActionProvider
                 Title = "Apply all safe quick fixes in file",
                 Kind = "source.fixAll",
                 IsPreferred = false,
-                Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = batch } },
+                Edit = WorkspaceEdits.Build(uri, batch, null),
             });
         }
 
-        return actions;
+        return versionOf is null
+            ? actions
+            : actions.Select(a => a with { Edit = WorkspaceEdits.Reshape(a.Edit, versionOf) }).ToList();
+    }
+
+    /// <summary>The actions that need no analysis: they are computed on the syntax of the buffer as
+    /// it is now, so they are right while the findings still are those of an older text.</summary>
+    public static IReadOnlyList<CodeAction> OfSyntax(
+        string uri, AnalysisService.CachedSyntax syntax, IReadOnlyList<string>? onlyKinds,
+        Func<string, int?>? versionOf = null)
+    {
+        if (!KindAllowed("source.organizeImports", onlyKinds)
+            || OrganizeImportsAction(uri, syntax.Sources, syntax.File, syntax.Root) is not { } organize)
+            return [];
+        return [versionOf is null ? organize : organize with { Edit = WorkspaceEdits.Reshape(organize.Edit, versionOf) }];
     }
 
     /// <summary>Whether the client's diagnostics include this finding: the same code at the same
@@ -280,7 +305,7 @@ public static class CodeActionProvider
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+            Edit = WorkspaceEdits.Build(uri, edits, null),
         };
     }
 
@@ -524,7 +549,7 @@ public static class CodeActionProvider
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+            Edit = WorkspaceEdits.Build(uri, edits, null),
         };
     }
 
@@ -673,14 +698,14 @@ public static class CodeActionProvider
 
     // ------------------------------------------------------------------ source.organizeImports
 
-    private static CodeAction? OrganizeImportsAction(string uri, AnalysisSnapshot snapshot)
+    private static CodeAction? OrganizeImportsAction(string uri, SourceManager sources, FileId file, Module root)
     {
-        var imports = snapshot.Root.Declarations.OfType<ImportDecl>()
-            .Where(i => i.Span.File == snapshot.File)
+        var imports = root.Declarations.OfType<ImportDecl>()
+            .Where(i => i.Span.File == file)
             .ToList();
         if (imports.Count == 0) return null;
 
-        var text = snapshot.Sources.GetText(snapshot.File);
+        var text = sources.GetText(file);
         var entries = new List<ImportEntry>(imports.Count);
 
         for (var i = 0; i < imports.Count; i++)
@@ -723,7 +748,7 @@ public static class CodeActionProvider
             commentLines.Reverse();
 
             entries.Add(new ImportEntry(imports[i], cursor, endOffset, commentLines,
-                snapshot.Sources.Slice(imports[i].Span).ToString().Trim()));
+                sources.Slice(imports[i].Span).ToString().Trim()));
         }
 
         var blockStart = entries[0].FullStart;
@@ -736,8 +761,8 @@ public static class CodeActionProvider
 
         var blockRange = new Protocol.Range
         {
-            Start = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockStart),
-            End = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockEnd),
+            Start = SpanMapper.ToPosition(sources, file, blockStart),
+            End = SpanMapper.ToPosition(sources, file, blockEnd),
         };
         return new CodeAction
         {
@@ -974,7 +999,7 @@ public static class CodeActionProvider
             Title = "Remove unused imports and declarations",
             Kind = "source.removeUnused",
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = merged } },
+            Edit = WorkspaceEdits.Build(uri, merged, null),
         };
     }
 
@@ -1045,21 +1070,6 @@ public static class CodeActionProvider
         return cut >= 0 ? trimmed[..cut].Trim() : trimmed;
     }
 
-    private static Position ImportInsertPosition(SourceManager sources, FileId file, Module? root)
-    {
-        if (root is not null)
-        {
-            var lastImportEnd = -1;
-            foreach (var decl in root.Declarations)
-            {
-                if (decl is ImportDecl && decl.Span.File == file)
-                    lastImportEnd = Math.Max(lastImportEnd, SpanMapper.ToRange(sources, decl.Span).End.Line + 1);
-            }
-            if (lastImportEnd >= 0) return new Position { Line = lastImportEnd, Character = 0 };
-        }
-        return new Position { Line = 0, Character = 0 };
-    }
-
     private static List<TextEdit> NonOverlappingAny(List<TextEdit> edits)
     {
         var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character).ToList();
@@ -1092,8 +1102,6 @@ public static class CodeActionProvider
             .LastOrDefault(d => d is FunctionDecl or StructDecl or ClassDecl or EnumDecl or InterfaceDecl
                 or GlobalBindingDecl or StaticBindingDecl or FieldDecl or TypeAliasDecl or ExtendDecl);
 
-    private static WorkspaceEdit Edit(string uri, Protocol.Range range, string text) => new()
-    {
-        Changes = new Dictionary<string, List<TextEdit>> { [uri] = [new TextEdit { Range = range, NewText = text }] },
-    };
+    private static WorkspaceEdit Edit(string uri, Protocol.Range range, string text) =>
+        WorkspaceEdits.Build(uri, [new TextEdit { Range = range, NewText = text }], null);
 }

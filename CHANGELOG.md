@@ -14,6 +14,17 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **The editor's quick fixes, organize-imports and rename are computed on the text it holds now:** the findings and the last
+  analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
+  code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
+  syntax alone answers is offered. `source.organizeImports` and the position of a new import are computed on the syntax of
+  the buffer itself, so they are right while the rest of the file does not check. Rename and prepare-rename wait the same
+  way, and answer "content modified" instead of edits when the text has a syntax error and only an older analysis exists.
+- **A new import no longer goes above the module's documentation or its header:** with no import in the file it is written
+  after `module;`, else after the leading `//!` lines — in the quick fix and in completion's auto-import alike.
+- **Edits are versioned for clients that read it:** a client that announces `workspace.workspaceEdit.documentChanges` gets the
+  edits of code actions and rename as `documentChanges`, each open document with its version and a file that is not open
+  with none, so it can refuse edits that no longer fit; other clients get `changes` as before.
 - **`lyric lsp` no longer stalls on git:** a child process that does not redirect its standard input inherits the
   server's, which is the editor's pipe with a read pending, and on Windows git then waited for a byte the client never wrote
   or was killed after a minute. The package with a git dependency counted as missing and every file of it was analysed alone,
