@@ -22,7 +22,7 @@ public static class CodeActionProvider
     public static IReadOnlyList<CodeAction> At(
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
         AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
-        IReadOnlyList<string>? onlyKinds = null)
+        IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null)
     {
         var actions = new List<CodeAction>();
         var safeEditsInFile = new List<TextEdit>();
@@ -33,8 +33,13 @@ public static class CodeActionProvider
         foreach (var finding in findings)
         {
             var at = SpanMapper.ToVisibleRange(sources, finding.Span);
-            var inRange = !(at.End.Line < range.Start.Line || at.Start.Line > range.End.Line);
             var shown = DiagnosticMapper.Map(sources, finding, toolVersion);
+
+            // The client says which diagnostics it asks about; the lines they stand on are not the
+            // question when two findings share one. The source actions below work on the whole file
+            // and are not narrowed by it — the edits they collect are gathered here for every finding.
+            var inRange = !(at.End.Line < range.Start.Line || at.Start.Line > range.End.Line)
+                && (requested is not { Count: > 0 } || Requested(requested, shown));
 
             foreach (var note in finding.Notes ?? [])
             {
@@ -152,7 +157,7 @@ public static class CodeActionProvider
         }
 
         if (KindAllowed("source.fixAll", onlyKinds)
-            && safeEditsInFile.Count >= 2 && NonOverlapping(safeEditsInFile) is { } batch)
+            && safeEditsInFile.Count >= 1 && NonOverlapping(safeEditsInFile) is { } batch)
         {
             actions.Add(new CodeAction
             {
@@ -164,6 +169,16 @@ public static class CodeActionProvider
         }
 
         return actions;
+    }
+
+    /// <summary>Whether the client's diagnostics include this finding: the same code at the same
+    /// range.</summary>
+    private static bool Requested(IReadOnlyList<LspDiagnostic> requested, LspDiagnostic shown)
+    {
+        foreach (var asked in requested)
+            if (asked.Code == shown.Code && asked.Range == shown.Range)
+                return true;
+        return false;
     }
 
     private static bool KindAllowed(string kind, IReadOnlyList<string>? onlyKinds)
@@ -963,13 +978,14 @@ public static class CodeActionProvider
         };
     }
 
+    /// <summary>Whether evaluating the expression can do nothing but produce its value. Operators are
+    /// not counted: arithmetic can overflow or divide by zero and panic, and a conformance can give
+    /// an operator any body at all — deleting the binding would delete that effect with it.</summary>
     private static bool IsPureExpr(Expr expr) => expr switch
     {
         IntLiteralExpr or FloatLiteralExpr or StringLiteralExpr or CharLiteralExpr or BoolLiteralExpr or NullLiteralExpr or ByteStringExpr => true,
         IdentifierExpr => true,
         ImplicitMemberExpr => true,
-        UnaryExpr u => IsPureExpr(u.Operand),
-        BinaryExpr b => IsPureExpr(b.Left) && IsPureExpr(b.Right),
         TupleLitExpr t => t.Elements.All(IsPureExpr),
         ArrayLitExpr a => a.Elements.All(IsPureExpr),
         _ => false,
@@ -1065,7 +1081,7 @@ public static class CodeActionProvider
     private static List<TextEdit>? NonOverlapping(List<TextEdit> edits)
     {
         var kept = NonOverlappingAny(edits);
-        return kept.Count >= 2 ? kept : null;
+        return kept.Count >= 1 ? kept : null;
     }
 
     /// <summary>The innermost declaration around an offset that carries attributes: a function, a

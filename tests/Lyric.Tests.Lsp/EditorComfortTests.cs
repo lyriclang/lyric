@@ -238,3 +238,39 @@ public sealed class InlayHintTests
         Assert.Empty(hints);
     }
 }
+
+/// <summary>What signature help reports of itself over the wire.</summary>
+public sealed class SignatureHelpTelemetryTests
+{
+    [Fact]
+    public async Task A_signature_help_request_leaves_a_latency_sample_in_the_server_status()
+    {
+        var uri = Lyric.Lsp.Documents.DocumentUri.FromFilePath(Path.Combine(AppContext.BaseDirectory, "sighelp_status.lyr"));
+        const string program = "fn blend(first: int, second: int): int {\n    return first;\n}\nfn main(): int {\n    return blend(1, );\n}\n";
+
+        await using var harness = new ServerHarness();
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri, languageId = "lyric", version = 1, text = program },
+        }));
+        await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics);
+
+        var before = await harness.RequestAsync(LspMethods.ServerStatus, "{}");
+        var empty = (await harness.ReceiveResponseAsync(before)).GetProperty("result");
+        Assert.Equal(0, empty.GetProperty("signatureHelpP95Ms").GetDouble());
+
+        var help = await harness.RequestAsync(LspMethods.SignatureHelp, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri },
+            position = new { line = 4, character = 18 },
+        }));
+        var answer = (await harness.ReceiveResponseAsync(help)).GetProperty("result");
+        Assert.Equal(System.Text.Json.JsonValueKind.Object, answer.ValueKind);
+
+        var after = await harness.RequestAsync(LspMethods.ServerStatus, "{}");
+        var status = (await harness.ReceiveResponseAsync(after)).GetProperty("result");
+        Assert.True(status.GetProperty("signatureHelpP95Ms").GetDouble() > 0);
+        Assert.Equal(0, status.GetProperty("completionP95Ms").GetDouble());
+    }
+}

@@ -172,13 +172,32 @@ public sealed class AnalysisService : IDisposable
         new(DocumentUri.PathComparer);
 
     /// <summary>
-    /// The questions waiting for a file's FIRST analysis, by path (E20). Before it there is no
-    /// model, and an answer of null would read as "nothing here" — a client does not ask again.
-    /// Completed with the snapshot once one is stored, or with what there is once an analysis of
-    /// the file ended without one.
+    /// What waits for an analysis to have said something about a file, by path.
+    ///
+    /// <para>Two kinds of question wait here and differ only in what they want. One wants the
+    /// file's FIRST analysis (E20): before it there is no model, and an answer of null would read
+    /// as "nothing here" — a client does not ask again. It wants version 0, which any analysis
+    /// supplies. The other is a pull of diagnostics, which wants the version of the text it was
+    /// asked about: an analysis that compiled that version or a later one answers it, whichever
+    /// trigger started the analysis.</para>
+    ///
+    /// <para>Completed with the newest snapshot once an analysis has settled the path, or with what
+    /// there is once an analysis of the file ended without one. All under <see cref="_waiterGate"/>:
+    /// the registration and the settling of one path must not pass each other.</para>
     /// </summary>
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<AnalysisSnapshot?>> _firstWaiters =
-        new(DocumentUri.PathComparer);
+    private readonly Dictionary<string, List<Waiter>> _waiters = new(DocumentUri.PathComparer);
+
+    private readonly object _waiterGate = new();
+
+    private sealed class Waiter(int wanted)
+    {
+        /// <summary>The document version this waiter wants said something about; 0 for the
+        /// file's first analysis, whatever its version.</summary>
+        public int Wanted { get; } = wanted;
+
+        public TaskCompletionSource<AnalysisSnapshot?> Source { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     /// <summary>Shows that an analysis runs, where the client draws progress: called with what is
     /// analysed, reported to with its phases, and disposed when the analysis ends.</summary>
@@ -221,6 +240,11 @@ public sealed class AnalysisService : IDisposable
     public void Schedule(OpenDocument document)
     {
         if (_disposed) return;
+
+        // A pull for an older version of this text will not be answered by the analysis planned
+        // here, which is of the newer one: it is let go now, to be told so, instead of waiting for
+        // a compile whose result it cannot use.
+        ReleaseWaiters(document.Path, wanted => wanted > 0 && wanted < document.Version);
         _ = RunAsync(document, Swap(document.Path));
     }
 
@@ -596,11 +620,14 @@ public sealed class AnalysisService : IDisposable
     public async Task<SignatureHelp?> SignatureHelpAsync(
         OpenDocument document, int offset, CancellationToken cancellationToken)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var (options, module) = await OptionsForAsync(document, cancellationToken).ConfigureAwait(false);
 
-        return await Task.Run(
+        var help = await Task.Run(
             () => SignatureHelpProvider.At(document.Path, document.Text, offset, options, module),
             cancellationToken).ConfigureAwait(false);
+        Telemetry.RecordSignatureHelp(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        return help;
     }
 
     /// <summary>
@@ -622,6 +649,8 @@ public sealed class AnalysisService : IDisposable
     /// the debounce. The analysis a test drives directly.</summary>
     public async Task AnalyzeAsync(OpenDocument document, CancellationToken cancellationToken)
     {
+        Telemetry.RecordAnalysisStart();
+
         // The first analysis of an open file is the wait an editor shows (E20): before it, nothing
         // answers. Reported from its start, the package's manifest and graph included, which take
         // seconds the first time. A later one is reported once it has run for a while: in a small
@@ -720,9 +749,10 @@ public sealed class AnalysisService : IDisposable
         foreach (var path in roots)
         {
             var capturedOpen = captured[path];
+            var capturedVersion = capturedOpen?.Version ?? 0;
             if (capturedOpen is not null ? !_documents.IsCurrent(capturedOpen) : _documents.ByPath(path) is not null)
             {
-                Settle(path);
+                Settle(path, capturedVersion);
                 continue;
             }
 
@@ -754,7 +784,7 @@ public sealed class AnalysisService : IDisposable
                         : [],
                 }, token).ConfigureAwait(false);
             }
-            finally { Settle(path); }
+            finally { Settle(path, capturedVersion); }
         }
 
         // Withdraw what the last round said about files that are no longer in the project: a
@@ -845,7 +875,7 @@ public sealed class AnalysisService : IDisposable
                 Diagnostics = diagnostics,
             }, cancellationToken).ConfigureAwait(false);
         }
-        finally { Settle(document.Path); }
+        finally { Settle(document.Path, document.Version); }
 
         if (_onAnalysisComplete is not null)
             await _onAnalysisComplete(cancellationToken).ConfigureAwait(false);
@@ -948,22 +978,111 @@ public sealed class AnalysisService : IDisposable
     /// <see cref="LastGood"/>, waiting for the file's first analysis where there is none yet
     /// (E20): <c>null</c> only when that analysis ended without a model, or the file was closed.
     /// </summary>
-    public Task<AnalysisSnapshot?> FirstAsync(string path, CancellationToken cancellationToken)
+    public async Task<AnalysisSnapshot?> FirstAsync(string path, CancellationToken cancellationToken)
     {
-        if (LastGood(path) is { } known) return Task.FromResult<AnalysisSnapshot?>(known);
+        if (LastGood(path) is { } known) return known;
 
-        var waiter = _firstWaiters.GetOrAdd(path,
-            _ => new TaskCompletionSource<AnalysisSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously));
-
-        // Stored between the look above and the registration: nothing would settle it again.
-        if (LastGood(path) is not null || _disposed) Settle(path);
-        return waiter.Task.WaitAsync(cancellationToken);
+        var waiter = Register(path, wanted: 0);
+        try
+        {
+            // Stored between the look above and the registration: nothing would settle it again.
+            if (LastGood(path) is not null || _disposed) Settle(path, 0);
+            return await waiter.Source.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally { Forget(path, waiter); }
     }
 
-    /// <summary>Answers what waits for the first analysis of this file, with what there is.</summary>
-    private void Settle(string path)
+    /// <summary>
+    /// Waits until an analysis has said something about this version of the document — or a later
+    /// one — and returns; the caller then reads what was said. Where an analysis of the path is
+    /// planned or running it is that analysis that is waited for: a second one started here would
+    /// be withdrawn by it, as a run of the same unit replaces the one before. Only where nothing is
+    /// planned does the wait start one itself.
+    ///
+    /// <para>Returns also when the text moved past the version meanwhile, when the analysis failed,
+    /// and when the service is disposed — the caller compares versions to tell. Throws only for its
+    /// own <paramref name="cancellationToken"/>: a run of this wait's own that a newer one
+    /// withdraws leaves it waiting for the newer one.</para>
+    /// </summary>
+    /// <param name="reported">Whether something has been said of this version already. Asked AFTER
+    /// the wait is registered, so that an analysis finishing between the caller's own look and
+    /// the registration is not waited for in vain.</param>
+    public async Task AwaitReportAsync(OpenDocument document, Func<bool> reported, CancellationToken cancellationToken)
     {
-        if (_firstWaiters.TryRemove(path, out var waiter)) waiter.TrySetResult(LastGood(path));
+        var waiter = Register(document.Path, document.Version);
+        try
+        {
+            if (reported() || _disposed) return;
+
+            if (!AnalysisPlanned(document.Path))
+            {
+                try
+                {
+                    await AnalyzeAsync(document, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Withdrawn by a newer run of the unit, which settles this wait.
+                }
+            }
+
+            await waiter.Source.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally { Forget(document.Path, waiter); }
+    }
+
+    /// <summary>Whether an analysis that would say something of this path is waiting for its
+    /// debounce or running: the path's own planned run, or the run of the unit it was last
+    /// analysed under.</summary>
+    private bool AnalysisPlanned(string path) =>
+        _pending.ContainsKey(path)
+        || (_unitOf.TryGetValue(path, out var unitKey) && _running.ContainsKey(unitKey));
+
+    private Waiter Register(string path, int wanted)
+    {
+        var waiter = new Waiter(wanted);
+        lock (_waiterGate)
+        {
+            if (!_waiters.TryGetValue(path, out var list)) _waiters[path] = list = [];
+            list.Add(waiter);
+        }
+        return waiter;
+    }
+
+    /// <summary>Takes a waiter out that was not settled — its own question was cancelled.</summary>
+    private void Forget(string path, Waiter waiter)
+    {
+        lock (_waiterGate)
+        {
+            if (!_waiters.TryGetValue(path, out var list)) return;
+            list.Remove(waiter);
+            if (list.Count == 0) _waiters.Remove(path);
+        }
+    }
+
+    /// <summary>
+    /// Answers what waits on this file with what there is: every waiter, or — with a
+    /// <paramref name="version"/> — those that want that version or an earlier one, which is what
+    /// an analysis of that version supplies.
+    /// </summary>
+    private void Settle(string path, int? version = null) =>
+        ReleaseWaiters(path, wanted => version is null || wanted <= version);
+
+    private void ReleaseWaiters(string path, Func<int, bool> due)
+    {
+        List<Waiter>? released = null;
+        lock (_waiterGate)
+        {
+            if (!_waiters.TryGetValue(path, out var list)) return;
+            foreach (var waiter in list)
+                if (due(waiter.Wanted)) (released ??= []).Add(waiter);
+            if (released is null) return;
+            foreach (var waiter in released) list.Remove(waiter);
+            if (list.Count == 0) _waiters.Remove(path);
+        }
+
+        var snapshot = LastGood(path);
+        foreach (var waiter in released) waiter.Source.TrySetResult(snapshot);
     }
 
     /// <summary>
@@ -1060,7 +1179,9 @@ public sealed class AnalysisService : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        foreach (var path in _firstWaiters.Keys) Settle(path);
+        string[] waiting;
+        lock (_waiterGate) waiting = [.. _waiters.Keys];
+        foreach (var path in waiting) Settle(path);
         foreach (var pending in _pending.Values) Retire(pending);
         _pending.Clear();
 

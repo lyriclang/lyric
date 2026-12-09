@@ -16,11 +16,11 @@ namespace Lyric.Lsp.Analysis;
 /// the editor reveals, its name span is what the cursor lands on. The protocol requires the second
 /// to be enclosed by the first, and that holds by construction rather than by a check here.</para>
 ///
-/// <para>Only the NESTED form is produced. The protocol's flat alternative is deprecated, has no
-/// notion of children, and needs a container name per entry; supporting both would be two answer
-/// shapes with different semantics rather than one with a flag. A client that does not announce
-/// <c>hierarchicalDocumentSymbolSupport</c> is answered with nothing — no current editor is in that
-/// position, and an outline that is absent beats one that is malformed.</para>
+/// <para>The tree is what is built; the protocol's flat alternative, <c>SymbolInformation[]</c>, is
+/// the same tree walked depth-first by <see cref="Flatten"/>, for a client that does not announce
+/// <c>hierarchicalDocumentSymbolSupport</c>. Two answer shapes of one walk, not two walks: the
+/// flat one has no notion of children and carries each entry's parent as a container name
+/// instead.</para>
 /// </summary>
 public static class DocumentSymbolProvider
 {
@@ -33,6 +33,33 @@ public static class DocumentSymbolProvider
     /// </summary>
     public static IReadOnlyList<DocumentSymbol> Of(SourceManager sources, Module module) =>
         Symbols(sources, module.Declarations, inTypeBody: false);
+
+    /// <summary>
+    /// The outline as the flat form: every symbol of the tree, parents before their children and
+    /// siblings in source order, each with its parent's name as container and its range in the
+    /// file at <paramref name="uri"/>.
+    /// </summary>
+    public static IReadOnlyList<SymbolInformation> Flatten(string uri, IReadOnlyList<DocumentSymbol> symbols)
+    {
+        var flat = new List<SymbolInformation>();
+        Walk(uri, symbols, container: null, flat);
+        return flat;
+    }
+
+    private static void Walk(string uri, IReadOnlyList<DocumentSymbol> symbols, string? container, List<SymbolInformation> into)
+    {
+        foreach (var symbol in symbols)
+        {
+            into.Add(new SymbolInformation
+            {
+                Name = symbol.Name,
+                Kind = symbol.Kind,
+                Location = new Location { Uri = uri, Range = symbol.Range },
+                ContainerName = container,
+            });
+            if (symbol.Children is { } children) Walk(uri, children, symbol.Name, into);
+        }
+    }
 
     private static IReadOnlyList<DocumentSymbol> Symbols(
         SourceManager sources, IEnumerable<Node> nodes, bool inTypeBody)
