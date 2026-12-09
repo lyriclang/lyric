@@ -475,13 +475,34 @@ public sealed record TextEdit
 }
 
 /// <summary>
-/// Edits over possibly many files, keyed by URI. The plain <c>changes</c> shape rather than
-/// <c>documentChanges</c>: nothing here needs versioned edits or file operations, and the simple
-/// shape is the one every client accepts.
+/// Edits over possibly many files, in one of two shapes: <c>changes</c>, keyed by URI, which every
+/// client accepts, or <c>documentChanges</c>, which carries the version of each open document the
+/// edits were computed for and so lets the client refuse edits that no longer fit. A client that
+/// announces <c>workspace.workspaceEdit.documentChanges</c> gets the second; see
+/// <see cref="Analysis.WorkspaceEdits"/>. Exactly one of the two is set.
 /// </summary>
 public sealed record WorkspaceEdit
 {
-    public required Dictionary<string, List<TextEdit>> Changes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, List<TextEdit>>? Changes { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TextDocumentEdit>? DocumentChanges { get; init; }
+}
+
+/// <summary>The edits of one document, for the version of it the server computed them on.</summary>
+public sealed record TextDocumentEdit
+{
+    public required OptionalVersionedTextDocumentIdentifier TextDocument { get; init; }
+    public required IReadOnlyList<TextEdit> Edits { get; init; }
+}
+
+/// <summary>A document and its version; the version is <c>null</c> for a document that is not open,
+/// which is a statement ("no version applies") and so is written out.</summary>
+public sealed record OptionalVersionedTextDocumentIdentifier
+{
+    public required string Uri { get; init; }
+    public required int? Version { get; init; }
 }
 
 public sealed record CodeActionParams
@@ -845,6 +866,16 @@ public sealed record WorkspaceClientCapabilities
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiagnosticWorkspaceClientCapabilities? CodeLens { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkspaceEditClientCapabilities? WorkspaceEdit { get; init; }
+}
+
+public sealed record WorkspaceEditClientCapabilities
+{
+    /// <summary>Whether the client reads <c>documentChanges</c>, the versioned form of an edit.
+    /// Absent means no.</summary>
+    public bool DocumentChanges { get; init; }
 }
 
 public sealed record DiagnosticWorkspaceClientCapabilities
