@@ -114,6 +114,15 @@ library are reformatted; run <code>lyric fmt</code> once over a package to follo
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong><code>lyric lsp</code> no longer stalls on git:</strong> a child process that does not redirect its standard input inherits the
+server's, which is the editor's pipe with a read pending, and on Windows git then waited for a byte the client never wrote
+or was killed after a minute. The package with a git dependency counted as missing and every file of it was analysed alone,
+with hundreds of unknown-name findings. git, and the programs <code>lyric test</code> streams, now get a standard input of their own.</li>
+<li><strong>A refusal of the moment is asked again:</strong> the editor remembered a package that could not be loaded until its manifest
+changed, even where git had only run into its time limit or was not on the PATH. It asks again at the next analysis.</li>
+<li><strong>A package that cannot be loaded is said on its manifest:</strong> one error on <code>lyric.toml</code> (or the file the refusal names), at
+its line and column, withdrawn when the package loads. The files of the package then show their syntax errors only, instead
+of findings about names of a dependency that could not be loaded.</li>
 <li><strong>Nesting no longer takes the compiler down, on any thread:</strong> <code>LYR-PAR0045</code> and <code>LYR-SEM0105</code> also answer when the
 stack runs out before their 192 levels. That covers what the bound never counted — <code>!!!!…</code>, blocks and <code>if</code>s inside
 each other, a long <code>else if</code> chain, patterns inside patterns, <code>a.b.c…</code> —, which ended in <code>Stack overflow</code> in every build.</li>
