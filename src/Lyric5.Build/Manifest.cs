@@ -608,4 +608,9 @@ public sealed class ManifestException(string code, string file, int line, int co
     public int Column { get; } = column;
     public int EndLine { get; } = endLine;
     public int EndColumn { get; } = endColumn;
+
+    /// <summary>Whether the refusal is the moment's rather than the package's — git did not finish in
+    /// time, or is not there: asking again may be answered otherwise, so a caller that remembers
+    /// refusals must not remember this one.</summary>
+    public bool Transient { get; init; }
 }

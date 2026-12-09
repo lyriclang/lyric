@@ -74,7 +74,7 @@ public sealed class AnalysisService : IDisposable
 
     private sealed record CachedUnitEntry(
         PackageUnit? Unit,
-        string? Refused,
+        PackageUnit.Refusal? Refused,
         DateTime ManifestWriteUtc,
         DateTime LockWriteUtc);
 
@@ -189,6 +189,13 @@ public sealed class AnalysisService : IDisposable
 
     private bool _disposed;
 
+    private readonly PackageUnit.Finder _findPackage;
+
+    /// <summary>The refusal last published on a manifest, by the package's root: what the next
+    /// lookup compares with, to publish a change and to withdraw it when the package loads.</summary>
+    private readonly ConcurrentDictionary<string, PackageUnit.Refusal> _manifestFaults =
+        new(DocumentUri.PathComparer);
+
     public AnalysisService(
         DocumentStore documents,
         Func<PublishDiagnosticsParams, CancellationToken, Task> publish,
@@ -198,8 +205,10 @@ public sealed class AnalysisService : IDisposable
         string? toolVersion = null,
         Func<string, IAnalysisProgress?>? progress = null,
         TimeSpan? progressDelay = null,
-        Func<CancellationToken, Task>? onAnalysisComplete = null)
+        Func<CancellationToken, Task>? onAnalysisComplete = null,
+        PackageUnit.Finder? findPackage = null)
     {
+        _findPackage = findPackage ?? PackageUnit.Find;
         _toolVersion = toolVersion;
         _progress = progress;
         _progressDelay = progressDelay ?? TimeSpan.FromMilliseconds(750);
@@ -392,43 +401,106 @@ public sealed class AnalysisService : IDisposable
     }
 
     /// <summary>
-    /// The package of this path, or <c>null</c> when there is none or its manifest cannot be read.
+    /// The package of this path, or <c>null</c> when there is none or it cannot be loaded.
     ///
-    /// <para>A BROKEN MANIFEST DOES NOT STOP THE ANALYSIS. The file is checked alone, which may
-    /// resolve wrongly, and the log says why; publishing nothing would leave the editor showing the
-    /// diagnostics of some earlier state with no hint that anything happened. For a tool someone is
-    /// looking at, wrong-and-explained beats silent.</para>
+    /// <para>A PACKAGE THAT CANNOT BE LOADED IS SAID WHERE THE FAULT IS: one diagnostic on the file
+    /// the refusal names — the manifest — at its position, withdrawn when the package loads again.
+    /// The files of the package are then given their syntax errors only (<see cref="LookupAsync"/>
+    /// tells the caller which case it is in): checked alone, they would report every name of a
+    /// dependency that could not be loaded as unknown, hundreds of findings in files that are not
+    /// at fault and a message nobody can act on in the place it stands.</para>
     ///
-    /// <para>Not published as a diagnostic on this document: the fault is in another file, and
-    /// pointing at the wrong place is how a reader loses an afternoon. The log is where a message
-    /// about a file the client did not ask about belongs.</para>
+    /// <para>The log keeps the reason too, once per change.</para>
     /// </summary>
-    private async Task<PackageUnit?> UnitForAsync(string path)
+    private async Task<PackageUnit?> UnitForAsync(string path) =>
+        (await LookupAsync(path).ConfigureAwait(false)).Unit;
+
+    /// <summary>What <see cref="LookupAsync"/> found: the package, or why a manifest that is there
+    /// could not be loaded; neither where no manifest lies above the file.</summary>
+    private readonly record struct UnitLookup(PackageUnit? Unit, PackageUnit.Refusal? Refused, string? Root);
+
+    private async Task<UnitLookup> LookupAsync(string path)
     {
         var directory = Path.GetDirectoryName(path);
-        if (directory is null) return null;
+        if (directory is null) return default;
 
-        var unit = FindPackageUnitCached(path, out var refused);
-        await NoticeAsync(directory, refused ?? string.Empty, MessageType.Error).ConfigureAwait(false);
-        return unit;
+        var found = Lookup(path);
+        await NoticeAsync(directory, found.Refused?.Text ?? string.Empty, MessageType.Error).ConfigureAwait(false);
+        await ReportRefusalAsync(found.Root, found.Refused).ConfigureAwait(false);
+        return found;
     }
 
-    private PackageUnit? FindPackageUnitCached(string path, out string? refused)
+    /// <summary>Publishes a refusal on the file it names when it differs from the one last
+    /// published for this package, and withdraws the last one when there is none any more.</summary>
+    private async Task ReportRefusalAsync(string? root, PackageUnit.Refusal? refusal)
+    {
+        if (root is null) return;
+        _manifestFaults.TryGetValue(root, out var previous);
+        if (Equals(previous, refusal)) return;
+
+        if (previous is not null && !(refusal is not null && DocumentUri.PathComparer.Equals(previous.File, refusal.File)))
+            await PublishManifestAsync(previous.File, []).ConfigureAwait(false);
+
+        if (refusal is null)
+        {
+            _manifestFaults.TryRemove(root, out _);
+            return;
+        }
+
+        _manifestFaults[root] = refusal;
+        var line = Math.Max(refusal.Line - 1, 0);
+        var column = Math.Max(refusal.Column - 1, 0);
+        var (endLine, endColumn) = refusal.EndLine > 0
+            ? (refusal.EndLine - 1, Math.Max(refusal.EndColumn - 1, 0))
+            : (line, Math.Max(LineLength(refusal.File, line), column + 1));
+        await PublishManifestAsync(refusal.File,
+        [
+            new LspDiagnostic
+            {
+                Range = new Protocol.Range
+                {
+                    Start = new Position { Line = line, Character = column },
+                    End = new Position { Line = endLine, Character = endColumn },
+                },
+                Severity = LspSeverity.Error,
+                Code = refusal.Code,
+                CodeDescription = _toolVersion is not null && DiagnosticCatalog.Entries.ContainsKey(refusal.Code)
+                    ? new CodeDescription { Href = DiagnosticCatalog.PageUrl(refusal.Code, _toolVersion) }
+                    : null,
+                Message = refusal.Message,
+            },
+        ]).ConfigureAwait(false);
+    }
+
+    private async Task PublishManifestAsync(string file, IReadOnlyList<LspDiagnostic> diagnostics)
+    {
+        var uri = _documents.ByPath(file)?.Uri ?? DocumentUri.FromFilePath(file);
+        try { await _publish(new PublishDiagnosticsParams { Uri = uri, Diagnostics = diagnostics }, CancellationToken.None).ConfigureAwait(false); }
+        catch (OperationCanceledException) { /* the connection is going away */ }
+    }
+
+    private static int LineLength(string file, int line)
+    {
+        try { return File.ReadLines(file).Skip(line).FirstOrDefault()?.TrimEnd().Length ?? 0; }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
+    }
+
+    private PackageUnit? FindPackageUnitCached(string path, out PackageUnit.Refusal? refused)
+    {
+        var found = Lookup(path);
+        refused = found.Refused;
+        return found.Unit;
+    }
+
+    private UnitLookup Lookup(string path)
     {
         var full = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(full);
-        if (directory is null)
-        {
-            refused = null;
-            return null;
-        }
+        if (directory is null) return default;
 
         var manifestPath = Lyric5.Build.Project.FindManifest(directory);
-        if (manifestPath is null)
-        {
-            refused = null;
-            return null;
-        }
+        if (manifestPath is null) return default;
 
         var rootDir = Path.GetDirectoryName(Path.GetFullPath(manifestPath)) ?? directory;
         var manifestWrite = SafeWriteUtc(manifestPath);
@@ -441,14 +513,17 @@ public sealed class AnalysisService : IDisposable
             && (cached.Unit is null || cached.Unit.ModuleOf(full) is null || FileExistsInUnit(cached.Unit, full)))
         {
             Telemetry.RecordPackageCacheHit();
-            refused = cached.Refused;
-            return cached.Unit;
+            return new UnitLookup(cached.Unit, cached.Refused, rootDir);
         }
 
         Telemetry.RecordPackageCacheMiss();
-        var unit = PackageUnit.Find(full, out refused);
-        _unitCache[rootDir] = new CachedUnitEntry(unit, refused, manifestWrite, lockWrite);
-        return unit;
+        var unit = _findPackage(full, out var refused);
+
+        // A refusal of the moment — git did not finish, or is not there — is not remembered: the
+        // next analysis asks again, and a package that was only slow is loaded then.
+        if (refused is { Transient: true }) _unitCache.TryRemove(rootDir, out _);
+        else _unitCache[rootDir] = new CachedUnitEntry(unit, refused, manifestWrite, lockWrite);
+        return new UnitLookup(unit, refused, rootDir);
     }
 
     private static DateTime SafeWriteUtc(string path)
@@ -631,11 +706,17 @@ public sealed class AnalysisService : IDisposable
             ? AnalysisPhases.Now(_progress, what)
             : AnalysisPhases.After(_progress, what, _progressDelay);
 
-        var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
+        var (unit, refused, _) = await LookupAsync(document.Path).ConfigureAwait(false);
 
         if (unit is not null && unit.ModuleOf(document.Path) is not null)
         {
             await AnalyzeProjectAsync(unit, document, cancellationToken, progress).ConfigureAwait(false);
+            return;
+        }
+
+        if (refused is not null)
+        {
+            await AnalyzeSyntaxAsync(document, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -785,6 +866,39 @@ public sealed class AnalysisService : IDisposable
 
         if (_onAnalysisComplete is not null)
             await _onAnalysisComplete(token).ConfigureAwait(false);
+    }
+
+    /// <summary>A document of a package that could not be loaded: its syntax errors only. What
+    /// the package would have resolved is not known, so nothing is resolved or checked — the
+    /// refusal is on the manifest, where the fault is.</summary>
+    private async Task AnalyzeSyntaxAsync(OpenDocument document, CancellationToken cancellationToken)
+    {
+        var sources = new Core.SourceManager();
+        var engine = new Core.DiagnosticEngine(sources);
+        var file = sources.AddVirtual(document.Path, document.Text);
+        ParsedModule.Parse(sources, file, engine);
+        var findings = engine.SortedSnapshot();
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_documents.IsCurrent(document)) return;
+
+        _findings[document.Path] = (sources, findings.Where(d => d.Span.File == file).ToList());
+        _unitOf[document.Path] = document.Path;
+        _published[document.Path] = [document.Uri];
+
+        try
+        {
+            await _publish(new PublishDiagnosticsParams
+            {
+                Uri = document.Uri,
+                Version = document.Version,
+                Diagnostics = DiagnosticMapper.ForFile(sources, findings, file, _toolVersion),
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally { Settle(document.Path); }
+
+        if (_onAnalysisComplete is not null)
+            await _onAnalysisComplete(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>A document outside every project: compiled from itself, exactly as before the
