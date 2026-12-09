@@ -1256,6 +1256,11 @@ public sealed record ServerStatusResult
     public required double AnalysisP95Ms { get; init; }
     public required double CompletionP50Ms { get; init; }
     public required double CompletionP95Ms { get; init; }
+    public double SignatureHelpP50Ms { get; init; }
+    public double SignatureHelpP95Ms { get; init; }
+
+    /// <summary>How many analyses were begun, withdrawn ones included.</summary>
+    public long AnalysisStarts { get; init; }
 }
 
 /// <summary>The method names this server reacts to, so a typo is a compile error rather than a

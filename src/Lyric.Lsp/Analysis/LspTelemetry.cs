@@ -18,6 +18,11 @@ public sealed class LspTelemetry
     private int _completionCount;
     private int _completionCursor;
 
+    private readonly double[] _signatureSamples = new double[WindowSize];
+    private int _signatureCount;
+    private int _signatureCursor;
+
+    private long _analysisStarts;
     private long _packageCacheHits;
     private long _packageCacheMisses;
     private long _syntaxCacheHits;
@@ -28,6 +33,13 @@ public sealed class LspTelemetry
 
     public void RecordCompletion(TimeSpan duration) =>
         Record(_completionSamples, ref _completionCount, ref _completionCursor, duration.TotalMilliseconds);
+
+    public void RecordSignatureHelp(TimeSpan duration) =>
+        Record(_signatureSamples, ref _signatureCount, ref _signatureCursor, duration.TotalMilliseconds);
+
+    /// <summary>An analysis was begun — counted at its start, so a run that a newer one withdraws is
+    /// in the count although it never records a duration.</summary>
+    public void RecordAnalysisStart() => Interlocked.Increment(ref _analysisStarts);
 
     public void RecordPackageCacheHit() => Interlocked.Increment(ref _packageCacheHits);
     public void RecordPackageCacheMiss() => Interlocked.Increment(ref _packageCacheMisses);
@@ -47,11 +59,12 @@ public sealed class LspTelemetry
     public ServerStatusResult Snapshot(string version, int openDocuments, int analysedFiles, int indexedSymbols,
         long stdlibCacheHits = 0, long stdlibCacheMisses = 0)
     {
-        double a50, a95, c50, c95;
+        double a50, a95, c50, c95, s50, s95;
         lock (_gate)
         {
             (a50, a95) = Percentiles(_analysisSamples, _analysisCount);
             (c50, c95) = Percentiles(_completionSamples, _completionCount);
+            (s50, s95) = Percentiles(_signatureSamples, _signatureCount);
         }
 
         return new ServerStatusResult
@@ -71,6 +84,9 @@ public sealed class LspTelemetry
             AnalysisP95Ms = Math.Round(a95, 2),
             CompletionP50Ms = Math.Round(c50, 2),
             CompletionP95Ms = Math.Round(c95, 2),
+            SignatureHelpP50Ms = Math.Round(s50, 2),
+            SignatureHelpP95Ms = Math.Round(s95, 2),
+            AnalysisStarts = Interlocked.Read(ref _analysisStarts),
         };
     }
 

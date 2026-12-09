@@ -975,7 +975,7 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        if (!_hierarchicalSymbols || !DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
+        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
             return;
@@ -995,6 +995,13 @@ public sealed class LspServer : IDisposable
         if (symbols is null)
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!_hierarchicalSymbols)
+        {
+            await SendResultAsync(id, DocumentSymbolProvider.Flatten(parameters.TextDocument.Uri, symbols),
+                LspJson.Default.IReadOnlyListSymbolInformation, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1689,7 +1696,7 @@ public sealed class LspServer : IDisposable
         IReadOnlyList<CodeAction> actions = [];
         if (DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path) && _analysis.FindingsOf(path) is { } found)
             actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
-                _analysis.LastGood(path), _options.Version, _analysis.SymbolIndex, parameters.Context?.Only);
+                _analysis.LastGood(path), _options.Version, _analysis.SymbolIndex, parameters.Context?.Only, parameters.Context?.Diagnostics);
         await SendResultAsync(id, actions, LspJson.Default.IReadOnlyListCodeAction, cancellationToken).ConfigureAwait(false);
     }
 
@@ -1712,14 +1719,16 @@ public sealed class LspServer : IDisposable
         if (_documents.ByUri(uri) is { } document
             && !(_lastDiagnostics.TryGetValue(uri, out var said) && said.Version == document.Version))
         {
-            try
+            // The open or change that made this version has planned an analysis of it already; the
+            // wait is for that one, which a second one started here would only withdraw.
+            await _analysis.AwaitReportAsync(document,
+                () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
+                cancellationToken).ConfigureAwait(false);
+
+            if (_documents.ByUri(uri) is not { } current || current.Version != document.Version)
             {
-                await _analysis.AnalyzeAsync(document, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // A newer run of the same package withdrew this one — the open's own, after its
-                // debounce, is the usual one. What it finds is not known yet; the client asks again.
+                // The text moved on while this waited: what was said is about another text than
+                // the one asked about. The client asks again, and the newer text's analysis answers.
                 await SendAsync(
                     new JsonRpcFailure
                     {
@@ -1727,7 +1736,7 @@ public sealed class LspServer : IDisposable
                         Error = new JsonRpcError
                         {
                             Code = JsonRpcErrorCodes.ServerCancelled,
-                            Message = "a newer analysis of the package replaced this one",
+                            Message = "the document changed while its diagnostics were being computed",
                             Data = LspJson.ToElement(new DiagnosticServerCancellationData { RetriggerRequest = true },
                                 LspJson.Default.DiagnosticServerCancellationData),
                         },
