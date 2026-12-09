@@ -126,6 +126,20 @@ of findings about names of a dependency that could not be loaded.</li>
 <li><strong>Nesting no longer takes the compiler down, on any thread:</strong> <code>LYR-PAR0045</code> and <code>LYR-SEM0105</code> also answer when the
 stack runs out before their 192 levels. That covers what the bound never counted — <code>!!!!…</code>, blocks and <code>if</code>s inside
 each other, a long <code>else if</code> chain, patterns inside patterns, <code>a.b.c…</code> —, which ended in <code>Stack overflow</code> in every build.</li>
+<li><strong>The language server answers a pull of diagnostics instead of refusing the first one after every change:</strong> the ask
+waits for the analysis the open or the change has already planned and is answered with its report. It was started as
+a second analysis that the planned one withdrew, so the answer was <code>-32802</code> and the client had to ask again. The
+refusal remains for an ask whose text was replaced while it waited.</li>
+<li><strong><code>textDocument/documentSymbol</code> answers a client without <code>hierarchicalDocumentSymbolSupport</code>:</strong> the outline as flat
+<code>SymbolInformation[]</code>, each symbol with its parent's name as <code>containerName</code>. It answered <code>null</code>.</li>
+<li><strong><code>textDocument/codeAction</code> honours <code>context.diagnostics</code>:</strong> where the client names diagnostics, the quick fixes are
+those of the findings with that code at that range, not of every finding on the same lines.</li>
+<li><strong><code>source.fixAll</code> is offered for a single safe fix</strong>, not only for two or more.</li>
+<li><strong><code>source.removeUnused</code> no longer deletes an unused <code>let</code> whose value is an operator expression</strong> — <code>a / b</code>, <code>x + y</code>,
+<code>-x</code>. Arithmetic can overflow or divide by zero, and an operator can be a conformance with any body; deleting the
+binding deleted that. Literals, names and tuples or arrays of them are still deleted.</li>
+<li><strong><code>lyric/serverStatus</code> reports the latency of signature help</strong> (<code>signatureHelpP50Ms</code>, <code>signatureHelpP95Ms</code>) beside
+completion's, and the number of analyses begun (<code>analysisStarts</code>).</li>
 </ul>
 <hr />
 <h2 id="v5.0.0-2026-11-29">v5.0.0 — 2026-11-29<a class="heading-anchor" href="#v5.0.0-2026-11-29" aria-label="Link to this section">#</a></h2>
