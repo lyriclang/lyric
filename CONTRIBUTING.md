@@ -1,8 +1,7 @@
 # Contributing to Lyric
 
-Lyric is maintained by one person, with coding agents doing much of the implementation. This
-document says how a change travels from an idea to a release, where work is tracked, and what a
-change has to bring with it. It binds the maintainer and the agents alike.
+This document says how a change travels from an idea to a release, where work is tracked, and
+what a change has to bring with it. It binds everyone who works on Lyric, the maintainer included.
 
 The aim of the process is a `main` that can always be released and a `dev` channel where a change
 proves itself before anyone depends on it.
