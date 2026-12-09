@@ -34,6 +34,20 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Nesting no longer takes the compiler down, on any thread:** `LYR-PAR0045` and `LYR-SEM0105` also answer when the
   stack runs out before their 192 levels. That covers what the bound never counted — `!!!!…`, blocks and `if`s inside
   each other, a long `else if` chain, patterns inside patterns, `a.b.c…` —, which ended in `Stack overflow` in every build.
+- **The language server answers a pull of diagnostics instead of refusing the first one after every change:** the ask
+  waits for the analysis the open or the change has already planned and is answered with its report. It was started as
+  a second analysis that the planned one withdrew, so the answer was `-32802` and the client had to ask again. The
+  refusal remains for an ask whose text was replaced while it waited.
+- **`textDocument/documentSymbol` answers a client without `hierarchicalDocumentSymbolSupport`:** the outline as flat
+  `SymbolInformation[]`, each symbol with its parent's name as `containerName`. It answered `null`.
+- **`textDocument/codeAction` honours `context.diagnostics`:** where the client names diagnostics, the quick fixes are
+  those of the findings with that code at that range, not of every finding on the same lines.
+- **`source.fixAll` is offered for a single safe fix**, not only for two or more.
+- **`source.removeUnused` no longer deletes an unused `let` whose value is an operator expression** — `a / b`, `x + y`,
+  `-x`. Arithmetic can overflow or divide by zero, and an operator can be a conformance with any body; deleting the
+  binding deleted that. Literals, names and tuples or arrays of them are still deleted.
+- **`lyric/serverStatus` reports the latency of signature help** (`signatureHelpP50Ms`, `signatureHelpP95Ms`) beside
+  completion's, and the number of analyses begun (`analysisStarts`).
 
 ---
 

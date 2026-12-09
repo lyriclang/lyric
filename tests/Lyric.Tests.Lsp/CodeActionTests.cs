@@ -42,6 +42,29 @@ public sealed class CodeActionTests
         return (published.GetProperty("params").GetProperty("diagnostics"), actions);
     }
 
+    /// <summary>The actions in the whole file when the client names the diagnostics it asks about:
+    /// those of the published ones the chooser picks.</summary>
+    private static async Task<(JsonElement[] Published, JsonElement[] Actions)> ActionsAsking(string program,
+        Func<JsonElement[], JsonElement[]> choose, string[]? only = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string name = "")
+    {
+        var uri = DocumentUri.FromFilePath(BufferPath(name));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.Zero, Version = "5.0.0" });
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, program));
+        var published = (await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics))
+            .GetProperty("params").GetProperty("diagnostics").EnumerateArray().ToArray();
+
+        var id = await harness.RequestAsync(LspMethods.CodeAction, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri },
+            range = new { start = new { line = 0, character = 0 }, end = new { line = 99, character = 0 } },
+            context = new { diagnostics = choose(published), only },
+        }));
+        var actions = (await harness.ReceiveResponseAsync(id)).GetProperty("result").EnumerateArray().ToArray();
+        return (published, actions);
+    }
+
     private static string ApplyEdits(string text, JsonElement action)
     {
         var edits = action.GetProperty("edit").GetProperty("changes").EnumerateObject().Single().Value
@@ -324,5 +347,90 @@ public sealed class CodeActionTests
         Assert.Contains("import std { io { println } };", cleaned);
         Assert.DoesNotContain("eprintln", cleaned);
         Assert.DoesNotContain("math", cleaned);
+    }
+
+    private const string TwoOnOneLine = "fn main(): int {\n    var x = 1; var y = 2;\n    return x + y;\n}\n";
+
+    [Fact]
+    public async Task The_diagnostics_a_client_names_narrow_the_actions_to_theirs()
+    {
+        // Two findings stand on line 1, each with a 'let' to write at its own place. Both are in
+        // the range asked about; only one is the diagnostic asked about.
+        var (published, all) = await ActionsFor(TwoOnOneLine);
+        var letsBefore = all.Where(a => a.GetProperty("title").GetString() == "write 'let'").ToArray();
+        Assert.Equal(2, letsBefore.Length);
+
+        var (_, asked) = await ActionsAsking(TwoOnOneLine, found => [found.First(IsUnusedMutable)]);
+        var only = Assert.Single(asked, a => a.GetProperty("kind").GetString() == "quickfix"
+            && a.GetProperty("title").GetString() == "write 'let'");
+        Assert.Equal((1, 4, 1, 7, "let"), OnlyEdit(only));
+
+        var (_, other) = await ActionsAsking(TwoOnOneLine, found => [found.Last(IsUnusedMutable)]);
+        var second = Assert.Single(other, a => a.GetProperty("kind").GetString() == "quickfix"
+            && a.GetProperty("title").GetString() == "write 'let'");
+        Assert.NotEqual(OnlyEdit(only), OnlyEdit(second));
+    }
+
+    private static bool IsUnusedMutable(JsonElement diagnostic) =>
+        diagnostic.GetProperty("message").GetString()!.Contains("never reassigned", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task A_diagnostic_that_matches_nothing_gets_no_quick_fix_and_the_source_actions_stay()
+    {
+        var elsewhere = new { range = new { start = new { line = 9, character = 0 }, end = new { line = 9, character = 3 } }, code = "LYR-SEM9999", message = "x", severity = 2 };
+        var uri = DocumentUri.FromFilePath(BufferPath());
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.Zero, Version = "5.0.0" });
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, TwoOnOneLine));
+        await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics);
+
+        var id = await harness.RequestAsync(LspMethods.CodeAction, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri },
+            range = new { start = new { line = 0, character = 0 }, end = new { line = 99, character = 0 } },
+            context = new { diagnostics = new[] { elsewhere } },
+        }));
+        var actions = (await harness.ReceiveResponseAsync(id)).GetProperty("result").EnumerateArray().ToArray();
+
+        Assert.DoesNotContain(actions, a => a.GetProperty("kind").GetString() == "quickfix");
+        Assert.Contains(actions, a => a.GetProperty("kind").GetString() == "source.fixAll");
+    }
+
+    [Fact]
+    public async Task Fix_all_is_offered_for_a_single_safe_fix()
+    {
+        const string program = "fn main(): int {\n    var x = 1;\n    return x;\n}\n";
+        var (_, actions) = await ActionsFor(program, only: ["source.fixAll"]);
+        var all = Assert.Single(actions);
+        Assert.Equal("source.fixAll", all.GetProperty("kind").GetString());
+        Assert.Equal("fn main(): int {\n    let x = 1;\n    return x;\n}\n", ApplyEdits(program, all));
+    }
+
+    [Fact]
+    public async Task Fix_all_is_not_offered_where_there_is_no_safe_fix()
+    {
+        var (_, actions) = await ActionsFor("fn main(): int {\n    return 0;\n}\n", only: ["source.fixAll"]);
+        Assert.Empty(actions);
+    }
+
+    [Theory]
+    [InlineData("a / b")]
+    [InlineData("a + b")]
+    [InlineData("-a")]
+    public async Task An_unused_binding_whose_value_can_panic_or_call_an_operator_is_not_deleted(string value)
+    {
+        // Division by zero and overflow panic; an operator can be a conformance with any body.
+        var program = $"fn f(a: int, b: int): int {{\n    let unused = {value};\n    return 0;\n}}\nfn main(): int {{ return f(1, 2); }}\n";
+        var (_, actions) = await ActionsFor(program, only: ["source.removeUnused"]);
+        Assert.Empty(actions);
+    }
+
+    [Fact]
+    public async Task An_unused_binding_of_a_literal_is_still_deleted()
+    {
+        var program = "fn main(): int {\n    let unused = 3;\n    return 0;\n}\n";
+        var (_, actions) = await ActionsFor(program, only: ["source.removeUnused"]);
+        var remove = Assert.Single(actions);
+        Assert.DoesNotContain("unused", ApplyEdits(program, remove));
     }
 }

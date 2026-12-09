@@ -298,10 +298,10 @@ public sealed class DocumentSymbolProtocolTests
     }
 
     [Fact]
-    public async Task A_client_without_hierarchical_support_gets_nothing()
+    public async Task A_client_without_hierarchical_support_gets_the_flat_form()
     {
-        // The flat form is deprecated and has no children. Answering with nothing is the honest
-        // reply; answering with a shape the client did not ask for is not.
+        // Every symbol of the tree, parents first, each with its parent's name and its range in
+        // the file — what a client that predates the nested form draws its outline from.
         var uri = DocumentUri.FromFilePath(BufferPath());
 
         await using var harness = new ServerHarness();
@@ -311,9 +311,40 @@ public sealed class DocumentSymbolProtocolTests
 
         var id = await harness.RequestAsync(LspMethods.DocumentSymbol, Document(uri));
         var response = await harness.ReceiveResponseAsync(id);
-
-        Assert.Equal(JsonValueKind.Null, response.GetProperty("result").ValueKind);
         Assert.False(response.TryGetProperty("error", out _));
+
+        var symbols = response.GetProperty("result").EnumerateArray().ToArray();
+        Assert.Equal(["P", "x", "main"], symbols.Select(s => s.GetProperty("name").GetString()).ToArray());
+        Assert.Equal((int)SymbolKind.Struct, symbols[0].GetProperty("kind").GetInt32());
+
+        // the top level has no container, a member has its type
+        Assert.False(symbols[0].TryGetProperty("containerName", out _));
+        Assert.Equal("P", symbols[1].GetProperty("containerName").GetString());
+        Assert.False(symbols[2].TryGetProperty("containerName", out _));
+
+        // no member of the nested form leaks into the flat one
+        Assert.All(symbols, s => Assert.False(s.TryGetProperty("children", out _)));
+        Assert.All(symbols, s => Assert.Equal(uri, s.GetProperty("location").GetProperty("uri").GetString()));
+        Assert.Equal(0, symbols[0].GetProperty("location").GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(1, symbols[1].GetProperty("location").GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(3, symbols[2].GetProperty("location").GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+    }
+
+    [Fact]
+    public void The_flat_form_walks_the_tree_depth_first()
+    {
+        var unit = new Range { Start = new Position { Line = 0, Character = 0 }, End = new Position { Line = 0, Character = 1 } };
+        DocumentSymbol Symbol(string name, params DocumentSymbol[] children) => new()
+        {
+            Name = name, Kind = SymbolKind.Class, Range = unit, SelectionRange = unit,
+            Children = children.Length == 0 ? null : children,
+        };
+
+        var flat = DocumentSymbolProvider.Flatten("file:///x.lyr",
+            [Symbol("A", Symbol("B", Symbol("C")), Symbol("D")), Symbol("E")]);
+
+        Assert.Equal(["A", "B", "C", "D", "E"], flat.Select(s => s.Name).ToArray());
+        Assert.Equal([null, "A", "B", "A", null], flat.Select(s => s.ContainerName).ToArray());
     }
 
     [Fact]
