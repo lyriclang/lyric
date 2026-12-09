@@ -114,6 +114,17 @@ library are reformatted; run <code>lyric fmt</code> once over a package to follo
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>The editor's quick fixes, organize-imports and rename are computed on the text it holds now:</strong> the findings and the last
+analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
+code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
+syntax alone answers is offered. <code>source.organizeImports</code> and the position of a new import are computed on the syntax of
+the buffer itself, so they are right while the rest of the file does not check. Rename and prepare-rename wait the same
+way, and answer &quot;content modified&quot; instead of edits when the text has a syntax error and only an older analysis exists.</li>
+<li><strong>A new import no longer goes above the module's documentation or its header:</strong> with no import in the file it is written
+after <code>module;</code>, else after the leading <code>//!</code> lines — in the quick fix and in completion's auto-import alike.</li>
+<li><strong>Edits are versioned for clients that read it:</strong> a client that announces <code>workspace.workspaceEdit.documentChanges</code> gets the
+edits of code actions and rename as <code>documentChanges</code>, each open document with its version and a file that is not open
+with none, so it can refuse edits that no longer fit; other clients get <code>changes</code> as before.</li>
 <li><strong><code>lyric lsp</code> no longer stalls on git:</strong> a child process that does not redirect its standard input inherits the
 server's, which is the editor's pipe with a read pending, and on Windows git then waited for a byte the client never wrote
 or was killed after a minute. The package with a git dependency counted as missing and every file of it was analysed alone,
