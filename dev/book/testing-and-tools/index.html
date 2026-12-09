@@ -243,6 +243,10 @@ passed as arguments) into a single canonical layout with zero configuration opti
 <span class="kw">lyric</span> fmt --check --diff</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>In CI, run <code>lyric fmt --check</code> (and optionally <code>--diff</code>) to reject unformatted code with exit code 1
 without modifying any files.</p>
+<p>A call whose last argument is a lambda with a block keeps the lambda in its parentheses: the
+line reads <code>fold(10, (acc, x) =&gt; {</code>, the block's body is indented under the call, and <code>});</code>
+closes it. Where what stands before the block does not fit on the line, the arguments go one to a
+line.</p>
 <h2 id="static-checking-and-automatic-fixes-lyric-check-lyric-fix">Static checking and automatic fixes (<code>lyric check</code>, <code>lyric fix</code>)<a class="heading-anchor" href="#static-checking-and-automatic-fixes-lyric-check-lyric-fix" aria-label="Link to this section">#</a></h2>
 <p><code>lyric check</code> runs the full front end — parsing, resolution, type checking, lints, and <code>comptime</code> /
 macro evaluation — without generating C or linking a binary, making it fast enough to run on every

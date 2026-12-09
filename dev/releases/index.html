@@ -104,12 +104,21 @@
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Releases" data-pagefind-meta="area:Releases">
 <h1>Releases</h1>
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong><code>lyric fmt</code> keeps a last lambda with a block in its call's parentheses</strong>: <code>each((x) =&gt; {</code>, the
+body indented under the call, <code>});</code>, as Prettier and rustfmt lay out a last closure. The lambda
+was put on lines of its own, <code>each(</code> / <code>(x) =&gt; {</code> … <code>}</code> / <code>);</code>. Where what stands before the
+block does not fit on the line, the arguments still go one to a line. Six files of the standard
+library are reformatted; run <code>lyric fmt</code> once over a package to follow.</li>
+</ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Nesting no longer takes the compiler down, on any thread:</strong> <code>LYR-PAR0045</code> and <code>LYR-SEM0105</code> also answer when the
 stack runs out before their 192 levels. That covers what the bound never counted — <code>!!!!…</code>, blocks and <code>if</code>s inside
 each other, a long <code>else if</code> chain, patterns inside patterns, <code>a.b.c…</code> —, which ended in <code>Stack overflow</code> in every build.</li>
 </ul>
+<hr />
 <h2 id="v5.0.0-2026-11-29">v5.0.0 — 2026-11-29<a class="heading-anchor" href="#v5.0.0-2026-11-29" aria-label="Link to this section">#</a></h2>
 <p><strong>Lyric 5.0.0</strong> is a major release moving the language to ahead-of-time native compilation through C (<code>zig cc</code>, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked <code>throws</code> error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified <strong><code>lyric</code></strong> CLI toolchain.</p>
 <p>The 4.x bytecode line ended at v4.5.0 and continues independently as <a href="https://github.com/lyriclang/lyric-script">lyriclang/lyric-script</a>.</p>
@@ -887,7 +896,7 @@ apart, and neither could a reader of <code>lyrc lower</code>. Free functions and
 overload suffix since 3.0; extensions now do too. Programs without overloaded extensions keep
 the bytes they had.</li>
 </ul>
-<h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-1">Changed<a class="heading-anchor" href="#changed-1" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>The grammar (§2) describes the forms above. Seven of them were shipping without being in it.</li>
 <li><code>LYR-IR0001</code> covers two constructs fewer; the appendix says which.</li>
@@ -985,7 +994,7 @@ project (<code>lyric.json</code>'s <code>name</code>, or the directory); a sourc
 library and is checked as a whole. Neither is <code>LYR-CLI0011</code>, naming both ways.</p>
 </li>
 </ul>
-<h3 id="changed-1">Changed<a class="heading-anchor" href="#changed-1" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-2">Changed<a class="heading-anchor" href="#changed-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>lyric new</code> writes a <code>tests/</code> directory</strong> with one test in it, and the app template gains a
 module beside <code>main.lyr</code> for that test to import: a scaffold whose shape is the shape a
@@ -1302,7 +1311,7 @@ touch another's. The two-VMs-on-two-threads case is a deterministic test now rat
 timing argument.</p>
 </li>
 </ul>
-<h3 id="changed-2">Changed<a class="heading-anchor" href="#changed-2" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-3">Changed<a class="heading-anchor" href="#changed-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A child process is DISOWNED, not killed, when a VM is disposed</strong> — what <code>std.process.close</code>
 already does by hand. Releasing a handle automatically must not mean more than releasing it by
@@ -1662,7 +1671,7 @@ group, behind the new token <code>@[</code> (spec §1.1, §2). The group is the 
 spelling declares: the parser flattens it, the rows land in written order, and the
 one-per-attribute rule counts across both spellings.</li>
 </ul>
-<h3 id="changed-3">Changed<a class="heading-anchor" href="#changed-3" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-4">Changed<a class="heading-anchor" href="#changed-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>lyric fmt</code> canonicalizes attribute lists</strong>: two or more attributes on one declaration
 take the group shape, a single-entry group unfolds to <code>@Name</code>, and a group that outgrows
@@ -1891,7 +1900,7 @@ characters outside the alphabet, and base64 refuses padding whose unused bits ar
 so accepted input is exactly what the encoder produces.</p>
 </li>
 </ul>
-<h3 id="changed-4">Changed<a class="heading-anchor" href="#changed-4" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-5">Changed<a class="heading-anchor" href="#changed-5" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>std.string.parseFloat</code> is native now — correctly rounded, exponent-capable.</strong> The Lyric
 predecessor summed fractional digits one by one, which drifts by an ulp on long fractions,
@@ -2413,7 +2422,7 @@ check they were silently merged, which is worse than either answer.</p>
 one declaration, so there is nothing to pick, and an implementation supplies it once.</p>
 </li>
 </ul>
-<h3 id="changed-5">Changed<a class="heading-anchor" href="#changed-5" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-6">Changed<a class="heading-anchor" href="#changed-6" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><code>LYR-SEM0078</code> no longer includes &quot;more than one parent&quot;; <code>LYR-SEM0079</code> gains the clash. Three
 conformance cases replace the one that pinned the old rule — including a default on the SECOND
@@ -2763,7 +2772,7 @@ a literal&quot;: a row holds one value per field, and a payload is values of its
 The disassembler prints the name too.</p>
 </li>
 </ul>
-<h3 id="changed-6">Changed<a class="heading-anchor" href="#changed-6" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-7">Changed<a class="heading-anchor" href="#changed-7" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Bytecode format 3.4</strong>: <code>ConstValue</code> gains one form, an attribute value of enum type written as
 the variant's tag. The value names no enum — the field's type does, and the enum's entry names
@@ -2911,7 +2920,7 @@ its line while the module carries a source map. The frames existed; reaching the
 <code>LyricPanic</code>, a type of the runtime assembly this API exists so a host need not reference.</p>
 </li>
 </ul>
-<h3 id="changed-7">Changed<a class="heading-anchor" href="#changed-7" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-8">Changed<a class="heading-anchor" href="#changed-8" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The element type of <code>EmbeddingException.Diagnostics</code> is now <code>ScriptDiagnostic</code></strong> rather than
 the compiler's <code>Diagnostic</code>. <code>Code</code>, <code>Severity</code> and <code>Message</code> keep their names, so host code
@@ -3224,7 +3233,7 @@ constructors live on the types (<code>List&lt;T&gt;.empty()</code>, <code>String
 the built string. (It never carried <code>@Deprecated</code> — an attribute cannot sit on a member —
 its doc announced the 2.0 removal instead.)</li>
 </ul>
-<h3 id="changed-8">Changed<a class="heading-anchor" href="#changed-8" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-9">Changed<a class="heading-anchor" href="#changed-9" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>Hashable&lt;T&gt;</code> declares <code>Equatable&lt;T&gt;</code> as its parent.</strong> A hash table cannot exist without
 equality; demanding the hash without the comparison was a lie by omission. A key constraint
@@ -3378,7 +3387,7 @@ open-generic case: <code>apply(5, (n) =&gt; { … })</code> binds <code>U</code>
 lambda still needs return coverage, and disagreeing returns are one error at the lambda.</p>
 </li>
 </ul>
-<h3 id="changed-9">Changed<a class="heading-anchor" href="#changed-9" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-10">Changed<a class="heading-anchor" href="#changed-10" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>LYR-PAR0039</code> retired</strong>: <code>interface B :: [A]</code> parses since this release; everything the
 parent list may not be is a semantic message now, not a parse error.</p>
@@ -3428,7 +3437,7 @@ out; using the shadowed name as a type is now a proper error naming the trap —
 CRASHED the compiler on the local-annotation path.</p>
 </li>
 </ul>
-<h3 id="changed-10">Changed<a class="heading-anchor" href="#changed-10" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-11">Changed<a class="heading-anchor" href="#changed-11" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong><code>@Deprecated</code> may sit on generic declarations</strong> — the one exception to the
 no-attributes-on-generics rule, because its consumer is the compiler and no metadata row is
@@ -3528,7 +3537,7 @@ gate, and what warns today. The repository holds itself to it — the standard l
 examples and the templates check in silence, and a test keeps them there.</p>
 </li>
 </ul>
-<h3 id="changed-11">Changed<a class="heading-anchor" href="#changed-11" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-12">Changed<a class="heading-anchor" href="#changed-12" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The editor clients live in their own repositories</strong> (<a href="https://github.com/lyriclang/vscode-lyric">vscode-lyric</a>,
 <a href="https://github.com/lyriclang/jetbrains-lyric">jetbrains-lyric</a>) and release their
@@ -3584,7 +3593,7 @@ not parse is reported and left byte-for-byte untouched.</p>
 formatted, and a test fails when they stop being it.</p>
 </li>
 </ul>
-<h3 id="changed-12">Changed<a class="heading-anchor" href="#changed-12" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-13">Changed<a class="heading-anchor" href="#changed-13" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>The standard library, the examples and the project templates are reformatted</strong> with the
 new formatter. No signature, no name and no behaviour changed — the test suite verifies the
@@ -3618,7 +3627,7 @@ toolchain itself is unchanged.</p>
 server compiles the PROJECT instead of the open buffer, answers everything an editor asks, and
 two installable clients ship beside the toolchain — the VS Code extension as a <code>.vsix</code>, and a
 new JetBrains plugin.</p>
-<h3 id="changed-13">Changed<a class="heading-anchor" href="#changed-13" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-14">Changed<a class="heading-anchor" href="#changed-14" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>The language server compiles the project, not the buffer.</strong> Under a <code>lyric.json</code>, every
 <code>.lyr</code> file beneath the source root is one compilation: find-references works in BOTH
@@ -3657,7 +3666,7 @@ the platform's own LSP integration. Install from disk; neither client is on a ma
 format change: the same programs compile to faster, smaller modules, run with far fewer heap
 allocations, and a host SDK can now put <code>Vec2</code> in a native signature. The numbers below come
 from <code>tools/Bench</code> (new in this release), Release, per operation, against v1.6.0.</p>
-<h3 id="changed-14">Changed<a class="heading-anchor" href="#changed-14" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-15">Changed<a class="heading-anchor" href="#changed-15" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>A function call no longer allocates.</strong> Frames are pooled per function; a call went from
 <strong>176 B to 0 B</strong> and from ~50 ns to ~8 ns. Deep recursion still works, exceptions and panics
@@ -3788,7 +3797,7 @@ message. It is a diagnostic now (<code>LYR-SEM0070</code>), reported at each rep
 class initializers and in enum struct-variant initializers alike. Found while building the
 attribute checks, which validate their arguments the same way.</li>
 </ul>
-<h3 id="changed-15">Changed<a class="heading-anchor" href="#changed-15" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-16">Changed<a class="heading-anchor" href="#changed-16" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong><code>@name</code> at declaration position is no longer &quot;attributes arrive later&quot;.</strong> It parses; what the
 name resolves to is the sema's question, so <code>@test</code> is now <code>unknown type 'test'</code> instead of
@@ -3957,7 +3966,7 @@ answer covers the program reachable from the file you are in, so a call into the
 is found in the module that declares it.</p>
 </li>
 </ul>
-<h3 id="changed-16">Changed<a class="heading-anchor" href="#changed-16" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-17">Changed<a class="heading-anchor" href="#changed-17" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Go to definition selects the NAME of a declaration</strong>, not the start of it. Previously the cursor
 landed on the first character of the whole declaration — on <code>for</code> for a loop variable, on <code>catch</code>
@@ -3984,7 +3993,7 @@ your project that imports it is not part of that compile, and its uses are there
 which is a compiler topic rather than another editor feature.</li>
 </ul>
 <h2 id="v1.2.0-2026-08-17">v1.2.0 — 2026-08-17<a class="heading-anchor" href="#v1.2.0-2026-08-17" aria-label="Link to this section">#</a></h2>
-<h3 id="changed-17">Changed<a class="heading-anchor" href="#changed-17" aria-label="Link to this section">#</a></h3>
+<h3 id="changed-18">Changed<a class="heading-anchor" href="#changed-18" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Only a field needs the <code>,</code> that separates members of a struct or class.</strong> A bodiless method used
 to need a semicolon <em>and</em> a comma in a row:</p>
