@@ -3561,7 +3561,7 @@ same runtime, same bytes, same backtraces as <code>lyric run</code>.</p>
 the runtime half of a packed program. The release archives hold the platform's stub under
 <code>stubs/&lt;rid&gt;/</code>; a bare stub started directly explains itself instead of failing obscurely,
 and a truncated pack is reported as damaged rather than executed. The format is specified in
-<a href="https://github.com/lyriclang/lyric/blob/main/docs/Pack.md"><code>docs/Pack.md</code></a>, the guide's chapter 17 says what to know before shipping.
+<a href="https://github.com/lyriclang/lyric/blob/develop/docs/Pack.md"><code>docs/Pack.md</code></a>, the guide's chapter 17 says what to know before shipping.
 The release pipeline packs an example and RUNS the result on Windows and Linux before an
 archive exists.</p>
 </li>
@@ -3586,7 +3586,7 @@ reformatted sources compile to the same programs.</li>
 <ul>
 <li><strong>Packed executables that run on macOS.</strong> A Mach-O declares its own extent; appended bytes
 put the file beyond it, and <code>codesign</code> refuses the result — found by the release pipeline's
-own gate, recorded in <a href="https://github.com/lyriclang/lyric/blob/main/docs/Pack.md"><code>docs/Pack.md</code></a>. The fix is a real Mach-O segment for
+own gate, recorded in <a href="https://github.com/lyriclang/lyric/blob/develop/docs/Pack.md"><code>docs/Pack.md</code></a>. The fix is a real Mach-O segment for
 the payload, deno's route; until then macOS packs for the OTHER platforms via <code>--stub</code>.</li>
 <li><strong>Cross-platform packing sugar</strong>: a pack is for one platform, and a foreign platform packs
 via <code>--stub</code> with that platform's stub out of its archive. No <code>--target</code> until someone
@@ -3907,7 +3907,7 @@ another file of your project that imports it is not searched.</li>
 <h3 id="fixed-43">Fixed<a class="heading-anchor" href="#fixed-43" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><p><strong>Eight diagnostics pointed at a document that does not exist.</strong> Five named <code>Sprache.md</code>, which has
-been <a href="https://github.com/lyriclang/lyric/blob/main/docs/Grammar.md"><code>docs/Grammar.md</code></a> for some time, and the sections they cited were wrong as
+been <a href="https://github.com/lyriclang/lyric/blob/develop/docs/Grammar.md"><code>docs/Grammar.md</code></a> for some time, and the sections they cited were wrong as
 well — §10 and §11 of a document that has seven. Following either reference led nowhere twice:</p>
 <div class="code-block"><pre><code>attributes are not part of v1 (Sprache.md §10); '@test' and 'lyric test' arrive after v1.0</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <div class="code-block"><pre><code>attributes are not part of v1; '@test' and 'lyric test' arrive later</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
@@ -4176,7 +4176,7 @@ a change against v0.9.0: there is no earlier entry to compare against.</p>
 <p>From here on the <code>.lyrbc</code> format and the language carry the promise the versioning describes: a
 minor may add, a major may break.</p>
 <h3 id="language">Language<a class="heading-anchor" href="#language" aria-label="Link to this section">#</a></h3>
-<p>The whole grammar in <a href="https://github.com/lyriclang/lyric/blob/main/docs/Grammar.md"><code>docs/Grammar.md</code></a> compiles and runs: functions, structs and
+<p>The whole grammar in <a href="https://github.com/lyriclang/lyric/blob/develop/docs/Grammar.md"><code>docs/Grammar.md</code></a> compiles and runs: functions, structs and
 classes, enums with <code>match</code>, interfaces with default methods and <code>::</code> conformance, generics with
 constraints, optionals, exceptions with <code>throws</code> and <code>defer</code>, closures, coroutines, modules, and
 <code>extend</code> blocks on own and primitive types.</p>

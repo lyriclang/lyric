@@ -57,7 +57,7 @@ HTTP requests over <code>std.http</code>. <code>GET /items</code> returns the li
 runs the server in a structured <code>TaskScope</code>, queries itself with <code>Client</code>, prints the responses, and
 shuts down cleanly. Started with a port argument, it stays up for <code>curl</code> or a browser until <code>SIGINT</code>
 or <code>SIGTERM</code>.</p>
-<p>The complete example lives in <a href="https://github.com/lyriclang/lyric/blob/main/examples/jsonserver/src/main.lyr"><code>examples/jsonserver</code></a>.</p>
+<p>The complete example lives in <a href="https://github.com/lyriclang/lyric/blob/develop/examples/jsonserver/src/main.lyr"><code>examples/jsonserver</code></a>.</p>
 <h2 id="the-data-model">The data model<a class="heading-anchor" href="#the-data-model" aria-label="Link to this section">#</a></h2>
 <p>Each item and error payload is a <code>struct</code> conforming to <code>Codable</code>. Because <code>std.codec.Codable</code>
 synthesizes JSON encoding and decoding from the type's fields at compile time, there is no
