@@ -240,12 +240,18 @@ public sealed partial class GitCache(string root, bool offline, Func<string, boo
 
     private static Git.Result Invoke(Dependency dependency, string declaring, string[] arguments, TimeSpan timeout)
     {
-        try { return Git.Run(arguments, timeout); }
+        Git.Result result;
+        try { result = Git.Run(arguments, timeout); }
         catch (GitMissingException)
         {
             throw new ManifestException("LYR-PKG0007", declaring, dependency.Line, 1,
-                $"'{dependency.Name}' is read from git, and git was not found on the PATH", exit: 2);
+                $"'{dependency.Name}' is read from git, and git was not found on the PATH", exit: 2) { Transient = true };
         }
+        // A git that was killed on the timeout answered nothing: neither yes nor no.
+        if (result.Exit == Git.TimedOut)
+            throw new ManifestException("LYR-PKG0007", declaring, dependency.Line, 1,
+                $"'{dependency.Name}' cannot be read from {dependency.Git!.Url}: {result.Error}", exit: 2) { Transient = true };
+        return result;
     }
 
     /// <summary>git keeps its objects read-only, which a plain recursive delete on Windows refuses.</summary>

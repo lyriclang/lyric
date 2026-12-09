@@ -30,6 +30,10 @@ public sealed record LspServerOptions
     /// <summary>As in <see cref="Compiler.CompilerOptions.StdlibRoot"/>: <c>null</c> is the
     /// standard library beside the binary, the one <c>lyric build</c> compiles against.</summary>
     public string? StdlibRoot { get; init; }
+
+    /// <summary>How the package of a file is found; <c>null</c> is <see cref="PackageUnit.Find"/>.
+    /// A seam for tests of what the server does with a refusal.</summary>
+    public PackageUnit.Finder? FindPackage { get; init; }
 }
 
 /// <summary>
@@ -140,7 +144,8 @@ public sealed class LspServer : IDisposable
             _options.Version,
             BeginProgress,
             _options.ProgressDelay,
-            OnAnalysisCompleteAsync);
+            OnAnalysisCompleteAsync,
+            _options.FindPackage);
     }
 
     /// <summary>

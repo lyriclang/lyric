@@ -363,7 +363,8 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         {
             try
             {
-                using var xcrun = Process.Start(new ProcessStartInfo("xcrun", "-f lldb-dap") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false });
+                using var xcrun = Process.Start(new ProcessStartInfo("xcrun", "-f lldb-dap") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false });
+                xcrun?.StandardInput.Close();
                 var found = xcrun?.StandardOutput.ReadToEnd().Trim();
                 xcrun?.WaitForExit();
                 if (xcrun?.ExitCode == 0 && File.Exists(found)) return found;
