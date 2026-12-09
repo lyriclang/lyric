@@ -111,9 +111,10 @@ lyric/
 |---|---|
 | [`docs/book/`](docs/book/) | *The Lyric Book* — five-part hands-on language & tooling curriculum |
 | [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) | Normative grammar, semantics, CLI/ABI specification & conformance suite (pinned in [`spec.pin`](spec.pin)) |
-| [`STATUS.md`](STATUS.md) | Milestone history (M0–M18) & architectural measurements |
+| [`docs/archive/5.0/STATUS.md`](docs/archive/5.0/STATUS.md) | Milestone history (M0–M18) & architectural measurements, archived |
+| [Issues](https://github.com/lyriclang/lyric/issues) | Planned and ongoing work, by label |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes from v1.0.0 through v5.0.0 |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Design rules, verification checks, and workflow |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branches, channels, the life of a change, style and checks |
 
 Build and link-check the website locally (against a local `lyric-spec` checkout):
 

@@ -1,7 +1,8 @@
 # Which tests a change reaches (tooling/affected.py; the maintainer's decision of 2026-10-11): a
 # pull request runs the tests of what its diff touched and a fixed regression group, the whole
-# suite runs on main after the merge and in a dispatched run. A break the selection misses shows
-# on main, not on the pull request — so main's run is read after every merge.
+# suite runs on main and develop after the merge and in a dispatched run. A break the selection
+# misses shows on the branch it merged into, not on the pull request — so that run is read after
+# every merge.
 #
 # A path is a prefix of a repository path (forward slashes). Every rule whose prefix matches
 # adds its tests and its cases; a path no rule names selects EVERYTHING (the table is extended,
@@ -19,7 +20,7 @@ full = [".github/workflows/ci.yml", ".github/workflows/dev.yml", ".github/workfl
 
 # Text no test reads. spec.pin is read apart: the cases the pin moved over always run.
 ignore = ["tooling/textmate/", "docs/archive/", "design/", "bench/",
-          "STATUS.md", "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "LICENSE", "spec.pin", ".gitignore", ".gitattributes"]
+          ".github/ISSUE_TEMPLATE/", "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "LICENSE", "spec.pin", ".gitignore", ".gitattributes"]
 
 [regression]
 # Always: the goldens and the native runs of every program, the examples, the Book's snippets, and

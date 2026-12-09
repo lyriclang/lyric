@@ -2,12 +2,12 @@
 # actions/setup-dotnet — see the comment in ci.yml for what that action cost on 2026-08-17.
 name: Dev
 
-# The dev channel (design/v5/spec/11 T5): every push to main is built, signed and replaces what the
+# The dev channel (design/v5/spec/11 T5): every push to develop is built, signed and replaces what the
 # rolling 'dev' prerelease holds. No promise of any kind — this is where things are tried before
 # they move into a stable release. There is no nightly channel.
 on:
   push:
-    branches: [main]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 # One publish at a time, and none cut short: a newer push waits for the run on its way and replaces
 # one still waiting. One run per ref: a dispatch that tries the packaging on a branch does not hold
-# up main's publish.
+# up develop's publish.
 concurrency:
   group: dev-channel-${{ github.ref }}
   cancel-in-progress: false
@@ -85,7 +85,7 @@ jobs:
             echo "stem=lyric-5.0.0-dev.${day}-${GITHUB_SHA::7}"
             echo "date=$(date -u +%Y-%m-%d)"
             echo "sequence=$(date -u +%s)"
-            [ "$GITHUB_REF" = "refs/heads/main" ] && echo "trial=false" || echo "trial=true"
+            [ "$GITHUB_REF" = "refs/heads/develop" ] && echo "trial=false" || echo "trial=true"
             echo "minisign_version=$(sed -n 's/^version = //p' tooling/minisign-version)"
             echo "minisign_sha256=$(sed -n 's/^linux = //p' tooling/minisign-version)"
             echo "public_key=$(sed -n 2p tooling/release-keys/dev.pub)"
@@ -174,12 +174,12 @@ jobs:
       version: ${{ needs.stamp.outputs.version }}
       public_key: ${{ needs.sign.outputs.public_key }}
 
-  # From main alone, as below: the two sources do not wait for each other, so that one failing leaves
-  # the other current.
+  # From develop alone, as below: the two sources do not wait for each other, so that one failing
+  # leaves the other current.
   mirror-upload:
     name: Mirror
     needs: [stamp, install-trial]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/develop'
     uses: ./.github/workflows/mirror-upload.yml
     # an environment's secrets reach a called workflow only through this
     secrets: inherit
@@ -195,11 +195,11 @@ jobs:
       channel: dev
       version: ${{ needs.stamp.outputs.version }}
 
-  # From main alone: a run dispatched on a branch tries everything and leaves the channel as it is.
+  # From develop alone: a run dispatched on a branch tries everything and leaves the channel as it is.
   publish:
     name: Publish dev
     needs: [stamp, install-trial]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -228,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           title="dev ($(date -u +%Y-%m-%d), ${GITHUB_SHA::7})"
-          notes="Lyric 5 in development, built from main at ${GITHUB_SHA::7}. No promise of any kind. The archive holds lyric, the Lyric 5 command line, its standard library (stdlib5/) and the runtime's C source (runtime/), prebuilt for the archive's target (a build with another zig, or for another target, builds it from the source on first use)."
+          notes="Lyric 5 in development, built from develop at ${GITHUB_SHA::7}. No promise of any kind. The archive holds lyric, the Lyric 5 command line, its standard library (stdlib5/) and the runtime's C source (runtime/), prebuilt for the archive's target (a build with another zig, or for another target, builds it from the source on first use)."
           notes=$(printf '%s\n\n%s\n' "$notes" "$(sh tooling/release-notes.sh dev dist)")
           if ! gh release view dev --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create dev --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes" --prerelease --verify-tag

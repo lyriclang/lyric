@@ -1,10 +1,13 @@
 # Status
 
-The one file that changes often. It says where the Lyric 5 line stands, which milestone is open,
-and how the work is done. The decisions themselves live in [`design/v5/spec/`](design/v5/spec/)
+This file is the archived milestone record of the road to Lyric 5.0.0 (M0–M18), frozen on
+2026-12-09. Current work is tracked in the repository's issues.
+
+The one file that changed often. It says where the Lyric 5 line stands, which milestone is open,
+and how the work is done. The decisions themselves live in [`design/v5/spec/`](../../../design/v5/spec/)
 (areas 00–12, website and docs in 14); the plan with sizes, artefacts and dependencies is
-[`13-umsetzungsplan.md`](design/v5/spec/13-umsetzungsplan.md). The Lyric 4 status up to the
-4.6 cut is archived at [`docs/archive/4.x/STATUS.md`](docs/archive/4.x/STATUS.md).
+[`13-umsetzungsplan.md`](../../../design/v5/spec/13-umsetzungsplan.md). The Lyric 4 status up to the
+4.6 cut is archived at [`docs/archive/4.x/STATUS.md`](../4.x/STATUS.md).
 
 ## Where things stand
 
@@ -20,7 +23,7 @@ and how the work is done. The decisions themselves live in [`design/v5/spec/`](d
   milestones move the language away from it, so the 4.x conformance gate ended with M2 S0.
   The Lyric 5 suite runs against this tree in CI since M3 S9 (*Conformance gate*, one job per profile since M8c S19, both
   profiles; the cases side by side since 2026-10-11, `tooling/conformance/run_parallel.py` over the pinned runner),
-  at the commit [`spec.pin`](spec.pin) names: a compiler change and its rule are two
+  at the commit [`spec.pin`](../../../spec.pin) names: a compiler change and its rule are two
   pull requests checked together, the specification merges first, and main is green in between.
   **A pull request runs what its diff reaches** (`tooling/affected.toml`, 2026-10-11) and a fixed regression group;
   main after a merge, and a dispatched run, run everything — a break the selection misses shows on main.
@@ -1824,7 +1827,7 @@ before M12 — `strings`' profile, a word-wise `string.hash`, a full collection 
 
 ## Design decisions
 
-All of them are in [`design/v5/spec/`](design/v5/spec/) — one document per area, each with the
+All of them are in [`design/v5/spec/`](../../../design/v5/spec/) — one document per area, each with the
 decision, the reasoning, the comparison with other languages and what was rejected. Nothing
 here restates them. Changing a decision reopens its document (CONTRIBUTING, rule 2).
 

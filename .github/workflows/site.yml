@@ -6,13 +6,13 @@ name: Site
 # catalog and the releases, one directory per version.
 #
 # A pull request builds the whole site as it would be published and checks it — every link reaches
-# its page and anchor, nothing is fetched from another host. A push to main publishes /dev/; a
+# its page and anchor, nothing is fetched from another host. A push to develop publishes /dev/; a
 # release tag of Lyric 5 publishes its /X.Y/. Every other directory of gh-pages is left as it is,
 # and versions.json and the root page are brought up to date.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [develop]
     # Lyric 5 releases only: the v1–v4 tags of this repository belong to the old line, whose pages
     # are kept under /legacy/ and are never built again.
     tags: ['v[5-9].[0-9]+.[0-9]+', 'v[1-9][0-9]+.[0-9]+.[0-9]+']
@@ -53,7 +53,7 @@ jobs:
       - name: Build the site
         run: >
           dotnet run --project tools/Site -c Release --
-          --out "$RUNNER_TEMP/site" --version dev --ref main --spec spec-repo --pagefind "$LYRIC_PAGEFIND"
+          --out "$RUNNER_TEMP/site" --version dev --ref develop --spec spec-repo --pagefind "$LYRIC_PAGEFIND"
 
       - name: Check the site
         run: dotnet run --project tools/Site -c Release --no-build -- check --site "$RUNNER_TEMP/site/dev"
@@ -74,7 +74,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # main is dev; a tag vX.Y.Z is the frozen X.Y, its links into the repository at the tag.
+      # develop is dev; a tag vX.Y.Z is the frozen X.Y, its links into the repository at the tag.
       - name: Decide what is being published
         id: target
         run: |
@@ -85,9 +85,9 @@ jobs:
             echo "version=$(echo "$GITHUB_REF_NAME" | sed -E 's/^v([0-9]+\.[0-9]+)\..*/\1/')" >> "$GITHUB_OUTPUT"
             echo "ref=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           else
-            [ "$GITHUB_REF" = refs/heads/main ] || { echo "dev is published from main only, not from $GITHUB_REF"; exit 1; }
+            [ "$GITHUB_REF" = refs/heads/develop ] || { echo "dev is published from develop only, not from $GITHUB_REF"; exit 1; }
             echo "version=dev" >> "$GITHUB_OUTPUT"
-            echo "ref=main" >> "$GITHUB_OUTPUT"
+            echo "ref=develop" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Read the specification's pin

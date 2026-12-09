@@ -12,10 +12,10 @@ name: CI
 
 on:
   push:
-    branches: [main, 'feature/**', 'fix/**']
+    branches: [main, develop, 'feature/**', 'fix/**', 'hotfix/**']
   pull_request:
-    branches: [main]
-  # The whole set by hand — on main before a tag, or on a branch whose platform code changed.
+    branches: [main, develop]
+  # The whole set by hand — on develop or main before a tag, or on a branch whose platform code changed.
   workflow_dispatch:
 
 # THE IR VERIFIER, ON. It is a debug build's by default, and every job here builds
@@ -42,7 +42,7 @@ concurrency:
 # WHERE THE PLATFORMS RUN (design/v5/spec/11, review 2026-10-07). A pull request checks on Linux
 # x86-64 — the C toolchain with its sanitizers, one NativeAOT binary, the conformance gate — and
 # builds and tests on Windows too; ARM Linux, Windows and macOS for the C toolchain and the native
-# binaries, and the benchmarks, run on main and in a dispatched run. GitHub gave this repository
+# binaries, and the benchmarks, run on main and develop and in a dispatched run. GitHub gave this repository
 # about five runners at once, a run here has thirteen jobs, and a job that waits fifteen minutes
 # for a runner is cancelled: about one pull request an hour got through, and main showed red runs
 # with no red test. The price: a fault on one of those platforms shows after the merge, on main —
@@ -66,7 +66,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # the whole history: a pull request's tests are chosen by its diff against main
+          # the whole history: a pull request's tests are chosen by its diff against its base branch
           fetch-depth: 0
 
       - name: Set up zig (the Lyric 5 runtime tests build C)
@@ -92,15 +92,17 @@ jobs:
 
       # WHICH TESTS (tooling/affected.toml; the maintainer's decision of 2026-10-11): a pull
       # request runs the tests its diff reaches and a fixed regression group — the goldens, the
-      # native runs, the examples —; main after a merge, and a dispatched run, run everything.
+      # native runs, the examples —; main and develop after a merge, and a dispatched run, run everything.
       # A break the selection misses shows on main, not here; main's run is read after every merge.
       - name: The tests the change reaches
         id: affected
         if: github.event_name == 'pull_request'
         shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --quiet origin main
-          python3 tooling/affected.py --base origin/main --out affected
+          git fetch --quiet origin "$BASE_REF"
+          python3 tooling/affected.py --base "origin/$BASE_REF" --out affected
           echo "filter=$(cat affected/tests.filter)" >> "$GITHUB_OUTPUT"
 
       # Builds for the other Tier 1 targets are the same from every machine; the C toolchain
@@ -162,13 +164,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every Tier 1 runner on main and by hand, Linux x86-64 alone otherwise (the head of the file).
+        # Every Tier 1 runner on main, develop and by hand, Linux x86-64 alone otherwise (the head of the file).
         # macOS's virtual machine has three cores and runs each native test about twice as long as
         # the others, so its runtime tests are two jobs: the first half is the four heaviest classes
         # (about 30 of its 59 minutes of test time in October 2026), the second everything else —
         # a new class lands there.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "half": "1"}, {"os": "macos-latest", "half": "2"}]'
           || '[{"os": "ubuntu-latest"}]') }}
 
@@ -272,10 +274,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every Tier 1 target on main and by hand, linux-x64 alone otherwise (the head of the file):
+        # Every Tier 1 target on main, develop and by hand, linux-x64 alone otherwise (the head of the file):
         # linux-x64, linux-arm64, win-x64 and osx-arm64 built and run, osx-x64 built only.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}, {"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
           || '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}]') }}
 
@@ -351,11 +353,11 @@ jobs:
 
   # lyric dap on Windows, MEASURED and not promised (design 11 E4): the binary there carries PDB
   # rather than DWARF, and whether LLVM's lldb-dap reads it — a line breakpoint, the locals, the
-  # stop at a panic — is what this job reports. It runs by hand and on main, and its failure fails
+  # stop at a panic — is what this job reports. It runs by hand and on main and develop, and its failure fails
   # no run.
   dap-windows:
     name: lyric dap on Windows (measured)
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -394,11 +396,11 @@ jobs:
     # which stays a measurement by hand at each milestone; what fails here is a wide fence of
     # 3x Go — a regression nobody would call noise. 'strings' had a fence of its own, 5x, until
     # f-strings wrote into one builder (M8a S13; it stood at 1.80x on this runner after). The job
-    # runs on main and by hand, not on a pull request (the head of the file). Go is the runner's
+    # runs on main, develop and by hand, not on a pull request (the head of the file). Go is the runner's
     # own; nothing is downloaded for it (see the head of this file). M8b's I/O — a file copied, a
     # TCP echo — is reported beside them under no bound (13, S14; run.py passes them by).
     name: Benchmarks
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -453,7 +455,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # the whole history: a pull request's cases are chosen by its diff against main
+          # the whole history: a pull request's cases are chosen by its diff against its base branch
           fetch-depth: 0
 
       - name: Read the specification's pin
@@ -496,13 +498,15 @@ jobs:
       # WHICH CASES (tooling/affected.toml, as in build-and-test): on a pull request the cases the
       # diff reaches — the chapters of the touched area, the cases naming a touched std module —,
       # the regression list (tooling/conformance/regression.txt), and always the cases the pin
-      # moved over. main and a dispatched run take the whole suite.
+      # moved over. main, develop and a dispatched run take the whole suite.
       - name: The cases the change reaches
         if: github.event_name == 'pull_request'
         shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --quiet origin main
-          python3 tooling/affected.py --base origin/main --out affected --spec spec-repo --old-pin "$(git show origin/main:spec.pin | tr -d '[:space:]')"
+          git fetch --quiet origin "$BASE_REF"
+          python3 tooling/affected.py --base "origin/$BASE_REF" --out affected --spec spec-repo --old-pin "$(git show "origin/$BASE_REF:spec.pin" | tr -d '[:space:]')"
 
       # The catalogue and the pinned specification say the same: every lint held by its cases (16 §5
       # rule 9, the pinned spec's own checker), and Appendix A as diagnostics.toml prints it — a lint

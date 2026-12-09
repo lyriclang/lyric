@@ -1,110 +1,143 @@
 # Contributing to Lyric
 
-This is currently a solo project. The rules below are the maintainer's
-self-binding contract to avoid the failure modes of a previous language
-project ("Oil"), where scope creep and parallel-mechanism creep killed
-forward progress.
+This document says how a change travels from an idea to a release, where work is tracked, and
+what a change has to bring with it. It binds everyone who works on Lyric, the maintainer included.
 
-The rules below bind the Lyric 5 line on `main`. The decisions they refer to
-live in [`design/v5/spec/`](design/v5/spec/) (areas 00–12 and 14, plan in 13); the
-Lyric 4.x line continues as [lyriclang/lyric-script](https://github.com/lyriclang/lyric-script)
-under its own rules.
+The aim of the process is a `main` that can always be released and a `dev` channel where a change
+proves itself before anyone depends on it.
 
 ---
 
-## The Three Rules
+## Branches and channels
 
-### Rule 1 — No open idea store
-
-Every idea written down in this repository carries **a decision or a clock**:
-it is decided in a `design/v5/spec` document (with the reasoning and what was
-rejected), or it is named there as a **door** together with what would open
-it, or it is an issue with a date by which it gets decided. A list of wishes
-without an answer does not exist here — not as a roadmap file, not as a
-section of one.
-
-Reason: Oil grew a 2761-line post-v1 roadmap that absorbed all design
-energy and prevented v1.0 from ever shipping. The 4.x wording of this rule
-("until v1.0 ships") had expired by its own clause; the lesson it carried
-had not.
-
-### Rule 2 — One mechanism per concept
-
-Each language concept has exactly one mechanism in Lyric 5:
-
-| Concept | Single mechanism | Decided in |
+| Branch | Holds | Receives |
 |---|---|---|
-| Error handling | Typed `throws` clauses, `try` marks every throwing call; `Result` is a value, never a propagation path | 05 |
-| Cleanup on scope exit | `defer` and `using let` on one LIFO list (no `finally`, no destructors) | 05 R2 |
-| Memory management | Tracing GC only (no manual/borrow/refcount) | 01 L1 |
-| Polymorphism | Interfaces with defaults, generic `extend`, delegation `by`; no class inheritance | 04 |
-| Concurrency | Explicit threads, one scheduler per thread, stackful coroutines and tasks; waiting parks | 06 |
-| Foreign code | `extern "C"` — the C ABI is the one boundary | 11 W4 |
-| Code generation | `comptime` and macros over typed syntax trees | 09 |
+| `main` | Released code. Every commit is a release or the preparation of one. | Pull requests from `develop` (a release) and from `hotfix/**` |
+| `develop` | What is in development. Every push is built, signed and published as the `dev` channel. | Pull requests from `feature/**` and `fix/**` |
+| `feature/<name>`, `fix/<name>` | One change, cut from `develop` | Commits |
+| `hotfix/<name>` | One urgent repair, cut from `main` | Commits |
 
-Changing a row reopens its area document: the change is written there with
-its reasoning and what it replaces, before any code.
+- Nothing is pushed to `main` or `develop` directly. Both take pull requests only.
+- A work branch is deleted when its pull request is merged or closed. A branch whose work is
+  abandoned but worth keeping is tagged `archive/<branch>` first.
+- After a hotfix reaches `main`, `main` is merged back into `develop`, so that `develop` never
+  lacks a commit of `main`.
 
-### Rule 3 — Every milestone ships something
+Two channels are published (see [Releases](#releases)):
 
-A milestone is not done until:
-
-1. Its exit criteria, as recorded in [`STATUS.md`](STATUS.md), are met.
-2. A git tag exists.
-3. Someone could clone the repo, follow the README, and *do something* with
-   it — even if that something is small (e.g. tokenize a file).
-
-No milestone may be marked done by intent alone. There must be an
-artifact.
+- **stable**: tags `vX.Y.Z` on `main`.
+- **dev**: the rolling prerelease built from `develop`. It carries no promise. It exists so that a
+  change can be installed and used (`lyric toolchain update` on the `dev` channel) before it is
+  released.
 
 ---
 
-## How to add a language feature before 5.0
+## The life of a change
 
-Don't, unless its area document in [`design/v5/spec/`](design/v5/spec/)
-decides it. A door named there is not a feature; it opens with its own
-decision.
+Every change, a bug fix as much as a feature, goes through the same four steps.
 
-If you really must add something not decided there:
+### 1. Plan
 
-1. Write the decision into the area document first — question, options,
-   comparison with other languages, what is rejected. "It would be nice"
-   is not a problem statement.
-2. Wait at least **7 days** before opening a PR. The waiting period is
-   mandatory even for the maintainer.
-3. The PR must include the specification chapter and conformance cases
-   (spec-first: the rule PR in `lyric-spec`, then its twin here, which
-   moves [`spec.pin`](spec.pin) to the rule's commit), user-facing
-   documentation, and tests.
+The change has an issue (see [Tracking](#tracking)). Before code is written, the issue says:
 
-If the change would push the milestone it lands in by more than 100 % of
-its size (13), it is rejected by default and stays a door.
+- what the problem is, shown on a program or a measurement;
+- what will be built, and what will not;
+- how it is tested, and what "done" means;
+- its release class: patch, minor or major.
+
+For a small bug the report and a sentence on the fix are the plan. For a feature the plan names
+the alternatives that were considered and why they lost.
+
+### 2. Build
+
+The change is implemented on a `feature/` or `fix/` branch cut from `develop`, and merged into
+`develop` by pull request once CI is green. The merge publishes a `dev` build that contains it.
+
+### 3. Evaluate
+
+The change is used and examined **in the `dev` build**, not on the branch:
+
+- **Regression**: the whole test suite and the conformance suite on `develop`, and the packages
+  that depend on Lyric (their builds and tests against the `dev` toolchain).
+- **Bugs**: the change is attacked on purpose: edge cases, large inputs, every platform it reaches.
+- **Comfort**: is it pleasant to use? Messages, defaults, names, the editor's behaviour.
+- **Product**: does Lyric get better by it, or only bigger? What should be different?
+
+The findings are written into the issue as a comment headed `Evaluation N`, with what was run
+and what was found. An evaluation without findings says what it covered.
+
+### 4. Decide
+
+After each evaluation the maintainer decides:
+
+- **Revise**: the findings change the plan. The issue goes back to step 1 with a new revision;
+  the next evaluation is `Evaluation N+1`.
+- **Promote**: the change is ready for `main`. When it goes depends on its class:
+
+| Class | Goes to `main` |
+|---|---|
+| **Patch** (bug fix, no new surface) | With the next patch release, which is cut as soon as the fix is evaluated |
+| **Minor** (new surface, nothing breaks) | In a batch: small features wait on `develop` until together they are worth a minor release |
+| **Major** (something breaks, or a new part of the language or runtime) | After **at least three revisions**, each with its own evaluation |
+
+A **critical hotfix** (a released version loses data, miscompiles, or cannot be installed) may
+skip the wait: it is cut from `main` as `hotfix/<name>`, reviewed, released as a patch, and
+merged back into `develop`. It still gets an issue and a test; the evaluation follows the release
+instead of preceding it.
 
 ---
 
-## How to fix a bug
+## Tracking
 
-Bugs do not need the 7-day wait. The standard flow:
+Work is tracked in the issues of this repository and nowhere else. There is no status file and no
+roadmap document. An issue's labels say what it is and where it stands.
 
-1. Add a failing test that demonstrates the bug.
-2. Make the test pass.
-3. Open a PR. Include the issue number if there is one.
+| Group | Labels | Meaning |
+|---|---|---|
+| Kind | `bug`, `feature`, `idea`, `task`, `docs` | A defect; a decided addition; a proposal not yet decided; housekeeping; documentation |
+| Area | `area:language`, `area:compiler`, `area:runtime`, `area:std`, `area:lsp`, `area:diagnostics`, `area:fmt`, `area:build`, `area:toolchain`, `area:ffi`, `area:ci` | The part of the project it lands in |
+| Stage | `stage:planned`, `stage:building`, `stage:evaluating`, `stage:revising`, `stage:ready` | The step of the life of a change; no stage label means not yet planned |
+| Class | `release:patch`, `release:minor`, `release:major` | When it may go to `main` |
+| Priority | `critical` | Qualifies for the hotfix path |
+
+- Every issue has exactly one kind and at least one area. Stage and class come with the plan.
+- An `idea` stays an idea until the maintainer decides it: it becomes a `feature` with a plan, or
+  it is closed with the reason. An idea may carry a date by which it is decided.
+- The **milestone** of an issue is the release it is meant for (`5.0.1`, `5.1.0`). The open issues
+  of a milestone are what that release still waits for.
+- A pull request names its issue. An issue stays open until the release that contains its change
+  is tagged: merged into `develop` it is `stage:evaluating`, promoted it is `stage:ready`.
 
 ---
 
-## Scope check ritual
+## What a change brings with it
 
-On the first Sunday of each month, do a **scope check**:
+### A bug fix
 
-1. Read the current milestone and its estimate in [`STATUS.md`](STATUS.md).
-2. Compare the actual elapsed time with the estimate.
-3. If you are >50% over the estimate: honestly evaluate which features can
-   be cut.
-4. If you are >100% over: re-cut the milestone and record the change in
-   `STATUS.md`.
+1. A test that fails because of the bug.
+2. The fix that makes it pass.
+3. If a user can see the difference, a line for the changelog.
 
-This is the **only** legitimate place for plan adjustment. Plan changes
-made on impulse (e.g. "I just thought of something better") are forbidden.
+### A change to the language or the standard library
+
+The specification in [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) is normative,
+and CI checks this tree against the commit [`spec.pin`](spec.pin) names. So such a change is two
+pull requests that are checked together:
+
+1. the rule and its conformance cases in `lyric-spec`;
+2. the implementation here, which moves `spec.pin` to the rule's commit.
+
+It also brings: tests, the explanation of every new diagnostic (`src/Lyric.Core/diagnostics.toml`),
+the Book ([`docs/book/`](docs/book/)) wherever it describes what changed, and a changelog entry.
+
+The documents in [`design/v5/`](design/v5/) record why Lyric 5.0 is the way it is. They are not a
+list of open work. A change that contradicts one of them says so in its plan, and updates the
+document in the same pull request.
+
+### A change to a tool (LSP, formatter, build, toolchain)
+
+Tests for the behaviour, a measurement before and after where the change is about speed, and the
+Book where it describes the tool.
 
 ---
 
@@ -113,19 +146,19 @@ made on impulse (e.g. "I just thought of something better") are forbidden.
 | Topic | Convention |
 |---|---|
 | Naming (C# code) | Standard .NET: `PascalCase` types/methods, `_camelCase` private fields, `camelCase` parameters |
-| Naming (Lyric stdlib code in `.lyr`) | `PascalCase` types, `camelCase` everything else |
+| Naming (Lyric code in `.lyr`) | `PascalCase` types, `camelCase` everything else |
 | Indentation | 4 spaces, no tabs |
 | Line length | Soft 100, hard 120 |
 | Trailing commas | Allowed in multi-line lists/blocks |
 | `var` (C#) | Prefer when type is obvious from RHS; use explicit type otherwise |
-| Comments | English, describing the technique and the logic. No justifications, no project history, no milestone or decision references. |
+| Comments | English, describing the technique and the logic. No justifications, no project history, no references to issues, decisions or plans. |
 
 For C# code, follow these rules manually. For Lyric code (`.lyr`) the formatter is the rule:
-`lyric fmt` writes the one form there is, and the repository's Lyric — `stdlib5`, `tests/std`, the
-Lyric 5 examples — is kept in it: CI runs `lyric fmt --check` over them and names a file that is
-not. The form is a contract: once code is formatted, a change of what the formatter writes is made
-only to fix a meaning it broke or to follow a rule written down, and it comes with a sentence in
-the CHANGELOG, since every package's next `lyric fmt` shows it.
+`lyric fmt` writes the one form there is, and the repository's Lyric (`stdlib5`, `tests/std`, the
+examples) is kept in it: CI runs `lyric fmt --check` over them and names a file that is not. The
+form is a contract: once code is formatted, a change of what the formatter writes is made only to
+fix a meaning it broke or to follow a rule written down, and it comes with a sentence in the
+CHANGELOG, since every package's next `lyric fmt` shows it.
 
 ### Diagnostics
 
@@ -133,20 +166,20 @@ A diagnostic is read by someone who wrote the program, not the compiler. Its mes
 
 - says what is wrong in one sentence, lowercase at its start and without a closing period, the
   names in single quotes (`'count'`, `'Option<int>'`), a dash written `—`;
-- names the program's own words — the token as written (`got ';'`), the type as the program
-  writes it —, never the compiler's (`got Semicolon`, a node's class);
-- cites no design document, decision, milestone or plan, and no chapter of the specification:
-  what a rule is, `lyric explain` says;
-- is said once: what follows from it — a second report of the same mistake, the recovery's
-  wreckage — is not reported (spec 16 §2).
+- names the program's own words (the token as written: `got ';'`; the type as the program writes
+  it), never the compiler's (`got Semicolon`, a node's class);
+- cites no design document, decision or plan, and no chapter of the specification: what a rule
+  is, `lyric explain` says;
+- is said once: what follows from it (a second report of the same mistake, the recovery's
+  wreckage) is not reported.
 
 Advice goes into a note (`help:`), a change the compiler can make into a suggestion with its
-applicability — `safe` only where the change is the whole remedy and keeps the meaning. A code
-holds one rule; a new rule gets a new code and a catalogue entry in `src/Lyric.Core/diagnostics.toml`
-with its explanation and a wrong and a right program, and a lint its red and green case in the
-suite. The house style the tests hold: `CatalogTests` (an entry for every code, its programs), the
-core tests' `DiagnosticTextTests` (no citation in a string), the CI's catalogue guard (Appendix A and
-the lint cases of the pinned specification).
+applicability: `safe` only where the change is the whole remedy and keeps the meaning. A code
+holds one rule; a new rule gets a new code and a catalogue entry in
+`src/Lyric.Core/diagnostics.toml` with its explanation and a wrong and a right program, and a
+lint its red and green case in the suite. Tests hold the house style: `CatalogTests` (an entry
+for every code, its programs), `DiagnosticTextTests` (no citation in a string), and the CI's
+catalogue guard against the pinned specification.
 
 ---
 
@@ -154,27 +187,37 @@ the lint cases of the pinned specification).
 
 Each subsystem has its own test project:
 
-- `tests/Lyric.Tests.Core/` — `SourceManager`, `DiagnosticEngine`, `Span`
-- `tests/Lyric.Tests.Lexing/` — tokenizer
-- `tests/Lyric.Tests.Parsing/` — AST construction
-- `tests/Lyric.Tests.Resolver/` — name resolution
-- `tests/Lyric.Tests.Sema/` — type checking
-- `tests/Lyric.Tests.Ir/` — AST to IR lowering
-- `tests/Lyric.Tests.Formatting/` — the formatter, over the whole corpus
-- `tests/Lyric.Tests.Lsp/` — the language server over the front end
-- `tests/Lyric5.Tests/` — the Lyric 5 runtime (C, built and run for every Tier 1 target)
-  and its toolchain driver
+- `tests/Lyric.Tests.Core/`: `SourceManager`, `DiagnosticEngine`, `Span`
+- `tests/Lyric.Tests.Lexing/`: tokenizer
+- `tests/Lyric.Tests.Parsing/`: AST construction
+- `tests/Lyric.Tests.Resolver/`: name resolution
+- `tests/Lyric.Tests.Sema/`: type checking
+- `tests/Lyric.Tests.Ir/`: AST to IR lowering
+- `tests/Lyric.Tests.Formatting/`: the formatter, over the whole corpus
+- `tests/Lyric.Tests.Lsp/`: the language server over the front end
+- `tests/Lyric5.Tests/`: the runtime (C, built and run for every Tier 1 target) and the
+  toolchain driver
 
-Tests use xUnit. Golden tests compare against snapshot files in
-`tests/<project>/golden/`; set `LYRIC_UPDATE_SNAPSHOTS=1` to rewrite them.
+Tests use xUnit. Golden tests compare against snapshot files in `tests/<project>/golden/`; set
+`LYRIC_UPDATE_SNAPSHOTS=1` to rewrite them.
 
-Before committing: `dotnet test` must pass.
+What CI runs:
+
+- **A pull request** runs what its diff reaches (`tooling/affected.toml`) and a fixed regression
+  group, on Linux x86-64.
+- **`develop` and `main` after a merge**, and a run started by hand, run everything on every
+  Tier 1 platform. A break the selection missed shows there; the run on `develop` is read after
+  every merge, before the next one.
+- A change to the runtime, or one whose tests build native programs, is run on every platform
+  by hand before it merges (`gh workflow run ci.yml --ref <branch>`).
+
+A new test is shown to fail without the change and to pass with it.
 
 ---
 
 ## Commits
 
-Conventional-ish, but loose. Format:
+Format:
 
 ```
 <area>: <short imperative description>
@@ -196,51 +239,37 @@ The area is the subsystem the change lands in.
 
 ## Releases
 
-Tags follow `vMAJOR.MINOR.PATCH` semver, with all three components written
-out from v1.0 on. Every release has an **annotated tag**; its message is the
-release note: what the version delivers, and what it cannot do yet.
+Tags follow `vMAJOR.MINOR.PATCH`, all three components written out. Every release has an
+**annotated tag** whose message is the release note, a GitHub release page, and an entry in
+[`CHANGELOG.md`](CHANGELOG.md). An entry lists what changed for someone *using* the toolchain:
+the language, the standard library, the command line, the tools. Compiler internals stay in
+`git log`.
 
-Two channels (design/v5/spec/11 T5):
-
-- **stable** — pushing an annotated `vX.Y.Z` tag runs `.github/workflows/release.yml`,
-  which packages the Tier 1 targets, signs them after the maintainer's approval
-  and publishes them as a GitHub release with the channel's signed index. A dispatch
-  on `main` is its dry run, ending in a draft. The first Lyric 5 release is `v5.0.0`;
-  the last Lyric 4 release was `v4.5.0`.
-- **dev** — `.github/workflows/dev.yml` builds and signs every push to `main` and
-  replaces what the rolling `dev` prerelease holds, versioned `5.0.0-dev.<date>+<sha>`.
-  **No promise of any kind**: this is where things are tried and grow before
-  they move into a stable release. There is no nightly channel. A dispatch on a
+- **stable**: a release is a pull request from `develop` (or a `hotfix/` branch) into `main` that
+  carries the version number and the changelog entry. Once it is merged and `main` is green, the
+  annotated tag `vX.Y.Z` is pushed; `.github/workflows/release.yml` packages the Tier 1 targets,
+  signs them after the maintainer's approval and publishes them with the channel's signed index.
+  A dispatch of that workflow on `main` is its dry run, ending in a draft.
+- **dev**: `.github/workflows/dev.yml` builds and signs every push to `develop` and replaces what
+  the rolling `dev` prerelease holds, versioned `X.Y.Z-dev.<date>+<sha>`. A dispatch on another
   branch tries the whole pipeline with a throw-away key and publishes nothing.
 
 The keys, and what to do when one is lost or has leaked, are in
-[`tooling/release-keys`](tooling/release-keys/README.md); the mirror, how it is set up and what to do
-when it fails, in [`tooling/mirror`](tooling/mirror/README.md).
-
-**The changelog starts at `v1.0.0`.** A changelog answers "what changed for me
-since last time", and that question presupposes something to be compatible with.
-Pre-1.0 there was no such promise, neither for the `.lyrbc` format nor for the
-language itself, so those releases carry their notes in their annotated tags and
-appear in no entry.
-
-From `v1.0.0` on, every release has three things: the tag, a GitHub release page,
-and an entry in [`CHANGELOG.md`](CHANGELOG.md). An entry lists what changed for
-someone USING the toolchain — the language, the standard library, the bytecode
-format, the command line, the embedding API. Compiler internals stay in `git log`.
+[`tooling/release-keys`](tooling/release-keys/README.md); the mirror, how it is set up and what to
+do when it fails, in [`tooling/mirror`](tooling/mirror/README.md).
 
 ---
 
 ## Development environment
 
-Runtime and backend work happens under **WSL2 (Arch Linux)**, with the
-repository in the WSL file system, and Windows as an equal CI target
-(design/v5/spec/00):
+Runtime and backend work happens under **WSL2 (Arch Linux)**, with the repository in the WSL file
+system, and Windows as an equal CI target:
 
 | Need | Tool |
 |---|---|
 | Compiler (C#) | .NET SDK 10 (`global.json`) |
 | C for release and cross builds | `zig cc` (version in `tooling/zig-version`) |
-| C with sanitizers (ASan, UBSan, TSan) | clang — `zig cc` ships no ASan/TSan runtime (measured, 01 C7) |
+| C with sanitizers (ASan, UBSan, TSan) | clang (`zig cc` ships no ASan/TSan runtime) |
 | Memory checking | valgrind; on Arch set `DEBUGINFOD_URLS=https://debuginfod.archlinux.org` (glibc is stripped) |
 | Debugging, profiling | gdb, lldb, perf |
 | GitHub | `gh` with the `workflow` scope (`gh auth refresh -s workflow`), or pushes that touch `.github/workflows` are refused |
@@ -249,4 +278,4 @@ repository in the WSL file system, and Windows as an equal CI target
 
 ## Questions
 
-Open a GitHub discussion, not an issue. Issues are for actionable work.
+Open a GitHub discussion, not an issue. Issues are for work.
