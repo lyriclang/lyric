@@ -108,11 +108,9 @@ fn aMapIsAnObjectWithStringKeysAndBytesAreBase64(): void throws Error {
     assertEq(try json.encode(Bytes { value = [104u8, 105u8] }), "\"aGk=\"");
     assertEq((try json.decode<Bytes>("\"aGk=\"")).value, [104u8, 105u8]);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try json.decode<Bytes>("\"!!\"");
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try json.decode<Bytes>("\"!!\"");
+        }) == DecodeErrorKind.Invalid
     );
     let scores = Map<string, int>.new();
     scores["a"] = 1;
@@ -134,18 +132,14 @@ fn anEnumIsItsNameOrAnObjectOfOneMember(): void throws Error {
         assertEq(try json.decode<Shape>(json.encode(s)), s);
     }
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try json.decode<Shape>("\"Blob\"");
-            }
-        ) == DecodeErrorKind.UnknownVariant
+        kindOf(() => {
+            let _ = try json.decode<Shape>("\"Blob\"");
+        }) == DecodeErrorKind.UnknownVariant
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try json.decode<Shape>("{\"Circle\": 1, \"Dot\": 2}");
-            }
-        ) == DecodeErrorKind.TypeMismatch
+        kindOf(() => {
+            let _ = try json.decode<Shape>("{\"Circle\": 1, \"Dot\": 2}");
+        }) == DecodeErrorKind.TypeMismatch
     );
     assertEq(try json.encode(Event.Moved(1, 2)), "{\"kind\":\"Moved\",\"0\":1,\"1\":2}");
     assertEq(
@@ -182,18 +176,14 @@ fn theTreeHoldsADocument(): void throws Error {
         }
     }
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try json.decode<int>("12345678901234567890");
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try json.decode<int>("12345678901234567890");
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try json.decode<int>("1.5");
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try json.decode<int>("1.5");
+        }) == DecodeErrorKind.Invalid
     );
 }
 

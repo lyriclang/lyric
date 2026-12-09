@@ -63,21 +63,17 @@ class Refusal :: [Error] {
 
 @Test
 fn assertThrowsGivesWhatWasThrown(): void {
-    let e = assertThrows(
-        () => {
-            throw Refusal { };
-        }
-    );
+    let e = assertThrows(() => {
+        throw Refusal { };
+    });
     assertEq(e.message(), "no");
 }
 
 @Test
 fn assertPanicsGivesWhatThePanicLeft(): void {
-    let p = assertPanics(
-        () => {
-            panic("boom");
-        }
-    );
+    let p = assertPanics(() => {
+        panic("boom");
+    });
     assertEq(p.message, "boom");
     assertEq(p.code, "LYR-RT0008");
 }
@@ -100,11 +96,9 @@ fn containment(): void {
     let xs = List<int>.new();
     xs.push(4);
     assertContains(xs, 4);
-    let p = assertPanics(
-        () => {
-            assertContains("abc", 'z');
-        }
-    );
+    let p = assertPanics(() => {
+        assertContains("abc", 'z');
+    });
     assertEq(p.message, "got \"abc\", expected to contain 'z'");
 }
 
@@ -113,25 +107,21 @@ fn emptiness(): void {
     let none: int[] = [];
     assertEmpty(none);
     assertEmpty(List<string>.new());
-    let p = assertPanics(
-        () => {
-            let one: int[] = [1];
-            assertEmpty(one);
-        }
-    );
+    let p = assertPanics(() => {
+        let one: int[] = [1];
+        assertEmpty(one);
+    });
     assertEq(p.message, "one = [1], expected nothing");
 }
 
 @Test
 fn aLongDifferenceIsPointedAt(): void {
-    let p = assertPanics(
-        () => {
-            assertEq(
-                "the quick brown fox jumps over the lazy dog",
-                "the quick brown fox jumps over the lazy cat"
-            );
-        }
-    );
+    let p = assertPanics(() => {
+        assertEq(
+            "the quick brown fox jumps over the lazy dog",
+            "the quick brown fox jumps over the lazy cat"
+        );
+    });
     assertEq(
         p.message,
         "got \"the quick brown fox jumps over the lazy dog\", expected \"the quick brown fox jumps over the lazy cat\""
@@ -142,29 +132,23 @@ fn aLongDifferenceIsPointedAt(): void {
 
 @Test
 fn aTextsFirstDifferentLineIsNamed(): void {
-    let p = assertPanics(
-        () => {
-            assertEq("one\ntwo\nthree", "one\ntoo\nthree");
-        }
-    );
+    let p = assertPanics(() => {
+        assertEq("one\ntwo\nthree", "one\ntoo\nthree");
+    });
     assertEq(
         p.message,
         "got \"one\\ntwo\\nthree\", expected \"one\\ntoo\\nthree\"\nline 2: \"two\", expected \"too\""
     );
-    let q = assertPanics(
-        () => {
-            assertEq("a\nb", "a\nb\nc");
-        }
-    );
+    let q = assertPanics(() => {
+        assertEq("a\nb", "a\nb\nc");
+    });
     assertEq(q.message, "got \"a\\nb\", expected \"a\\nb\\nc\"\nline 3: no line, expected \"c\"");
 }
 
 @Test
 fn aShortDifferenceNeedsNoPointer(): void {
-    let p = assertPanics(
-        () => {
-            assertEq(2 + 2, 5);
-        }
-    );
+    let p = assertPanics(() => {
+        assertEq(2 + 2, 5);
+    });
     assertEq(p.message, "2 + 2 = 4, expected 5");
 }

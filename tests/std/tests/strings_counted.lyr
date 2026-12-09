@@ -15,26 +15,18 @@ fn substringAndCharAtCountCharacters(): void {
 
 @Test
 fn substringAndCharAtPanicOutsideTheCharacters(): void {
-    let _ = assertPanics(
-        () => {
-            let _ = "abc".substring(2, 4);
-        }
-    );
-    let _ = assertPanics(
-        () => {
-            let _ = "abc".substring(2, 1);
-        }
-    );
-    let _ = assertPanics(
-        () => {
-            let _ = "abc".charAt(3);
-        }
-    );
-    let _ = assertPanics(
-        () => {
-            let _ = "abc".charAt(-1);
-        }
-    );
+    let _ = assertPanics(() => {
+        let _ = "abc".substring(2, 4);
+    });
+    let _ = assertPanics(() => {
+        let _ = "abc".substring(2, 1);
+    });
+    let _ = assertPanics(() => {
+        let _ = "abc".charAt(3);
+    });
+    let _ = assertPanics(() => {
+        let _ = "abc".charAt(-1);
+    });
 }
 
 @Test
@@ -48,11 +40,9 @@ fn charIndexAndBoundariesConvertBytesToCharacters(): void {
     assertTrue(s.isCharBoundary(6));
     assertFalse(s.isCharBoundary(7));
     assertFalse(s.isCharBoundary(-1));
-    let _ = assertPanics(
-        () => {
-            let _ = "héllo".charIndex(2);
-        }
-    );
+    let _ = assertPanics(() => {
+        let _ = "héllo".charIndex(2);
+    });
 }
 
 @Test
@@ -62,11 +52,9 @@ fn findFromSearchesFromAByte(): void {
     assertEq(s.findFrom("l", 4), 4);
     assertNull(s.findFrom("l", 5));
     assertEq(s.findFrom("", 6), 6);
-    let _ = assertPanics(
-        () => {
-            let _ = "héllo".findFrom("l", 2);
-        }
-    );
+    let _ = assertPanics(() => {
+        let _ = "héllo".findFrom("l", 2);
+    });
 }
 
 @Test
