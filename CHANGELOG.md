@@ -14,6 +14,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **`lyric lsp` no longer stalls on git:** a child process that does not redirect its standard input inherits the
+  server's, which is the editor's pipe with a read pending, and on Windows git then waited for a byte the client never wrote
+  or was killed after a minute. The package with a git dependency counted as missing and every file of it was analysed alone,
+  with hundreds of unknown-name findings. git, and the programs `lyric test` streams, now get a standard input of their own.
+- **A refusal of the moment is asked again:** the editor remembered a package that could not be loaded until its manifest
+  changed, even where git had only run into its time limit or was not on the PATH. It asks again at the next analysis.
+- **A package that cannot be loaded is said on its manifest:** one error on `lyric.toml` (or the file the refusal names), at
+  its line and column, withdrawn when the package loads. The files of the package then show their syntax errors only, instead
+  of findings about names of a dependency that could not be loaded.
 - **Nesting no longer takes the compiler down, on any thread:** `LYR-PAR0045` and `LYR-SEM0105` also answer when the
   stack runs out before their 192 levels. That covers what the bound never counted — `!!!!…`, blocks and `if`s inside
   each other, a long `else if` chain, patterns inside patterns, `a.b.c…` —, which ended in `Stack overflow` in every build.

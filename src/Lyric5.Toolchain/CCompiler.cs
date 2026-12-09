@@ -220,6 +220,7 @@ public static class ProcessRunner
     {
         var info = new ProcessStartInfo(file)
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Utf8,
@@ -234,6 +235,7 @@ public static class ProcessRunner
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (gate) output(e.Data); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (gate) error(e.Data); };
         if (!process.Start()) throw new InvalidOperationException($"could not start {file}");
+        process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.WaitForExit();

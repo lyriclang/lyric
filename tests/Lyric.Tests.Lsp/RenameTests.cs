@@ -39,7 +39,7 @@ public sealed class RenameTests : IDisposable
 
     private static CompileResult Check(params string[] paths)
     {
-        var unit = PackageUnit.Find(paths[0], out var refused) ?? throw new InvalidOperationException(refused);
+        var unit = PackageUnit.Find(paths[0], out var refused) ?? throw new InvalidOperationException(refused?.Text);
         return SourceCompiler.CheckProject(
             paths.Select(p => ScriptSource.FromDisk(p, unit.ModuleOf(p)!)).ToArray(), unit.Options);
     }
