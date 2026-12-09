@@ -10,6 +10,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **Nesting no longer takes the compiler down, on any thread:** `LYR-PAR0045` and `LYR-SEM0105` also answer when the
+  stack runs out before their 192 levels. That covers what the bound never counted — `!!!!…`, blocks and `if`s inside
+  each other, a long `else if` chain, patterns inside patterns, `a.b.c…` —, which ended in `Stack overflow` in every build.
+
 ## v5.0.0 — 2026-11-29
 
 **Lyric 5.0.0** is a major release moving the language to ahead-of-time native compilation through C (`zig cc`, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked `throws` error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified **`lyric`** CLI toolchain.
