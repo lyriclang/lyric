@@ -6,10 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for proposing a feature. Lyric has tight scope discipline
-        (see [CONTRIBUTING.md](https://github.com/lyriclang/lyric/blob/main/CONTRIBUTING.md)). Please fill
-        in all required fields honestly — vague ideas get parked without
-        action.
+        Thanks for proposing a feature. Please fill in all required fields
+        (see [CONTRIBUTING.md](https://github.com/lyriclang/lyric/blob/main/CONTRIBUTING.md)).
+        The more concrete the problem, the easier it is to decide.
 
   - type: textarea
     id: problem
@@ -78,9 +77,9 @@ body:
     attributes:
       label: When could this realistically land?
       options:
-        - "Before v1.0 (requires justification why this is a blocker, not a nice-to-have)"
-        - "Post-v1.0 (the default for almost every new feature)"
-        - "Unclear / experimental (will sit as an idea indefinitely)"
+        - "Next release (say why it cannot wait)"
+        - "A later release (the default)"
+        - "Unclear / experimental"
     validations:
       required: true
 
@@ -89,7 +88,7 @@ body:
     attributes:
       label: Confirmation
       options:
-        - label: "I have read CONTRIBUTING.md and understand the 7-day wait rule for any pre-v1.0 PR."
+        - label: "I have read CONTRIBUTING.md."
           required: true
         - label: "I confirm this is not just 'I saw it in another language and liked it' — there is a real Lyric-specific problem."
           required: true
