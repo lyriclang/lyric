@@ -33,6 +33,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   Such a query no longer walks the imports of the two hundred modules it attached, nor asks the disk about every
   name they import: in a package of about two hundred modules a completion went from about 1.4 s to about 0.1 s.
 
+---
+
+## v5.0.2 — 2026-12-10
+
+A patch release for the language server. No rule of the language changes.
+
 ### Fixed
 
 - **The language server no longer reports errors that are not there in a package with a macro site:** in the editor, a
