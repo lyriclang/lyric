@@ -165,6 +165,33 @@ public sealed class AnalysisService : IDisposable
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _published =
         new(DocumentUri.PathComparer);
 
+    /// <summary>A package's last complete check with the manifest and the lock it was made under.</summary>
+    private sealed record UnitSeed(PackageSeed Seed, DateTime ManifestWriteUtc, DateTime LockWriteUtc);
+
+    /// <summary>The last complete check of each package, by the unit's root: what a query on one of its
+    /// modules starts from (<see cref="PackageSeed"/>). Replaced by every package analysis that has a
+    /// model; it is not used once the manifest or the lock changed (<see cref="SeedFor"/>) and the
+    /// compiler itself refuses it for other options or another standard library
+    /// (<see cref="PackageSeed.Serves"/>).</summary>
+    private readonly ConcurrentDictionary<string, UnitSeed> _seeds = new(DocumentUri.PathComparer);
+
+    /// <summary>Set to <c>1</c> to answer every query without the seed: how the two are measured
+    /// against each other.</summary>
+    private static readonly bool NoPackageSeed = Environment.GetEnvironmentVariable("LYRIC_NO_PACKAGE_SEED") == "1";
+
+    private static (DateTime Manifest, DateTime Lock) StampsOf(PackageUnit unit) =>
+        (SafeWriteUtc(unit.ManifestFile), SafeWriteUtc(Path.Combine(unit.Root, PackageUnit.LockName)));
+
+    /// <summary>The check a query on a module of <paramref name="unit"/> may start from, or
+    /// <c>null</c>: none was made, the manifest or the lock is not as it was then, or the seed was
+    /// switched off.</summary>
+    public PackageSeed? SeedFor(PackageUnit unit)
+    {
+        if (NoPackageSeed || !_seeds.TryGetValue(Path.GetFullPath(unit.Root), out var held)) return null;
+        var (manifest, lockFile) = StampsOf(unit);
+        return manifest == held.ManifestWriteUtc && lockFile == held.LockWriteUtc ? held.Seed : null;
+    }
+
     /// <summary>
     /// The last analysis that produced a model, per file path.
     ///
@@ -295,6 +322,7 @@ public sealed class AnalysisService : IDisposable
         if (PackageUnit.IsManifest(path))
         {
             _unitCache.Clear();
+            _seeds.Clear();
             return;
         }
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -480,6 +508,8 @@ public sealed class AnalysisService : IDisposable
         if (directory is null) return default;
 
         var found = Lookup(path);
+        // a manifest that is refused leaves no package to start a query from
+        if (found.Unit is null && found.Root is not null) _seeds.TryRemove(found.Root, out _);
         await NoticeAsync(directory, found.Refused?.Text ?? string.Empty, MessageType.Error).ConfigureAwait(false);
         await ReportRefusalAsync(found.Root, found.Refused).ConfigureAwait(false);
         return found;
@@ -668,7 +698,10 @@ public sealed class AnalysisService : IDisposable
     {
         var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
         return unit?.ModuleOf(document.Path) is { } module
-            ? (Options(unit.Options, cancellationToken), module)
+            ? (Options(unit.Options, cancellationToken) with
+                {
+                    PackageSeed = SeedFor(unit),
+                }, module)
             : (Options(PackageUnit.SingleFileOptions(document.Path), cancellationToken), PackageUnit.SingleFileModule(document.Path));
     }
 
@@ -833,6 +866,7 @@ public sealed class AnalysisService : IDisposable
         }
 
         var options = Options(unit.Options, token) with { Progress = phases };
+        var stamps = StampsOf(unit); // of what this compile reads: taken before it starts
 
         // Off the caller's thread: the compile is synchronous and CPU-bound, and the caller is
         // either the read loop or a test.
@@ -844,6 +878,9 @@ public sealed class AnalysisService : IDisposable
 
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         Telemetry.RecordAnalysis(elapsed);
+        // An analysis without a model (a macro that fails, no root that could be read) says nothing
+        // about the package that the last one did not: it leaves the seed where it is.
+        if (result.Seed is { } packageSeed) _seeds[unitKey] = new UnitSeed(packageSeed, stamps.Manifest, stamps.Lock);
 
         // What 'lyric check -v' says of a build, said of each analysis in the client's log: where
         // an editor that waits spends its time.

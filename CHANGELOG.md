@@ -25,6 +25,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `lastCompletionModulesLoaded`, how many modules the last completion loaded through the module loader. A query that
   takes longer than a second writes one line to the client's log, `completion in main.lyr: 6858 ms (parse 3 ms, load
   2100 ms, …)`; what completion and signature help answer is unchanged.
+- **A completion or signature help in a package module starts from the package's last check:** the modules the buffer
+  imports are taken as the whole-package analysis checked them instead of being read, parsed and resolved again for
+  every keystroke, so such a query loads none of them. The answers are the same as before, and the seed is not used
+  when the manifest or lock changed, for other build options, or after a file of the standard library changed. The
+  status and the slow-query line show the seed's own work as a `seed` phase beside `load`.
 
 ### Fixed
 

@@ -155,6 +155,7 @@ public sealed class TypeChecker
         _progress = progress;
         _result = new TypeResult(cachedTypes);
         _result.ResolveBlockAnswer = BlockAnswerFor;
+        _result.BlockInWorld = BlockInWorld;
         _result.SourceText = comp.TextOf;
         _result.ConformanceBlock = ConformanceBlockFor;
         _result.BlockBinding = BlockBindingFor;
@@ -9553,7 +9554,7 @@ public sealed class TypeChecker
                 continue;
             }
             _currentModule = block.Module;
-            BindAssociatedTypes(target, block.Decl.Interfaces, block.MethodScope, block.Decl.Span, BlockToTarget(block, target));
+            BindAssociatedTypes(target, block.Decl.Interfaces, block.MethodScope, block.Decl.Span, BlockToTarget(block, target), block);
         }
         _currentModule = null;
         ResolveDelegatedCloseables();
@@ -9720,6 +9721,22 @@ public sealed class TypeChecker
                 $"'type {decl.Name}' answers an associated type and carries no bound — the interface that declares it says what every answer conforms to");
     }
 
+    private HashSet<ExtensionBlock>? _worldBlocks;
+    private int _worldBlockCount = -1;
+
+    /// <summary>Whether a block is one of this compilation's: what the tables of a parent result hold
+    /// about blocks of modules that are not attached here is not an answer.</summary>
+    private bool BlockInWorld(ExtensionBlock block)
+    {
+        var blocks = _comp.Extensions.Blocks;
+        if (_worldBlocks is null || _worldBlockCount != blocks.Count)
+        {
+            _worldBlocks = new HashSet<ExtensionBlock>(blocks, ReferenceEqualityComparer.Instance);
+            _worldBlockCount = blocks.Count;
+        }
+        return _worldBlocks.Contains(block);
+    }
+
     /// <summary>The questions in flight: a block's constraints asked while answering may ask again.</summary>
     private readonly HashSet<(AssociatedTypeSymbol, string)> _answerProbes = new();
 
@@ -9816,7 +9833,7 @@ public sealed class TypeChecker
     /// <param name="toTarget">A generic block's parameters as its target's own, its answers stored in the
     /// type's terms.</param>
     private void BindAssociatedTypes(TypeSymbol ts, TypeNode[] entries, SymbolTable answers, Span at,
-        Dictionary<GenericParamSymbol, LyrType>? toTarget = null)
+        Dictionary<GenericParamSymbol, LyrType>? toTarget = null, ExtensionBlock? block = null)
     {
         var asked = new HashSet<string>(StringComparer.Ordinal);
         var delegates = ReferenceEquals(answers, ts.Members) ? DeclaredDelegates(ts) : null;
@@ -9842,7 +9859,7 @@ public sealed class TypeChecker
                     {
                         var resolved = ResolveType(written, answers);
                         if (toTarget is not null) resolved = Substitute(resolved, toTarget);
-                        _result.BindAssociated(member, ts, instance, resolved);
+                        _result.BindAssociated(member, ts, instance, resolved, block);
                         _boundChecks.Add((member, resolved, SelfType(ts), answer.own.Declaration?.Span ?? NodeSpan(node), $"'{ts.Name}'"));
                         continue;
                     }
@@ -9850,7 +9867,7 @@ public sealed class TypeChecker
                     {
                         if (InferCloseableError(ts, answers, toTarget, member) is { } inferred)
                         {
-                            _result.BindAssociated(member, ts, instance, inferred);
+                            _result.BindAssociated(member, ts, instance, inferred, block);
                             _boundChecks.Add((member, inferred, SelfType(ts), NodeSpan(node), $"'{ts.Name}'"));
                             continue;
                         }
@@ -9863,12 +9880,12 @@ public sealed class TypeChecker
                     if (member.Declaration is AssociatedTypeDecl { Type: { } fallback })
                     {
                         _result.BindAssociated(member, ts, instance, Substitute(ResolveType(fallback, DeclarationScope(iface)),
-                            WithSelf(subst, iface, SelfType(ts))));
+                            WithSelf(subst, iface, SelfType(ts))), block);
                         continue;
                     }
                     _de.Report("LYR-SEM0128", Severity.Error, NodeSpan(node),
                         $"'{ts.Name}' does not say what '{iface.Name}'s associated type '{member.Name}' is — write 'type {member.Name} = …;'");
-                    _result.BindAssociated(member, ts, instance, LyrType.Error);
+                    _result.BindAssociated(member, ts, instance, LyrType.Error, block);
                 }
             }
         }

@@ -278,49 +278,74 @@ public sealed class TypeResult
     public Func<LyrType, TypeSymbol, ExtensionBlock?>? BlanketBlockFor { get; internal set; }
 
     /// <summary>Per-compilation associated-type answers (keeps shared stdlib symbols immutable).</summary>
-    private readonly Dictionary<AssociatedTypeSymbol, Dictionary<TypeSymbol, List<(LyrType Instance, LyrType Answer)>>> _assocAnswers =
+    private readonly Dictionary<AssociatedTypeSymbol, Dictionary<TypeSymbol, List<(LyrType Instance, LyrType Answer, ExtensionBlock? Block)>>> _assocAnswers =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> _blockAnswers = [];
     private readonly HashSet<FunctionDecl> _metaDefaults = new(ReferenceEqualityComparer.Instance);
 
     internal Func<AssociatedTypeSymbol, LyrType, LyrType?>? ResolveBlockAnswer { get; set; }
 
-    public void BindAssociated(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType instance, LyrType answer)
+    /// <summary>Records what <paramref name="conformer"/> answers for <paramref name="member"/> at
+    /// <paramref name="instance"/>. <paramref name="block"/> is the block that gave the conformance,
+    /// where one did: the symbol of the conformer is the same in every check that holds it, and the
+    /// block is what says whose answer this is (see <see cref="BlockInWorld"/>).</summary>
+    public void BindAssociated(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType instance, LyrType answer,
+        ExtensionBlock? block = null)
     {
         if (!_assocAnswers.TryGetValue(member, out var byConformer))
-            _assocAnswers[member] = byConformer = new Dictionary<TypeSymbol, List<(LyrType, LyrType)>>(ReferenceEqualityComparer.Instance);
+            _assocAnswers[member] = byConformer = new Dictionary<TypeSymbol, List<(LyrType, LyrType, ExtensionBlock?)>>(ReferenceEqualityComparer.Instance);
         if (!byConformer.TryGetValue(conformer, out var list))
-            byConformer[conformer] = list = new List<(LyrType, LyrType)>();
-        list.Add((instance, answer));
+            byConformer[conformer] = list = new List<(LyrType, LyrType, ExtensionBlock?)>();
+        list.Add((instance, answer, block));
     }
 
-    public LyrType? AssociatedAnswer(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType? instance, bool exact = false)
+    public LyrType? AssociatedAnswer(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType? instance, bool exact = false) =>
+        AssociatedAnswer(member, conformer, instance, exact, null);
+
+    /// <param name="visible">What the asking result — the leaf of the chain — allows of the blocks a
+    /// parent recorded; <c>null</c> at the leaf itself, whose own answers all count.</param>
+    private LyrType? AssociatedAnswer(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType? instance, bool exact,
+        Func<ExtensionBlock, bool>? visible)
     {
         if (_assocAnswers.TryGetValue(member, out var byConformer)
             && byConformer.TryGetValue(conformer, out var list) && list.Count > 0)
         {
+            var seen = visible is null ? list : list.Where(e => e.Block is null || visible(e.Block)).ToList();
             if (instance is not null)
-                foreach (var (at, answer) in list)
+                foreach (var (at, answer, _) in seen)
                     if (LyrType.Equal(at, instance)) return answer;
-            if (!exact) return list[0].Answer;
+            if (!exact && seen.Count > 0) return seen[0].Answer;
         }
-        return _parent?.AssociatedAnswer(member, conformer, instance, exact);
+        return _parent?.AssociatedAnswer(member, conformer, instance, exact, visible ?? BlockInWorld);
     }
 
-    public LyrType? BuiltinAssociatedAnswer(AssociatedTypeSymbol member, string name, LyrType? instance)
+    public LyrType? BuiltinAssociatedAnswer(AssociatedTypeSymbol member, string name, LyrType? instance) =>
+        BuiltinAssociatedAnswer(member, name, instance, null);
+
+    private LyrType? BuiltinAssociatedAnswer(AssociatedTypeSymbol member, string name, LyrType? instance,
+        Func<ExtensionBlock, bool>? visible)
     {
         if (_assocAnswers.TryGetValue(member, out var byConformer))
             foreach (var conformer in byConformer.Keys)
-                if (conformer.Kind == TypeSymbolKind.Builtin && conformer.Name == name)
-                    return AssociatedAnswer(member, conformer, instance);
-        return _parent?.BuiltinAssociatedAnswer(member, name, instance);
+                if (conformer.Kind == TypeSymbolKind.Builtin && conformer.Name == name
+                    && AssociatedAnswer(member, conformer, instance, false, visible) is { } answered)
+                    return answered;
+        return _parent?.BuiltinAssociatedAnswer(member, name, instance, visible ?? BlockInWorld);
     }
 
     public void RecordBlockAnswer(AssociatedTypeSymbol member, ExtensionBlock block, LyrType answer) =>
         _blockAnswers.Add((member, block, answer));
 
+    /// <summary>Whether a block that an earlier check recorded — in a parent — is in the world of this
+    /// one. A package's last check recorded the blocks of every module of the package; a query that
+    /// starts from it has attached only the modules its buffer imports, and an answer or a
+    /// conformance of another module's block would be one the buffer cannot see. Unset: all are.</summary>
+    internal Func<ExtensionBlock, bool>? BlockInWorld { get; set; }
+
+    private bool InWorld(ExtensionBlock block) => BlockInWorld?.Invoke(block) ?? true;
+
     public IEnumerable<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> AllBlockAnswers =>
-        _parent is null ? _blockAnswers : _blockAnswers.Concat(_parent.AllBlockAnswers);
+        _parent is null ? _blockAnswers : _blockAnswers.Concat(_parent.AllBlockAnswers.Where(a => InWorld(a.Block)));
 
     public IEnumerable<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> OwnBlockAnswers =>
         _blockAnswers;
@@ -357,7 +382,7 @@ public sealed class TypeResult
         || (_parent?.BlockConformanceRecorded(instance, iface, block) ?? false);
 
     private IEnumerable<(LyrType Instance, TypeSymbol Iface, ExtensionBlock Block)> AllBlockConformances =>
-        _parent is null ? _blockConformances : _blockConformances.Concat(_parent.AllBlockConformances);
+        _parent is null ? _blockConformances : _blockConformances.Concat(_parent.AllBlockConformances.Where(e => InWorld(e.Block)));
 
     /// <summary>The conformances a block on a shape or a blanket block gave a shape (05 §13 rules 6,
     /// 8), as the sema proved them: a value of the interface is made from the shape in a box.</summary>

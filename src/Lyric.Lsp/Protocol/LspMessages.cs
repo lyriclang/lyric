@@ -1311,6 +1311,9 @@ public sealed record QueryPhasesStatus
     public PhaseLatency Std { get; init; } = new();
     public PhaseLatency Read { get; init; } = new();
     public PhaseLatency Parse { get; init; } = new();
+    /// <summary>Choosing and attaching the modules of the package's last check; zero for a query
+    /// that had none.</summary>
+    public PhaseLatency Seed { get; init; } = new();
     public PhaseLatency Load { get; init; } = new();
     public PhaseLatency Resolve { get; init; } = new();
     public PhaseLatency Check { get; init; } = new();
