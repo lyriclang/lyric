@@ -26,6 +26,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   takes longer than a second writes one line to the client's log, `completion in main.lyr: 6858 ms (parse 3 ms, load
   2100 ms, …)`; what completion and signature help answer is unchanged.
 
+### Fixed
+
+- **The language server no longer fails on a package with a macro site:** analysing a package whose modules expand a
+  macro ended in an internal error (`ir: type not lowerable in current version: <error>`) and the package showed no
+  diagnostics. The round that runs the macros now checks against the cached standard library like the final check does.
+- **A constant of the standard library reads as its type in the editor:** a `static let` of a std type (`Sha256.size`)
+  or a module-level `let` of std (`profile`) was typed as the error type in the language server, so a wrong use of it was
+  not reported and a completion on it offered nothing.
+
 ---
 
 ## v5.0.1 — 2026-12-10
