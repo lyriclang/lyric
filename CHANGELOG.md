@@ -19,6 +19,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   was put on lines of its own, `each(` / `(x) => {` … `}` / `);`. Where what stands before the
   block does not fit on the line, the arguments still go one to a line. Six files of the standard
   library are reformatted; run `lyric fmt` once over a package to follow.
+- **The language server says where a completion or signature help spends its time:** `lyric/serverStatus` carries
+  `completionPhases` and `signatureHelpPhases`, the p50 and p95 in milliseconds of each phase of the compile behind the
+  query (`std`, `read`, `parse`, `load`, `resolve`, `check`) over the window of the existing totals, and
+  `lastCompletionModulesLoaded`, how many modules the last completion loaded through the module loader. A query that
+  takes longer than a second writes one line to the client's log, `completion in main.lyr: 6858 ms (parse 3 ms, load
+  2100 ms, …)`; what completion and signature help answer is unchanged.
 
 ### Fixed
 

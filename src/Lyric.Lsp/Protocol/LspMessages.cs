@@ -1292,6 +1292,34 @@ public sealed record ServerStatusResult
 
     /// <summary>How many analyses were begun, withdrawn ones included.</summary>
     public long AnalysisStarts { get; init; }
+
+    /// <summary>Where the compile behind a completion spends its time, per phase, over the same window
+    /// as <see cref="CompletionP50Ms"/>.</summary>
+    public QueryPhasesStatus CompletionPhases { get; init; } = new();
+
+    /// <summary>The same for signature help.</summary>
+    public QueryPhasesStatus SignatureHelpPhases { get; init; } = new();
+
+    /// <summary>How many modules the module loader supplied to the last completion's compile.</summary>
+    public int LastCompletionModulesLoaded { get; init; }
+}
+
+/// <summary>Latency percentiles of each phase of the compile behind one kind of query, in
+/// milliseconds; a phase the compile did not run counts as zero.</summary>
+public sealed record QueryPhasesStatus
+{
+    public PhaseLatency Std { get; init; } = new();
+    public PhaseLatency Read { get; init; } = new();
+    public PhaseLatency Parse { get; init; } = new();
+    public PhaseLatency Load { get; init; } = new();
+    public PhaseLatency Resolve { get; init; } = new();
+    public PhaseLatency Check { get; init; } = new();
+}
+
+public sealed record PhaseLatency
+{
+    public double P50Ms { get; init; }
+    public double P95Ms { get; init; }
 }
 
 /// <summary>The method names this server reacts to, so a typo is a compile error rather than a

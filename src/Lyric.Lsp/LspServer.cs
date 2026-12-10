@@ -34,6 +34,10 @@ public sealed record LspServerOptions
     /// <summary>How the package of a file is found; <c>null</c> is <see cref="PackageUnit.Find"/>.
     /// A seam for tests of what the server does with a refusal.</summary>
     public PackageUnit.Finder? FindPackage { get; init; }
+
+    /// <summary>How long a completion or signature-help query may take before it is written to the
+    /// client's log; a seam for tests, which cannot depend on a query being slow.</summary>
+    public TimeSpan SlowQuery { get; init; } = AnalysisService.SlowQueryThreshold;
 }
 
 /// <summary>
@@ -146,7 +150,8 @@ public sealed class LspServer : IDisposable
             BeginProgress,
             _options.ProgressDelay,
             OnAnalysisCompleteAsync,
-            _options.FindPackage);
+            _options.FindPackage,
+            _options.SlowQuery);
     }
 
     /// <summary>

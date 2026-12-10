@@ -22,6 +22,10 @@ public sealed class LspTelemetry
     private int _signatureCount;
     private int _signatureCursor;
 
+    private readonly PhaseRings _completionPhases = new();
+    private readonly PhaseRings _signaturePhases = new();
+    private int _lastCompletionModulesLoaded;
+
     private long _analysisStarts;
     private long _packageCacheHits;
     private long _packageCacheMisses;
@@ -36,6 +40,19 @@ public sealed class LspTelemetry
 
     public void RecordSignatureHelp(TimeSpan duration) =>
         Record(_signatureSamples, ref _signatureCount, ref _signatureCursor, duration.TotalMilliseconds);
+
+    /// <summary>The phases of the compile behind a completion, recorded beside its total so the two
+    /// cover the same window.</summary>
+    public void RecordCompletionPhases(QueryCost cost)
+    {
+        lock (_gate) _completionPhases.Record(cost);
+        Volatile.Write(ref _lastCompletionModulesLoaded, cost.ModulesLoaded);
+    }
+
+    public void RecordSignatureHelpPhases(QueryCost cost)
+    {
+        lock (_gate) _signaturePhases.Record(cost);
+    }
 
     /// <summary>An analysis was begun — counted at its start, so a run that a newer one withdraws is
     /// in the count although it never records a duration.</summary>
@@ -60,11 +77,14 @@ public sealed class LspTelemetry
         long stdlibCacheHits = 0, long stdlibCacheMisses = 0)
     {
         double a50, a95, c50, c95, s50, s95;
+        QueryPhasesStatus completionPhases, signaturePhases;
         lock (_gate)
         {
             (a50, a95) = Percentiles(_analysisSamples, _analysisCount);
             (c50, c95) = Percentiles(_completionSamples, _completionCount);
             (s50, s95) = Percentiles(_signatureSamples, _signatureCount);
+            completionPhases = _completionPhases.Snapshot();
+            signaturePhases = _signaturePhases.Snapshot();
         }
 
         return new ServerStatusResult
@@ -87,7 +107,47 @@ public sealed class LspTelemetry
             SignatureHelpP50Ms = Math.Round(s50, 2),
             SignatureHelpP95Ms = Math.Round(s95, 2),
             AnalysisStarts = Interlocked.Read(ref _analysisStarts),
+            CompletionPhases = completionPhases,
+            SignatureHelpPhases = signaturePhases,
+            LastCompletionModulesLoaded = Volatile.Read(ref _lastCompletionModulesLoaded),
         };
+    }
+
+    /// <summary>One window of samples per phase of a compile, as long as the totals'; the caller
+    /// holds the telemetry's lock.</summary>
+    private sealed class PhaseRings
+    {
+        private readonly double[][] _samples = QueryCost.PhaseNames.Select(_ => new double[WindowSize]).ToArray();
+        private int _count;
+        private int _cursor;
+
+        public void Record(QueryCost cost)
+        {
+            for (var i = 0; i < _samples.Length; i++)
+            {
+                var phase = QueryCost.PhaseNames[i];
+                var ms = 0.0;
+                foreach (var (name, time) in cost.Phases)
+                    if (name == phase) ms += time.TotalMilliseconds;
+                _samples[i][_cursor] = ms;
+            }
+            _cursor = (_cursor + 1) % WindowSize;
+            if (_count < WindowSize) _count++;
+        }
+
+        public QueryPhasesStatus Snapshot()
+        {
+            PhaseLatency Of(string phase)
+            {
+                var (p50, p95) = Percentiles(_samples[QueryCost.PhaseNames.ToList().IndexOf(phase)], _count);
+                return new PhaseLatency { P50Ms = Math.Round(p50, 2), P95Ms = Math.Round(p95, 2) };
+            }
+            return new QueryPhasesStatus
+            {
+                Std = Of("std"), Read = Of("read"), Parse = Of("parse"),
+                Load = Of("load"), Resolve = Of("resolve"), Check = Of("check"),
+            };
+        }
     }
 
     private static (double P50, double P95) Percentiles(double[] ring, int count)

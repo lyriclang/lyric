@@ -215,6 +215,12 @@ public sealed class AnalysisService : IDisposable
     /// <summary>How long a later analysis runs before it is shown; see <see cref="AnalysisPhases"/>.</summary>
     private readonly TimeSpan _progressDelay;
 
+    /// <summary>How long a completion or signature-help query may take before it is written to the
+    /// client's log; shorter ones say nothing.</summary>
+    public static readonly TimeSpan SlowQueryThreshold = TimeSpan.FromSeconds(1);
+
+    private readonly TimeSpan _slowQuery;
+
     private bool _disposed;
 
     private readonly PackageUnit.Finder _findPackage;
@@ -234,8 +240,10 @@ public sealed class AnalysisService : IDisposable
         Func<string, IAnalysisProgress?>? progress = null,
         TimeSpan? progressDelay = null,
         Func<CancellationToken, Task>? onAnalysisComplete = null,
-        PackageUnit.Finder? findPackage = null)
+        PackageUnit.Finder? findPackage = null,
+        TimeSpan? slowQuery = null)
     {
+        _slowQuery = slowQuery ?? SlowQueryThreshold;
         _findPackage = findPackage ?? PackageUnit.Find;
         _toolVersion = toolVersion;
         _progress = progress;
@@ -422,8 +430,22 @@ public sealed class AnalysisService : IDisposable
     /// <summary>One analysis's time, phase by phase, as a line of the log.</summary>
     internal static string Timings(string unit, int modules, IReadOnlyList<(string Phase, TimeSpan Time)>? phases, TimeSpan total)
     {
-        var parts = phases is null ? "" : " (" + string.Join(", ", phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms")) + ")";
-        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{parts}";
+        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{PhaseList(phases)}";
+    }
+
+    private static string PhaseList(IReadOnlyList<(string Phase, TimeSpan Time)>? phases) =>
+        phases is null ? "" : " (" + string.Join(", ", phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms")) + ")";
+
+    /// <summary>The log line of a query that took <paramref name="total"/>, in the form of the
+    /// package analysis's, so the two read alike.</summary>
+    public static string SlowQuery(string kind, string file, TimeSpan total, IReadOnlyList<(string Phase, TimeSpan Time)>? phases) =>
+        $"{kind} in {file}: {total.TotalMilliseconds:F0} ms{PhaseList(phases)}";
+
+    private async Task LogIfSlowAsync(string kind, string path, TimeSpan total, QueryCost? cost)
+    {
+        if (total < _slowQuery) return;
+        await SafeLogAsync(SlowQuery(kind, Path.GetFileName(path), total, cost?.Phases), MessageType.Log)
+            .ConfigureAwait(false);
     }
 
     private void Release(string key, CancellationTokenSource source)
@@ -689,10 +711,15 @@ public sealed class AnalysisService : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var (options, module) = await OptionsForAsync(document, cancellationToken).ConfigureAwait(false);
 
+        QueryCost? cost = null;
         var items = await Task.Run(
-            () => CompletionProvider.At(document.Path, document.Text, offset, options, module, snippetSupport, SymbolIndex),
+            () => CompletionProvider.At(document.Path, document.Text, offset, options, module, snippetSupport, SymbolIndex,
+                measured: measured => cost = measured),
             cancellationToken).ConfigureAwait(false);
-        Telemetry.RecordCompletion(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        Telemetry.RecordCompletion(elapsed);
+        if (cost is not null) Telemetry.RecordCompletionPhases(cost);
+        await LogIfSlowAsync("completion", document.Path, elapsed, cost).ConfigureAwait(false);
         return items;
     }
 
@@ -707,10 +734,15 @@ public sealed class AnalysisService : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var (options, module) = await OptionsForAsync(document, cancellationToken).ConfigureAwait(false);
 
+        QueryCost? cost = null;
         var help = await Task.Run(
-            () => SignatureHelpProvider.At(document.Path, document.Text, offset, options, module),
+            () => SignatureHelpProvider.At(document.Path, document.Text, offset, options, module,
+                measured: measured => cost = measured),
             cancellationToken).ConfigureAwait(false);
-        Telemetry.RecordSignatureHelp(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        Telemetry.RecordSignatureHelp(elapsed);
+        if (cost is not null) Telemetry.RecordSignatureHelpPhases(cost);
+        await LogIfSlowAsync("signature help", document.Path, elapsed, cost).ConfigureAwait(false);
         return help;
     }
 
