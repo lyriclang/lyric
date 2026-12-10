@@ -20,6 +20,7 @@
 <div class="sidebar-bar"><span class="where">Releases</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="#unreleased">Unreleased</a></li>
+<li><a href="#v5.0.1-2026-12-10">v5.0.1 — 2026-12-10</a></li>
 <li><a href="#v5.0.0-2026-11-29">v5.0.0 — 2026-11-29</a></li>
 <li><a href="#v4.6.0-never-released">v4.6.0 — never released</a></li>
 <li><a href="#v4.5.0-2026-09-22">v4.5.0 — 2026-09-22</a></li>
@@ -112,6 +113,9 @@ was put on lines of its own, <code>each(</code> / <code>(x) =&gt; {</code> … <
 block does not fit on the line, the arguments still go one to a line. Six files of the standard
 library are reformatted; run <code>lyric fmt</code> once over a package to follow.</li>
 </ul>
+<hr />
+<h2 id="v5.0.1-2026-12-10">v5.0.1 — 2026-12-10<a class="heading-anchor" href="#v5.0.1-2026-12-10" aria-label="Link to this section">#</a></h2>
+<p>A patch release for the language server and one compiler crash. No rule of the language changes.</p>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Rename keeps <code>Point { x }</code> meaning what it meant:</strong> the shorthand initializer names a field and a local with one
@@ -171,7 +175,6 @@ binding deleted that. Literals, names and tuples or arrays of them are still del
 <li><strong><code>lyric/serverStatus</code> reports the latency of signature help</strong> (<code>signatureHelpP50Ms</code>, <code>signatureHelpP95Ms</code>) beside
 completion's, and the number of analyses begun (<code>analysisStarts</code>).</li>
 </ul>
-<hr />
 <h2 id="v5.0.0-2026-11-29">v5.0.0 — 2026-11-29<a class="heading-anchor" href="#v5.0.0-2026-11-29" aria-label="Link to this section">#</a></h2>
 <p><strong>Lyric 5.0.0</strong> is a major release moving the language to ahead-of-time native compilation through C (<code>zig cc</code>, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked <code>throws</code> error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified <strong><code>lyric</code></strong> CLI toolchain.</p>
 <p>The 4.x bytecode line ended at v4.5.0 and continues independently as <a href="https://github.com/lyriclang/lyric-script">lyriclang/lyric-script</a>.</p>
