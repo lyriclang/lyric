@@ -197,7 +197,9 @@ public class LspCommandTests
             @params = new { textDocument = new { uri = new Uri(entry).AbsoluteUri, languageId = "lyric", version = 1, text = main } },
         }));
 
-        // Nothing more is sent. A stalled git takes a minute; the analysis is due in twenty seconds.
+        // Nothing more is sent. A stalled git is killed after a minute, and the package is then said
+        // to be unreadable on its manifest: that publish ends the wait as well, and fails below. The
+        // limit is for a loaded machine, on which the first analysis alone takes its time.
         var seen = new List<(string Uri, JsonElement Diagnostics)>();
         var task = Task.Run(() =>
         {
@@ -207,18 +209,19 @@ public class LspCommandTests
                 if (!message.TryGetProperty("method", out var method) || method.GetString() != "textDocument/publishDiagnostics") continue;
                 var parameters = message.GetProperty("params");
                 lock (seen) seen.Add((parameters.GetProperty("uri").GetString()!, parameters.GetProperty("diagnostics").Clone()));
-                if (seen[^1].Uri.EndsWith("/src/util.lyr", StringComparison.Ordinal)) return;
+                if (seen[^1].Uri.EndsWith("/src/util.lyr", StringComparison.Ordinal)
+                    || seen[^1].Uri.EndsWith("/lyric.toml", StringComparison.Ordinal)) return;
             }
         });
-        var answered = task.Wait(TimeSpan.FromSeconds(20));
+        var answered = task.Wait(TimeSpan.FromMinutes(3));
         if (!answered) server.Kill(entireProcessTree: true);
         string[] uris;
         lock (seen) uris = seen.Select(p => p.Uri).ToArray();
-        Assert.True(answered, "no analysis of the package within 20 s; published so far: " + string.Join(", ", uris));
+        Assert.True(answered, "no analysis of the package within 3 minutes; published so far: " + string.Join(", ", uris));
 
+        Assert.DoesNotContain(seen, p => p.Uri.EndsWith("/lyric.toml", StringComparison.Ordinal));
         var finding = Assert.Single(seen[^1].Diagnostics.EnumerateArray());
         Assert.StartsWith("LYR-SEM", finding.GetProperty("code").GetString());
-        Assert.DoesNotContain(seen, p => p.Uri.EndsWith("/lyric.toml", StringComparison.Ordinal));
         foreach (var published in seen.Where(p => p.Uri.EndsWith("/src/main.lyr", StringComparison.Ordinal)))
             Assert.Empty(published.Diagnostics.EnumerateArray());
 

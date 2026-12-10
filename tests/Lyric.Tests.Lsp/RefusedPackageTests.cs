@@ -129,8 +129,16 @@ public sealed class RefusedPackageTests : IDisposable
         // compilation that holds the dependency says, now arrives on the entry.
         await harness.NotifyAsync(LspMethods.DidChange, DidChange(EntryUri, 2,
             "import engine.input { keyDown };\n\nfn main(): int { return keyDown(1); }\n"));
-        var after = await PublishedAsync(harness, EntryUri);
-        Assert.NotEmpty(after[EntryUri].EnumerateArray());
+        // The repaired manifest started a run of its own, which publishes the entry as it was
+        // opened; what is asked about is the text sent after it, so the publish of that version.
+        JsonElement after;
+        do
+        {
+            after = (await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics)).GetProperty("params");
+        }
+        while (after.GetProperty("uri").GetString() != EntryUri
+               || !after.TryGetProperty("version", out var version) || version.GetInt32() != 2);
+        Assert.NotEmpty(after.GetProperty("diagnostics").EnumerateArray());
     }
 
     [Fact]
