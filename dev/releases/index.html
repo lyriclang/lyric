@@ -114,12 +114,26 @@ library are reformatted; run <code>lyric fmt</code> once over a package to follo
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>Rename keeps <code>Point { x }</code> meaning what it meant:</strong> the shorthand initializer names a field and a local with one
+word, and rename wrote the new name over both. It now writes the shorthand out: renaming the field gives
+<code>Point { width = x }</code>, renaming the local gives <code>Point { x = val }</code>.</li>
+<li><strong>Rename leaves the name an alias gives:</strong> with <code>import m { f as g }</code>, renaming <code>f</code> rewrote every <code>g()</code> to the new name
+and left <code>as g</code> behind. The leaf <code>f</code> is renamed; <code>g</code> and its uses stay. Every edit now checks that the text it
+replaces is the old name, and a rename that would write over anything else is refused with the file and line.</li>
+<li><strong>Rename refuses a field that a pattern reads:</strong> <code>Point { x }</code> in a pattern names the field and was left behind. The
+rename is refused with the line instead of leaving a program that does not compile.</li>
+<li><strong>Rename and prepare-rename say why they cannot answer:</strong> a file that does not parse is &quot;the file does not parse; rename
+needs a file without syntax errors&quot;, a file without an analysis is &quot;the file has not been analysed&quot;, and &quot;content
+modified&quot; is left for a text that moved on while the request waited.</li>
+<li><strong><code>LYR-SEM0215</code> (naming) no longer carries a fix that renames only the declaration:</strong> applying it, in the editor or with
+<code>lyric fix</code>, broke every use. The suggested name stays in the note, and the editor offers &quot;Rename 'a' to 'b' everywhere&quot;,
+the rename of the declaration and all its uses.</li>
 <li><strong>The editor's quick fixes, organize-imports and rename are computed on the text it holds now:</strong> the findings and the last
 analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
 code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
 syntax alone answers is offered. <code>source.organizeImports</code> and the position of a new import are computed on the syntax of
 the buffer itself, so they are right while the rest of the file does not check. Rename and prepare-rename wait the same
-way, and answer &quot;content modified&quot; instead of edits when the text has a syntax error and only an older analysis exists.</li>
+way, and refuse instead of answering from an older analysis when the text has a syntax error.</li>
 <li><strong>A new import no longer goes above the module's documentation or its header:</strong> with no import in the file it is written
 after <code>module;</code>, else after the leading <code>//!</code> lines — in the quick fix and in completion's auto-import alike.</li>
 <li><strong>Edits are versioned for clients that read it:</strong> a client that announces <code>workspace.workspaceEdit.documentChanges</code> gets the
