@@ -72,16 +72,19 @@ internal sealed partial class WarningAnalyzer
                 $"the module '{module.FullName}' has capitals in its name: a module is named in lower case",
                 DiagnosticNote.Help($"'{last.ToLowerInvariant()}'"));
 
-        void Type(string name, Span at) { if (!Pascal(name)) Say(name, at, "a type", ToPascal(name), "PascalCase"); }
-        void Value(string name, Span at, string what) { if (!Camel(name)) Say(name, at, what, ToCamel(name), "camelCase"); }
+        void Type(string name, Span at) => Named(name, at, "a type", NameForm.Pascal);
+        void Value(string name, Span at, string what) => Named(name, at, what, NameForm.Camel);
         // the name where it is declared; its uses are the editor's rename, so a reader decides
-        void Say(string name, Span at, string what, string better, string form)
+        void Named(string name, Span at, string what, NameForm form)
         {
+            if (NamingConvention.Conforms(name, form)) return;
+            var better = NamingConvention.Suggest(name, form);
+            var shown = form == NameForm.Pascal ? "PascalCase" : "camelCase";
+            var message = $"'{name}' is {what}, and {what[2..]}s are named in {shown}";
             if (string.Equals(better, name, StringComparison.Ordinal))
-                _de.Report("LYR-SEM0215", Severity.Warning, at, $"'{name}' is {what}, and {what[2..]}s are named in {form}");
+                _de.Report("LYR-SEM0215", Severity.Warning, at, message);
             else
-                _de.Report("LYR-SEM0215", Severity.Warning, at, $"'{name}' is {what}, and {what[2..]}s are named in {form}",
-                    DiagnosticNote.Suggest($"'{better}'", new Replacement(at, better, Applicability.NeedsReview)));
+                _de.Report("LYR-SEM0215", Severity.Warning, at, message, DiagnosticNote.Help($"'{better}'"));
         }
         void Generics(GenericParam[] generics) { foreach (var g in generics) Type(g.Name, g.NameSpan); }
         void Function(FunctionDecl f)
@@ -128,7 +131,7 @@ internal sealed partial class WarningAnalyzer
                     Generics(e.Generics);
                     foreach (var v in e.Variants)
                     {
-                        if (!Pascal(v.Name)) Say(v.Name, v.NameSpan, "a variant", ToPascal(v.Name), "PascalCase");
+                        Named(v.Name, v.NameSpan, "a variant", NameForm.Pascal);
                         foreach (var field in v.StructFields ?? []) Value(field.Name, field.NameSpan, "a field");
                     }
                     foreach (var f in e.Methods) Function(f);
@@ -138,38 +141,6 @@ internal sealed partial class WarningAnalyzer
                 case TypeAliasDecl t: Type(t.Name, t.NameSpan); break;
                 case GlobalBindingDecl g: Value(g.Name, g.NameSpan, "a module binding"); break;
             }
-    }
-
-    private static string Bare(string name) => name.TrimStart('_');
-
-    private static bool Pascal(string name) =>
-        Bare(name) is var bare && (bare.Length == 0 || char.IsUpper(bare[0]) && !Underscored(bare));
-
-    private static bool Camel(string name) =>
-        Bare(name) is var bare && (bare.Length == 0 || char.IsLower(bare[0]) && !Underscored(bare));
-
-    /// <summary>Whether a <c>_</c> joins words; one between two digits, <c>X86_64</c>, keeps a number apart.</summary>
-    private static bool Underscored(string name)
-    {
-        for (var i = 0; i < name.Length; i++)
-            if (name[i] == '_' && !(i > 0 && i + 1 < name.Length && char.IsDigit(name[i - 1]) && char.IsDigit(name[i + 1])))
-                return true;
-        return false;
-    }
-
-    /// <summary>The words of a name: split at <c>_</c>, a word in capitals read as a word.</summary>
-    private static IEnumerable<string> Words(string name) =>
-        Bare(name).Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(w => w.All(c => !char.IsLower(c)) ? w.ToLowerInvariant() : w);
-
-    private static string ToPascal(string name) =>
-        new string('_', name.Length - Bare(name).Length) + string.Concat(Words(name).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
-
-    private static string ToCamel(string name)
-    {
-        var pascal = ToPascal(name);
-        var lead = name.Length - Bare(name).Length;
-        return pascal.Length > lead ? pascal[..lead] + char.ToLowerInvariant(pascal[lead]) + pascal[(lead + 1)..] : pascal;
     }
 
     /// <summary>needless-return: a <c>return;</c> that ends a body, which ends there anyway.</summary>

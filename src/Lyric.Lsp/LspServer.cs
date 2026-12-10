@@ -1242,10 +1242,10 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        var snapshot = await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false);
-        if (snapshot is null)
+        var asked = _documents.ByPath(path)?.Version;
+        if (await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false) is not { } snapshot)
         {
-            await SendContentModifiedAsync(id, cancellationToken).ConfigureAwait(false);
+            await SendNoSnapshotAsync(id, path, asked, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1294,62 +1294,22 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        var snapshot = await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false);
-        if (snapshot is null)
+        var asked = _documents.ByPath(path)?.Version;
+        if (await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false) is not { } snapshot)
         {
-            await SendContentModifiedAsync(id, cancellationToken).ConfigureAwait(false);
+            await SendNoSnapshotAsync(id, path, asked, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         var offset = TextOffsets.ToOffset(snapshot.Text, parameters.Position);
-        var (edits, refusal) = RenameProvider.Rename(snapshot.Model, snapshot.Root, snapshot.File,
-            offset, parameters.NewName, snapshot.ProjectWide);
+        var (changes, refusal) = WorkspaceRename.Build(snapshot, path, parameters.TextDocument.Uri,
+            offset, parameters.NewName, _analysis.CurrentCompilations());
 
-        if (edits is null)
+        if (changes is null)
         {
             await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
                 refusal ?? "nothing to rename here", cancellationToken).ConfigureAwait(false);
             return;
-        }
-
-        // The other packages the editor analysed rename their own uses of the same declaration.
-        var all = new List<(Core.SourceManager Sources, ReferenceSite Edit)>(edits.Select(e => (snapshot.Sources, e)));
-        if (Across.DeclarationName(snapshot, offset) is { } name)
-            foreach (var (other, file, root, at) in Across.Elsewhere(snapshot, name, _analysis.CurrentCompilations()))
-                if (RenameProvider.Rename(other.Model, root, file, at, parameters.NewName, other.ProjectWide).Edits is { } more)
-                    all.AddRange(more.Select(e => (other.Sources, e)));
-
-        // A package read from git is the cache's, and std is the toolchain's: neither is edited
-        // from here, and a rename that would leave their uses behind is no rename.
-        if (all.Select(e => e.Sources.GetPath(e.Edit.File)).FirstOrDefault(PackageUnit.IsReadOnly) is { } fixedFile)
-        {
-            await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
-                $"the rename would edit '{fixedFile}', which this editor does not change: it is read from git or is the standard library",
-                cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        var changes = new Dictionary<string, List<TextEdit>>(StringComparer.Ordinal);
-        var seen = new HashSet<(string, int, int)>();
-        foreach (var (sources, edit) in all)
-        {
-            var editPath = sources.GetPath(edit.File);
-            if (!seen.Add((Path.GetFullPath(editPath), edit.Span.Start, edit.Span.End))) continue;
-
-            // The client's own spelling for the file it asked about, a built URI for the rest —
-            // the rule every answer with URIs in it follows here.
-            var uri = DocumentUri.PathComparer.Equals(editPath, path)
-                ? parameters.TextDocument.Uri
-                : DocumentUri.FromFilePath(editPath);
-
-            if (!changes.TryGetValue(uri, out var list))
-                changes[uri] = list = [];
-
-            list.Add(new TextEdit
-            {
-                Range = SpanMapper.ToRange(sources, edit.Span),
-                NewText = parameters.NewName,
-            });
         }
 
         await SendResultAsync(id, WorkspaceEdits.Build(changes, VersionOfOpenDocument),
@@ -1382,9 +1342,39 @@ public sealed class LspServer : IDisposable
         return snapshot is not null && _documents.ByPath(path)?.Version == snapshot.Version ? snapshot : null;
     }
 
-    private Task SendContentModifiedAsync(JsonElement id, CancellationToken cancellationToken) =>
-        SendErrorAsync(id, JsonRpcErrorCodes.ContentModified,
-            "the file changed while it was being analysed; try again", cancellationToken);
+    /// <summary>
+    /// The answer to a request that needed <see cref="SnapshotOfOpenVersionAsync"/> and got none,
+    /// with the reason: the text moved on while the request waited (ask again), the text does not
+    /// parse and so has no analysis of its own (fix it), or there is no analysis of the file at
+    /// all. Three different things for the user to do, so three different answers.
+    /// <paramref name="asked"/> is the version of the open document when the request came in.
+    /// </summary>
+    private async Task SendNoSnapshotAsync(JsonElement id, string path, int? asked, CancellationToken cancellationToken)
+    {
+        var document = _documents.ByPath(path);
+        if (document is not null)
+        {
+            // The text NOW, not the text the wait was for: only syntax can say what is wrong with it.
+            var syntax = _analysis.ParseSyntax(document);
+            if (syntax.HasErrors)
+            {
+                await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
+                    "the file does not parse; rename needs a file without syntax errors",
+                    cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (document.Version != asked)
+            {
+                await SendErrorAsync(id, JsonRpcErrorCodes.ContentModified,
+                    "the file changed while it was being analysed; try again", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
+            "the file has not been analysed", cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Answers what every name in the document is, or answers with null.
@@ -1758,7 +1748,7 @@ public sealed class LspServer : IDisposable
                 if (document is not null && snapshot?.Version != document.Version) snapshot = null;
                 actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
                     snapshot, _options.Version, _analysis.SymbolIndex, parameters.Context?.Only, parameters.Context?.Diagnostics,
-                    syntax, VersionOfOpenDocument);
+                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations());
             }
             else if (syntax is not null)
             {

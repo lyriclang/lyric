@@ -37,13 +37,18 @@ public static class RenameProvider
     public static (RenameRange? Range, string? Refusal) Prepare(
         SemanticModel model, Module root, FileId file, int offset, bool projectWide)
     {
-        var (edits, range, refusal) = Collect(model, root, file, offset, projectWide);
+        var (edits, range, refusal) = Collect(model, root, file, offset, null, projectWide);
         return edits is null ? (null, refusal) : (range, null);
     }
 
     /// <summary>
-    /// Every span to replace with the new name, or the reason there is none. The declaration's
-    /// name is always among them — a rename that leaves the declaration is a different feature.
+    /// Every place to write over, with the text to write there, or the reason there is none. The
+    /// declaration's name is always among them — a rename that leaves the declaration is a
+    /// different feature.
+    ///
+    /// <para>Most sites take the new name. A few are part of a longer written form and take what
+    /// keeps that form meaning what it meant: the shorthand <c>Point { x }</c> is written out, so
+    /// that the field and the local it reads can be renamed apart.</para>
     /// </summary>
     public static (IReadOnlyList<ReferenceSite>? Edits, string? Refusal) Rename(
         SemanticModel model, Module root, FileId file, int offset, string newName, bool projectWide)
@@ -51,12 +56,12 @@ public static class RenameProvider
         if (!IsIdentifier(newName))
             return (null, $"'{newName}' is not a legal identifier");
 
-        var (edits, _, refusal) = Collect(model, root, file, offset, projectWide);
-        return (edits, refusal);
+        var (edits, _, refusal) = Collect(model, root, file, offset, newName, projectWide);
+        return (edits?.Select(site => site with { Text = site.Text ?? newName }).ToList(), refusal);
     }
 
     private static (IReadOnlyList<ReferenceSite>? Edits, RenameRange? Range, string? Refusal)
-        Collect(SemanticModel model, Module root, FileId file, int offset, bool projectWide)
+        Collect(SemanticModel model, Module root, FileId file, int offset, string? newName, bool projectWide)
     {
         if (ReferenceProvider.SymbolNodeAt(model, root, file, offset) is not { } found)
             return Refuse("there is nothing to rename here");
@@ -79,9 +84,33 @@ public static class RenameProvider
 
         var edits = new List<ReferenceSite> { new(named.NameSpan.File, named.NameSpan) };
 
+        var sources = model.Compilation.Sources;
+
+        // The value of a shorthand initializer, 'x' in 'Point { x }', stands at the very span of the
+        // field's name. Both nodes are in the tables, one bound to the field and one to the local,
+        // and a rename starts from exactly one of the two symbols: which one it is decides what
+        // the written form becomes.
+        var shorthandValues = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (use, _) in model.Types.AllReferences.Concat(model.Binding.All))
+            if (use is StructInitField { IsShorthand: true } shorthand)
+                shorthandValues.Add(shorthand.Value);
+
         var visited = new HashSet<Node>(ReferenceEqualityComparer.Instance);
         foreach (var (use, bound) in model.Types.AllReferences.Concat(model.Binding.All))
         {
+            // A field named in a pattern, 'Point { x }' or 'Point { x = 0 }', is no use the tables
+            // carry: the pattern names the field and binds a local, and only the local is recorded.
+            // Leaving it would leave a pattern naming a field that is gone.
+            if (symbol is FieldSymbol && use is VariantPattern { StructFields: { } patternFields }
+                && bound is TypeSymbol patterned)
+            {
+                foreach (var patternField in patternFields)
+                    if (ReferenceEquals(patterned.Members.LookupLocal(patternField.Name), symbol))
+                        return Refuse(
+                            $"the field '{symbol.Name}' is named in a pattern at {Where(sources, patternField.Span)}; "
+                            + "renaming a field that a pattern reads is not supported");
+            }
+
             if (!ReferenceEquals(ReferenceProvider.Target(bound), symbol)) continue;
             if (ReferenceEquals(symbol.Declaration, use)) continue;
             if (!visited.Add(use)) continue;
@@ -104,7 +133,24 @@ public static class RenameProvider
                 return Refuse($"a use of '{symbol.Name}' has no recorded name position");
             }
 
-            edits.Add(new ReferenceSite(span.Value.File, span.Value));
+            // The text standing there is the name a use is written with. Through an alias it is
+            // the alias — 'g' in 'import m { f as g }' — and that is no use of the name being
+            // renamed, whatever the tables say.
+            if (!sources.Slice(span.Value).SequenceEqual(symbol.Name.AsSpan()))
+            {
+                if (bound is ImportBindingSymbol alias && alias.Name != symbol.Name) continue;
+            }
+
+            string? text = null;
+            if (newName is not null)
+            {
+                if (use is StructInitField { IsShorthand: true })
+                    text = $"{newName} = {symbol.Name}";
+                else if (shorthandValues.Contains(use))
+                    text = $"{symbol.Name} = {newName}";
+            }
+
+            edits.Add(new ReferenceSite(span.Value.File, span.Value, text));
         }
 
         // The import clauses. 'import util { value }' declares a binding rather than using the
@@ -154,6 +200,14 @@ public static class RenameProvider
             .DistinctBy(site => (site.File, site.Span.Start, site.Span.End))
             .ToList();
 
+        // Whatever the tables said, an edit is written over TEXT: where that text is not the old
+        // name, the edit would corrupt the program. Better no rename than a wrong one.
+        foreach (var site in deduplicated)
+            if (!sources.Slice(site.Span).SequenceEqual(symbol.Name.AsSpan()))
+                return Refuse(
+                    $"the text at {Where(sources, site.Span)} is '{sources.Slice(site.Span).ToString()}', "
+                    + $"not '{symbol.Name}'; a rename would write over it");
+
         // Outside a package the compilation is rooted at one buffer, and files this compilation
         // cannot see may import the edited one. Within one file nothing outside can break.
         if (!projectWide)
@@ -171,6 +225,9 @@ public static class RenameProvider
         static (IReadOnlyList<ReferenceSite>?, RenameRange?, string?) Refuse(string why) =>
             (null, null, why);
     }
+
+    private static string Where(Core.SourceManager sources, Span span) =>
+        $"{Path.GetFileName(sources.GetPath(span.File))}:{sources.LocateStart(span).Line}";
 
     /// <summary>The module a file of this compilation was parsed into.</summary>
     private static ModuleSymbol? ModuleOf(SemanticModel model, FileId file)

@@ -174,6 +174,25 @@ public sealed class CodeActionTests
     }
 
     [Fact]
+    public async Task A_naming_finding_offers_the_rename_of_the_declaration_and_its_uses()
+    {
+        const string program =
+            "fn my_val(): int { return 1; }\n" +
+            "fn main(): int {\n    return my_val() + my_val();\n}\n";
+
+        var (diagnostics, actions) = await ActionsFor(program);
+        Assert.Contains(diagnostics.EnumerateArray(), d => d.GetProperty("code").GetString() == "LYR-SEM0215");
+
+        // One edit at the declaration alone would break both calls: the action is the rename.
+        var rename = Assert.Single(actions, a => a.GetProperty("title").GetString() == "Rename 'my_val' to 'myVal' everywhere");
+        Assert.Equal(
+            "fn myVal(): int { return 1; }\n" +
+            "fn main(): int {\n    return myVal() + myVal();\n}\n",
+            ApplyEdits(program, rename));
+        Assert.DoesNotContain(actions, a => a.GetProperty("title").GetString() == "'myVal'");
+    }
+
+    [Fact]
     public async Task An_error_without_a_suggestion_offers_nothing()
     {
         // The counter-check: no action the compiler did not suggest.
