@@ -27,6 +27,7 @@ A patch release for the language server. No rule of the language changes.
 - **A constant of the standard library reads as its type in the editor:** a `static let` of a std type (`Sha256.size`)
   or a module-level `let` of std (`profile`) was typed as the error type in the language server, so a wrong use of it was
   not reported.
+
 ---
 
 ## v5.0.1 — 2026-12-10
