@@ -461,7 +461,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/02-grammar/">02-grammar</a></td>
 <td>nesting deeper than the parser carries</td>
-<td>Expressions or types in a file nest deeper than this implementation parses — 192 levels of parentheses, brackets, operands or type arguments. Reported once, and the file is then read as holding no declaration.</td>
+<td>Expressions or types in a file nest deeper than this implementation parses — 192 levels of parentheses, brackets, operands or type arguments, or fewer where its stack runs out first. Reported once, and the file is then read as holding no declaration.</td>
 </tr>
 <tr>
 <td>LYR-PAR0046</td>
@@ -1436,7 +1436,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/16-diagnostics/">16-diagnostics</a></td>
 <td>an expression or type nested deeper than the checker walks</td>
-<td>An expression or a type is nested deeper than the type checker's fixed bound (192 levels) — for example a chain of a few hundred binary operators, which the parser reads in a loop and the checker walks recursively.</td>
+<td>An expression or a type is nested deeper than the type checker's fixed bound (192 levels), or than its stack allows — for example a chain of a few hundred binary operators, which the parser reads in a loop and the checker walks recursively.</td>
 </tr>
 <tr>
 <td>LYR-SEM0106</td>

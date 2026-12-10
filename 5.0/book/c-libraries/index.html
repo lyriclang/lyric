@@ -55,9 +55,9 @@
 covers declaring and calling C functions, sharing structs, enums, interfaces, strings, pointers,
 callbacks, and GC handles across the boundary, loading shared libraries dynamically, generating
 bindings from headers, and linking native code in <code>lyric.toml</code> and <code>build.lyr</code>.</p>
-<p>Complete working packages live in <a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/ffi"><code>examples/ffi</code></a>,
-<a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/native-prebuilt"><code>examples/native-prebuilt</code></a>, and
-<a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/raylib"><code>examples/raylib</code></a>.</p>
+<p>Complete working packages live in <a href="https://github.com/lyriclang/lyric/blob/v5.0.1/examples/ffi"><code>examples/ffi</code></a>,
+<a href="https://github.com/lyriclang/lyric/blob/v5.0.1/examples/native-prebuilt"><code>examples/native-prebuilt</code></a>, and
+<a href="https://github.com/lyriclang/lyric/blob/v5.0.1/examples/raylib"><code>examples/raylib</code></a>.</p>
 <h2 id="calling-c-with-extern-c">Calling C with <code>extern &quot;C&quot;</code><a class="heading-anchor" href="#calling-c-with-extern-c" aria-label="Link to this section">#</a></h2>
 <p>Declare a C function with <code>extern &quot;C&quot; fn</code> (or group several inside an <code>extern &quot;C&quot; { ... }</code> block).
 Because the C standard library is always linked, libc functions like <code>abs</code>, <code>strlen</code>, or <code>printf</code>
@@ -332,7 +332,7 @@ when linking depends on environment variables, SDK paths, or target checks:
 </li>
 <li><strong>Exporting Lyric to C</strong>: mark <code>pub fn</code>s with <code>@Export</code> (or <code>@Export(&quot;c_symbol&quot;)</code>) in
 <code>src/lib.lyr</code> and run <code>lyric build --lib</code> (or <code>--shared</code>) to emit <code>lib&lt;name&gt;.a</code> / shared library +
-<code>&lt;name&gt;.h</code> (see <a href="https://github.com/lyriclang/lyric/blob/v5.0.0/examples/embedded-host"><code>examples/embedded-host</code></a>).</li>
+<code>&lt;name&gt;.h</code> (see <a href="https://github.com/lyriclang/lyric/blob/v5.0.1/examples/embedded-host"><code>examples/embedded-host</code></a>).</li>
 <li><strong>Linker diagnostics</strong>: <code>LYR-LNK0001</code> flags missing symbols at their <code>extern &quot;C&quot;</code> declaration,
 <code>LYR-LNK0002</code> flags missing libraries/frameworks in <code>lyric.toml</code>, and <code>LYR-LNK0003</code> flags
 duplicate symbols across packages. Build with <code>-v</code> to inspect exact <code>zig cc</code> invocations.</li>

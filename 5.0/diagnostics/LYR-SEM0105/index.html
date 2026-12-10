@@ -250,9 +250,9 @@
 <h1>LYR-SEM0105</h1>
 <p class="code-title">an expression or type nested deeper than the checker walks</p>
 <p class="meta">error · <a href="../../spec/16-diagnostics/">spec 16-diagnostics</a></p>
-<p>An expression or a type is nested deeper than the type checker's fixed bound (192 levels) — for example a chain of a few hundred binary operators, which the parser reads in a loop and the checker walks recursively.</p>
+<p>An expression or a type is nested deeper than the type checker's fixed bound (192 levels), or than its stack allows — for example a chain of a few hundred binary operators, which the parser reads in a loop and the checker walks recursively.</p>
 <h2 id="explanation">Explanation</h2>
-<p>The language sets no limit on nesting; this implementation does. The type checker walks expressions and types recursively, and instead of overflowing its stack on a pathologically deep tree it stops at 192 levels and reports this once. A long chain such as <code>1 + 1 + … + 1</code> counts one level per operator, since <code>a + b + c</code> is <code>(a + b) + c</code>.</p>
+<p>The language sets no limit on nesting; this implementation does. The type checker walks expressions and types recursively, and instead of overflowing its stack on a pathologically deep tree it stops at 192 levels, or sooner on a thread with little stack, and reports this once. A long chain such as <code>1 + 1 + … + 1</code> counts one level per operator, since <code>a + b + c</code> is <code>(a + b) + c</code>.</p>
 <p>Split the expression: bind parts to names, sum an array, or build the value in a loop. Generated code is the usual source; have the generator emit intermediate bindings.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {

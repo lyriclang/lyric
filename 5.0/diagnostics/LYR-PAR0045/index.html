@@ -87,9 +87,9 @@
 <h1>LYR-PAR0045</h1>
 <p class="code-title">nesting deeper than the parser carries</p>
 <p class="meta">error · <a href="../../spec/02-grammar/">spec 02-grammar</a></p>
-<p>Expressions or types in a file nest deeper than this implementation parses — 192 levels of parentheses, brackets, operands or type arguments. Reported once, and the file is then read as holding no declaration.</p>
+<p>Expressions or types in a file nest deeper than this implementation parses — 192 levels of parentheses, brackets, operands or type arguments, or fewer where its stack runs out first. Reported once, and the file is then read as holding no declaration.</p>
 <h2 id="explanation">Explanation</h2>
-<p>The language sets no limit on nesting; the parser recurses, and a thread's stack does not grow without end. Rather than crash, the parse stops at a fixed depth and says so. No written program comes near it; a generated one can.</p>
+<p>The language sets no limit on nesting; the parser recurses, and a thread's stack does not grow without end. Rather than crash, the parse stops at a fixed depth, or sooner on a thread with little stack, and says so. Prefix operators, statements inside statements and patterns inside patterns have no fixed depth, only the stack. No written program comes near it; a generated one can.</p>
 <p>Split the expression: give inner parts names with <code>let</code>, or build the value in steps.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="com">//- src/main.lyr</span>
