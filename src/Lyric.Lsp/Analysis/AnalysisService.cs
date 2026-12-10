@@ -90,7 +90,8 @@ public sealed class AnalysisService : IDisposable
         int Version,
         SourceManager Sources,
         FileId File,
-        Module Root);
+        Module Root,
+        bool HasErrors = false);
 
     private readonly ConcurrentDictionary<string, CachedUnitEntry> _unitCache =
         new(DocumentUri.PathComparer);
@@ -311,7 +312,7 @@ public sealed class AnalysisService : IDisposable
         var de = new Core.DiagnosticEngine(sm);
         var id = sm.AddVirtual(document.Path, document.Text);
         var parsed = ParsedModule.Parse(sm, id, de);
-        var entry = new CachedSyntax(document.Version, sm, id, parsed.Ast);
+        var entry = new CachedSyntax(document.Version, sm, id, parsed.Ast, de.HasErrors);
         _syntaxCache[document.Path] = entry;
         return entry;
     }

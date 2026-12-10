@@ -5,8 +5,13 @@ using Lyric.Resolver;
 
 namespace Lyric.Lsp.Analysis;
 
-/// <summary>Where a name occurs: the file it stands in and the span of the occurrence.</summary>
-public sealed record ReferenceSite(FileId File, Span Span);
+/// <summary>
+/// Where a name occurs: the file it stands in and the span of the occurrence. A rename writes
+/// <see cref="Text"/> over the span where there is one, and the new name where there is not — a
+/// site that is part of a longer written form (the shorthand <c>Point { x }</c>) carries the text
+/// that keeps the form meaning what it meant.
+/// </summary>
+public sealed record ReferenceSite(FileId File, Span Span, string? Text = null);
 
 /// <summary>
 /// Every place a symbol is used.

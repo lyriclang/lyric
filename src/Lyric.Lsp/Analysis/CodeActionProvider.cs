@@ -23,7 +23,8 @@ public static class CodeActionProvider
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
         AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
         IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null,
-        AnalysisService.CachedSyntax? syntax = null, Func<string, int?>? versionOf = null)
+        AnalysisService.CachedSyntax? syntax = null, Func<string, int?>? versionOf = null,
+        IReadOnlyList<AnalysisSnapshot>? compilations = null)
     {
         // The syntax of the buffer as it is now: what an import is placed by and organized from. The
         // snapshot's own tree stands in only where its text is the one the findings are about.
@@ -78,6 +79,13 @@ public static class CodeActionProvider
                 && BuildMissingMatchArmsAction(uri, snapshot, finding, shown, seenMatches) is { } matchAction)
             {
                 actions.Add(matchAction);
+            }
+
+            if (finding.Code == "LYR-SEM0215"
+                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                && BuildNamingRenameAction(path, uri, snapshot, finding, shown, compilations ?? [], versionOf) is { } renameAction)
+            {
+                actions.Add(renameAction);
             }
 
             if (finding.Code is "LYR-SEM0020" or "LYR-SEM0042"
@@ -219,6 +227,39 @@ public static class CodeActionProvider
     }
 
     // ------------------------------------------------------------------ missing match arms (LYR-SEM0050)
+
+    /// <summary>
+    /// The naming lint says where a name is wrong, not where it is used; renaming the declaration
+    /// is the fix, and that is the editor's rename — every use, every importing file. The name is
+    /// the one the lint suggested, computed by the same function. Where the rename would be
+    /// refused there is no action: a fix that does half the job is worse than none.
+    /// </summary>
+    private static CodeAction? BuildNamingRenameAction(
+        string path, string uri, AnalysisSnapshot snapshot, Diagnostic finding, LspDiagnostic shown,
+        IReadOnlyList<AnalysisSnapshot> compilations, Func<string, int?>? versionOf)
+    {
+        if (finding.Span.File != snapshot.File) return null;
+
+        if (ReferenceProvider.SymbolNodeAt(snapshot.Model, snapshot.Root, snapshot.File, finding.Span.Start) is not { } found
+            || found.Symbol.Declaration is not { } declaration)
+            return null;
+
+        var name = found.Symbol.Name;
+        var better = Sema.NamingConvention.Suggest(name, Sema.NamingConvention.FormOf(declaration));
+        if (better == name) return null;
+
+        var (changes, _) = WorkspaceRename.Build(snapshot, path, uri, finding.Span.Start, better, compilations);
+        if (changes is null) return null;
+
+        return new CodeAction
+        {
+            Title = $"Rename '{name}' to '{better}' everywhere",
+            Kind = "quickfix",
+            Diagnostics = [shown],
+            IsPreferred = false,
+            Edit = WorkspaceEdits.Build(changes, versionOf),
+        };
+    }
 
     private static CodeAction? BuildMissingMatchArmsAction(
         string uri,

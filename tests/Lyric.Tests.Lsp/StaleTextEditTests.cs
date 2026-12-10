@@ -180,7 +180,7 @@ public sealed class StaleTextEditTests
     }
 
     [Fact]
-    public async Task Rename_while_the_text_has_a_syntax_error_the_older_snapshot_survived_is_refused()
+    public async Task Rename_while_the_text_has_a_syntax_error_is_refused_with_that_reason()
     {
         var uri = DocumentUri.FromFilePath(BufferPath());
         const string before = "fn value(): int { return 1; }\nfn helper(): int { return 2; }\nfn main(): int { return value(); }\n";
@@ -202,7 +202,33 @@ public sealed class StaleTextEditTests
         var response = await harness.ReceiveResponseAsync(id);
 
         Assert.True(response.TryGetProperty("error", out var error), response.ToString());
-        Assert.Equal(JsonRpcErrorCodes.ContentModified, error.GetProperty("code").GetInt32());
-        Assert.Equal("the file changed while it was being analysed; try again", error.GetProperty("message").GetString());
+        Assert.Equal(JsonRpcErrorCodes.RequestFailed, error.GetProperty("code").GetInt32());
+        Assert.Equal("the file does not parse; rename needs a file without syntax errors", error.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task PrepareRename_while_the_text_has_a_syntax_error_is_refused_with_that_reason()
+    {
+        var uri = DocumentUri.FromFilePath(BufferPath());
+        const string before = "fn value(): int { return 1; }\nfn helper(): int { return 2; }\nfn main(): int { return value(); }\n";
+        const string after = "// one\nfn value(): int { return 1; }\nfn helper(: int { return 2; }\nfn main(): int { return value(); }\n";
+
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.Zero });
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, before));
+        await WaitForVersionAsync(harness, 1);
+        await harness.NotifyAsync(LspMethods.DidChange, DidChange(uri, 2, after));
+        await WaitForVersionAsync(harness, 2);
+
+        var id = await harness.RequestAsync(LspMethods.PrepareRename, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri },
+            position = new { line = 1, character = 4 },
+        }));
+        var response = await harness.ReceiveResponseAsync(id);
+
+        Assert.True(response.TryGetProperty("error", out var error), response.ToString());
+        Assert.Equal(JsonRpcErrorCodes.RequestFailed, error.GetProperty("code").GetInt32());
+        Assert.Equal("the file does not parse; rename needs a file without syntax errors", error.GetProperty("message").GetString());
     }
 }
