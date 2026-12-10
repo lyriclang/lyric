@@ -247,13 +247,14 @@ public sealed class SyncAndPullTests : IDisposable
     public async Task A_pull_whose_text_is_replaced_while_it_waits_is_refused_and_asked_again()
     {
         var uri = DocumentUri.FromFilePath(Path.Combine(_dir, "src", "main.lyr"));
-        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromMilliseconds(300) });
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromSeconds(3) });
         await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
         await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Clean));
 
         var first = await Pull(harness, uri);
 
-        // after the ask has been taken up, and well inside the debounce of the open's analysis
+        // after the ask has been taken up, and long before the debounce of the open's analysis ends:
+        // a loaded machine that takes a second over these lines is still inside it
         await Task.Delay(100);
         await harness.NotifyAsync(LspMethods.DidChange, FullChange(uri, 2, Broken));
 

@@ -200,7 +200,7 @@ public class DriverTests
     {
         var (exit, output, _) = Run("version");
         Assert.Equal(0, exit);
-        Assert.StartsWith("lyric 5.0.0", output);
+        Assert.StartsWith("lyric 5.0.1", output);
         Assert.Contains("edition     5", output);
     }
 }

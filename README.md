@@ -1,6 +1,6 @@
 # Lyric
 
-**Lyric 5.0.0** is a statically typed, garbage-collected systems and application language that compiles to native binaries through C (`zig cc`, Clang, or GCC), with a C runtime (`liblyr`), stackful coroutines, structured concurrency, and direct C FFI/embedding.
+**Lyric 5.0.1** is a statically typed, garbage-collected systems and application language that compiles to native binaries through C (`zig cc`, Clang, or GCC), with a C runtime (`liblyr`), stackful coroutines, structured concurrency, and direct C FFI/embedding.
 
 - **Website & Docs:** <https://lyriclang.de>
 - **Normative Specification:** [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) (`5.0.0`)
@@ -113,7 +113,7 @@ lyric/
 | [lyriclang/lyric-spec](https://github.com/lyriclang/lyric-spec) | Normative grammar, semantics, CLI/ABI specification & conformance suite (pinned in [`spec.pin`](spec.pin)) |
 | [`docs/archive/5.0/STATUS.md`](docs/archive/5.0/STATUS.md) | Milestone history (M0–M18) & architectural measurements, archived |
 | [Issues](https://github.com/lyriclang/lyric/issues) | Planned and ongoing work, by label |
-| [`CHANGELOG.md`](CHANGELOG.md) | Release notes from v1.0.0 through v5.0.0 |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes from v1.0.0 through v5.0.1 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branches, channels, the life of a change, style and checks |
 
 Build and link-check the website locally (against a local `lyric-spec` checkout):

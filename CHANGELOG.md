@@ -20,6 +20,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   block does not fit on the line, the arguments still go one to a line. Six files of the standard
   library are reformatted; run `lyric fmt` once over a package to follow.
 
+---
+
+## v5.0.1 — 2026-12-10
+
+A patch release for the language server and one compiler crash. No rule of the language changes.
+
 ### Fixed
 
 - **Rename keeps `Point { x }` meaning what it meant:** the shorthand initializer names a field and a local with one
@@ -78,8 +84,6 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   binding deleted that. Literals, names and tuples or arrays of them are still deleted.
 - **`lyric/serverStatus` reports the latency of signature help** (`signatureHelpP50Ms`, `signatureHelpP95Ms`) beside
   completion's, and the number of analyses begun (`analysisStarts`).
-
----
 
 ## v5.0.0 — 2026-11-29
 
