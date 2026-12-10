@@ -65,7 +65,16 @@ public static class SourceCompiler
         var times = new PhaseClock();
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
-        if (options.StdlibCache is { } stdCache)
+        // A query on a module of a package that was checked whole: the snapshot that check used,
+        // not the cache's own — the symbols of the modules attached below point into it.
+        var packageSeed = options.IdeQuery && stage == Stage.Check ? options.PackageSeed : null;
+        if (packageSeed is not null)
+        {
+            stdSnapshot = packageSeed.Std;
+            stdCacheHit = true;
+            times.Mark(PhaseClock.Std);
+        }
+        else if (options.StdlibCache is { } stdCache)
         {
             var userText = source.TryReadText(options.SourceOverlay);
             stdCache.TryGetOrBuild(options, userText is null ? [] : [userText], out stdSnapshot, out stdCacheHit);
@@ -74,7 +83,8 @@ public static class SourceCompiler
             times.Mark(PhaseClock.Std);
         }
 
-        var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
+        var sources = packageSeed is not null ? packageSeed.Sources.Fork()
+            : stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
         report?.BeginPhase(Phase.Read, source.DisplayName);
@@ -103,6 +113,12 @@ public static class SourceCompiler
         CompileResult Done(CompileResult result) => result with { Times = times.Phases, ModulesLoaded = loaded.Count };
 
         var stdlib = BuildModuleLoader(sources, diagnostics, options, source.BaseDirectory);
+
+        // what the package's last check can give this module: the modules its buffer imports, as
+        // they were checked there
+        var closure = packageSeed?.ClosureFor(source.ModuleName, entry, options.SourceOverlay);
+        var cachedBinding = packageSeed?.BindingFor(closure) ?? stdSnapshot?.Binding;
+        var cachedTypes = packageSeed?.TypesFor(closure) ?? stdSnapshot?.Types;
 
         // what the loader gave, by module name: a rebuild after a macro's expansion
         // serves it again, with the expanded tree where there is one, and parses nothing twice
@@ -137,6 +153,7 @@ public static class SourceCompiler
                 },
             };
             stdSnapshot?.AttachTo(built);
+            if (closure is not null) packageSeed!.AttachTo(built, closure);
             var entryName = source.ModuleName ?? "main";
             var entryTree = trees is not null && trees.TryGetValue(entryName, out var expandedEntry) ? expandedEntry : entry;
             built.Entry = built.AddModule(entryTree, source.ModuleName, documentation: parsedEntry.Documentation);
@@ -154,7 +171,7 @@ public static class SourceCompiler
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
         using var positionScope = CompilerPosition.Scope(sources);
-        var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
+        var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
         report?.ReportPhase(Phase.Resolve, ModuleCount(loaded), resolveTime - loaderTime);
@@ -172,8 +189,8 @@ public static class SourceCompiler
             {
                 var again = Build(trees);
                 CompilerPosition.Begin(sources);
-                return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            });
+                return (again, again.Resolve(options.Cancellation, cachedBinding));
+            }, cachedTypes);
             report?.EndPhase();
             if (expanded is null) return Done(new CompileResult(sources, diagnostics, null));
             (compilation, binding) = expanded.Value;
@@ -184,7 +201,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
-            cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
+            cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -534,6 +551,17 @@ public static class SourceCompiler
         IReadOnlyList<ScriptSource> roots, CompilerOptions? options = null)
     {
         options ??= new CompilerOptions();
+        var used = new StdlibSnapshot?[1];
+        var result = CheckProjectCore(roots, options, used);
+        // what a query on one of the package's modules may start from
+        return result.Model is { } model && used[0] is { } std
+            ? result with { Seed = new PackageSeed(model, result.Sources, std, options.SourceOverlay) }
+            : result;
+    }
+
+    private static CompileResult CheckProjectCore(
+        IReadOnlyList<ScriptSource> roots, CompilerOptions options, StdlibSnapshot?[] used)
+    {
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
         if (options.StdlibCache is { } stdCache)
@@ -542,6 +570,7 @@ public static class SourceCompiler
                 .Where(t => t is not null)!;
             stdCache.TryGetOrBuild(options, texts!, out stdSnapshot, out stdCacheHit);
         }
+        used[0] = stdSnapshot;
 
         var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
@@ -625,7 +654,7 @@ public static class SourceCompiler
                 entryModule = nextEntry;
                 CompilerPosition.Begin(sources);
                 return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            });
+            }, stdSnapshot?.Types);
             report?.EndPhase();
             if (expanded is null) return new CompileResult(sources, diagnostics, null) { Times = times.Phases };
             (compilation, binding) = expanded.Value;
@@ -798,6 +827,11 @@ public sealed record CompilerOptions
 
     /// <summary>Cached resolved and checked <c>std</c> snapshots across compilations.</summary>
     public StdlibCache? StdlibCache { get; init; }
+
+    /// <summary>The last complete check of the package the queried module belongs to, from
+    /// <see cref="CompileResult.Seed"/> of <see cref="SourceCompiler.CheckProject"/>. Read by an
+    /// <see cref="IdeQuery"/> only: the modules the queried module imports are taken from it.</summary>
+    public PackageSeed? PackageSeed { get; init; }
 
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
     /// (<see cref="ComptimeBudget"/>): a site of the program that runs out of it stays without a
@@ -1021,6 +1055,10 @@ public sealed record CompileResult(
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>
     public int? ModulesLoaded { get; init; }
+
+    /// <summary>What a query on a module of this package may start from, from
+    /// <see cref="SourceCompiler.CheckProject"/> alone; <c>null</c> otherwise.</summary>
+    public PackageSeed? Seed { get; init; }
 
     /// <summary>Renders every diagnostic exactly once and reports whether the run was clean.
     /// </summary>

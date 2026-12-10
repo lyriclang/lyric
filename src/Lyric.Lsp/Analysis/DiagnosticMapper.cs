@@ -45,14 +45,21 @@ public static class DiagnosticMapper
     /// here would not fail — it would attribute the standard library's diagnostics to the user's
     /// document.</para>
     /// </summary>
-    public static FileId FindFile(SourceManager sources, string path)
+    /// <param name="last">The latest file of the path: a query that started from a package's sources
+    /// holds the module's old file beside the buffer it was asked about.</param>
+    public static FileId FindFile(SourceManager sources, string path, bool last = false)
     {
+        var found = FileId.None;
         for (var i = 1; i <= sources.FileCount; i++)
         {
             var id = new FileId(i);
-            if (Documents.DocumentUri.PathComparer.Equals(sources.GetPath(id), path)) return id;
+            if (Documents.DocumentUri.PathComparer.Equals(sources.GetPath(id), path))
+            {
+                if (!last) return id;
+                found = id;
+            }
         }
-        return FileId.None;
+        return found;
     }
 
     public static LspDiagnostic Map(SourceManager sources, Diagnostic diagnostic, string? toolVersion = null)

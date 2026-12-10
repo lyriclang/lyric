@@ -165,6 +165,13 @@ public sealed class AnalysisService : IDisposable
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _published =
         new(DocumentUri.PathComparer);
 
+    /// <summary>The last complete check of each package, by the unit's root: what a query on one of its
+    /// modules starts from (<see cref="PackageSeed"/>). Replaced by every package analysis; nothing
+    /// withdraws it when a manifest, a lock or the standard library changes.</summary>
+    private readonly ConcurrentDictionary<string, PackageSeed> _seeds = new(DocumentUri.PathComparer);
+
+    private static readonly bool NoPackageSeed = Environment.GetEnvironmentVariable("LYRIC_NO_PACKAGE_SEED") == "1";
+
     /// <summary>
     /// The last analysis that produced a model, per file path.
     ///
@@ -668,7 +675,10 @@ public sealed class AnalysisService : IDisposable
     {
         var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
         return unit?.ModuleOf(document.Path) is { } module
-            ? (Options(unit.Options, cancellationToken), module)
+            ? (Options(unit.Options, cancellationToken) with
+                {
+                    PackageSeed = !NoPackageSeed && _seeds.TryGetValue(Path.GetFullPath(unit.Root), out var seed) ? seed : null,
+                }, module)
             : (Options(PackageUnit.SingleFileOptions(document.Path), cancellationToken), PackageUnit.SingleFileModule(document.Path));
     }
 
@@ -844,6 +854,7 @@ public sealed class AnalysisService : IDisposable
 
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         Telemetry.RecordAnalysis(elapsed);
+        if (result.Seed is { } packageSeed) _seeds[unitKey] = packageSeed;
 
         // What 'lyric check -v' says of a build, said of each analysis in the client's log: where
         // an editor that waits spends its time.

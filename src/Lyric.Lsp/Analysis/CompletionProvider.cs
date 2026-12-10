@@ -49,7 +49,7 @@ public static class CompletionProvider
         if (QueryCost.Of(result) is { } cost) measured?.Invoke(cost);
         if (result.Model is not { } model) return null;
 
-        var file = DiagnosticMapper.FindFile(result.Sources, path);
+        var file = DiagnosticMapper.FindFile(result.Sources, path, last: true);
         if (!file.IsValid) return null;
 
         var nodes = NodeFinder.PathAt(model.Entry, file, offset);
