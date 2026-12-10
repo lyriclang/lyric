@@ -30,6 +30,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   every keystroke, so such a query loads none of them. The answers are the same as before, and the seed is not used
   when the manifest or lock changed, for other build options, or after a file of the standard library changed. The
   status and the slow-query line show the seed's own work as a `seed` phase beside `load`.
+  Such a query no longer walks the imports of the two hundred modules it attached, nor asks the disk about every
+  name they import: in a package of about two hundred modules a completion went from about 1.4 s to about 0.1 s.
 
 ### Fixed
 

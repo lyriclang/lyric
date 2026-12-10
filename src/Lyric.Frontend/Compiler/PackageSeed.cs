@@ -34,11 +34,57 @@ public sealed class PackageSeed
 
     private readonly string _key;
 
+    // What a query would work out again and again from the seed alone. The seed is replaced by every
+    // package analysis, so nothing here outlives what it was computed from.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleSymbol, ModuleSymbol[]> _importsOf =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _missing = new(StringComparer.Ordinal);
+    private readonly HashSet<ModuleSymbol> _ofPackage;
+    private int _importWalks;
+    private int _diskProbes;
+
+    /// <summary>How many modules had their imports looked up in the package's tables, over all queries
+    /// this seed has served: a query that finds them already looked up adds nothing.</summary>
+    public int ImportWalks => Volatile.Read(ref _importWalks);
+
+    /// <summary>How many times a query asked the module loader — the disk — for a name under a module
+    /// of this seed and found nothing: what an import of one item of a module looks for as a module
+    /// first.</summary>
+    public int DiskProbes => Volatile.Read(ref _diskProbes);
+
+    /// <summary>Whether this seed already knows that <paramref name="name"/> is no module: the loader
+    /// looked for it once under this seed and found nothing. A file that appears later changes a
+    /// watched directory, and the analysis that follows makes a new seed.</summary>
+    internal bool KnownMissing(string name) => _missing.ContainsKey(name);
+
+    internal void RememberMissing(string name)
+    {
+        Interlocked.Increment(ref _diskProbes);
+        _missing[name] = 0;
+    }
+
+    /// <summary>The modules a module of the package imports, as the package's tables resolved them:
+    /// the same for every query, so worked out once.</summary>
+    internal IReadOnlyList<ModuleSymbol>? ImportsOfCached(ModuleSymbol module) =>
+        _ofPackage.Contains(module) ? ImportsOf(module) : null;
+
+    private ModuleSymbol[] ImportsOf(ModuleSymbol module)
+    {
+        if (_importsOf.TryGetValue(module, out var known)) return known;
+        var comp = Model.Compilation;
+        var found = new List<ModuleSymbol>();
+        foreach (var import in Compilation.AllImports(comp.AstOf(module)))
+            found.AddRange(comp.ImportedModules(module, import));
+        Interlocked.Increment(ref _importWalks);
+        return _importsOf.GetOrAdd(module, found.ToArray());
+    }
+
     internal PackageSeed(SemanticModel model, SourceManager sources, StdlibSnapshot std, CompilerOptions options)
     {
         var overlay = options.SourceOverlay;
         _key = KeyOf(options);
         Model = model;
+        _ofPackage = new HashSet<ModuleSymbol>(model.Compilation.Modules, ReferenceEqualityComparer.Instance);
         Sources = sources;
         Std = std;
         _stdModules = new HashSet<ModuleSymbol>(std.Modules, ReferenceEqualityComparer.Instance);
@@ -124,9 +170,8 @@ public sealed class PackageSeed
             if (memo.TryGetValue(m, out var known)) return known;
             memo[m] = false; // an import cycle ends here instead of looping
             var ok = Fresh(m, overlay);
-            foreach (var import in Compilation.AllImports(comp.AstOf(m)))
-                foreach (var next in comp.ImportedModules(m, import))
-                    if (!Valid(next)) ok = false;
+            foreach (var next in ImportsOf(m))
+                if (!Valid(next)) ok = false;
             memo[m] = ok;
             if (ok) order.Add(m);
             return ok;
