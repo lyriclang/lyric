@@ -12,6 +12,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+---
+
+## v5.0.1 — 2026-12-10
+
+A patch release for the language server and one compiler crash. No rule of the language changes.
+
 ### Fixed
 
 - **Rename keeps `Point { x }` meaning what it meant:** the shorthand initializer names a field and a local with one
