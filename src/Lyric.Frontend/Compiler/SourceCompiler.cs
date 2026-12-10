@@ -65,7 +65,18 @@ public static class SourceCompiler
         var times = new PhaseClock();
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
-        if (options.StdlibCache is { } stdCache)
+        // A query on a module of a package that was checked whole: the snapshot that check used,
+        // not the cache's own — the symbols of the modules attached below point into it.
+        var packageSeed = options.IdeQuery && stage == Stage.Check && options.PackageSeed is { } offered && offered.Serves(options)
+            ? offered : null;
+        var seedTime = TimeSpan.Zero;
+        if (packageSeed is not null)
+        {
+            stdSnapshot = packageSeed.Std;
+            stdCacheHit = true;
+            times.Mark(PhaseClock.Std);
+        }
+        else if (options.StdlibCache is { } stdCache)
         {
             var userText = source.TryReadText(options.SourceOverlay);
             stdCache.TryGetOrBuild(options, userText is null ? [] : [userText], out stdSnapshot, out stdCacheHit);
@@ -74,7 +85,8 @@ public static class SourceCompiler
             times.Mark(PhaseClock.Std);
         }
 
-        var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
+        var sources = packageSeed is not null ? packageSeed.Sources.Fork()
+            : stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
         report?.BeginPhase(Phase.Read, source.DisplayName);
@@ -100,9 +112,17 @@ public static class SourceCompiler
 
         // What every exit after the parse hands back: the phases so far, and how many modules the
         // loader supplied, which is the part of a query that a faster loader would remove.
-        CompileResult Done(CompileResult result) => result with { Times = times.Phases, ModulesLoaded = loaded.Count };
+        CompileResult Done(CompileResult result) => result with { Times = times.Phases, ModulesLoaded = loaded.Count, EntryFile = id };
 
         var stdlib = BuildModuleLoader(sources, diagnostics, options, source.BaseDirectory);
+
+        // what the package's last check can give this module: the modules its buffer imports, as
+        // they were checked there
+        var seedStarted = Stopwatch.GetTimestamp();
+        var closure = packageSeed?.ClosureFor(source.ModuleName, entry, options.SourceOverlay);
+        if (packageSeed is not null) seedTime += Stopwatch.GetElapsedTime(seedStarted);
+        var cachedBinding = packageSeed?.BindingFor(closure) ?? stdSnapshot?.Binding;
+        var cachedTypes = packageSeed?.TypesFor(closure) ?? stdSnapshot?.Types;
 
         // what the loader gave, by module name: a rebuild after a macro's expansion
         // serves it again, with the expanded tree where there is one, and parses nothing twice
@@ -137,6 +157,12 @@ public static class SourceCompiler
                 },
             };
             stdSnapshot?.AttachTo(built);
+            if (closure is not null)
+            {
+                var attachStarted = Stopwatch.GetTimestamp();
+                packageSeed!.AttachTo(built, closure);
+                seedTime += Stopwatch.GetElapsedTime(attachStarted);
+            }
             var entryName = source.ModuleName ?? "main";
             var entryTree = trees is not null && trees.TryGetValue(entryName, out var expandedEntry) ? expandedEntry : entry;
             built.Entry = built.AddModule(entryTree, source.ModuleName, documentation: parsedEntry.Documentation);
@@ -154,11 +180,13 @@ public static class SourceCompiler
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
         using var positionScope = CompilerPosition.Scope(sources);
-        var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
+        var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
         report?.ReportPhase(Phase.Resolve, ModuleCount(loaded), resolveTime - loaderTime);
-        // The loader runs inside the resolve; its share gets an entry of its own, as above.
+        // The loader runs inside the resolve; its share gets an entry of its own, as above. So does
+        // the seed's: what it took to choose and attach the modules of the package's last check.
+        if (packageSeed is not null) times.Carve(PhaseClock.Seed, seedTime);
         times.Mark(PhaseClock.Load, PhaseClock.Resolve, loaderTime);
 
         var embed = EmbedReaderFor(sources, options);
@@ -172,8 +200,8 @@ public static class SourceCompiler
             {
                 var again = Build(trees);
                 CompilerPosition.Begin(sources);
-                return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            }, stdSnapshot?.Types);
+                return (again, again.Resolve(options.Cancellation, cachedBinding));
+            }, cachedTypes);
             report?.EndPhase();
             if (expanded is null) return Done(new CompileResult(sources, diagnostics, null));
             (compilation, binding) = expanded.Value;
@@ -184,7 +212,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
-            cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
+            cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -534,6 +562,17 @@ public static class SourceCompiler
         IReadOnlyList<ScriptSource> roots, CompilerOptions? options = null)
     {
         options ??= new CompilerOptions();
+        var used = new StdlibSnapshot?[1];
+        var result = CheckProjectCore(roots, options, used);
+        // what a query on one of the package's modules may start from
+        return result.Model is { } model && used[0] is { } std
+            ? result with { Seed = new PackageSeed(model, result.Sources, std, options) }
+            : result;
+    }
+
+    private static CompileResult CheckProjectCore(
+        IReadOnlyList<ScriptSource> roots, CompilerOptions options, StdlibSnapshot?[] used)
+    {
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
         if (options.StdlibCache is { } stdCache)
@@ -542,6 +581,7 @@ public static class SourceCompiler
                 .Where(t => t is not null)!;
             stdCache.TryGetOrBuild(options, texts!, out stdSnapshot, out stdCacheHit);
         }
+        used[0] = stdSnapshot;
 
         var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
@@ -799,6 +839,11 @@ public sealed record CompilerOptions
     /// <summary>Cached resolved and checked <c>std</c> snapshots across compilations.</summary>
     public StdlibCache? StdlibCache { get; init; }
 
+    /// <summary>The last complete check of the package the queried module belongs to, from
+    /// <see cref="CompileResult.Seed"/> of <see cref="SourceCompiler.CheckProject"/>. Read by an
+    /// <see cref="IdeQuery"/> only: the modules the queried module imports are taken from it.</summary>
+    public PackageSeed? PackageSeed { get; init; }
+
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
     /// (<see cref="ComptimeBudget"/>): a site of the program that runs out of it stays without a
     /// value and without a finding, which the build gives under the program's budget. The
@@ -963,7 +1008,7 @@ public sealed record CompilerOptions
 internal sealed class PhaseClock
 {
     public const string Parse = "parse", Resolve = "resolve", Check = "check", Evaluate = "evaluate",
-        Lower = "lower", Lint = "lint", Read = "read", Load = "load", Std = "std";
+        Lower = "lower", Lint = "lint", Read = "read", Load = "load", Std = "std", Seed = "seed";
 
     private readonly List<(string, TimeSpan)> _phases = [];
     private long _last = Stopwatch.GetTimestamp();
@@ -979,6 +1024,14 @@ internal sealed class PhaseClock
         _phases.Add((inner, innerTime));
         _phases.Add((phase, whole > innerTime ? whole - innerTime : TimeSpan.Zero));
         _last = now;
+    }
+
+    /// <summary>Records <paramref name="phase"/> as having taken <paramref name="time"/> out of the
+    /// span that the next mark closes, which is then shorter by as much.</summary>
+    public void Carve(string phase, TimeSpan time)
+    {
+        _phases.Add((phase, time));
+        _last += (long)(time.TotalSeconds * Stopwatch.Frequency);
     }
 
     public void Mark(string phase)
@@ -1021,6 +1074,15 @@ public sealed record CompileResult(
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>
     public int? ModulesLoaded { get; init; }
+
+    /// <summary>The file the compile opened for its source, in <see cref="Sources"/>: a compile that
+    /// started from a package's sources holds an older file of the same path beside it, so a path
+    /// does not say which. <see cref="FileId.None"/> where the source was never opened.</summary>
+    public FileId EntryFile { get; init; }
+
+    /// <summary>What a query on a module of this package may start from, from
+    /// <see cref="SourceCompiler.CheckProject"/> alone; <c>null</c> otherwise.</summary>
+    public PackageSeed? Seed { get; init; }
 
     /// <summary>Renders every diagnostic exactly once and reports whether the run was clean.
     /// </summary>

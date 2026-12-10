@@ -144,7 +144,7 @@ public sealed class LspTelemetry
             }
             return new QueryPhasesStatus
             {
-                Std = Of("std"), Read = Of("read"), Parse = Of("parse"),
+                Std = Of("std"), Read = Of("read"), Parse = Of("parse"), Seed = Of("seed"),
                 Load = Of("load"), Resolve = Of("resolve"), Check = Of("check"),
             };
         }

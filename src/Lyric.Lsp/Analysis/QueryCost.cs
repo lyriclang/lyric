@@ -9,7 +9,7 @@ public sealed record QueryCost(IReadOnlyList<(string Phase, TimeSpan Time)> Phas
 {
     /// <summary>The phases a query's compile reports, in the order they run; the order the status
     /// lists them in. A phase a compile did not run counts as zero.</summary>
-    public static readonly IReadOnlyList<string> PhaseNames = ["std", "read", "parse", "load", "resolve", "check"];
+    public static readonly IReadOnlyList<string> PhaseNames = ["std", "read", "parse", "seed", "load", "resolve", "check"];
 
     /// <summary>The cost of a compile, or <c>null</c> when it did not get as far as a parse.</summary>
     internal static QueryCost? Of(Lyric.Compiler.CompileResult result) =>
