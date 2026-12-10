@@ -17,8 +17,9 @@ public static class CompletionProvider
 
     public static IReadOnlyList<CompletionItem>? At(
         string path, string text, int offset, CompilerOptions options,
-        string? moduleName = null, bool snippetSupport = false, WorkspaceSymbolIndex? index = null)
-        => Sanitize(AtCore(path, text, offset, options, moduleName, snippetSupport, index));
+        string? moduleName = null, bool snippetSupport = false, WorkspaceSymbolIndex? index = null,
+        Action<QueryCost>? measured = null)
+        => Sanitize(AtCore(path, text, offset, options, moduleName, snippetSupport, index, measured));
 
     public static CompletionItem Resolve(CompletionItem item, WorkspaceSymbolIndex? index = null)
     {
@@ -38,12 +39,14 @@ public static class CompletionProvider
 
     private static IReadOnlyList<CompletionItem>? AtCore(
         string path, string text, int offset, CompilerOptions options,
-        string? moduleName, bool snippetSupport, WorkspaceSymbolIndex? index)
+        string? moduleName, bool snippetSupport, WorkspaceSymbolIndex? index,
+        Action<QueryCost>? measured)
     {
         if (offset < 0 || offset > text.Length) return null;
 
         var marked = text.Insert(offset, Marker);
         var result = SourceCompiler.Check(ScriptSource.FromBuffer(path, marked, moduleName), options with { IdeQuery = true });
+        if (QueryCost.Of(result) is { } cost) measured?.Invoke(cost);
         if (result.Model is not { } model) return null;
 
         var file = DiagnosticMapper.FindFile(result.Sources, path);
