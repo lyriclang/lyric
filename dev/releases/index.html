@@ -117,6 +117,11 @@ library are reformatted; run <code>lyric fmt</code> once over a package to follo
 query (<code>std</code>, <code>read</code>, <code>parse</code>, <code>load</code>, <code>resolve</code>, <code>check</code>) over the window of the existing totals, and
 <code>lastCompletionModulesLoaded</code>, how many modules the last completion loaded through the module loader. A query that
 takes longer than a second writes one line to the client's log, <code>completion in main.lyr: 6858 ms (parse 3 ms, load 2100 ms, …)</code>; what completion and signature help answer is unchanged.</li>
+<li><strong>A completion or signature help in a package module starts from the package's last check:</strong> the modules the buffer
+imports are taken as the whole-package analysis checked them instead of being read, parsed and resolved again for
+every keystroke, so such a query loads none of them. The answers are the same as before, and the seed is not used
+when the manifest or lock changed, for other build options, or after a file of the standard library changed. The
+status and the slow-query line show the seed's own work as a <code>seed</code> phase beside <code>load</code>.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
