@@ -30,6 +30,10 @@ public sealed record LspServerOptions
     /// <summary>As in <see cref="Compiler.CompilerOptions.StdlibRoot"/>: <c>null</c> is the
     /// standard library beside the binary, the one <c>lyric build</c> compiles against.</summary>
     public string? StdlibRoot { get; init; }
+
+    /// <summary>How the package of a file is found; <c>null</c> is <see cref="PackageUnit.Find"/>.
+    /// A seam for tests of what the server does with a refusal.</summary>
+    public PackageUnit.Finder? FindPackage { get; init; }
 }
 
 /// <summary>
@@ -70,6 +74,7 @@ public sealed class LspServer : IDisposable
     private bool _definitionLinkSupport;
 
     private bool _completionSnippetSupport;
+    private bool _documentChangesSupport;
 
     /// <summary>Whether the client reads nested document symbols. The flat alternative is not
     /// produced, so a client without this gets no outline rather than a wrong one.</summary>
@@ -140,7 +145,8 @@ public sealed class LspServer : IDisposable
             _options.Version,
             BeginProgress,
             _options.ProgressDelay,
-            OnAnalysisCompleteAsync);
+            OnAnalysisCompleteAsync,
+            _options.FindPackage);
     }
 
     /// <summary>
@@ -239,6 +245,7 @@ public sealed class LspServer : IDisposable
 
                 _definitionLinkSupport = client?.Definition?.LinkSupport ?? false;
                 _completionSnippetSupport = client?.Completion?.CompletionItem?.SnippetSupport ?? false;
+                _documentChangesSupport = capabilities?.Workspace?.WorkspaceEdit?.DocumentChanges ?? false;
                 _hierarchicalSymbols =
                     client?.DocumentSymbol?.HierarchicalDocumentSymbolSupport ?? false;
                 _watchedFilesSupport =
@@ -970,7 +977,7 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        if (!_hierarchicalSymbols || !DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
+        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
             return;
@@ -990,6 +997,13 @@ public sealed class LspServer : IDisposable
         if (symbols is null)
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!_hierarchicalSymbols)
+        {
+            await SendResultAsync(id, DocumentSymbolProvider.Flatten(parameters.TextDocument.Uri, symbols),
+                LspJson.Default.IReadOnlyListSymbolInformation, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1222,10 +1236,16 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path)
-            || _analysis.LastGood(path) is not { } snapshot)
+        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var asked = _documents.ByPath(path)?.Version;
+        if (await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false) is not { } snapshot)
+        {
+            await SendNoSnapshotAsync(id, path, asked, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1268,66 +1288,92 @@ public sealed class LspServer : IDisposable
             return;
         }
 
-        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path)
-            || _analysis.LastGood(path) is not { } snapshot)
+        if (!DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
         {
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        var offset = TextOffsets.ToOffset(snapshot.Text, parameters.Position);
-        var (edits, refusal) = RenameProvider.Rename(snapshot.Model, snapshot.Root, snapshot.File,
-            offset, parameters.NewName, snapshot.ProjectWide);
+        var asked = _documents.ByPath(path)?.Version;
+        if (await SnapshotOfOpenVersionAsync(path, cancellationToken).ConfigureAwait(false) is not { } snapshot)
+        {
+            await SendNoSnapshotAsync(id, path, asked, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
-        if (edits is null)
+        var offset = TextOffsets.ToOffset(snapshot.Text, parameters.Position);
+        var (changes, refusal) = WorkspaceRename.Build(snapshot, path, parameters.TextDocument.Uri,
+            offset, parameters.NewName, _analysis.CurrentCompilations());
+
+        if (changes is null)
         {
             await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
                 refusal ?? "nothing to rename here", cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        // The other packages the editor analysed rename their own uses of the same declaration.
-        var all = new List<(Core.SourceManager Sources, ReferenceSite Edit)>(edits.Select(e => (snapshot.Sources, e)));
-        if (Across.DeclarationName(snapshot, offset) is { } name)
-            foreach (var (other, file, root, at) in Across.Elsewhere(snapshot, name, _analysis.CurrentCompilations()))
-                if (RenameProvider.Rename(other.Model, root, file, at, parameters.NewName, other.ProjectWide).Edits is { } more)
-                    all.AddRange(more.Select(e => (other.Sources, e)));
-
-        // A package read from git is the cache's, and std is the toolchain's: neither is edited
-        // from here, and a rename that would leave their uses behind is no rename.
-        if (all.Select(e => e.Sources.GetPath(e.Edit.File)).FirstOrDefault(PackageUnit.IsReadOnly) is { } fixedFile)
-        {
-            await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
-                $"the rename would edit '{fixedFile}', which this editor does not change: it is read from git or is the standard library",
-                cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        var changes = new Dictionary<string, List<TextEdit>>(StringComparer.Ordinal);
-        var seen = new HashSet<(string, int, int)>();
-        foreach (var (sources, edit) in all)
-        {
-            var editPath = sources.GetPath(edit.File);
-            if (!seen.Add((Path.GetFullPath(editPath), edit.Span.Start, edit.Span.End))) continue;
-
-            // The client's own spelling for the file it asked about, a built URI for the rest —
-            // the rule every answer with URIs in it follows here.
-            var uri = DocumentUri.PathComparer.Equals(editPath, path)
-                ? parameters.TextDocument.Uri
-                : DocumentUri.FromFilePath(editPath);
-
-            if (!changes.TryGetValue(uri, out var list))
-                changes[uri] = list = [];
-
-            list.Add(new TextEdit
-            {
-                Range = SpanMapper.ToRange(sources, edit.Span),
-                NewText = parameters.NewName,
-            });
-        }
-
-        await SendResultAsync(id, new WorkspaceEdit { Changes = changes },
+        await SendResultAsync(id, WorkspaceEdits.Build(changes, VersionOfOpenDocument),
             LspJson.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The version of the open document at a URI, for the edits that carry versions;
+    /// <c>null</c> for a file that is not open, and <c>null</c> as a function where the client does
+    /// not read versioned edits.</summary>
+    private Func<string, int?>? VersionOfOpenDocument =>
+        _documentChangesSupport ? uri => _documents.ByUri(uri)?.Version : null;
+
+    /// <summary>
+    /// The last good analysis of a file — of the text the open document holds NOW. Where the
+    /// analysis is older, the wait is for the one of the current version; where that still does not
+    /// come (the text has a syntax error and the older snapshot was kept, or it moved on again, or
+    /// the analysis failed) the answer is <c>null</c>: edits computed on another text land in the
+    /// wrong place. A file that is not open has no version to compare, and its snapshot is as good
+    /// as there is.
+    /// </summary>
+    private async Task<AnalysisSnapshot?> SnapshotOfOpenVersionAsync(string path, CancellationToken cancellationToken)
+    {
+        if (_documents.ByPath(path) is not { } document) return _analysis.LastGood(path);
+
+        if (_analysis.LastGood(path)?.Version != document.Version)
+            await _analysis.AwaitReportAsync(document,
+                () => _analysis.LastGood(path)?.Version == document.Version, cancellationToken).ConfigureAwait(false);
+
+        var snapshot = _analysis.LastGood(path);
+        return snapshot is not null && _documents.ByPath(path)?.Version == snapshot.Version ? snapshot : null;
+    }
+
+    /// <summary>
+    /// The answer to a request that needed <see cref="SnapshotOfOpenVersionAsync"/> and got none,
+    /// with the reason: the text moved on while the request waited (ask again), the text does not
+    /// parse and so has no analysis of its own (fix it), or there is no analysis of the file at
+    /// all. Three different things for the user to do, so three different answers.
+    /// <paramref name="asked"/> is the version of the open document when the request came in.
+    /// </summary>
+    private async Task SendNoSnapshotAsync(JsonElement id, string path, int? asked, CancellationToken cancellationToken)
+    {
+        var document = _documents.ByPath(path);
+        if (document is not null)
+        {
+            // The text NOW, not the text the wait was for: only syntax can say what is wrong with it.
+            var syntax = _analysis.ParseSyntax(document);
+            if (syntax.HasErrors)
+            {
+                await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
+                    "the file does not parse; rename needs a file without syntax errors",
+                    cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (document.Version != asked)
+            {
+                await SendErrorAsync(id, JsonRpcErrorCodes.ContentModified,
+                    "the file changed while it was being analysed; try again", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        await SendErrorAsync(id, JsonRpcErrorCodes.RequestFailed,
+            "the file has not been analysed", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1682,9 +1728,35 @@ public sealed class LspServer : IDisposable
         }
 
         IReadOnlyList<CodeAction> actions = [];
-        if (DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path) && _analysis.FindingsOf(path) is { } found)
-            actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
-                _analysis.LastGood(path), _options.Version, _analysis.SymbolIndex, parameters.Context?.Only);
+        if (DocumentUri.TryToFilePath(parameters.TextDocument.Uri, out var path))
+        {
+            var found = _analysis.FindingsOf(path);
+            if (_documents.ByPath(path) is { } asked && found?.Version != asked.Version)
+            {
+                // The findings are of another text than the one the client holds: ranges computed
+                // on one are wrong on the other. The analysis of this version is waited for.
+                await _analysis.AwaitReportAsync(asked,
+                    () => _analysis.FindingsOf(path)?.Version == asked.Version, cancellationToken).ConfigureAwait(false);
+                found = _analysis.FindingsOf(path);
+            }
+
+            var document = _documents.ByPath(path);
+            var syntax = document is null ? null : _analysis.ParseSyntax(document);
+            if (found is not null && (document is null || found.Version == document.Version))
+            {
+                var snapshot = _analysis.LastGood(path);
+                if (document is not null && snapshot?.Version != document.Version) snapshot = null;
+                actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
+                    snapshot, _options.Version, _analysis.SymbolIndex, parameters.Context?.Only, parameters.Context?.Diagnostics,
+                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations());
+            }
+            else if (syntax is not null)
+            {
+                // No analysis of this text: what the syntax alone answers is still right.
+                actions = CodeActionProvider.OfSyntax(parameters.TextDocument.Uri, syntax, parameters.Context?.Only,
+                    VersionOfOpenDocument);
+            }
+        }
         await SendResultAsync(id, actions, LspJson.Default.IReadOnlyListCodeAction, cancellationToken).ConfigureAwait(false);
     }
 
@@ -1707,14 +1779,16 @@ public sealed class LspServer : IDisposable
         if (_documents.ByUri(uri) is { } document
             && !(_lastDiagnostics.TryGetValue(uri, out var said) && said.Version == document.Version))
         {
-            try
+            // The open or change that made this version has planned an analysis of it already; the
+            // wait is for that one, which a second one started here would only withdraw.
+            await _analysis.AwaitReportAsync(document,
+                () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
+                cancellationToken).ConfigureAwait(false);
+
+            if (_documents.ByUri(uri) is not { } current || current.Version != document.Version)
             {
-                await _analysis.AnalyzeAsync(document, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // A newer run of the same package withdrew this one — the open's own, after its
-                // debounce, is the usual one. What it finds is not known yet; the client asks again.
+                // The text moved on while this waited: what was said is about another text than
+                // the one asked about. The client asks again, and the newer text's analysis answers.
                 await SendAsync(
                     new JsonRpcFailure
                     {
@@ -1722,7 +1796,7 @@ public sealed class LspServer : IDisposable
                         Error = new JsonRpcError
                         {
                             Code = JsonRpcErrorCodes.ServerCancelled,
-                            Message = "a newer analysis of the package replaced this one",
+                            Message = "the document changed while its diagnostics were being computed",
                             Data = LspJson.ToElement(new DiagnosticServerCancellationData { RetriggerRequest = true },
                                 LspJson.Default.DiagnosticServerCancellationData),
                         },
@@ -2018,7 +2092,8 @@ public sealed class LspServer : IDisposable
             await SendResultAsync(id, cancellationToken).ConfigureAwait(false);
             return;
         }
-        await SendResultAsync(id, edit, LspJson.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+        await SendResultAsync(id, WorkspaceEdits.Reshape(edit, VersionOfOpenDocument),
+            LspJson.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SendExpandMacroAsync(

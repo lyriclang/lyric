@@ -22,8 +22,18 @@ public static class CodeActionProvider
     public static IReadOnlyList<CodeAction> At(
         string path, string uri, Protocol.Range range, SourceManager sources, IReadOnlyList<Diagnostic> findings,
         AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
-        IReadOnlyList<string>? onlyKinds = null)
+        IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null,
+        AnalysisService.CachedSyntax? syntax = null, Func<string, int?>? versionOf = null,
+        IReadOnlyList<AnalysisSnapshot>? compilations = null)
     {
+        // The syntax of the buffer as it is now: what an import is placed by and organized from. The
+        // snapshot's own tree stands in only where its text is the one the findings are about.
+        var current = syntax is not null
+            ? (syntax.Sources, syntax.File, syntax.Root)
+            : snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                ? (snapshot.Sources, snapshot.File, snapshot.Root)
+                : ((SourceManager, FileId, Module)?)null;
+
         var actions = new List<CodeAction>();
         var safeEditsInFile = new List<TextEdit>();
         var seenMatches = new HashSet<Node>(ReferenceEqualityComparer.Instance);
@@ -33,8 +43,13 @@ public static class CodeActionProvider
         foreach (var finding in findings)
         {
             var at = SpanMapper.ToVisibleRange(sources, finding.Span);
-            var inRange = !(at.End.Line < range.Start.Line || at.Start.Line > range.End.Line);
             var shown = DiagnosticMapper.Map(sources, finding, toolVersion);
+
+            // The client says which diagnostics it asks about; the lines they stand on are not the
+            // question when two findings share one. The source actions below work on the whole file
+            // and are not narrowed by it — the edits they collect are gathered here for every finding.
+            var inRange = !(at.End.Line < range.Start.Line || at.Start.Line > range.End.Line)
+                && (requested is not { Count: > 0 } || Requested(requested, shown));
 
             foreach (var note in finding.Notes ?? [])
             {
@@ -66,6 +81,13 @@ public static class CodeActionProvider
                 actions.Add(matchAction);
             }
 
+            if (finding.Code == "LYR-SEM0215"
+                && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+                && BuildNamingRenameAction(path, uri, snapshot, finding, shown, compilations ?? [], versionOf) is { } renameAction)
+            {
+                actions.Add(renameAction);
+            }
+
             if (finding.Code is "LYR-SEM0020" or "LYR-SEM0042"
                 && snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
                 && BuildImplementMethodsAction(uri, snapshot, finding, shown, seenMissingImpls) is { } implAction)
@@ -82,7 +104,9 @@ public static class CodeActionProvider
                 {
                     foreach (var exp in index.FindExportsByName(unresolved))
                     {
-                        var insertPos = ImportInsertPosition(sources, finding.Span.File, snapshot?.Root);
+                        var insertPos = current is var (inSources, inFile, inRoot)
+                            ? ImportPlacement.InsertPosition(inSources, inFile, inRoot)
+                            : new Position { Line = 0, Character = 0 };
                         var importLine = $"import {exp.ModuleName} {{ {exp.Name} }};\n";
                         actions.Add(new CodeAction
                         {
@@ -139,8 +163,8 @@ public static class CodeActionProvider
         }
 
         if (KindAllowed("source.organizeImports", onlyKinds)
-            && snapshot is not null
-            && OrganizeImportsAction(uri, snapshot) is { } organize)
+            && current is var (orgSources, orgFile, orgRoot)
+            && OrganizeImportsAction(uri, orgSources, orgFile, orgRoot) is { } organize)
         {
             actions.Add(organize);
         }
@@ -152,18 +176,42 @@ public static class CodeActionProvider
         }
 
         if (KindAllowed("source.fixAll", onlyKinds)
-            && safeEditsInFile.Count >= 2 && NonOverlapping(safeEditsInFile) is { } batch)
+            && safeEditsInFile.Count >= 1 && NonOverlapping(safeEditsInFile) is { } batch)
         {
             actions.Add(new CodeAction
             {
                 Title = "Apply all safe quick fixes in file",
                 Kind = "source.fixAll",
                 IsPreferred = false,
-                Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = batch } },
+                Edit = WorkspaceEdits.Build(uri, batch, null),
             });
         }
 
-        return actions;
+        return versionOf is null
+            ? actions
+            : actions.Select(a => a with { Edit = WorkspaceEdits.Reshape(a.Edit, versionOf) }).ToList();
+    }
+
+    /// <summary>The actions that need no analysis: they are computed on the syntax of the buffer as
+    /// it is now, so they are right while the findings still are those of an older text.</summary>
+    public static IReadOnlyList<CodeAction> OfSyntax(
+        string uri, AnalysisService.CachedSyntax syntax, IReadOnlyList<string>? onlyKinds,
+        Func<string, int?>? versionOf = null)
+    {
+        if (!KindAllowed("source.organizeImports", onlyKinds)
+            || OrganizeImportsAction(uri, syntax.Sources, syntax.File, syntax.Root) is not { } organize)
+            return [];
+        return [versionOf is null ? organize : organize with { Edit = WorkspaceEdits.Reshape(organize.Edit, versionOf) }];
+    }
+
+    /// <summary>Whether the client's diagnostics include this finding: the same code at the same
+    /// range.</summary>
+    private static bool Requested(IReadOnlyList<LspDiagnostic> requested, LspDiagnostic shown)
+    {
+        foreach (var asked in requested)
+            if (asked.Code == shown.Code && asked.Range == shown.Range)
+                return true;
+        return false;
     }
 
     private static bool KindAllowed(string kind, IReadOnlyList<string>? onlyKinds)
@@ -179,6 +227,39 @@ public static class CodeActionProvider
     }
 
     // ------------------------------------------------------------------ missing match arms (LYR-SEM0050)
+
+    /// <summary>
+    /// The naming lint says where a name is wrong, not where it is used; renaming the declaration
+    /// is the fix, and that is the editor's rename — every use, every importing file. The name is
+    /// the one the lint suggested, computed by the same function. Where the rename would be
+    /// refused there is no action: a fix that does half the job is worse than none.
+    /// </summary>
+    private static CodeAction? BuildNamingRenameAction(
+        string path, string uri, AnalysisSnapshot snapshot, Diagnostic finding, LspDiagnostic shown,
+        IReadOnlyList<AnalysisSnapshot> compilations, Func<string, int?>? versionOf)
+    {
+        if (finding.Span.File != snapshot.File) return null;
+
+        if (ReferenceProvider.SymbolNodeAt(snapshot.Model, snapshot.Root, snapshot.File, finding.Span.Start) is not { } found
+            || found.Symbol.Declaration is not { } declaration)
+            return null;
+
+        var name = found.Symbol.Name;
+        var better = Sema.NamingConvention.Suggest(name, Sema.NamingConvention.FormOf(declaration));
+        if (better == name) return null;
+
+        var (changes, _) = WorkspaceRename.Build(snapshot, path, uri, finding.Span.Start, better, compilations);
+        if (changes is null) return null;
+
+        return new CodeAction
+        {
+            Title = $"Rename '{name}' to '{better}' everywhere",
+            Kind = "quickfix",
+            Diagnostics = [shown],
+            IsPreferred = false,
+            Edit = WorkspaceEdits.Build(changes, versionOf),
+        };
+    }
 
     private static CodeAction? BuildMissingMatchArmsAction(
         string uri,
@@ -265,7 +346,7 @@ public static class CodeActionProvider
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+            Edit = WorkspaceEdits.Build(uri, edits, null),
         };
     }
 
@@ -509,7 +590,7 @@ public static class CodeActionProvider
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = edits } },
+            Edit = WorkspaceEdits.Build(uri, edits, null),
         };
     }
 
@@ -658,14 +739,14 @@ public static class CodeActionProvider
 
     // ------------------------------------------------------------------ source.organizeImports
 
-    private static CodeAction? OrganizeImportsAction(string uri, AnalysisSnapshot snapshot)
+    private static CodeAction? OrganizeImportsAction(string uri, SourceManager sources, FileId file, Module root)
     {
-        var imports = snapshot.Root.Declarations.OfType<ImportDecl>()
-            .Where(i => i.Span.File == snapshot.File)
+        var imports = root.Declarations.OfType<ImportDecl>()
+            .Where(i => i.Span.File == file)
             .ToList();
         if (imports.Count == 0) return null;
 
-        var text = snapshot.Sources.GetText(snapshot.File);
+        var text = sources.GetText(file);
         var entries = new List<ImportEntry>(imports.Count);
 
         for (var i = 0; i < imports.Count; i++)
@@ -708,7 +789,7 @@ public static class CodeActionProvider
             commentLines.Reverse();
 
             entries.Add(new ImportEntry(imports[i], cursor, endOffset, commentLines,
-                snapshot.Sources.Slice(imports[i].Span).ToString().Trim()));
+                sources.Slice(imports[i].Span).ToString().Trim()));
         }
 
         var blockStart = entries[0].FullStart;
@@ -721,8 +802,8 @@ public static class CodeActionProvider
 
         var blockRange = new Protocol.Range
         {
-            Start = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockStart),
-            End = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, blockEnd),
+            Start = SpanMapper.ToPosition(sources, file, blockStart),
+            End = SpanMapper.ToPosition(sources, file, blockEnd),
         };
         return new CodeAction
         {
@@ -959,17 +1040,18 @@ public static class CodeActionProvider
             Title = "Remove unused imports and declarations",
             Kind = "source.removeUnused",
             IsPreferred = false,
-            Edit = new WorkspaceEdit { Changes = new Dictionary<string, List<TextEdit>> { [uri] = merged } },
+            Edit = WorkspaceEdits.Build(uri, merged, null),
         };
     }
 
+    /// <summary>Whether evaluating the expression can do nothing but produce its value. Operators are
+    /// not counted: arithmetic can overflow or divide by zero and panic, and a conformance can give
+    /// an operator any body at all — deleting the binding would delete that effect with it.</summary>
     private static bool IsPureExpr(Expr expr) => expr switch
     {
         IntLiteralExpr or FloatLiteralExpr or StringLiteralExpr or CharLiteralExpr or BoolLiteralExpr or NullLiteralExpr or ByteStringExpr => true,
         IdentifierExpr => true,
         ImplicitMemberExpr => true,
-        UnaryExpr u => IsPureExpr(u.Operand),
-        BinaryExpr b => IsPureExpr(b.Left) && IsPureExpr(b.Right),
         TupleLitExpr t => t.Elements.All(IsPureExpr),
         ArrayLitExpr a => a.Elements.All(IsPureExpr),
         _ => false,
@@ -1029,21 +1111,6 @@ public static class CodeActionProvider
         return cut >= 0 ? trimmed[..cut].Trim() : trimmed;
     }
 
-    private static Position ImportInsertPosition(SourceManager sources, FileId file, Module? root)
-    {
-        if (root is not null)
-        {
-            var lastImportEnd = -1;
-            foreach (var decl in root.Declarations)
-            {
-                if (decl is ImportDecl && decl.Span.File == file)
-                    lastImportEnd = Math.Max(lastImportEnd, SpanMapper.ToRange(sources, decl.Span).End.Line + 1);
-            }
-            if (lastImportEnd >= 0) return new Position { Line = lastImportEnd, Character = 0 };
-        }
-        return new Position { Line = 0, Character = 0 };
-    }
-
     private static List<TextEdit> NonOverlappingAny(List<TextEdit> edits)
     {
         var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character).ToList();
@@ -1065,7 +1132,7 @@ public static class CodeActionProvider
     private static List<TextEdit>? NonOverlapping(List<TextEdit> edits)
     {
         var kept = NonOverlappingAny(edits);
-        return kept.Count >= 2 ? kept : null;
+        return kept.Count >= 1 ? kept : null;
     }
 
     /// <summary>The innermost declaration around an offset that carries attributes: a function, a
@@ -1076,8 +1143,6 @@ public static class CodeActionProvider
             .LastOrDefault(d => d is FunctionDecl or StructDecl or ClassDecl or EnumDecl or InterfaceDecl
                 or GlobalBindingDecl or StaticBindingDecl or FieldDecl or TypeAliasDecl or ExtendDecl);
 
-    private static WorkspaceEdit Edit(string uri, Protocol.Range range, string text) => new()
-    {
-        Changes = new Dictionary<string, List<TextEdit>> { [uri] = [new TextEdit { Range = range, NewText = text }] },
-    };
+    private static WorkspaceEdit Edit(string uri, Protocol.Range range, string text) =>
+        WorkspaceEdits.Build(uri, [new TextEdit { Range = range, NewText = text }], null);
 }

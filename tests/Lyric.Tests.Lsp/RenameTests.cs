@@ -39,7 +39,7 @@ public sealed class RenameTests : IDisposable
 
     private static CompileResult Check(params string[] paths)
     {
-        var unit = PackageUnit.Find(paths[0], out var refused) ?? throw new InvalidOperationException(refused);
+        var unit = PackageUnit.Find(paths[0], out var refused) ?? throw new InvalidOperationException(refused?.Text);
         return SourceCompiler.CheckProject(
             paths.Select(p => ScriptSource.FromDisk(p, unit.ModuleOf(p)!)).ToArray(), unit.Options);
     }
@@ -71,6 +71,34 @@ public sealed class RenameTests : IDisposable
         edits
             .Select(e => result.Sources.GetText(e.File).Substring(e.Span.Start, e.Span.Length))
             .ToArray();
+
+    /// <summary>The files as they read after the edits: each site's own text, the new name where
+    /// it has none. Keyed by file name.</summary>
+    private static Dictionary<string, string> Applied(CompileResult result, IEnumerable<ReferenceSite> edits, string newName)
+    {
+        var texts = new Dictionary<string, string>();
+        foreach (var group in edits.GroupBy(e => e.File))
+        {
+            var text = result.Sources.GetText(group.Key);
+            foreach (var e in group.OrderByDescending(e => e.Span.Start))
+                text = text[..e.Span.Start] + (e.Text ?? newName) + text[e.Span.End..];
+            texts[Path.GetFileName(result.Sources.GetPath(group.Key))] = text;
+        }
+
+        return texts;
+    }
+
+    /// <summary>Writes the renamed files and compiles the package again: a rename that leaves a
+    /// program that does not compile is not a rename.</summary>
+    private void AssertStillCompiles(Dictionary<string, string> applied, params string[] paths)
+    {
+        foreach (var (name, text) in applied)
+            File.WriteAllText(Path.Combine(_dir, "src", name), text);
+
+        var after = Check(paths);
+        Assert.True(after.Ok, string.Join("\n",
+            after.Diagnostics.SortedSnapshot().Select(d => $"{d.Code}: {d.Message}")));
+    }
 
     // ------------------------------------------------------------------ across files
 
@@ -292,5 +320,314 @@ public sealed class RenameTests : IDisposable
         Assert.NotNull(edits);
         Assert.Equal(3, edits.Count);
         Assert.All(Texts(result, edits), text => Assert.Equal("value", text));
+    }
+
+    // ------------------------------------------------------------------ shorthand and alias
+
+    private const string ShorthandProgram =
+        "struct Point { x: int, }\n"
+        + "fn main(): int {\n    let x = 1;\n    let p = Point { x };\n    return p.x + x;\n}\n";
+
+    [Fact]
+    public void Renaming_a_field_writes_the_shorthand_out_and_keeps_the_local()
+    {
+        var app = Write("app.lyr", ShorthandProgram);
+
+        var result = Check(app);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app,
+            ShorthandProgram.IndexOf("x: int", StringComparison.Ordinal), "width");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "width");
+        Assert.Equal(
+            "struct Point { width: int, }\n"
+            + "fn main(): int {\n    let x = 1;\n    let p = Point { width = x };\n    return p.width + x;\n}\n",
+            applied["app.lyr"]);
+        AssertStillCompiles(applied, app);
+    }
+
+    [Fact]
+    public void Renaming_the_local_writes_the_shorthand_out_and_keeps_the_field()
+    {
+        var app = Write("app.lyr", ShorthandProgram);
+
+        var result = Check(app);
+        var (edits, refusal) = RenameAt(result, app,
+            ShorthandProgram.IndexOf("let x", StringComparison.Ordinal) + 4, "val");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "val");
+        Assert.Equal(
+            "struct Point { x: int, }\n"
+            + "fn main(): int {\n    let val = 1;\n    let p = Point { x = val };\n    return p.x + val;\n}\n",
+            applied["app.lyr"]);
+        AssertStillCompiles(applied, app);
+    }
+
+    [Fact]
+    public void Renaming_a_parameter_writes_its_shorthand_out()
+    {
+        var text = "struct Point { x: int, }\n"
+            + "fn make(x: int): Point {\n    return Point { x };\n}\n"
+            + "fn main(): int {\n    return make(1).x;\n}\n";
+        var app = Write("app.lyr", text);
+
+        var result = Check(app);
+        var (edits, refusal) = RenameAt(result, app,
+            text.IndexOf("make(x", StringComparison.Ordinal) + 5, "val");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "val");
+        Assert.Contains("fn make(val: int): Point {\n    return Point { x = val };", applied["app.lyr"]);
+        AssertStillCompiles(applied, app);
+    }
+
+    private const string AliasUtil = "pub fn f(): int { return 1; }\n";
+
+    [Fact]
+    public void Renaming_a_function_leaves_the_calls_through_an_alias_alone()
+    {
+        var appText = "import app.util { f as g };\n\nfn main(): int { return g(); }\n";
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, util, AliasUtil.IndexOf("f()", StringComparison.Ordinal), "h");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "h");
+
+        // The leaf is renamed; the alias and the call through it are not.
+        Assert.Equal("pub fn h(): int { return 1; }\n", applied["util.lyr"]);
+        Assert.Equal("import app.util { h as g };\n\nfn main(): int { return g(); }\n", applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util);
+    }
+
+    [Fact]
+    public void Renaming_from_a_plain_call_leaves_the_aliased_importer_alone()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var plainText = "import app.util { f };\n\nfn plain(): int { return f(); }\n";
+        var aliasText = "import app.util { f as g };\n\nfn aliased(): int { return g(); }\n";
+        var plain = Write("plain.lyr", plainText);
+        var aliased = Write("aliased.lyr", aliasText);
+        var app = Write("app.lyr", "fn main(): int { return 0; }\n");
+
+        var result = Check(app, util, plain, aliased);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, plain, plainText.IndexOf("f()", StringComparison.Ordinal), "h");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "h");
+
+        Assert.Equal("pub fn h(): int { return 1; }\n", applied["util.lyr"]);
+        Assert.Equal("import app.util { h };\n\nfn plain(): int { return h(); }\n", applied["plain.lyr"]);
+        Assert.Equal("import app.util { h as g };\n\nfn aliased(): int { return g(); }\n", applied["aliased.lyr"]);
+        AssertStillCompiles(applied, app, util, plain, aliased);
+    }
+
+    private const string AliasApp = "import app.util { f as g };\n\nfn main(): int { return g() + g(); }\n";
+
+    private static (RenameRange? Range, string? Refusal) PrepareAt(CompileResult result, string path, int offset)
+    {
+        Assert.NotNull(result.Model);
+        var file = DiagnosticMapper.FindFile(result.Sources, path);
+        Assert.True(file.IsValid);
+        return RenameProvider.Prepare(result.Model, RootOf(result.Model, file), file, offset, projectWide: true);
+    }
+
+    [Fact]
+    public void Renaming_from_a_use_of_an_alias_renames_the_alias_and_its_uses_only()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("g()", StringComparison.Ordinal), "k");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "k");
+
+        // The declaration's file is not touched, and the leaf stays what it imports.
+        Assert.Equal(["app.lyr"], applied.Keys);
+        Assert.Equal("import app.util { f as k };\n\nfn main(): int { return k() + k(); }\n", applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util);
+    }
+
+    [Fact]
+    public void Renaming_from_the_alias_in_the_import_clause_renames_the_alias_and_its_uses()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("as g", StringComparison.Ordinal) + 3, "k");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "k");
+
+        Assert.Equal(["app.lyr"], applied.Keys);
+        Assert.Equal("import app.util { f as k };\n\nfn main(): int { return k() + k(); }\n", applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util);
+    }
+
+    [Fact]
+    public void Prepare_on_an_alias_answers_the_alias_token_from_a_use_and_from_the_clause()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var clauseAlias = AliasApp.IndexOf("as g", StringComparison.Ordinal) + 3;
+
+        foreach (var offset in new[] { AliasApp.IndexOf("g()", StringComparison.Ordinal), clauseAlias })
+        {
+            var (range, refusal) = PrepareAt(result, app, offset);
+            Assert.Null(refusal);
+            Assert.NotNull(range);
+            Assert.Equal("g", range.Placeholder);
+            Assert.Equal("g", result.Sources.GetText(range.Span.File)[range.Span.Start..range.Span.End]);
+        }
+
+        // From the clause the token under the cursor is the one in the clause, not a use.
+        Assert.Equal(clauseAlias, PrepareAt(result, app, clauseAlias).Range!.Span.Start);
+    }
+
+    [Fact]
+    public void Renaming_an_alias_in_one_file_leaves_the_other_importer_of_the_same_declaration_alone()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+        var otherText = "import app.util { f as g };\n\nfn other(): int { return g(); }\n";
+        var other = Write("other.lyr", otherText);
+
+        var result = Check(app, util, other);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("g()", StringComparison.Ordinal), "k");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "k");
+
+        Assert.Equal(["app.lyr"], applied.Keys);
+        Assert.Equal("import app.util { f as k };\n\nfn main(): int { return k() + k(); }\n", applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util, other);
+    }
+
+    [Fact]
+    public void Renaming_from_the_leaf_in_the_import_clause_is_no_alias_rename()
+    {
+        // The clause's leaf is the declaration's name, not the alias. Renaming from there is not
+        // offered at all (the clause is no use the tables carry); it must not be taken for the alias.
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("f as", StringComparison.Ordinal), "h");
+
+        Assert.Null(edits);
+        Assert.Equal("there is nothing to rename here", refusal);
+    }
+
+    [Fact]
+    public void Renaming_an_alias_to_the_imported_name_writes_the_plain_import()
+    {
+        var util = Write("util.lyr", AliasUtil);
+        var app = Write("app.lyr", AliasApp);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("g()", StringComparison.Ordinal), "f");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "f");
+
+        Assert.Equal(["app.lyr"], applied.Keys);
+        Assert.Equal("import app.util { f };\n\nfn main(): int { return f() + f(); }\n", applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util);
+    }
+
+    [Fact]
+    public void Renaming_an_alias_onto_a_name_the_file_already_binds_is_left_to_the_compiler()
+    {
+        // No collision check stands in the rename, by design: the compile that follows names the
+        // clash. The edits are produced and the program they make does not compile.
+        var util = Write("util.lyr", AliasUtil);
+        var appText = "import app.util { f as g };\n\nfn h(): int { return 2; }\n\nfn main(): int { return g() + h(); }\n";
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok);
+        var (edits, refusal) = RenameAt(result, app, appText.IndexOf("g()", StringComparison.Ordinal), "h");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "h");
+        Assert.Equal(
+            "import app.util { f as h };\n\nfn h(): int { return 2; }\n\nfn main(): int { return h() + h(); }\n",
+            applied["app.lyr"]);
+
+        File.WriteAllText(app, applied["app.lyr"]);
+        Assert.False(Check(app, util).Ok);
+    }
+
+    [Fact]
+    public void Renaming_a_type_alias_renames_its_uses_in_type_and_expression_position()
+    {
+        var utilText = "pub struct P { x: int, }\n";
+        var appText = "import app.util { P as Q };\n\nfn make(): Q { return Q { x = 1 }; }\n\nfn main(): int { return make().x; }\n";
+        var util = Write("util.lyr", utilText);
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, util);
+        Assert.True(result.Ok, string.Join("\n", result.Diagnostics.SortedSnapshot().Select(d => $"{d.Code}: {d.Message}")));
+        var (edits, refusal) = RenameAt(result, app, appText.IndexOf("Q {", StringComparison.Ordinal), "R");
+
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "R");
+
+        Assert.Equal(["app.lyr"], applied.Keys);
+        Assert.Equal(
+            "import app.util { P as R };\n\nfn make(): R { return R { x = 1 }; }\n\nfn main(): int { return make().x; }\n",
+            applied["app.lyr"]);
+        AssertStillCompiles(applied, app, util);
+    }
+
+    [Theory]
+    [InlineData("Point { x }")]
+    [InlineData("Point { x = 0 }")]
+    public void Renaming_a_field_a_pattern_reads_is_refused(string pattern)
+    {
+        // The pattern names the field and binds a local, and the compiler records only the local:
+        // the field has no use there to rename, and leaving it would leave 'Point has no field'.
+        // Patterns are not renamed, so the rename of the field is refused with the line.
+        var text = "struct Point { x: int, }\n"
+            + "fn main(): int {\n    let p = Point { x = 1 };\n"
+            + $"    match (p) {{\n        {pattern} => {{ return 1; }},\n        _ => {{ return 2; }},\n    }}\n}}\n";
+        var app = Write("app.lyr", text);
+
+        var result = Check(app);
+        Assert.True(result.Ok, string.Join("\n",
+            result.Diagnostics.SortedSnapshot().Select(d => $"{d.Code}: {d.Message}")));
+        var (edits, refusal) = RenameAt(result, app,
+            text.IndexOf("x: int", StringComparison.Ordinal), "width");
+
+        Assert.Null(edits);
+        Assert.Contains("named in a pattern at app.lyr:5", refusal);
     }
 }

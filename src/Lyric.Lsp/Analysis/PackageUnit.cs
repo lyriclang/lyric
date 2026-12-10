@@ -14,6 +14,9 @@ namespace Lyric.Lsp.Analysis;
 /// </summary>
 public sealed class PackageUnit
 {
+    /// <summary>What finds the package of a file: <see cref="Find"/>, or what a test puts in its place.</summary>
+    public delegate PackageUnit? Finder(string path, out Refusal? refused);
+
     public const string ManifestName = "lyric.toml";
     public const string LockName = "lyric.lock";
 
@@ -46,13 +49,26 @@ public sealed class PackageUnit
     /// <summary>What the unit is checked under, without the editor's buffers.</summary>
     public CompilerOptions Options { get; }
 
+    /// <summary>Why a package could not be loaded, and where the fault is: the file the
+    /// manifest's exception names — usually <c>lyric.toml</c> — at its line and column.</summary>
+    /// <param name="Transient">The cause is the moment's — git did not finish in time, or is not
+    /// there —, not the package's: asking again may succeed, so the refusal is not to be
+    /// remembered.</param>
+    public sealed record Refusal(string File, int Line, int Column, int EndLine, int EndColumn, string Code,
+        string Message, bool Transient)
+    {
+        /// <summary>The refusal as one line of a log.</summary>
+        public string Text => $"{File}:{Line}:{Column}: {Code}: {Message}";
+    }
+
     /// <summary>
-    /// The package of a file, or <c>null</c> where no manifest lies above it; <paramref
-    /// name="refused"/> says why a manifest that is there could not be read — the file is then
-    /// analysed alone, and the reason goes to the log rather than to a document that is not at
-    /// fault.
+    /// The package of a file, or <c>null</c> where no manifest lies above it or the manifest cannot
+    /// be loaded; <paramref name="refused"/> then says why, for a manifest that is there. The
+    /// caller puts that on the file that is at fault, and does not analyse the file as if it stood
+    /// alone: it would report the names of a dependency that could not be loaded as unknown, in a
+    /// file that is not at fault.
     /// </summary>
-    public static PackageUnit? Find(string path, out string? refused)
+    public static PackageUnit? Find(string path, out Refusal? refused)
     {
         refused = null;
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -65,7 +81,8 @@ public sealed class PackageUnit
         }
         catch (ManifestException broken)
         {
-            refused = $"{broken.File}:{broken.Line}:{broken.Column}: {broken.Code}: {broken.Message}";
+            refused = new Refusal(broken.File, broken.Line, broken.Column, broken.EndLine, broken.EndColumn,
+                broken.Code, broken.Message, broken.Transient);
             return null;
         }
     }

@@ -164,4 +164,121 @@ public sealed class SyncAndPullTests : IDisposable
         Assert.True(pull.GetProperty("interFileDependencies").GetBoolean());
         Assert.False(pull.GetProperty("workspaceDiagnostics").GetBoolean());
     }
+
+    private const string Broken = "fn main(): int {\n    return \"no\";\n}\n";
+
+    private static string FullChange(string uri, int version, string text) =>
+        JsonSerializer.Serialize(new { textDocument = new { uri, version }, contentChanges = new[] { new { text } } });
+
+    private static Task<int> Pull(ServerHarness harness, string uri) =>
+        harness.RequestAsync(LspMethods.Diagnostic, JsonSerializer.Serialize(new { textDocument = new { uri } }));
+
+    private static async Task<JsonElement> Status(ServerHarness harness)
+    {
+        var id = await harness.RequestAsync(LspMethods.ServerStatus, "{}");
+        return (await harness.ReceiveResponseAsync(id)).GetProperty("result");
+    }
+
+    [Fact]
+    public async Task A_pull_made_at_once_after_an_open_or_a_change_waits_for_its_analysis_and_is_never_refused()
+    {
+        // The ask follows the text in the same breath, as an editor sends it. The analysis of the
+        // text is planned behind the debounce and the ask has to wait for that one: one that it
+        // started itself would be withdrawn by it, and the ask refused.
+        var uri = DocumentUri.FromFilePath(Path.Combine(_dir, "src", "main.lyr"));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromMilliseconds(50) });
+        await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
+
+        const int rounds = 16;
+        for (var round = 0; round < rounds; round++)
+        {
+            var broken = round % 2 == 0;
+            if (round == 0) await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Broken));
+            else await harness.NotifyAsync(LspMethods.DidChange, FullChange(uri, round + 1, broken ? Broken : Clean));
+
+            var asked = await Pull(harness, uri);
+            var response = await harness.ReceiveResponseAsync(asked);
+
+            Assert.False(response.TryGetProperty("error", out var error), $"round {round}: refused with {error}");
+            var report = response.GetProperty("result");
+            Assert.Equal("full", report.GetProperty("kind").GetString());
+            var items = report.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Equal(broken ? 1 : 0, items.Length);
+        }
+
+        // One analysis per text at most: the asks started none of their own.
+        Assert.True((await Status(harness)).GetProperty("analysisStarts").GetInt64() <= rounds);
+    }
+
+    [Fact]
+    public async Task A_pull_made_at_once_for_a_file_outside_any_package_is_answered_as_well()
+    {
+        var uri = DocumentUri.FromFilePath(Path.Combine(AppContext.BaseDirectory, "pull_single_file.lyr"));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromMilliseconds(50) });
+        await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
+
+        for (var round = 0; round < 8; round++)
+        {
+            if (round == 0) await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Broken));
+            else await harness.NotifyAsync(LspMethods.DidChange, FullChange(uri, round + 1, round % 2 == 0 ? Broken : Clean));
+
+            var response = await harness.ReceiveResponseAsync(await Pull(harness, uri));
+            Assert.False(response.TryGetProperty("error", out var error), $"round {round}: refused with {error}");
+            Assert.Equal(round % 2 == 0 ? 1 : 0, response.GetProperty("result").GetProperty("items").GetArrayLength());
+        }
+    }
+
+    [Fact]
+    public async Task A_pull_that_waits_starts_no_analysis_of_its_own()
+    {
+        var uri = DocumentUri.FromFilePath(Path.Combine(_dir, "src", "main.lyr"));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromMilliseconds(50) });
+        await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Broken));
+
+        var response = await harness.ReceiveResponseAsync(await Pull(harness, uri));
+        Assert.False(response.TryGetProperty("error", out _));
+
+        // the open's analysis and nothing else
+        Assert.Equal(1, (await Status(harness)).GetProperty("analysisStarts").GetInt64());
+    }
+
+    [Fact]
+    public async Task A_pull_whose_text_is_replaced_while_it_waits_is_refused_and_asked_again()
+    {
+        var uri = DocumentUri.FromFilePath(Path.Combine(_dir, "src", "main.lyr"));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromSeconds(3) });
+        await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Clean));
+
+        var first = await Pull(harness, uri);
+
+        // after the ask has been taken up, and long before the debounce of the open's analysis ends:
+        // a loaded machine that takes a second over these lines is still inside it
+        await Task.Delay(100);
+        await harness.NotifyAsync(LspMethods.DidChange, FullChange(uri, 2, Broken));
+
+        var refused = (await harness.ReceiveResponseAsync(first)).GetProperty("error");
+        Assert.Equal(JsonRpcErrorCodes.ServerCancelled, refused.GetProperty("code").GetInt32());
+        Assert.True(refused.GetProperty("data").GetProperty("retriggerRequest").GetBoolean());
+
+        // asked again, as the client does: the newer text's report
+        var report = (await harness.ReceiveResponseAsync(await Pull(harness, uri))).GetProperty("result");
+        Assert.Equal("LYR-SEM0001", Assert.Single(report.GetProperty("items").EnumerateArray()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_pull_that_waits_is_released_when_the_server_goes_down()
+    {
+        var uri = DocumentUri.FromFilePath(Path.Combine(_dir, "src", "main.lyr"));
+        await using var harness = new ServerHarness(new LspServerOptions { Debounce = TimeSpan.FromSeconds(5) });
+        await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, Clean));
+        _ = await Pull(harness, uri);
+
+        var shutdown = await harness.RequestAsync(LspMethods.Shutdown);
+        await harness.ReceiveResponseAsync(shutdown);
+        await harness.NotifyAsync(LspMethods.Exit);
+        Assert.Equal(0, await harness.ExitCodeAsync());
+    }
 }

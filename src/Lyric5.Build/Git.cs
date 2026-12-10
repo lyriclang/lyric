@@ -12,6 +12,9 @@ namespace Lyric5.Build;
 /// </summary>
 internal static class Git
 {
+    /// <summary>The exit code of a git that was killed on its timeout.</summary>
+    public const int TimedOut = -1;
+
     /// <param name="Exit">git's exit code.</param>
     /// <param name="Output">Its standard output as bytes: an archive is no text.</param>
     /// <param name="Error">Its standard error.</param>
@@ -27,6 +30,7 @@ internal static class Git
     {
         var info = new ProcessStartInfo("git")
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -37,13 +41,16 @@ internal static class Git
         try { started = Process.Start(info); }
         catch (Win32Exception) { throw new GitMissingException(); }
         using var process = started ?? throw new GitMissingException();
+        // A child that inherits the caller's standard input waits on it: inside a language server that
+        // is the transport pipe, and git stalls until the client writes a byte.
+        process.StandardInput.Close();
         using var output = new MemoryStream();
         var copied = process.StandardOutput.BaseStream.CopyToAsync(output);
         var error = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(timeout))
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            return new Result(-1, [], $"git did not finish within {timeout.TotalMinutes:0} minutes");
+            return new Result(TimedOut, [], $"git did not finish within {timeout.TotalMinutes:0} minutes");
         }
         copied.Wait();
         return new Result(process.ExitCode, output.ToArray(), error.Result.Trim());

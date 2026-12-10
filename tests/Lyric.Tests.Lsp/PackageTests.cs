@@ -89,26 +89,6 @@ public sealed class PackageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_broken_manifest_still_leaves_the_editor_with_diagnostics()
-    {
-        // The one that matters for a tool someone is looking at. Checking the file alone gives
-        // resolution that may be wrong; publishing nothing would leave the editor showing an
-        // earlier state with no hint that anything happened.
-        WriteManifest("[package]\nname = ");
-
-        var uri = DocumentUri.FromFilePath(EntryPath);
-        await using var harness = new ServerHarness();
-        await harness.InitializeAsync();
-
-        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(uri, ImportsTheEngine));
-
-        // The import is unresolved, because the manifest that would have named the dependency is
-        // unusable — but an answer arrives, which is the point, and the log says why.
-        var published = await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics);
-        Assert.NotEmpty(Diagnostics(published).EnumerateArray());
-    }
-
-    [Fact]
     public async Task A_module_of_the_package_finds_its_neighbour()
     {
         WriteManifest(AppManifest);

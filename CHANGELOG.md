@@ -10,6 +10,73 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
+## Unreleased
+
+---
+
+## v5.0.1 — 2026-12-10
+
+A patch release for the language server and one compiler crash. No rule of the language changes.
+
+### Fixed
+
+- **Rename keeps `Point { x }` meaning what it meant:** the shorthand initializer names a field and a local with one
+  word, and rename wrote the new name over both. It now writes the shorthand out: renaming the field gives
+  `Point { width = x }`, renaming the local gives `Point { x = val }`.
+- **Rename leaves the name an alias gives:** with `import m { f as g }`, renaming `f` rewrote every `g()` to the new name
+  and left `as g` behind. The leaf `f` is renamed; `g` and its uses stay. Every edit now checks that the text it
+  replaces is the old name, and a rename that would write over anything else is refused with the file and line.
+- **Rename started on an alias renames the alias:** with `import m { f as g }`, renaming from a `g` in a use, or from
+  the `g` in the clause, renamed the declaration `f` and left the uses as they were. It now renames `g` in the clause and
+  every use of it in that file, and nothing else: `f` and the files that import it stay. Renaming the alias to `f` writes
+  the plain `import m { f }`.
+- **Rename refuses a field that a pattern reads:** `Point { x }` in a pattern names the field and was left behind. The
+  rename is refused with the line instead of leaving a program that does not compile.
+- **Rename and prepare-rename say why they cannot answer:** a file that does not parse is "the file does not parse; rename
+  needs a file without syntax errors", a file without an analysis is "the file has not been analysed", and "content
+  modified" is left for a text that moved on while the request waited.
+- **`LYR-SEM0215` (naming) no longer carries a fix that renames only the declaration:** applying it in the editor's quick fix
+  broke every use. It was marked as needing review, so `lyric fix` and the editor's fix-all never applied it. The
+  suggested name stays in the note, and the editor offers "Rename 'a' to 'b' everywhere", the rename of the declaration
+  and all its uses.
+- **The editor's quick fixes, organize-imports and rename are computed on the text it holds now:** the findings and the last
+  analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
+  code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
+  syntax alone answers is offered. `source.organizeImports` and the position of a new import are computed on the syntax of
+  the buffer itself, so they are right while the rest of the file does not check. Rename and prepare-rename wait the same
+  way, and refuse instead of answering from an older analysis when the text has a syntax error.
+- **A new import no longer goes above the module's documentation or its header:** with no import in the file it is written
+  after `module;`, else after the leading `//!` lines — in the quick fix and in completion's auto-import alike.
+- **Edits are versioned for clients that read it:** a client that announces `workspace.workspaceEdit.documentChanges` gets the
+  edits of code actions and rename as `documentChanges`, each open document with its version and a file that is not open
+  with none, so it can refuse edits that no longer fit; other clients get `changes` as before.
+- **`lyric lsp` no longer stalls on git:** a child process that does not redirect its standard input inherits the
+  server's, which is the editor's pipe with a read pending, and on Windows git then waited for a byte the client never wrote
+  or was killed after a minute. The package with a git dependency counted as missing and every file of it was analysed alone,
+  with hundreds of unknown-name findings. git, and the programs `lyric test` streams, now get a standard input of their own.
+- **A refusal of the moment is asked again:** the editor remembered a package that could not be loaded until its manifest
+  changed, even where git had only run into its time limit or was not on the PATH. It asks again at the next analysis.
+- **A package that cannot be loaded is said on its manifest:** one error on `lyric.toml` (or the file the refusal names), at
+  its line and column, withdrawn when the package loads. The files of the package then show their syntax errors only, instead
+  of findings about names of a dependency that could not be loaded.
+- **Nesting no longer takes the compiler down, on any thread:** `LYR-PAR0045` and `LYR-SEM0105` also answer when the
+  stack runs out before their 192 levels. That covers what the bound never counted — `!!!!…`, blocks and `if`s inside
+  each other, a long `else if` chain, patterns inside patterns, `a.b.c…` —, which ended in `Stack overflow` in every build.
+- **The language server answers a pull of diagnostics instead of refusing the first one after every change:** the ask
+  waits for the analysis the open or the change has already planned and is answered with its report. It was started as
+  a second analysis that the planned one withdrew, so the answer was `-32802` and the client had to ask again. The
+  refusal remains for an ask whose text was replaced while it waited.
+- **`textDocument/documentSymbol` answers a client without `hierarchicalDocumentSymbolSupport`:** the outline as flat
+  `SymbolInformation[]`, each symbol with its parent's name as `containerName`. It answered `null`.
+- **`textDocument/codeAction` honours `context.diagnostics`:** where the client names diagnostics, the quick fixes are
+  those of the findings with that code at that range, not of every finding on the same lines.
+- **`source.fixAll` is offered for a single safe fix**, not only for two or more.
+- **`source.removeUnused` no longer deletes an unused `let` whose value is an operator expression** — `a / b`, `x + y`,
+  `-x`. Arithmetic can overflow or divide by zero, and an operator can be a conformance with any body; deleting the
+  binding deleted that. Literals, names and tuples or arrays of them are still deleted.
+- **`lyric/serverStatus` reports the latency of signature help** (`signatureHelpP50Ms`, `signatureHelpP95Ms`) beside
+  completion's, and the number of analyses begun (`analysisStarts`).
+
 ## v5.0.0 — 2026-11-29
 
 **Lyric 5.0.0** is a major release moving the language to ahead-of-time native compilation through C (`zig cc`, Clang, or GCC), backed by the generational Immix garbage collector, stackful coroutines, checked `throws` error handling, compile-time evaluation and hygienic macros, C FFI/embedding, and the unified **`lyric`** CLI toolchain.

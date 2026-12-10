@@ -49,7 +49,7 @@ public sealed class WorkspaceTests : IDisposable
 
     /// <summary>The package the server would analyse for these files, as it would.</summary>
     private PackageUnit Unit(string path) =>
-        PackageUnit.Find(path, out var refused) ?? throw new InvalidOperationException(refused ?? "no package");
+        PackageUnit.Find(path, out var refused) ?? throw new InvalidOperationException(refused?.Text ?? "no package");
 
     private CompileResult CheckProject(params string[] paths)
     {

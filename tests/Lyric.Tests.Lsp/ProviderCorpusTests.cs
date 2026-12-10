@@ -29,7 +29,7 @@ public sealed class ProviderCorpusTests
     {
         var root = Path.Combine(Root(), package);
         var unit = PackageUnit.Find(Path.Combine(root, "lyric.toml"), out var refused)
-                   ?? throw new InvalidOperationException(refused ?? $"no package at {root}");
+                   ?? throw new InvalidOperationException(refused?.Text ?? $"no package at {root}");
         var result = SourceCompiler.CheckProject(
             unit.Files.Select(f => ScriptSource.FromDisk(f.File, f.Module)).ToList(),
             unit.Options with { Lower = false, StdlibSeed = StdlibSeed.Shared(Lyric5.Build.Pipeline.StdlibRoot) });

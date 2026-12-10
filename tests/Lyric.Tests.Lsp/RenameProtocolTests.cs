@@ -132,6 +132,95 @@ public sealed class RenameProtocolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rename_over_the_wire_writes_the_shorthand_out_and_keeps_the_alias()
+    {
+        var utilText = "pub struct Point { x: int, }\npub fn f(): int { return 1; }\n";
+        var appText = "import app.util { Point, f as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { x };\n    return p.x;\n}\n";
+        var util = Write("util.lyr", utilText);
+        var app = Write("app.lyr", appText);
+        var utilUri = DocumentUri.FromFilePath(util);
+        var appUri = DocumentUri.FromFilePath(app);
+
+        await using var harness = new ServerHarness();
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(utilUri, utilText));
+        await WaitForDiagnostics(harness, utilUri);
+
+        async Task<Dictionary<string, string>> RenameAsync(int line, int character, string newName)
+        {
+            var id = await harness.RequestAsync(LspMethods.Rename, JsonSerializer.Serialize(new
+            {
+                textDocument = new { uri = utilUri },
+                position = new { line, character },
+                newName,
+            }));
+            var response = await harness.ReceiveResponseAsync(id);
+            var texts = new Dictionary<string, string> { [utilUri] = utilText, [appUri] = appText };
+            foreach (var change in response.GetProperty("result").GetProperty("changes").EnumerateObject())
+                texts[change.Name] = Apply(texts[change.Name], change.Value.EnumerateArray());
+            return texts;
+        }
+
+        // The field, from its declaration: the shorthand names the local on the right.
+        var field = await RenameAsync(0, 19, "width");
+        Assert.Equal("pub struct Point { width: int, }\npub fn f(): int { return 1; }\n", field[utilUri]);
+        Assert.Equal(
+            "import app.util { Point, f as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { width = x };\n    return p.width;\n}\n",
+            field[appUri]);
+
+        // The function, from its declaration: the leaf follows, the alias and its call stay.
+        var function = await RenameAsync(1, 7, "h");
+        Assert.Equal("pub struct Point { x: int, }\npub fn h(): int { return 1; }\n", function[utilUri]);
+        Assert.Equal(
+            "import app.util { Point, h as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { x };\n    return p.x;\n}\n",
+            function[appUri]);
+    }
+
+    [Fact]
+    public async Task A_rename_from_an_alias_over_the_wire_touches_only_the_importing_file()
+    {
+        var utilText = "pub fn f(): int { return 1; }\n";
+        var appText = "import app.util { f as g };\n\nfn main(): int { return g() + g(); }\n";
+        var util = Write("util.lyr", utilText);
+        var app = Write("app.lyr", appText);
+        var appUri = DocumentUri.FromFilePath(app);
+
+        await using var harness = new ServerHarness();
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(appUri, appText));
+        await WaitForDiagnostics(harness, appUri);
+
+        // 'g' in main: line 2, character 24.
+        var prepareId = await harness.RequestAsync(LspMethods.PrepareRename, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri = appUri },
+            position = new { line = 2, character = 24 },
+        }));
+        var prepared = (await harness.ReceiveResponseAsync(prepareId)).GetProperty("result");
+        Assert.Equal("g", prepared.GetProperty("placeholder").GetString());
+        Assert.Equal(24, prepared.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
+
+        var id = await harness.RequestAsync(LspMethods.Rename, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri = appUri },
+            position = new { line = 2, character = 24 },
+            newName = "k",
+        }));
+        var changes = (await harness.ReceiveResponseAsync(id)).GetProperty("result").GetProperty("changes");
+
+        var touched = changes.EnumerateObject().ToList();
+        Assert.Single(touched);
+        Assert.Equal(appUri, touched[0].Name);
+        Assert.Equal(
+            "import app.util { f as k };\n\nfn main(): int { return k() + k(); }\n",
+            Apply(appText, touched[0].Value.EnumerateArray()));
+        Assert.Equal(utilText, File.ReadAllText(util));
+    }
+
+    [Fact]
     public async Task A_refused_rename_carries_its_reason_to_the_client()
     {
         var appText = "import std.io { println };\n\n"

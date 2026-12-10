@@ -139,4 +139,95 @@ public class LspCommandTests
         Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
         Assert.Equal(0, End(server));
     }
+
+    /// <summary>A fact that needs git, as a package read from a repository does: skipped, and said so,
+    /// where there is none.</summary>
+    public sealed class GitFactAttribute : FactAttribute
+    {
+        public GitFactAttribute()
+        {
+            if (!HasGit()) Skip = "git is not installed";
+        }
+
+        private static bool HasGit()
+        {
+            var found = Lyric5.Toolchain.ProcessRunner.TryRun("git", ["--version"], TimeSpan.FromSeconds(30));
+            return found is { ExitCode: 0 };
+        }
+    }
+
+    /// <summary>
+    /// The editor's pipe carries a read that stays pending, and a child that inherits it waits on it:
+    /// git, asked about the revision of a dependency, stalled until the client wrote a byte — or was
+    /// killed after a minute, which left the package unloaded and every file of it analysed alone.
+    /// Here the client writes nothing after <c>didOpen</c>.
+    /// </summary>
+    [GitFact]
+    public void A_package_with_a_git_dependency_is_analysed_as_a_package_while_the_client_is_silent()
+    {
+        using var repo = new TestRepo();
+        repo.Commit(("lyric.toml", "[package]\nname = \"geo\"\nversion = \"1.0.0\"\n"),
+            ("src/shapes.lyr", "pub fn area(w: int, h: int): int {\n    return w * h;\n}\n"));
+        repo.Tag("v1.0.0");
+
+        const string main = "import geo.shapes { area };\n\nfn main(): int {\n    return area(3, 4);\n}\n";
+        var root = Package(
+            ("lyric.toml", AppManifest + $"\n[dependencies]\ngeo = {{ git = \"{repo.Url}\", tag = \"v1.0.0\" }}\n"),
+            ("src/main.lyr", main),
+            ("src/util.lyr", "pub fn value(): int {\n    return 1;\n}\n"));
+
+        // The server reads packages from the user's cache alone: a check puts this one there.
+        var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+        var warmed = Lyric5.Toolchain.ProcessRunner.Run(host,
+            [Path.Combine(AppContext.BaseDirectory, "lyric.dll"), "check", "-C", root], TimeSpan.FromMinutes(5));
+        Assert.True(warmed.ExitCode == 0, warmed.Stdout + warmed.Stderr);
+
+        // A type error in a module the open file does not name: only an analysis of the package
+        // says it, and it is said under that module.
+        File.WriteAllText(Path.Combine(root, "src", "util.lyr"), "pub fn value(): int {\n    return \"one\";\n}\n");
+        var entry = Path.Combine(root, "src", "main.lyr");
+
+        using var server = Start();
+        Send(server, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
+        ReceiveUntil(server, m => Answers(m, 1));
+        Send(server, """{"jsonrpc":"2.0","method":"initialized","params":{}}""");
+        Send(server, JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", method = "textDocument/didOpen",
+            @params = new { textDocument = new { uri = new Uri(entry).AbsoluteUri, languageId = "lyric", version = 1, text = main } },
+        }));
+
+        // Nothing more is sent. A stalled git is killed after a minute, and the package is then said
+        // to be unreadable on its manifest: that publish ends the wait as well, and fails below. The
+        // limit is for a loaded machine, on which the first analysis alone takes its time.
+        var seen = new List<(string Uri, JsonElement Diagnostics)>();
+        var task = Task.Run(() =>
+        {
+            while (true)
+            {
+                var message = Receive(server);
+                if (!message.TryGetProperty("method", out var method) || method.GetString() != "textDocument/publishDiagnostics") continue;
+                var parameters = message.GetProperty("params");
+                lock (seen) seen.Add((parameters.GetProperty("uri").GetString()!, parameters.GetProperty("diagnostics").Clone()));
+                if (seen[^1].Uri.EndsWith("/src/util.lyr", StringComparison.Ordinal)
+                    || seen[^1].Uri.EndsWith("/lyric.toml", StringComparison.Ordinal)) return;
+            }
+        });
+        var answered = task.Wait(TimeSpan.FromMinutes(3));
+        if (!answered) server.Kill(entireProcessTree: true);
+        string[] uris;
+        lock (seen) uris = seen.Select(p => p.Uri).ToArray();
+        Assert.True(answered, "no analysis of the package within 3 minutes; published so far: " + string.Join(", ", uris));
+
+        Assert.DoesNotContain(seen, p => p.Uri.EndsWith("/lyric.toml", StringComparison.Ordinal));
+        var finding = Assert.Single(seen[^1].Diagnostics.EnumerateArray());
+        Assert.StartsWith("LYR-SEM", finding.GetProperty("code").GetString());
+        foreach (var published in seen.Where(p => p.Uri.EndsWith("/src/main.lyr", StringComparison.Ordinal)))
+            Assert.Empty(published.Diagnostics.EnumerateArray());
+
+        Send(server, """{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
+        ReceiveUntil(server, m => Answers(m, 2));
+        Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
+        Assert.Equal(0, End(server));
+    }
 }
