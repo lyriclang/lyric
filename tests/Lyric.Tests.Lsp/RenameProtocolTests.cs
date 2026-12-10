@@ -132,6 +132,54 @@ public sealed class RenameProtocolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rename_over_the_wire_writes_the_shorthand_out_and_keeps_the_alias()
+    {
+        var utilText = "pub struct Point { x: int, }\npub fn f(): int { return 1; }\n";
+        var appText = "import app.util { Point, f as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { x };\n    return p.x;\n}\n";
+        var util = Write("util.lyr", utilText);
+        var app = Write("app.lyr", appText);
+        var utilUri = DocumentUri.FromFilePath(util);
+        var appUri = DocumentUri.FromFilePath(app);
+
+        await using var harness = new ServerHarness();
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, DidOpen(utilUri, utilText));
+        await WaitForDiagnostics(harness, utilUri);
+
+        async Task<Dictionary<string, string>> RenameAsync(int line, int character, string newName)
+        {
+            var id = await harness.RequestAsync(LspMethods.Rename, JsonSerializer.Serialize(new
+            {
+                textDocument = new { uri = utilUri },
+                position = new { line, character },
+                newName,
+            }));
+            var response = await harness.ReceiveResponseAsync(id);
+            var texts = new Dictionary<string, string> { [utilUri] = utilText, [appUri] = appText };
+            foreach (var change in response.GetProperty("result").GetProperty("changes").EnumerateObject())
+                texts[change.Name] = Apply(texts[change.Name], change.Value.EnumerateArray());
+            return texts;
+        }
+
+        // The field, from its declaration: the shorthand names the local on the right.
+        var field = await RenameAsync(0, 19, "width");
+        Assert.Equal("pub struct Point { width: int, }\npub fn f(): int { return 1; }\n", field[utilUri]);
+        Assert.Equal(
+            "import app.util { Point, f as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { width = x };\n    return p.width;\n}\n",
+            field[appUri]);
+
+        // The function, from its declaration: the leaf follows, the alias and its call stay.
+        var function = await RenameAsync(1, 7, "h");
+        Assert.Equal("pub struct Point { x: int, }\npub fn h(): int { return 1; }\n", function[utilUri]);
+        Assert.Equal(
+            "import app.util { Point, h as g };\n\n"
+            + "fn main(): int {\n    let x = g();\n    let p = Point { x };\n    return p.x;\n}\n",
+            function[appUri]);
+    }
+
+    [Fact]
     public async Task A_refused_rename_carries_its_reason_to_the_client()
     {
         var appText = "import std.io { println };\n\n"
