@@ -121,7 +121,9 @@ takes longer than a second writes one line to the client's log, <code>completion
 imports are taken as the whole-package analysis checked them instead of being read, parsed and resolved again for
 every keystroke, so such a query loads none of them. The answers are the same as before, and the seed is not used
 when the manifest or lock changed, for other build options, or after a file of the standard library changed. The
-status and the slow-query line show the seed's own work as a <code>seed</code> phase beside <code>load</code>.</li>
+status and the slow-query line show the seed's own work as a <code>seed</code> phase beside <code>load</code>.
+Such a query no longer walks the imports of the two hundred modules it attached, nor asks the disk about every
+name they import: in a package of about two hundred modules a completion went from about 1.4 s to about 0.1 s.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
