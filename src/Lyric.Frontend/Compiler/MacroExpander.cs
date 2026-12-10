@@ -47,12 +47,14 @@ public static class MacroExpander
     /// <summary>The sites of the compiled modules (not the standard library's, which writes
     /// none), outermost only: an inner one travels with its argument. An attribute naming a
     /// macro on a top-level declaration is a site as well.</summary>
-    public static List<Site> Sites(Compilation compilation)
+    public static List<Site> Sites(Compilation compilation, bool skipCached = false)
     {
         var found = new List<Site>();
         foreach (var module in compilation.Modules)
         {
             if (compilation.IsNative(module)) continue;
+            // a cached module was expanded when it was checked: no site is left in its tree
+            if (skipCached && compilation.IsCached(module)) continue;
             var ast = compilation.AstOf(module);
             foreach (var decl in ast.Declarations)
                 foreach (var attribute in AttributesOf(decl))

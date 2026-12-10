@@ -127,6 +127,7 @@ public static class SourceCompiler
         // what the loader gave, by module name: a rebuild after a macro's expansion
         // serves it again, with the expanded tree where there is one, and parses nothing twice
         var parsedModules = new Dictionary<string, LoadedModule>(StringComparer.Ordinal);
+        Compilation? compilation = null;
         Compilation Build(IReadOnlyDictionary<string, Module>? trees)
         {
             var built = new Compilation(sources, diagnostics, stdSnapshot?.Builtins)
@@ -135,6 +136,8 @@ public static class SourceCompiler
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
+                SkipCachedImports = packageSeed is not null,
+                CachedImportsOf = packageSeed is null ? null : packageSeed.ImportsOfCached,
                 ModuleOnDisk = ModuleProbe(options),
                 // The standard library is ordinary Lyric source and is loaded on demand.
                 ModuleLoader = modulePath =>
@@ -144,9 +147,16 @@ public static class SourceCompiler
                         return trees is not null && trees.TryGetValue(name, out var expanded) ? again with { Ast = expanded } : again;
                     report?.UpdateDetail(name);
 
+                    // A name under a module that is attached is an item of it, not a module: said
+                    // so without the disk once a query under this seed has found that out.
+                    var underModule = packageSeed is not null && modulePath.Length > 1
+                        && compilation?.FindModule(modulePath[..^1]) is not null;
+                    if (underModule && packageSeed!.KnownMissing(name)) return null;
+
                     var started = Stopwatch.GetTimestamp();
                     var result = stdlib(modulePath);
                     loaderTime += Stopwatch.GetElapsedTime(started);
+                    if (underModule && result is null) packageSeed!.RememberMissing(name);
 
                     if (result is not null)
                     {
@@ -168,7 +178,7 @@ public static class SourceCompiler
             built.Entry = built.AddModule(entryTree, source.ModuleName, documentation: parsedEntry.Documentation);
             return built;
         }
-        var compilation = Build(null);
+        compilation = Build(null);
 
         // 'std' is the standard library's name: a single file named std.lyr
         // would claim it — a package cannot, its manifest refuses the name.
@@ -193,7 +203,7 @@ public static class SourceCompiler
 
         // macros: every site is expanded before its module is checked; a program
         // without a site pays nothing
-        if (!diagnostics.HasErrors && MacroExpander.Sites(compilation).Count > 0)
+        if (!diagnostics.HasErrors && MacroExpander.Sites(compilation, skipCached: packageSeed is not null).Count > 0)
         {
             report?.BeginPhase(Phase.Check, MacrosDetail);
             var expanded = MacroExpander.Expand(compilation, binding, diagnostics, sources, options, embed, trees =>
