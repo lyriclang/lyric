@@ -63,6 +63,10 @@ public static class RenameProvider
     private static (IReadOnlyList<ReferenceSite>? Edits, RenameRange? Range, string? Refusal)
         Collect(SemanticModel model, Module root, FileId file, int offset, string? newName, bool projectWide)
     {
+        // An alias is a name of its own: renaming it leaves the declaration it imports alone.
+        if (AliasAt(model, root, file, offset) is var (aliasBinding, aliasName))
+            return CollectAlias(model, aliasBinding, aliasName, newName);
+
         if (ReferenceProvider.SymbolNodeAt(model, root, file, offset) is not { } found)
             return Refuse("there is nothing to rename here");
 
@@ -90,10 +94,7 @@ public static class RenameProvider
         // field's name. Both nodes are in the tables, one bound to the field and one to the local,
         // and a rename starts from exactly one of the two symbols: which one it is decides what
         // the written form becomes.
-        var shorthandValues = new HashSet<Node>(ReferenceEqualityComparer.Instance);
-        foreach (var (use, _) in model.Types.AllReferences.Concat(model.Binding.All))
-            if (use is StructInitField { IsShorthand: true } shorthand)
-                shorthandValues.Add(shorthand.Value);
+        var shorthandValues = ShorthandValues(model);
 
         var visited = new HashSet<Node>(ReferenceEqualityComparer.Instance);
         foreach (var (use, bound) in model.Types.AllReferences.Concat(model.Binding.All))
@@ -224,6 +225,159 @@ public static class RenameProvider
 
         static (IReadOnlyList<ReferenceSite>?, RenameRange?, string?) Refuse(string why) =>
             (null, null, why);
+    }
+
+    /// <summary>
+    /// Whether the rename asked for at this place is the rename of an import ALIAS — the
+    /// <c>g</c> of <c>import m { f as g }</c>, from a use of it or from the clause. Such a rename
+    /// edits one file: the declaration it points at is not what is being renamed, so nothing in
+    /// another compilation is either.
+    /// </summary>
+    internal static bool IsAliasRename(SemanticModel model, Module root, FileId file, int offset) =>
+        AliasAt(model, root, file, offset) is not null;
+
+    /// <summary>
+    /// The import binding whose ALIAS name the cursor stands on, and the span of the token under
+    /// the cursor: a use bound through a binding that is called other than what it imports, or the
+    /// alias in the clause itself. The leaf <c>f</c> of <c>f as g</c> is the declaration's name,
+    /// and a binding that keeps the imported name is no alias; both go the ordinary way.
+    /// </summary>
+    private static (ImportBindingSymbol Binding, Span Name)? AliasAt(
+        SemanticModel model, Module root, FileId file, int offset)
+    {
+        var sources = model.Compilation.Sources;
+        var path = NodeFinder.PathAt(root, file, offset);
+
+        if (NodeFinder.ImportedAt(model, path, file, offset, out var clauseName) is { } imported)
+            return IsAlias(imported) && sources.Slice(clauseName).SequenceEqual(imported.Name.AsSpan())
+                ? (imported, clauseName)
+                : null;
+
+        // The same walk the symbol search makes, so that the binding found is the one it would have
+        // redirected to the declaration.
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            if ((model.Types.RefOf(path[i]) ?? model.Binding.Resolve(path[i])) is not { } symbol) continue;
+
+            return symbol is ImportBindingSymbol binding && IsAlias(binding)
+                && NodeFinder.Answers(path[i], symbol, file, offset)
+                && NameSpans.Of(path[i]) is { } name
+                ? (binding, name)
+                : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>A binding introduced under another name than the declaration's own. A module is
+    /// named by its file, so a binding of one is left to the ordinary path and its refusal.</summary>
+    private static bool IsAlias(ImportBindingSymbol binding) =>
+        ReferenceProvider.Target(binding) is { } target and not ModuleSymbol && target.Name != binding.Name;
+
+    /// <summary>
+    /// The edits of renaming an alias: its token in the import clause and every use in the file
+    /// that is bound through that binding. The imported declaration and the other files that import
+    /// it are not part of it — they spell the name their own way.
+    ///
+    /// <para>Where the new name is the imported one, the clause is written as the plain
+    /// <c>f</c>: the span from the end of the leaf to the end of the alias goes, and
+    /// <c>f as f</c> is not written.</para>
+    /// </summary>
+    private static (IReadOnlyList<ReferenceSite>? Edits, RenameRange? Range, string? Refusal) CollectAlias(
+        SemanticModel model, ImportBindingSymbol binding, Span cursor, string? newName)
+    {
+        var sources = model.Compilation.Sources;
+        var target = ReferenceProvider.Target(binding);
+        var oldName = binding.Name;
+        var shorthandValues = ShorthandValues(model);
+        var edits = new List<ReferenceSite>();
+
+        // Some forms are recorded against the declaration itself, the struct literal
+        // 'Q { x = 1 }' among them, and have lost the binding they went through. In a file's own
+        // scope a name written as the alias and bound to the target can only have come through it.
+        var throughAliasToTarget = model.Compilation.Modules.Any(
+            module => ReferenceEquals(module.Members.LookupLocal(oldName), binding));
+
+        var visited = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (use, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+        {
+            if (!ReferenceEquals(bound, binding) && !(throughAliasToTarget && ReferenceEquals(bound, target)
+                && use.Span.File == binding.Declaration?.Span.File
+                && NameSpans.Of(use) is { } written && sources.Slice(written).SequenceEqual(oldName.AsSpan())))
+                continue;
+            if (ReferenceEquals(binding.Declaration, use)) continue;
+            if (!visited.Add(use)) continue;
+            if (model.Compilation.IsSynthesized(use.Span.File)) continue;
+
+            var span = NameSpans.Of(use);
+            if (span is null)
+            {
+                if (use is MemberExpr or NamedType) continue;
+                return Refuse($"a use of '{oldName}' has no recorded name position");
+            }
+
+            // 'Point { g }' names the field 'g' too: only the local on the right follows.
+            var text = newName is not null && shorthandValues.Contains(use) ? $"{oldName} = {newName}" : null;
+            edits.Add(new ReferenceSite(span.Value.File, span.Value, text));
+        }
+
+        var leaf = binding.Declaration is ImportDecl { Clause: ImportSelective selective }
+            ? FindAliasLeaf(selective.EffectiveItems(), oldName, target.Name)
+            : null;
+        if (leaf is null)
+            return Refuse($"the import clause of '{oldName}' has no recorded alias position");
+        edits.Add(new ReferenceSite(leaf.AliasSpan.File, leaf.AliasSpan));
+
+        var deduplicated = edits
+            .DistinctBy(site => (site.File, site.Span.Start, site.Span.End))
+            .ToList();
+
+        // The same guard as the declaration's rename: an edit is written over TEXT, and where that
+        // is not the name being renamed it would corrupt the program.
+        foreach (var site in deduplicated)
+            if (!sources.Slice(site.Span).SequenceEqual(oldName.AsSpan()))
+                return Refuse(
+                    $"the text at {Where(sources, site.Span)} is '{sources.Slice(site.Span).ToString()}', "
+                    + $"not '{oldName}'; a rename would write over it");
+
+        if (newName == leaf.ImportedName)
+        {
+            var alias = deduplicated.FindIndex(site => site.Span.Start == leaf.AliasSpan.Start);
+            deduplicated[alias] = new ReferenceSite(
+                leaf.AliasSpan.File, new Span(leaf.AliasSpan.File, leaf.NameSpan.End, leaf.AliasSpan.End), "");
+        }
+
+        return (deduplicated, new RenameRange(cursor, oldName), null);
+
+        static (IReadOnlyList<ReferenceSite>?, RenameRange?, string?) Refuse(string why) =>
+            (null, null, why);
+    }
+
+    private static ImportLeaf? FindAliasLeaf(IReadOnlyList<ImportNode> items, string alias, string imported)
+    {
+        foreach (var item in items)
+        {
+            if (item is ImportSubgroup sub)
+            {
+                if (FindAliasLeaf(sub.Items, alias, imported) is { } inner) return inner;
+            }
+            else if (item is ImportLeaf { IsSelf: false } leaf && leaf.Alias == alias
+                && leaf.ImportedName == imported && leaf.AliasSpan.File.IsValid && leaf.NameSpan.File.IsValid)
+                return leaf;
+        }
+
+        return null;
+    }
+
+    /// <summary>The value nodes of shorthand initializers, which stand at the very span of the
+    /// field's name: both nodes are in the tables, one bound to the field and one to the local.</summary>
+    private static HashSet<Node> ShorthandValues(SemanticModel model)
+    {
+        var shorthandValues = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (use, _) in model.Types.AllReferences.Concat(model.Binding.All))
+            if (use is StructInitField { IsShorthand: true } shorthand)
+                shorthandValues.Add(shorthand.Value);
+        return shorthandValues;
     }
 
     private static string Where(Core.SourceManager sources, Span span) =>
