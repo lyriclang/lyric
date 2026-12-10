@@ -14,6 +14,22 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
+## v5.0.2 — 2026-12-10
+
+A patch release for the language server. No rule of the language changes.
+
+### Fixed
+
+- **The language server no longer reports errors that are not there in a package with a macro site:** in the editor, a
+  module that defines macros was shown with a dozen errors (`LYR-SEM0003`, `LYR-SEM0027`, `LYR-SEM0028`, …) that
+  `lyric check` does not report, and hover in the package answered nothing. The round that runs the macros now checks
+  against the cached standard library like the final check does.
+- **A constant of the standard library reads as its type in the editor:** a `static let` of a std type (`Sha256.size`)
+  or a module-level `let` of std (`profile`) was typed as the error type in the language server, so a wrong use of it was
+  not reported.
+
+---
+
 ## v5.0.1 — 2026-12-10
 
 A patch release for the language server and one compiler crash. No rule of the language changes.

@@ -111,7 +111,8 @@ public static class MacroExpander
     /// check goes on with, or <c>null</c> when a site was reported.</summary>
     public static (Compilation Compilation, BindingResult Binding)? Expand(Compilation compilation, BindingResult binding,
         DiagnosticEngine diagnostics, SourceManager sources, CompilerOptions options, EmbedReader? embed,
-        Func<IReadOnlyDictionary<string, Module>, (Compilation, BindingResult)> rebuild)
+        Func<IReadOnlyDictionary<string, Module>, (Compilation, BindingResult)> rebuild,
+        TypeResult? cachedTypes = null)
     {
         var trees = new Dictionary<string, Module>(StringComparer.Ordinal);
         // the macros each file used, by name: an import a site expanded is a used import, which
@@ -178,7 +179,7 @@ public static class MacroExpander
 
             // the analysis of the round: its errors in a macro's module are the round's
             var buffered = new DiagnosticEngine(sources);
-            var types = Semantics.Analyze(compilation, binding, buffered);
+            var types = Semantics.Analyze(compilation, binding, buffered, cachedTypes: cachedTypes);
             var homeFiles = ready.Select(p => compilation.AstOf(p.Home).Span.File).ToHashSet();
             var inHomes = buffered.Diagnostics.Where(d => d.Severity == Severity.Error && homeFiles.Contains(d.Span.File)).ToList();
             if (inHomes.Count > 0)

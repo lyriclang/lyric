@@ -161,7 +161,7 @@ public static class SourceCompiler
                 var again = Build(trees);
                 CompilerPosition.Begin(sources);
                 return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            });
+            }, stdSnapshot?.Types);
             report?.EndPhase();
             if (expanded is null) return new CompileResult(sources, diagnostics, null);
             (compilation, binding) = expanded.Value;
@@ -612,7 +612,7 @@ public static class SourceCompiler
                 entryModule = nextEntry;
                 CompilerPosition.Begin(sources);
                 return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            });
+            }, stdSnapshot?.Types);
             report?.EndPhase();
             if (expanded is null) return new CompileResult(sources, diagnostics, null) { Times = times.Phases };
             (compilation, binding) = expanded.Value;

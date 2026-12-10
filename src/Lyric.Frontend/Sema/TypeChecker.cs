@@ -5097,6 +5097,8 @@ public sealed class TypeChecker
     private LyrType TypeOfGlobalReference(GlobalSymbol symbol, Span span)
     {
         if (_globals.TryGetValue(symbol, out var type)) return type;
+        // a module attached from an earlier check settled its globals there, in the parent's table
+        if (_result.TypeOfGlobal(symbol) is { IsError: false } attached) return attached;
         if (!_inGlobalInitializer) return LyrType.Error;
 
         return Report(span, "LYR-SEM0057",

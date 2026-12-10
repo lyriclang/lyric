@@ -52,11 +52,12 @@ jobs:
   # Every job is capped well above its normal running time. The default cap is SIX HOURS, and a
   # single hanging test once spent all of them twice over — a hang should be a red job with a
   # log, not a burned evening. Windows ran the whole suite on main in about 28 minutes before the
-  # raylib example came, which builds raylib from its source: 45.
+  # raylib example came, which builds raylib from its source. It now takes 34 to 43 minutes there,
+  # and a slow runner carried it past a cap of 45 three times in one day: 60.
   build-and-test:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -313,7 +314,7 @@ jobs:
         run: |
           lyric=aot/lyric; [ "${{ runner.os }}" = "Windows" ] && lyric=aot/lyric.exe
           "$lyric" --version
-          "$lyric" --version | head -1 | grep -q "^lyric 5\.0\.1"
+          "$lyric" --version | head -1 | grep -q "^lyric 5\.0\.2"
           "$lyric" build tests/Lyric5.Tests/programs/hello.lyr --emit ir | tee hello.ir
           grep -q "call std.io.println<string>" hello.ir
           grep -q "callimport C:lyr_console_put" hello.ir
