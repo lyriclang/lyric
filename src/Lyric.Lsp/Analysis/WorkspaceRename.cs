@@ -28,7 +28,10 @@ internal static class WorkspaceRename
 
         // The other packages the editor analysed rename their own uses of the same declaration.
         var all = new List<(Core.SourceManager Sources, ReferenceSite Edit)>(edits.Select(e => (snapshot.Sources, e)));
-        if (Across.DeclarationName(snapshot, offset) is { } name)
+        // An alias is spelled in one file only; the declaration it points at is not renamed, so no
+        // other compilation has anything to do.
+        if (!RenameProvider.IsAliasRename(snapshot.Model, snapshot.Root, snapshot.File, offset)
+            && Across.DeclarationName(snapshot, offset) is { } name)
             foreach (var (other, file, root, at) in Across.Elsewhere(snapshot, name, compilations))
                 if (RenameProvider.Rename(other.Model, root, file, at, newName, other.ProjectWide).Edits is { } more)
                     all.AddRange(more.Select(e => (other.Sources, e)));
