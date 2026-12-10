@@ -28,12 +28,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
-- **The language server no longer fails on a package with a macro site:** analysing a package whose modules expand a
-  macro ended in an internal error (`ir: type not lowerable in current version: <error>`) and the package showed no
-  diagnostics. The round that runs the macros now checks against the cached standard library like the final check does.
+- **The language server no longer reports errors that are not there in a package with a macro site:** in the editor, a
+  module that defines macros was shown with a dozen errors (`LYR-SEM0003`, `LYR-SEM0027`, `LYR-SEM0028`, …) that
+  `lyric check` does not report, and hover in the package answered nothing. The round that runs the macros now checks
+  against the cached standard library like the final check does.
 - **A constant of the standard library reads as its type in the editor:** a `static let` of a std type (`Sha256.size`)
   or a module-level `let` of std (`profile`) was typed as the error type in the language server, so a wrong use of it was
-  not reported and a completion on it offered nothing.
+  not reported.
 
 ---
 
