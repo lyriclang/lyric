@@ -120,14 +120,19 @@ word, and rename wrote the new name over both. It now writes the shorthand out: 
 <li><strong>Rename leaves the name an alias gives:</strong> with <code>import m { f as g }</code>, renaming <code>f</code> rewrote every <code>g()</code> to the new name
 and left <code>as g</code> behind. The leaf <code>f</code> is renamed; <code>g</code> and its uses stay. Every edit now checks that the text it
 replaces is the old name, and a rename that would write over anything else is refused with the file and line.</li>
+<li><strong>Rename started on an alias renames the alias:</strong> with <code>import m { f as g }</code>, renaming from a <code>g</code> in a use, or from
+the <code>g</code> in the clause, renamed the declaration <code>f</code> and left the uses as they were. It now renames <code>g</code> in the clause and
+every use of it in that file, and nothing else: <code>f</code> and the files that import it stay. Renaming the alias to <code>f</code> writes
+the plain <code>import m { f }</code>.</li>
 <li><strong>Rename refuses a field that a pattern reads:</strong> <code>Point { x }</code> in a pattern names the field and was left behind. The
 rename is refused with the line instead of leaving a program that does not compile.</li>
 <li><strong>Rename and prepare-rename say why they cannot answer:</strong> a file that does not parse is &quot;the file does not parse; rename
 needs a file without syntax errors&quot;, a file without an analysis is &quot;the file has not been analysed&quot;, and &quot;content
 modified&quot; is left for a text that moved on while the request waited.</li>
-<li><strong><code>LYR-SEM0215</code> (naming) no longer carries a fix that renames only the declaration:</strong> applying it, in the editor or with
-<code>lyric fix</code>, broke every use. The suggested name stays in the note, and the editor offers &quot;Rename 'a' to 'b' everywhere&quot;,
-the rename of the declaration and all its uses.</li>
+<li><strong><code>LYR-SEM0215</code> (naming) no longer carries a fix that renames only the declaration:</strong> applying it in the editor's quick fix
+broke every use. It was marked as needing review, so <code>lyric fix</code> and the editor's fix-all never applied it. The
+suggested name stays in the note, and the editor offers &quot;Rename 'a' to 'b' everywhere&quot;, the rename of the declaration
+and all its uses.</li>
 <li><strong>The editor's quick fixes, organize-imports and rename are computed on the text it holds now:</strong> the findings and the last
 analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
 code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
