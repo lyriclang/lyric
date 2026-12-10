@@ -28,14 +28,19 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Rename leaves the name an alias gives:** with `import m { f as g }`, renaming `f` rewrote every `g()` to the new name
   and left `as g` behind. The leaf `f` is renamed; `g` and its uses stay. Every edit now checks that the text it
   replaces is the old name, and a rename that would write over anything else is refused with the file and line.
+- **Rename started on an alias renames the alias:** with `import m { f as g }`, renaming from a `g` in a use, or from
+  the `g` in the clause, renamed the declaration `f` and left the uses as they were. It now renames `g` in the clause and
+  every use of it in that file, and nothing else: `f` and the files that import it stay. Renaming the alias to `f` writes
+  the plain `import m { f }`.
 - **Rename refuses a field that a pattern reads:** `Point { x }` in a pattern names the field and was left behind. The
   rename is refused with the line instead of leaving a program that does not compile.
 - **Rename and prepare-rename say why they cannot answer:** a file that does not parse is "the file does not parse; rename
   needs a file without syntax errors", a file without an analysis is "the file has not been analysed", and "content
   modified" is left for a text that moved on while the request waited.
-- **`LYR-SEM0215` (naming) no longer carries a fix that renames only the declaration:** applying it, in the editor or with
-  `lyric fix`, broke every use. The suggested name stays in the note, and the editor offers "Rename 'a' to 'b' everywhere",
-  the rename of the declaration and all its uses.
+- **`LYR-SEM0215` (naming) no longer carries a fix that renames only the declaration:** applying it in the editor's quick fix
+  broke every use. It was marked as needing review, so `lyric fix` and the editor's fix-all never applied it. The
+  suggested name stays in the note, and the editor offers "Rename 'a' to 'b' everywhere", the rename of the declaration
+  and all its uses.
 - **The editor's quick fixes, organize-imports and rename are computed on the text it holds now:** the findings and the last
   analysis behind a code action or a rename could be of an older text, and the edits landed where a line used to be. A
   code action asked while the newest text is still being analysed waits for that analysis; if none comes, only what the
