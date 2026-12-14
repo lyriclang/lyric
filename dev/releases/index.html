@@ -108,6 +108,11 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>Packages with many modules resolve faster, in the editor and on the command line</strong>: the
+compiler asked the disk for the same names again and again while following imports, once for
+every module that imports an item. A name is now looked up once per compilation. On a package of
+261 modules the loader is asked 1148 times where it was asked 4541; what is reported does not
+change.</li>
 <li><strong><code>lyric fmt</code> keeps a last lambda with a block in its call's parentheses</strong>: <code>each((x) =&gt; {</code>, the
 body indented under the call, <code>});</code>, as Prettier and rustfmt lay out a last closure. The lambda
 was put on lines of its own, <code>each(</code> / <code>(x) =&gt; {</code> … <code>}</code> / <code>);</code>. Where what stands before the
