@@ -619,6 +619,10 @@ public sealed class Compilation
         return false;
     }
 
+    /// <summary>The names the loader was asked for while the imports were followed, in this
+    /// compilation only: a rebuild after a macro's expansion is a new compilation and asks again.</summary>
+    private readonly HashSet<string> _asked = new(StringComparer.Ordinal);
+
     /// <summary>What the modules from <paramref name="from"/> on import, transitively.</summary>
     private void LoadImports(int from)
     {
@@ -631,9 +635,14 @@ public sealed class Compilation
                 foreach (var path in CandidateModulePaths(importer, import))
                 {
                     if (FindModule(path) is not null) continue;
+                    var name = string.Join('.', path);
+                    // The loader's answer is a function of the name alone, and an import of one item
+                    // asks for it as a module first: the same few hundred names come up from every
+                    // module that imports them, nearly all of them files that do not exist, each
+                    // one a disk lookup. Asked once; a module that was found is in the table above.
+                    if (!_asked.Add(name)) continue;
                     if (ModuleLoader(path) is not { } loaded) continue;
 
-                    var name = string.Join('.', path);
                     AddModule(loaded.Ast, name, loaded.IsNative, loaded.Documentation);
                 }
             }
