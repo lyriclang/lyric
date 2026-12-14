@@ -14,6 +14,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **Packages with many modules resolve faster, in the editor and on the command line**: the
+  compiler asked the disk for the same names again and again while following imports, once for
+  every module that imports an item. A name is now looked up once per compilation. On a package of
+  261 modules the loader is asked 1148 times where it was asked 4541; what is reported does not
+  change.
 - **`lyric fmt` keeps a last lambda with a block in its call's parentheses**: `each((x) => {`, the
   body indented under the call, `});`, as Prettier and rustfmt lay out a last closure. The lambda
   was put on lines of its own, `each(` / `(x) => {` … `}` / `);`. Where what stands before the
