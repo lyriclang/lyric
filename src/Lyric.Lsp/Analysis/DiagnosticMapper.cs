@@ -102,7 +102,9 @@ public static class DiagnosticMapper
     private static IReadOnlyList<LspDiagnosticTag>? TagsFor(string code) => code switch
     {
         "LYR-SEM0071" or "LYR-SEM0072" or "LYR-SEM0073" or "LYR-SEM0077"
-            or "LYR-SEM0104" or "LYR-SEM0112" or "LYR-SEM0171" or "LYR-SEM0234" => [LspDiagnosticTag.Unnecessary],
+            or "LYR-SEM0103" or "LYR-SEM0104" or "LYR-SEM0112" or "LYR-SEM0139" or "LYR-SEM0171" or "LYR-SEM0180"
+            or "LYR-SEM0198" or "LYR-SEM0199" or "LYR-SEM0200" or "LYR-SEM0201" or "LYR-SEM0218"
+            or "LYR-SEM0234" => [LspDiagnosticTag.Unnecessary],
         // SEM0074 carried the tag while it was the deprecation warning; since 2.0 it is a plain
         // error and needs no strikethrough.
         "LYR-SEM0076" => [LspDiagnosticTag.Deprecated],
@@ -118,6 +120,9 @@ public static class DiagnosticMapper
         SourceManager sources, Diagnostic diagnostic)
     {
         var notes = new List<DiagnosticNote>();
+        // what the text renderer writes under the primary span: the protocol has no place for it, so it is
+        // the first entry, anchored at the diagnostic itself
+        if (diagnostic.PrimaryLabel is { } primary) notes.Add(new DiagnosticNote(diagnostic.Span, primary));
         foreach (var label in diagnostic.Labels ?? []) notes.Add(new DiagnosticNote(label.Span, label.Label));
         notes.AddRange(diagnostic.Notes ?? []);
         if (notes.Count == 0) return null;
