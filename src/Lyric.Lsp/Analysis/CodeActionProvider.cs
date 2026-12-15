@@ -300,7 +300,7 @@ public static class CodeActionProvider
         {
             var lastArm = arms[^1];
             var between = text[lastArm.Span.End..closeBrace];
-            if (lastArm.Body is not Block && !between.Contains(',', StringComparison.Ordinal))
+            if (lastArm.Body is not Block && !HasSeparator(between, ','))
             {
                 var commaPos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastArm.Span.End);
                 edits.Add(new TextEdit
@@ -492,12 +492,12 @@ public static class CodeActionProvider
         if (ifaceNodes.Length == 0) return null;
 
         var binding = snapshot.Model.Binding;
-        var existingNames = CollectDeclaredMethodNames(decl, binding);
+        var existing = CollectDeclaredMethods(decl, binding);
         var visibilityPrefix = MemberVisibilityPrefix(decl, snapshot.Model.Compilation, ifaceNodes, binding);
         var text = snapshot.Sources.GetText(snapshot.File);
 
         var stubs = new List<string>();
-        var queuedNames = new HashSet<string>(StringComparer.Ordinal);
+        var queued = new HashSet<(string, int)>();
         foreach (var node in ifaceNodes)
         {
             if (Conformance.InterfaceOf(node, binding) is not { } direct) continue;
@@ -508,8 +508,9 @@ public static class CodeActionProvider
                 foreach (var im in idecl.Members)
                 {
                     if (im.Body is not null || im.IsPrivateHelper) continue;
-                    if (existingNames.Contains(im.Name) || !queuedNames.Add(im.Name)) continue;
-                    stubs.Add(FormatMethodStub(im, visibilityPrefix, argMap));
+                    // by name and by how many parameters: an overload of another arity is not this one
+                    if (existing.Has(im.Name, im.Parameters.Length) || !queued.Add((im.Name, im.Parameters.Length))) continue;
+                    if (FormatMethodStub(snapshot.Sources, im, visibilityPrefix, argMap) is { } stub) stubs.Add(stub);
                 }
             }
         }
@@ -531,7 +532,7 @@ public static class CodeActionProvider
             if (declsAfter.Length > 0 && declsAfter[^1] is FieldDecl lastField)
             {
                 var between = text[lastField.Span.End..closeBrace];
-                if (!between.Contains(',', StringComparison.Ordinal))
+                if (!HasSeparator(between, ','))
                 {
                     var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastField.Span.End);
                     edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = "," });
@@ -543,7 +544,7 @@ public static class CodeActionProvider
             if (cd.Members.Length > 0 && cd.Members[^1] is FieldDecl lastField)
             {
                 var between = text[lastField.Span.End..closeBrace];
-                if (!between.Contains(',', StringComparison.Ordinal))
+                if (!HasSeparator(between, ','))
                 {
                     var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastField.Span.End);
                     edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = "," });
@@ -554,7 +555,7 @@ public static class CodeActionProvider
         {
             var lastVariant = ed.Variants[^1];
             var between = text[lastVariant.Span.End..closeBrace];
-            if (!between.Contains(';', StringComparison.Ordinal))
+            if (!HasSeparator(between, ';'))
             {
                 var pos = SpanMapper.ToPosition(snapshot.Sources, snapshot.File, lastVariant.Span.End);
                 edits.Add(new TextEdit { Range = new Protocol.Range { Start = pos, End = pos }, NewText = ";" });
@@ -594,30 +595,46 @@ public static class CodeActionProvider
         };
     }
 
-    private static HashSet<string> CollectDeclaredMethodNames(Decl decl, BindingResult binding)
+    /// <summary>The methods a declaration has: by name and parameter count, and by name alone where the
+    /// count is not known (a method of the type an <c>extend</c> adds to, read from its symbol).</summary>
+    private sealed class DeclaredMethods
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<(string, int)> _exact = [];
+        private readonly HashSet<string> _anyArity = new(StringComparer.Ordinal);
+
+        public void Add(FunctionDecl fn) => _exact.Add((fn.Name, fn.Parameters.Length));
+        public void AddName(string name) => _anyArity.Add(name);
+        public bool Has(string name, int arity) => _anyArity.Contains(name) || _exact.Contains((name, arity));
+    }
+
+    private static DeclaredMethods CollectDeclaredMethods(Decl decl, BindingResult binding)
+    {
+        var methods = new DeclaredMethods();
         switch (decl)
         {
             case StructDecl s:
-                foreach (var fn in s.Members.OfType<FunctionDecl>()) names.Add(fn.Name);
+                foreach (var fn in s.Members.OfType<FunctionDecl>()) methods.Add(fn);
                 break;
             case ClassDecl c:
-                foreach (var fn in c.Members.OfType<FunctionDecl>()) names.Add(fn.Name);
+                foreach (var fn in c.Members.OfType<FunctionDecl>()) methods.Add(fn);
                 break;
             case EnumDecl e:
-                foreach (var fn in e.Methods) names.Add(fn.Name);
+                foreach (var fn in e.Methods) methods.Add(fn);
                 break;
             case ExtendDecl x:
-                foreach (var fn in x.Methods) names.Add(fn.Name);
+                foreach (var fn in x.Methods) methods.Add(fn);
                 if (x.Target is NamedType nt && binding.Resolve(nt) is TypeSymbol targetSym)
                 {
                     foreach (var sym in targetSym.Members.Symbols)
-                        if (sym is FunctionSymbol) names.Add(sym.Name);
+                    {
+                        if (sym is not FunctionSymbol) continue;
+                        if (sym.Declaration is FunctionDecl declared) methods.Add(declared);
+                        else methods.AddName(sym.Name);
+                    }
                 }
                 break;
         }
-        return names;
+        return methods;
     }
 
     private static string MemberVisibilityPrefix(
@@ -652,72 +669,82 @@ public static class CodeActionProvider
         return map;
     }
 
-    private static string FormatMethodStub(FunctionDecl im, string visibilityPrefix, Dictionary<string, string> argMap)
+    /// <summary>
+    /// The stub of one required method: the interface's own text of its signature, so every form the
+    /// language has — a function type, a place parameter, constraints, a <c>throws</c> list — comes out as
+    /// the interface wrote it, with the type arguments the conformance names put in the place of the
+    /// interface's type parameters. <c>null</c> where the text is not at hand.
+    /// </summary>
+    private static string? FormatMethodStub(
+        SourceManager sources, FunctionDecl im, string visibilityPrefix, Dictionary<string, string> argMap)
     {
-        var sb = new StringBuilder();
-        sb.Append(visibilityPrefix);
-        if (im.IsStatic) sb.Append("static ");
-        if (im.IsMut) sb.Append("mut ");
-        sb.Append("fn ").Append(im.Name);
+        var at = im.Span;
+        if (!at.File.IsValid || im.KeywordSpan.File != at.File) return null;
+        var text = sources.GetText(at.File);
 
-        if (im.Generics.Length > 0)
-        {
-            sb.Append('<');
-            for (var i = 0; i < im.Generics.Length; i++)
+        // from the first modifier of the member to the end of its signature: not the visibility word,
+        // which the implementing type's own rule decides, nor an attribute, nor the ';' or the body
+        var start = at.Start;
+        foreach (var attribute in im.Attributes) start = Math.Max(start, attribute.Span.End);
+        var end = im.Body?.Span.Start ?? at.End;
+        if (end > start && end <= text.Length && text[end - 1] == ';') end--;
+        if (end > text.Length || end <= start) return null;
+        var signature = text[start..end];
+        var skipped = signature.Length - signature.TrimStart().Length;
+        start += skipped;
+        signature = signature.Trim();
+        foreach (var word in new[] { "pub", "private", "internal" })
+            if (signature.StartsWith(word + " ", StringComparison.Ordinal) || signature.StartsWith(word + "\t", StringComparison.Ordinal))
             {
-                if (i > 0) sb.Append(", ");
-                var gp = im.Generics[i];
-                sb.Append(gp.Name);
-                if (gp.Constraints.Length > 0)
-                {
-                    sb.Append(" :: [");
-                    sb.Append(string.Join(" & ", gp.Constraints.Select(c => FormatTypeNode(c, argMap))));
-                    sb.Append(']');
-                }
+                start += word.Length;
+                signature = signature[word.Length..];
+                start += signature.Length - signature.TrimStart().Length;
+                signature = signature.TrimStart();
+                break;
             }
-            sb.Append('>');
-        }
 
-        sb.Append('(');
-        for (var i = 0; i < im.Parameters.Length; i++)
+        // the interface's type parameters, where the conformance fixes them
+        if (argMap.Count > 0)
         {
-            if (i > 0) sb.Append(", ");
-            var p = im.Parameters[i];
-            if (p.IsPlace) sb.Append('&');
-            sb.Append(p.Name).Append(": ").Append(FormatTypeNode(p.Type, argMap));
-            if (p.IsEllipsis) sb.Append("...");
+            var uses = new List<(int From, int To, string With)>();
+            Collect(im);
+            foreach (var (from, to, with) in uses.OrderByDescending(u => u.From))
+                signature = signature[..(from - start)] + with + signature[(to - start)..];
+
+            void Collect(Node node)
+            {
+                if (node is NamedType { Path: [var only], TypeArguments.Length: 0 } named
+                    && argMap.TryGetValue(only, out var written)
+                    && named.Span.File == at.File && named.Span.Start >= start && named.Span.End <= start + signature.Length)
+                    uses.Add((named.Span.Start, named.Span.End, written));
+                foreach (var child in AstChildren.Of(node)) Collect(child);
+            }
         }
-        sb.Append(')');
-
-        if (im.ReturnType is not null)
-            sb.Append(": ").Append(FormatTypeNode(im.ReturnType, argMap));
-
-        if (im.Throws is { } throws)
-        {
-            sb.Append(" throws");
-            if (throws.Types.Length == 1)
-                sb.Append(' ').Append(FormatTypeNode(throws.Types[0], argMap));
-            else if (throws.Types.Length > 1)
-                sb.Append(" [").Append(string.Join(", ", throws.Types.Select(t => FormatTypeNode(t, argMap)))).Append(']');
-        }
-
-        sb.Append(" { panic(\"not written yet\"); }");
-        return sb.ToString();
+        return visibilityPrefix + signature + " { panic(\"not written yet\"); }";
     }
 
-    private static string FormatTypeNode(TypeNode node, Dictionary<string, string> argMap) => node switch
+    /// <summary>Whether the text holds the separator outside its comments: a comma in a trailing
+    /// comment is not the one the last member needs.</summary>
+    private static bool HasSeparator(string text, char separator)
     {
-        NamedType nt when nt.Path.Length == 1 && nt.TypeArguments.Length == 0 && argMap.TryGetValue(nt.Path[0], out var sub) => sub,
-        NamedType nt => string.Join('.', nt.Path)
-            + (nt.TypeArguments.Length > 0 ? "<" + string.Join(", ", nt.TypeArguments.Select(a => FormatTypeNode(a, argMap))) + ">" : ""),
-        NullableType opt => "?" + FormatTypeNode(opt.Inner, argMap),
-        ArrayType arr => FormatTypeNode(arr.Element, argMap)
-            + (arr.Length is { } len ? $"[{len}]" : "[]"),
-        TupleType tup => "(" + string.Join(", ", tup.Elements.Select(e => FormatTypeNode(e, argMap))) + ")",
-        FunctionType fn => "(" + string.Join(", ", fn.Parameters.Select(p => FormatTypeNode(p, argMap))) + ") -> "
-            + FormatTypeNode(fn.ReturnType, argMap),
-        _ => "any",
-    };
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                var newline = text.IndexOf('\n', i);
+                if (newline < 0) return false;
+                i = newline;
+            }
+            else if (text[i] == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (close < 0) return false;
+                i = close + 1;
+            }
+            else if (text[i] == separator) return true;
+        }
+        return false;
+    }
 
     private static string DetectMemberIndent(string text, Decl decl, string declIndent)
     {
@@ -787,6 +814,15 @@ public static class CodeActionProvider
                 break;
             }
             commentLines.Reverse();
+
+            // Comments that run from the first byte of the file down to the first import are the file's
+            // own — its header, or its '//!' documentation. They stay where they are and above the block,
+            // whatever order the imports end up in; only a comment further down belongs to its import.
+            if (i == 0 && cursor == 0 && commentLines.Count > 0)
+            {
+                commentLines.Clear();
+                cursor = startOffset;
+            }
 
             entries.Add(new ImportEntry(imports[i], cursor, endOffset, commentLines,
                 sources.Slice(imports[i].Span).ToString().Trim()));

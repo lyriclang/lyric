@@ -69,6 +69,12 @@ public sealed class StdlibSeed
     /// <summary>Whether this seed is the library a compilation reads from <paramref name="root"/>.</summary>
     public bool Serves(string root) => PathComparer.Equals(Path.GetFullPath(root), Root);
 
+    /// <summary>The modules that were parsed, by file: what an index of the library's names reads.</summary>
+    public IEnumerable<(string File, LoadedModule Module)> Library => _modules.Select(m => (m.Key, m.Value.Module));
+
+    /// <summary>The source manager the library was parsed in, to read the text of its spans.</summary>
+    public SourceManager Sources => _sources;
+
     /// <summary>A source manager to compile in: the library's files under their ids, and room for
     /// the compilation's own.</summary>
     public SourceManager Fork() => _sources.Fork();

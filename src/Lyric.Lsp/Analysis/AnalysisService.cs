@@ -282,6 +282,9 @@ public sealed class AnalysisService : IDisposable
         _debounce = debounce;
         _stdlibRoot = stdlibRoot;
         _seed = Task.Run(() => StdlibSeed.Shared(stdlibRoot ?? Lyric5.Build.Pipeline.StdlibRoot));
+        // what the library exports is offered as an import beside what the workspace exports
+        SymbolIndex.UseStdlib(_seed);
+        _ = _seed.ContinueWith(_ => SymbolIndex.WarmStdlib(), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     /// <summary>
