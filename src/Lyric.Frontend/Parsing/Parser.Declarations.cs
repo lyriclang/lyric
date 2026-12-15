@@ -634,7 +634,12 @@ public sealed partial class Parser
         // 'macro name(...)': a function over syntax, written with its own word in the
         // place of 'fn' and nothing else about it different
         var isMacro = _buffer.Match(TokenKind.Macro);
-        if (!isMacro) _buffer.Expect(TokenKind.Fn, "LYR-PAR0032", $"expected 'fn', got {Shown(_buffer.Current)}");
+        var keyword = default(Span);
+        if (!isMacro)
+        {
+            var fnToken = _buffer.Expect(TokenKind.Fn, "LYR-PAR0032", $"expected 'fn', got {Shown(_buffer.Current)}");
+            if (fnToken.TokenKind == TokenKind.Fn) keyword = fnToken.Span;
+        }
         var name = ExpectNamed("LYR-PAR0026", "function name");
         var generics = _buffer.Check(TokenKind.Less) ? ParseGenericParams() : [];
 
@@ -704,7 +709,7 @@ public sealed partial class Parser
             Span.Union(start, end))
         {
             NameSpan = name.Span, Extern = spec, ReturnGrouped = returnGrouped, IsInline = isInline, IsMacro = isMacro,
-            CVariadic = cVariadic,
+            CVariadic = cVariadic, KeywordSpan = keyword,
         };
     }
 

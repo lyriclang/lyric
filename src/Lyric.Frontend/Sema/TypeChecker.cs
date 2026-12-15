@@ -8771,9 +8771,11 @@ public sealed class TypeChecker
         if (baseType is CoroutineOf && BlanketMember(baseType, mem.Member, instMemberAt) is { } blanket)
             return BindMember(mem, blanket);
         if (targetType.IsError) return LyrType.Error;
-        return Report(instMemberAt, "LYR-SEM0012", $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
-            (TypeFacts.SymbolOf(targetType) is { } owner ? HiddenCandidate(owner, mem.Member) : null)
-                ?? HiddenBlockMember(baseType, mem.Member));
+        string? unimported = null;
+        var hiddenHere = TypeFacts.SymbolOf(targetType) is { } owner ? HiddenCandidate(owner, mem.Member, out unimported) : null;
+        _de.Report("LYR-SEM0012", Severity.Error, instMemberAt, $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
+            [.. new[] { hiddenHere ?? HiddenBlockMember(baseType, mem.Member), ImportNote(unimported) }.OfType<DiagnosticNote>()]);
+        return LyrType.Error;
     }
 
     /// <summary>
@@ -10811,19 +10813,37 @@ public sealed class TypeChecker
     /// <summary>A candidate the lookup of <paramref name="member"/> passed over because this module
     /// cannot see it: a method a block adds to the type in a module not imported here, or one its
     /// module keeps to itself.</summary>
-    private DiagnosticNote? HiddenCandidate(TypeSymbol ts, string member)
+    private DiagnosticNote? HiddenCandidate(TypeSymbol ts, string member) => HiddenCandidate(ts, member, out _);
+
+    private DiagnosticNote? HiddenCandidate(TypeSymbol ts, string member, out string? unimported)
     {
+        unimported = null;
         foreach (var ext in _comp.Extensions.MethodsFor(ts))
         {
             if (ext.Symbol.Name != member) continue;
             var at = ext.Symbol.Declaration is FunctionDecl f ? f.NameSpan : default;
             if (!Reaches(ext))
+            {
+                unimported = ext.Module.FullName;
                 return new DiagnosticNote(at, $"'{member}' is added to '{ts.Name}' in module '{ext.Module.FullName}', which this module does not import");
+            }
             if (!MayName(ext.Symbol))
                 return new DiagnosticNote(at, $"'{member}' is added to '{ts.Name}' in module '{ext.Module.FullName}' and kept there: {_comp.Hidden(ext.Symbol)}");
         }
         return null;
     }
+
+    /// <summary>The edit that writes <c>import M;</c> into the module being checked. It is safe: the
+    /// program it is offered for does not compile, and the import only makes visible what the module
+    /// asked for by name. <c>null</c> where the file is not the program's own.</summary>
+    private Replacement? ImportFix(string module)
+    {
+        if (_currentModule is not { } current || _comp.Unwatched(current) || _comp.IsNative(current)) return null;
+        return ImportSite.Import(_comp.Sources, _comp.AstOf(current), module, Applicability.Safe);
+    }
+
+    private DiagnosticNote? ImportNote(string? module) =>
+        module is not null && ImportFix(module) is { } write ? DiagnosticNote.Suggest($"write 'import {module};'", write) : null;
 
     /// <summary>The module to import for a member a block with no type of its own — a blanket block,
     /// a block on a built-in shape — adds to this receiver, and which an import here would make
@@ -10840,8 +10860,8 @@ public sealed class TypeChecker
                     && !(receiver is ArrayOf whole && BlockSubstitution(block, new SliceOf(whole.Element), open: true) is not null))
                     continue;
             var name = block.Module.FullName;
-            return new DiagnosticNote($"'{member}' is added by a block in module '{name}', which this module does not import — write 'import {name};'")
-                { Kind = NoteKind.Help };
+            var message = $"'{member}' is added by a block in module '{name}', which this module does not import — write 'import {name};'";
+            return ImportFix(name) is { } write ? DiagnosticNote.Suggest(message, write) : new DiagnosticNote(message) { Kind = NoteKind.Help };
         }
         return null;
     }
@@ -10996,11 +11016,11 @@ public sealed class TypeChecker
         // A blanket block's member, asked last: the receiver binds its parameter.
         var receiver = _memberReceiver is GenericInstance own && ReferenceEquals(own.Definition, ts) ? own : SelfType(ts);
         if (BlanketMember(receiver, member, span) is { } blanket) return blanket;
-        var hidden = HiddenCandidate(ts, member) ?? HiddenBlockMember(receiver, member);
+        var hidden = HiddenCandidate(ts, member, out var unimported) ?? HiddenBlockMember(receiver, member);
         var near = NameSuggestion.Note(member, MemberFacts
             .OfInstance(_comp, _binding, ts, _currentModule)
             .Select(candidate => candidate.Symbol.Name));
-        DiagnosticNote[] notes = [.. new[] { hidden, near }.Where(n => n is not null).Select(n => n!.Value)];
+        DiagnosticNote[] notes = [.. new[] { hidden, ImportNote(unimported), near }.Where(n => n is not null).Select(n => n!.Value)];
         _de.Report("LYR-SEM0012", Severity.Error, span, $"'{ts.Name}' has no member '{member}'" + RecordNote(member, ts), notes);
         return (LyrType.Error, null);
     }
@@ -11869,7 +11889,7 @@ public sealed class TypeChecker
             }
         }
 
-        ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen);
+        ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
         return result;
     }
 
@@ -11956,7 +11976,7 @@ public sealed class TypeChecker
     /// them has no reason to hand them out one at a time.</para>
     /// </summary>
     private void ReportOmittedFields(Span span, string owner, IReadOnlyList<FieldDecl> declared,
-        HashSet<string> given)
+        HashSet<string> given, StructInitField[] written, int rounds)
     {
         // A '?T' field has the default 'null' without saying so.
         var missing = declared.Where(f => f.Default is null && f.Type is not NullableType && !given.Contains(f.Name))
@@ -11966,7 +11986,38 @@ public sealed class TypeChecker
         _de.Report("LYR-SEM0106", Severity.Error, span, missing.Length == 1
             ? $"initializer for '{owner}' omits field '{missing[0]}', which has no default"
             : $"initializer for '{owner}' omits {missing.Length} fields with no default: "
-              + string.Join(", ", missing.Select(m => $"'{m}'")));
+              + string.Join(", ", missing.Select(m => $"'{m}'")),
+            OmittedFieldsRepair(span, written, rounds, missing));
+    }
+
+    /// <summary>
+    /// The omitted fields written into the initializer, each set to <c>panic("not written yet")</c>
+    /// — a value of every type, which the program stops at where the author has not said one yet,
+    /// as the arms of "add missing match arms" do. A reader chooses the real values, so it is
+    /// never applied without one. Not offered for an initializer a macro round wrote.
+    /// </summary>
+    private DiagnosticNote[] OmittedFieldsRepair(Span init, StructInitField[] written, int rounds, string[] missing)
+    {
+        if (rounds > 0 || !init.File.IsValid || _currentModule is not { } current
+            || _comp.Unwatched(current) || _comp.IsNative(current)
+            || written.Any(f => !f.Span.File.IsValid || f.Span.File != init.File)) return [];
+        var text = _comp.Sources.GetText(init.File);
+        var items = string.Join(", ", missing.Select(m => $"{m} = panic(\"not written yet\")"));
+        Replacement fix;
+        if (written.Length > 0)
+        {
+            var at = written.Max(f => f.Span.End);
+            fix = new Replacement(new Span(init.File, at, at), ", " + items, Applicability.NeedsReview);
+        }
+        else
+        {
+            // 'C { }' and 'C {}': the items go before the closing brace
+            var close = init.End - 1;
+            if (close < 1 || close >= text.Length || text[close] != '}') return [];
+            var lead = char.IsWhiteSpace(text[close - 1]) ? "" : " ";
+            fix = new Replacement(new Span(init.File, close, close), lead + items + " ", Applicability.NeedsReview);
+        }
+        return [DiagnosticNote.Suggest($"write the omitted field{(missing.Length == 1 ? "" : "s")} with a placeholder value", fix)];
     }
 
     // Path resolution for a struct initializer: runs through modules AND type members, meaning enum
@@ -12290,7 +12341,7 @@ public sealed class TypeChecker
             }
         }
 
-        ReportOmittedFields(si.Span, ev.Name, decls, seen);
+        ReportOmittedFields(si.Span, ev.Name, decls, seen, si.Fields, si.Rounds.Length);
         return result;
     }
 
@@ -14680,7 +14731,7 @@ public sealed class TypeChecker
             else _de.Report("LYR-SEM0015", Severity.Error, span, $"'{symbol.Name}' has no field '{name}'");
             fields.Add(new StructInitField(name, value, span) { NameSpan = span });
         }
-        ReportOmittedFields(si.Span, symbol.Name, DeclaredFields(symbol.Declaration), seen);
+        ReportOmittedFields(si.Span, symbol.Name, DeclaredFields(symbol.Declaration), seen, si.Fields, si.Rounds.Length);
         var expanded = si with { Fields = [.. fields], Rounds = [] };
         _result.SetType(expanded, type);
         _result.SetRewrite(si, expanded);
@@ -14824,7 +14875,8 @@ public sealed class TypeChecker
             _de.Report("LYR-SEM0106", Severity.Error, vi.Span, omitted.Length == 1
                 ? $"initializer for variant '{variant.Name}' omits field '{omitted[0]}', which has no default"
                 : $"initializer for variant '{variant.Name}' omits {omitted.Length} fields with no default: "
-                  + string.Join(", ", omitted.Select(m => $"'{m}'")));
+                  + string.Join(", ", omitted.Select(m => $"'{m}'")),
+                OmittedFieldsRepair(vi.Span, vi.Fields, vi.Rounds.Length, omitted));
         _result.SetVariantInit(vi, (ev, owner, values));
         return owner;
     }

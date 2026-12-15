@@ -12,6 +12,34 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Added
+
+- **Quick fixes for repairs the compiler already named in words:** each is offered in the editor and needs a reader, so
+  `lyric fix` and "fix all" leave it alone. An assignment to a `let` offers `var` at its declaration; to a field not
+  declared `var`, the word before the field (where the root may be written); to `this` in a method that is not `mut`, `mut`
+  before its `fn` (not where an interface may fix the signature). An unused local is offered `_`, an unused parameter its
+  `_`-prefixed name — the spellings that silence each lint. An unmarked call that throws is offered `try` (where the
+  function's own `throws` covers it) and, where the call is the whole expression, `try?`. A struct or variant initializer
+  that leaves fields out is offered them written with `panic("not written yet")`.
+- **A member a block adds in a module the file does not import gets the import written:** `import M;` goes after `module;`
+  or the leading `//!` lines, and `lyric fix` applies it, since the program did not compile without it.
+- **Auto-import knows the standard library:** a name that only a library module exports, `fileName` of `std.path`, is offered
+  as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
+  reaches.
+
+### Fixed
+
+- **`source.organizeImports` leaves a file's header comment where it is:** a comment from the first line of the file down to
+  the first import belongs to the file, and was sorted with that import; it also kept the import from merging with another of
+  its module.
+- **"Implement missing methods" writes the interface's own signature:** function types, place parameters, constraints and
+  `throws` lists come out as the interface wrote them, with the conformance's type arguments filled in. A method of the same
+  name and another number of parameters no longer counts as the required one, and a comma or semicolon inside a trailing
+  comment is no longer taken for the separator the last member needs (also for the arms "add missing match arms" writes).
+- **Unused-code findings fade in the editor:** `LYR-SEM0103`, `0139`, `0180`, `0198`, `0199`, `0200`, `0201` and `0218` carry
+  the "unnecessary" tag like the other unused-code findings, and a finding's primary label is sent as related information.
+- **The language server advertises `textDocument/semanticTokens/full/delta`,** which it already answered.
+
 ### Changed
 
 - **Packages with many modules resolve faster, in the editor and on the command line**: the

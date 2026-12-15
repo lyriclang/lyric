@@ -1592,7 +1592,7 @@ public sealed class LspServer : IDisposable
                     TokenTypes = SemanticTokensProvider.TokenTypes,
                     TokenModifiers = SemanticTokensProvider.TokenModifiers,
                 },
-                Full = true,
+                Full = new SemanticTokensFullOptions { Delta = true },
                 Range = true,
             },
             SignatureHelpProvider = new SignatureHelpOptions

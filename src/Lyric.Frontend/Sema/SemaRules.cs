@@ -19,6 +19,9 @@ public sealed class SemaRules
     private bool _thisMut; // inside a 'mut fn' method?
     private FunctionDecl? _currentMethod;
     private LocalSymbol? _closingLocal; // local bound by 'using let' while walking its implicit cleanup
+    private HashSet<FileId>? _ownFiles;
+    // methods whose signature an interface may fix: adding 'mut' to one could break the conformance
+    private readonly HashSet<FunctionDecl> _underInterface = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The labeled loops enclosing the statement being walked, innermost last. A label
     /// is no symbol — it shares no namespace with values — and is scoped to its loop's body.</summary>
@@ -309,18 +312,24 @@ public sealed class SemaRules
                 RunBody(fn);
                 break;
             case StructDecl s:
+                if (s.Interfaces.Length > 0) _underInterface.UnionWith(s.Members.OfType<FunctionDecl>());
                 CheckTypeDecl(s.Members.OfType<FunctionDecl>());
                 CheckMutHasATarget(s.Name, s.Interfaces, s.Members);
                 break;
             case ClassDecl c:
+                if (c.Interfaces.Length > 0) _underInterface.UnionWith(c.Members.OfType<FunctionDecl>());
                 CheckTypeDecl(c.Members.OfType<FunctionDecl>());
                 break;
             case EnumDecl e:
+                if (e.Interfaces.Length > 0) _underInterface.UnionWith(e.Methods);
                 CheckTypeDecl(e.Methods);
                 CheckMutHasATarget(e.Name, e.Interfaces, e.Methods);
                 break;
-            case InterfaceDecl i: foreach (var m in i.Members) { CheckSignature(m, true); RunBody(m); } break;
-            case ExtendDecl x: foreach (var m in x.Methods) { CheckSignature(m, true); RunBody(m); } break;
+            case InterfaceDecl i: _underInterface.UnionWith(i.Members); foreach (var m in i.Members) { CheckSignature(m, true); RunBody(m); } break;
+            case ExtendDecl x:
+                if (x.Interfaces.Length > 0) _underInterface.UnionWith(x.Methods);
+                foreach (var m in x.Methods) { CheckSignature(m, true); RunBody(m); }
+                break;
         }
     }
 
@@ -596,7 +605,7 @@ public sealed class SemaRules
         {
             case AssignExpr a:
                 if (!_types.TypeOf(a.Target).IsError && WhyNotWritable(a.Target) is { } reason)
-                    _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}")
+                    _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}", Repair(a.Target))
                     {
                         Labels = ImmutableDeclarationLabels(a.Target),
                     });
@@ -726,7 +735,7 @@ public sealed class SemaRules
     {
         if (_types.TypeOf(operand).IsError || WhyNotWritable(operand) is not { } reason) return;
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, operand.Span,
-            $"cannot increment or decrement this target — {reason}")
+            $"cannot increment or decrement this target — {reason}", Repair(operand))
         {
             Labels = ImmutableDeclarationLabels(operand),
         });
@@ -848,6 +857,90 @@ public sealed class SemaRules
 
             default:
                 return "it is not a place a value is stored in";
+        }
+    }
+
+    /// <summary>Whether the file is the program's own, as against the standard library or a dependency:
+    /// a repair is offered only where the text can be changed.</summary>
+    private bool Editable(Span at)
+    {
+        if (!at.File.IsValid) return false;
+        if (_ownFiles is null)
+        {
+            _ownFiles = [];
+            foreach (var module in _comp.Modules)
+                if (!_comp.Unwatched(module) && !_comp.IsNative(module))
+                    _ownFiles.Add(_comp.AstOf(module).Span.File);
+        }
+        return _ownFiles.Contains(at.File);
+    }
+
+    /// <summary>
+    /// The change that makes a refused write legal, when one word does: <c>let</c> to <c>var</c> at
+    /// the declaration the write reaches, <c>var</c> before a field, <c>mut</c> before the <c>fn</c> of
+    /// the method that writes <c>this</c>. Walks the way <see cref="WhyNotWritable"/> does, so the
+    /// repair is of the reason that was said. Every one needs a reader — it widens what the
+    /// declaration allows its other users — and none is offered where it would not be enough.
+    /// </summary>
+    private DiagnosticNote[] Repair(Expr target)
+    {
+        var fix = RepairOf(target);
+        return fix is { } r ? [DiagnosticNote.Suggest(r.Message, r.Fix)] : [];
+    }
+
+    private (string Message, Replacement Fix)? RepairOf(Expr expr)
+    {
+        if (expr is FieldByInfoExpr byInfo)
+        {
+            if (_types.FieldMemberOf(byInfo) is not { } member) return null;
+            expr = member;
+        }
+        switch (expr)
+        {
+            case IdentifierExpr id:
+            {
+                var referenced = _types.RefOf(id);
+                if (referenced is ImportBindingSymbol { Target: var importedGlobal }) referenced = importedGlobal;
+                var binding = referenced switch
+                {
+                    LocalSymbol { IsMutable: false, Declaration: BindingStmt bs } => bs,
+                    GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false } gb } } => gb,
+                    _ => null,
+                };
+                if (binding is null || binding.Cleanup is not null || binding.LocalFunction
+                    || !Editable(binding.KeywordSpan)) return null;
+                return ($"declare '{id.Name}' with 'var'", new Replacement(binding.KeywordSpan, "var", Applicability.NeedsReview));
+            }
+
+            case ThisExpr:
+                if (_thisMut || _currentMethod is not { IsMut: false, IsStatic: false, IsMacro: false } method
+                    || _underInterface.Contains(method) || !Editable(method.KeywordSpan)) return null;
+                return ($"declare '{method.Name}' with 'mut fn'",
+                    new Replacement(new Span(method.KeywordSpan.File, method.KeywordSpan.Start, method.KeywordSpan.Start),
+                        "mut ", Applicability.NeedsReview));
+
+            case MemberExpr { IsOptional: false } m:
+            {
+                var named = _types.RefOf(m.Target);
+                if (named is ImportBindingSymbol { Target: var imported }) named = imported;
+                if (named is ModuleSymbol or TypeSymbol) return null;
+                var baseType = _types.TypeOf(m.Target);
+                if (baseType.IsError || TypeFacts.KindOf(baseType) is not (TypeSymbolKind.Class or TypeSymbolKind.Struct)) return null;
+                var owner = TypeFacts.SymbolOf(baseType)!;
+                if (owner.Members.LookupLocal(m.Member) is not FieldSymbol { Declaration: FieldDecl field }) return null;
+                if (field.IsVar) return WhyNotAPlace(m.Target) is null ? null : RepairOf(m.Target);
+                // the field is the first reason said; the word is enough only where the root may be written
+                if (WhyNotAPlace(m.Target) is not null || !Editable(field.NameSpan)) return null;
+                return ($"declare field '{m.Member}' with 'var'",
+                    new Replacement(new Span(field.NameSpan.File, field.NameSpan.Start, field.NameSpan.Start),
+                        "var ", Applicability.NeedsReview));
+            }
+
+            case IndexExpr ix when _types.TypeOf(ix.Target) is InlineArrayOf:
+                return RepairOf(ix.Target);
+
+            default:
+                return null;
         }
     }
 
@@ -996,7 +1089,7 @@ public sealed class SemaRules
         if (WhyNotAPlace(callee.Target) is not { } reason) return;
 
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
-            $"cannot call 'mut fn {method.Name}' on this receiver — {reason}")
+            $"cannot call 'mut fn {method.Name}' on this receiver — {reason}", Repair(callee.Target))
         {
             Labels = ImmutableDeclarationLabels(callee.Target),
         });

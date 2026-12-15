@@ -4,6 +4,7 @@ using Lyric.Compiler;
 using Lyric.Core;
 using Lyric.Lsp.Documents;
 using Lyric.Lsp.Protocol;
+using Lyric.Parsing;
 using Lyric.Resolver;
 
 namespace Lyric.Lsp.Analysis;
@@ -39,6 +40,62 @@ public sealed class WorkspaceSymbolIndex
     private readonly ConcurrentDictionary<string, IReadOnlyList<ExportedSymbol>> _exportsByFile =
         new(DocumentUri.PathComparer);
 
+    private Task<StdlibSeed>? _stdSeed;
+    private IReadOnlyList<ExportedSymbol>? _stdExports;
+    private readonly object _stdLock = new();
+
+    private IReadOnlyList<ExportedSymbol>? Std()
+    {
+        if (_stdExports is { } scanned) return scanned;
+        if (_stdSeed is not { } task) return null;
+        lock (_stdLock)
+        {
+            if (_stdExports is { } again) return again;
+            // asked on a request's own task, not the read loop: waiting for the parse is the cost of the first answer
+            if (!task.IsCompleted && !task.Wait(TimeSpan.FromSeconds(10))) return null;
+            return task.IsCompletedSuccessfully ? _stdExports = ScanStdlib(task.Result) : null;
+        }
+    }
+
+    /// <summary>Reads the names the standard library exports, from its parsed modules, the first time they
+    /// are asked for. A compile loads only the library modules a program reaches, so the exports of the
+    /// others — <c>readText</c> of <c>std.fs</c> — are not in any compilation to read them from.</summary>
+    public void UseStdlib(Task<StdlibSeed> seed) => _stdSeed = seed;
+
+    public void WarmStdlib() => _ = Std();
+
+    private static IReadOnlyList<ExportedSymbol> ScanStdlib(StdlibSeed seed)
+    {
+        var found = new List<ExportedSymbol>();
+        var std = Path.Combine(seed.Root, "std");
+        foreach (var (file, module) in seed.Library)
+        {
+            var relative = Path.GetRelativePath(std, file);
+            var moduleName = "std." + string.Join('.', relative[..^Path.GetExtension(relative).Length]
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            // the prelude is in scope in every file: there is nothing to import from it
+            if (moduleName == "std.prelude") continue;
+            foreach (var decl in module.Ast.Declarations)
+            {
+                var kind = decl switch
+                {
+                    FunctionDecl { Visibility: VisibilityWord.Pub, IsMacro: false } => CompletionItemKind.Function,
+                    StructDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Struct,
+                    EnumDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Enum,
+                    InterfaceDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Interface,
+                    ClassDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Class,
+                    TypeAliasDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Class,
+                    GlobalBindingDecl { Visibility: VisibilityWord.Pub } => CompletionItemKind.Constant,
+                    _ => (CompletionItemKind?)null,
+                };
+                if (kind is null || decl is not INamedDecl named) continue;
+                var name = decl is GlobalBindingDecl g ? g.Binding.Name : named.Name;
+                found.Add(new ExportedSymbol(name, moduleName, file, kind.Value, null, module.Documentation.Of(decl)));
+            }
+        }
+        return found;
+    }
+
     public int SymbolCount
     {
         get
@@ -53,17 +110,23 @@ public sealed class WorkspaceSymbolIndex
     {
         foreach (var module in model.Compilation.Modules)
         {
-            if (model.Compilation.IsNative(module)) continue;
+            var native = model.Compilation.IsNative(module);
             var ast = model.Compilation.AstOf(module);
             if (!ast.Span.File.IsValid || model.Compilation.IsSynthesized(ast.Span.File)) continue;
+            // the library is read from its own parse; a dependency's modules the program reaches are
+            // read here, for their exports alone — no outline of them is the workspace's
+            if (native && module.FullName.StartsWith("std.", StringComparison.Ordinal)) continue;
 
             var path = Path.GetFullPath(sources.GetPath(ast.Span.File));
             var uri = DocumentUri.FromFilePath(path);
 
-            var outlined = DocumentSymbolProvider.Of(sources, ast);
-            var indexed = new List<IndexedSymbol>();
-            Flatten(outlined, container: null, path, uri, indexed);
-            _symbolsByFile[path] = indexed;
+            if (!native)
+            {
+                var outlined = DocumentSymbolProvider.Of(sources, ast);
+                var indexed = new List<IndexedSymbol>();
+                Flatten(outlined, container: null, path, uri, indexed);
+                _symbolsByFile[path] = indexed;
+            }
 
             var exports = new List<ExportedSymbol>();
             foreach (var sym in module.Members.Symbols)
@@ -153,14 +216,28 @@ public sealed class WorkspaceSymbolIndex
                     found.Add(exp);
             }
         }
+        // the library's own, unless a compile already gave the same name of the same module
+        if (Std() is { } library)
+            foreach (var exp in library)
+                if (string.Equals(exp.Name, name, StringComparison.Ordinal)
+                    && !found.Exists(f => f.ModuleName == exp.ModuleName))
+                    found.Add(exp);
         return found;
     }
 
     public IEnumerable<ExportedSymbol> AllPublicExports()
     {
+        var seen = new HashSet<(string, string)>();
         foreach (var list in _exportsByFile.Values)
             foreach (var exp in list)
+            {
+                seen.Add((exp.ModuleName, exp.Name));
                 yield return exp;
+            }
+        if (Std() is { } library)
+            foreach (var exp in library)
+                if (seen.Add((exp.ModuleName, exp.Name)))
+                    yield return exp;
     }
 
     private static int ScoreMatch(string name, string query)

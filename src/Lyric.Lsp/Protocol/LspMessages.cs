@@ -387,12 +387,18 @@ public sealed record InlayHint
     public bool? PaddingRight { get; init; }
 }
 
-/// <summary>Full document plus range tokens; delta requests are also served on demand.</summary>
+/// <summary>Full document plus range tokens; delta requests are served against the last full answer.</summary>
 public sealed record SemanticTokensOptions
 {
     public required SemanticTokensLegend Legend { get; init; }
-    public required bool Full { get; init; }
+    public required SemanticTokensFullOptions Full { get; init; }
     public bool Range { get; init; }
+}
+
+/// <summary>The client may ask <c>textDocument/semanticTokens/full/delta</c>.</summary>
+public sealed record SemanticTokensFullOptions
+{
+    public bool Delta { get; init; }
 }
 
 public sealed record SemanticTokensDeltaParams
