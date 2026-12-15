@@ -66,6 +66,35 @@ public class FixTests
 
         """;
 
+    private const string Loud =
+        "pub extend string {\n    pub fn shout(): string {\n        return this + \"!\";\n    }\n}\n\npub fn tag(): int {\n    return 1;\n}\n";
+
+    private const string Near = "import app.loud { tag };\n\npub fn t(): int {\n    return tag();\n}\n";
+
+    [Fact]
+    public void A_member_a_block_adds_in_a_module_not_imported_gets_the_import_written()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/loud.lyr", Loud), ("src/near.lyr", Near),
+            ("src/main.lyr", "import app.near { t };\n\nfn main(): int {\n    let _ = \"hey\".shout();\n    return t();\n}\n"));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal("import app.near { t };\nimport app.loud;\n\nfn main(): int {\n    let _ = \"hey\".shout();\n    return t();\n}\n",
+            File.ReadAllText(Path.Combine(root, "src", "main.lyr")).Replace("\r\n", "\n"));
+        var (again, _, said) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.True(again == 0, said);
+    }
+
+    [Fact]
+    public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
+    {
+        const string program = "fn main(): void {\n    let n = 1;\n    n = 2;\n    let _ = n;\n}\n";
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", program));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.NotEqual(0, exit);
+        Assert.Equal(program, File.ReadAllText(Path.Combine(root, "src", "main.lyr")).Replace("\r\n", "\n"));
+        Assert.Contains("LYR-SEM0019", error);
+    }
+
     [Fact]
     public void The_safe_changes_are_made_and_what_needs_a_reader_stays()
     {

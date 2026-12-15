@@ -350,7 +350,7 @@ internal sealed class ExceptionAnalyzer
                         thrown = _types.CallThrows(meant);
                         callee = meant.Callee;
                     }
-                    Site(thrown, call.Span, $"the call to '{CalleeName(call.Callee)}'", calleeThrowsAt: CalleeThrowsSpan(callee));
+                    Site(thrown, call.Span, $"the call to '{CalleeName(call.Callee)}'", calleeThrowsAt: CalleeThrowsSpan(callee), isCall: true);
                 }
                 break;
             case IdentifierExpr or MemberExpr:
@@ -522,7 +522,7 @@ internal sealed class ExceptionAnalyzer
 
     /// <summary>A throw site: marked — unless it is a <c>throw</c>, which is its own mark — and every
     /// type it may throw covered by a clause around it or by the context's set.</summary>
-    private void Site(LyrType[] thrown, Span at, string what, bool needsMark = true, Span? calleeThrowsAt = null)
+    private void Site(LyrType[] thrown, Span at, string what, bool needsMark = true, Span? calleeThrowsAt = null, bool isCall = false)
     {
         if (thrown.Length == 0) return;
         var position = at.Start;
@@ -549,7 +549,8 @@ internal sealed class ExceptionAnalyzer
                 });
             else
                 _de.Report(new Diagnostic("LYR-SEM0138", Severity.Error, at,
-                    $"{what} throws {SetText(thrown)} — mark it 'try', so the propagation is seen where it happens")
+                    $"{what} throws {SetText(thrown)} — mark it 'try', so the propagation is seen where it happens",
+                    isCall ? Marks(thrown, at) : [])
                 {
                     Labels = calleeLabel,
                 });
@@ -585,6 +586,48 @@ internal sealed class ExceptionAnalyzer
                 Labels = ownerLabels,
             });
         }
+    }
+
+    /// <summary>
+    /// The marks that would answer an unmarked call. <c>try</c> only where the function's own set
+    /// covers every error the call throws — else the mark moves the error to the clause, which is
+    /// another finding. <c>try?</c> takes every error and gives the call's value as an optional, so it
+    /// is offered where the call is the whole of its expression: it covers everything to its right,
+    /// and a sum or a member access after the call would be marked with it. Both change how the
+    /// program treats an error, so a reader decides.
+    /// </summary>
+    private DiagnosticNote[] Marks(LyrType[] thrown, Span call)
+    {
+        if (!call.File.IsValid || Synthesized(call) || _comp.Unwatched(_module) || _comp.IsNative(_module)) return [];
+        var notes = new List<DiagnosticNote>();
+        var here = new Span(call.File, call.Start, call.Start);
+        var covered = thrown.All(t => _context.Declared.Any(d => _covers(t, d, _module))
+            || (_context.Entry is not null && _cancelled is { } c && LyrType.Equal(t, c)));
+        if (covered)
+            notes.Add(DiagnosticNote.Suggest("mark the call 'try'", new Replacement(here, "try ", Applicability.NeedsReview)));
+        if (StandsAlone(_comp.Sources.GetText(call.File), call))
+            notes.Add(DiagnosticNote.Suggest("mark the call 'try?': an error gives null",
+                new Replacement(here, "try? ", Applicability.NeedsReview)));
+        return [.. notes];
+    }
+
+    /// <summary>Whether the text before the call starts an expression and the text after it ends one:
+    /// a name, a bracket or a separator on either side, not an operator.</summary>
+    private static bool StandsAlone(string text, Span call)
+    {
+        var before = call.Start - 1;
+        while (before >= 0 && char.IsWhiteSpace(text[before])) before--;
+        var starts = before < 0 || text[before] switch
+        {
+            '(' or ',' or '{' or ';' or '}' or '[' => true,
+            '=' => before == 0 || text[before - 1] is not ('=' or '!' or '<' or '>'),
+            _ => text[..(before + 1)].EndsWith("return", StringComparison.Ordinal)
+                && (before < 6 || !(char.IsLetterOrDigit(text[before - 6]) || text[before - 6] == '_')),
+        };
+        var after = call.End;
+        while (after < text.Length && char.IsWhiteSpace(text[after])) after++;
+        var ends = after >= text.Length || text[after] is ';' or ',' or ')' or '}' or ']';
+        return starts && ends;
     }
 
     /// <summary>Does the called function's clause name a type that did not resolve? The set it
