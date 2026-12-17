@@ -25,7 +25,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `struct H { f: S<X> }` with `struct S<T :: Ordered>` and an `X` that is not `Ordered` was accepted — also inside arrays,
   optionals, tuples and function types, and for `struct W<U> { a: S<U> }` with an unbounded `U` — and ended as
   `LYR-ICE0001` once a method that needs the bound was reached. Each is `LYR-SEM0028` now, once at the place it is written,
-  and for an alias without parameters at its declaration instead of at each use. **A program that was accepted before can
+  and for an alias without parameters at its declaration instead of at each use. An alias with parameters
+  is checked at the use through function types, inline arrays and coroutines as well. **A program that was accepted before can
   now be refused:** give the type parameter the bound (`U :: Ordered`) or write an instance that meets it.
 - **An `extend` block whose target writes an argument that breaks the type's bound is refused:** `extend S<X> { … }` and
   `extend S<X> :: [I] { … }` with an `X` that is not `Ordered` were accepted, and the first use of a method that needs the
