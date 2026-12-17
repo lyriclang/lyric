@@ -32,6 +32,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   type for an interface, an integer that widens), then names whose call gives one, then the rest in the order they had.
   Members after a `.` are ranked the same way. Nothing is hidden, and the editor preselects the one local or parameter
   that fits exactly when there is only one.
+- **Extract variable and inline variable in the editor:** select one expression and "Extract variable" writes
+  `let name = …;` before its statement and uses the name in its place; a second action replaces the same expression
+  everywhere it occurs after that point, when that cannot change the result. With the cursor on a local `let` or one of
+  its uses, "Inline variable" puts its value in every use and removes the declaration, with parentheses where the
+  precedence needs them. Both say why they do not apply, as a disabled action, wherever evaluation order or count would
+  change: the right side of `&&`, `||` and `??`, an `if` or `match` branch, a loop, a function value, `defer`, an
+  expression that acts and one that follows it, a variable that is written in between. Neither is part of "fix all".
 
 ### Fixed
 

@@ -737,7 +737,7 @@ public static class RenameProvider
     /// rule: a keyword lexes as its own token and an exotic character breaks the token apart, so
     /// "one identifier token covering everything" is precisely the property a rename needs.
     /// </summary>
-    private static bool IsIdentifier(string text)
+    internal static bool IsIdentifier(string text)
     {
         if (string.IsNullOrEmpty(text)) return false;
 
