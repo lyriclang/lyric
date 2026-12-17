@@ -150,7 +150,7 @@ jobs:
     # The C toolchain Lyric 5 compiles through (design/v5/spec/01 C1/C7/C8, 11 T4): zig cc builds
     # and runs natively, cross-builds every Tier 1 triple, and clang's sanitizers report two
     # planted faults. The zig version is pinned in one file.
-    name: C toolchain (${{ matrix.os }}${{ matrix.half && format(', half {0}', matrix.half) || '' }})
+    name: C toolchain (${{ matrix.os }}${{ matrix.third && format(', third {0}', matrix.third) || '' }})
     runs-on: ${{ matrix.os }}
     # macOS took about 17 minutes of this when the cap was 30; on main it took 22 to 30 minutes
     # in October 2026 (the runtime tests the most), and the run after #448 lost the job to the
@@ -167,12 +167,13 @@ jobs:
       matrix:
         # Every Tier 1 runner on main, develop and by hand, Linux x86-64 alone otherwise (the head of the file).
         # macOS's virtual machine has three cores and runs each native test about twice as long as
-        # the others, so its runtime tests are two jobs: the first half is the four heaviest classes
-        # (about 30 of its 59 minutes of test time in October 2026), the second everything else —
-        # a new class lands there.
+        # the others, so its runtime tests are three jobs: the first third is the four heaviest
+        # classes, the others are the rest by the first letter of the class name, A to M and N to Z
+        # — a new class lands in one of them by its name. As one job the rest took 55 of the 60
+        # minutes in December 2026 and twice lost a run without a red test to the cap.
         include: >-
           ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
-          && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "half": "1"}, {"os": "macos-latest", "half": "2"}]'
+          && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
           || '[{"os": "ubuntu-latest"}]') }}
 
     steps:
@@ -192,8 +193,8 @@ jobs:
         run: python3 tooling/unicode/gen.py --check
 
       - name: Build, cross-build and sanitize
-        # once per runner: the second half of macOS's tests leaves it to the first
-        if: matrix.half != '2'
+        # once per runner: the other thirds of macOS's tests leave it to the first
+        if: matrix.third == '' || matrix.third == '1'
         shell: bash
         run: bash tooling/c-smoke/run.sh
 
@@ -257,12 +258,19 @@ jobs:
           HEAVY: CEmitterTests RuntimeProgramTests PanicTests StdTests
         run: |
           filter=""
-          if [ -n "${{ matrix.half }}" ]; then
+          third="${{ matrix.third }}"
+          if [ -n "$third" ]; then
             for c in $HEAVY; do
-              if [ "${{ matrix.half }}" = 1 ]; then filter="$filter${filter:+|}FullyQualifiedName~Lyric5.Tests.$c."
+              if [ "$third" = 1 ]; then filter="$filter${filter:+|}FullyQualifiedName~Lyric5.Tests.$c."
               else filter="$filter${filter:+&}FullyQualifiedName!~Lyric5.Tests.$c."; fi
             done
-            echo "half ${{ matrix.half }}: $filter"
+            # The second takes the letters A to M, the third whatever the second leaves.
+            for l in A B C D E F G H I J K L M; do
+              if [ "$third" = 2 ]; then letters="${letters:-}${letters:+|}FullyQualifiedName~Lyric5.Tests.$l"
+              elif [ "$third" = 3 ]; then filter="$filter&FullyQualifiedName!~Lyric5.Tests.$l"; fi
+            done
+            if [ "$third" = 2 ]; then filter="$filter&($letters)"; fi
+            echo "third $third: $filter"
           fi
           dotnet test tests/Lyric5.Tests/Lyric5.Tests.csproj --configuration Release --no-build ${filter:+--filter "$filter"}
 
@@ -314,7 +322,7 @@ jobs:
         run: |
           lyric=aot/lyric; [ "${{ runner.os }}" = "Windows" ] && lyric=aot/lyric.exe
           "$lyric" --version
-          "$lyric" --version | head -1 | grep -q "^lyric 5\.0\.2"
+          "$lyric" --version | head -1 | grep -q "^lyric 5\.1\.0"
           "$lyric" build tests/Lyric5.Tests/programs/hello.lyr --emit ir | tee hello.ir
           grep -q "call std.io.println<string>" hello.ir
           grep -q "callimport C:lyr_console_put" hello.ir

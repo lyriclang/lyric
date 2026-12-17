@@ -118,7 +118,8 @@ internal sealed partial class WarningAnalyzer
             if (p.Name.StartsWith('_') || named.Contains(p.Name)) continue;
             if (!_paramSymbols.TryGetValue(p, out var symbol) || _used.Contains(symbol)) continue;
             _de.Report("LYR-SEM0198", Severity.Warning, p.NameSpan, $"the parameter '{p.Name}' is never used",
-                DiagnosticNote.Help($"name it '_{p.Name}' when it is deliberately unused"));
+                DiagnosticNote.Suggest($"name it '_{p.Name}' when it is deliberately unused",
+                    new Replacement(p.NameSpan, "_" + p.Name, Applicability.NeedsReview)));
         }
     }
 

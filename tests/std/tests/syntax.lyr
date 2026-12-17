@@ -28,11 +28,9 @@ fn sumOfOneAndX(): string {
 
 fn nodeCount(text: string): int {
     var n = 0;
-    Node.Expr(Box<Expr> { value = parseExpr(text) }).walk(
-        node => {
-            n = n + 1;
-        }
-    );
+    Node.Expr(Box<Expr> { value = parseExpr(text) }).walk(node => {
+        n = n + 1;
+    });
     return n;
 }
 

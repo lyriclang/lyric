@@ -665,8 +665,14 @@ internal sealed partial class WarningAnalyzer
                 CatchClause c => (c.NameSpan, $"catch binding '{local.Name}' is never used"),
                 _ => (node.Span, $"'{local.Name}' is never used"),
             };
+            // '_' is the one spelling that silences this lint, so the edit is written here, where the rule is.
+            // Only a declaration whose name is its own span can take it: a pattern's other forms stay advice.
+            var spelled = node is BindingStmt or ForInStmt or CatchClause or BindingPattern or TypePattern;
             _de.Report("LYR-SEM0071", Severity.Warning, span, message,
-                DiagnosticNote.Help("name it '_' when the value is deliberately unused"));
+                spelled
+                    ? DiagnosticNote.Suggest("name it '_' when the value is deliberately unused",
+                        new Replacement(node is TypePattern tp ? tp.NameSpan : span, "_", Applicability.NeedsReview))
+                    : DiagnosticNote.Help("name it '_' when the value is deliberately unused"));
         }
     }
 

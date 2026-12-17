@@ -109,11 +109,9 @@ fn handle(req: Request): Response throws Error {
 fn start(options: ServerOptions = ServerOptions { }): (Server, string) throws Error {
     var server = try Server.bind(SocketAddr { ip = IpAddr.V4(127, 0, 0, 1), port = 0 }, options);
     let at = try server.localAddr();
-    let _ = spawn(
-        () => {
-            try server.serve(handle);
-        }
-    );
+    let _ = spawn(() => {
+        try server.serve(handle);
+    });
     return (server, f"http://127.0.0.1:{at.port}");
 }
 

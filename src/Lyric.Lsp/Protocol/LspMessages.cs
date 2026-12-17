@@ -387,12 +387,18 @@ public sealed record InlayHint
     public bool? PaddingRight { get; init; }
 }
 
-/// <summary>Full document plus range tokens; delta requests are also served on demand.</summary>
+/// <summary>Full document plus range tokens; delta requests are served against the last full answer.</summary>
 public sealed record SemanticTokensOptions
 {
     public required SemanticTokensLegend Legend { get; init; }
-    public required bool Full { get; init; }
+    public required SemanticTokensFullOptions Full { get; init; }
     public bool Range { get; init; }
+}
+
+/// <summary>The client may ask <c>textDocument/semanticTokens/full/delta</c>.</summary>
+public sealed record SemanticTokensFullOptions
+{
+    public bool Delta { get; init; }
 }
 
 public sealed record SemanticTokensDeltaParams
@@ -534,7 +540,19 @@ public sealed record CodeAction
 
     public bool IsPreferred { get; init; }
 
-    public required WorkspaceEdit Edit { get; init; }
+    /// <summary>What the action edits; absent on a disabled action, which offers nothing to apply.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkspaceEdit? Edit { get; init; }
+
+    /// <summary>Why the action cannot be applied here, for a client that shows such actions greyed out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeActionDisabled? Disabled { get; init; }
+}
+
+/// <summary>The reason a code action is shown but cannot be applied.</summary>
+public sealed record CodeActionDisabled
+{
+    public required string Reason { get; init; }
 }
 
 public sealed record CodeActionOptions
@@ -908,6 +926,15 @@ public sealed record TextDocumentClientCapabilities
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CompletionClientCapabilities? Completion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeActionClientCapabilities? CodeAction { get; init; }
+}
+
+public sealed record CodeActionClientCapabilities
+{
+    /// <summary>Whether the client shows an action that carries a reason it cannot be applied.</summary>
+    public bool DisabledSupport { get; init; }
 }
 
 public sealed record CompletionClientCapabilities
@@ -1292,6 +1319,37 @@ public sealed record ServerStatusResult
 
     /// <summary>How many analyses were begun, withdrawn ones included.</summary>
     public long AnalysisStarts { get; init; }
+
+    /// <summary>Where the compile behind a completion spends its time, per phase, over the same window
+    /// as <see cref="CompletionP50Ms"/>.</summary>
+    public QueryPhasesStatus CompletionPhases { get; init; } = new();
+
+    /// <summary>The same for signature help.</summary>
+    public QueryPhasesStatus SignatureHelpPhases { get; init; } = new();
+
+    /// <summary>How many modules the module loader supplied to the last completion's compile.</summary>
+    public int LastCompletionModulesLoaded { get; init; }
+}
+
+/// <summary>Latency percentiles of each phase of the compile behind one kind of query, in
+/// milliseconds; a phase the compile did not run counts as zero.</summary>
+public sealed record QueryPhasesStatus
+{
+    public PhaseLatency Std { get; init; } = new();
+    public PhaseLatency Read { get; init; } = new();
+    public PhaseLatency Parse { get; init; } = new();
+    /// <summary>Choosing and attaching the modules of the package's last check; zero for a query
+    /// that had none.</summary>
+    public PhaseLatency Seed { get; init; } = new();
+    public PhaseLatency Load { get; init; } = new();
+    public PhaseLatency Resolve { get; init; } = new();
+    public PhaseLatency Check { get; init; } = new();
+}
+
+public sealed record PhaseLatency
+{
+    public double P50Ms { get; init; }
+    public double P95Ms { get; init; }
 }
 
 /// <summary>The method names this server reacts to, so a typo is a compile error rather than a

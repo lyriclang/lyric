@@ -195,11 +195,9 @@ fn enumerateAndInspect(): void {
     assertEq(seen, "0a1b");
     let c = Counting { n = 0, pulls = 0 };
     let total = text(
-        (0..3).inspect(
-            (v) => {
-                c.pulls = c.pulls + v;
-            }
-        )
+        (0..3).inspect((v) => {
+            c.pulls = c.pulls + v;
+        })
     );
     assertEq(total, "012");
     assertEq(c.pulls, 3);
@@ -262,11 +260,9 @@ fn predicatesStopEarly(): void {
 @Test
 fn forEachAndToArray(): void {
     let c = Counting { n = 0, pulls = 0 };
-    (0..4).forEach(
-        (v) => {
-            c.pulls = c.pulls + v;
-        }
-    );
+    (0..4).forEach((v) => {
+        c.pulls = c.pulls + v;
+    });
     assertEq(c.pulls, 6);
     let xs = (2..5).toArray();
     assertEq(xs.length(), 3);

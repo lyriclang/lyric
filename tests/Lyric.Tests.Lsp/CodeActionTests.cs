@@ -11,7 +11,7 @@ namespace Lyric.Tests.Lsp;
 /// would apply preferred; a lint's <c>@Allow</c> above its declaration; and the catalog's page of
 /// each code beside the finding.
 /// </summary>
-public sealed class CodeActionTests
+public sealed partial class CodeActionTests
 {
     private static string BufferPath([System.Runtime.CompilerServices.CallerMemberName] string name = "") =>
         Path.Combine(AppContext.BaseDirectory, $"actions_{name.ToLowerInvariant()}.lyr");

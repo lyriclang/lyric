@@ -189,7 +189,17 @@ public sealed class AssociatedTypeSymbol : Symbol
 
 public sealed class EnumVariantSymbol : Symbol
 {
-    public EnumVariantSymbol(string name, Node? declaration) : base(name, declaration) { }
+    public EnumVariantSymbol(string name, Node? declaration) : base(name, declaration)
+    {
+        // The named fields of a struct variant are no member of any scope: they are reached only
+        // through the variant, in an initializer or a pattern. A symbol each lets a tool that asks
+        // "what does this name stand for" answer for them as it does for a struct's fields.
+        if (declaration is EnumVariant { StructFields: { } fields })
+            Fields = [.. fields.Select(f => new FieldSymbol(f.Name, f, Visibility.Public))];
+    }
+
+    /// <summary>The fields of a struct variant, in declaration order; empty for any other.</summary>
+    public FieldSymbol[] Fields { get; } = [];
 }
 
 public sealed class GlobalSymbol : Symbol

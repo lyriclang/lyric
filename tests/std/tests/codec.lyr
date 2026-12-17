@@ -196,25 +196,19 @@ fn theScalarsAndTheContainersConform(): void throws Error {
     // the narrow integers through int, refused where they do not fit
     assertEq(try Value.Int(-128).read<int8>(), -128i8);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Int(128).read<int8>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.Int(128).read<int8>();
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Int(-1).read<uint8>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.Int(-1).read<uint8>();
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Int(-1).read<uint>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.Int(-1).read<uint>();
+        }) == DecodeErrorKind.Invalid
     );
     // containers
     let xs = List<int>.new();
@@ -246,11 +240,9 @@ fn theScalarsAndTheContainersConform(): void throws Error {
     assertEq(a, 1);
     assertEq(b, "x");
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Seq(List.of([Value.Int(1)])).read<(int, int)>();
-            }
-        ) == DecodeErrorKind.Missing
+        kindOf(() => {
+            let _ = try Value.Seq(List.of([Value.Int(1)])).read<(int, int)>();
+        }) == DecodeErrorKind.Missing
     );
     // an optional
     let none: ?int = null;
@@ -268,11 +260,9 @@ fn bytesAreTheirOwnFormAndAnArrayOfBytesIsASequence(): void throws Error {
     assertEq(try Value.of(Bytes { value = bytes }), Value.Bytes([1u8, 2u8]));
     assertEq((try Value.Bytes([9u8]).read<Bytes>()).value, [9u8]);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Seq(List.new()).read<Bytes>();
-            }
-        ) == DecodeErrorKind.TypeMismatch
+        kindOf(() => {
+            let _ = try Value.Seq(List.new()).read<Bytes>();
+        }) == DecodeErrorKind.TypeMismatch
     );
 }
 
@@ -286,18 +276,14 @@ fn anEnumIsItsVariantWithOrWithoutAPayload(): void throws Error {
     assertEq(try Value.of(Shape.Rect(2, 5)).read<Shape>(), Shape.Rect(2, 5));
     assertEq(try Value.of(Shape.Dot).read<Shape>(), Shape.Dot);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Variant("Shape", "Blob", 9, null).read<Shape>();
-            }
-        ) == DecodeErrorKind.UnknownVariant
+        kindOf(() => {
+            let _ = try Value.Variant("Shape", "Blob", 9, null).read<Shape>();
+        }) == DecodeErrorKind.UnknownVariant
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Int(1).read<Shape>();
-            }
-        ) == DecodeErrorKind.TypeMismatch
+        kindOf(() => {
+            let _ = try Value.Int(1).read<Shape>();
+        }) == DecodeErrorKind.TypeMismatch
     );
 }
 
@@ -330,32 +316,24 @@ fn theTimeTypesAreTheirTexts(): void throws Error {
     assertEq(textOf(try Value.of(dt)), dt.show());
     assertEq(try (Value.of(dt)).read<DateTime>(), dt);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.String("soon").read<Duration>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.String("soon").read<Duration>();
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.String("15.10.2026").read<Date>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.String("15.10.2026").read<Date>();
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.String("9:30").read<Time>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.String("9:30").read<Time>();
+        }) == DecodeErrorKind.Invalid
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.String("2026-10-15 09:30").read<DateTime>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.String("2026-10-15 09:30").read<DateTime>();
+        }) == DecodeErrorKind.Invalid
     );
 }
 
@@ -371,11 +349,9 @@ fn anInstantIsItsText(): void throws Error {
     }
     assertEq((try v.read<Instant>()).epochSecs(), t.epochSecs());
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.String("yesterday").read<Instant>();
-            }
-        ) == DecodeErrorKind.Invalid
+        kindOf(() => {
+            let _ = try Value.String("yesterday").read<Instant>();
+        }) == DecodeErrorKind.Invalid
     );
 }
 
@@ -383,27 +359,21 @@ fn anInstantIsItsText(): void throws Error {
 fn anErrorNamesItsKindAndItsPath(): void throws Error {
     let missing = Value.Struct("User", List.of([("id", Value.Int(1))]));
     assertEq(
-        said(
-            () => {
-                let _ = try missing.read<User>();
-            }
-        ),
+        said(() => {
+            let _ = try missing.read<User>();
+        }),
         "missing: field 'name' (at User)"
     );
     assertEq(
-        said(
-            () => {
-                let _ = try Value.Int(300).read<int8>();
-            }
-        ),
+        said(() => {
+            let _ = try Value.Int(300).read<int8>();
+        }),
         "invalid: 300 does not fit int8"
     );
     assertEq(
-        said(
-            () => {
-                let _ = try Value.String("x").read<int>();
-            }
-        ),
+        said(() => {
+            let _ = try Value.String("x").read<int>();
+        }),
         "type mismatch: expected an int, got a string"
     );
     // the path reaches into a nested struct and a sequence
@@ -428,21 +398,17 @@ fn anErrorNamesItsKindAndItsPath(): void throws Error {
         List.of([("lead", lead), ("members", Value.Seq(List.of([badMember])))])
     );
     assertEq(
-        said(
-            () => {
-                let _ = try team.read<Team>();
-            }
-        ),
+        said(() => {
+            let _ = try team.read<Team>();
+        }),
         "type mismatch: expected an int, got a string (at Team.[].User)"
     );
     // unknown fields pass unless refused
     let extra = Value.Struct("Strict", List.of([("id", Value.Int(1)), ("more", Value.Int(2))]));
     assertEq(
-        said(
-            () => {
-                let _ = try extra.read<Strict>();
-            }
-        ),
+        said(() => {
+            let _ = try extra.read<Strict>();
+        }),
         "unknown field: field 'more' (at Strict)"
     );
     let userExtra = Value.Struct(
@@ -482,10 +448,8 @@ fn aValueWritesItselfAndReadsTheAnonymousForms(): void throws Error {
     // a struct cannot be read without its name
     let named = Value.Struct("S", List.new());
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try named.read<Value>();
-            }
-        ) == DecodeErrorKind.TypeMismatch
+        kindOf(() => {
+            let _ = try named.read<Value>();
+        }) == DecodeErrorKind.TypeMismatch
     );
 }

@@ -12,11 +12,9 @@ fn read<T :: [Parse]>(s: string): T throws ParseError {
 
 fn intIs(s: string, kind: ParseErrorKind): void {
     assertEq(
-        kindOf(
-            () => {
-                try int.parse(s);
-            }
-        ),
+        kindOf(() => {
+            try int.parse(s);
+        }),
         kind,
         s
     );
@@ -24,11 +22,9 @@ fn intIs(s: string, kind: ParseErrorKind): void {
 
 fn floatIs(s: string, kind: ParseErrorKind): void {
     assertEq(
-        kindOf(
-            () => {
-                try float.parse(s);
-            }
-        ),
+        kindOf(() => {
+            try float.parse(s);
+        }),
         kind,
         s
     );
@@ -84,27 +80,21 @@ fn whatIsNotAnIntegerIsInvalid(): void {
         intIs(texts[i], ParseErrorKind.Invalid);
     }
     assertEq(
-        kindOf(
-            () => {
-                try int.parse("12", 2);
-            }
-        ),
+        kindOf(() => {
+            try int.parse("12", 2);
+        }),
         ParseErrorKind.Invalid
     );
     assertEq(
-        kindOf(
-            () => {
-                try uint.parse("-1");
-            }
-        ),
+        kindOf(() => {
+            try uint.parse("-1");
+        }),
         ParseErrorKind.Invalid
     );
     assertEq(
-        kindOf(
-            () => {
-                try uint8.parse("-0");
-            }
-        ),
+        kindOf(() => {
+            try uint8.parse("-0");
+        }),
         ParseErrorKind.Invalid
     );
 }
@@ -116,59 +106,45 @@ fn whatLeavesTheRangeOverflows(): void {
     intIs("99999999999999999999", ParseErrorKind.Overflow);
     intIs("99999999999999999999x", ParseErrorKind.Invalid);
     assertEq(
-        kindOf(
-            () => {
-                try int8.parse("128");
-            }
-        ),
+        kindOf(() => {
+            try int8.parse("128");
+        }),
         ParseErrorKind.Overflow
     );
     assertEq(
-        kindOf(
-            () => {
-                try int8.parse("-129");
-            }
-        ),
+        kindOf(() => {
+            try int8.parse("-129");
+        }),
         ParseErrorKind.Overflow
     );
     assertEq(
-        kindOf(
-            () => {
-                try uint8.parse("256");
-            }
-        ),
+        kindOf(() => {
+            try uint8.parse("256");
+        }),
         ParseErrorKind.Overflow
     );
     assertEq(
-        kindOf(
-            () => {
-                try uint.parse("18446744073709551616");
-            }
-        ),
+        kindOf(() => {
+            try uint.parse("18446744073709551616");
+        }),
         ParseErrorKind.Overflow
     );
     assertEq(
-        kindOf(
-            () => {
-                try int16.parse("8000", 16);
-            }
-        ),
+        kindOf(() => {
+            try int16.parse("8000", 16);
+        }),
         ParseErrorKind.Overflow
     );
 }
 
 @Test
 fn aRadixOutsideTwoToThirtySixPanics(): void {
-    assertPanics(
-        () => {
-            try int.parse("1", 1);
-        }
-    );
-    assertPanics(
-        () => {
-            try int.parse("1", 37);
-        }
-    );
+    assertPanics(() => {
+        try int.parse("1", 1);
+    });
+    assertPanics(() => {
+        try int.parse("1", 37);
+    });
 }
 
 @Test
@@ -230,27 +206,21 @@ fn boolsAreTrueOrFalse(): void throws ParseError {
     assertTrue(try bool.parse("true"));
     assertEq(try bool.parse("false"), false);
     assertEq(
-        kindOf(
-            () => {
-                try bool.parse("");
-            }
-        ),
+        kindOf(() => {
+            try bool.parse("");
+        }),
         ParseErrorKind.Empty
     );
     assertEq(
-        kindOf(
-            () => {
-                try bool.parse("True");
-            }
-        ),
+        kindOf(() => {
+            try bool.parse("True");
+        }),
         ParseErrorKind.Invalid
     );
     assertEq(
-        kindOf(
-            () => {
-                try bool.parse("1");
-            }
-        ),
+        kindOf(() => {
+            try bool.parse("1");
+        }),
         ParseErrorKind.Invalid
     );
 }
@@ -269,11 +239,9 @@ fn parseIsAConstraint(): void throws ParseError {
 
 @Test
 fn theErrorSaysWhy(): void {
-    let e = assertThrows<ParseError>(
-        () => {
-            try int8.parse("300");
-        }
-    );
+    let e = assertThrows<ParseError>(() => {
+        try int8.parse("300");
+    });
     assertEq(e.kind, ParseErrorKind.Overflow);
     assertEq(e.message(), "the number is beyond the type's range");
 }

@@ -73,6 +73,11 @@ public static class ReferenceProvider
                 sites.Add(new ReferenceSite(span.File, span));
         }
 
+        // 'Shape.Rect { … }' and 'Shape.Rect(x)': the enum stands in them as a qualifier no table records.
+        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } enumSymbol)
+            foreach (var qualifier in Qualifiers(model, enumSymbol))
+                sites.Add(new ReferenceSite(qualifier.File, qualifier));
+
         if (includeDeclaration && symbol.Declaration is { } declaration
             && declaration.Span.File.IsValid
             && !model.Compilation.IsSynthesized(declaration.Span.File))
@@ -84,6 +89,27 @@ public static class ReferenceProvider
         }
 
         return sites;
+    }
+
+    /// <summary>
+    /// Where an enum's name stands as the qualifier of a variant in an initializer or a pattern —
+    /// spelled as <paramref name="writtenAs"/>, the enum's own name unless asked for an alias's.
+    /// </summary>
+    internal static IEnumerable<Span> Qualifiers(SemanticModel model, TypeSymbol enumSymbol, string? writtenAs = null)
+    {
+        var seen = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (node, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+        {
+            if (node is not (StructInitExpr or VariantPattern) || bound is not EnumVariantSymbol variant) continue;
+            if (!ReferenceEquals(enumSymbol.Members.LookupLocal(variant.Name), variant)) continue;
+            var spans = NodeFinder.PathSpansOf(node);
+            if (spans.Length < 2 || !seen.Add(node)) continue;
+
+            var qualifier = spans[^2];
+            if (!qualifier.File.IsValid || model.Compilation.IsSynthesized(qualifier.File)) continue;
+            if (model.Compilation.Sources.Slice(qualifier).SequenceEqual((writtenAs ?? enumSymbol.Name).AsSpan()))
+                yield return qualifier;
+        }
     }
 
     private static Symbol? SymbolAt(SemanticModel model, Module root, FileId file, int offset) =>
@@ -107,10 +133,16 @@ public static class ReferenceProvider
         var path = NodeFinder.PathAt(root, file, offset);
 
         for (var i = path.Count - 1; i >= 0; i--)
+        {
+            // A name before the last of 'Shape.Rect { … }' is not the variant's.
+            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifier)
+                return NodeFinder.QualifierSymbol(model, path[i], qualifier) is { } named ? (named, path[i]) : null;
+
             if ((model.Types.RefOf(path[i]) ?? model.Binding.Resolve(path[i])) is { } symbol)
                 return NodeFinder.Answers(path[i], symbol, file, offset)
                     ? (Target(symbol), path[i])
                     : null;
+        }
 
         // Standing on a declaration the tables do not carry. Only the name counts: the cursor
         // anywhere inside a twenty-line struct would otherwise mean its name.

@@ -98,35 +98,27 @@ fn whatAFileCannotDoIsSaidWithItsPath(): void {
         assertEq(e.message(), "not found: files-no-such-file.txt (opened to read)");
     }
     assertTrue(
-        kindOf(
-            () => {
-                using let f = try File.openWith("x", OpenOptions { });
-            }
-        ) == IoErrorKind.InvalidInput
+        kindOf(() => {
+            using let f = try File.openWith("x", OpenOptions { });
+        }) == IoErrorKind.InvalidInput
     );
     assertTrue(
-        kindOf(
-            () => {
-                using let f = try File.openWith("x", OpenOptions { read = true, truncate = true });
-            }
-        ) == IoErrorKind.InvalidInput
+        kindOf(() => {
+            using let f = try File.openWith("x", OpenOptions { read = true, truncate = true });
+        }) == IoErrorKind.InvalidInput
     );
     assertTrue(
-        kindOf(
-            () => {
-                using let f = try File.openWith("x", OpenOptions { read = true, create = true });
-            }
-        ) == IoErrorKind.InvalidInput
+        kindOf(() => {
+            using let f = try File.openWith("x", OpenOptions { read = true, create = true });
+        }) == IoErrorKind.InvalidInput
     );
     assertTrue(
-        kindOf(
-            () => {
-                using let f = try File.openWith(
-                    "files-missing-dir/x.txt",
-                    OpenOptions { write = true, create = true }
-                );
-            }
-        ) == IoErrorKind.NotFound
+        kindOf(() => {
+            using let f = try File.openWith(
+                "files-missing-dir/x.txt",
+                OpenOptions { write = true, create = true }
+            );
+        }) == IoErrorKind.NotFound
     );
 }
 
@@ -185,14 +177,12 @@ fn aCancelledTaskSeesItAtItsNextWaitNotInAFileCall(): void throws Error {
     let kept = path.join(w, "files-cancel.txt");
     try writeText(kept, "kept");
     let reached = Reached { };
-    let task = spawn(
-        () => {
-            // cancelled before it runs: the file's calls run to their ends all the same
-            reached.text = try readText(kept);
-            try sleep(Duration.ofMillis(1));
-            return reached.text;
-        }
-    );
+    let task = spawn(() => {
+        // cancelled before it runs: the file's calls run to their ends all the same
+        reached.text = try readText(kept);
+        try sleep(Duration.ofMillis(1));
+        return reached.text;
+    });
     task.cancel();
     try {
         let text = task.await();

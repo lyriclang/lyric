@@ -34,6 +34,10 @@ public sealed record LspServerOptions
     /// <summary>How the package of a file is found; <c>null</c> is <see cref="PackageUnit.Find"/>.
     /// A seam for tests of what the server does with a refusal.</summary>
     public PackageUnit.Finder? FindPackage { get; init; }
+
+    /// <summary>How long a completion or signature-help query may take before it is written to the
+    /// client's log; a seam for tests, which cannot depend on a query being slow.</summary>
+    public TimeSpan SlowQuery { get; init; } = AnalysisService.SlowQueryThreshold;
 }
 
 /// <summary>
@@ -75,6 +79,9 @@ public sealed class LspServer : IDisposable
 
     private bool _completionSnippetSupport;
     private bool _documentChangesSupport;
+
+    /// <summary>Whether the client shows a code action that is disabled with a reason.</summary>
+    private bool _codeActionDisabledSupport;
 
     /// <summary>Whether the client reads nested document symbols. The flat alternative is not
     /// produced, so a client without this gets no outline rather than a wrong one.</summary>
@@ -146,7 +153,8 @@ public sealed class LspServer : IDisposable
             BeginProgress,
             _options.ProgressDelay,
             OnAnalysisCompleteAsync,
-            _options.FindPackage);
+            _options.FindPackage,
+            _options.SlowQuery);
     }
 
     /// <summary>
@@ -246,6 +254,7 @@ public sealed class LspServer : IDisposable
                 _definitionLinkSupport = client?.Definition?.LinkSupport ?? false;
                 _completionSnippetSupport = client?.Completion?.CompletionItem?.SnippetSupport ?? false;
                 _documentChangesSupport = capabilities?.Workspace?.WorkspaceEdit?.DocumentChanges ?? false;
+                _codeActionDisabledSupport = client?.CodeAction?.DisabledSupport ?? false;
                 _hierarchicalSymbols =
                     client?.DocumentSymbol?.HierarchicalDocumentSymbolSupport ?? false;
                 _watchedFilesSupport =
@@ -397,7 +406,10 @@ public sealed class LspServer : IDisposable
                 return;
 
             case LspMethods.Diagnostic when _state == State.Running:
-                DispatchRequest(id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, ct));
+                // The text the ask is about is the one open NOW, on the read loop: the handler starts
+                // on the pool at a time of its own, after edits that came behind the ask.
+                var askedAbout = ExtractPositionUri(message) is { } askedUri ? _documents.ByUri(askedUri) : null;
+                DispatchRequest(id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, askedAbout, ct));
                 return;
 
             case LspMethods.WorkspaceDiagnostic when _state == State.Running:
@@ -1587,7 +1599,7 @@ public sealed class LspServer : IDisposable
                     TokenTypes = SemanticTokensProvider.TokenTypes,
                     TokenModifiers = SemanticTokensProvider.TokenModifiers,
                 },
-                Full = true,
+                Full = new SemanticTokensFullOptions { Delta = true },
                 Range = true,
             },
             SignatureHelpProvider = new SignatureHelpOptions
@@ -1599,7 +1611,7 @@ public sealed class LspServer : IDisposable
             InlayHintProvider = true,
             DocumentFormattingProvider = true,
             DiagnosticProvider = new DiagnosticOptions { InterFileDependencies = true, WorkspaceDiagnostics = false },
-            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
+            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "refactor.extract", "refactor.inline", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
             ExecuteCommandProvider = new ExecuteCommandOptions { Commands = [LspMethods.ExpandCommand] },
             CodeLensProvider = new CodeLensOptions(),
             TypeDefinitionProvider = true,
@@ -1748,7 +1760,7 @@ public sealed class LspServer : IDisposable
                 if (document is not null && snapshot?.Version != document.Version) snapshot = null;
                 actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
                     snapshot, _options.Version, _analysis.SymbolIndex, parameters.Context?.Only, parameters.Context?.Diagnostics,
-                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations());
+                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations(), _codeActionDisabledSupport);
             }
             else if (syntax is not null)
             {
@@ -1765,7 +1777,7 @@ public sealed class LspServer : IDisposable
     /// running the analysis first where none has said anything of that version yet.
     /// </summary>
     private async Task SendDocumentDiagnosticsAsync(
-        JsonRpcMessage message, JsonElement id, CancellationToken cancellationToken)
+        JsonRpcMessage message, JsonElement id, OpenDocument? asked, CancellationToken cancellationToken)
     {
         var parameters = LspJson.ReadParams(message.Params, LspJson.Default.DocumentDiagnosticParams);
         if (parameters is null)
@@ -1776,14 +1788,16 @@ public sealed class LspServer : IDisposable
         }
 
         var uri = parameters.TextDocument.Uri;
-        if (_documents.ByUri(uri) is { } document
+        if (asked is { } document
             && !(_lastDiagnostics.TryGetValue(uri, out var said) && said.Version == document.Version))
         {
             // The open or change that made this version has planned an analysis of it already; the
-            // wait is for that one, which a second one started here would only withdraw.
-            await _analysis.AwaitReportAsync(document,
-                () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
-                cancellationToken).ConfigureAwait(false);
+            // wait is for that one, which a second one started here would only withdraw. Not for a
+            // text that is already replaced: nothing of it will be said.
+            if (_documents.ByUri(uri)?.Version == document.Version)
+                await _analysis.AwaitReportAsync(document,
+                    () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
+                    cancellationToken).ConfigureAwait(false);
 
             if (_documents.ByUri(uri) is not { } current || current.Version != document.Version)
             {

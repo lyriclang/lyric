@@ -217,14 +217,21 @@ public sealed partial class CEmitter
         }
 
         var moduleUnits = byFile
-            .Select(kv =>
+            .SelectMany(kv =>
             {
-                var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, kv.Value);
-                var modName = emitter.ModuleUnitName(new FileId(kv.Key));
-                return (SortKey: (modName, kv.Key), Unit: new ModuleUnit(modName, emitter.ModuleUnitText(headerInclude)));
+                var emitters = ModuleParts(module, kv.Value)
+                    .Select(part => new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, part))
+                    .ToList();
+                var modName = emitters[0].ModuleUnitName(new FileId(kv.Key));
+                return emitters.Select((emitter, k) =>
+                {
+                    var shown = emitters.Count == 1 ? modName : $"{modName}, part {k + 1} of {emitters.Count}";
+                    return (SortKey: (modName, kv.Key, k), Unit: new ModuleUnit(shown, emitter.ModuleUnitText(headerInclude)));
+                });
             })
             .OrderBy(x => x.SortKey.modName, StringComparer.Ordinal)
             .ThenBy(x => x.SortKey.Key)
+            .ThenBy(x => x.SortKey.k)
             .Select(x => x.Unit)
             .ToList();
 
@@ -260,6 +267,46 @@ public sealed partial class CEmitter
         }
 
         return new UnitSet(headerText, moduleUnits, entryText, instances);
+    }
+
+    /// <summary>
+    /// How much C a module's unit may hold before it is cut into parts, in IR statements
+    /// (<see cref="Weight"/>). A C compiler takes one core per unit, and its time grows with the
+    /// unit: a module of a quarter million statements took an optimized build ten minutes on one
+    /// core while the others idled. Every function has external linkage and a prototype in the
+    /// program's header, so a part needs nothing from its siblings; what each one makes static —
+    /// literals, thunks — it makes for itself. Most modules stay far below, and keep one unit.
+    /// </summary>
+    internal const int ModulePartBudget = 80_000;
+
+    /// <summary>The IR statements of a function: its instructions, the jumps that end its blocks,
+    /// and the declarations of its temporaries and locals — about the lines of C it becomes.</summary>
+    private static int Weight(IrFunction function) =>
+        function.Blocks.Sum(b => b.Insts.Count + 1) + function.Temps.Count + function.Locals.Count;
+
+    /// <summary>
+    /// The functions of one module's unit (in the order the IR has them), cut into consecutive
+    /// parts of about equal weight once they outweigh <see cref="ModulePartBudget"/>. Read off
+    /// the IR alone, so the same program cuts the same on every machine, and the cache keys of
+    /// the parts are as stable as the unit's was. Neighbours in the source stay neighbours: what
+    /// calls what within a module is often close by, and the C compiler can inline within a part.
+    /// </summary>
+    private static List<List<int>> ModuleParts(IrModule module, List<int> functions)
+    {
+        var weights = functions.Select(i => (long)Weight(module.Functions[i])).ToList();
+        var total = weights.Sum();
+        if (total <= ModulePartBudget) return [functions];
+        var count = (int)((total + ModulePartBudget - 1) / ModulePartBudget);
+        var parts = new List<List<int>> { new() };
+        long done = 0;
+        for (var j = 0; j < functions.Count; j++)
+        {
+            // a new part begins where the parts so far hold their share; never an empty one
+            if (parts[^1].Count > 0 && parts.Count < count && done * count >= total * parts.Count) parts.Add([]);
+            parts[^1].Add(functions[j]);
+            done += weights[j];
+        }
+        return parts;
     }
 
     private static int InstanceBucket(string name, int bucketCount)
@@ -400,6 +447,10 @@ public sealed partial class CEmitter
     }
 
     private string LocalName(IrFunction function, IrLocal local) => LocalNamesOf(function)[local.Id.Value];
+
+    /// <summary>A local the lowering made, not the program: its name starts with a '$' no Lyric
+    /// name can hold (<c>$match0</c>, <c>$each3</c>).</summary>
+    private static bool IsSynthetic(IrLocal local) => local.Name.StartsWith('$');
 
     /// <summary>A local of the function being emitted.</summary>
     private string Local(LocalId local) => LocalNamesOf(_function)[local.Value];
@@ -756,7 +807,9 @@ public sealed partial class CEmitter
 
     /// <summary>
     /// An enum: the tag, four bytes, then the union of the variants' payloads, aligned
-    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone.
+    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone. Where a
+    /// payload holds a reference the union starts at a word, and the tag is declared a word wide:
+    /// the size and the offsets are the same.
     /// </summary>
     private ((int Size, int Align) Total, int UnionOffset) EnumLayout(IrTypeDef def)
     {
@@ -1905,7 +1958,9 @@ public sealed partial class CEmitter
         if (members.Count > 0 && IsWordEnum(index))
         {
             var words = (total.Size - unionOffset + 7) / 8;
-            _out.AppendLine($"struct {self} {{ uint32_t tag; uintptr_t as[{words}]; }};");
+            // The tag takes its whole word: four bytes and four of padding would start the rest of
+            // the value mid-word, and an optimizer copying that rest in pieces cuts its references.
+            _out.AppendLine($"struct {self} {{ uintptr_t tag; uintptr_t as[{words}]; }};");
             _out.AppendLine($"_Static_assert(sizeof({self}) == {total.Size}, \"layout of {self}\");");
             for (var tag = 0; tag < def.Variants.Length; tag++)
             {
@@ -1913,8 +1968,8 @@ public sealed partial class CEmitter
                 if (variant.FieldTypes.Length <= 1) continue;
                 var vname = StructName(def.Variants[tag]);
                 var vtok = TypeToken(def.Variants[tag].Value);
-                _out.AppendLine($"static inline {self} lyr_mk_{vtok}({vname} v) {{ union {{ {vname} v; uintptr_t w[{words}]; }} u = {{0}}; u.v = v; {self} r = {{ .tag = {tag} }}; for (int i = 0; i < {words}; i++) r.as[i] = u.w[i]; return r; }}");
-                _out.AppendLine($"static inline {vname} lyr_as_{vtok}(const {self} *e) {{ union {{ uintptr_t w[{words}]; {vname} v; }} u; for (int i = 0; i < {words}; i++) u.w[i] = e->as[i]; return u.v; }}");
+                _out.AppendLine($"static inline {self} lyr_mk_{vtok}({vname} v) {{ union {{ {vname} v; uintptr_t w[{words}]; }} u = {{0}}; u.v = v; {self} r = {{ .tag = {tag} }}; for (int i = 0; i < {words}; i++) {{ uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; }} return r; }}");
+                _out.AppendLine($"static inline {vname} lyr_as_{vtok}(const {self} *e) {{ union {{ uintptr_t w[{words}]; {vname} v; }} u; for (int i = 0; i < {words}; i++) {{ uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; }} return u.v; }}");
             }
             return;
         }
@@ -2414,28 +2469,32 @@ public sealed partial class CEmitter
             _fn.AppendLine($"    {Declare(function.Locals[0].Type, LocalName(function, function.Locals[0]))} = ({CType(function.Locals[0].Type)})lyr_env;");
             if (!function.Throws) _fn.AppendLine("    (void)lyr_err;");
         }
+        // What the compiler declares for itself — the temporaries, their storage, the locals the
+        // lowering made ('$match0'), the error in flight — is LYR_NODEBUG: a debugger hides it
+        // anyway, and the debug-info passes spent most of an optimized large function's compile
+        // time on where each of them lives.
         foreach (var local in function.Locals.Skip(function.ParamCount))
-            _fn.AppendLine($"    {Declare(local.Type, LocalName(function, local))} = {Zero(local.Type)};");
-        if (UsesErrors(function)) _fn.AppendLine("    LyrErr *lyr_e = NULL;");
+            _fn.AppendLine($"    {(IsSynthetic(local) ? "LYR_NODEBUG " : "")}{Declare(local.Type, LocalName(function, local))} = {Zero(local.Type)};");
+        if (UsesErrors(function)) _fn.AppendLine("    LYR_NODEBUG LyrErr *lyr_e = NULL;");
         foreach (var stash in function.Blocks.SelectMany(b => b.Insts).OfType<StashError>().Select(s => s.Stash).Distinct().Order())
-            _fn.AppendLine($"    LyrErr *lyr_s{stash} = NULL;");
+            _fn.AppendLine($"    LYR_NODEBUG LyrErr *lyr_s{stash} = NULL;");
         foreach (var slot in storageSlots)
-            _fn.AppendLine($"    {CType(slot.Type)} {Storage(slot.Id)} = {{0}};");
+            _fn.AppendLine($"    LYR_NODEBUG {CType(slot.Type)} {Storage(slot.Id)} = {{0}};");
         foreach (var read in wordEnumReads)
-            _fn.AppendLine($"    {StructName(read.Variant)} t{read.Dest.Value}_v = {{0}};");
+            _fn.AppendLine($"    LYR_NODEBUG {StructName(read.Variant)} t{read.Dest.Value}_v = {{0}};");
         foreach (var temp in function.Temps)
         {
             if (IsVoid(temp.Type)) continue;
             if (IsAggregate(temp.Type))
-                _fn.AppendLine($"    {CType(temp.Type)} *{Temp(temp.Id)} = {(_storageNames[temp.Id.Value] is not null ? $"&{Storage(temp.Id)}" : "NULL")};");
-            else _fn.AppendLine($"    {Declare(temp.Type, Temp(temp.Id))} = {Zero(temp.Type)};");
+                _fn.AppendLine($"    LYR_NODEBUG {CType(temp.Type)} *{Temp(temp.Id)} = {(_storageNames[temp.Id.Value] is not null ? $"&{Storage(temp.Id)}" : "NULL")};");
+            else _fn.AppendLine($"    LYR_NODEBUG {Declare(temp.Type, Temp(temp.Id))} = {Zero(temp.Type)};");
         }
 
         // A loop polls at its head, the target of a jump from where the loop's body ends —
         // every LYR_POLL_EVERY passes, counted down in a local of the function (the flag read at
         // every pass cost a loop without a call a tenth of its time).
         var loopHeads = LoopHeads(function);
-        if (loopHeads.Count > 0) _fn.AppendLine("    uint32_t lyr_poll = LYR_POLL_EVERY;");
+        if (loopHeads.Count > 0) _fn.AppendLine("    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;");
 
         if (function.Blocks.Count > 0 && function.Blocks[0].Id != function.Entry)
             _fn.AppendLine($"    goto bb{function.Entry.Value};");

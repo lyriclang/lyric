@@ -52,6 +52,16 @@ public sealed class Compilation
 
     public bool IsCached(ModuleSymbol module) => _cached.Contains(module);
 
+    /// <summary>Set where every cached module was attached with all it imports (a query that starts
+    /// from a package's last check): their imports are not looked for again, which would ask the
+    /// loader — and so the disk — about every name they import, found or not, on each query.</summary>
+    public bool SkipCachedImports { get; set; }
+
+    /// <summary>What a cached module imports, where it is known without resolving its imports again:
+    /// the order of initialization walks every module's imports, and for the two hundred modules a
+    /// package seed attaches that is most of what a query does before it checks anything.</summary>
+    public Func<ModuleSymbol, IReadOnlyList<ModuleSymbol>?>? CachedImportsOf { get; set; }
+
     internal void AttachCached(
         IReadOnlyList<ModuleSymbol> modules,
         IReadOnlyDictionary<ModuleSymbol, Module> asts,
@@ -609,20 +619,30 @@ public sealed class Compilation
         return false;
     }
 
+    /// <summary>The names the loader was asked for while the imports were followed, in this
+    /// compilation only: a rebuild after a macro's expansion is a new compilation and asks again.</summary>
+    private readonly HashSet<string> _asked = new(StringComparer.Ordinal);
+
     /// <summary>What the modules from <paramref name="from"/> on import, transitively.</summary>
     private void LoadImports(int from)
     {
         for (var i = from; i < _modules.Count; i++)
         {
             var importer = _modules[i];
+            if (SkipCachedImports && IsCached(importer)) continue;
             foreach (var import in AllImports(AstOf(importer)))
             {
                 foreach (var path in CandidateModulePaths(importer, import))
                 {
                     if (FindModule(path) is not null) continue;
+                    var name = string.Join('.', path);
+                    // The loader's answer is a function of the name alone, and an import of one item
+                    // asks for it as a module first: the same few hundred names come up from every
+                    // module that imports them, nearly all of them files that do not exist, each
+                    // one a disk lookup. Asked once; a module that was found is in the table above.
+                    if (!_asked.Add(name)) continue;
                     if (ModuleLoader(path) is not { } loaded) continue;
 
-                    var name = string.Join('.', path);
                     AddModule(loaded.Ast, name, loaded.IsNative, loaded.Documentation);
                 }
             }
@@ -683,9 +703,12 @@ public sealed class Compilation
             // reason this is an Add-once guard rather than a three-colour walk.
             if (!seen.Add(module)) return;
 
-            foreach (var import in AllImports(AstOf(module)))
-                foreach (var imported in ImportedModules(module, import))
-                    Visit(imported);
+            if (CachedImportsOf is not null && IsCached(module) && CachedImportsOf(module) is { } known)
+                foreach (var imported in known) Visit(imported);
+            else
+                foreach (var import in AllImports(AstOf(module)))
+                    foreach (var imported in ImportedModules(module, import))
+                        Visit(imported);
 
             order.Add(module);
         }

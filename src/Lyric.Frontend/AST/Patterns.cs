@@ -37,6 +37,14 @@ public sealed record VariantPattern(string[] Path, Pattern[]? TupleElements, Fie
     /// <summary><c>.Red</c>, <c>.Num(v)</c>, <c>.Rect { w = 0 }</c>: the variant of the
     /// scrutinee's enum, the enum unnamed. The path is the one variant name.</summary>
     public bool IsImplicit { get; init; }
+
+    /// <summary>Where each name of <see cref="Path"/> stands. Empty for a pattern a macro made,
+    /// which has no text.</summary>
+    public Span[] PathSpans { get; init; } = [];
+
+    /// <summary>Where the last name of <see cref="Path"/> stands: the variant of <c>Shape.Rect</c>,
+    /// the type of <c>Point { x }</c>. Invalid where <see cref="PathSpans"/> is empty.</summary>
+    public Span NameSpan => PathSpans.Length > 0 ? PathSpans[^1] : default;
 }
 public sealed record TuplePattern(Pattern[] Elements, Span Span) : Pattern(Span);       // (a, b)
 public sealed record RangePattern(Expr Low, Expr High, bool IsInclusive, Span Span) : Pattern(Span); // 0..=9
@@ -56,7 +64,12 @@ public sealed record RestPattern(string? Name, Span Span) : Pattern(Span), IName
 
     string INamedDecl.Name => Name ?? "_";
 }
-public sealed record FieldPattern(string Name, Pattern? Pattern, Span Span) : Node(Span); // x, or x = Pattern
+public sealed record FieldPattern(string Name, Pattern? Pattern, Span Span) : Node(Span) // x, or x = Pattern
+{
+    /// <summary>Where the field's name stands: the start of the pattern, whether it is the whole
+    /// of it or goes on with <c>= pattern</c>. Not set for a pattern a macro made.</summary>
+    public Span NameSpan { get; init; }
+}
 public sealed record ErrorPattern(Span Span) : Pattern(Span);
 
 // MatchArm = Pattern [ 'if' Guard ] '=>' ( Expr | Block ).

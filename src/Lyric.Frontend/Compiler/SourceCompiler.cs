@@ -62,15 +62,31 @@ public static class SourceCompiler
     private static CompileResult Run(ScriptSource source, Stage stage, CompilerOptions options)
     {
         var report = options.Progress;
+        var times = new PhaseClock();
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
-        if (options.StdlibCache is { } stdCache)
+        // A query on a module of a package that was checked whole: the snapshot that check used,
+        // not the cache's own — the symbols of the modules attached below point into it.
+        var packageSeed = options.IdeQuery && stage == Stage.Check && options.PackageSeed is { } offered && offered.Serves(options)
+            ? offered : null;
+        var seedTime = TimeSpan.Zero;
+        if (packageSeed is not null)
+        {
+            stdSnapshot = packageSeed.Std;
+            stdCacheHit = true;
+            times.Mark(PhaseClock.Std);
+        }
+        else if (options.StdlibCache is { } stdCache)
         {
             var userText = source.TryReadText(options.SourceOverlay);
             stdCache.TryGetOrBuild(options, userText is null ? [] : [userText], out stdSnapshot, out stdCacheHit);
+            // A cold cache builds the library's snapshot here; without an entry of its own that
+            // time would be charged to reading the file.
+            times.Mark(PhaseClock.Std);
         }
 
-        var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
+        var sources = packageSeed is not null ? packageSeed.Sources.Fork()
+            : stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
 
         report?.BeginPhase(Phase.Read, source.DisplayName);
@@ -80,11 +96,13 @@ public static class SourceCompiler
             return new CompileResult(sources, diagnostics, null);
         }
         report?.EndPhase();
+        times.Mark(PhaseClock.Read);
 
         report?.BeginPhase(Phase.Parse, source.DisplayName);
         var parsedEntry = ParsedModule.Parse(sources, id, diagnostics);
         var entry = parsedEntry.Ast;
         report?.EndPhase();
+        times.Mark(PhaseClock.Parse);
 
         // The module loader times itself: Compilation.Resolve loads the imported modules
         // internally, so the load/resolve boundary is not observable from outside. The wrapper
@@ -92,11 +110,24 @@ public static class SourceCompiler
         var loaderTime = TimeSpan.Zero;
         var loaded = new List<string>();
 
+        // What every exit after the parse hands back: the phases so far, and how many modules the
+        // loader supplied, which is the part of a query that a faster loader would remove.
+        CompileResult Done(CompileResult result) => result with { Times = times.Phases, ModulesLoaded = loaded.Count, EntryFile = id };
+
         var stdlib = BuildModuleLoader(sources, diagnostics, options, source.BaseDirectory);
+
+        // what the package's last check can give this module: the modules its buffer imports, as
+        // they were checked there
+        var seedStarted = Stopwatch.GetTimestamp();
+        var closure = packageSeed?.ClosureFor(source.ModuleName, entry, options.SourceOverlay);
+        if (packageSeed is not null) seedTime += Stopwatch.GetElapsedTime(seedStarted);
+        var cachedBinding = packageSeed?.BindingFor(closure) ?? stdSnapshot?.Binding;
+        var cachedTypes = packageSeed?.TypesFor(closure) ?? stdSnapshot?.Types;
 
         // what the loader gave, by module name: a rebuild after a macro's expansion
         // serves it again, with the expanded tree where there is one, and parses nothing twice
         var parsedModules = new Dictionary<string, LoadedModule>(StringComparer.Ordinal);
+        Compilation? compilation = null;
         Compilation Build(IReadOnlyDictionary<string, Module>? trees)
         {
             var built = new Compilation(sources, diagnostics, stdSnapshot?.Builtins)
@@ -105,6 +136,8 @@ public static class SourceCompiler
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
+                SkipCachedImports = packageSeed is not null,
+                CachedImportsOf = packageSeed is null ? null : packageSeed.ImportsOfCached,
                 ModuleOnDisk = ModuleProbe(options),
                 // The standard library is ordinary Lyric source and is loaded on demand.
                 ModuleLoader = modulePath =>
@@ -114,9 +147,16 @@ public static class SourceCompiler
                         return trees is not null && trees.TryGetValue(name, out var expanded) ? again with { Ast = expanded } : again;
                     report?.UpdateDetail(name);
 
+                    // A name under a module that is attached is an item of it, not a module: said
+                    // so without the disk once a query under this seed has found that out.
+                    var underModule = packageSeed is not null && modulePath.Length > 1
+                        && compilation?.FindModule(modulePath[..^1]) is not null;
+                    if (underModule && packageSeed!.KnownMissing(name)) return null;
+
                     var started = Stopwatch.GetTimestamp();
                     var result = stdlib(modulePath);
                     loaderTime += Stopwatch.GetElapsedTime(started);
+                    if (underModule && result is null) packageSeed!.RememberMissing(name);
 
                     if (result is not null)
                     {
@@ -127,12 +167,18 @@ public static class SourceCompiler
                 },
             };
             stdSnapshot?.AttachTo(built);
+            if (closure is not null)
+            {
+                var attachStarted = Stopwatch.GetTimestamp();
+                packageSeed!.AttachTo(built, closure);
+                seedTime += Stopwatch.GetElapsedTime(attachStarted);
+            }
             var entryName = source.ModuleName ?? "main";
             var entryTree = trees is not null && trees.TryGetValue(entryName, out var expandedEntry) ? expandedEntry : entry;
             built.Entry = built.AddModule(entryTree, source.ModuleName, documentation: parsedEntry.Documentation);
             return built;
         }
-        var compilation = Build(null);
+        compilation = Build(null);
 
         // 'std' is the standard library's name: a single file named std.lyr
         // would claim it — a package cannot, its manifest refuses the name.
@@ -144,36 +190,42 @@ public static class SourceCompiler
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
         using var positionScope = CompilerPosition.Scope(sources);
-        var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
+        var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
         report?.ReportPhase(Phase.Resolve, ModuleCount(loaded), resolveTime - loaderTime);
+        // The loader runs inside the resolve; its share gets an entry of its own, as above. So does
+        // the seed's: what it took to choose and attach the modules of the package's last check.
+        if (packageSeed is not null) times.Carve(PhaseClock.Seed, seedTime);
+        times.Mark(PhaseClock.Load, PhaseClock.Resolve, loaderTime);
 
         var embed = EmbedReaderFor(sources, options);
 
         // macros: every site is expanded before its module is checked; a program
         // without a site pays nothing
-        if (!diagnostics.HasErrors && MacroExpander.Sites(compilation).Count > 0)
+        if (!diagnostics.HasErrors && MacroExpander.Sites(compilation, skipCached: packageSeed is not null).Count > 0)
         {
             report?.BeginPhase(Phase.Check, MacrosDetail);
             var expanded = MacroExpander.Expand(compilation, binding, diagnostics, sources, options, embed, trees =>
             {
                 var again = Build(trees);
                 CompilerPosition.Begin(sources);
-                return (again, again.Resolve(options.Cancellation, stdSnapshot?.Binding));
-            }, stdSnapshot?.Types);
+                return (again, again.Resolve(options.Cancellation, cachedBinding));
+            }, cachedTypes);
             report?.EndPhase();
-            if (expanded is null) return new CompileResult(sources, diagnostics, null);
+            if (expanded is null) return Done(new CompileResult(sources, diagnostics, null));
             (compilation, binding) = expanded.Value;
             entry = compilation.AstOf(compilation.Entry!);
         }
-        if (stage == Stage.Expand) return new CompileResult(sources, diagnostics, null) { Expanded = diagnostics.HasErrors ? null : entry };
+        if (stage == Stage.Expand) return Done(new CompileResult(sources, diagnostics, null) { Expanded = diagnostics.HasErrors ? null : entry });
 
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
-            cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
+            cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report,
+            queryMarker: options.IdeQuery ? options.QueryMarker : null);
         report?.EndPhase();
+        times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
 
         // From here on every exit carries it. A program WITH errors still has a model, and that is
@@ -182,7 +234,7 @@ public static class SourceCompiler
 
         // On a faulty AST or an interactive completion/signature query any evaluation/linting is unnecessary.
         if (diagnostics.HasErrors || options.IdeQuery)
-            return new CompileResult(sources, diagnostics, null, model);
+            return Done(new CompileResult(sources, diagnostics, null, model));
 
         // 'comptime' sites: a lowering that hoists each into a function of its own
         // — the module's only roots, so it holds what the sites reach —, the IR interpreter over
@@ -195,7 +247,7 @@ public static class SourceCompiler
             if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
             {
                 InactiveUses.Check(compilation, binding, types, diagnostics, inactive, comptime.Values);
-                if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model);
+                if (diagnostics.HasErrors) return Done(new CompileResult(sources, diagnostics, null, model));
             }
         }
         else
@@ -203,11 +255,11 @@ public static class SourceCompiler
             if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
             var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
             if (types.ComptimeSites.Count > 0) report?.EndPhase();
-            if (!evaluated) return new CompileResult(sources, diagnostics, null, model);
+            if (!evaluated) return Done(new CompileResult(sources, diagnostics, null, model));
         }
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-        if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model); // an 'until' come due
-        if (!options.Lower) return Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime);
+        if (diagnostics.HasErrors) return Done(new CompileResult(sources, diagnostics, null, model)); // an 'until' come due
+        if (!options.Lower) return Done(Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime));
 
         // Lowering limits arrive as LYR-ICE0002 in the same engine and are rendered with file, line and
         // column like any other error.
@@ -234,8 +286,8 @@ public static class SourceCompiler
         // the lints' levels (16 §5), once every warning is in
         LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
                 Written(options, sources));
-        return new CompileResult(sources, diagnostics, ir, model)
-            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive };
+        return Done(new CompileResult(sources, diagnostics, ir, model)
+            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive });
     }
 
     /// <summary>
@@ -521,6 +573,17 @@ public static class SourceCompiler
         IReadOnlyList<ScriptSource> roots, CompilerOptions? options = null)
     {
         options ??= new CompilerOptions();
+        var used = new StdlibSnapshot?[1];
+        var result = CheckProjectCore(roots, options, used);
+        // what a query on one of the package's modules may start from
+        return result.Model is { } model && used[0] is { } std
+            ? result with { Seed = new PackageSeed(model, result.Sources, std, options) }
+            : result;
+    }
+
+    private static CompileResult CheckProjectCore(
+        IReadOnlyList<ScriptSource> roots, CompilerOptions options, StdlibSnapshot?[] used)
+    {
         StdlibSnapshot? stdSnapshot = null;
         var stdCacheHit = false;
         if (options.StdlibCache is { } stdCache)
@@ -529,6 +592,7 @@ public static class SourceCompiler
                 .Where(t => t is not null)!;
             stdCache.TryGetOrBuild(options, texts!, out stdSnapshot, out stdCacheHit);
         }
+        used[0] = stdSnapshot;
 
         var sources = stdSnapshot is not null ? stdSnapshot.Sources.Fork() : SourcesFor(options);
         var diagnostics = new DiagnosticEngine(sources);
@@ -786,6 +850,11 @@ public sealed record CompilerOptions
     /// <summary>Cached resolved and checked <c>std</c> snapshots across compilations.</summary>
     public StdlibCache? StdlibCache { get; init; }
 
+    /// <summary>The last complete check of the package the queried module belongs to, from
+    /// <see cref="CompileResult.Seed"/> of <see cref="SourceCompiler.CheckProject"/>. Read by an
+    /// <see cref="IdeQuery"/> only: the modules the queried module imports are taken from it.</summary>
+    public PackageSeed? PackageSeed { get; init; }
+
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
     /// (<see cref="ComptimeBudget"/>): a site of the program that runs out of it stays without a
     /// value and without a finding, which the build gives under the program's budget. The
@@ -807,6 +876,11 @@ public sealed record CompilerOptions
     /// <summary>Fast interactive query mode (completion/signatureHelp): skips lints, warning passes,
     /// doc-link checks, comptime site hoisting/evaluation, and lowering after type checking.</summary>
     public bool IdeQuery { get; init; }
+
+    /// <summary>With <see cref="IdeQuery"/>: the text an editor put where the cursor is. The checker
+    /// notes which type the position of the name containing it expects, and offers a way to ask
+    /// whether a symbol's type fits it (<see cref="TypeResult.Expectation"/>). <c>null</c> notes nothing.</summary>
+    public string? QueryMarker { get; init; }
 
     /// <summary>Where phase reports go. <c>null</c> means nobody is listening, and the compiler
     /// then runs with no output dependency at all.</summary>
@@ -950,12 +1024,31 @@ public sealed record CompilerOptions
 internal sealed class PhaseClock
 {
     public const string Parse = "parse", Resolve = "resolve", Check = "check", Evaluate = "evaluate",
-        Lower = "lower", Lint = "lint";
+        Lower = "lower", Lint = "lint", Read = "read", Load = "load", Std = "std", Seed = "seed";
 
     private readonly List<(string, TimeSpan)> _phases = [];
     private long _last = Stopwatch.GetTimestamp();
 
     public IReadOnlyList<(string Phase, TimeSpan Time)> Phases => _phases;
+
+    /// <summary>Ends <paramref name="phase"/>, first recording <paramref name="inner"/> as the part of it
+    /// that has a name of its own, so the two add up to the time since the last mark.</summary>
+    public void Mark(string inner, string phase, TimeSpan innerTime)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var whole = Stopwatch.GetElapsedTime(_last, now);
+        _phases.Add((inner, innerTime));
+        _phases.Add((phase, whole > innerTime ? whole - innerTime : TimeSpan.Zero));
+        _last = now;
+    }
+
+    /// <summary>Records <paramref name="phase"/> as having taken <paramref name="time"/> out of the
+    /// span that the next mark closes, which is then shorter by as much.</summary>
+    public void Carve(string phase, TimeSpan time)
+    {
+        _phases.Add((phase, time));
+        _last += (long)(time.TotalSeconds * Stopwatch.Frequency);
+    }
 
     public void Mark(string phase)
     {
@@ -989,9 +1082,23 @@ public sealed record CompileResult(
     /// <see cref="SourceCompiler.Expand"/> alone; <c>null</c> after an error.</summary>
     public Module? Expanded { get; init; }
 
-    /// <summary>Where <see cref="SourceCompiler.CheckProject"/>'s time went, phase by phase in the
-    /// order they ran, as far as it got; <c>null</c> from the other entries.</summary>
+    /// <summary>Where the compile's time went, phase by phase in the order they ran, as far as it got:
+    /// from <see cref="SourceCompiler.CheckProject"/> and from a single file once it has been parsed;
+    /// <c>null</c> otherwise.</summary>
     public IReadOnlyList<(string Phase, TimeSpan Time)>? Times { get; init; }
+
+    /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
+    /// among them; <c>null</c> from the entries that do not count.</summary>
+    public int? ModulesLoaded { get; init; }
+
+    /// <summary>The file the compile opened for its source, in <see cref="Sources"/>: a compile that
+    /// started from a package's sources holds an older file of the same path beside it, so a path
+    /// does not say which. <see cref="FileId.None"/> where the source was never opened.</summary>
+    public FileId EntryFile { get; init; }
+
+    /// <summary>What a query on a module of this package may start from, from
+    /// <see cref="SourceCompiler.CheckProject"/> alone; <c>null</c> otherwise.</summary>
+    public PackageSeed? Seed { get; init; }
 
     /// <summary>Renders every diagnostic exactly once and reports whether the run was clean.
     /// </summary>

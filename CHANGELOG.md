@@ -14,6 +14,129 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
+## v5.1.0 — 2026-12-17
+
+The editor release, and the first minor of Lyric 5: completion and signature help answer in tens to hundreds of
+milliseconds in large packages — in one of 261 modules a completion went from 8.6 s to 44 ms, in its largest file from
+4.2 s to 0.34 s —, with extract and inline variable, more quick fixes, completion ranked by type and a rename that
+follows every use. The release profile builds packages with very large modules again and no longer loses live objects to
+the collector: whoever ships a program built with `--profile release` should update and rebuild it. No rule of the
+language changes.
+
+### Added
+
+- **Quick fixes for repairs the compiler already named in words:** each is offered in the editor and needs a reader, so
+  `lyric fix` and "fix all" leave it alone. An assignment to a `let` offers `var` at its declaration; to a field not
+  declared `var`, the word before the field (where the root may be written); to `this` in a method that is not `mut`, `mut`
+  before its `fn` (not where an interface may fix the signature). An unused local is offered `_`, an unused parameter its
+  `_`-prefixed name — the spellings that silence each lint. An unmarked call that throws is offered `try` (where the
+  function's own `throws` covers it) and, where the call is the whole expression, `try?`. A struct or variant initializer
+  that leaves fields out is offered them written with `panic("not written yet")`.
+- **A member a block adds in a module the file does not import gets the import written:** `import M;` goes after `module;`
+  or the leading `//!` lines, and `lyric fix` applies it, since the program did not compile without it.
+- **Auto-import knows the standard library:** a name that only a library module exports, `fileName` of `std.path`, is offered
+  as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
+  reaches.
+- **Completion puts the names that fit the position first:** where the position expects a type — an argument, the right
+  side of a typed `let` or an assignment, a `return`, a field of a literal, an array element, a comparison, a condition,
+  a parameter's default — values of exactly that type come first, then values accepted for it (`T` for `?T`, a conforming
+  type for an interface, an integer that widens), then names whose call gives one, then the rest in the order they had.
+  Members after a `.` are ranked the same way. Nothing is hidden, and the editor preselects the one local or parameter
+  that fits exactly when there is only one.
+- **Extract variable and inline variable in the editor:** select one expression and "Extract variable" writes
+  `let name = …;` before its statement and uses the name in its place; a second action replaces the same expression
+  everywhere it occurs after that point, when that cannot change the result. With the cursor on a local `let` or one of
+  its uses, "Inline variable" puts its value in every use and removes the declaration, with parentheses where the
+  precedence needs them. Both say why they do not apply, as a disabled action, wherever evaluation order or count would
+  change: the right side of `&&`, `||` and `??`, an `if` or `match` branch, a loop, a function value, `defer`, an
+  expression that acts and one that follows it, a variable that is written in between. Neither is part of "fix all".
+
+### Fixed
+
+- **A rename asked in the instant after an edit with a syntax error is answered:** the request could wait
+  for an analysis that had already reported, and never get its answer. A pull for diagnostics is about the text that was open
+  when it arrived, so an edit that follows it gets the retrigger answer however late the server begins on it.
+- **`source.organizeImports` leaves a file's header comment where it is:** a comment from the first line of the file down to
+  the first import belongs to the file, and was sorted with that import; it also kept the import from merging with another of
+  its module.
+- **"Implement missing methods" writes the interface's own signature:** function types, place parameters, constraints and
+  `throws` lists come out as the interface wrote them, with the conformance's type arguments filled in. A method of the same
+  name and another number of parameters no longer counts as the required one, and a comma or semicolon inside a trailing
+  comment is no longer taken for the separator the last member needs (also for the arms "add missing match arms" writes).
+- **Unused-code findings fade in the editor:** `LYR-SEM0103`, `0139`, `0180`, `0198`, `0199`, `0200`, `0201` and `0218` carry
+  the "unnecessary" tag like the other unused-code findings, and a finding's primary label is sent as related information.
+- **The language server advertises `textDocument/semanticTokens/full/delta`,** which it already answered.
+- **Rename covers the fields of struct variants and of patterns:** a field of `Rect { w: int }` renames with its
+  initializers, its shorthands and the patterns that read it; a field a pattern names, `Point { x }` or `Point { x = 0 }`,
+  is renamed there too (`Point { width = x }` keeps the local's name) instead of refusing. The cursor on `w` in
+  `Rect { w = a }` renames the field.
+- **Rename follows `.Red`, `Color.Red(x)`, `p with { x = 3 }` and the enum's qualifier in patterns,** which used to stop it
+  with "no recorded name position" or left `Color.Red` behind, and renames the locals a pattern binds (`let (a, b)`,
+  `.Some(v)`, `if (let v = …)`, `Point { x }`, every alternative of an or-pattern).
+- **Renaming a struct works when an importer writes a literal through an alias** (`import m { P as Q }; Q { x = 1 }`), and
+  renaming the alias, from the clause or from the literal, follows the literals, also for an import inside a block and only
+  within that block.
+- **Renaming an enum rewrites the enum in `Shape.Rect { … }` too,** also behind a module (`shapes.Shape.Rect`) and in
+  unit and tuple variants; a qualifier written through an alias stays and follows the alias. Each name of such an initializer
+  or pattern answers for itself: the cursor on `Shape` renames, hovers, jumps to and lists the enum, on `Rect` the variant.
+- **A rename that would collide is refused with the declaration it collides with:** a field, variant or function given the
+  name of a sibling, a name an importing file already has, and a local given a name that is bound in its block or would
+  hide a parameter, a function or a pattern binding used after it (or that a local would capture at a use).
+- **`let Q { x } = v` over a struct imported `as Q` no longer asks for an `else`.**
+- **Renaming a method that stands in a conformance is refused with the reason:** the interface's method and each
+  implementation are separate declarations, and renaming one alone broke every conformance.
+- **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's
+  fields; the brace after `): Point`, `struct`, `extend` and the like is a body, not a literal. After `p with {` the fields of
+  `p` not yet written are offered.
+- **An optimized program no longer loses an object whose reference the C compiler kept off a word
+  boundary:** at `-O2` the C compiler may keep part of a local value in a frame four or one bytes past
+  a word — a value whose first field it reads apart, such as an enum's tag — and the collector read a
+  stack at word boundaries only, so it freed what such a reference held. Lyric-Script's release
+  build failed `topwords.lyrs` every time on one machine; it no longer does. The collector now reads a
+  stack at every byte.
+- **A release build of a package with a very large module finishes**: such a module was one C
+  unit, compiled on one core, and Lyric-Script's checker (15.6 MB of C) did not get through
+  `zig cc -O2 -g` within the build's 10-minute limit. A module whose C outweighs about 80,000
+  statements is now compiled in parts of about equal size, side by side; the parts are cut the
+  same way on every machine. The temporaries the compiler declares for itself carry no debug
+  information any more — a debugger never showed them —, and on large functions that information
+  took most of the C compiler's time. On one machine Lyric-Script's release build took 8 min 33 s
+  with the limit lifted, and 1 min 36 s now; its largest unit is 4.6 MB instead of 15.6 MB.
+- **An optimized program no longer loses an object held in an enum whose variants differ in shape:**
+  where one variant keeps a reference and another a narrow field — a tag, an enum without payload,
+  a `bool` — in the same word, the C compiler at `-O2` could carry the reference as two halves in two
+  places, which no collector finds; a collection between them freed the object, and the program read
+  freed memory or crashed. The words of such an enum are now read and written whole. With both fixes
+  Lyric-Script's release build passes its 999 conformance cases on that machine, where it passed 938.
+
+### Changed
+
+- **Packages with many modules resolve faster, in the editor and on the command line**: the
+  compiler asked the disk for the same names again and again while following imports, once for
+  every module that imports an item. A name is now looked up once per compilation. On a package of
+  261 modules the loader is asked 1148 times where it was asked 4541; what is reported does not
+  change.
+- **`lyric fmt` keeps a last lambda with a block in its call's parentheses**: `each((x) => {`, the
+  body indented under the call, `});`, as Prettier and rustfmt lay out a last closure. The lambda
+  was put on lines of its own, `each(` / `(x) => {` … `}` / `);`. Where what stands before the
+  block does not fit on the line, the arguments still go one to a line. Six files of the standard
+  library are reformatted; run `lyric fmt` once over a package to follow.
+- **The language server says where a completion or signature help spends its time:** `lyric/serverStatus` carries
+  `completionPhases` and `signatureHelpPhases`, the p50 and p95 in milliseconds of each phase of the compile behind the
+  query (`std`, `read`, `parse`, `load`, `resolve`, `check`) over the window of the existing totals, and
+  `lastCompletionModulesLoaded`, how many modules the last completion loaded through the module loader. A query that
+  takes longer than a second writes one line to the client's log, `completion in main.lyr: 6858 ms (parse 3 ms, load
+  2100 ms, …)`; what completion and signature help answer is unchanged.
+- **A completion or signature help in a package module starts from the package's last check:** the modules the buffer
+  imports are taken as the whole-package analysis checked them instead of being read, parsed and resolved again for
+  every keystroke, so such a query loads none of them. The answers are the same as before, and the seed is not used
+  when the manifest or lock changed, for other build options, or after a file of the standard library changed. The
+  status and the slow-query line show the seed's own work as a `seed` phase beside `load`.
+  Such a query no longer walks the imports of the two hundred modules it attached, nor asks the disk about every
+  name they import: in a package of about two hundred modules a completion went from about 1.4 s to about 0.1 s.
+
+---
+
 ## v5.0.2 — 2026-12-10
 
 A patch release for the language server. No rule of the language changes.

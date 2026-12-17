@@ -1220,12 +1220,27 @@ static inline LYR_NO_SANITIZE void mark_word(uintptr_t value) {
     if (start != 0) mark_object(start);
 }
 
-/* Every pointer-aligned word of [low, high), conservatively: a stack, a range, a union. Not
- * instrumented — it reads frames that are not its own, redzones included. */
+/* Every pointer-aligned word of [low, high), conservatively: a registered range, an object without
+ * a map. Not instrumented — a range may hold redzones. */
 static LYR_NO_SANITIZE void scan_range(uintptr_t low, uintptr_t high) {
     low = (low + sizeof(uintptr_t) - 1) & ~(uintptr_t)(sizeof(uintptr_t) - 1);
     for (uintptr_t at = low; at + sizeof(uintptr_t) <= high; at += sizeof(uintptr_t)) {
         mark_word(*(const uintptr_t *)at);
+    }
+}
+
+/* A stack, or a copy of one: the word at every byte of [low, high), not at every eighth. What a C
+ * compiler keeps in a frame need not lie where the source put it: an optimizer splits a local
+ * aggregate at the fields a function reads apart and moves the rest as one piece, aligned only as
+ * well as the offset it starts at — a tag's four bytes read alone leave the payload behind them at
+ * an address four past a word, a flag's one byte one past. The heap keeps the layouts its
+ * descriptors name, and a range the layout its owner gave it; only the frames are the compiler's.
+ * A load at any byte is one instruction on the targets the runtime is built for; said through the
+ * type rather than memcpy, so that no library call, instrumented or not, reads a frame's redzone. */
+typedef uintptr_t unaligned_word __attribute__((aligned(1), may_alias));
+static LYR_NO_SANITIZE void scan_stack(uintptr_t low, uintptr_t high) {
+    for (uintptr_t at = low; at + sizeof(uintptr_t) <= high; at++) {
+        mark_word(*(const unaligned_word *)at);
     }
 }
 
@@ -1265,7 +1280,7 @@ LYR_NO_SANITIZE static void trace_coro(const LyrCoro *co) {
     mark_word((uintptr_t)co->panic_message);
     mark_word((uintptr_t)co->panic_trace);
     if (co->mapping != NULL && !co->ctx.on_cpu && co->ctx.sp != NULL) {
-        scan_range((uintptr_t)co->ctx.sp, (uintptr_t)co->ctx.base);
+        scan_stack((uintptr_t)co->ctx.sp, (uintptr_t)co->ctx.base);
     }
 }
 
@@ -1617,12 +1632,12 @@ static void mark_side_by_side(void) {
  * entry, and its own stack when a coroutine runs on it. */
 static void scan_stopped_thread(Thread *t) {
     uintptr_t base = (uintptr_t)(t->running != NULL ? t->running->base : t->stack_base);
-    scan_range(t->stop_sp, base);
+    scan_stack(t->stop_sp, base);
     if (atomic_load_explicit(&t->state, memory_order_acquire) == SAFE && t->saved_words > 0) {
-        scan_range((uintptr_t)t->saved, (uintptr_t)(t->saved + t->saved_words));
+        scan_stack((uintptr_t)t->saved, (uintptr_t)(t->saved + t->saved_words));
     }
     if (t->own != NULL && t->running != t->own && !t->own->on_cpu && t->own->sp != NULL) {
-        scan_range((uintptr_t)t->own->sp, (uintptr_t)t->own->base);
+        scan_stack((uintptr_t)t->own->sp, (uintptr_t)t->own->base);
     }
 }
 
@@ -1631,7 +1646,7 @@ static void scan_stopped_thread(Thread *t) {
 static LYR_NOINLINE LYR_NO_SANITIZE void scan_from_here(Thread *t) {
     volatile uintptr_t anchor = 0;
     uintptr_t base = (uintptr_t)(t->running != NULL ? t->running->base : t->stack_base);
-    scan_range((uintptr_t)&anchor, base);
+    scan_stack((uintptr_t)&anchor, base);
     (void)anchor;
 }
 
@@ -1640,7 +1655,7 @@ static LYR_NOINLINE void scan_this_thread(Thread *t) {
     scan_from_here(t);
     __asm__ volatile("" ::: "memory");  /* no tail call: the spilled registers stay in this frame */
     if (t->own != NULL && t->running != t->own && !t->own->on_cpu && t->own->sp != NULL) {
-        scan_range((uintptr_t)t->own->sp, (uintptr_t)t->own->base);
+        scan_stack((uintptr_t)t->own->sp, (uintptr_t)t->own->base);
     }
 }
 

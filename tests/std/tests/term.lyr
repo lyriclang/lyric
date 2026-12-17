@@ -89,52 +89,27 @@ fn aStyleIsItsSgrSequence(): void {
 
 @Test
 fn whenStylesGoOut(): void {
-    withEnv(
-        "1",
-        null,
-        "xterm",
-        () => {
-            assertTrue(!colorsEnabled());
-            assertEq(Style { bold = true }.apply("x"), "x");
-        }
-    );
-    withEnv(
-        "1",
-        "1",
-        "xterm",
-        () => {
-            // NO_COLOR wins over FORCE_COLOR
-            assertTrue(!colorsEnabled());
-        }
-    );
-    withEnv(
-        "",
-        "1",
-        "dumb",
-        () => {
-            // an empty NO_COLOR says nothing; FORCE_COLOR wins over a dumb terminal
-            assertTrue(colorsEnabled());
-            assertEq(Style { bold = true }.apply("x"), esc + "[1mx" + esc + "[0m");
-            assertEq(Style { }.apply("x"), "x");
-        }
-    );
-    withEnv(
-        null,
-        null,
-        "dumb",
-        () => {
-            assertTrue(!colorsEnabled());
-        }
-    );
-    withEnv(
-        null,
-        null,
-        "xterm-256color",
-        () => {
-            // without a say either way, the terminal decides
-            assertEq(colorsEnabled(), isTerminal(StdStream.Stdout));
-        }
-    );
+    withEnv("1", null, "xterm", () => {
+        assertTrue(!colorsEnabled());
+        assertEq(Style { bold = true }.apply("x"), "x");
+    });
+    withEnv("1", "1", "xterm", () => {
+        // NO_COLOR wins over FORCE_COLOR
+        assertTrue(!colorsEnabled());
+    });
+    withEnv("", "1", "dumb", () => {
+        // an empty NO_COLOR says nothing; FORCE_COLOR wins over a dumb terminal
+        assertTrue(colorsEnabled());
+        assertEq(Style { bold = true }.apply("x"), esc + "[1mx" + esc + "[0m");
+        assertEq(Style { }.apply("x"), "x");
+    });
+    withEnv(null, null, "dumb", () => {
+        assertTrue(!colorsEnabled());
+    });
+    withEnv(null, null, "xterm-256color", () => {
+        // without a say either way, the terminal decides
+        assertEq(colorsEnabled(), isTerminal(StdStream.Stdout));
+    });
 }
 
 @Test

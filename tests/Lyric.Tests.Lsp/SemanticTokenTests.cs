@@ -209,7 +209,7 @@ public sealed class SemanticTokenProtocolTests
         var provider = initialize.GetProperty("result").GetProperty("capabilities")
             .GetProperty("semanticTokensProvider");
 
-        Assert.True(provider.GetProperty("full").GetBoolean());
+        Assert.True(provider.GetProperty("full").GetProperty("delta").GetBoolean());
         Assert.Equal("type",
             provider.GetProperty("legend").GetProperty("tokenTypes")[1].GetString());
 

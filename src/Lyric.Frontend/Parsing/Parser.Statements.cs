@@ -376,7 +376,7 @@ public sealed partial class Parser
 
         var semi = ExpectSemicolon();
         return new BindingStmt(isMutable, _sm.Slice(nameTok.Span).ToString(), type, init,
-            Span.Union(kw.Span, semi.Span)) { NameSpan = nameTok.Span };
+            Span.Union(kw.Span, semi.Span)) { NameSpan = nameTok.Span, KeywordSpan = kw.Span };
     }
 
     /// <summary>

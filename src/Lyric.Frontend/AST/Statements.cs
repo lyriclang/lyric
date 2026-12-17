@@ -32,6 +32,9 @@ public sealed record BindingStmt(bool IsMutable, string Name, TypeNode? Type, Ex
 {
     public required Span NameSpan { get; init; }
 
+    /// <summary>The <c>let</c> or <c>var</c>; <c>default</c> for a binding the parser wrote from something else.</summary>
+    public Span KeywordSpan { get; init; }
+
     /// <summary><c>using let f = open(p);</c>: the
     /// <c>defer try f.close();</c> the binding owes its scope, written by the parser at the
     /// keyword — one LIFO list with the scope's other defers. <c>null</c> for a plain binding.</summary>

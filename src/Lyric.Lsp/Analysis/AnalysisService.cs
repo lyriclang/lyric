@@ -121,6 +121,11 @@ public sealed class AnalysisService : IDisposable
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending =
         new(DocumentUri.PathComparer);
 
+    /// <summary>The newest version of each path that an analysis has settled the waiters for. A wait
+    /// that registers AFTER that settle has nobody left to release it; this is what it looks at.
+    /// Dropped with the document, whose versions start again when it is reopened.</summary>
+    private readonly ConcurrentDictionary<string, int> _settledVersion = new(DocumentUri.PathComparer);
+
     /// <summary>
     /// The analysis currently running per UNIT — the source root for a project, the document path
     /// for a file outside one. Two documents of one project both schedule the project; the second
@@ -164,6 +169,33 @@ public sealed class AnalysisService : IDisposable
     /// </summary>
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _published =
         new(DocumentUri.PathComparer);
+
+    /// <summary>A package's last complete check with the manifest and the lock it was made under.</summary>
+    private sealed record UnitSeed(PackageSeed Seed, DateTime ManifestWriteUtc, DateTime LockWriteUtc);
+
+    /// <summary>The last complete check of each package, by the unit's root: what a query on one of its
+    /// modules starts from (<see cref="PackageSeed"/>). Replaced by every package analysis that has a
+    /// model; it is not used once the manifest or the lock changed (<see cref="SeedFor"/>) and the
+    /// compiler itself refuses it for other options or another standard library
+    /// (<see cref="PackageSeed.Serves"/>).</summary>
+    private readonly ConcurrentDictionary<string, UnitSeed> _seeds = new(DocumentUri.PathComparer);
+
+    /// <summary>Set to <c>1</c> to answer every query without the seed: how the two are measured
+    /// against each other.</summary>
+    private static readonly bool NoPackageSeed = Environment.GetEnvironmentVariable("LYRIC_NO_PACKAGE_SEED") == "1";
+
+    private static (DateTime Manifest, DateTime Lock) StampsOf(PackageUnit unit) =>
+        (SafeWriteUtc(unit.ManifestFile), SafeWriteUtc(Path.Combine(unit.Root, PackageUnit.LockName)));
+
+    /// <summary>The check a query on a module of <paramref name="unit"/> may start from, or
+    /// <c>null</c>: none was made, the manifest or the lock is not as it was then, or the seed was
+    /// switched off.</summary>
+    public PackageSeed? SeedFor(PackageUnit unit)
+    {
+        if (NoPackageSeed || !_seeds.TryGetValue(Path.GetFullPath(unit.Root), out var held)) return null;
+        var (manifest, lockFile) = StampsOf(unit);
+        return manifest == held.ManifestWriteUtc && lockFile == held.LockWriteUtc ? held.Seed : null;
+    }
 
     /// <summary>
     /// The last analysis that produced a model, per file path.
@@ -215,6 +247,12 @@ public sealed class AnalysisService : IDisposable
     /// <summary>How long a later analysis runs before it is shown; see <see cref="AnalysisPhases"/>.</summary>
     private readonly TimeSpan _progressDelay;
 
+    /// <summary>How long a completion or signature-help query may take before it is written to the
+    /// client's log; shorter ones say nothing.</summary>
+    public static readonly TimeSpan SlowQueryThreshold = TimeSpan.FromSeconds(1);
+
+    private readonly TimeSpan _slowQuery;
+
     private bool _disposed;
 
     private readonly PackageUnit.Finder _findPackage;
@@ -234,8 +272,10 @@ public sealed class AnalysisService : IDisposable
         Func<string, IAnalysisProgress?>? progress = null,
         TimeSpan? progressDelay = null,
         Func<CancellationToken, Task>? onAnalysisComplete = null,
-        PackageUnit.Finder? findPackage = null)
+        PackageUnit.Finder? findPackage = null,
+        TimeSpan? slowQuery = null)
     {
+        _slowQuery = slowQuery ?? SlowQueryThreshold;
         _findPackage = findPackage ?? PackageUnit.Find;
         _toolVersion = toolVersion;
         _progress = progress;
@@ -247,6 +287,9 @@ public sealed class AnalysisService : IDisposable
         _debounce = debounce;
         _stdlibRoot = stdlibRoot;
         _seed = Task.Run(() => StdlibSeed.Shared(stdlibRoot ?? Lyric5.Build.Pipeline.StdlibRoot));
+        // what the library exports is offered as an import beside what the workspace exports
+        SymbolIndex.UseStdlib(_seed);
+        _ = _seed.ContinueWith(_ => SymbolIndex.WarmStdlib(), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     /// <summary>
@@ -287,6 +330,7 @@ public sealed class AnalysisService : IDisposable
         if (PackageUnit.IsManifest(path))
         {
             _unitCache.Clear();
+            _seeds.Clear();
             return;
         }
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -422,8 +466,22 @@ public sealed class AnalysisService : IDisposable
     /// <summary>One analysis's time, phase by phase, as a line of the log.</summary>
     internal static string Timings(string unit, int modules, IReadOnlyList<(string Phase, TimeSpan Time)>? phases, TimeSpan total)
     {
-        var parts = phases is null ? "" : " (" + string.Join(", ", phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms")) + ")";
-        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{parts}";
+        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{PhaseList(phases)}";
+    }
+
+    private static string PhaseList(IReadOnlyList<(string Phase, TimeSpan Time)>? phases) =>
+        phases is null ? "" : " (" + string.Join(", ", phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms")) + ")";
+
+    /// <summary>The log line of a query that took <paramref name="total"/>, in the form of the
+    /// package analysis's, so the two read alike.</summary>
+    public static string SlowQuery(string kind, string file, TimeSpan total, IReadOnlyList<(string Phase, TimeSpan Time)>? phases) =>
+        $"{kind} in {file}: {total.TotalMilliseconds:F0} ms{PhaseList(phases)}";
+
+    private async Task LogIfSlowAsync(string kind, string path, TimeSpan total, QueryCost? cost)
+    {
+        if (total < _slowQuery) return;
+        await SafeLogAsync(SlowQuery(kind, Path.GetFileName(path), total, cost?.Phases), MessageType.Log)
+            .ConfigureAwait(false);
     }
 
     private void Release(string key, CancellationTokenSource source)
@@ -458,6 +516,8 @@ public sealed class AnalysisService : IDisposable
         if (directory is null) return default;
 
         var found = Lookup(path);
+        // a manifest that is refused leaves no package to start a query from
+        if (found.Unit is null && found.Root is not null) _seeds.TryRemove(found.Root, out _);
         await NoticeAsync(directory, found.Refused?.Text ?? string.Empty, MessageType.Error).ConfigureAwait(false);
         await ReportRefusalAsync(found.Root, found.Refused).ConfigureAwait(false);
         return found;
@@ -646,7 +706,10 @@ public sealed class AnalysisService : IDisposable
     {
         var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
         return unit?.ModuleOf(document.Path) is { } module
-            ? (Options(unit.Options, cancellationToken), module)
+            ? (Options(unit.Options, cancellationToken) with
+                {
+                    PackageSeed = SeedFor(unit),
+                }, module)
             : (Options(PackageUnit.SingleFileOptions(document.Path), cancellationToken), PackageUnit.SingleFileModule(document.Path));
     }
 
@@ -689,10 +752,15 @@ public sealed class AnalysisService : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var (options, module) = await OptionsForAsync(document, cancellationToken).ConfigureAwait(false);
 
+        QueryCost? cost = null;
         var items = await Task.Run(
-            () => CompletionProvider.At(document.Path, document.Text, offset, options, module, snippetSupport, SymbolIndex),
+            () => CompletionProvider.At(document.Path, document.Text, offset, options, module, snippetSupport, SymbolIndex,
+                measured: measured => cost = measured),
             cancellationToken).ConfigureAwait(false);
-        Telemetry.RecordCompletion(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        Telemetry.RecordCompletion(elapsed);
+        if (cost is not null) Telemetry.RecordCompletionPhases(cost);
+        await LogIfSlowAsync("completion", document.Path, elapsed, cost).ConfigureAwait(false);
         return items;
     }
 
@@ -707,10 +775,15 @@ public sealed class AnalysisService : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var (options, module) = await OptionsForAsync(document, cancellationToken).ConfigureAwait(false);
 
+        QueryCost? cost = null;
         var help = await Task.Run(
-            () => SignatureHelpProvider.At(document.Path, document.Text, offset, options, module),
+            () => SignatureHelpProvider.At(document.Path, document.Text, offset, options, module,
+                measured: measured => cost = measured),
             cancellationToken).ConfigureAwait(false);
-        Telemetry.RecordSignatureHelp(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        Telemetry.RecordSignatureHelp(elapsed);
+        if (cost is not null) Telemetry.RecordSignatureHelpPhases(cost);
+        await LogIfSlowAsync("signature help", document.Path, elapsed, cost).ConfigureAwait(false);
         return help;
     }
 
@@ -801,6 +874,7 @@ public sealed class AnalysisService : IDisposable
         }
 
         var options = Options(unit.Options, token) with { Progress = phases };
+        var stamps = StampsOf(unit); // of what this compile reads: taken before it starts
 
         // Off the caller's thread: the compile is synchronous and CPU-bound, and the caller is
         // either the read loop or a test.
@@ -812,6 +886,9 @@ public sealed class AnalysisService : IDisposable
 
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         Telemetry.RecordAnalysis(elapsed);
+        // An analysis without a model (a macro that fails, no root that could be read) says nothing
+        // about the package that the last one did not: it leaves the seed where it is.
+        if (result.Seed is { } packageSeed) _seeds[unitKey] = new UnitSeed(packageSeed, stamps.Manifest, stamps.Lock);
 
         // What 'lyric check -v' says of a build, said of each analysis in the client's log: where
         // an editor that waits spends its time.
@@ -1070,6 +1147,7 @@ public sealed class AnalysisService : IDisposable
     {
         if (_pending.TryRemove(document.Path, out var pending)) Retire(pending);
         Settle(document.Path);
+        _settledVersion.TryRemove(document.Path, out _);
 
         var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
         if (unit is not null && unit.ModuleOf(document.Path) is not null)
@@ -1139,7 +1217,10 @@ public sealed class AnalysisService : IDisposable
         var waiter = Register(document.Path, document.Version);
         try
         {
-            if (reported() || _disposed) return;
+            // An analysis of this version may have said its piece between the caller's look and the
+            // registration, and said nothing a predicate can see (a text with a syntax error keeps
+            // the older model): its settle is over, and no later one is coming.
+            if (reported() || _disposed || _settledVersion.GetValueOrDefault(document.Path) >= document.Version) return;
 
             if (!AnalysisPlanned(document.Path))
             {
@@ -1192,8 +1273,14 @@ public sealed class AnalysisService : IDisposable
     /// <paramref name="version"/> — those that want that version or an earlier one, which is what
     /// an analysis of that version supplies.
     /// </summary>
-    private void Settle(string path, int? version = null) =>
+    private void Settle(string path, int? version = null)
+    {
+        // Recorded BEFORE the waiters are released: a wait registering meanwhile either is among
+        // them or finds the record.
+        if (version is { } settled && settled > 0)
+            _settledVersion.AddOrUpdate(path, settled, (_, known) => Math.Max(known, settled));
         ReleaseWaiters(path, wanted => version is null || wanted <= version);
+    }
 
     private void ReleaseWaiters(string path, Func<int, bool> due)
     {

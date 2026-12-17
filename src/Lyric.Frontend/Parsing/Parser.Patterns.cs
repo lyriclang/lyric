@@ -76,7 +76,7 @@ public sealed partial class Parser
             {
                 _buffer.Advance();
                 var name = _buffer.Advance();
-                return FinishVariantPattern([_sm.Slice(name.Span).ToString()], cur, name, implicitMember: true);
+                return FinishVariantPattern([_sm.Slice(name.Span).ToString()], [name.Span], cur, name, implicitMember: true);
             }
             case TokenKind.LParen:
                 return ParseTuplePattern();
@@ -131,12 +131,14 @@ public sealed partial class Parser
     {
         var first = _buffer.Advance(); // an identifier, not '_'
         var path = new List<string> { _sm.Slice(first.Span).ToString() };
+        var pathSpans = new List<Span> { first.Span };
         var last = first;
         while (_buffer.Match(TokenKind.Dot))
         {
             last = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected identifier in pattern path, got {Shown(_buffer.Current)}");
             path.Add(_sm.Slice(last.Span).ToString());
+            pathSpans.Add(last.Span);
         }
 
         // A single bare identifier is a binding — always (a variant is written '.Red' or
@@ -153,7 +155,7 @@ public sealed partial class Parser
             if (_buffer.Check(TokenKind.In)) return FinishTypeSet(path[0], first);
             return new BindingPattern(path[0], first.Span);
         }
-        return FinishVariantPattern(path, first, last, implicitMember: false);
+        return FinishVariantPattern(path, [.. pathSpans], first, last, implicitMember: false);
     }
 
     /// <summary>
@@ -185,7 +187,7 @@ public sealed partial class Parser
     }
 
     /// <summary>The payload of a variant pattern after its name: <c>(…)</c>, <c>{ … }</c>, or none.</summary>
-    private Pattern FinishVariantPattern(List<string> path, Token first, Token last, bool implicitMember)
+    private Pattern FinishVariantPattern(List<string> path, Span[] pathSpans, Token first, Token last, bool implicitMember)
     {
         if (_buffer.Check(TokenKind.LParen)) // tuple variant: Circle(r)
         {
@@ -194,7 +196,7 @@ public sealed partial class Parser
             if (!_buffer.Check(TokenKind.RParen))
                 do { elems.Add(ParseOrPattern()); } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.RParen));
             var close = _buffer.Expect(TokenKind.RParen, "LYR-PAR0008", "expected ')' in variant pattern");
-            return new VariantPattern(path.ToArray(), elems.ToArray(), null, Span.Union(first.Span, close.Span)) { IsImplicit = implicitMember };
+            return new VariantPattern(path.ToArray(), elems.ToArray(), null, Span.Union(first.Span, close.Span)) { IsImplicit = implicitMember, PathSpans = pathSpans };
         }
 
         if (_buffer.Check(TokenKind.LBrace)) // struct variant: Triangle { a, b, c }
@@ -207,10 +209,10 @@ public sealed partial class Parser
                 if (!_buffer.Match(TokenKind.Comma)) break;
             }
             var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' in struct pattern");
-            return new VariantPattern(path.ToArray(), null, fields.ToArray(), Span.Union(first.Span, close.Span)) { IsImplicit = implicitMember };
+            return new VariantPattern(path.ToArray(), null, fields.ToArray(), Span.Union(first.Span, close.Span)) { IsImplicit = implicitMember, PathSpans = pathSpans };
         }
 
-        return new VariantPattern(path.ToArray(), null, null, Span.Union(first.Span, last.Span)) { IsImplicit = implicitMember };
+        return new VariantPattern(path.ToArray(), null, null, Span.Union(first.Span, last.Span)) { IsImplicit = implicitMember, PathSpans = pathSpans };
     }
 
     private FieldPattern ParseFieldPattern()
@@ -224,7 +226,7 @@ public sealed partial class Parser
             sub = ParseOrPattern();
             end = sub.Span;
         }
-        return new FieldPattern(_sm.Slice(nameTok.Span).ToString(), sub, Span.Union(nameTok.Span, end));
+        return new FieldPattern(_sm.Slice(nameTok.Span).ToString(), sub, Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span };
     }
 
     /// <summary>

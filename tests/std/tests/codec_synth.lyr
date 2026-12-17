@@ -126,11 +126,9 @@ fn aStructConformsWithoutALine(): void throws Error {
     );
     assertEq((try partial.read<Plain>()).mail, null);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Struct("Plain", List.of([("id", Value.Int(1))])).read<Plain>();
-            }
-        ) == DecodeErrorKind.Missing
+        kindOf(() => {
+            let _ = try Value.Struct("Plain", List.of([("id", Value.Int(1))])).read<Plain>();
+        }) == DecodeErrorKind.Missing
     );
 }
 
@@ -155,20 +153,18 @@ fn theAttributeSteersNamesSkippingAndUnknownFields(): void throws Error {
     assertEq(back.userId, 7);
     assertEq(back.cached, null);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Struct(
-                    "User",
-                    List.of(
-                        [
-                            ("user_id", Value.Int(1)),
-                            ("tags", Value.Seq(List.new())),
-                            ("zzz", Value.Int(0)),
-                        ]
-                    )
-                ).read<User>();
-            }
-        ) == DecodeErrorKind.UnknownField
+        kindOf(() => {
+            let _ = try Value.Struct(
+                "User",
+                List.of(
+                    [
+                        ("user_id", Value.Int(1)),
+                        ("tags", Value.Seq(List.new())),
+                        ("zzz", Value.Int(0)),
+                    ]
+                )
+            ).read<User>();
+        }) == DecodeErrorKind.UnknownField
     );
     assertEq(
         try Value.of(Snaky { first_name = "a", last_name = "b" }),
@@ -187,11 +183,9 @@ fn theAttributeSteersNamesSkippingAndUnknownFields(): void throws Error {
         Value.Struct("Oddly", List.of([("x", Value.Int(1))]))
     );
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Struct("Oddly", List.of([("x", Value.Int(1))])).read<Oddly>();
-            }
-        ) == DecodeErrorKind.Missing
+        kindOf(() => {
+            let _ = try Value.Struct("Oddly", List.of([("x", Value.Int(1))])).read<Oddly>();
+        }) == DecodeErrorKind.Missing
     );
 }
 
@@ -215,11 +209,9 @@ fn anEnumIsItsVariantExternallyOrInternallyTagged(): void throws Error {
         assertEq(try Value.of(s).read<Shape>(), s);
     }
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Variant("Shape", "Blob", 9, null).read<Shape>();
-            }
-        ) == DecodeErrorKind.UnknownVariant
+        kindOf(() => {
+            let _ = try Value.Variant("Shape", "Blob", 9, null).read<Shape>();
+        }) == DecodeErrorKind.UnknownVariant
     );
     assertEq(
         try Value.of(Event.Moved(1, 2)),
@@ -235,14 +227,12 @@ fn anEnumIsItsVariantExternallyOrInternallyTagged(): void throws Error {
     assertEq(try Value.of(Event.Moved(1, 2)).read<Event>(), Event.Moved(1, 2));
     assertEq(try Value.of(Event.Started).read<Event>(), Event.Started);
     assertTrue(
-        kindOf(
-            () => {
-                let _ = try Value.Struct(
-                    "Event",
-                    List.of([("kind", Value.String("Jumped"))])
-                ).read<Event>();
-            }
-        ) == DecodeErrorKind.UnknownVariant
+        kindOf(() => {
+            let _ = try Value.Struct(
+                "Event",
+                List.of([("kind", Value.String("Jumped"))])
+            ).read<Event>();
+        }) == DecodeErrorKind.UnknownVariant
     );
 }
 

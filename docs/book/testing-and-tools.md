@@ -193,6 +193,11 @@ lyric fmt --check --diff
 In CI, run `lyric fmt --check` (and optionally `--diff`) to reject unformatted code with exit code 1
 without modifying any files.
 
+A call whose last argument is a lambda with a block keeps the lambda in its parentheses: the
+line reads `fold(10, (acc, x) => {`, the block's body is indented under the call, and `});`
+closes it. Where what stands before the block does not fit on the line, the arguments go one to a
+line.
+
 ## Static checking and automatic fixes (`lyric check`, `lyric fix`)
 
 `lyric check` runs the full front end — parsing, resolution, type checking, lints, and `comptime` /
@@ -281,8 +286,16 @@ lyric api --diff main --json
 ## Editor and debugger (`lyric lsp`, `lyric dap`)
 
 - `lyric lsp` runs the Language Server Protocol server over stdio (`--stdio`), providing live
-  diagnostics, hover types and docs, go-to-definition, completion, rename, and `lyric fix` code
-  actions.
+  diagnostics, hover types and docs, go-to-definition, completion, rename, and code actions. In the
+  editor:
+  - **Completion** lists the names that fit the expected type first, and offers names that still
+    need an `import`, writing it for you.
+  - **Rename** follows a name through every module, pattern and shorthand, and refuses, naming the
+    declaration, when the new name would collide.
+  - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
+    command line; the others wait for your choice in the editor.
+  - **Extract variable** (with one expression selected) and **Inline variable** (with the cursor on a
+    local `let`) keep what the program does, and say why when they do not apply.
 - `lyric dap` runs the Debug Adapter Protocol server backed by `lldb-dap`, supporting source-level
   breakpoints, stepping, and variable inspection.
 

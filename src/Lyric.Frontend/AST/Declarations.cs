@@ -172,6 +172,9 @@ public sealed record FunctionDecl(
 
     public required Span NameSpan { get; init; }
 
+    /// <summary>The <c>fn</c> word; <c>default</c> where there is none (a macro, a function written by the compiler).</summary>
+    public Span KeywordSpan { get; init; }
+
     /// <summary>Whether the return type is written in parentheses, <c>fn f(): (Task&lt;int&gt;) throws E</c>.
     /// A grouping leaves no node in a type, and here it carries meaning: behind a return type
     /// that may itself carry a set, the parentheses say that the <c>throws</c> is the function's.</summary>

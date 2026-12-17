@@ -17,8 +17,9 @@ public static class CompletionProvider
 
     public static IReadOnlyList<CompletionItem>? At(
         string path, string text, int offset, CompilerOptions options,
-        string? moduleName = null, bool snippetSupport = false, WorkspaceSymbolIndex? index = null)
-        => Sanitize(AtCore(path, text, offset, options, moduleName, snippetSupport, index));
+        string? moduleName = null, bool snippetSupport = false, WorkspaceSymbolIndex? index = null,
+        Action<QueryCost>? measured = null)
+        => Sanitize(AtCore(path, text, offset, options, moduleName, snippetSupport, index, measured));
 
     public static CompletionItem Resolve(CompletionItem item, WorkspaceSymbolIndex? index = null)
     {
@@ -38,15 +39,17 @@ public static class CompletionProvider
 
     private static IReadOnlyList<CompletionItem>? AtCore(
         string path, string text, int offset, CompilerOptions options,
-        string? moduleName, bool snippetSupport, WorkspaceSymbolIndex? index)
+        string? moduleName, bool snippetSupport, WorkspaceSymbolIndex? index,
+        Action<QueryCost>? measured)
     {
         if (offset < 0 || offset > text.Length) return null;
 
         var marked = text.Insert(offset, Marker);
-        var result = SourceCompiler.Check(ScriptSource.FromBuffer(path, marked, moduleName), options with { IdeQuery = true });
+        var result = SourceCompiler.Check(ScriptSource.FromBuffer(path, marked, moduleName), options with { IdeQuery = true, QueryMarker = Marker });
+        if (QueryCost.Of(result) is { } cost) measured?.Invoke(cost);
         if (result.Model is not { } model) return null;
 
-        var file = DiagnosticMapper.FindFile(result.Sources, path);
+        var file = result.EntryFile;
         if (!file.IsValid) return null;
 
         var nodes = NodeFinder.PathAt(model.Entry, file, offset);
@@ -82,6 +85,8 @@ public static class CompletionProvider
         // including 1-identifier CallExpr+Lambda recovery and unclosed '{' before downstream statements.
         if (StructInitContext(nodes, offset) is { } init)
             return StructInitItems(model, init, from, snippetSupport);
+        if (WithContext(model, nodes, offset) is { } withTarget)
+            return StructInitItemsForType(model, withTarget.Type, withTarget.Used, from, snippetSupport);
         if (CallInitializerTarget(model, nodes, offset) is { } callType)
             return StructInitItemsForType(model, callType, new HashSet<string>(StringComparer.Ordinal), from, snippetSupport);
         if (TryStructInitFallback(model, text, offset, from) is { } fallbackInit)
@@ -92,16 +97,18 @@ public static class CompletionProvider
         {
             var localImports = LocalImportsAt(model, nodes, offset);
             var receiver = model.Types.TypeOf(member.Target);
+            var ranking = ExpectedRanking.For(model);
             return receiver switch
             {
                 NonValueType { Symbol: TypeSymbol type } =>
-                    Items(model, MemberFacts.OfType(model.Compilation, type, from, localImports), type.Name, snippetSupport, isMember: true),
+                    Items(model, MemberFacts.OfType(model.Compilation, type, from, localImports), type.Name, snippetSupport, isMember: true,
+                        ranking, ownerType: type),
 
                 NonValueType { Symbol: ModuleSymbol module } =>
                     Items(model, MemberFacts.OfModule(module, from).Select(
-                        s => new MemberCandidate(s, MemberSource.Own)), module.FullName, snippetSupport, isMember: false),
+                        s => new MemberCandidate(s, MemberSource.Own)), module.FullName, snippetSupport, isMember: false, ranking),
 
-                _ => InstanceItems(model, receiver, from, snippetSupport, localImports),
+                _ => InstanceItems(model, receiver, from, snippetSupport, localImports, ranking),
             };
         }
 
@@ -372,6 +379,41 @@ public static class CompletionProvider
             if (nodes[i] is StructInitExpr init && offset > init.NameSpan.End)
                 return init;
         }
+        return null;
+    }
+
+    /// <summary>The field-name position of <c>p with { | }</c>: the fields of the type of <c>p</c>
+    /// that the braces do not write yet. A position after a field's <c>=</c> is a value.</summary>
+    private static (TypeSymbol Type, HashSet<string> Used)? WithContext(
+        SemanticModel model, IReadOnlyList<Node> nodes, int offset)
+    {
+        for (var i = nodes.Count - 1; i >= 0; i--)
+        {
+            if (nodes[i] is WithField field)
+            {
+                if (offset > field.NameSpan.End) return null;
+                continue;
+            }
+
+            if (nodes[i] is not WithExpr with || offset <= with.Target.Span.End) continue;
+
+            var type = model.Types.TypeOf(with.Target);
+            if (type is Optional optional) type = optional.Inner;
+            var typeSym = type switch
+            {
+                NamedRef n => n.Symbol,
+                GenericInstance g => g.Definition,
+                _ => null,
+            };
+            if (typeSym is null) return null;
+
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var written in with.Fields)
+                if (written.Path.Length == 1 && !written.Path[0].Contains(Marker, StringComparison.Ordinal))
+                    used.Add(written.Path[0]);
+            return (typeSym, used);
+        }
+
         return null;
     }
 
@@ -709,6 +751,11 @@ public static class CompletionProvider
         if (rawPath is "if" or "else" or "while" or "for" or "match" or "fn" or "struct" or "class" or "enum" or "interface" or "extend" or "comptime")
             return null;
 
+        // A name before a brace is a literal's type only where a value can stand. After '):' it is
+        // the type a function returns and the brace opens its body, and after the word that
+        // declares a type or a function it names what the brace is the body of.
+        if (StandsInTypeOrDeclarationPosition(text, pathStart)) return null;
+
         var segs = rawPath.Split('.', StringSplitOptions.RemoveEmptyEntries);
         var typeSym = ResolveInitTypeFallback(model, segs, from);
         if (typeSym is null || (typeSym.Kind != TypeSymbolKind.Struct && typeSym.Kind != TypeSymbolKind.Class))
@@ -748,6 +795,25 @@ public static class CompletionProvider
         return (typeSym, used);
     }
 
+    private static bool StandsInTypeOrDeclarationPosition(string text, int pathStart)
+    {
+        var i = pathStart;
+        while (i > 0 && char.IsWhiteSpace(text[i - 1])) i--;
+        if (i == 0) return false;
+        if (text[i - 1] == ':')
+        {
+            // '): Point {' is a return type, ':: Greeter {' a conformance; 'connect(p: Point { … })'
+            // is a named argument and its value is a literal.
+            var before = i - 1;
+            while (before > 0 && char.IsWhiteSpace(text[before - 1])) before--;
+            return before > 0 && text[before - 1] is ')' or ':';
+        }
+
+        var wordEnd = i;
+        while (i > 0 && (char.IsLetterOrDigit(text[i - 1]) || text[i - 1] == '_')) i--;
+        return text[i..wordEnd] is "struct" or "class" or "enum" or "interface" or "extend" or "fn" or "type" or "macro";
+    }
+
     private static TypeSymbol? ResolveInitTypeFallback(SemanticModel model, string[] path, ModuleSymbol? from)
     {
         if (path.Length == 0) return null;
@@ -784,7 +850,7 @@ public static class CompletionProvider
 
     private static IReadOnlyList<CompletionItem>? InstanceItems(
         SemanticModel model, LyrType receiver, ModuleSymbol? from, bool snippetSupport,
-        IReadOnlyList<ModuleSymbol>? localImports = null)
+        IReadOnlyList<ModuleSymbol>? localImports = null, ExpectedRanking? ranking = null)
     {
         var definition = receiver switch
         {
@@ -802,11 +868,14 @@ public static class CompletionProvider
             MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from, localImports),
             definition.Name,
             snippetSupport,
-            isMember: true);
+            isMember: true,
+            ranking,
+            receiver: receiver);
     }
 
     private static IReadOnlyList<CompletionItem> Items(
-        SemanticModel model, IEnumerable<MemberCandidate> candidates, string owner, bool snippetSupport, bool isMember)
+        SemanticModel model, IEnumerable<MemberCandidate> candidates, string owner, bool snippetSupport, bool isMember,
+        ExpectedRanking? ranking = null, LyrType? receiver = null, TypeSymbol? ownerType = null)
     {
         var items = new List<CompletionItem>();
         foreach (var candidate in candidates)
@@ -819,7 +888,8 @@ public static class CompletionProvider
                 MemberSource.InterfaceDefault => "3",
                 _ => "2",
             };
-            items.Add(BuildItem(model, candidate.Symbol, candidate.Symbol.Name, detail, band, snippetSupport, isMember));
+            var item = BuildItem(model, candidate.Symbol, candidate.Symbol.Name, detail, band, snippetSupport, isMember);
+            items.Add(ranking?.Rank(item, candidate.Symbol, receiver, ownerType) ?? item);
         }
         return items;
     }
