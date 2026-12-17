@@ -80,6 +80,9 @@ public sealed class LspServer : IDisposable
     private bool _completionSnippetSupport;
     private bool _documentChangesSupport;
 
+    /// <summary>Whether the client shows a code action that is disabled with a reason.</summary>
+    private bool _codeActionDisabledSupport;
+
     /// <summary>Whether the client reads nested document symbols. The flat alternative is not
     /// produced, so a client without this gets no outline rather than a wrong one.</summary>
     private bool _hierarchicalSymbols;
@@ -251,6 +254,7 @@ public sealed class LspServer : IDisposable
                 _definitionLinkSupport = client?.Definition?.LinkSupport ?? false;
                 _completionSnippetSupport = client?.Completion?.CompletionItem?.SnippetSupport ?? false;
                 _documentChangesSupport = capabilities?.Workspace?.WorkspaceEdit?.DocumentChanges ?? false;
+                _codeActionDisabledSupport = client?.CodeAction?.DisabledSupport ?? false;
                 _hierarchicalSymbols =
                     client?.DocumentSymbol?.HierarchicalDocumentSymbolSupport ?? false;
                 _watchedFilesSupport =
@@ -1607,7 +1611,7 @@ public sealed class LspServer : IDisposable
             InlayHintProvider = true,
             DocumentFormattingProvider = true,
             DiagnosticProvider = new DiagnosticOptions { InterFileDependencies = true, WorkspaceDiagnostics = false },
-            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
+            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "refactor.extract", "refactor.inline", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
             ExecuteCommandProvider = new ExecuteCommandOptions { Commands = [LspMethods.ExpandCommand] },
             CodeLensProvider = new CodeLensOptions(),
             TypeDefinitionProvider = true,
@@ -1756,7 +1760,7 @@ public sealed class LspServer : IDisposable
                 if (document is not null && snapshot?.Version != document.Version) snapshot = null;
                 actions = CodeActionProvider.At(path, parameters.TextDocument.Uri, parameters.Range, found.Sources, found.Findings,
                     snapshot, _options.Version, _analysis.SymbolIndex, parameters.Context?.Only, parameters.Context?.Diagnostics,
-                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations());
+                    syntax, VersionOfOpenDocument, _analysis.CurrentCompilations(), _codeActionDisabledSupport);
             }
             else if (syntax is not null)
             {
