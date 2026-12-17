@@ -133,6 +133,28 @@ comment is no longer taken for the separator the last member needs (also for the
 <li><strong>Unused-code findings fade in the editor:</strong> <code>LYR-SEM0103</code>, <code>0139</code>, <code>0180</code>, <code>0198</code>, <code>0199</code>, <code>0200</code>, <code>0201</code> and <code>0218</code> carry
 the &quot;unnecessary&quot; tag like the other unused-code findings, and a finding's primary label is sent as related information.</li>
 <li><strong>The language server advertises <code>textDocument/semanticTokens/full/delta</code>,</strong> which it already answered.</li>
+<li><strong>Rename covers the fields of struct variants and of patterns:</strong> a field of <code>Rect { w: int }</code> renames with its
+initializers, its shorthands and the patterns that read it; a field a pattern names, <code>Point { x }</code> or <code>Point { x = 0 }</code>,
+is renamed there too (<code>Point { width = x }</code> keeps the local's name) instead of refusing. The cursor on <code>w</code> in
+<code>Rect { w = a }</code> renames the field.</li>
+<li><strong>Rename follows <code>.Red</code>, <code>Color.Red(x)</code>, <code>p with { x = 3 }</code> and the enum's qualifier in patterns,</strong> which used to stop it
+with &quot;no recorded name position&quot; or left <code>Color.Red</code> behind, and renames the locals a pattern binds (<code>let (a, b)</code>,
+<code>.Some(v)</code>, <code>if (let v = …)</code>, <code>Point { x }</code>, every alternative of an or-pattern).</li>
+<li><strong>Renaming a struct works when an importer writes a literal through an alias</strong> (<code>import m { P as Q }; Q { x = 1 }</code>), and
+renaming the alias, from the clause or from the literal, follows the literals, also for an import inside a block and only
+within that block.</li>
+<li><strong>Renaming an enum rewrites the enum in <code>Shape.Rect { … }</code> too,</strong> also behind a module (<code>shapes.Shape.Rect</code>) and in
+unit and tuple variants; a qualifier written through an alias stays and follows the alias. Each name of such an initializer
+or pattern answers for itself: the cursor on <code>Shape</code> renames, hovers, jumps to and lists the enum, on <code>Rect</code> the variant.</li>
+<li><strong>A rename that would collide is refused with the declaration it collides with:</strong> a field, variant or function given the
+name of a sibling, a name an importing file already has, and a local given a name that is bound in its block or would
+hide a parameter, a function or a pattern binding used after it (or that a local would capture at a use).</li>
+<li><strong><code>let Q { x } = v</code> over a struct imported <code>as Q</code> no longer asks for an <code>else</code>.</strong></li>
+<li><strong>Renaming a method that stands in a conformance is refused with the reason:</strong> the interface's method and each
+implementation are separate declarations, and renaming one alone broke every conformance.</li>
+<li><strong>Completion at the start of a statement offers the scope in a function that returns a struct,</strong> not only that struct's
+fields; the brace after <code>): Point</code>, <code>struct</code>, <code>extend</code> and the like is a body, not a literal. After <code>p with {</code> the fields of
+<code>p</code> not yet written are offered.</li>
 </ul>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
