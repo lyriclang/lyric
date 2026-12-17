@@ -366,21 +366,35 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         "a lambda that is called is grouped",
     ];
 
-    /// <summary>Builds the program with <c>lyric build</c> in a package of its own, runs the binary,
-    /// and returns what it printed and its exit code. One directory serves every program, so the
-    /// runtime is compiled once.</summary>
-    private static (int Exit, string Out) Execute(string dir, string program)
+    /// <summary>Builds a package whose modules are the programs (each with its <c>main</c> renamed
+    /// <c>run</c>) and whose own <c>main</c> calls them in turn under a label, runs the binary, and
+    /// returns what it printed and its exit code. The directory is reused, so the runtime is compiled
+    /// once for both directions.</summary>
+    private static (int Exit, string Out) Execute(string dir, IReadOnlyList<string> programs)
     {
+        if (Directory.Exists(Path.Combine(dir, "src"))) Directory.Delete(Path.Combine(dir, "src"), recursive: true);
         Directory.CreateDirectory(Path.Combine(dir, "src"));
         File.WriteAllText(Path.Combine(dir, "lyric.toml"), "[package]\nname = \"app\"\nversion = \"0.1.0\"\n");
-        File.WriteAllText(Path.Combine(dir, "src", "main.lyr"), program);
+
+        var main = new System.Text.StringBuilder("import std.io { println };\n");
+        var calls = new System.Text.StringBuilder();
+        for (var i = 0; i < programs.Count; i++)
+        {
+            var throws = programs[i].Contains("main(): void throws", StringComparison.Ordinal);
+            var renamed = programs[i].Replace("fn main(): void", "pub fn run(): void");
+            File.WriteAllText(Path.Combine(dir, "src", $"c{i}.lyr"), renamed);
+            main.Append($"import app.c{i} {{ run as run{i} }};\n");
+            calls.Append($"    println(\"== {i}\");\n    {(throws ? "try " : "")}run{i}();\n");
+        }
+
+        File.WriteAllText(Path.Combine(dir, "src", "main.lyr"), main + "\nfn main(): void throws {\n" + calls + "}\n");
 
         var host = Lyric5.Toolchain.Target.Host;
         var exe = Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix);
         if (File.Exists(exe)) File.Delete(exe);
 
         var build = Start("dotnet", [Path.Combine(AppContext.BaseDirectory, "lyric.dll"), "build", "-C", dir]);
-        Assert.True(build.Exit == 0 && File.Exists(exe), "the program does not build:\n" + build.Out + program);
+        Assert.True(build.Exit == 0 && File.Exists(exe), "the programs do not build:\n" + build.Out);
 
         return Start(exe, []);
     }
@@ -398,32 +412,64 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         using var process = System.Diagnostics.Process.Start(info)!;
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEndAsync();
-        Assert.True(process.WaitForExit(TimeSpan.FromMinutes(3)), "the process did not end: " + file);
+        Assert.True(process.WaitForExit(TimeSpan.FromMinutes(5)), "the process did not end: " + file);
         return (process.ExitCode, (output.Result + error.Result).Replace("\r\n", "\n"));
     }
 
-    [Fact]
+    /// <summary>A fact that builds native programs: skipped, and said so, where there is no C compiler.</summary>
+    public sealed class NativeFactAttribute : FactAttribute
+    {
+        public NativeFactAttribute()
+        {
+            if (Lyric5.Toolchain.CCompiler.Locate() is null) Skip = "no C compiler (zig) is installed to build the programs with";
+        }
+    }
+
+    [NativeFact]
     public async Task A_program_prints_the_same_after_a_refactoring()
     {
-        var dir = Path.Combine(_h.Directory, "run");
         var cases = ExtractApplied.Select(c => (c, Extract)).Concat(InlineApplied.Select(c => (c, Inline)))
             .Where(c => RunNames.Contains(c.c.Name)).ToArray();
         Assert.Equal(RunNames.Length, cases.Length);
 
+        var before = new List<string>();
+        var after = new List<string>();
         var failures = new List<string>();
+
+        // The same edits where a sibling that only computes comes first: applied, and the output kept.
+        var controls = new List<(string Name, string Marked, string Kind)>();
+        foreach (var (kind, statement) in Sites)
+        {
+            controls.Add(("extract, " + kind, Program(statement, "k - 2", "‹b.n›"), Extract));
+            controls.Add(("inline, " + kind, Program("let §c = b.n;\n    " + statement, "k - 2", "c"), Inline));
+        }
+
+        foreach (var (name, marked, kind) in controls)
+        {
+            var (result, problem) = await ApplyAsync(marked, kind, "");
+            if (problem is not null) { failures.Add($"{name}: {problem}"); continue; }
+            before.Add(RefactorHarness.Unmarked(marked).Text);
+            after.Add(result!);
+        }
         foreach (var (c, kind) in cases)
         {
-            var (after, problem) = await ApplyAsync(c.Marked, kind, c.TitleHas);
+            var (result, problem) = await ApplyAsync(c.Marked, kind, c.TitleHas);
             if (problem is not null) { failures.Add($"{c.Name}: {problem}"); continue; }
-
-            var before = Execute(dir, RefactorHarness.Unmarked(c.Marked).Text);
-            var now = Execute(dir, after!);
-            if (before != now)
-                failures.Add($"{c.Name}: it printed '{before.Out}' (exit {before.Exit}) and now prints '{now.Out}' (exit {now.Exit})");
+            before.Add(RefactorHarness.Unmarked(c.Marked).Text);
+            after.Add(result!);
         }
 
         Assert.True(failures.Count == 0, string.Join("\n", failures));
+
+        var dir = Path.Combine(_h.Directory, "run");
+        var was = Execute(dir, before);
+        var now = Execute(dir, after);
+
+        Assert.True(was.Exit == 0, was.Out);
+        Assert.Contains("== " + (before.Count - 1), was.Out, StringComparison.Ordinal);
+        Assert.Equal(was, now);
     }
+
 
     // ------------------------------------------------------------------ a package, a CRLF file, text that is not ASCII
 
@@ -551,6 +597,108 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         // Asked for by name, it says why there is nothing to inline.
         var asked = Assert.Single(await _h.ActionsAsync(uri, text, elsewhere, elsewhere, Inline));
         Assert.Contains("local", RefactorHarness.Reason(asked), StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------------------ an acting sibling evaluated first
+
+    private const string BoxDecls =
+        "class Box {\n    pub var n: int,\n    pub mut fn bump(): int { this.n = this.n + 1; return this.n; }\n    pub fn get(): int { return this.n; }\n}\n\n"
+        + "struct P { x: int, y: int }\nclass Q { x: int, y: int }\nenum Shape { Rect { w: int, h: int }, Dot }\n"
+        + "fn add(a: int, b: int): int { return a + b; }\nfn pair(x: int, y: int): int { return x * 10 + y; }\n\n";
+
+    /// <summary>A statement with two operands that are evaluated in a visible order: $A is the one that
+    /// acts (it changes <c>b.n</c>), $X the slot after it. One row for every kind of node that
+    /// evaluates more than one child, so that no kind is compared by its parent alone.</summary>
+    private static readonly (string Kind, string Statement)[] Sites =
+    [
+        ("f-string holes", "println(f\"{$A} {$X}\");"),
+        ("struct literal fields", "let p = P { x = $A, y = $X };\n    println(f\"{p.x} {p.y}\");"),
+        ("class literal fields", "let p = Q { x = $A, y = $X };\n    println(f\"{p.x} {p.y}\");"),
+        ("variant literal fields", "let p = Shape.Rect { w = $A, h = $X };\n    println(\"made\");"),
+        ("copy with changes", "let q = P { x = 0, y = 0 };\n    let p = q with { x = $A, y = $X };\n    println(f\"{p.x} {p.y}\");"),
+        ("array literal", "let xs = [$A, $X];\n    println(f\"{xs[0]} {xs[1]}\");"),
+        ("tuple literal", "let t = ($A, $X);\n    println(f\"{t.0} {t.1}\");"),
+        ("call arguments", "println(f\"{pair($A, $X)}\");"),
+        ("binary operator", "println(f\"{$A * 10 + $X}\");"),
+        ("comparison", "println(f\"{$A == $X}\");"),
+        ("index and target", "let g = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];\n    println(f\"{g[$A][$X]}\");"),
+        ("compound assignment", "var s = 100;\n    s += $A + $X;\n    println(f\"{s}\");"),
+        ("assignment through an index", "var xs = [0, 0, 0, 0, 0];\n    xs[$A] = $X;\n    println(f\"{xs[0]}{xs[1]}{xs[2]}{xs[3]}{xs[4]}\");"),
+        ("destructuring a tuple", "let (u, v) = ($A, $X);\n    println(f\"{u} {v}\");"),
+        ("return value pair", "println(f\"{(if (true) { $A } else { 0 }) + $X}\");"),
+    ];
+
+    private static string Program(string statement, string a, string x) =>
+        Head + BoxDecls + "fn main(): void {\n    let b = Box { n = 1 };\n    let k = 3;\n    " + statement.Replace("$A", a).Replace("$X", x) + "\n}\n";
+
+    [Fact]
+    public async Task A_sibling_that_acts_and_comes_first_stops_an_extraction()
+    {
+        var failures = new List<string>();
+        foreach (var (kind, statement) in Sites)
+            foreach (var slot in new[] { "b.n", "b.n + 1", "b.get()" })
+            {
+                var (_, problem) = await RefuseAsync(Program(statement, "b.bump()", "‹" + slot + "›"), Extract, "");
+                if (problem is not null) failures.Add($"{kind} / {slot}: {problem}");
+            }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    [Fact]
+    public async Task A_sibling_that_acts_and_comes_first_stops_an_inlining()
+    {
+        var failures = new List<string>();
+        foreach (var (kind, statement) in Sites)
+        {
+            var marked = Program("let §c = b.n;\n    " + statement, "b.bump()", "c");
+            var (_, problem) = await RefuseAsync(marked, Inline, "");
+            if (problem is not null) failures.Add($"{kind}: {problem}");
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    [Fact]
+    public async Task A_closure_that_changes_a_captured_variable_is_an_acting_sibling()
+    {
+        var program = Head + "fn main(): void {\n    var a = 1;\n    let f = () => { a = a + 1; return a; };\n    println(f\"{f()} {‹a + 0›}\");\n}\n";
+        var (_, problem) = await RefuseAsync(program, Extract, "");
+        Assert.Null(problem);
+    }
+
+    [Fact]
+    public async Task Siblings_that_cannot_be_seen_do_not_stop_the_same_edits()
+    {
+        var failures = new List<string>();
+        foreach (var (kind, statement) in Sites)
+        {
+            // A sibling that reads and computes only: nothing to order, so the refactoring is applied.
+            var (after, problem) = await ApplyAsync(Program(statement, "k - 2", "‹b.n›"), Extract, "");
+            if (problem is not null) failures.Add($"extract, {kind}: {problem}");
+            else if (!after!.Contains("let n = b.n;") && !after.Contains("let value = b.n;")) failures.Add($"extract, {kind}: {after}");
+
+            var (inlined, again) = await ApplyAsync(Program("let §c = b.n;\n    " + statement, "k * 2", "c"), Inline, "");
+            if (again is not null) failures.Add($"inline, {kind}: {again}");
+            else if (inlined!.Contains("let c")) failures.Add($"inline, {kind}: {inlined}");
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    [Fact]
+    public void Every_kind_of_syntax_node_has_a_verdict()
+    {
+        var missing = typeof(Lyric.AST.Node).Assembly.GetExportedTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(Lyric.AST.Node)))
+            .Where(t => !Lyric.Lsp.Analysis.RefactorNodeKinds.Has(t))
+            .Select(t => t.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(missing.Length == 0,
+            "decide what the refactorings may assume of: " + string.Join(", ", missing)
+            + " (add it to RefactorNodeKinds; until then they refuse around it)");
     }
 
     // ------------------------------------------------------------------ the runner

@@ -97,6 +97,7 @@ internal static class ExtractVariable
         if (f.NotAValueSite(expr, path) is { } place) return Outcome.Refused(place);
 
         var fx = f.Of(expr);
+        if (fx.Unknown) return Outcome.Refused("it holds something the refactoring does not understand (a macro, a quote, or a form it has no rule for)");
         if (fx.Leaves) return Outcome.Refused("it can leave the function or the loop ('return', 'break', 'continue', 'yield' or 'throw'), which a binding before the statement would do too early");
 
         if (fx.Acts && down.Take(down.Count - 1).Any(n => n is TryExpr))

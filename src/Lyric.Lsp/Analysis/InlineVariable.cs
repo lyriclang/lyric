@@ -88,6 +88,7 @@ internal static class InlineVariable
         if (unreplaceable) return Refuse($"'{variable.Name}' is used where an expression cannot be put, in a pattern or a type");
 
         var fx = f.Of(initializer);
+        if (fx.Unknown) return Refuse("its initializer holds something the refactoring does not understand");
         var many = uses.Count > 1;
         if (many && fx.Acts)
             return Refuse($"its initializer does something, and '{variable.Name}' is used {uses.Count} times: each use would do it again");

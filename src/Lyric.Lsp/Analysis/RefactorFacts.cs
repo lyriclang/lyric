@@ -20,6 +20,9 @@ internal sealed class Effects
     /// <summary>Output, calls, assignments, anything an observer outside the expression could see.</summary>
     public bool Acts;
 
+    /// <summary>The code holds something the analysis does not understand, so nothing may be assumed of it.</summary>
+    public bool Unknown;
+
     /// <summary>Arithmetic that panics on overflow or division by zero, a bounds check, a forced unwrap.</summary>
     public bool Traps;
 
@@ -315,18 +318,16 @@ internal sealed class RefactorFacts
                 return;
 
             case InterpolatedStringExpr text:
-                foreach (var segment in text.Segments)
-                    if (segment is InterpHole hole)
-                    {
-                        Scan(hole.Expr, fx);
-                        // A value of a type of the program is shown through its own conformance.
-                        if (!IsTextual(TypeOf(hole.Expr))) fx.Acts = true;
-                    }
-
+                foreach (var segment in text.Segments) Scan(segment, fx);
                 return;
 
-            case TryExpr or ThrowExpr or ComptimeExpr or QuoteExpr or MacroCallExpr or SpliceExpr or AtIdentifierExpr
-                or TypePathExpr or ComptimeIfExpr or ErrorExpr or LoopExpr or FieldByInfoExpr or PayloadByInfoExpr:
+            case InterpHole hole:
+                Scan(hole.Expr, fx);
+                // A value of a type of the program is shown through its own conformance.
+                if (!IsTextual(TypeOf(hole.Expr))) fx.Acts = true;
+                return;
+
+            case TryExpr or ThrowExpr:
                 foreach (var child in Walk(node)) Scan(child, fx);
                 fx.Acts = true;
                 if (node is ThrowExpr) fx.Leaves = true;
@@ -336,11 +337,6 @@ internal sealed class RefactorFacts
                 foreach (var child in Walk(node)) Scan(child, fx);
                 fx.Acts = true;
                 fx.Leaves = true;
-                return;
-
-            case DeferStmt or ErrorStmt or ImportStmt or ForInStmt:
-                foreach (var child in Walk(node)) Scan(child, fx);
-                fx.Acts = true;
                 return;
 
             case BindingStmt { LocalFunction: true }:
@@ -353,8 +349,22 @@ internal sealed class RefactorFacts
                 return;
 
             default:
-                foreach (var child in Walk(node)) Scan(child, fx);
-                return;
+                // Anything else is looked up: what is not known to be a plain container of its children, or
+                // an act, is not assumed to be anything.
+                switch (RefactorNodeKinds.Of(node.GetType()))
+                {
+                    case NodeVerdict.Container:
+                        foreach (var child in Walk(node)) Scan(child, fx);
+                        return;
+                    case NodeVerdict.Acts:
+                        foreach (var child in Walk(node)) Scan(child, fx);
+                        fx.Acts = true;
+                        return;
+                    default:
+                        fx.Unknown = true;
+                        fx.Acts = true;
+                        return;
+                }
         }
     }
 
@@ -447,6 +457,7 @@ internal sealed class RefactorFacts
     /// (<paramref name="other"/>) give the same result in either order.</summary>
     public static bool Commute(Effects moving, Effects other)
     {
+        if (moving.Unknown || other.Unknown) return false;
         // Two that act cannot trade places, and neither can one that acts and one that may panic: the
         // output before the panic is what tells the orders apart. Two that may only panic can: the
         // program that does is crashing either way, and a refusal here would stop nearly every
@@ -457,7 +468,8 @@ internal sealed class RefactorFacts
     }
 
     /// <summary>Whether what <paramref name="writer"/> writes is something <paramref name="reader"/> reads.</summary>
-    public static bool Disturbs(Effects writer, Effects reader) => Interferes(writer, reader);
+    public static bool Disturbs(Effects writer, Effects reader) =>
+        writer.Unknown || reader.Unknown || Interferes(writer, reader);
 
     private static bool Interferes(Effects writer, Effects reader) =>
         reader.ReadsLocals.Overlaps(writer.WritesLocals) || writer.WritesHeap && reader.ReadsHeap;
@@ -531,17 +543,26 @@ internal sealed class RefactorFacts
                 }
 
                 yield break;
-
-            case CallExpr { ArgumentNames: not null } call:
-                foreach (var other in Walk(call))
-                    if (!ReferenceEquals(other, child) && other is Expr) yield return other;
-                yield break;
         }
 
+        // The order of evaluation is the written one only where it is known to be. A call with named
+        // arguments, a literal of a struct, a variant or a copy with changes (fields are not
+        // necessarily evaluated as written), and a kind the analysis does not know: every other part
+        // may come first.
+        var anyOrder = parent is CallExpr { ArgumentNames: not null } or StructInitExpr or VariantInitExpr or WithExpr
+            || RefactorNodeKinds.Of(parent.GetType()) == NodeVerdict.Opaque;
+
+        // Every part counts, whatever its kind: the holes of an f-string and the fields of a literal
+        // are nodes of their own, not expressions, and are no less evaluated for it.
         foreach (var sibling in Walk(parent))
         {
-            if (ReferenceEquals(sibling, child)) yield break;
-            if (sibling is Expr or Stmt) yield return sibling;
+            if (ReferenceEquals(sibling, child))
+            {
+                if (anyOrder) continue;
+                yield break;
+            }
+
+            if (sibling is not TypeNode) yield return sibling;
         }
     }
 
