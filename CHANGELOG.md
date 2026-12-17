@@ -61,6 +61,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's
   fields; the brace after `): Point`, `struct`, `extend` and the like is a body, not a literal. After `p with {` the fields of
   `p` not yet written are offered.
+- **A release build of a package with a very large module finishes**: such a module was one C
+  unit, compiled on one core, and Lyric-Script's checker (15.6 MB of C) did not get through
+  `zig cc -O2 -g` within the build's 10-minute limit. A module whose C outweighs about 80,000
+  statements is now compiled in parts of about equal size, side by side; the parts are cut the
+  same way on every machine. The temporaries the compiler declares for itself carry no debug
+  information any more — a debugger never showed them —, and on large functions that information
+  took most of the C compiler's time. On one machine Lyric-Script's release build took 8 min 33 s
+  with the limit lifted, and 1 min 36 s now; its largest unit is 4.6 MB instead of 15.6 MB.
 
 ### Changed
 

@@ -25,25 +25,25 @@ lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx) {
 #line 7
     lyr_ty_app_main_Point q = {0};
 #line 7
-    lyr_ty_app_main_Point t1_s = {0};
+    LYR_NODEBUG lyr_ty_app_main_Point t1_s = {0};
 #line 7
-    lyr_ty_app_main_Point *t0 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t0 = NULL;
 #line 7
-    lyr_ty_app_main_Point *t1 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t1 = &t1_s;
 #line 7
-    lyr_ty_app_main_Point *t2 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t2 = NULL;
 #line 7
-    lyr_ty_app_main_Point *t3 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t3 = NULL;
 #line 7
-    int64_t t4 = 0;
+    LYR_NODEBUG int64_t t4 = 0;
 #line 7
-    int64_t t5 = 0;
+    LYR_NODEBUG int64_t t5 = 0;
 #line 7
-    int64_t t6 = 0;
+    LYR_NODEBUG int64_t t6 = 0;
 #line 7
-    lyr_ty_app_main_Point *t7 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t7 = NULL;
 #line 7
-    lyr_ty_app_main_Point *t8 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t8 = &t1_s;
 bb0:;
 #line 7
     t0 = &p;
@@ -80,67 +80,67 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 13
     lyr_ty_app_main_Segment s = {0};
 #line 13
-    lyr_ty_app_main_Point t2_s = {0};
+    LYR_NODEBUG lyr_ty_app_main_Point t2_s = {0};
 #line 13
-    lyr_ty_app_main_Point t6_s = {0};
+    LYR_NODEBUG lyr_ty_app_main_Point t6_s = {0};
 #line 13
-    lyr_ty_app_main_Segment t9_s = {0};
+    LYR_NODEBUG lyr_ty_app_main_Segment t9_s = {0};
 #line 13
-    int64_t t0 = 0;
+    LYR_NODEBUG int64_t t0 = 0;
 #line 13
-    int64_t t1 = 0;
+    LYR_NODEBUG int64_t t1 = 0;
 #line 13
-    lyr_ty_app_main_Point *t2 = &t2_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t2 = &t2_s;
 #line 13
-    lyr_ty_app_main_Point *t3 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t3 = NULL;
 #line 13
-    lyr_ty_app_main_Point *t4 = &t2_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t4 = &t2_s;
 #line 13
-    lyr_ty_app_main_Point *t5 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t5 = NULL;
 #line 13
-    lyr_ty_app_main_Point *t6 = &t6_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t6 = &t6_s;
 #line 13
-    int64_t t7 = 0;
+    LYR_NODEBUG int64_t t7 = 0;
 #line 13
-    lyr_ty_app_main_Point *t8 = &t6_s;
+    LYR_NODEBUG lyr_ty_app_main_Point *t8 = &t6_s;
 #line 13
-    lyr_ty_app_main_Segment *t9 = &t9_s;
+    LYR_NODEBUG lyr_ty_app_main_Segment *t9 = &t9_s;
 #line 13
-    lyr_ty_app_main_Point *t10 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t10 = NULL;
 #line 13
-    int64_t t11 = 0;
+    LYR_NODEBUG int64_t t11 = 0;
 #line 13
-    lyr_ty_app_main_Segment *t12 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Segment *t12 = NULL;
 #line 13
-    lyr_ty_app_main_Point *t13 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t13 = NULL;
 #line 13
-    int64_t t14 = 0;
+    LYR_NODEBUG int64_t t14 = 0;
 #line 13
-    int64_t t15 = 0;
+    LYR_NODEBUG int64_t t15 = 0;
 #line 13
-    uint8_t t16 = 0;
+    LYR_NODEBUG uint8_t t16 = 0;
 #line 13
-    int64_t t17 = 0;
+    LYR_NODEBUG int64_t t17 = 0;
 #line 13
-    lyr_ty_app_main_Segment *t18 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Segment *t18 = NULL;
 #line 13
-    lyr_ty_app_main_Point *t19 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t19 = NULL;
 #line 13
-    int64_t t20 = 0;
+    LYR_NODEBUG int64_t t20 = 0;
 #line 13
-    lyr_ty_app_main_Segment *t21 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Segment *t21 = NULL;
 #line 13
-    lyr_ty_app_main_Point *t22 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t22 = NULL;
 #line 13
-    int64_t t23 = 0;
+    LYR_NODEBUG int64_t t23 = 0;
 #line 13
-    int64_t t24 = 0;
+    LYR_NODEBUG int64_t t24 = 0;
 #line 13
-    lyr_ty_app_main_Point *t25 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t25 = NULL;
 #line 13
-    int64_t t26 = 0;
+    LYR_NODEBUG int64_t t26 = 0;
 #line 13
-    int64_t t27 = 0;
+    LYR_NODEBUG int64_t t27 = 0;
 bb0:;
 #line 13
     t0 = (int64_t)INT64_C(1);

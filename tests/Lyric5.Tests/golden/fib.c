@@ -14,31 +14,31 @@ int64_t lyr_app_main_fib(int64_t n) {
 #line 3
     LYR_STACK_CHECK();
 #line 3
-    int64_t t0 = 0;
+    LYR_NODEBUG int64_t t0 = 0;
 #line 3
-    int64_t t1 = 0;
+    LYR_NODEBUG int64_t t1 = 0;
 #line 3
-    uint8_t t2 = 0;
+    LYR_NODEBUG uint8_t t2 = 0;
 #line 3
-    int64_t t3 = 0;
+    LYR_NODEBUG int64_t t3 = 0;
 #line 3
-    int64_t t4 = 0;
+    LYR_NODEBUG int64_t t4 = 0;
 #line 3
-    int64_t t5 = 0;
+    LYR_NODEBUG int64_t t5 = 0;
 #line 3
-    int64_t t6 = 0;
+    LYR_NODEBUG int64_t t6 = 0;
 #line 3
-    int64_t t7 = 0;
+    LYR_NODEBUG int64_t t7 = 0;
 #line 3
-    int64_t t8 = 0;
+    LYR_NODEBUG int64_t t8 = 0;
 #line 3
-    int64_t t9 = 0;
+    LYR_NODEBUG int64_t t9 = 0;
 #line 3
-    int64_t t10 = 0;
+    LYR_NODEBUG int64_t t10 = 0;
 #line 3
-    int64_t t11 = 0;
+    LYR_NODEBUG int64_t t11 = 0;
 #line 3
-    int64_t t12 = 0;
+    LYR_NODEBUG int64_t t12 = 0;
 bb0:;
 #line 3
     t0 = n;
@@ -83,47 +83,47 @@ int64_t lyr_app_main_fibIter(int64_t n) {
 #line 8
     int64_t b = 0;
 #line 8
-    int64_t l3__range0 = 0;
+    LYR_NODEBUG int64_t l3__range0 = 0;
 #line 8
-    int64_t l4__last1 = 0;
+    LYR_NODEBUG int64_t l4__last1 = 0;
 #line 8
     int64_t i = 0;
 #line 8
     int64_t next = 0;
 #line 8
-    int64_t t0 = 0;
+    LYR_NODEBUG int64_t t0 = 0;
 #line 8
-    int64_t t1 = 0;
+    LYR_NODEBUG int64_t t1 = 0;
 #line 8
-    int64_t t2 = 0;
+    LYR_NODEBUG int64_t t2 = 0;
 #line 8
-    int64_t t3 = 0;
+    LYR_NODEBUG int64_t t3 = 0;
 #line 8
-    int64_t t4 = 0;
+    LYR_NODEBUG int64_t t4 = 0;
 #line 8
-    int64_t t5 = 0;
+    LYR_NODEBUG int64_t t5 = 0;
 #line 8
-    uint8_t t6 = 0;
+    LYR_NODEBUG uint8_t t6 = 0;
 #line 8
-    int64_t t7 = 0;
+    LYR_NODEBUG int64_t t7 = 0;
 #line 8
-    int64_t t8 = 0;
+    LYR_NODEBUG int64_t t8 = 0;
 #line 8
-    int64_t t9 = 0;
+    LYR_NODEBUG int64_t t9 = 0;
 #line 8
-    int64_t t10 = 0;
+    LYR_NODEBUG int64_t t10 = 0;
 #line 8
-    int64_t t11 = 0;
+    LYR_NODEBUG int64_t t11 = 0;
 #line 8
-    int64_t t12 = 0;
+    LYR_NODEBUG int64_t t12 = 0;
 #line 8
-    int64_t t13 = 0;
+    LYR_NODEBUG int64_t t13 = 0;
 #line 8
-    int64_t t14 = 0;
+    LYR_NODEBUG int64_t t14 = 0;
 #line 8
-    int64_t t15 = 0;
+    LYR_NODEBUG int64_t t15 = 0;
 #line 8
-    uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 bb0:;
 #line 8
     t0 = (int64_t)INT64_C(0);
@@ -196,21 +196,21 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 19
     LYR_STACK_CHECK();
 #line 19
-    int64_t t0 = 0;
+    LYR_NODEBUG int64_t t0 = 0;
 #line 19
-    int64_t t1 = 0;
+    LYR_NODEBUG int64_t t1 = 0;
 #line 19
-    int64_t t2 = 0;
+    LYR_NODEBUG int64_t t2 = 0;
 #line 19
-    int64_t t3 = 0;
+    LYR_NODEBUG int64_t t3 = 0;
 #line 19
-    uint8_t t4 = 0;
+    LYR_NODEBUG uint8_t t4 = 0;
 #line 19
-    int64_t t5 = 0;
+    LYR_NODEBUG int64_t t5 = 0;
 #line 19
-    int64_t t6 = 0;
+    LYR_NODEBUG int64_t t6 = 0;
 #line 19
-    int64_t t7 = 0;
+    LYR_NODEBUG int64_t t7 = 0;
 bb0:;
 #line 19
     t0 = (int64_t)INT64_C(10);

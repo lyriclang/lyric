@@ -50,6 +50,16 @@
 #  define LYR_UNLIKELY(x) (x)
 #endif
 
+/* A variable the compiler made — a temporary, its storage, a loop's hidden counter — carries no
+ * debug information: a debugger shows the program's names only, and tracking where each of
+ * thousands of temporaries lives is what made an optimized large function take most of its compile
+ * time in the debug-info passes. gcc knows no such attribute. */
+#if defined(__clang__)
+#  define LYR_NODEBUG __attribute__((nodebug))
+#else
+#  define LYR_NODEBUG
+#endif
+
 /* Writes `panic [code]: message` and the backtrace of the calling thread to the configured error
  * writer, calls the hook, and exits with 101. A panic on one thread ends the whole process. */
 LYR_RT_API LYR_NORETURN LYR_PRINTF(2, 3) void lyr_panic(const char *code, const char *format, ...);
