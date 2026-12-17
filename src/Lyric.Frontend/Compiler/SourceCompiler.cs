@@ -222,7 +222,8 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
-            cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report);
+            cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report,
+            queryMarker: options.IdeQuery ? options.QueryMarker : null);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -875,6 +876,11 @@ public sealed record CompilerOptions
     /// <summary>Fast interactive query mode (completion/signatureHelp): skips lints, warning passes,
     /// doc-link checks, comptime site hoisting/evaluation, and lowering after type checking.</summary>
     public bool IdeQuery { get; init; }
+
+    /// <summary>With <see cref="IdeQuery"/>: the text an editor put where the cursor is. The checker
+    /// notes which type the position of the name containing it expects, and offers a way to ask
+    /// whether a symbol's type fits it (<see cref="TypeResult.Expectation"/>). <c>null</c> notes nothing.</summary>
+    public string? QueryMarker { get; init; }
 
     /// <summary>Where phase reports go. <c>null</c> means nobody is listening, and the compiler
     /// then runs with no output dependency at all.</summary>

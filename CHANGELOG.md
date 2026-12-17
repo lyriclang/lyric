@@ -26,6 +26,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Auto-import knows the standard library:** a name that only a library module exports, `fileName` of `std.path`, is offered
   as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
   reaches.
+- **Completion puts the names that fit the position first:** where the position expects a type — an argument, the right
+  side of a typed `let` or an assignment, a `return`, a field of a literal, an array element, a comparison, a condition,
+  a parameter's default — values of exactly that type come first, then values accepted for it (`T` for `?T`, a conforming
+  type for an interface, an integer that widens), then names whose call gives one, then the rest in the order they had.
+  Members after a `.` are ranked the same way. Nothing is hidden, and the editor preselects the one local or parameter
+  that fits exactly when there is only one.
 
 ### Fixed
 
