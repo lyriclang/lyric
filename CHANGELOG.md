@@ -49,6 +49,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Renaming a struct works when an importer writes a literal through an alias** (`import m { P as Q }; Q { x = 1 }`), and
   renaming the alias, from the clause or from the literal, follows the literals, also for an import inside a block and only
   within that block.
+- **Renaming an enum rewrites the enum in `Shape.Rect { … }` too,** also behind a module (`shapes.Shape.Rect`) and in
+  unit and tuple variants; a qualifier written through an alias stays and follows the alias. Each name of such an initializer
+  or pattern answers for itself: the cursor on `Shape` renames, hovers, jumps to and lists the enum, on `Rect` the variant.
+- **A rename that would collide is refused with the declaration it collides with:** a field, variant or function given the
+  name of a sibling, a name an importing file already has, and a local given a name that is bound in its block or would
+  hide a parameter, a function or a pattern binding used after it (or that a local would capture at a use).
+- **`let Q { x } = v` over a struct imported `as Q` no longer asks for an `else`.**
 - **Renaming a method that stands in a conformance is refused with the reason:** the interface's method and each
   implementation are separate declarations, and renaming one alone broke every conformance.
 - **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's

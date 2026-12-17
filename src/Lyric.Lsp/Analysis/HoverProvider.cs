@@ -58,6 +58,13 @@ public static class HoverProvider
         // carries one — a literal knows its type, the argument list around it does not.
         for (var i = path.Count - 1; i >= 0; i--)
         {
+            // A name before a variant's in 'Shape.Rect { … }' is the enum's, or a module's.
+            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifier)
+                return NodeFinder.QualifierSymbol(model, path[i], qualifier) is { } named
+                    && Describe(model, named, type: null) is { } qualified
+                    ? new HoverResult(qualified, NodeFinder.PathSpansOf(path[i])[qualifier])
+                    : null;
+
             if (Describe(model, path[i]) is { } markdown)
                 return new HoverResult(markdown, path[i].Span);
         }

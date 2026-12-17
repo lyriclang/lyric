@@ -3,6 +3,7 @@ using Lyric.Compiler;
 using Lyric.Core;
 using Lyric.Lexing;
 using Lyric.Resolver;
+using Lyric.Sema;
 
 namespace Lyric.Lsp.Analysis;
 
@@ -135,18 +136,6 @@ public static class RenameProvider
                 }
             }
 
-            // 'Shape.Rect(x)': the enum's name stands in the pattern as a qualifier, and no node
-            // of its own records it.
-            if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } owner && use is VariantPattern { PathSpans.Length: >= 2 } qualified
-                && bound is EnumVariantSymbol written && ReferenceEquals(owner.Members.LookupLocal(written.Name), written)
-                && !model.Compilation.IsSynthesized(use.Span.File))
-            {
-                var qualifier = qualified.PathSpans[^2];
-                if (qualifier.File.IsValid && (sources.Slice(qualifier).SequenceEqual(symbol.Name.AsSpan())
-                    || !WrittenThroughAlias(model, symbol, qualifier)))
-                    edits.Add(new ReferenceSite(qualifier.File, qualifier));
-            }
-
             if (!ReferenceEquals(ReferenceProvider.Target(bound), symbol)) continue;
             if (ReferenceEquals(symbol.Declaration, use)) continue;
             if (!visited.Add(use)) continue;
@@ -196,6 +185,12 @@ public static class RenameProvider
             edits.Add(new ReferenceSite(span.Value.File, span.Value, text));
         }
 
+        // 'Shape.Rect { … }' and 'Shape.Rect(x)': the enum stands in them as a qualifier that no
+        // table records. One written through an alias is the alias's and stays.
+        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } renamedEnum)
+            foreach (var qualifier in ReferenceProvider.Qualifiers(model, renamedEnum))
+                edits.Add(new ReferenceSite(qualifier.File, qualifier));
+
         // The import clauses. 'import util { value }' declares a binding rather than using the
         // target, so no table above carries it — but the NAME stands in the text and must follow
         // the rename, or every importer breaks.
@@ -243,6 +238,11 @@ public static class RenameProvider
             .DistinctBy(site => (site.File, site.Span.Start, site.Span.End))
             .ToList();
 
+        // The new name must not already mean something where the old one stood, nor mean something
+        // different at the places it is written.
+        if (newName is not null && Collision(model, symbol, declaration, newName, deduplicated) is { } clash)
+            return Refuse(clash);
+
         // Whatever the tables said, an edit is written over TEXT: where that text is not the old
         // name, the edit would corrupt the program. Better no rename than a wrong one.
         foreach (var site in deduplicated)
@@ -262,7 +262,11 @@ public static class RenameProvider
                         + "needs a lyric.toml");
         }
 
-        var range = new RenameRange(NameSpans.Of(node) ?? node.Span, symbol.Name);
+        // On a qualifier the range is that name, not the one the node answers for.
+        var qualifierAt = NodeFinder.QualifierAt(node, offset);
+        var range = new RenameRange(
+            qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt] : NameSpans.Of(node) ?? node.Span,
+            symbol.Name);
         return (deduplicated, range, null);
 
         static (IReadOnlyList<ReferenceSite>?, RenameRange?, string?) Refuse(string why) =>
@@ -301,6 +305,16 @@ public static class RenameProvider
         {
             if ((model.Types.RefOf(path[i]) ?? model.Binding.Resolve(path[i])) is not { } symbol) continue;
 
+            // A qualifier before a variant's name, written through an alias of the enum.
+            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifierIndex)
+            {
+                var written = NodeFinder.PathSpansOf(path[i])[qualifierIndex];
+                return NodeFinder.QualifierSymbol(model, path[i], qualifierIndex) is { } enumSymbol
+                    && AliasWritten(model, root, enumSymbol, written) is { } viaQualifier
+                    ? (viaQualifier, written)
+                    : null;
+            }
+
             if (!NodeFinder.Answers(path[i], symbol, file, offset) || NameSpans.Of(path[i]) is not { } name)
                 return null;
 
@@ -317,6 +331,135 @@ public static class RenameProvider
 
         return null;
     }
+
+    /// <summary>
+    /// Why the new name cannot stand where the old one does, or <c>null</c>.
+    ///
+    /// <para>Three ways a rename ruins a program without an unwritten place: the name is taken in the
+    /// scope the declaration lives in (a second field, a sibling variant, a local of the same block);
+    /// it is a local that would then SHADOW another binding at one of the uses, which still compiles
+    /// and means something else; or it is a top-level name that a local of that name would then
+    /// CAPTURE at a use. The tables hold every binding and every use, so each is a pass over them —
+    /// the same walk the rename already makes — instead of a second compile of the package.</para>
+    ///
+    /// <para>Conservative where it must be: a local counts from its block's start to its end, however
+    /// narrow the scope the language gives it, so a refusal can be too wide and a rename never is.</para>
+    /// </summary>
+    private static string? Collision(
+        SemanticModel model, Symbol symbol, Node declaration, string newName, IReadOnlyList<ReferenceSite> edits)
+    {
+        if (newName == symbol.Name) return null;
+        var sources = model.Compilation.Sources;
+
+        if (symbol is LocalSymbol or ParameterSymbol)
+            return LocalCollision(model, symbol, declaration, newName);
+
+        var (sibling, inModule) = SiblingNamed(model, symbol, newName);
+        if (sibling is not null && !ReferenceEquals(sibling, symbol))
+            return $"'{newName}' is already declared {DeclaredAt(sources, sibling)}";
+
+        if (!inModule) return null;
+
+        // Another module that imports the name has its own scope for the new one.
+        foreach (var file in edits.Select(e => e.File).Distinct())
+        {
+            var module = ModuleOf(model, file);
+            if (module is not null && module.Members.LookupLocal(newName) is { } taken && !ReferenceEquals(taken, symbol))
+                return $"'{newName}' is already declared {DeclaredAt(sources, taken)}, in a file that uses '{symbol.Name}'";
+        }
+
+        // A local of the new name, in scope at a use, would take the use for itself.
+        var locals = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        foreach (var (_, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+            if (bound is LocalSymbol or ParameterSymbol && bound.Name == newName) locals.Add(bound);
+
+        foreach (var local in locals)
+        {
+            if (local.Declaration is not { } at || !at.Span.File.IsValid || ScopeOf(model, at) is not { } scope) continue;
+            foreach (var edit in edits)
+                if (edit.File == scope.File && edit.Span.Start >= at.Span.Start && edit.Span.End <= scope.End
+                    && edit.Span.Start >= scope.Start)
+                    return $"a local '{newName}' ({Where(sources, at.Span)}) is in scope at {Where(sources, edit.Span)} "
+                        + $"and would take the place of '{symbol.Name}' there";
+        }
+
+        return null;
+    }
+
+    private static string? LocalCollision(SemanticModel model, Symbol symbol, Node declaration, string newName)
+    {
+        var sources = model.Compilation.Sources;
+        if (ScopeOf(model, declaration) is not { } scope) return null;
+
+        foreach (var (node, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+        {
+            if (bound.Name != newName || ReferenceEquals(bound, symbol)) continue;
+            if (node.Span.File != scope.File || node.Span.Start < scope.Start || node.Span.End > scope.End) continue;
+
+            var declares = ReferenceEquals(bound.Declaration, node) && bound is LocalSymbol or ParameterSymbol;
+            var uses = node is IdentifierExpr or NamedType && node.Span.Start >= declaration.Span.Start
+                && bound is not (FieldSymbol or EnumVariantSymbol or ModuleSymbol);
+            if (!declares && !uses) continue;
+
+            return declares
+                ? $"'{newName}' is already declared {DeclaredAt(sources, bound)}, in the same scope"
+                : $"'{newName}' is already used at {Where(sources, node.Span)}, where '{symbol.Name}' would hide it";
+        }
+
+        return null;
+    }
+
+    /// <summary>The span a local or a parameter is visible in, widened to its whole block or
+    /// function.</summary>
+    private static Span? ScopeOf(SemanticModel model, Node declaration)
+    {
+        var file = declaration.Span.File;
+        if (!file.IsValid) return null;
+
+        Module? root = null;
+        foreach (var module in model.Compilation.Modules)
+            if (model.Compilation.AstOf(module).Span.File == file) root = model.Compilation.AstOf(module);
+        if (root is null) return null;
+
+        var isParameter = declaration is Param or LambdaParam;
+        var path = NodeFinder.PathAt(root, file, declaration.Span.Start);
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            if (isParameter && path[i] is FunctionDecl or LambdaExpr) return path[i].Span;
+            if (!isParameter && path[i] is Block or FunctionDecl or LambdaExpr) return path[i].Span;
+        }
+
+        return root.Span;
+    }
+
+    /// <summary>The symbol of that name declared beside this one, and whether the scope is a
+    /// module's (a type's members and a variant's fields are the others).</summary>
+    private static (Symbol? Sibling, bool InModule) SiblingNamed(SemanticModel model, Symbol symbol, string newName)
+    {
+        foreach (var module in model.Compilation.Modules)
+        {
+            if (module.Members.Symbols.Any(s => ReferenceEquals(s, symbol)))
+                return (module.Members.LookupLocal(newName), true);
+
+            foreach (var member in module.Members.Symbols)
+            {
+                if (member is not TypeSymbol type) continue;
+                if (type.Members.Symbols.Any(s => ReferenceEquals(s, symbol)))
+                    return (type.Members.LookupLocal(newName), false);
+
+                foreach (var variant in type.Members.Symbols.OfType<EnumVariantSymbol>())
+                    if (variant.Fields.Any(f => ReferenceEquals(f, symbol)))
+                        return (variant.Fields.FirstOrDefault(f => f.Name == newName), false);
+            }
+        }
+
+        return (null, false);
+    }
+
+    private static string DeclaredAt(Core.SourceManager sources, Symbol symbol) =>
+        symbol.Declaration is { } at && at.Span.File.IsValid
+            ? $"at {Where(sources, at is INamedDecl named && named.NameSpan.File.IsValid ? named.NameSpan : at.Span)}"
+            : "here";
 
     /// <summary>
     /// Whether the text written at <paramref name="span"/> is the name of an import binding that
@@ -509,6 +652,13 @@ public static class RenameProvider
             var text = newName is not null && shorthandValues.Contains(use) ? $"{oldName} = {newName}" : null;
             edits.Add(new ReferenceSite(span.Value.File, span.Value, text));
         }
+
+        // 'S.Rect { … }' through an alias of the enum: the alias stands as a qualifier no table records.
+        if (target is TypeSymbol { Kind: TypeSymbolKind.Enum } aliasedEnum)
+            foreach (var qualifier in ReferenceProvider.Qualifiers(model, aliasedEnum, oldName))
+                if (qualifier.File == binding.Declaration?.Span.File
+                    && (within is not { } extent || (qualifier.Start >= extent.Start && qualifier.End <= extent.End)))
+                    edits.Add(new ReferenceSite(qualifier.File, qualifier));
 
         var leaf = binding.Declaration is ImportDecl { Clause: ImportSelective selective }
             ? FindAliasLeaf(selective.EffectiveItems(), oldName, target.Name)

@@ -606,4 +606,262 @@ public sealed class RenameGapTests : IDisposable
         var files = Go("app.lyr", "bye(): int", 0, "leave");
         Assert.Contains("p.leave()", files["app.lyr"]);
     }
+
+    // ------------------------------------------------------------------ the enum before a variant
+
+    private const string FormFile =
+        "pub enum Shape { Rect { w: int, h: int }, Dot, Circle(int), }\n";
+
+    private const string FormUse =
+        "import app.shapes;\nimport app.shapes { Shape };\nimport app.shapes { Shape as S };\n\n"
+        + "fn a(): Shape { let w = 1; return Shape.Rect { w, h = 2 }; }\n"
+        + "fn b(): Shape { return shapes.Shape.Rect { w = 1, h = 2 }; }\n"
+        + "fn c(): Shape { return S.Rect { w = 1, h = 2 }; }\n"
+        + "fn d(): Shape { return Shape.Dot; }\n"
+        + "fn e(): Shape { return Shape.Circle(1); }\n"
+        + "fn f(): Shape { return shapes.Shape.Dot; }\n"
+        + "fn g(s: Shape): int {\n"
+        + "    return match (s) {\n"
+        + "        Shape.Rect { w, h } => w + h,\n"
+        + "        shapes.Shape.Circle(r) => r,\n"
+        + "        S.Dot => 0,\n"
+        + "    };\n"
+        + "}\n\n"
+        + "fn main(): int { let _ = a(); let _ = b(); let _ = c(); let _ = d(); let _ = e(); let _ = f(); return g(.Dot); }\n";
+
+    private void WriteForms()
+    {
+        Write("shapes.lyr", FormFile);
+        Write("main.lyr", FormUse);
+    }
+
+    [Fact]
+    public void An_enum_renames_with_the_qualifier_of_every_variant_form_written_with_it()
+    {
+        WriteForms();
+        var files = Go("shapes.lyr", "Shape {", 0, "Form");
+        var main = files["main.lyr"];
+
+        Assert.Contains("import app.shapes { Form };", main);
+        Assert.Contains("import app.shapes { Form as S };", main);
+        Assert.Contains("return Form.Rect { w, h = 2 };", main);
+        Assert.Contains("return shapes.Form.Rect { w = 1, h = 2 };", main);
+        Assert.Contains("return S.Rect { w = 1, h = 2 };", main); // through the alias: stays
+        Assert.Contains("return Form.Dot;", main);
+        Assert.Contains("return Form.Circle(1);", main);
+        Assert.Contains("return shapes.Form.Dot;", main);
+        Assert.Contains("Form.Rect { w, h } => w + h", main);
+        Assert.Contains("shapes.Form.Circle(r) => r", main);
+        Assert.Contains("S.Dot => 0", main);
+    }
+
+    [Fact]
+    public void An_alias_of_an_enum_renames_with_the_qualifiers_written_through_it()
+    {
+        WriteForms();
+        var files = Go("main.lyr", "as S }", 3, "T");
+        var main = files["main.lyr"];
+
+        Assert.Contains("import app.shapes { Shape as T };", main);
+        Assert.Contains("return T.Rect { w = 1, h = 2 };", main);
+        Assert.Contains("T.Dot => 0", main);
+        Assert.Contains("return Shape.Rect { w, h = 2 };", main);
+    }
+
+    [Fact]
+    public void An_alias_of_an_enum_renames_from_the_qualifier_that_uses_it()
+    {
+        WriteForms();
+        var files = Go("main.lyr", "S.Rect {", 0, "T");
+        Assert.Contains("import app.shapes { Shape as T };", files["main.lyr"]);
+        Assert.Contains("return T.Rect { w = 1, h = 2 };", files["main.lyr"]);
+    }
+
+    [Fact]
+    public void The_cursor_on_the_enum_of_a_variant_initializer_renames_the_enum_not_the_variant()
+    {
+        WriteForms();
+        var files = Go("main.lyr", "Shape.Rect { w, h = 2 }", 2, "Form");
+
+        Assert.Contains("pub enum Form {", files["shapes.lyr"]);
+        Assert.Contains("Rect { w: int, h: int }", files["shapes.lyr"]);
+        Assert.Contains("return Form.Rect { w, h = 2 };", files["main.lyr"]);
+    }
+
+    [Fact]
+    public void The_cursor_on_the_variant_of_a_variant_initializer_renames_the_variant_not_the_enum()
+    {
+        WriteForms();
+        var files = Go("main.lyr", "Shape.Rect { w, h = 2 }", 8, "Box");
+
+        Assert.Contains("pub enum Shape { Box {", files["shapes.lyr"]);
+        Assert.Contains("return Shape.Box { w, h = 2 };", files["main.lyr"]);
+        Assert.Contains("shapes.Shape.Box { w = 1", files["main.lyr"]);
+    }
+
+    /// <summary>Each name of <c>Shape.Rect { … }</c> answers for itself, in every query.</summary>
+    [Fact]
+    public void Each_name_of_a_variant_initializer_answers_for_itself()
+    {
+        WriteForms();
+        var result = Check();
+        Assert.True(result.Ok, Messages(result));
+        var model = result.Model!;
+        var main = DiagnosticMapper.FindFile(result.Sources, PathOf("main.lyr"));
+        var shapes = DiagnosticMapper.FindFile(result.Sources, PathOf("shapes.lyr"));
+        var root = RootOf(model, main);
+        var at = FormUse.IndexOf("Shape.Rect { w, h = 2 }", StringComparison.Ordinal);
+        var onEnum = at + 2;
+        var onVariant = at + 8;
+
+        // prepareRename answers the name under the cursor
+        var (enumRange, _) = RenameProvider.Prepare(model, root, main, onEnum, projectWide: true);
+        var (variantRange, _) = RenameProvider.Prepare(model, root, main, onVariant, projectWide: true);
+        Assert.Equal("Shape", enumRange!.Placeholder);
+        Assert.Equal(at, enumRange.Span.Start);
+        Assert.Equal("Rect", variantRange!.Placeholder);
+        Assert.Equal(at + 6, variantRange.Span.Start);
+
+        // definition: the enum's name, and the variant's
+        var enumAt = FormFile.IndexOf("Shape", StringComparison.Ordinal);
+        var variantAt = FormFile.IndexOf("Rect", StringComparison.Ordinal);
+        Assert.Equal(enumAt, DefinitionProvider.At(model, root, main, onEnum)!.NameSpan.Start);
+        Assert.Equal(variantAt, DefinitionProvider.At(model, root, main, onVariant)!.NameSpan.Start);
+
+        // hover
+        var enumHover = HoverProvider.At(model, root, main, onEnum)!;
+        var variantHover = HoverProvider.At(model, root, main, onVariant)!;
+        Assert.Equal(at, enumHover.Span.Start);
+        Assert.NotEqual(enumHover.Markdown, variantHover.Markdown);
+        Assert.Contains("Shape", enumHover.Markdown);
+        Assert.DoesNotContain("Rect", enumHover.Markdown);
+
+        // references: the enum's include the qualifiers, the variant's do not
+        var enumRefs = ReferenceProvider.At(model, root, main, onEnum, includeDeclaration: true)!;
+        Assert.Contains(enumRefs, r => r.File == main && r.Span.Start == at);
+        Assert.Contains(enumRefs, r => r.File == shapes && r.Span.Start == enumAt);
+        var variantRefs = ReferenceProvider.At(model, root, main, onVariant, includeDeclaration: true)!;
+        Assert.DoesNotContain(variantRefs, r => r.File == main && r.Span.Start == at);
+        Assert.Contains(variantRefs, r => r.File == shapes && r.Span.Start == variantAt);
+    }
+
+    [Fact]
+    public void A_module_name_before_the_enum_answers_nothing_to_rename()
+    {
+        WriteForms();
+        var result = Check();
+        var main = DiagnosticMapper.FindFile(result.Sources, PathOf("main.lyr"));
+        var model = result.Model!;
+        var onModule = FormUse.IndexOf("shapes.Shape.Rect", StringComparison.Ordinal) + 2;
+
+        var (range, refusal) = RenameProvider.Prepare(model, RootOf(model, main), main, onModule, projectWide: true);
+
+        Assert.Null(range);
+        Assert.NotNull(refusal);
+    }
+
+    // ------------------------------------------------------------------ a name that is taken
+
+    [Fact]
+    public void A_field_is_refused_the_name_of_its_sibling()
+    {
+        Write("app.lyr", "pub struct Point { pub x: int, pub y: int, }\n\nfn main(): int { let p = Point { x, y = 2 }; return p.y; }\n"
+            .Replace("{ x, y = 2 }", "{ x = 1, y = 2 }"));
+        var refusal = Refused("app.lyr", "x: int", 0, "y");
+        Assert.Contains("'y' is already declared", refusal);
+    }
+
+    [Fact]
+    public void A_variant_field_is_refused_the_name_of_its_sibling()
+    {
+        WriteForms();
+        var refusal = Refused("shapes.lyr", "w: int", 0, "h");
+        Assert.Contains("'h' is already declared", refusal);
+    }
+
+    [Fact]
+    public void A_variant_is_refused_the_name_of_its_sibling()
+    {
+        WriteForms();
+        var refusal = Refused("shapes.lyr", "Rect {", 0, "Dot");
+        Assert.Contains("'Dot' is already declared", refusal);
+    }
+
+    [Fact]
+    public void A_function_is_refused_the_name_of_another_in_its_module()
+    {
+        Write("app.lyr", "fn one(): int { return 1; }\nfn two(): int { return 2; }\nfn main(): int { return one() + two(); }\n");
+        Assert.Contains("'two' is already declared", Refused("app.lyr", "one()", 0, "two"));
+    }
+
+    [Fact]
+    public void A_function_is_refused_a_name_an_importer_already_has()
+    {
+        Write("util.lyr", "pub fn value(): int { return 1; }\n");
+        Write("app.lyr", "import app.util { value };\n\nfn amount(): int { return 2; }\n\nfn main(): int { return value() + amount(); }\n");
+        Assert.Contains("'amount' is already declared", Refused("util.lyr", "value()", 0, "amount"));
+    }
+
+    [Fact]
+    public void A_local_is_refused_the_name_of_another_local_of_its_block()
+    {
+        Write("app.lyr", "fn main(): int {\n    let q = 1;\n    let moved = 2;\n    return q + moved;\n}\n");
+        Assert.Contains("'q' is already declared", Refused("app.lyr", "moved =", 0, "q"));
+    }
+
+    [Fact]
+    public void A_local_is_refused_the_name_of_a_parameter_it_would_hide()
+    {
+        Write("app.lyr", "fn f(n: int): int {\n    let m = n + 1;\n    return m + n;\n}\n\nfn main(): int { return f(1); }\n");
+        Assert.Contains("'n'", Refused("app.lyr", "m = n", 0, "n"));
+    }
+
+    [Fact]
+    public void A_local_is_refused_the_name_of_a_function_it_would_hide()
+    {
+        Write("app.lyr", "fn helper(): int { return 1; }\n\nfn main(): int {\n    let a = 1;\n    return a + helper();\n}\n");
+        Assert.Contains("'helper'", Refused("app.lyr", "a = 1", 0, "helper"));
+    }
+
+    [Fact]
+    public void A_local_is_refused_the_name_of_a_pattern_binding_it_would_hide()
+    {
+        Write("app.lyr",
+            "enum Opt { Some(int), None }\n\n"
+            + "fn main(): int {\n"
+            + "    let o = Opt.Some(2);\n"
+            + "    return match (o) {\n"
+            + "        .Some(v) => {\n"
+            + "            let w = v + 1;\n"
+            + "            w + v\n"
+            + "        },\n"
+            + "        .None => 0,\n"
+            + "    };\n"
+            + "}\n");
+        Assert.Contains("'v'", Refused("app.lyr", "w = v", 0, "v"));
+    }
+
+    [Fact]
+    public void A_function_is_refused_a_name_that_a_local_would_capture_at_a_call()
+    {
+        Write("app.lyr", "fn helper(): int { return 1; }\n\nfn g(): int {\n    let n = 1;\n    return n + helper();\n}\n\nfn main(): int { return g(); }\n");
+        Assert.Contains("a local 'n'", Refused("app.lyr", "helper()", 0, "n"));
+    }
+
+    [Fact]
+    public void A_name_that_means_nothing_else_where_it_stands_is_accepted()
+    {
+        // Two blocks that never see each other may both name a local 'k'; the parameter 'n' of
+        // another function is no part of this one.
+        Write("app.lyr",
+            "fn f(n: int): int { return n; }\n\n"
+            + "fn main(): int {\n"
+            + "    var total = 0;\n"
+            + "    if (true) { let a = 1; total = total + a; }\n"
+            + "    if (true) { let k = 2; total = total + k; }\n"
+            + "    return total + f(1);\n"
+            + "}\n");
+        var files = Go("app.lyr", "a = 1", 0, "k");
+        Assert.Contains("let k = 1; total = total + k;", files["app.lyr"]);
+    }
 }

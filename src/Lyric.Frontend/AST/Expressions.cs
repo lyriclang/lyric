@@ -295,6 +295,10 @@ public sealed record StructInitExpr(string[] Path, TypeNode[] TypeArguments, Str
     /// The segments before it qualify; only this one is the type's own name.</summary>
     public required Span NameSpan { get; init; }
 
+    /// <summary>Where each name of <see cref="Path"/> stands, the qualifiers included. Empty for an
+    /// initializer the compiler built.</summary>
+    public Span[] PathSpans { get; init; } = [];
+
     /// <summary><c>comptime for (f in fields&lt;T&gt;()) [f] = e</c> items beside the named
     /// fields; none in the common case.</summary>
     public StructInitRound[] Rounds { get; init; } = [];

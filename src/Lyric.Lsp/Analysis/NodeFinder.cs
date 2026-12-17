@@ -70,6 +70,50 @@ public static class NodeFinder
     /// <c>let p = Point { … }</c> reaches the <c>BindingStmt</c> and would answer <c>p</c>. Such a
     /// node counts only when the cursor is on its NAME.</para>
     /// </summary>
+    /// <summary>The names of the path an initializer or a variant pattern is written with.</summary>
+    internal static Span[] PathSpansOf(Node node) => node switch
+    {
+        StructInitExpr init => init.PathSpans,
+        VariantPattern pattern => pattern.PathSpans,
+        _ => [],
+    };
+
+    /// <summary>
+    /// Which name BEFORE the last one of an initializer's or a variant pattern's path the offset
+    /// stands on, or -1. <c>Shape.Rect { … }</c> is bound to the variant, and only its last name is
+    /// the variant's: the ones before qualify, and each answers for what it names itself.
+    /// </summary>
+    internal static int QualifierAt(Node node, int offset)
+    {
+        var spans = PathSpansOf(node);
+        for (var k = 0; k < spans.Length - 1; k++)
+            if (spans[k].File.IsValid && offset >= spans[k].Start && offset <= spans[k].End)
+                return k;
+        return -1;
+    }
+
+    /// <summary>The symbol a qualifier names: the enum of the variant, for the name just before the
+    /// variant's. A module name before that has no symbol here, and answers nothing.</summary>
+    internal static Symbol? QualifierSymbol(SemanticModel model, Node node, int index)
+    {
+        var spans = PathSpansOf(node);
+        if (index != spans.Length - 2) return null;
+        return (model.Types.RefOf(node) ?? model.Binding.Resolve(node)) is EnumVariantSymbol variant
+            ? EnumOf(model, variant)
+            : null;
+    }
+
+    /// <summary>The enum that declares a variant.</summary>
+    internal static TypeSymbol? EnumOf(SemanticModel model, EnumVariantSymbol variant)
+    {
+        foreach (var module in model.Compilation.Modules)
+            foreach (var symbol in module.Members.Symbols)
+                if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } type
+                    && ReferenceEquals(type.Members.LookupLocal(variant.Name), variant))
+                    return type;
+        return null;
+    }
+
     public static bool Answers(Node node, Symbol symbol, FileId file, int offset)
     {
         if (!ReferenceEquals(symbol.Declaration, node)) return true;
