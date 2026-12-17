@@ -15,11 +15,12 @@ public static class Semantics
     public static TypeResult Analyze(Compilation compilation, BindingResult binding,
         DiagnosticEngine de, bool singleProgram = true, bool ideQuery = false,
         CancellationToken cancellation = default, TypeResult? cachedTypes = null,
-        ICompilerProgress? progress = null)
+        ICompilerProgress? progress = null, string? queryMarker = null)
     {
         cancellation.ThrowIfCancellationRequested();
-        var checker = new TypeChecker(compilation, binding, de, cancellation, cachedTypes, progress);
+        var checker = new TypeChecker(compilation, binding, de, cancellation, cachedTypes, progress, queryMarker);
         var types = checker.Check();
+        checker.OfferExpectation(types);
 
         // A NESTING BOUND STOPS THE WHOLE PIPELINE, not just the checker. Both walkers below
         // recurse over the same tree the checker gave up on, and 'SemaRules.WalkExpr' proved it:

@@ -45,7 +45,7 @@ public static class CompletionProvider
         if (offset < 0 || offset > text.Length) return null;
 
         var marked = text.Insert(offset, Marker);
-        var result = SourceCompiler.Check(ScriptSource.FromBuffer(path, marked, moduleName), options with { IdeQuery = true });
+        var result = SourceCompiler.Check(ScriptSource.FromBuffer(path, marked, moduleName), options with { IdeQuery = true, QueryMarker = Marker });
         if (QueryCost.Of(result) is { } cost) measured?.Invoke(cost);
         if (result.Model is not { } model) return null;
 
@@ -97,16 +97,18 @@ public static class CompletionProvider
         {
             var localImports = LocalImportsAt(model, nodes, offset);
             var receiver = model.Types.TypeOf(member.Target);
+            var ranking = ExpectedRanking.For(model);
             return receiver switch
             {
                 NonValueType { Symbol: TypeSymbol type } =>
-                    Items(model, MemberFacts.OfType(model.Compilation, type, from, localImports), type.Name, snippetSupport, isMember: true),
+                    Items(model, MemberFacts.OfType(model.Compilation, type, from, localImports), type.Name, snippetSupport, isMember: true,
+                        ranking, ownerType: type),
 
                 NonValueType { Symbol: ModuleSymbol module } =>
                     Items(model, MemberFacts.OfModule(module, from).Select(
-                        s => new MemberCandidate(s, MemberSource.Own)), module.FullName, snippetSupport, isMember: false),
+                        s => new MemberCandidate(s, MemberSource.Own)), module.FullName, snippetSupport, isMember: false, ranking),
 
-                _ => InstanceItems(model, receiver, from, snippetSupport, localImports),
+                _ => InstanceItems(model, receiver, from, snippetSupport, localImports, ranking),
             };
         }
 
@@ -848,7 +850,7 @@ public static class CompletionProvider
 
     private static IReadOnlyList<CompletionItem>? InstanceItems(
         SemanticModel model, LyrType receiver, ModuleSymbol? from, bool snippetSupport,
-        IReadOnlyList<ModuleSymbol>? localImports = null)
+        IReadOnlyList<ModuleSymbol>? localImports = null, ExpectedRanking? ranking = null)
     {
         var definition = receiver switch
         {
@@ -866,11 +868,14 @@ public static class CompletionProvider
             MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from, localImports),
             definition.Name,
             snippetSupport,
-            isMember: true);
+            isMember: true,
+            ranking,
+            receiver: receiver);
     }
 
     private static IReadOnlyList<CompletionItem> Items(
-        SemanticModel model, IEnumerable<MemberCandidate> candidates, string owner, bool snippetSupport, bool isMember)
+        SemanticModel model, IEnumerable<MemberCandidate> candidates, string owner, bool snippetSupport, bool isMember,
+        ExpectedRanking? ranking = null, LyrType? receiver = null, TypeSymbol? ownerType = null)
     {
         var items = new List<CompletionItem>();
         foreach (var candidate in candidates)
@@ -883,7 +888,8 @@ public static class CompletionProvider
                 MemberSource.InterfaceDefault => "3",
                 _ => "2",
             };
-            items.Add(BuildItem(model, candidate.Symbol, candidate.Symbol.Name, detail, band, snippetSupport, isMember));
+            var item = BuildItem(model, candidate.Symbol, candidate.Symbol.Name, detail, band, snippetSupport, isMember);
+            items.Add(ranking?.Rank(item, candidate.Symbol, receiver, ownerType) ?? item);
         }
         return items;
     }

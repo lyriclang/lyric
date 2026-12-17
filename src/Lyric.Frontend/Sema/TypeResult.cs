@@ -40,6 +40,10 @@ public sealed class TypeResult
     /// </summary>
     public bool NestingExceeded { get; internal set; }
 
+    /// <summary>In a query that marked a position: what that position expects and how a symbol's
+    /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
+    public MarkerExpectation? Expectation { get; internal set; }
+
     private readonly Dictionary<Expr, LyrType> _types = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, Symbol> _refs = new(ReferenceEqualityComparer.Instance);
 
