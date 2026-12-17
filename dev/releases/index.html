@@ -120,6 +120,12 @@ or the leading <code>//!</code> lines, and <code>lyric fix</code> applies it, si
 <li><strong>Auto-import knows the standard library:</strong> a name that only a library module exports, <code>fileName</code> of <code>std.path</code>, is offered
 as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
 reaches.</li>
+<li><strong>Completion puts the names that fit the position first:</strong> where the position expects a type — an argument, the right
+side of a typed <code>let</code> or an assignment, a <code>return</code>, a field of a literal, an array element, a comparison, a condition,
+a parameter's default — values of exactly that type come first, then values accepted for it (<code>T</code> for <code>?T</code>, a conforming
+type for an interface, an integer that widens), then names whose call gives one, then the rest in the order they had.
+Members after a <code>.</code> are ranked the same way. Nothing is hidden, and the editor preselects the one local or parameter
+that fits exactly when there is only one.</li>
 <li><strong>Extract variable and inline variable in the editor:</strong> select one expression and &quot;Extract variable&quot; writes
 <code>let name = …;</code> before its statement and uses the name in its place; a second action replaces the same expression
 everywhere it occurs after that point, when that cannot change the result. With the cursor on a local <code>let</code> or one of
