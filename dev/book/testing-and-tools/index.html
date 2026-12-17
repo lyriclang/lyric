@@ -316,8 +316,19 @@ automatically — for example, adding a required struct field without a default 
 <h2 id="editor-and-debugger-lyric-lsp-lyric-dap">Editor and debugger (<code>lyric lsp</code>, <code>lyric dap</code>)<a class="heading-anchor" href="#editor-and-debugger-lyric-lsp-lyric-dap" aria-label="Link to this section">#</a></h2>
 <ul>
 <li><code>lyric lsp</code> runs the Language Server Protocol server over stdio (<code>--stdio</code>), providing live
-diagnostics, hover types and docs, go-to-definition, completion, rename, and <code>lyric fix</code> code
-actions.</li>
+diagnostics, hover types and docs, go-to-definition, completion, rename, and code actions. In the
+editor:
+<ul>
+<li><strong>Completion</strong> lists the names that fit the expected type first, and offers names that still
+need an <code>import</code>, writing it for you.</li>
+<li><strong>Rename</strong> follows a name through every module, pattern and shorthand, and refuses, naming the
+declaration, when the new name would collide.</li>
+<li><strong>Quick fixes</strong> write the repair a diagnostic names. <code>lyric fix</code> applies the safe ones from the
+command line; the others wait for your choice in the editor.</li>
+<li><strong>Extract variable</strong> (with one expression selected) and <strong>Inline variable</strong> (with the cursor on a
+local <code>let</code>) keep what the program does, and say why when they do not apply.</li>
+</ul>
+</li>
 <li><code>lyric dap</code> runs the Debug Adapter Protocol server backed by <code>lldb-dap</code>, supporting source-level
 breakpoints, stepping, and variable inspection.</li>
 </ul>
