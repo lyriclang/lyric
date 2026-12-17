@@ -94,7 +94,11 @@ payload form the variant does not have and a variant the enum does not have are 
 enum is refused (<code>LYR-SEM0029</code>).</li>
 <li><strong>Field.</strong> <code>Point { x = 0, y }</code> over a struct or a class names the type the scrutinee
 already has, reads the fields it names and no others, and matches when every field pattern
-does. <code>Point { x, y }</code> tests nothing and is irrefutable.</li>
+does. <code>Point { x, y }</code> tests nothing and is irrefutable. A type alias stands where the type's
+name does, in this form and in rule 5's qualified one — after <code>type C = Color;</code>, <code>C.Red</code> is
+<code>Color.Red</code> — and is the type it names (<a href="../../spec/03-types/#10-aliases">03 §10</a> rule 1): an alias of
+another type, or of another instance of the matched generic type (<code>type OS = Opt&lt;string&gt;;</code>
+over an <code>Opt&lt;int&gt;</code>), is refused (<code>LYR-SEM0029</code>).</li>
 <li><strong>Or.</strong> <code>P | Q</code> matches when either alternative does; the alternatives are tried in order.
 Every alternative binds the <strong>same names at the same types</strong> (<code>LYR-SEM0032</code>).</li>
 <li>A name binds <strong>once</strong> in a pattern (<code>LYR-SEM0097</code>): <code>.Rect { w = n, h = n }</code> is refused,
