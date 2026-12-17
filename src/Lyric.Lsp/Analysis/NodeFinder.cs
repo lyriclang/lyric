@@ -43,6 +43,11 @@ public static class NodeFinder
         {
             if (ReferenceEquals(symbol.Declaration, declaration)) return symbol;
 
+            // The fields of a struct variant stand in no scope of their own.
+            if (symbol is EnumVariantSymbol variant)
+                foreach (var field in variant.Fields)
+                    if (ReferenceEquals(field.Declaration, declaration)) return field;
+
             var nested = symbol switch
             {
                 TypeSymbol type => type.Members,

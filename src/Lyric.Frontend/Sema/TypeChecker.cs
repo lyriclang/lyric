@@ -12331,6 +12331,10 @@ public sealed class TypeChecker
                     $"duplicate field '{field.Name}' in initializer for variant '{ev.Name}'");
             if (Array.Find(decls, d => d.Name == field.Name) is { } fd)
             {
+                // As for a struct, the field written in an initializer is a use of the declared one.
+                if (Array.Find(ev.Fields, s => ReferenceEquals(s.Declaration, fd)) is { } variantField)
+                    _result.BindRef(field, variantField);
+
                 var ft = Substitute(ResolveType(fd.Type, enumTs.Members), subst);
                 CheckAssignable(field.Value, CheckExpr(field.Value, scope, ft), ft, field.Span);
             }

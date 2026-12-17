@@ -644,11 +644,16 @@ public sealed partial class Parser
                     {
                         var first = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name in 'with'");
                         var path = new List<string> { _sm.Slice(first.Span).ToString() };
+                        var fieldName = first.Span;
                         while (_buffer.Match(TokenKind.Dot))
-                            path.Add(_sm.Slice(_buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name after '.'").Span).ToString());
+                        {
+                            var next = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name after '.'");
+                            path.Add(_sm.Slice(next.Span).ToString());
+                            fieldName = next.Span;
+                        }
                         _buffer.Expect(TokenKind.Equal, "LYR-PAR0003", "expected '=' after the field in 'with'");
                         var value = ParseSubExpr();
-                        fields.Add(new WithField(path.ToArray(), value, Span.Union(first.Span, value.Span)));
+                        fields.Add(new WithField(path.ToArray(), value, Span.Union(first.Span, value.Span)) { NameSpan = fieldName });
                         if (!_buffer.Match(TokenKind.Comma)) break;
                     }
                     var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close 'with'");
@@ -771,7 +776,7 @@ public sealed partial class Parser
                 var span = Span.Union(cur.Span, name.Span);
                 if (_allowStructInit && _buffer.Check(TokenKind.LBrace) && InitializerBodyAhead(0))
                     return ParseStructInitFields([text], [], span, name.Span, implicitMember: true);
-                return new ImplicitMemberExpr(text, span);
+                return new ImplicitMemberExpr(text, span) { NameSpan = name.Span };
             }
             case TokenKind.Identifier when AtContextual("unsafe") && _buffer.Peek(1).TokenKind == TokenKind.LBrace:
                 return ParseUnsafeAsValue();

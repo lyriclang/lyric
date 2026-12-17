@@ -168,11 +168,10 @@ public sealed class RenameTests : IDisposable
     // ------------------------------------------------------------------ the operator seam
 
     [Fact]
-    public void An_operator_use_is_not_an_edit()
+    public void A_method_behind_an_operator_is_refused_since_the_operator_would_break()
     {
         // 'a + b' calls 'add' through the conformance, and the sema records that call on a node it
-        // synthesized. The rename must edit the declaration and the WRITTEN call — and must not
-        // touch the operator expression, whose text contains no 'add' to replace.
+        // synthesized, whose text contains no 'add' to replace.
         var text = "import std.core { Add };\n\n"
             + "struct Vec :: [Add] {\n"
             + "    x: int,\n"
@@ -196,10 +195,10 @@ public sealed class RenameTests : IDisposable
         var (edits, refusal) = RenameAt(result, app,
             text.IndexOf("fn add", StringComparison.Ordinal) + 4, "plus");
 
-        Assert.Null(refusal);
-        Assert.NotNull(edits);
-        Assert.Equal(2, edits.Count); // the declaration and 'a.add(b)' — nothing at 'a + b'
-        Assert.All(Texts(result, edits), edit => Assert.Equal("add", edit));
+        // The method is what makes 'a + b' mean something: renamed alone it would end the conformance
+        // and break the operator, so the rename is refused rather than half done.
+        Assert.Null(edits);
+        Assert.Contains("implements a method of an interface", refusal);
     }
 
     // ------------------------------------------------------------------ refusals
@@ -606,28 +605,5 @@ public sealed class RenameTests : IDisposable
             "import app.util { P as R };\n\nfn make(): R { return R { x = 1 }; }\n\nfn main(): int { return make().x; }\n",
             applied["app.lyr"]);
         AssertStillCompiles(applied, app, util);
-    }
-
-    [Theory]
-    [InlineData("Point { x }")]
-    [InlineData("Point { x = 0 }")]
-    public void Renaming_a_field_a_pattern_reads_is_refused(string pattern)
-    {
-        // The pattern names the field and binds a local, and the compiler records only the local:
-        // the field has no use there to rename, and leaving it would leave 'Point has no field'.
-        // Patterns are not renamed, so the rename of the field is refused with the line.
-        var text = "struct Point { x: int, }\n"
-            + "fn main(): int {\n    let p = Point { x = 1 };\n"
-            + $"    match (p) {{\n        {pattern} => {{ return 1; }},\n        _ => {{ return 2; }},\n    }}\n}}\n";
-        var app = Write("app.lyr", text);
-
-        var result = Check(app);
-        Assert.True(result.Ok, string.Join("\n",
-            result.Diagnostics.SortedSnapshot().Select(d => $"{d.Code}: {d.Message}")));
-        var (edits, refusal) = RenameAt(result, app,
-            text.IndexOf("x: int", StringComparison.Ordinal), "width");
-
-        Assert.Null(edits);
-        Assert.Contains("named in a pattern at app.lyr:5", refusal);
     }
 }

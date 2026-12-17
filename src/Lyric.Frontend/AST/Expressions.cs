@@ -38,7 +38,11 @@ public sealed record IdentifierExpr(string Name, Span Span) : Expr(Span)
 /// <summary><c>.Red</c>: a member of the type the position expects, the type unnamed.
 /// A unit variant as it stands; the callee of <c>.Num(3)</c>;
 /// what the sema binds it to says which. Without an expected enum type it is an error.</summary>
-public sealed record ImplicitMemberExpr(string Name, Span Span) : Expr(Span);
+public sealed record ImplicitMemberExpr(string Name, Span Span) : Expr(Span)
+{
+    /// <summary>Where the name after the dot stands. Not set for an expression a macro made.</summary>
+    public Span NameSpan { get; init; }
+}
 public sealed record AtIdentifierExpr(string Name, Expr[]? Arguments, Span Span) : Expr(Span); // Name INCLUDING the leading '@' (for example "@test"); Arguments == null when none were written
 public sealed record ThisExpr(Span Span) : Expr(Span);
 
@@ -315,7 +319,12 @@ public sealed record TypePathExpr(string[] Path, TypeNode[] TypeArguments, Span 
 /// <c>p</c> with the named fields replaced, <c>p</c> untouched; a path reaches into a struct
 /// held by value. The values see the old <c>p</c>.</summary>
 public sealed record WithExpr(Expr Target, WithField[] Fields, Span Span) : Expr(Span);
-public sealed record WithField(string[] Path, Expr Value, Span Span) : Node(Span);
+public sealed record WithField(string[] Path, Expr Value, Span Span) : Node(Span)
+{
+    /// <summary>Where the last name of <see cref="Path"/> stands — the field written to. Not set
+    /// for a field a macro made.</summary>
+    public Span NameSpan { get; init; }
+}
 
 public sealed record StructInitField(string Name, Expr Value, Span Span) : Node(Span)
 {

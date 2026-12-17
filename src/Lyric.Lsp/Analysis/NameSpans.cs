@@ -32,6 +32,11 @@ internal static class NameSpans
         TypePathExpr path => Valid(path.NameSpan),
         StructInitExpr init => Valid(init.NameSpan),
         StructInitField field => Valid(field.NameSpan),
+        ImplicitMemberExpr implicitMember => Valid(implicitMember.NameSpan),
+        VariantPattern variant => Valid(variant.NameSpan),
+        WithField with => Valid(with.NameSpan),
+        FieldPattern fieldPattern => Valid(fieldPattern.NameSpan),
+        BindingPattern binding => Valid(binding.Span),
         AttributeNode attribute => Valid(attribute.NameSpan),
 
         _ => null,
