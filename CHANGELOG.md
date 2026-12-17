@@ -34,6 +34,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   A block that names its own parameters (`extend<T :: Ordered> S<T>`) is unchanged, and so is an argument that meets the
   bound through another `extend`, in the same file or another module. **A program that was accepted before can now be
   refused:** drop the block, or give `X` the conformance.
+- **A program on macOS gives dead objects back that a number kept alive:** the collector of 5.1.0 reads a
+  stack at every byte, and on macOS the heap began at an address that two small numbers side by side can
+  spell. Such a pair kept the heap's first object alive, with all it refers to, for as long as the numbers
+  stood there. The heap now asks for an address no count or size is likely to give. No result was wrong and
+  no live object was lost; the program held memory longer than it had to.
 
 ---
 
