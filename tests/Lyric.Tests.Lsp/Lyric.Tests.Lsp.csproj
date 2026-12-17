@@ -4,6 +4,8 @@
     <ProjectReference Include="..\..\src\Lyric.Frontend\Lyric.Frontend.csproj" />
     <ProjectReference Include="..\..\src\Lyric5.Build\Lyric5.Build.csproj" />
     <ProjectReference Include="..\..\src\Lyric.Lsp\Lyric.Lsp.csproj" />
+    <!-- The driver builds the programs whose output a refactoring must leave as it was. -->
+    <ProjectReference Include="..\..\src\Lyric5\Lyric5.csproj" />
   </ItemGroup>
 
   <ItemGroup>
