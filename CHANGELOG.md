@@ -19,11 +19,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 The editor release, and the first minor of Lyric 5: completion and signature help answer in tens to hundreds of
 milliseconds in large packages — in one of 261 modules a completion went from 8.6 s to 44 ms, in its largest file from
 4.2 s to 0.34 s —, with extract and inline variable, more quick fixes, completion ranked by type and a rename that
-follows every use. The release profile builds packages with very large modules again. No rule of the language changes.
-
-**Known issue:** an optimized build (`--profile release`) of a large program can still lose a live object to the
-collector in rare cases. The first cause is fixed below and a second one is being traced; Lyric-Script's suite of 999
-cases passes 989 in a release build and all of them in a debug build. A debug build is not affected.
+follows every use. The release profile builds packages with very large modules again and no longer loses live objects to
+the collector: whoever ships a program built with `--profile release` should update and rebuild it. No rule of the
+language changes.
 
 ### Added
 
@@ -104,6 +102,12 @@ cases passes 989 in a release build and all of them in a debug build. A debug bu
   information any more — a debugger never showed them —, and on large functions that information
   took most of the C compiler's time. On one machine Lyric-Script's release build took 8 min 33 s
   with the limit lifted, and 1 min 36 s now; its largest unit is 4.6 MB instead of 15.6 MB.
+- **An optimized program no longer loses an object held in an enum whose variants differ in shape:**
+  where one variant keeps a reference and another a narrow field — a tag, an enum without payload,
+  a `bool` — in the same word, the C compiler at `-O2` could carry the reference as two halves in two
+  places, which no collector finds; a collection between them freed the object, and the program read
+  freed memory or crashed. The words of such an enum are now read and written whole. With both fixes
+  Lyric-Script's release build passes its 999 conformance cases on that machine, where it passed 938.
 
 ### Changed
 

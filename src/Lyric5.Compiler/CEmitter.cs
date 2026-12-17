@@ -807,7 +807,9 @@ public sealed partial class CEmitter
 
     /// <summary>
     /// An enum: the tag, four bytes, then the union of the variants' payloads, aligned
-    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone.
+    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone. Where a
+    /// payload holds a reference the union starts at a word, and the tag is declared a word wide:
+    /// the size and the offsets are the same.
     /// </summary>
     private ((int Size, int Align) Total, int UnionOffset) EnumLayout(IrTypeDef def)
     {
@@ -1956,7 +1958,9 @@ public sealed partial class CEmitter
         if (members.Count > 0 && IsWordEnum(index))
         {
             var words = (total.Size - unionOffset + 7) / 8;
-            _out.AppendLine($"struct {self} {{ uint32_t tag; uintptr_t as[{words}]; }};");
+            // The tag takes its whole word: four bytes and four of padding would start the rest of
+            // the value mid-word, and an optimizer copying that rest in pieces cuts its references.
+            _out.AppendLine($"struct {self} {{ uintptr_t tag; uintptr_t as[{words}]; }};");
             _out.AppendLine($"_Static_assert(sizeof({self}) == {total.Size}, \"layout of {self}\");");
             for (var tag = 0; tag < def.Variants.Length; tag++)
             {
@@ -1964,8 +1968,8 @@ public sealed partial class CEmitter
                 if (variant.FieldTypes.Length <= 1) continue;
                 var vname = StructName(def.Variants[tag]);
                 var vtok = TypeToken(def.Variants[tag].Value);
-                _out.AppendLine($"static inline {self} lyr_mk_{vtok}({vname} v) {{ union {{ {vname} v; uintptr_t w[{words}]; }} u = {{0}}; u.v = v; {self} r = {{ .tag = {tag} }}; for (int i = 0; i < {words}; i++) r.as[i] = u.w[i]; return r; }}");
-                _out.AppendLine($"static inline {vname} lyr_as_{vtok}(const {self} *e) {{ union {{ uintptr_t w[{words}]; {vname} v; }} u; for (int i = 0; i < {words}; i++) u.w[i] = e->as[i]; return u.v; }}");
+                _out.AppendLine($"static inline {self} lyr_mk_{vtok}({vname} v) {{ union {{ {vname} v; uintptr_t w[{words}]; }} u = {{0}}; u.v = v; {self} r = {{ .tag = {tag} }}; for (int i = 0; i < {words}; i++) {{ uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; }} return r; }}");
+                _out.AppendLine($"static inline {vname} lyr_as_{vtok}(const {self} *e) {{ union {{ uintptr_t w[{words}]; {vname} v; }} u; for (int i = 0; i < {words}; i++) {{ uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; }} return u.v; }}");
             }
             return;
         }
