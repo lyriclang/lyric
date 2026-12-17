@@ -21,6 +21,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   struct, or of another instance (`type OS = Opt<string>;` over an `Opt<int>`), is still refused, and the message names the
   alias written. In the editor the alias in a pattern hovers, jumps and renames as the alias: renaming the enum leaves
   `C.Red` alone, renaming `C` rewrites it.
+- **A bound a written instance breaks is refused in a field, a variant's payload and an alias without parameters:**
+  `struct H { f: S<X> }` with `struct S<T :: Ordered>` and an `X` that is not `Ordered` was accepted — also inside arrays,
+  optionals, tuples and function types, and for `struct W<U> { a: S<U> }` with an unbounded `U` — and ended as
+  `LYR-ICE0001` once a method that needs the bound was reached. Each is `LYR-SEM0028` now, once at the place it is written,
+  and for an alias without parameters at its declaration instead of at each use. **A program that was accepted before can
+  now be refused:** give the type parameter the bound (`U :: Ordered`) or write an instance that meets it.
 
 ---
 

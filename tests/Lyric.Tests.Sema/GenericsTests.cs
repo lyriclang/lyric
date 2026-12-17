@@ -408,4 +408,199 @@ public class GenericsTests
         var de = Diags("fn chain<T :: [Ord]>(x: T): T { return needOrd(x); }");
         Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics.Select(d => d.Code)));
     }
+
+    // --- a written instance meets its bounds where it is written: fields, payloads, aliases ---
+
+    private static IReadOnlyList<Diagnostic> Refusals(DiagnosticEngine de) =>
+        de.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+
+    private static void AssertOneBoundRefusal(DiagnosticEngine de, string where)
+    {
+        var errors = Refusals(de);
+        var one = Assert.Single(errors);
+        Assert.Equal("LYR-SEM0028", one.Code);
+        Assert.Contains(where, one.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("struct H { f: Sorted<Plain> }")]
+    [InlineData("class H { var f: Sorted<Plain>, }")]
+    [InlineData("enum H { A(Sorted<Plain>), B }")]
+    [InlineData("enum H { A { f: Sorted<Plain> }, B }")]
+    [InlineData("struct H { f: Sorted<Plain>[] }")]
+    [InlineData("struct H { f: ?Sorted<Plain> }")]
+    [InlineData("struct H { f: (int, Sorted<Plain>) }")]
+    [InlineData("struct H { f: fn(Sorted<Plain>) -> int }")]
+    [InlineData("struct H { f: fn(int) -> Sorted<Plain> }")]
+    [InlineData("type H = Sorted<Plain>;")]
+    [InlineData("type H = ?Sorted<Plain>;")]
+    [InlineData("type H = (int, Sorted<Plain>[]);")]
+    public void A_bound_a_written_instance_breaks_is_refused_where_it_is_written(string declaration)
+    {
+        // Once for the place — whether or not anything uses the type, and whatever is checked first.
+        // Comparing an optional of it with null has the compiler read its fields in a probe, which
+        // drops what it reports: the refusal must not be lost to that.
+        AssertOneBoundRefusal(Diags(declaration), "Plain");
+        AssertOneBoundRefusal(Diags(declaration + "\nfn use(h: ?H): bool { return h == null; }"), "Plain");
+    }
+
+    [Fact]
+    public void A_bound_a_field_breaks_is_said_once_even_when_a_method_reads_the_field_first()
+    {
+        var de = Diags("""
+            struct H { f: Sorted<Plain> }
+            fn use(h: ?H): bool {
+                if (h == null) { return false; }
+                return h.f.item.x == 1;
+            }
+            """);
+        AssertOneBoundRefusal(de, "Plain");
+    }
+
+    [Fact]
+    public void A_bound_a_field_a_payload_or_an_alias_breaks_is_refused_with_the_library_in_place()
+    {
+        // With the library the compiler checks synthesized members in probes, which read the fields
+        // of 'H' (an optional of it compared with null) before its own check does; what a probe
+        // reports is dropped, so the declaration's check must still say it.
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de) { ModuleLoader = Library.Loader(sm, de) };
+        comp.AddModule(new Parser(sm, sm.AddVirtual("test.lyr", """
+            struct X { v: int }
+            struct S<T :: Ordered> {
+                a: T,
+                fn lt(o: S<T>): bool { return this.a < o.a; }
+            }
+            struct H { f: S<X> }
+            class K { var f: S<X>, }
+            enum E { A(S<X>), B }
+            struct W<U> { a: S<U> }
+            type A = S<X>;
+
+            fn use(h: ?H, a: ?A): bool {
+                if (h == null) { return false; }
+                return h.f.lt(h.f);
+            }
+
+            fn main(): int { return if (use(null, null)) 1 else 0; }
+            """), de).ParseModule());
+        Semantics.Analyze(comp, comp.Resolve(), de);
+
+        var errors = Refusals(de);
+        Assert.Equal(5, errors.Count);
+        Assert.All(errors, d => Assert.Equal("LYR-SEM0028", d.Code));
+    }
+
+    [Fact]
+    public void An_alias_without_parameters_is_refused_once_at_its_declaration_not_at_each_use()
+    {
+        const string body = """
+            type A = Sorted<Plain>;
+            fn one(a: A): int { return 0; }
+            fn two(a: ?A, b: A[]): int { return 0; }
+            struct H { f: A }
+            """;
+        var de = Diags(body);
+        var error = Assert.Single(Refusals(de));
+        Assert.Equal("LYR-SEM0028", error.Code);
+        Assert.Equal((Prelude + "\n" + body).IndexOf("Plain>;", StringComparison.Ordinal), error.Span.Start);
+    }
+
+    [Fact]
+    public void An_alias_with_parameters_stays_checked_at_the_use()
+    {
+        var unused = Diags("type P<U> = Sorted<U>;");
+        Assert.False(unused.HasErrors, string.Join("; ", unused.Diagnostics));
+
+        var met = Diags("type P<U> = Sorted<U>;\nfn f(p: P<Num>): int { return 0; }");
+        Assert.False(met.HasErrors, string.Join("; ", met.Diagnostics));
+
+        var broken = Diags("type P<U> = Sorted<U>;\nfn f(p: P<Plain>): int { return 0; }\nfn g(p: P<Plain>): int { return 1; }");
+        // each use is its own place
+        Assert.Equal(2, Refusals(broken).Count);
+        Assert.All(Refusals(broken), d => Assert.Equal("LYR-SEM0028", d.Code));
+    }
+
+    [Fact]
+    public void A_type_parameter_without_the_bound_does_not_meet_it_in_a_field()
+    {
+        AssertOneBoundRefusal(Diags("struct W<U> { a: Sorted<U> }"), "'U'");
+
+        var met = Diags("struct W<U :: [Ord]> { a: Sorted<U> }");
+        Assert.False(met.HasErrors, string.Join("; ", met.Diagnostics));
+    }
+
+    [Fact]
+    public void A_field_whose_bounds_are_met_is_accepted_whatever_the_order_of_declaration()
+    {
+        var de = Diags("""
+            class Holder { var f: Sorted<Num>, var later: Later<Num>, var nodes: ?Node<Num>, }
+            class Node<T :: [Ord]> { var v: T, var next: ?Node<T>, var back: Node<T>[], }
+            class Later<T :: [Ord]> { var v: T, var home: ?Holder, }
+            enum Tree<T :: [Ord]> { Leaf, Branch(Tree<T>[], T), Named { left: Tree<T>[] } }
+            type Alias = Sorted<Num>;
+            struct Uses { a: Alias, t: Tree<Num> }
+            """);
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+    }
+
+    [Fact]
+    public void A_defaulted_type_parameter_and_Self_in_a_field_keep_working()
+    {
+        var de = Diags("""
+            struct Dflt<A, T :: [Ord] = Num> { a: A, v: T }
+            struct Mine { a: Dflt<int>, b: Dflt<int, Num> }
+            class Chain<T :: [Ord]> { var v: T, var next: ?Self, }
+            """);
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+    }
+
+    [Fact]
+    public void A_bound_met_by_an_extend_in_another_module_is_met_in_a_field()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        comp.AddModule(new Parser(sm, sm.AddVirtual("base.lyr",
+            "pub interface Ord { fn cmp(o: int): int; }\npub struct Plain { pub x: int }\npub struct Sorted<T :: [Ord]> { pub item: T }\n"), de).ParseModule(), "base");
+        comp.AddModule(new Parser(sm, sm.AddVirtual("ext.lyr",
+            "import base;\nextend base.Plain :: [base.Ord] { fn cmp(o: int): int { return this.x - o; } }\n"), de).ParseModule(), "ext");
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr",
+            "import base;\nimport ext;\nstruct H { f: base.Sorted<base.Plain> }\ntype A = base.Sorted<base.Plain>;\nenum E { V(base.Sorted<base.Plain>) }\n"), de).ParseModule());
+        var binding = comp.Resolve();
+        new TypeChecker(comp, binding, de).Check();
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+    }
+
+    [Fact]
+    public void A_field_naming_another_modules_bounded_type_is_checked_whichever_module_is_added_first()
+    {
+        const string library = "pub interface Ord { fn cmp(o: int): int; }\npub struct N :: [Ord] { pub x: int, pub fn cmp(o: int): int { return 0; } }\n"
+            + "pub class A<T :: [Ord]> { pub var v: T, pub var other: ?B<T>, }\npub class B<T :: [Ord]> { pub var v: T, pub var back: ?A<T>, }\n";
+        foreach (var libraryFirst in new[] { true, false })
+        {
+            var sm = new SourceManager();
+            var de = new DiagnosticEngine(sm);
+            var comp = new Compilation(sm, de);
+            var lib = new Parser(sm, sm.AddVirtual("lib.lyr", library), de).ParseModule();
+            var main = new Parser(sm, sm.AddVirtual("main.lyr",
+                "import lib { A, B, N };\nclass H { var x: A<N>, var y: B<N>, }\nstruct Bad { f: A<Bad2> }\nstruct Bad2 { y: int }\n"), de).ParseModule();
+            if (libraryFirst) { comp.AddModule(lib, "lib"); comp.AddModule(main); }
+            else { comp.AddModule(main); comp.AddModule(lib, "lib"); }
+            var binding = comp.Resolve();
+            new TypeChecker(comp, binding, de).Check();
+            var error = Assert.Single(Refusals(de));
+            Assert.Equal("LYR-SEM0028", error.Code);
+            Assert.Contains("Bad2", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void An_extend_of_an_unmet_instance_is_left_as_it_was()
+    {
+        // Undecided: the block's target is not checked, with or without a field of that type.
+        var de = Diags("extend Sorted<Plain> { fn twice(): int { return 2; } }");
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+    }
 }
