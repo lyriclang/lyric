@@ -67,6 +67,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   stack at word boundaries only, so it freed what such a reference held. Lyric-Script's release
   build failed `topwords.lyrs` every time on one machine; it no longer does. The collector now reads a
   stack at every byte.
+- **An optimized program no longer loses an object held in an enum whose variants differ in shape:**
+  where one variant keeps a reference and another a narrow field — a tag, an enum without payload,
+  a `bool` — in the same word, the C compiler at `-O2` could carry the reference as two halves in two
+  places, which no collector finds; a collection between them freed the object, and the program read
+  freed memory or crashed. The words of such an enum are now read and written whole. With both fixes
+  Lyric-Script's release build passes its 999 conformance cases on that machine, where it passed 938.
 
 ### Changed
 

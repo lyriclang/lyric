@@ -756,7 +756,9 @@ public sealed partial class CEmitter
 
     /// <summary>
     /// An enum: the tag, four bytes, then the union of the variants' payloads, aligned
-    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone.
+    /// as the widest of them asks. An enum whose variants carry nothing is the tag alone. Where a
+    /// payload holds a reference the union starts at a word, and the tag is declared a word wide:
+    /// the size and the offsets are the same.
     /// </summary>
     private ((int Size, int Align) Total, int UnionOffset) EnumLayout(IrTypeDef def)
     {
