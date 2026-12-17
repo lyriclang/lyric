@@ -39,6 +39,7 @@ public class SanitizerTests
         { "hello", ["one", "two"], 7 },
         { "roots", [], 0 },
         { "weak", [], 0 },
+        { "stack_unaligned", [], 0 },
         { "threads", [], 0 },
         { "panic_checks", ["ok"], 0 },
         { "panic_checks", ["divmin"], 101 },

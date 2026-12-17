@@ -79,10 +79,10 @@ _Static_assert(sizeof(lyr_ty_app_main_Light) == 4, "layout of lyr_ty_app_main_Li
 struct lyr_ty_19_app_main_ParseError_Bad {
     LyrStr *f_0;
 };
-struct lyr_ty_app_main_ParseError { uint32_t tag; uintptr_t as[1]; };
+struct lyr_ty_app_main_ParseError { uintptr_t tag; uintptr_t as[1]; };
 _Static_assert(sizeof(lyr_ty_app_main_ParseError) == 16, "layout of lyr_ty_app_main_ParseError");
-static inline lyr_ty_app_main_ParseError lyr_mk_19_app_main_ParseError_Bad(lyr_ty_19_app_main_ParseError_Bad v) { union { lyr_ty_19_app_main_ParseError_Bad v; uintptr_t w[1]; } u = {0}; u.v = v; lyr_ty_app_main_ParseError r = { .tag = 0 }; for (int i = 0; i < 1; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_19_app_main_ParseError_Bad lyr_as_19_app_main_ParseError_Bad(const lyr_ty_app_main_ParseError *e) { union { uintptr_t w[1]; lyr_ty_19_app_main_ParseError_Bad v; } u; for (int i = 0; i < 1; i++) u.w[i] = e->as[i]; return u.v; }
+static inline lyr_ty_app_main_ParseError lyr_mk_19_app_main_ParseError_Bad(lyr_ty_19_app_main_ParseError_Bad v) { union { lyr_ty_19_app_main_ParseError_Bad v; uintptr_t w[1]; } u = {0}; u.v = v; lyr_ty_app_main_ParseError r = { .tag = 0 }; for (int i = 0; i < 1; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_19_app_main_ParseError_Bad lyr_as_19_app_main_ParseError_Bad(const lyr_ty_app_main_ParseError *e) { union { uintptr_t w[1]; lyr_ty_19_app_main_ParseError_Bad v; } u; for (int i = 0; i < 1; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
 typedef struct { uint8_t *ptr; int64_t len; } lyr_slice_u8;
 _Static_assert(sizeof(lyr_slice_u8) == 16, "layout of lyr_slice_u8");
 struct lyr_ty_std_core_CharsIter {

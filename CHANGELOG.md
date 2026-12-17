@@ -12,6 +12,17 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+---
+
+## v5.1.0 — 2026-12-17
+
+The editor release, and the first minor of Lyric 5: completion and signature help answer in tens to hundreds of
+milliseconds in large packages — in one of 261 modules a completion went from 8.6 s to 44 ms, in its largest file from
+4.2 s to 0.34 s —, with extract and inline variable, more quick fixes, completion ranked by type and a rename that
+follows every use. The release profile builds packages with very large modules again and no longer loses live objects to
+the collector: whoever ships a program built with `--profile release` should update and rebuild it. No rule of the
+language changes.
+
 ### Added
 
 - **Quick fixes for repairs the compiler already named in words:** each is offered in the editor and needs a reader, so
@@ -77,6 +88,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's
   fields; the brace after `): Point`, `struct`, `extend` and the like is a body, not a literal. After `p with {` the fields of
   `p` not yet written are offered.
+- **An optimized program no longer loses an object whose reference the C compiler kept off a word
+  boundary:** at `-O2` the C compiler may keep part of a local value in a frame four or one bytes past
+  a word — a value whose first field it reads apart, such as an enum's tag — and the collector read a
+  stack at word boundaries only, so it freed what such a reference held. Lyric-Script's release
+  build failed `topwords.lyrs` every time on one machine; it no longer does. The collector now reads a
+  stack at every byte.
 - **A release build of a package with a very large module finishes**: such a module was one C
   unit, compiled on one core, and Lyric-Script's checker (15.6 MB of C) did not get through
   `zig cc -O2 -g` within the build's 10-minute limit. A module whose C outweighs about 80,000
@@ -85,6 +102,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   information any more — a debugger never showed them —, and on large functions that information
   took most of the C compiler's time. On one machine Lyric-Script's release build took 8 min 33 s
   with the limit lifted, and 1 min 36 s now; its largest unit is 4.6 MB instead of 15.6 MB.
+- **An optimized program no longer loses an object held in an enum whose variants differ in shape:**
+  where one variant keeps a reference and another a narrow field — a tag, an enum without payload,
+  a `bool` — in the same word, the C compiler at `-O2` could carry the reference as two halves in two
+  places, which no collector finds; a collection between them freed the object, and the program read
+  freed memory or crashed. The words of such an enum are now read and written whole. With both fixes
+  Lyric-Script's release build passes its 999 conformance cases on that machine, where it passed 938.
 
 ### Changed
 

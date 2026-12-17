@@ -29,6 +29,13 @@ enum {
 /* The tag of an absent `?Enum`: the optional is the enum itself, with a tag no variant has. */
 #define LYR_ENUM_NONE UINT32_MAX
 
+/* One word of an enum whose payloads hold references, passed on whole. The payloads of its
+ * variants overlay the same words: where one variant keeps a reference, another keeps a narrow
+ * field. An optimizer that sees both splits the word at the narrow field's edge and may carry the
+ * reference as two halves in two places — and no scan of a stack finds half a pointer. Through
+ * this the words of such an enum are only ever read and written whole; it emits no instruction. */
+#define LYR_WORD(w) __asm__("" : "+r"(w))
+
 typedef struct LyrDesc {
     uint32_t size;               /* bytes of a fixed object, header included; for arrays/strings the fixed part */
     uint32_t flags;
