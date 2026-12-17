@@ -644,11 +644,16 @@ public sealed partial class Parser
                     {
                         var first = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name in 'with'");
                         var path = new List<string> { _sm.Slice(first.Span).ToString() };
+                        var fieldName = first.Span;
                         while (_buffer.Match(TokenKind.Dot))
-                            path.Add(_sm.Slice(_buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name after '.'").Span).ToString());
+                        {
+                            var next = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0003", "expected a field name after '.'");
+                            path.Add(_sm.Slice(next.Span).ToString());
+                            fieldName = next.Span;
+                        }
                         _buffer.Expect(TokenKind.Equal, "LYR-PAR0003", "expected '=' after the field in 'with'");
                         var value = ParseSubExpr();
-                        fields.Add(new WithField(path.ToArray(), value, Span.Union(first.Span, value.Span)));
+                        fields.Add(new WithField(path.ToArray(), value, Span.Union(first.Span, value.Span)) { NameSpan = fieldName });
                         if (!_buffer.Match(TokenKind.Comma)) break;
                     }
                     var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close 'with'");
@@ -770,8 +775,8 @@ public sealed partial class Parser
                 var text = _sm.Slice(name.Span).ToString();
                 var span = Span.Union(cur.Span, name.Span);
                 if (_allowStructInit && _buffer.Check(TokenKind.LBrace) && InitializerBodyAhead(0))
-                    return ParseStructInitFields([text], [], span, name.Span, implicitMember: true);
-                return new ImplicitMemberExpr(text, span);
+                    return ParseStructInitFields([text], [], span, name.Span, implicitMember: true, [name.Span]);
+                return new ImplicitMemberExpr(text, span) { NameSpan = name.Span };
             }
             case TokenKind.Identifier when AtContextual("unsafe") && _buffer.Peek(1).TokenKind == TokenKind.LBrace:
                 return ParseUnsafeAsValue();
@@ -1193,11 +1198,13 @@ public sealed partial class Parser
         var first = _buffer.Advance(); // first IDENT
         var path = new List<string> { _sm.Slice(first.Span).ToString() };
         var nameSpan = first.Span;
+        var pathSpans = new List<Span> { first.Span };
         while (_buffer.Match(TokenKind.Dot))
         {
             var segment = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected type name, got {Shown(_buffer.Current)}");
             path.Add(_sm.Slice(segment.Span).ToString());
+            pathSpans.Add(segment.Span);
             nameSpan = segment.Span;
         }
 
@@ -1212,19 +1219,20 @@ public sealed partial class Parser
                 var variant = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                     $"expected variant name, got {Shown(_buffer.Current)}");
                 path.Add(_sm.Slice(variant.Span).ToString());
+                pathSpans.Add(variant.Span);
                 nameSpan = variant.Span;
             }
         }
 
-        return ParseStructInitFields(path, typeArgs, first.Span, nameSpan, implicitMember: false);
+        return ParseStructInitFields(path, typeArgs, first.Span, nameSpan, implicitMember: false, [.. pathSpans]);
     }
 
     /// <summary>The <c>{ field = value, … }</c> of an initializer, after its name.</summary>
-    private Expr ParseStructInitFields(List<string> path, TypeNode[] typeArgs, Span start, Span nameSpan, bool implicitMember)
+    private Expr ParseStructInitFields(List<string> path, TypeNode[] typeArgs, Span start, Span nameSpan, bool implicitMember, Span[] pathSpans)
     {
         var (fields, rounds, end) = ParseInitItems();
         return new StructInitExpr(path.ToArray(), typeArgs, fields, Span.Union(start, end))
-            { NameSpan = nameSpan, IsImplicit = implicitMember, Rounds = rounds };
+            { NameSpan = nameSpan, IsImplicit = implicitMember, Rounds = rounds, PathSpans = pathSpans };
     }
 
     /// <summary>The body of an initializer, from its '{' to its '}': named fields, and in Lyric 5

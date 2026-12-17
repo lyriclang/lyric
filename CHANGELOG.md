@@ -39,6 +39,28 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Unused-code findings fade in the editor:** `LYR-SEM0103`, `0139`, `0180`, `0198`, `0199`, `0200`, `0201` and `0218` carry
   the "unnecessary" tag like the other unused-code findings, and a finding's primary label is sent as related information.
 - **The language server advertises `textDocument/semanticTokens/full/delta`,** which it already answered.
+- **Rename covers the fields of struct variants and of patterns:** a field of `Rect { w: int }` renames with its
+  initializers, its shorthands and the patterns that read it; a field a pattern names, `Point { x }` or `Point { x = 0 }`,
+  is renamed there too (`Point { width = x }` keeps the local's name) instead of refusing. The cursor on `w` in
+  `Rect { w = a }` renames the field.
+- **Rename follows `.Red`, `Color.Red(x)`, `p with { x = 3 }` and the enum's qualifier in patterns,** which used to stop it
+  with "no recorded name position" or left `Color.Red` behind, and renames the locals a pattern binds (`let (a, b)`,
+  `.Some(v)`, `if (let v = …)`, `Point { x }`, every alternative of an or-pattern).
+- **Renaming a struct works when an importer writes a literal through an alias** (`import m { P as Q }; Q { x = 1 }`), and
+  renaming the alias, from the clause or from the literal, follows the literals, also for an import inside a block and only
+  within that block.
+- **Renaming an enum rewrites the enum in `Shape.Rect { … }` too,** also behind a module (`shapes.Shape.Rect`) and in
+  unit and tuple variants; a qualifier written through an alias stays and follows the alias. Each name of such an initializer
+  or pattern answers for itself: the cursor on `Shape` renames, hovers, jumps to and lists the enum, on `Rect` the variant.
+- **A rename that would collide is refused with the declaration it collides with:** a field, variant or function given the
+  name of a sibling, a name an importing file already has, and a local given a name that is bound in its block or would
+  hide a parameter, a function or a pattern binding used after it (or that a local would capture at a use).
+- **`let Q { x } = v` over a struct imported `as Q` no longer asks for an `else`.**
+- **Renaming a method that stands in a conformance is refused with the reason:** the interface's method and each
+  implementation are separate declarations, and renaming one alone broke every conformance.
+- **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's
+  fields; the brace after `): Point`, `struct`, `extend` and the like is a body, not a literal. After `p with {` the fields of
+  `p` not yet written are offered.
 
 ### Changed
 
