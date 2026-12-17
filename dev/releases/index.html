@@ -123,6 +123,9 @@ reaches.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>A rename asked in the instant after an edit with a syntax error is answered:</strong> the request could wait
+for an analysis that had already reported, and never get its answer. A pull for diagnostics is about the text that was open
+when it arrived, so an edit that follows it gets the retrigger answer however late the server begins on it.</li>
 <li><strong><code>source.organizeImports</code> leaves a file's header comment where it is:</strong> a comment from the first line of the file down to
 the first import belongs to the file, and was sorted with that import; it also kept the import from merging with another of
 its module.</li>
