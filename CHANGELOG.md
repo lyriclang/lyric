@@ -29,6 +29,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **A rename asked in the instant after an edit with a syntax error is answered:** the request could wait
+  for an analysis that had already reported, and never get its answer. A pull for diagnostics is about the text that was open
+  when it arrived, so an edit that follows it gets the retrigger answer however late the server begins on it.
 - **`source.organizeImports` leaves a file's header comment where it is:** a comment from the first line of the file down to
   the first import belongs to the file, and was sorted with that import; it also kept the import from merging with another of
   its module.

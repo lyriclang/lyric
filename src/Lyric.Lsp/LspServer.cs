@@ -402,7 +402,10 @@ public sealed class LspServer : IDisposable
                 return;
 
             case LspMethods.Diagnostic when _state == State.Running:
-                DispatchRequest(id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, ct));
+                // The text the ask is about is the one open NOW, on the read loop: the handler starts
+                // on the pool at a time of its own, after edits that came behind the ask.
+                var askedAbout = ExtractPositionUri(message) is { } askedUri ? _documents.ByUri(askedUri) : null;
+                DispatchRequest(id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, askedAbout, ct));
                 return;
 
             case LspMethods.WorkspaceDiagnostic when _state == State.Running:
@@ -1770,7 +1773,7 @@ public sealed class LspServer : IDisposable
     /// running the analysis first where none has said anything of that version yet.
     /// </summary>
     private async Task SendDocumentDiagnosticsAsync(
-        JsonRpcMessage message, JsonElement id, CancellationToken cancellationToken)
+        JsonRpcMessage message, JsonElement id, OpenDocument? asked, CancellationToken cancellationToken)
     {
         var parameters = LspJson.ReadParams(message.Params, LspJson.Default.DocumentDiagnosticParams);
         if (parameters is null)
@@ -1781,14 +1784,16 @@ public sealed class LspServer : IDisposable
         }
 
         var uri = parameters.TextDocument.Uri;
-        if (_documents.ByUri(uri) is { } document
+        if (asked is { } document
             && !(_lastDiagnostics.TryGetValue(uri, out var said) && said.Version == document.Version))
         {
             // The open or change that made this version has planned an analysis of it already; the
-            // wait is for that one, which a second one started here would only withdraw.
-            await _analysis.AwaitReportAsync(document,
-                () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
-                cancellationToken).ConfigureAwait(false);
+            // wait is for that one, which a second one started here would only withdraw. Not for a
+            // text that is already replaced: nothing of it will be said.
+            if (_documents.ByUri(uri)?.Version == document.Version)
+                await _analysis.AwaitReportAsync(document,
+                    () => _lastDiagnostics.TryGetValue(uri, out var now) && now.Version == document.Version,
+                    cancellationToken).ConfigureAwait(false);
 
             if (_documents.ByUri(uri) is not { } current || current.Version != document.Version)
             {

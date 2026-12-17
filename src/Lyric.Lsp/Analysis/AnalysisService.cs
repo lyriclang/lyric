@@ -121,6 +121,11 @@ public sealed class AnalysisService : IDisposable
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending =
         new(DocumentUri.PathComparer);
 
+    /// <summary>The newest version of each path that an analysis has settled the waiters for. A wait
+    /// that registers AFTER that settle has nobody left to release it; this is what it looks at.
+    /// Dropped with the document, whose versions start again when it is reopened.</summary>
+    private readonly ConcurrentDictionary<string, int> _settledVersion = new(DocumentUri.PathComparer);
+
     /// <summary>
     /// The analysis currently running per UNIT — the source root for a project, the document path
     /// for a file outside one. Two documents of one project both schedule the project; the second
@@ -1142,6 +1147,7 @@ public sealed class AnalysisService : IDisposable
     {
         if (_pending.TryRemove(document.Path, out var pending)) Retire(pending);
         Settle(document.Path);
+        _settledVersion.TryRemove(document.Path, out _);
 
         var unit = await UnitForAsync(document.Path).ConfigureAwait(false);
         if (unit is not null && unit.ModuleOf(document.Path) is not null)
@@ -1211,7 +1217,10 @@ public sealed class AnalysisService : IDisposable
         var waiter = Register(document.Path, document.Version);
         try
         {
-            if (reported() || _disposed) return;
+            // An analysis of this version may have said its piece between the caller's look and the
+            // registration, and said nothing a predicate can see (a text with a syntax error keeps
+            // the older model): its settle is over, and no later one is coming.
+            if (reported() || _disposed || _settledVersion.GetValueOrDefault(document.Path) >= document.Version) return;
 
             if (!AnalysisPlanned(document.Path))
             {
@@ -1264,8 +1273,14 @@ public sealed class AnalysisService : IDisposable
     /// <paramref name="version"/> — those that want that version or an earlier one, which is what
     /// an analysis of that version supplies.
     /// </summary>
-    private void Settle(string path, int? version = null) =>
+    private void Settle(string path, int? version = null)
+    {
+        // Recorded BEFORE the waiters are released: a wait registering meanwhile either is among
+        // them or finds the record.
+        if (version is { } settled && settled > 0)
+            _settledVersion.AddOrUpdate(path, settled, (_, known) => Math.Max(known, settled));
         ReleaseWaiters(path, wanted => version is null || wanted <= version);
+    }
 
     private void ReleaseWaiters(string path, Func<int, bool> due)
     {
