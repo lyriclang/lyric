@@ -26,9 +26,25 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Auto-import knows the standard library:** a name that only a library module exports, `fileName` of `std.path`, is offered
   as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
   reaches.
+- **Completion puts the names that fit the position first:** where the position expects a type — an argument, the right
+  side of a typed `let` or an assignment, a `return`, a field of a literal, an array element, a comparison, a condition,
+  a parameter's default — values of exactly that type come first, then values accepted for it (`T` for `?T`, a conforming
+  type for an interface, an integer that widens), then names whose call gives one, then the rest in the order they had.
+  Members after a `.` are ranked the same way. Nothing is hidden, and the editor preselects the one local or parameter
+  that fits exactly when there is only one.
+- **Extract variable and inline variable in the editor:** select one expression and "Extract variable" writes
+  `let name = …;` before its statement and uses the name in its place; a second action replaces the same expression
+  everywhere it occurs after that point, when that cannot change the result. With the cursor on a local `let` or one of
+  its uses, "Inline variable" puts its value in every use and removes the declaration, with parentheses where the
+  precedence needs them. Both say why they do not apply, as a disabled action, wherever evaluation order or count would
+  change: the right side of `&&`, `||` and `??`, an `if` or `match` branch, a loop, a function value, `defer`, an
+  expression that acts and one that follows it, a variable that is written in between. Neither is part of "fix all".
 
 ### Fixed
 
+- **A rename asked in the instant after an edit with a syntax error is answered:** the request could wait
+  for an analysis that had already reported, and never get its answer. A pull for diagnostics is about the text that was open
+  when it arrived, so an edit that follows it gets the retrigger answer however late the server begins on it.
 - **`source.organizeImports` leaves a file's header comment where it is:** a comment from the first line of the file down to
   the first import belongs to the file, and was sorted with that import; it also kept the import from merging with another of
   its module.
@@ -67,6 +83,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   stack at word boundaries only, so it freed what such a reference held. Lyric-Script's release
   build failed `topwords.lyrs` every time on one machine; it no longer does. The collector now reads a
   stack at every byte.
+- **A release build of a package with a very large module finishes**: such a module was one C
+  unit, compiled on one core, and Lyric-Script's checker (15.6 MB of C) did not get through
+  `zig cc -O2 -g` within the build's 10-minute limit. A module whose C outweighs about 80,000
+  statements is now compiled in parts of about equal size, side by side; the parts are cut the
+  same way on every machine. The temporaries the compiler declares for itself carry no debug
+  information any more — a debugger never showed them —, and on large functions that information
+  took most of the C compiler's time. On one machine Lyric-Script's release build took 8 min 33 s
+  with the limit lifted, and 1 min 36 s now; its largest unit is 4.6 MB instead of 15.6 MB.
 
 ### Changed
 

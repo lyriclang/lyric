@@ -253,9 +253,8 @@ public sealed class SyncAndPullTests : IDisposable
 
         var first = await Pull(harness, uri);
 
-        // after the ask has been taken up, and long before the debounce of the open's analysis ends:
-        // a loaded machine that takes a second over these lines is still inside it
-        await Task.Delay(100);
+        // Straight behind the ask, with no pause: the ask is about the text that was open when it
+        // arrived, whether or not the server has begun to work on it when the change comes in.
         await harness.NotifyAsync(LspMethods.DidChange, FullChange(uri, 2, Broken));
 
         var refused = (await harness.ReceiveResponseAsync(first)).GetProperty("error");

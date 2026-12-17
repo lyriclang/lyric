@@ -540,7 +540,19 @@ public sealed record CodeAction
 
     public bool IsPreferred { get; init; }
 
-    public required WorkspaceEdit Edit { get; init; }
+    /// <summary>What the action edits; absent on a disabled action, which offers nothing to apply.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkspaceEdit? Edit { get; init; }
+
+    /// <summary>Why the action cannot be applied here, for a client that shows such actions greyed out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeActionDisabled? Disabled { get; init; }
+}
+
+/// <summary>The reason a code action is shown but cannot be applied.</summary>
+public sealed record CodeActionDisabled
+{
+    public required string Reason { get; init; }
 }
 
 public sealed record CodeActionOptions
@@ -914,6 +926,15 @@ public sealed record TextDocumentClientCapabilities
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CompletionClientCapabilities? Completion { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeActionClientCapabilities? CodeAction { get; init; }
+}
+
+public sealed record CodeActionClientCapabilities
+{
+    /// <summary>Whether the client shows an action that carries a reason it cannot be applied.</summary>
+    public bool DisabledSupport { get; init; }
 }
 
 public sealed record CompletionClientCapabilities

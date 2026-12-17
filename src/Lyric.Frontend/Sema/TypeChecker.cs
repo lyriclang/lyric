@@ -16,7 +16,7 @@ namespace Lyric.Sema;
 /// a range fit. `+` and `*` also serve string and T[] as concatenation and repetition. `as`
 /// converts between numeric types only.
 /// </summary>
-public sealed class TypeChecker
+public sealed partial class TypeChecker
 {
     private readonly Compilation _comp;
     private readonly BindingResult _binding;
@@ -146,8 +146,10 @@ public sealed class TypeChecker
     }
 
     public TypeChecker(Compilation comp, BindingResult binding, DiagnosticEngine de,
-        CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null)
+        CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null,
+        string? queryMarker = null)
     {
+        _marker = queryMarker;
         _cancellation = cancellation;
         _comp = comp;
         _binding = binding;
@@ -4532,6 +4534,7 @@ public sealed class TypeChecker
 
     private void CheckCondition(Expr cond, SymbolTable scope)
     {
+        if (_marker is not null) NoteMarkerPosition(cond, LyrType.Bool); // a query's note only: the condition is checked as before
         var t = CheckExpr(cond, scope);
         if (!TypeFacts.IsBool(t) && !t.IsError)
             _de.Report("LYR-SEM0004", Severity.Error, cond.Span, $"condition must be 'bool', got '{TypeFacts.Display(t)}'");
@@ -4910,6 +4913,7 @@ public sealed class TypeChecker
         // A compound assignment's target, met again as its operator's left side (CheckAssign).
         if (ReferenceEquals(expr, _typedTarget)) return _result.TypeOf(expr) ?? LyrType.Error;
         if (++_depth > MaxNesting || !StackGuard.HasRoom()) return Deeper(expr.Span);
+        if (_marker is not null) NoteMarkerPosition(expr, expected);
         try { return CheckExprInner(expr, scope, expected); }
         finally { _depth--; }
     }
@@ -6089,6 +6093,7 @@ public sealed class TypeChecker
         if (b.Operator is BinaryOp.Eq or BinaryOp.Ne && TakesTheOtherSidesType(b.Left) && !TakesTheOtherSidesType(b.Right))
         {
             var rightFirst = CheckExpr(b.Right, scope);
+            if (_marker is not null && !rightFirst.IsError) NoteMarkerPosition(b.Left, rightFirst);
             var leftAfter = CheckExpr(b.Left, scope, rightFirst.IsError ? null : rightFirst);
             if (leftAfter.IsError || rightFirst.IsError) return LyrType.Error;
             return CheckBinaryTyped(b, leftAfter, rightFirst, scope);
@@ -6111,6 +6116,12 @@ public sealed class TypeChecker
         else
         {
             r = CheckExpr(b.Right, scope, b.Operator is BinaryOp.Eq or BinaryOp.Ne && TakesTheOtherSidesType(b.Right) && !l.IsError ? l : null);
+            if (_marker is not null && b.Operator is BinaryOp.Lt or BinaryOp.Le or BinaryOp.Gt or BinaryOp.Ge or BinaryOp.Eq or BinaryOp.Ne)
+            {
+                // a comparison wants the other side's type on a name that is being typed
+                if (!l.IsError) NoteMarkerPosition(b.Right, l);
+                if (!r.IsError) NoteMarkerPosition(b.Left, r);
+            }
         }
 
         if (l.IsError || r.IsError) return LyrType.Error;
@@ -8172,6 +8183,10 @@ public sealed class TypeChecker
                 }
             }
             substituted = (FnType)Substitute(fn, map);
+            if (_marker is not null)
+                for (var i = 0; i < args.Length; i++)
+                    if (args[i] is { } marked && ExpectedParamAt(substituted, decl, i, Spreads(call, marked)) is { } inferred)
+                        NoteMarkerPosition(marked, inferred);
         }
 
         // Phase C: lambdas with context; their actual type binds the type arguments still open.
@@ -15713,7 +15728,7 @@ public sealed class TypeChecker
         {
             if (!coercionSite || !FitsFunctionType(lyricFn, cWanted with { IsC = false }) || !IsCCallbackSource(expr))
                 return false;
-            _result.MarkCCallback(expr);
+            if (!_probing) _result.MarkCCallback(expr);
             return true;
         }
         if (to is FnType wantedFn && from is FnType givenFn && FitsFunctionType(givenFn, wantedFn)) return true;
@@ -15727,6 +15742,7 @@ public sealed class TypeChecker
         {
             // T[N] to Slice<T>: where the array lies in the heap; otherwise the refusal is
             // reported here, with its reason, and no second message follows.
+            if (_probing) return false; // a probe has no array to say where it lies, and reports nothing
             ViewOfInline(expr, inlineArray, expr.Span);
             return true;
         }

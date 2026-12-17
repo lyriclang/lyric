@@ -36,6 +36,7 @@ public static class ScopeCompletion
         var items = new List<CompletionItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var typesOnly = IsTypePosition(nodes, model);
+        var ranking = typesOnly ? null : ExpectedRanking.For(model);
 
         // Inner to outer, so a local shadows the parameter of the same name rather than appearing
         // beside it — which is what the resolver does with its scope chain.
@@ -49,19 +50,19 @@ public static class ScopeCompletion
                 _ => "1",
             };
             foreach (var symbol in Declared(model, nodes[i], offset))
-                Add(model, items, seen, symbol, detail, band, snippetSupport && !typesOnly, typesOnly);
+                Add(model, items, seen, symbol, detail, band, snippetSupport && !typesOnly, typesOnly, ranking);
         }
 
         if (from is not null)
             foreach (var symbol in from.Members.Symbols)
-                Add(model, items, seen, symbol, from.FullName, "2", snippetSupport && !typesOnly, typesOnly);
+                Add(model, items, seen, symbol, from.FullName, "2", snippetSupport && !typesOnly, typesOnly, ranking);
 
         if (model.Compilation.Prelude is { } prelude)
             foreach (var symbol in prelude.Members.Symbols)
-                Add(model, items, seen, symbol, "std.prelude", "3", snippetSupport && !typesOnly, typesOnly);
+                Add(model, items, seen, symbol, "std.prelude", "3", snippetSupport && !typesOnly, typesOnly, ranking);
 
         foreach (var symbol in model.Compilation.Builtins.Symbols)
-            Add(model, items, seen, symbol, "builtin", "4", snippetSupport && !typesOnly, typesOnly);
+            Add(model, items, seen, symbol, "builtin", "4", snippetSupport && !typesOnly, typesOnly, ranking);
 
         if (index is not null)
         {
@@ -78,7 +79,7 @@ public static class ScopeCompletion
                     continue;
                 if (!seen.Add(exp.Name)) continue;
 
-                items.Add(new CompletionItem
+                var imported = new CompletionItem
                 {
                     Label = exp.Name,
                     Kind = exp.CompletionKind,
@@ -88,10 +89,12 @@ public static class ScopeCompletion
                     SortText = $"5_{exp.Name}",
                     FilterText = exp.Name,
                     AdditionalTextEdits = [new TextEdit { Range = insertRange, NewText = $"import {exp.ModuleName} {{ {exp.Name} }};\n" }],
-                });
+                };
+                items.Add(ranking?.Rank(imported) ?? imported);
             }
         }
 
+        ranking?.Preselect(items);
         return items;
     }
 
@@ -262,7 +265,7 @@ public static class ScopeCompletion
 
     private static void Add(
         SemanticModel model, List<CompletionItem> items, HashSet<string> seen, Symbol symbol,
-        string detail, string band, bool allowSnippet, bool typesOnly)
+        string detail, string band, bool allowSnippet, bool typesOnly, ExpectedRanking? ranking)
     {
         // A module's own error sentinels stand for names that did not resolve; offering them would
         // put a failure into a list of things that exist. Never surface the synthetic completion marker.
@@ -271,7 +274,8 @@ public static class ScopeCompletion
         if (typesOnly && !IsTypeCandidate(symbol)) return;
         if (!seen.Add(symbol.Name)) return;
 
-        items.Add(CompletionProvider.BuildItem(model, symbol, symbol.Name, detail, band, allowSnippet));
+        var item = CompletionProvider.BuildItem(model, symbol, symbol.Name, detail, band, allowSnippet);
+        items.Add(ranking?.Rank(item, symbol) ?? item);
     }
 
     private static bool IsTypeCandidate(Symbol symbol)

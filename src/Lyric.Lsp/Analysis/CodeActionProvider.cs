@@ -24,7 +24,7 @@ public static class CodeActionProvider
         AnalysisSnapshot? snapshot, string? toolVersion, WorkspaceSymbolIndex? index,
         IReadOnlyList<string>? onlyKinds = null, IReadOnlyList<LspDiagnostic>? requested = null,
         AnalysisService.CachedSyntax? syntax = null, Func<string, int?>? versionOf = null,
-        IReadOnlyList<AnalysisSnapshot>? compilations = null)
+        IReadOnlyList<AnalysisSnapshot>? compilations = null, bool disabledSupport = false)
     {
         // The syntax of the buffer as it is now: what an import is placed by and organized from. The
         // snapshot's own tree stands in only where its text is the one the findings are about.
@@ -187,9 +187,15 @@ public static class CodeActionProvider
             });
         }
 
+        // Refactorings are asked for with a selection or a cursor on a name, never by a finding, and
+        // computed only when the request can want one of them.
+        if (snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
+            && (KindAllowed(RefactorActions.ExtractKind, onlyKinds) || KindAllowed(RefactorActions.InlineKind, onlyKinds)))
+            actions.AddRange(RefactorActions.At(snapshot, uri, range, onlyKinds, disabledSupport));
+
         return versionOf is null
             ? actions
-            : actions.Select(a => a with { Edit = WorkspaceEdits.Reshape(a.Edit, versionOf) }).ToList();
+            : actions.Select(a => a.Edit is null ? a : a with { Edit = WorkspaceEdits.Reshape(a.Edit, versionOf) }).ToList();
     }
 
     /// <summary>The actions that need no analysis: they are computed on the syntax of the buffer as
@@ -201,7 +207,7 @@ public static class CodeActionProvider
         if (!KindAllowed("source.organizeImports", onlyKinds)
             || OrganizeImportsAction(uri, syntax.Sources, syntax.File, syntax.Root) is not { } organize)
             return [];
-        return [versionOf is null ? organize : organize with { Edit = WorkspaceEdits.Reshape(organize.Edit, versionOf) }];
+        return [versionOf is null || organize.Edit is null ? organize : organize with { Edit = WorkspaceEdits.Reshape(organize.Edit, versionOf) }];
     }
 
     /// <summary>Whether the client's diagnostics include this finding: the same code at the same
@@ -214,7 +220,7 @@ public static class CodeActionProvider
         return false;
     }
 
-    private static bool KindAllowed(string kind, IReadOnlyList<string>? onlyKinds)
+    internal static bool KindAllowed(string kind, IReadOnlyList<string>? onlyKinds)
     {
         if (onlyKinds is null || onlyKinds.Count == 0) return true;
         foreach (var req in onlyKinds)
