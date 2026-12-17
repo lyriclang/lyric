@@ -61,6 +61,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Completion at the start of a statement offers the scope in a function that returns a struct,** not only that struct's
   fields; the brace after `): Point`, `struct`, `extend` and the like is a body, not a literal. After `p with {` the fields of
   `p` not yet written are offered.
+- **An optimized program no longer loses an object whose reference the C compiler kept off a word
+  boundary:** at `-O2` the C compiler may keep part of a local value in a frame four or one bytes past
+  a word — a value whose first field it reads apart, such as an enum's tag — and the collector read a
+  stack at word boundaries only, so it freed what such a reference held. Lyric-Script's release
+  build failed `topwords.lyrs` every time on one machine; it no longer does. The collector now reads a
+  stack at every byte.
 
 ### Changed
 
