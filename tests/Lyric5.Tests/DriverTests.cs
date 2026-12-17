@@ -164,6 +164,67 @@ public class DriverTests
         Assert.Equal("37\n", ran.Stdout.Replace("\r\n", "\n"));
     }
 
+    /// <summary>A module whose C would outweigh what one run of the C compiler should take is cut
+    /// into parts, each a unit of its own — compiled side by side, linked into the same program —,
+    /// and a second copy of the package in another directory cuts it into the same parts.</summary>
+    [Fact]
+    public void A_large_module_is_compiled_in_parts_cut_the_same_everywhere()
+    {
+        var functions = new System.Text.StringBuilder();
+        var calls = new System.Text.StringBuilder();
+        const int Count = 1500;
+        for (var i = 0; i < Count; i++)
+        {
+            functions.Append($$"""
+                pub fn step{{i}}(x: int): int {
+                    var s = x;
+                    for (k in 0..3) {
+                        if (s % 2 == 0) { s = s / 2 + k; } else { s = s * 3 + {{i}}; }
+                        if (s > 100000) { s = s % 1000; }
+                    }
+                    return s;
+                }
+
+                """);
+            calls.Append($"    total = total + step{i}({i}) % 7;\n");
+        }
+        (string, string)[] Files() =>
+        [
+            ("lyric.toml", PackageFixture.AppManifest),
+            ("src/main.lyr", "import std.io { println };\n\n" + functions
+                + "fn main(): void {\n    var total = 0;\n" + calls + "    println(f\"{total}\");\n}\n"),
+        ];
+        var expected = 0L;
+        for (var i = 0; i < Count; i++)
+        {
+            long s = i;
+            for (var k = 0; k < 3; k++)
+            {
+                s = s % 2 == 0 ? s / 2 + k : s * 3 + i;
+                if (s > 100000) s %= 1000;
+            }
+            expected += s % 7;
+        }
+
+        List<string> Parts(string dir)
+        {
+            var (exit, _, err) = Run("build", "-C", dir, "-v", "--color", "never");
+            Assert.True(exit == 0, err);
+            Assert.Contains("Compiled app (main, part 1 of ", err);
+            var exe = Path.Combine(dir, "out", "debug", Target.Host.Triple, "app" + Target.Host.ExecutableSuffix);
+            var ran = ProcessRunner.Run(exe, [], TimeSpan.FromMinutes(1));
+            Assert.True(ran.ExitCode == 0, ran.Stderr);
+            Assert.Equal($"{expected}\n", ran.Stdout.Replace("\r\n", "\n"));
+            var manifest = Directory.EnumerateFiles(Path.Combine(dir, "out", "cache"), "app-*.units").Single();
+            return File.ReadAllLines(manifest).Where(line => line.Length > 0)
+                .Select(line => Path.GetFileName(line)!).Where(name => name.StartsWith("mod-", StringComparison.Ordinal)).ToList();
+        }
+
+        var first = Parts(PackageFixture.Package(Files()));
+        Assert.True(first.Count >= 2, string.Join(", ", first));
+        Assert.Equal(first, Parts(PackageFixture.Package(Files())));
+    }
+
     [Fact]
     public void Hello_emits_its_c()
     {
