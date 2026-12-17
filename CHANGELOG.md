@@ -27,6 +27,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `LYR-ICE0001` once a method that needs the bound was reached. Each is `LYR-SEM0028` now, once at the place it is written,
   and for an alias without parameters at its declaration instead of at each use. **A program that was accepted before can
   now be refused:** give the type parameter the bound (`U :: Ordered`) or write an instance that meets it.
+- **An `extend` block whose target writes an argument that breaks the type's bound is refused:** `extend S<X> { … }` and
+  `extend S<X> :: [I] { … }` with an `X` that is not `Ordered` were accepted, and the first use of a method that needs the
+  bound failed later. It is `LYR-SEM0028` now, once at the argument, with no further errors from the block's body.
+  A block that names its own parameters (`extend<T :: Ordered> S<T>`) is unchanged, and so is an argument that meets the
+  bound through another `extend`, in the same file or another module. **A program that was accepted before can now be
+  refused:** drop the block, or give `X` the conformance.
 
 ---
 

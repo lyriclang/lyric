@@ -1798,6 +1798,11 @@ public sealed partial class TypeChecker
                 continue; // without a target there is no useful body check
             }
 
+            // The arguments the block writes itself meet the type's bounds like any written
+            // instance; a target that does not stands without a body check or a conformance, which
+            // would only repeat the one refusal at every use of the type.
+            if (!block.IsImplicit && !WrittenTargetMeetsBounds(block)) continue;
+
             // An interface is extended through the generic form only: 'extend Walker
             // { … }' would be a second spelling of 'extend<T :: [Walker]> T { … }', and a
             // conformance of an interface to an interface has no meaning either.
@@ -2079,6 +2084,28 @@ public sealed partial class TypeChecker
                         + "a generic block holds no constant");
             }
         }
+    }
+
+    /// <summary>The arguments a block's target writes without the block's own parameters meet the
+    /// bounds of the type, once, at the argument: 'extend Sorted&lt;Plain&gt;' is refused where
+    /// 'fn f(s: Sorted&lt;Plain&gt;)' is. An argument naming a block parameter takes the type's
+    /// bounds with it and is left to the blocks' own matching.</summary>
+    private bool WrittenTargetMeetsBounds(ExtensionBlock block)
+    {
+        if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 } written
+            || BlockTargetType(block) is not GenericInstance instance
+            || !ReferenceEquals(instance.Definition, block.Target)
+            || instance.Arguments.Any(ContainsError))
+            return true;
+        var generics = instance.Definition.Generics;
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < generics.Length && i < instance.Arguments.Length; i++) map[generics[i]] = instance.Arguments[i];
+        var met = true;
+        for (var i = 0; i < generics.Length && i < instance.Arguments.Length && i < written.TypeArguments.Length; i++)
+            if (!MentionsTypeParam(instance.Arguments[i]))
+                met &= CheckSatisfies(generics[i], instance.Arguments[i], map,
+                    written.TypeArguments[i].Span.File.IsValid ? written.TypeArguments[i].Span : written.Span);
+        return met;
     }
 
     /// <summary>The target of a block as a type, <c>List&lt;T&gt;</c> with the block's own

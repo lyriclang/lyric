@@ -596,11 +596,46 @@ public class GenericsTests
         }
     }
 
-    [Fact]
-    public void An_extend_of_an_unmet_instance_is_left_as_it_was()
+    [Theory]
+    [InlineData("extend Sorted<Plain> { fn twice(): int { return 2; } }")]
+    [InlineData("extend Sorted<Plain> :: [Show] { fn show(): string { return this.item.x.toString(); } }")]
+    [InlineData("extend Sorted<Plain[]> { fn twice(): int { return 2; } }")]
+    [InlineData("extend<T> Pair<T, Plain> { fn twice(): int { return 2; } }")]
+    public void An_extend_whose_written_argument_misses_a_bound_is_refused_once_at_the_target(string block)
     {
-        // Undecided: the block's target is not checked, with or without a field of that type.
-        var de = Diags("extend Sorted<Plain> { fn twice(): int { return 2; } }");
+        var de = Diags("struct Pair<A, B :: [Ord]> { a: A, b: B }\n" + block);
+        var error = Assert.Single(Refusals(de));
+        Assert.Equal("LYR-SEM0028", error.Code);
+        Assert.Contains("Plain", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("extend<T :: [Ord]> Sorted<T> { fn twice(): int { return 2; } }")]
+    [InlineData("extend<T :: [Ord]> Sorted<T> :: [Show] { fn show(): string { return \"s\"; } }")]
+    [InlineData("extend<T> Pair<T, Num> { fn twice(): int { return 2; } }")]
+    [InlineData("extend Sorted<Num> { fn twice(): int { return 2; } }")]
+    [InlineData("extend Plain :: [Ord] { fn cmp(o: int): int { return this.x - o; } }\nextend Sorted<Plain> { fn twice(): int { return 2; } }")]
+    [InlineData("extend Sorted<Plain> { fn twice(): int { return 2; } }\nextend Plain :: [Ord] { fn cmp(o: int): int { return this.x - o; } }")]
+    public void An_extend_whose_written_argument_meets_its_bound_is_accepted(string block)
+    {
+        var de = Diags("struct Pair<A, B :: [Ord]> { a: A, b: B }\n" + block);
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+    }
+
+    [Fact]
+    public void An_extend_argument_met_by_an_extend_in_another_module_is_accepted()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de);
+        comp.AddModule(new Parser(sm, sm.AddVirtual("base.lyr",
+            "pub interface Ord { fn cmp(o: int): int; }\npub struct Plain { pub x: int }\npub struct Sorted<T :: [Ord]> { pub item: T }\n"), de).ParseModule(), "base");
+        comp.AddModule(new Parser(sm, sm.AddVirtual("ext.lyr",
+            "import base;\nextend base.Plain :: [base.Ord] { fn cmp(o: int): int { return this.x - o; } }\n"), de).ParseModule(), "ext");
+        comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr",
+            "import base;\nimport ext;\nextend base.Sorted<base.Plain> { fn twice(): int { return 2; } }\n"), de).ParseModule());
+        var binding = comp.Resolve();
+        new TypeChecker(comp, binding, de).Check();
         Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
     }
 }
