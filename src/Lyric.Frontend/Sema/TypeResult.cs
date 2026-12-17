@@ -624,6 +624,18 @@ public sealed class TypeResult
     public LyrType[]? TypeSet(TypeSetPattern pattern) =>
         _typeSets.GetValueOrDefault(pattern) ?? _parent?.TypeSet(pattern);
 
+    private readonly Dictionary<VariantPattern, TypeSymbol> _patternAliases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The type alias a pattern's path is written through — <c>C</c> of <c>C.Red</c> and of
+    /// <c>C { x }</c> — which the pattern's own symbol (the variant, the struct) does not say.</summary>
+    public void RecordPatternAlias(VariantPattern pattern, TypeSymbol alias) => _patternAliases[pattern] = alias;
+
+    public TypeSymbol? PatternAlias(VariantPattern pattern) =>
+        _patternAliases.GetValueOrDefault(pattern) ?? _parent?.PatternAlias(pattern);
+
+    public IEnumerable<KeyValuePair<VariantPattern, TypeSymbol>> AllPatternAliases =>
+        _parent is null ? _patternAliases : _patternAliases.Concat(_parent.AllPatternAliases);
+
     private readonly Dictionary<CallExpr, StructInitExpr> _shorthands = new(ReferenceEqualityComparer.Instance);
 
     /// <summary><c>Point { v }</c>, read as a call with a trailing block, which the checker found to be

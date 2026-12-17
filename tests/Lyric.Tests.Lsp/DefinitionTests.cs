@@ -314,6 +314,28 @@ public sealed class DefinitionTests
         // A real path, so a URI can be built from it and the editor can open the file.
         Assert.True(File.Exists(targetPath));
     }
+
+    private const string AliasProgram =
+        "enum Color { Red, Num(int) }\ntype C = Color;\nstruct P { x: int }\ntype Q = P;\n"
+        + "fn f(c: C, p: Q): int {\n    let Q { x } = p;\n    return x + match (c) { C.Red => 1, C.Num(n) => n };\n}\n";
+
+    [Fact]
+    public void A_qualifier_written_through_an_alias_jumps_to_the_alias()
+    {
+        JumpsToMarker(AliasProgram.Replace("type C", "type ^C").Replace("{ C.Red", "{ $C.Red"));
+    }
+
+    [Fact]
+    public void A_field_pattern_written_through_an_alias_jumps_to_the_alias()
+    {
+        JumpsToMarker(AliasProgram.Replace("type Q", "type ^Q").Replace("let Q {", "let $Q {"));
+    }
+
+    [Fact]
+    public void A_variant_written_through_an_alias_jumps_to_the_variant()
+    {
+        JumpsToMarker(AliasProgram.Replace("{ Red,", "{ ^Red,").Replace("C.Red", "C.$Red"));
+    }
 }
 
 /// <summary>Go-to-definition across the wire.</summary>

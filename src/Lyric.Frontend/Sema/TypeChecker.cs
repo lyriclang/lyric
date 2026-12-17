@@ -660,18 +660,20 @@ public sealed partial class TypeChecker
                     foreach (var payloadField in variant.StructFields ?? [])
                         CheckAttributes(payloadField.Attributes, AttributeSite.Field, e.Generics.Length > 0,
                             module.Members, "a field");
-                    // and its default is checked as a struct field's (03 §4 rule 2 under §2.4):
-                    // against the field's type, the enum's parameters in scope
+                    // A payload's type is written here, so a bound it breaks is said here, once, whatever
+                    // reaches the variant first; its default is checked as a struct field's (03 §4 rule 2
+                    // under §2.4): against the field's type, the enum's parameters in scope.
+                    var defaults = module.Members;
+                    if (module.Members.LookupLocal(e.Name) is TypeSymbol { Generics.Length: > 0 } generic)
+                    {
+                        defaults = new SymbolTable(module.Members);
+                        foreach (var parameter in generic.Generics) defaults.TryDeclare(parameter);
+                    }
+                    foreach (var payload in variant.TupleFields ?? []) ResolveType(payload, defaults);
                     foreach (var payloadField in variant.StructFields ?? [])
                     {
-                        if (payloadField.Default is null) continue;
-                        var defaults = module.Members;
-                        if (module.Members.LookupLocal(e.Name) is TypeSymbol { Generics.Length: > 0 } generic)
-                        {
-                            defaults = new SymbolTable(module.Members);
-                            foreach (var parameter in generic.Generics) defaults.TryDeclare(parameter);
-                        }
                         var fieldType = ResolveType(payloadField.Type, defaults);
+                        if (payloadField.Default is null) continue;
                         CheckAssignable(payloadField.Default, CheckExpr(payloadField.Default, defaults, fieldType),
                             fieldType, payloadField.Default.Span);
                     }
@@ -725,6 +727,10 @@ public sealed partial class TypeChecker
             case TypeAliasDecl alias:
                 CheckAttributes(alias.Attributes, AttributeSite.Alias, alias.Generics.Length > 0,
                     module.Members, "a type alias");
+                // An alias without parameters names one type, and its bounds are met where it is
+                // written; one with parameters is checked at each use, with the arguments in place.
+                if (alias.Generics.Length == 0 && module.Members.LookupLocal(alias.Name) is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasType)
+                    ExpandConcreteAlias(aliasType, alias.Span);
                 break;
         }
     }
@@ -1792,6 +1798,11 @@ public sealed partial class TypeChecker
                 continue; // without a target there is no useful body check
             }
 
+            // The arguments the block writes itself meet the type's bounds like any written
+            // instance; a target that does not stands without a body check or a conformance, which
+            // would only repeat the one refusal at every use of the type.
+            if (!block.IsImplicit && !WrittenTargetMeetsBounds(block)) continue;
+
             // An interface is extended through the generic form only: 'extend Walker
             // { … }' would be a second spelling of 'extend<T :: [Walker]> T { … }', and a
             // conformance of an interface to an interface has no meaning either.
@@ -2073,6 +2084,28 @@ public sealed partial class TypeChecker
                         + "a generic block holds no constant");
             }
         }
+    }
+
+    /// <summary>The arguments a block's target writes without the block's own parameters meet the
+    /// bounds of the type, once, at the argument: 'extend Sorted&lt;Plain&gt;' is refused where
+    /// 'fn f(s: Sorted&lt;Plain&gt;)' is. An argument naming a block parameter takes the type's
+    /// bounds with it and is left to the blocks' own matching.</summary>
+    private bool WrittenTargetMeetsBounds(ExtensionBlock block)
+    {
+        if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 } written
+            || BlockTargetType(block) is not GenericInstance instance
+            || !ReferenceEquals(instance.Definition, block.Target)
+            || instance.Arguments.Any(ContainsError))
+            return true;
+        var generics = instance.Definition.Generics;
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < generics.Length && i < instance.Arguments.Length; i++) map[generics[i]] = instance.Arguments[i];
+        var met = true;
+        for (var i = 0; i < generics.Length && i < instance.Arguments.Length && i < written.TypeArguments.Length; i++)
+            if (!MentionsTypeParam(instance.Arguments[i]))
+                met &= CheckSatisfies(generics[i], instance.Arguments[i], map,
+                    written.TypeArguments[i].Span.File.IsValid ? written.TypeArguments[i].Span : written.Span);
+        return met;
     }
 
     /// <summary>The target of a block as a type, <c>List&lt;T&gt;</c> with the block's own
@@ -10235,7 +10268,8 @@ public sealed partial class TypeChecker
         return null;
     }
 
-    private void CheckConstraints(GenericParamSymbol[] generics, LyrType[] args, Span span,
+    /// <returns>Whether every argument met its bounds.</returns>
+    private bool CheckConstraints(GenericParamSymbol[] generics, LyrType[] args, Span span,
         Dictionary<GenericParamSymbol, LyrType>? around = null, TypeNode[]? writtenArgs = null)
     {
         var n = Math.Min(generics.Length, args.Length);
@@ -10249,13 +10283,15 @@ public sealed partial class TypeChecker
             : new Dictionary<GenericParamSymbol, LyrType>(around, ReferenceEqualityComparer.Instance);
         for (var i = 0; i < n; i++) map[generics[i]] = args[i];
 
+        var met = true;
         for (var i = 0; i < n; i++)
         {
             var argAt = writtenArgs is not null && i < writtenArgs.Length && writtenArgs[i].Span.File.IsValid
                 ? writtenArgs[i].Span
                 : span;
-            CheckSatisfies(generics[i], args[i], map, argAt);
+            met &= CheckSatisfies(generics[i], args[i], map, argAt);
         }
+        return met;
     }
 
     private void CheckInferredConstraints(GenericParamSymbol[] generics, Dictionary<GenericParamSymbol, LyrType> map, Span span,
@@ -10281,9 +10317,10 @@ public sealed partial class TypeChecker
     /// <param name="substitution">The bindings of all type parameters at this call site. A constraint
     /// carries its own type argument (`&lt;T :: [Eq&lt;T&gt;]&gt;`), and `Eq&lt;T&gt;` only becomes the
     /// question actually asked once `T := int`.</param>
-    private void CheckSatisfies(GenericParamSymbol param, LyrType arg,
+    private bool CheckSatisfies(GenericParamSymbol param, LyrType arg,
         Dictionary<GenericParamSymbol, LyrType> substitution, Span span)
     {
+        var met = true;
         foreach (var c in param.Constraints)
         {
             if (ConstraintInterface(c) is not { } iface) continue;
@@ -10295,6 +10332,7 @@ public sealed partial class TypeChecker
 
             if (Satisfies(arg, iface, wanted)) continue;
 
+            met = false;
             _de.Report(new Diagnostic("LYR-SEM0028", Severity.Error, span,
                 $"type '{TypeFacts.Display(arg)}' does not satisfy constraint "
                 + $"'{TypeFacts.Display(wanted)}' on '{param.Name}'")
@@ -10302,6 +10340,7 @@ public sealed partial class TypeChecker
                 Labels = c.Span.File.IsValid ? [new LabeledSpan(c.Span, $"constraint on '{param.Name}' declared here")] : null,
             });
         }
+        return met;
     }
 
     private TypeSymbol? ConstraintInterface(TypeNode c) => Conformance.InterfaceOf(c, _binding);
@@ -13022,12 +13061,22 @@ public sealed partial class TypeChecker
         return false;
     }
 
+    /// <summary>Whether the path of a pattern is a type alias, seen from the file's own scope, that
+    /// stands for the matched type <paramref name="type"/> of <paramref name="def"/>.</summary>
+    private bool NamesThroughAlias(VariantPattern v, LyrType type, TypeSymbol def)
+    {
+        foreach (var module in _comp.Modules)
+            if (_comp.AstOf(module).Span.File == v.Span.File)
+                return PathNamesMatched(v, v.Path.Length, module.Members, type, def, out _);
+        return false;
+    }
+
     private bool StructDestructureIrrefutable(VariantPattern v, LyrType type)
     {
         var (def, subst) = DefinitionOf(type);
         // The pattern has to name this very struct; the name it is written with may be an alias.
         if (def is null || v.StructFields is null
-            || (v.Path[^1] != def.Name && !NamesThroughImport(v, def))) return false;
+            || (v.Path[^1] != def.Name && !NamesThroughImport(v, def) && !NamesThroughAlias(v, type, def))) return false;
         foreach (var fp in v.StructFields)
         {
             if (fp.Pattern is null) continue;
@@ -13363,12 +13412,14 @@ public sealed partial class TypeChecker
     {
         if (EnumDefOf(scrutinee) is { } enumTs)
         {
-            // A qualified path (Shape.Circle) has to point at EXACTLY this enum.
+            // A qualified path (Shape.Circle) has to point at EXACTLY this enum, or at an alias
+            // of the matched type.
             if (v.Path.Length > 1
-                && !ReferenceEquals(ResolveNamePath(v.Path, v.Path.Length - 1, scope, v.Span), enumTs))
+                && !PathNamesMatched(v, v.Path.Length - 1, scope, scrutinee, enumTs, out var aliased))
             {
-                Report(v.Span, "LYR-SEM0029",
-                    $"pattern path '{string.Join('.', v.Path[..^1])}' does not refer to matched enum '{enumTs.Name}'");
+                Report(v.Span, "LYR-SEM0029", aliased is not null
+                    ? $"pattern path '{string.Join('.', v.Path[..^1])}' names '{TypeFacts.Display(aliased)}', but the matched value is '{TypeFacts.Display(scrutinee)}'"
+                    : $"pattern path '{string.Join('.', v.Path[..^1])}' does not refer to matched enum '{enumTs.Name}'");
                 BindPoison(v, scope);
                 return;
             }
@@ -13397,10 +13448,11 @@ public sealed partial class TypeChecker
             BindPoison(v, scope);
             return;
         }
-        if (!ReferenceEquals(ResolveNamePath(v.Path, v.Path.Length, scope, v.Span), def))
+        if (!PathNamesMatched(v, v.Path.Length, scope, scrutinee, def, out var structAliased))
         {
-            Report(v.Span, "LYR-SEM0029",
-                $"pattern names '{string.Join('.', v.Path)}', but the matched value is '{TypeFacts.Display(scrutinee)}'");
+            Report(v.Span, "LYR-SEM0029", structAliased is not null
+                ? $"pattern names '{string.Join('.', v.Path)}', which is '{TypeFacts.Display(structAliased)}', but the matched value is '{TypeFacts.Display(scrutinee)}'"
+                : $"pattern names '{string.Join('.', v.Path)}', but the matched value is '{TypeFacts.Display(scrutinee)}'");
             BindPoison(v, scope);
             return;
         }
@@ -13626,6 +13678,29 @@ public sealed partial class TypeChecker
             if (cur is ImportBindingSymbol ib) cur = ib.Target;
         }
         return cur;
+    }
+
+    /// <summary>
+    /// Whether the first <paramref name="count"/> names of a pattern's path name the matched type
+    /// <paramref name="matched"/> of <paramref name="scrutinee"/>. An alias is the type it names
+    /// (03 §10 rule 1), expanded as it is anywhere: its parameters are the ones the matched type
+    /// fixes, and the result is the matched type or it is not — <c>Opt&lt;string&gt;</c> is no
+    /// <c>Opt&lt;int&gt;</c>. <paramref name="aliased"/> is what a refused alias stands for.
+    /// </summary>
+    private bool PathNamesMatched(VariantPattern v, int count, SymbolTable scope, LyrType scrutinee,
+        TypeSymbol matched, out LyrType? aliased)
+    {
+        aliased = null;
+        var named = ResolveNamePath(v.Path, count, scope, v.Span);
+        if (named is not TypeSymbol { Kind: TypeSymbolKind.Alias } alias) return ReferenceEquals(named, matched);
+
+        // The alias is mentioned by the path, which has no node of its own to record it on.
+        _binding.MarkQualifier(v.Span.File, alias);
+        _result.RecordPatternAlias(v, alias);
+        var expanded = ExpandAlias(alias, DeclarationScope(alias), null, v.Span, scrutinee);
+        if (expanded.IsError || scrutinee.IsError || ContainsError(scrutinee)) return true; // said where it arose
+        aliased = expanded;
+        return ReferenceEquals(DefinitionOf(expanded).def, matched) && LyrType.Equal(expanded, scrutinee);
     }
 
     private static readonly Dictionary<GenericParamSymbol, LyrType> EmptySubst = new(ReferenceEqualityComparer.Instance);
@@ -16133,7 +16208,9 @@ public sealed partial class TypeChecker
 
     // --- type resolution: TypeNode to LyrType ---
 
-    /// <summary>The written instances whose bounds were checked: a type node resolves more than once.</summary>
+    /// <summary>The written instances whose bounds were checked: a type node resolves more than once.
+    /// A check made while reports are dropped — an overload's trial, a probe — counts only if it
+    /// found nothing: a refusal nobody heard is made again where one is heard.</summary>
     private readonly HashSet<TypeNode> _boundsChecked = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The target of every block of the compilation, synthesized ones among them.</summary>
@@ -16142,8 +16219,9 @@ public sealed partial class TypeChecker
 
     private HashSet<TypeNode>? _blockTargets;
 
-    /// <summary>The type nodes of every alias's right side: an alias is checked where it is used,
-    /// with its arguments in place — its parameters carry no constraints of their own.</summary>
+    /// <summary>The type nodes of the right side of every alias WITH parameters: such an alias is
+    /// checked where it is used, with its arguments in place — its parameters carry no constraints
+    /// of their own. An alias without parameters names one type, checked where it is declared.</summary>
     private HashSet<TypeNode> AliasBodies => _aliasBodies ??= CollectAliasBodies();
 
     private HashSet<TypeNode>? _aliasBodies;
@@ -16158,24 +16236,33 @@ public sealed partial class TypeChecker
         }
         foreach (var module in _comp.Modules)
             foreach (var alias in _comp.AstOf(module).Declarations.OfType<TypeAliasDecl>())
-                Walk(alias.Aliased);
+                if (alias.Generics.Length > 0) Walk(alias.Aliased);
         return nodes;
     }
 
     /// <summary>Every instance in <paramref name="type"/> against the bounds of its declaration,
     /// reported at <paramref name="span"/>: an alias's expansion, which no node of the use spells.</summary>
-    private void CheckInstanceBounds(LyrType type, Span span)
+    private bool CheckInstanceBounds(LyrType type, Span span)
     {
+        var met = true;
         switch (type)
         {
             case GenericInstance { Definition: var definition, Arguments: var args } when !args.Any(ContainsError):
-                CheckConstraints(definition.Generics, args, span);
-                foreach (var a in args) CheckInstanceBounds(a, span);
+                met &= CheckConstraints(definition.Generics, args, span);
+                foreach (var a in args) met &= CheckInstanceBounds(a, span);
                 break;
-            case Optional { Inner: var inner }: CheckInstanceBounds(inner, span); break;
-            case ArrayOf { Element: var element }: CheckInstanceBounds(element, span); break;
-            case TupleOf { Elements: var elements }: foreach (var e in elements) CheckInstanceBounds(e, span); break;
+            case Optional { Inner: var inner }: met &= CheckInstanceBounds(inner, span); break;
+            case ArrayOf { Element: var element }: met &= CheckInstanceBounds(element, span); break;
+            case SliceOf { Element: var sliced }: met &= CheckInstanceBounds(sliced, span); break;
+            case InlineArrayOf { Element: var inline }: met &= CheckInstanceBounds(inline, span); break;
+            case CoroutineOf { Yield: var yielded }: met &= CheckInstanceBounds(yielded, span); break;
+            case TupleOf { Elements: var elements }: foreach (var e in elements) met &= CheckInstanceBounds(e, span); break;
+            case FnType { Parameters: var parameters, Return: var returned }:
+                foreach (var p in parameters) met &= CheckInstanceBounds(p, span);
+                met &= CheckInstanceBounds(returned, span);
+                break;
         }
+        return met;
     }
 
     private LyrType ResolveType(TypeNode node, SymbolTable scope)
@@ -16365,12 +16452,15 @@ public sealed partial class TypeChecker
         };
     }
 
-    private LyrType ExpandAlias(TypeSymbol alias, SymbolTable scope, NamedType? use, Span span)
+    /// <param name="matched">For an alias a pattern is written through: the type the pattern matches.
+    /// A pattern spells no type arguments, so the matched type fixes the alias's parameters.</param>
+    private LyrType ExpandAlias(TypeSymbol alias, SymbolTable scope, NamedType? use, Span span, LyrType? matched = null)
     {
         if (alias.Declaration is not TypeAliasDecl decl) return LyrType.Error;
 
         Dictionary<GenericParamSymbol, LyrType>? arguments = null;
-        if (alias.Generics.Length > 0 || use is { TypeArguments.Length: > 0 })
+        var fixedByMatch = matched is not null && alias.Generics.Length > 0;
+        if (!fixedByMatch && (alias.Generics.Length > 0 || use is { TypeArguments.Length: > 0 }))
         {
             if (AliasArguments(alias, use, scope, span) is not { } given) return LyrType.Error;
             arguments = given;
@@ -16388,11 +16478,18 @@ public sealed partial class TypeChecker
         try
         {
             var underlying = ResolveType(decl.Aliased, DeclarationScope(alias));
+            if (fixedByMatch && !underlying.IsError)
+            {
+                arguments = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                UnifyInfer(underlying, matched!, arguments, span);
+            }
             if (arguments is not null && !underlying.IsError)
             {
                 underlying = Substitute(underlying, arguments);
                 // the alias's right side is checked as the use spells it: 'Table<NoHash>' is the use's error
-                if (use is not null && _boundsChecked.Add(use)) CheckInstanceBounds(underlying, span);
+                if (use is not null && !_boundsChecked.Contains(use)
+                    && (CheckInstanceBounds(underlying, span) || !_de.IsMuted))
+                    _boundsChecked.Add(use);
             }
             return underlying;
         }
@@ -16497,8 +16594,9 @@ public sealed partial class TypeChecker
         // A block's target names the type with the block's parameters, and those take the type's
         // bounds with it: 'extend<I, E> MapIter<I, E>' is MapIter's, whatever its own list says.
         else if (args.Length > 0 && !args.Any(ContainsError) && !BlockTargets.Contains(n)
-                 && !AliasBodies.Contains(n) && _boundsChecked.Add(n))
-            CheckConstraints(ts.Generics, args, nNameAt, writtenArgs: n.TypeArguments);
+                 && !AliasBodies.Contains(n) && !_boundsChecked.Contains(n)
+                 && (CheckConstraints(ts.Generics, args, nNameAt, writtenArgs: n.TypeArguments) || !_de.IsMuted))
+            _boundsChecked.Add(n);
         if (args.Length == 0 && fixations is null) return new NamedRef(ts);
         return new GenericInstance(ts, args) { Fixations = fixations?.ToArray() };
     }

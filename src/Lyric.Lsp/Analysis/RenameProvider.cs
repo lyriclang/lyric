@@ -140,6 +140,9 @@ public static class RenameProvider
             if (ReferenceEquals(symbol.Declaration, use)) continue;
             if (!visited.Add(use)) continue;
 
+            // A field pattern written through a type alias: the name in it is the alias's.
+            if (NodeFinder.WrittenThroughAlias(model, use)) continue;
+
             // Code the compiler wrote — a synthesized Debug or Equatable — is made from the
             // declaration again; it has no file to edit.
             if (model.Compilation.IsSynthesized(use.Span.File)) continue;
@@ -190,6 +193,11 @@ public static class RenameProvider
         if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } renamedEnum)
             foreach (var qualifier in ReferenceProvider.Qualifiers(model, renamedEnum))
                 edits.Add(new ReferenceSite(qualifier.File, qualifier));
+
+        // 'C.Red' and 'Q { x }' of 'type C = Color; type Q = P': the type alias's name in a pattern.
+        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Alias } renamedAlias)
+            foreach (var written in ReferenceProvider.AliasWrittenNames(model, renamedAlias))
+                edits.Add(new ReferenceSite(written.File, written));
 
         // The import clauses. 'import util { value }' declares a binding rather than using the
         // target, so no table above carries it — but the NAME stands in the text and must follow
@@ -263,7 +271,7 @@ public static class RenameProvider
         }
 
         // On a qualifier the range is that name, not the one the node answers for.
-        var qualifierAt = NodeFinder.QualifierAt(node, offset);
+        var qualifierAt = NodeFinder.QualifierAt(model, node, offset);
         var range = new RenameRange(
             qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt] : NameSpans.Of(node) ?? node.Span,
             symbol.Name);
@@ -306,7 +314,7 @@ public static class RenameProvider
             if ((model.Types.RefOf(path[i]) ?? model.Binding.Resolve(path[i])) is not { } symbol) continue;
 
             // A qualifier before a variant's name, written through an alias of the enum.
-            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifierIndex)
+            if (NodeFinder.QualifierAt(model, path[i], offset) is >= 0 and var qualifierIndex)
             {
                 var written = NodeFinder.PathSpansOf(path[i])[qualifierIndex];
                 return NodeFinder.QualifierSymbol(model, path[i], qualifierIndex) is { } enumSymbol

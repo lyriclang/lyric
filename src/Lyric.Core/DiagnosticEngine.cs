@@ -167,6 +167,9 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
 
     private int _muted;
 
+    /// <summary>Whether what is reported now is dropped: a speculative check or a probe is open.</summary>
+    public bool IsMuted => _muted > 0;
+
     /// <summary>
     /// Stops recording until the returned scope is disposed. For a SPECULATIVE check — one whose
     /// question is "would this fit", asked so that something else can be decided.

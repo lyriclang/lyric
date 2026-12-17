@@ -184,6 +184,8 @@ max = plum
 
 Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>` and `Pair<int, string>` is unrelated to `Pair<int8, string>`.
 
+A bound is checked wherever a type with arguments is written: in a parameter, a result or an annotation, and as much in a struct or class field, in the payload of an enum variant, inside arrays, optionals, tuples and function types there, and on the right of an alias without parameters (once, where the alias is declared). `struct W<U> { a: Set<U> }` is refused for the same reason `fn f<U>(a: Set<U>)` is: `U` is not `Hashable` unless `U :: Hashable` says so. An alias with parameters is checked at each use, where its arguments are known. The same holds for an argument an `extend` block writes in its target: `extend Set<NoHash> { … }` is refused, while `extend<T :: Hashable> Set<T> { … }` takes the bound with it.
+
 ## Associated types and `type` aliases
 
 An interface can declare **associated types** (`type Item;`, `type Error :: Error = never;`) when each conforming type determines an output or error type of its own. Standard library interfaces rely on this heavily:

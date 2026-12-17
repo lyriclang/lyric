@@ -92,11 +92,36 @@ public static class NodeFinder
         return -1;
     }
 
+    /// <summary>
+    /// <see cref="QualifierAt(Node, int)"/>, and for a field pattern written through a type alias
+    /// (<c>Q { x }</c> of <c>type Q = P</c>) the name itself: the pattern is bound to the struct,
+    /// and the name in it is the alias's.
+    /// </summary>
+    internal static int QualifierAt(SemanticModel model, Node node, int offset)
+    {
+        if (QualifierAt(node, offset) is >= 0 and var qualifier) return qualifier;
+        var spans = PathSpansOf(node);
+        return WrittenThroughAlias(model, node) && spans.Length > 0 && spans[^1].File.IsValid
+            && offset >= spans[^1].Start && offset <= spans[^1].End
+            ? spans.Length - 1
+            : -1;
+    }
+
+    /// <summary>Whether a field pattern's own name is a type alias's: the pattern is bound to the
+    /// struct or class the alias stands for, and says nothing of the name it is written with.</summary>
+    internal static bool WrittenThroughAlias(SemanticModel model, Node node) =>
+        node is VariantPattern pattern && model.Types.PatternAlias(pattern) is not null
+        && (model.Types.RefOf(pattern) ?? model.Binding.Resolve(pattern)) is TypeSymbol;
+
     /// <summary>The symbol a qualifier names: the enum of the variant, for the name just before the
     /// variant's. A module name before that has no symbol here, and answers nothing.</summary>
     internal static Symbol? QualifierSymbol(SemanticModel model, Node node, int index)
     {
         var spans = PathSpansOf(node);
+        // Written through a type alias, the name is the alias's and no other symbol's.
+        if (node is VariantPattern pattern && model.Types.PatternAlias(pattern) is { } alias
+            && index == (WrittenThroughAlias(model, node) ? spans.Length - 1 : spans.Length - 2))
+            return alias;
         if (index != spans.Length - 2) return null;
         return (model.Types.RefOf(node) ?? model.Binding.Resolve(node)) is EnumVariantSymbol variant
             ? EnumOf(model, variant)
