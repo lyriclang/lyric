@@ -12993,10 +12993,26 @@ public sealed class TypeChecker
         }
     }
 
+    /// <summary>Whether the one name of a pattern is the file's import binding of that struct under
+    /// another name: <c>Q</c> of <c>import m { P as Q }</c>. The name is looked up in the file's own
+    /// scope; a block's import is not seen here.</summary>
+    private bool NamesThroughImport(VariantPattern v, TypeSymbol def)
+    {
+        if (v.Path.Length != 1) return false;
+        foreach (var module in _comp.Modules)
+            if (_comp.AstOf(module).Span.File == v.Span.File
+                && module.Members.LookupLocal(v.Path[0]) is ImportBindingSymbol binding
+                && ReferenceEquals(binding.Target, def))
+                return true;
+        return false;
+    }
+
     private bool StructDestructureIrrefutable(VariantPattern v, LyrType type)
     {
         var (def, subst) = DefinitionOf(type);
-        if (def is null || v.StructFields is null || v.Path[^1] != def.Name) return false;
+        // The pattern has to name this very struct; the name it is written with may be an alias.
+        if (def is null || v.StructFields is null
+            || (v.Path[^1] != def.Name && !NamesThroughImport(v, def))) return false;
         foreach (var fp in v.StructFields)
         {
             if (fp.Pattern is null) continue;
