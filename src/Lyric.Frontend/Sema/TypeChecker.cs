@@ -16253,7 +16253,14 @@ public sealed partial class TypeChecker
                 break;
             case Optional { Inner: var inner }: met &= CheckInstanceBounds(inner, span); break;
             case ArrayOf { Element: var element }: met &= CheckInstanceBounds(element, span); break;
+            case SliceOf { Element: var sliced }: met &= CheckInstanceBounds(sliced, span); break;
+            case InlineArrayOf { Element: var inline }: met &= CheckInstanceBounds(inline, span); break;
+            case CoroutineOf { Yield: var yielded }: met &= CheckInstanceBounds(yielded, span); break;
             case TupleOf { Elements: var elements }: foreach (var e in elements) met &= CheckInstanceBounds(e, span); break;
+            case FnType { Parameters: var parameters, Return: var returned }:
+                foreach (var p in parameters) met &= CheckInstanceBounds(p, span);
+                met &= CheckInstanceBounds(returned, span);
+                break;
         }
         return met;
     }

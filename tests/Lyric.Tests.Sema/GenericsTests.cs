@@ -507,6 +507,20 @@ public class GenericsTests
         Assert.Equal((Prelude + "\n" + body).IndexOf("Plain>;", StringComparison.Ordinal), error.Span.Start);
     }
 
+    [Theory]
+    [InlineData("fn(Sorted<T>) -> int")]
+    [InlineData("fn() -> Sorted<T>")]
+    [InlineData("Sorted<T>[]")]
+    [InlineData("Sorted<T>[4]")]
+    [InlineData("(int, ?Sorted<T>)")]
+    public void An_alias_with_parameters_is_checked_at_the_use_through_every_type_it_wraps(string wrapped)
+    {
+        AssertOneBoundRefusal(Diags($"type W<T> = {wrapped};\nfn f(w: W<Plain>): int {{ return 0; }}"), "'Plain'");
+
+        var met = Diags($"type W<T> = {wrapped};\nfn f(w: W<Num>): int {{ return 0; }}");
+        Assert.False(met.HasErrors, string.Join("; ", met.Diagnostics));
+    }
+
     [Fact]
     public void An_alias_with_parameters_stays_checked_at_the_use()
     {
