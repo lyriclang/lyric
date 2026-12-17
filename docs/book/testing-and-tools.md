@@ -286,8 +286,16 @@ lyric api --diff main --json
 ## Editor and debugger (`lyric lsp`, `lyric dap`)
 
 - `lyric lsp` runs the Language Server Protocol server over stdio (`--stdio`), providing live
-  diagnostics, hover types and docs, go-to-definition, completion, rename, and `lyric fix` code
-  actions.
+  diagnostics, hover types and docs, go-to-definition, completion, rename, and code actions. In the
+  editor:
+  - **Completion** lists the names that fit the expected type first, and offers names that still
+    need an `import`, writing it for you.
+  - **Rename** follows a name through every module, pattern and shorthand, and refuses, naming the
+    declaration, when the new name would collide.
+  - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
+    command line; the others wait for your choice in the editor.
+  - **Extract variable** (with one expression selected) and **Inline variable** (with the cursor on a
+    local `let`) keep what the program does, and say why when they do not apply.
 - `lyric dap` runs the Debug Adapter Protocol server backed by `lldb-dap`, supporting source-level
   breakpoints, stepping, and variable inspection.
 

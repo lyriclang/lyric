@@ -12,6 +12,19 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+---
+
+## v5.1.0 — 2026-12-17
+
+The editor release, and the first minor of Lyric 5: completion and signature help answer in tens to hundreds of
+milliseconds in large packages — in one of 261 modules a completion went from 8.6 s to 44 ms, in its largest file from
+4.2 s to 0.34 s —, with extract and inline variable, more quick fixes, completion ranked by type and a rename that
+follows every use. The release profile builds packages with very large modules again. No rule of the language changes.
+
+**Known issue:** an optimized build (`--profile release`) of a large program can still lose a live object to the
+collector in rare cases. The first cause is fixed below and a second one is being traced; Lyric-Script's suite of 999
+cases passes 989 in a release build and all of them in a debug build. A debug build is not affected.
+
 ### Added
 
 - **Quick fixes for repairs the compiler already named in words:** each is offered in the editor and needs a reader, so
