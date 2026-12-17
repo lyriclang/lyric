@@ -864,4 +864,103 @@ public sealed class RenameGapTests : IDisposable
         var files = Go("app.lyr", "a = 1", 0, "k");
         Assert.Contains("let k = 1; total = total + k;", files["app.lyr"]);
     }
+
+    // ------------------------------------------------------------------ a type alias in a pattern
+
+    private const string AliasPatterns =
+        "enum Color { Red, Green, Num(int) }\n"
+        + "type C = Color;\n"
+        + "struct P { x: int }\n"
+        + "type Q = P;\n\n"
+        + "fn name(c: C): int {\n"
+        + "    return match (c) {\n"
+        + "        C.Red => 1,\n"
+        + "        C.Green => 2,\n"
+        + "        C.Num(n) => n,\n"
+        + "    };\n"
+        + "}\n\n"
+        + "fn get(p: Q): int { return match (p) { Q { x } => x }; }\n\n"
+        + "fn main(): int { return name(C.Red) + get(P { x = 1 }); }\n";
+
+    [Fact]
+    public void An_enum_renames_and_leaves_the_alias_a_pattern_is_written_through()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "enum Color", 5, "Hue");
+
+        Assert.Contains("enum Hue {", files["app.lyr"]);
+        Assert.Contains("type C = Hue;", files["app.lyr"]);
+        Assert.Contains("C.Red => 1", files["app.lyr"]);
+        Assert.Contains("C.Num(n) => n", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_alias_renames_with_the_qualifiers_of_its_patterns()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "C.Red => 1", 0, "D");
+
+        Assert.Contains("type D = Color;", files["app.lyr"]);
+        Assert.Contains("fn name(c: D)", files["app.lyr"]);
+        Assert.Contains("D.Red => 1", files["app.lyr"]);
+        Assert.Contains("D.Green => 2", files["app.lyr"]);
+        Assert.Contains("D.Num(n) => n", files["app.lyr"]);
+        Assert.Contains("name(D.Red)", files["app.lyr"]);
+        Assert.Contains("enum Color {", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_alias_renames_from_its_declaration_with_the_qualifiers_of_its_patterns()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "type C", 5, "D");
+
+        Assert.Contains("D.Red => 1", files["app.lyr"]);
+        Assert.Contains("D.Num(n) => n", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_variant_renames_from_a_pattern_written_through_an_alias()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "C.Red => 1", 2, "Crimson");
+
+        Assert.Contains("enum Color { Crimson,", files["app.lyr"]);
+        Assert.Contains("C.Crimson => 1", files["app.lyr"]);
+        Assert.Contains("name(C.Crimson)", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_struct_renames_and_leaves_the_alias_a_field_pattern_is_written_through()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "struct P", 7, "R");
+
+        Assert.Contains("struct R {", files["app.lyr"]);
+        Assert.Contains("type Q = R;", files["app.lyr"]);
+        Assert.Contains("Q { x } => x", files["app.lyr"]);
+        Assert.Contains("R { x = 1 }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_alias_renames_from_a_field_pattern_written_through_it()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "Q { x } =>", 0, "S");
+
+        Assert.Contains("type S = P;", files["app.lyr"]);
+        Assert.Contains("fn get(p: S)", files["app.lyr"]);
+        Assert.Contains("S { x } => x", files["app.lyr"]);
+        Assert.Contains("struct P {", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_field_renames_with_the_pattern_written_through_an_alias()
+    {
+        Write("app.lyr", AliasPatterns);
+        var files = Go("app.lyr", "struct P { x", 11, "w");
+
+        Assert.Contains("struct P { w: int }", files["app.lyr"]);
+        Assert.Contains("Q { w = x } => x", files["app.lyr"]);
+    }
 }

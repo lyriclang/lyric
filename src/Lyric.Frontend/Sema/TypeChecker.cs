@@ -13022,12 +13022,22 @@ public sealed partial class TypeChecker
         return false;
     }
 
+    /// <summary>Whether the path of a pattern is a type alias, seen from the file's own scope, that
+    /// stands for the matched type <paramref name="type"/> of <paramref name="def"/>.</summary>
+    private bool NamesThroughAlias(VariantPattern v, LyrType type, TypeSymbol def)
+    {
+        foreach (var module in _comp.Modules)
+            if (_comp.AstOf(module).Span.File == v.Span.File)
+                return PathNamesMatched(v, v.Path.Length, module.Members, type, def, out _);
+        return false;
+    }
+
     private bool StructDestructureIrrefutable(VariantPattern v, LyrType type)
     {
         var (def, subst) = DefinitionOf(type);
         // The pattern has to name this very struct; the name it is written with may be an alias.
         if (def is null || v.StructFields is null
-            || (v.Path[^1] != def.Name && !NamesThroughImport(v, def))) return false;
+            || (v.Path[^1] != def.Name && !NamesThroughImport(v, def) && !NamesThroughAlias(v, type, def))) return false;
         foreach (var fp in v.StructFields)
         {
             if (fp.Pattern is null) continue;
@@ -13363,12 +13373,14 @@ public sealed partial class TypeChecker
     {
         if (EnumDefOf(scrutinee) is { } enumTs)
         {
-            // A qualified path (Shape.Circle) has to point at EXACTLY this enum.
+            // A qualified path (Shape.Circle) has to point at EXACTLY this enum, or at an alias
+            // of the matched type.
             if (v.Path.Length > 1
-                && !ReferenceEquals(ResolveNamePath(v.Path, v.Path.Length - 1, scope, v.Span), enumTs))
+                && !PathNamesMatched(v, v.Path.Length - 1, scope, scrutinee, enumTs, out var aliased))
             {
-                Report(v.Span, "LYR-SEM0029",
-                    $"pattern path '{string.Join('.', v.Path[..^1])}' does not refer to matched enum '{enumTs.Name}'");
+                Report(v.Span, "LYR-SEM0029", aliased is not null
+                    ? $"pattern path '{string.Join('.', v.Path[..^1])}' names '{TypeFacts.Display(aliased)}', but the matched value is '{TypeFacts.Display(scrutinee)}'"
+                    : $"pattern path '{string.Join('.', v.Path[..^1])}' does not refer to matched enum '{enumTs.Name}'");
                 BindPoison(v, scope);
                 return;
             }
@@ -13397,10 +13409,11 @@ public sealed partial class TypeChecker
             BindPoison(v, scope);
             return;
         }
-        if (!ReferenceEquals(ResolveNamePath(v.Path, v.Path.Length, scope, v.Span), def))
+        if (!PathNamesMatched(v, v.Path.Length, scope, scrutinee, def, out var structAliased))
         {
-            Report(v.Span, "LYR-SEM0029",
-                $"pattern names '{string.Join('.', v.Path)}', but the matched value is '{TypeFacts.Display(scrutinee)}'");
+            Report(v.Span, "LYR-SEM0029", structAliased is not null
+                ? $"pattern names '{string.Join('.', v.Path)}', which is '{TypeFacts.Display(structAliased)}', but the matched value is '{TypeFacts.Display(scrutinee)}'"
+                : $"pattern names '{string.Join('.', v.Path)}', but the matched value is '{TypeFacts.Display(scrutinee)}'");
             BindPoison(v, scope);
             return;
         }
@@ -13626,6 +13639,29 @@ public sealed partial class TypeChecker
             if (cur is ImportBindingSymbol ib) cur = ib.Target;
         }
         return cur;
+    }
+
+    /// <summary>
+    /// Whether the first <paramref name="count"/> names of a pattern's path name the matched type
+    /// <paramref name="matched"/> of <paramref name="scrutinee"/>. An alias is the type it names
+    /// (03 §10 rule 1), expanded as it is anywhere: its parameters are the ones the matched type
+    /// fixes, and the result is the matched type or it is not — <c>Opt&lt;string&gt;</c> is no
+    /// <c>Opt&lt;int&gt;</c>. <paramref name="aliased"/> is what a refused alias stands for.
+    /// </summary>
+    private bool PathNamesMatched(VariantPattern v, int count, SymbolTable scope, LyrType scrutinee,
+        TypeSymbol matched, out LyrType? aliased)
+    {
+        aliased = null;
+        var named = ResolveNamePath(v.Path, count, scope, v.Span);
+        if (named is not TypeSymbol { Kind: TypeSymbolKind.Alias } alias) return ReferenceEquals(named, matched);
+
+        // The alias is mentioned by the path, which has no node of its own to record it on.
+        _binding.MarkQualifier(v.Span.File, alias);
+        _result.RecordPatternAlias(v, alias);
+        var expanded = ExpandAlias(alias, DeclarationScope(alias), null, v.Span, scrutinee);
+        if (expanded.IsError || scrutinee.IsError || ContainsError(scrutinee)) return true; // said where it arose
+        aliased = expanded;
+        return ReferenceEquals(DefinitionOf(expanded).def, matched) && LyrType.Equal(expanded, scrutinee);
     }
 
     private static readonly Dictionary<GenericParamSymbol, LyrType> EmptySubst = new(ReferenceEqualityComparer.Instance);
@@ -16365,12 +16401,15 @@ public sealed partial class TypeChecker
         };
     }
 
-    private LyrType ExpandAlias(TypeSymbol alias, SymbolTable scope, NamedType? use, Span span)
+    /// <param name="matched">For an alias a pattern is written through: the type the pattern matches.
+    /// A pattern spells no type arguments, so the matched type fixes the alias's parameters.</param>
+    private LyrType ExpandAlias(TypeSymbol alias, SymbolTable scope, NamedType? use, Span span, LyrType? matched = null)
     {
         if (alias.Declaration is not TypeAliasDecl decl) return LyrType.Error;
 
         Dictionary<GenericParamSymbol, LyrType>? arguments = null;
-        if (alias.Generics.Length > 0 || use is { TypeArguments.Length: > 0 })
+        var fixedByMatch = matched is not null && alias.Generics.Length > 0;
+        if (!fixedByMatch && (alias.Generics.Length > 0 || use is { TypeArguments.Length: > 0 }))
         {
             if (AliasArguments(alias, use, scope, span) is not { } given) return LyrType.Error;
             arguments = given;
@@ -16388,6 +16427,11 @@ public sealed partial class TypeChecker
         try
         {
             var underlying = ResolveType(decl.Aliased, DeclarationScope(alias));
+            if (fixedByMatch && !underlying.IsError)
+            {
+                arguments = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+                UnifyInfer(underlying, matched!, arguments, span);
+            }
             if (arguments is not null && !underlying.IsError)
             {
                 underlying = Substitute(underlying, arguments);

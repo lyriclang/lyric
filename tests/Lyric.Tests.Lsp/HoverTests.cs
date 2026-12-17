@@ -185,6 +185,24 @@ public sealed class HoverTests
             fn main(): int { return 0; }
             """));
     }
+
+    private const string AliasProgram =
+        "enum Color { Red, Num(int) }\ntype C = Color;\nstruct P { x: int }\ntype Q = P;\n"
+        + "fn f(c: C, p: Q): int {\n    let Q { x } = p;\n    return x + match (c) { C.Red => 1, C.Num(n) => n };\n}\n";
+
+    [Fact]
+    public void An_alias_in_a_pattern_shows_the_alias()
+    {
+        Assert.Contains("type C", Text(AliasProgram.Replace("{ C.Red", "{ $C.Red")));
+        Assert.Contains("type C", Text(AliasProgram.Replace("C.Num(n)", "$C.Num(n)")));
+        Assert.Contains("type Q", Text(AliasProgram.Replace("let Q {", "let $Q {")));
+    }
+
+    [Fact]
+    public void A_variant_in_a_pattern_written_through_an_alias_shows_the_variant()
+    {
+        Assert.Contains("Red", Text(AliasProgram.Replace("C.Red", "C.$Red")));
+    }
 }
 
 /// <summary>Hover across the wire, including the case the whole retained-model design exists for.

@@ -12,6 +12,16 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Fixed
+
+- **A type alias works in a pattern:** `C.Red`, `O.Some(x)`, `S.Rect { w, h }` and `Q { x }` over `type C = Color;` and its
+  like were refused with `LYR-SEM0029` (the same names in expressions and types always worked). An alias is the type it
+  names in a pattern too — an alias of an alias, a generic alias (`type OI = Opt<int>;`, or `type PO<T> = Opt<T>;`, whose
+  parameter the matched type fixes) and an alias from another module, also written `m.C.Red`. An alias of another enum or
+  struct, or of another instance (`type OS = Opt<string>;` over an `Opt<int>`), is still refused, and the message names the
+  alias written. In the editor the alias in a pattern hovers, jumps and renames as the alias: renaming the enum leaves
+  `C.Red` alone, renaming `C` rewrites it.
+
 ---
 
 ## v5.1.0 — 2026-12-17
