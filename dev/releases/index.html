@@ -120,6 +120,13 @@ or the leading <code>//!</code> lines, and <code>lyric fix</code> applies it, si
 <li><strong>Auto-import knows the standard library:</strong> a name that only a library module exports, <code>fileName</code> of <code>std.path</code>, is offered
 as an import in the quick fix and in completion, and so is the public surface of a dependency's module the package already
 reaches.</li>
+<li><strong>Extract variable and inline variable in the editor:</strong> select one expression and &quot;Extract variable&quot; writes
+<code>let name = …;</code> before its statement and uses the name in its place; a second action replaces the same expression
+everywhere it occurs after that point, when that cannot change the result. With the cursor on a local <code>let</code> or one of
+its uses, &quot;Inline variable&quot; puts its value in every use and removes the declaration, with parentheses where the
+precedence needs them. Both say why they do not apply, as a disabled action, wherever evaluation order or count would
+change: the right side of <code>&amp;&amp;</code>, <code>||</code> and <code>??</code>, an <code>if</code> or <code>match</code> branch, a loop, a function value, <code>defer</code>, an
+expression that acts and one that follows it, a variable that is written in between. Neither is part of &quot;fix all&quot;.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
