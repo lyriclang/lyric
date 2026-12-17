@@ -28,12 +28,12 @@ struct lyr_ty_13_app_main_Tree_Node {
     lyr_ty_std_core_Box_app_main_Tree__16c6e1ce *f_0;
     lyr_ty_std_core_Box_app_main_Tree__16c6e1ce *f_1;
 };
-struct lyr_ty_app_main_Tree { uint32_t tag; uintptr_t as[2]; };
+struct lyr_ty_app_main_Tree { uintptr_t tag; uintptr_t as[2]; };
 _Static_assert(sizeof(lyr_ty_app_main_Tree) == 24, "layout of lyr_ty_app_main_Tree");
-static inline lyr_ty_app_main_Tree lyr_mk_13_app_main_Tree_Leaf(lyr_ty_13_app_main_Tree_Leaf v) { union { lyr_ty_13_app_main_Tree_Leaf v; uintptr_t w[2]; } u = {0}; u.v = v; lyr_ty_app_main_Tree r = { .tag = 0 }; for (int i = 0; i < 2; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_13_app_main_Tree_Leaf lyr_as_13_app_main_Tree_Leaf(const lyr_ty_app_main_Tree *e) { union { uintptr_t w[2]; lyr_ty_13_app_main_Tree_Leaf v; } u; for (int i = 0; i < 2; i++) u.w[i] = e->as[i]; return u.v; }
-static inline lyr_ty_app_main_Tree lyr_mk_13_app_main_Tree_Node(lyr_ty_13_app_main_Tree_Node v) { union { lyr_ty_13_app_main_Tree_Node v; uintptr_t w[2]; } u = {0}; u.v = v; lyr_ty_app_main_Tree r = { .tag = 1 }; for (int i = 0; i < 2; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_13_app_main_Tree_Node lyr_as_13_app_main_Tree_Node(const lyr_ty_app_main_Tree *e) { union { uintptr_t w[2]; lyr_ty_13_app_main_Tree_Node v; } u; for (int i = 0; i < 2; i++) u.w[i] = e->as[i]; return u.v; }
+static inline lyr_ty_app_main_Tree lyr_mk_13_app_main_Tree_Leaf(lyr_ty_13_app_main_Tree_Leaf v) { union { lyr_ty_13_app_main_Tree_Leaf v; uintptr_t w[2]; } u = {0}; u.v = v; lyr_ty_app_main_Tree r = { .tag = 0 }; for (int i = 0; i < 2; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_13_app_main_Tree_Leaf lyr_as_13_app_main_Tree_Leaf(const lyr_ty_app_main_Tree *e) { union { uintptr_t w[2]; lyr_ty_13_app_main_Tree_Leaf v; } u; for (int i = 0; i < 2; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
+static inline lyr_ty_app_main_Tree lyr_mk_13_app_main_Tree_Node(lyr_ty_13_app_main_Tree_Node v) { union { lyr_ty_13_app_main_Tree_Node v; uintptr_t w[2]; } u = {0}; u.v = v; lyr_ty_app_main_Tree r = { .tag = 1 }; for (int i = 0; i < 2; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_13_app_main_Tree_Node lyr_as_13_app_main_Tree_Node(const lyr_ty_app_main_Tree *e) { union { uintptr_t w[2]; lyr_ty_13_app_main_Tree_Node v; } u; for (int i = 0; i < 2; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
 struct lyr_ty_std_core_Box_app_main_Tree__16c6e1ce {
     LyrObj header;
     lyr_ty_app_main_Tree value;
@@ -70,14 +70,14 @@ struct lyr_ty_14_app_main_Shape_Tagged {
     LyrStr *f_0;
     lyr_ty_app_main_Point f_1;
 };
-struct lyr_ty_app_main_Shape { uint32_t tag; uintptr_t as[3]; };
+struct lyr_ty_app_main_Shape { uintptr_t tag; uintptr_t as[3]; };
 _Static_assert(sizeof(lyr_ty_app_main_Shape) == 32, "layout of lyr_ty_app_main_Shape");
-static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Circle(lyr_ty_14_app_main_Shape_Circle v) { union { lyr_ty_14_app_main_Shape_Circle v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 1 }; for (int i = 0; i < 3; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_14_app_main_Shape_Circle lyr_as_14_app_main_Shape_Circle(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Circle v; } u; for (int i = 0; i < 3; i++) u.w[i] = e->as[i]; return u.v; }
-static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Rect(lyr_ty_14_app_main_Shape_Rect v) { union { lyr_ty_14_app_main_Shape_Rect v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 2 }; for (int i = 0; i < 3; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_14_app_main_Shape_Rect lyr_as_14_app_main_Shape_Rect(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Rect v; } u; for (int i = 0; i < 3; i++) u.w[i] = e->as[i]; return u.v; }
-static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Tagged(lyr_ty_14_app_main_Shape_Tagged v) { union { lyr_ty_14_app_main_Shape_Tagged v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 3 }; for (int i = 0; i < 3; i++) r.as[i] = u.w[i]; return r; }
-static inline lyr_ty_14_app_main_Shape_Tagged lyr_as_14_app_main_Shape_Tagged(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Tagged v; } u; for (int i = 0; i < 3; i++) u.w[i] = e->as[i]; return u.v; }
+static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Circle(lyr_ty_14_app_main_Shape_Circle v) { union { lyr_ty_14_app_main_Shape_Circle v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 1 }; for (int i = 0; i < 3; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_14_app_main_Shape_Circle lyr_as_14_app_main_Shape_Circle(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Circle v; } u; for (int i = 0; i < 3; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
+static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Rect(lyr_ty_14_app_main_Shape_Rect v) { union { lyr_ty_14_app_main_Shape_Rect v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 2 }; for (int i = 0; i < 3; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_14_app_main_Shape_Rect lyr_as_14_app_main_Shape_Rect(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Rect v; } u; for (int i = 0; i < 3; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
+static inline lyr_ty_app_main_Shape lyr_mk_14_app_main_Shape_Tagged(lyr_ty_14_app_main_Shape_Tagged v) { union { lyr_ty_14_app_main_Shape_Tagged v; uintptr_t w[3]; } u = {0}; u.v = v; lyr_ty_app_main_Shape r = { .tag = 3 }; for (int i = 0; i < 3; i++) { uintptr_t w = u.w[i]; LYR_WORD(w); r.as[i] = w; } return r; }
+static inline lyr_ty_14_app_main_Shape_Tagged lyr_as_14_app_main_Shape_Tagged(const lyr_ty_app_main_Shape *e) { union { uintptr_t w[3]; lyr_ty_14_app_main_Shape_Tagged v; } u; for (int i = 0; i < 3; i++) { uintptr_t w = e->as[i]; LYR_WORD(w); u.w[i] = w; } return u.v; }
 struct lyr_ty_std_core_StringBuilder {
     LyrObj header;
     LyrArr *bytes;

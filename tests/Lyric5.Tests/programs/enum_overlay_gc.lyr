@@ -1,0 +1,85 @@
+// An enum whose variants lay a narrow field over a word where another variant keeps a reference:
+// 'Bin' keeps an 'Op' (a tag and nothing else) where 'If' keeps its second box, 'Pair' and
+// 'Wide' keep a 'Ty' (a tag in front of a reference) where 'If' keeps its first and third. The loop
+// carries such a value from one round to the next, reads a narrow field of it and boxes it while
+// the previous value is all that holds the chain built so far. An optimizer that cut the words at
+// the narrow fields' edges would carry those references as halves, and a collection on the boxing
+// would lose the chain; each segment is walked and summed before the next is begun.
+// Expected stdout: "chains 40 bad 0 seen 399960". Exit 0.
+import std.core { Box };
+import std.io { println };
+
+let PAD = "................................................................................................................................................................................................................................................................";
+
+enum Op { Add, Sub }
+
+enum Ty { Int, Named(string) }
+
+enum Ex {
+    Lit(int),
+    Bin(Box<Ex>, Op, Box<Ex>, Ty),
+    If(Box<Ex>, Box<Ex>, Box<Ex>, Ty),
+    Pair(int, Ty),
+    Wide(Box<Ex>, Ty, Box<Ex>),
+}
+
+fn opCode(op: Op): int {
+    return match (op) { Op.Add => 1, Op.Sub => 2 };
+}
+
+fn tyCode(t: Ty): int {
+    return match (t) { Ty.Int => 3, Ty.Named(name) => name.length() };
+}
+
+// The literals of a chain, walked without recursion: the first box of each link is the rest.
+fn total(e: Ex): int {
+    var sum = 0;
+    var cur = e;
+    var more = true;
+    while (more) {
+        let lit = match (cur) {
+            Ex.If(rest, lit, zero, ty) => lit.value,
+            Ex.Wide(rest, ty, lit) => lit.value,
+            _ => cur,
+        };
+        sum += match (lit) { Ex.Lit(n) => n, _ => -1000000000 };
+        more = match (cur) { Ex.Lit(n) => false, Ex.If(r, l, z, t) => true, Ex.Wide(r, t, l) => true, _ => false };
+        if (more) {
+            cur = match (cur) { Ex.If(rest, l, z, t) => rest.value, Ex.Wide(rest, t, l) => rest.value, _ => cur };
+        }
+    }
+    return sum;
+}
+
+fn main(): int {
+    var chains = 0;
+    var bad = 0;
+    var seen = 0;
+    while (chains < 40) {
+        var e = Ex.Lit(0);
+        var i = 1;
+        while (i < 10000) {
+            // a narrow read of the value carried from the last round
+            seen += match (e) {
+                Ex.Bin(l, op, r, ty) => opCode(op),
+                Ex.Pair(n, ty) => tyCode(ty),
+                _ => 1,
+            };
+            let lit = Box<Ex> { value = Ex.Lit(i) };
+            // dead at once and longer than a line of the heap: the literal's line holds nothing
+            // else alive, so a literal lost would be overwritten, not merely unmarked
+            let pad = f"{i}-{PAD}";
+            seen += if (pad.length() > 256) 0 else 1;
+            e = if (i % 2 == 0) Ex.Wide(Box<Ex> { value = e }, Ty.Named("w"), lit)
+                else Ex.If(Box<Ex> { value = e }, lit, Box<Ex> { value = Ex.Lit(0) }, Ty.Int);
+            // never taken, but the optimizer cannot know: the narrow fields are written too
+            if (seen < 0) { e = Ex.Bin(lit, Op.Sub, lit, Ty.Int); }
+            if (seen < -1) { e = Ex.Pair(i, Ty.Named("p")); }
+            i += 1;
+        }
+        if (total(e) != 49995000) { bad += 1; }
+        chains += 1;
+    }
+    println(f"chains {chains} bad {bad} seen {seen}");
+    return if (bad == 0) 0 else 1;
+}
