@@ -66,7 +66,7 @@ public static class DefinitionProvider
         for (var i = path.Count - 1; i >= 0; i--)
         {
             // A name before a variant's in 'Shape.Rect { … }' is the enum's, or a module's.
-            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifier)
+            if (NodeFinder.QualifierAt(model, path[i], offset) is >= 0 and var qualifier)
                 return NodeFinder.QualifierSymbol(model, path[i], qualifier) is { } qualifierSymbol
                     && Declaration(qualifierSymbol) is { } qualified && !model.Compilation.IsSynthesized(qualified.File)
                     ? qualified

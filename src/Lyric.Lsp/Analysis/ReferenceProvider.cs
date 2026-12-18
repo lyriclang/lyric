@@ -58,6 +58,10 @@ public static class ReferenceProvider
             // when the client asked for it.
             if (ReferenceEquals(symbol.Declaration, node)) continue;
 
+            // A field pattern written through a type alias is bound to the struct, and its name is
+            // the alias's: added below with the alias's uses.
+            if (NodeFinder.WrittenThroughAlias(model, node)) continue;
+
             // A node can stand in both tables; the answer is a set of places, not of lookups.
             if (!found.Add(node)) continue;
 
@@ -77,6 +81,11 @@ public static class ReferenceProvider
         if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } enumSymbol)
             foreach (var qualifier in Qualifiers(model, enumSymbol))
                 sites.Add(new ReferenceSite(qualifier.File, qualifier));
+
+        // 'C.Red' and 'Q { x }' of 'type C = Color; type Q = P': a pattern's own name is the alias's.
+        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasSymbol)
+            foreach (var written in AliasWrittenNames(model, aliasSymbol))
+                sites.Add(new ReferenceSite(written.File, written));
 
         if (includeDeclaration && symbol.Declaration is { } declaration
             && declaration.Span.File.IsValid
@@ -112,6 +121,22 @@ public static class ReferenceProvider
         }
     }
 
+    /// <summary>Where a type alias's name stands in a pattern: the qualifier of a variant, or the name of
+    /// a field pattern. The pattern's own symbol is the enum's variant or the struct, so no table
+    /// records the alias there.</summary>
+    internal static IEnumerable<Span> AliasWrittenNames(SemanticModel model, TypeSymbol alias)
+    {
+        foreach (var (pattern, written) in model.Types.AllPatternAliases)
+        {
+            if (!ReferenceEquals(written, alias)) continue;
+            var spans = NodeFinder.PathSpansOf(pattern);
+            var name = NodeFinder.WrittenThroughAlias(model, pattern) ? spans.Length - 1 : spans.Length - 2;
+            if (name < 0 || name >= spans.Length || !spans[name].File.IsValid
+                || model.Compilation.IsSynthesized(spans[name].File)) continue;
+            yield return spans[name];
+        }
+    }
+
     private static Symbol? SymbolAt(SemanticModel model, Module root, FileId file, int offset) =>
         SymbolNodeAt(model, root, file, offset)?.Symbol;
 
@@ -135,7 +160,7 @@ public static class ReferenceProvider
         for (var i = path.Count - 1; i >= 0; i--)
         {
             // A name before the last of 'Shape.Rect { … }' is not the variant's.
-            if (NodeFinder.QualifierAt(path[i], offset) is >= 0 and var qualifier)
+            if (NodeFinder.QualifierAt(model, path[i], offset) is >= 0 and var qualifier)
                 return NodeFinder.QualifierSymbol(model, path[i], qualifier) is { } named ? (named, path[i]) : null;
 
             if ((model.Types.RefOf(path[i]) ?? model.Binding.Resolve(path[i])) is { } symbol)

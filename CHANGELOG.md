@@ -14,6 +14,42 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ---
 
+## v5.1.1 — 2026-12-18
+
+A patch for 5.1.0: on macOS a program gives memory back again that a number on the stack could keep, a type alias
+works in a pattern, and a bound an instance breaks is refused wherever the instance is written, where it used to
+end in an internal error.
+
+### Fixed
+
+- **A type alias works in a pattern:** `C.Red`, `O.Some(x)`, `S.Rect { w, h }` and `Q { x }` over `type C = Color;` and its
+  like were refused with `LYR-SEM0029` (the same names in expressions and types always worked). An alias is the type it
+  names in a pattern too — an alias of an alias, a generic alias (`type OI = Opt<int>;`, or `type PO<T> = Opt<T>;`, whose
+  parameter the matched type fixes) and an alias from another module, also written `m.C.Red`. An alias of another enum or
+  struct, or of another instance (`type OS = Opt<string>;` over an `Opt<int>`), is still refused, and the message names the
+  alias written. In the editor the alias in a pattern hovers, jumps and renames as the alias: renaming the enum leaves
+  `C.Red` alone, renaming `C` rewrites it.
+- **A bound a written instance breaks is refused in a field, a variant's payload and an alias without parameters:**
+  `struct H { f: S<X> }` with `struct S<T :: Ordered>` and an `X` that is not `Ordered` was accepted — also inside arrays,
+  optionals, tuples and function types, and for `struct W<U> { a: S<U> }` with an unbounded `U` — and ended as
+  `LYR-ICE0001` once a method that needs the bound was reached. Each is `LYR-SEM0028` now, once at the place it is written,
+  and for an alias without parameters at its declaration instead of at each use. An alias with parameters
+  is checked at the use through function types, inline arrays and coroutines as well. **A program that was accepted before can
+  now be refused:** give the type parameter the bound (`U :: Ordered`) or write an instance that meets it.
+- **An `extend` block whose target writes an argument that breaks the type's bound is refused:** `extend S<X> { … }` and
+  `extend S<X> :: [I] { … }` with an `X` that is not `Ordered` were accepted, and the first use of a method that needs the
+  bound failed later. It is `LYR-SEM0028` now, once at the argument, with no further errors from the block's body.
+  A block that names its own parameters (`extend<T :: Ordered> S<T>`) is unchanged, and so is an argument that meets the
+  bound through another `extend`, in the same file or another module. **A program that was accepted before can now be
+  refused:** drop the block, or give `X` the conformance.
+- **A program on macOS gives dead objects back that a number kept alive:** the collector of 5.1.0 reads a
+  stack at every byte, and on macOS the heap began at an address that two small numbers side by side can
+  spell. Such a pair kept the heap's first object alive, with all it refers to, for as long as the numbers
+  stood there. The heap now asks for an address no count or size is likely to give. No result was wrong and
+  no live object was lost; the program held memory longer than it had to.
+
+---
+
 ## v5.1.0 — 2026-12-17
 
 The editor release, and the first minor of Lyric 5: completion and signature help answer in tens to hundreds of

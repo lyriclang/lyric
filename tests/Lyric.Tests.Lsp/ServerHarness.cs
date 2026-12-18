@@ -21,8 +21,9 @@ namespace Lyric.Tests.Lsp;
 internal sealed class ServerHarness : IAsyncDisposable
 {
     /// <summary>Every wait is bounded. A server that never answers must fail the test rather than
-    /// hang the run.</summary>
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    /// hang the run. The bound is far above what an answer takes: on a loaded build machine the first
+    /// compile of the standard library alone took more than thirty seconds.</summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
 
     private readonly Pipe _toServer = new();
     private readonly Pipe _fromServer = new();

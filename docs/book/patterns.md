@@ -113,6 +113,8 @@ diagonal at 4
 3 is three
 ```
 
+A type alias is the type it names, so a pattern may be written through one: after `type Q = Point;`, `Q { x, y }` is `Point { x, y }`, and after `type C = Color;`, `C.Red` is `Color.Red`. An alias of an instance, `type OI = Opt<int>;`, names that instance only, and a pattern through it over an `Opt<string>` is refused.
+
 ### Enums and nested patterns
 
 Enum patterns use `.Variant(a, b)` for tuple variants, `.Variant { field }` for struct variants, and `.Variant` for unit variants. You can combine or-patterns with bindings as long as every branch binds the same variables:
