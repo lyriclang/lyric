@@ -12,6 +12,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+---
+
+## v5.1.1 — 2026-12-18
+
+A patch for 5.1.0: on macOS a program gives memory back again that a number on the stack could keep, a type alias
+works in a pattern, and a bound an instance breaks is refused wherever the instance is written, where it used to
+end in an internal error.
+
 ### Fixed
 
 - **A type alias works in a pattern:** `C.Red`, `O.Some(x)`, `S.Rect { w, h }` and `Q { x }` over `type C = Color;` and its
