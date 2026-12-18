@@ -129,6 +129,11 @@ bound failed later. It is <code>LYR-SEM0028</code> now, once at the argument, wi
 A block that names its own parameters (<code>extend&lt;T :: Ordered&gt; S&lt;T&gt;</code>) is unchanged, and so is an argument that meets the
 bound through another <code>extend</code>, in the same file or another module. <strong>A program that was accepted before can now be
 refused:</strong> drop the block, or give <code>X</code> the conformance.</li>
+<li><strong>A program on macOS gives dead objects back that a number kept alive:</strong> the collector of 5.1.0 reads a
+stack at every byte, and on macOS the heap began at an address that two small numbers side by side can
+spell. Such a pair kept the heap's first object alive, with all it refers to, for as long as the numbers
+stood there. The heap now asks for an address no count or size is likely to give. No result was wrong and
+no live object was lost; the program held memory longer than it had to.</li>
 </ul>
 <hr />
 <h2 id="v5.1.0-2026-12-17">v5.1.0 — 2026-12-17<a class="heading-anchor" href="#v5.1.0-2026-12-17" aria-label="Link to this section">#</a></h2>
