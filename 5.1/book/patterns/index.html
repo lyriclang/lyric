@@ -141,6 +141,7 @@
 on y-axis at 5
 diagonal at 4
 3 is three</code></pre>
+<p>A type alias is the type it names, so a pattern may be written through one: after <code>type Q = Point;</code>, <code>Q { x, y }</code> is <code>Point { x, y }</code>, and after <code>type C = Color;</code>, <code>C.Red</code> is <code>Color.Red</code>. An alias of an instance, <code>type OI = Opt&lt;int&gt;;</code>, names that instance only, and a pattern through it over an <code>Opt&lt;string&gt;</code> is refused.</p>
 <h3 id="enums-and-nested-patterns">Enums and nested patterns<a class="heading-anchor" href="#enums-and-nested-patterns" aria-label="Link to this section">#</a></h3>
 <p>Enum patterns use <code>.Variant(a, b)</code> for tuple variants, <code>.Variant { field }</code> for struct variants, and <code>.Variant</code> for unit variants. You can combine or-patterns with bindings as long as every branch binds the same variables:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };

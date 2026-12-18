@@ -774,9 +774,12 @@ alike. A <strong>written</strong> instance is checked where it is written — a 
 field, an annotation —, once for the place: <code>fn f(s: Set&lt;NoHash&gt;)</code> is
 the signature's error, not first that of a call that builds the set. A block's target names
 the type with the block's own parameters, and those carry the type's constraints with them:
-<code>extend&lt;I, E&gt; MapIter&lt;I, E&gt;</code> is checked as <code>MapIter</code> is declared. An alias's right side is
+<code>extend&lt;I, E&gt; MapIter&lt;I, E&gt;</code> is checked as <code>MapIter</code> is declared. A concrete argument in a
+block's target is checked like any written instance: <code>extend Set&lt;NoHash&gt;</code> is refused, once, at
+the argument. An alias's right side is
 checked where the alias is used, with the use's arguments in place: <code>type Table&lt;K&gt; = Map&lt;K, int&gt;</code>
-asks nothing of <code>K</code>, and <code>Table&lt;NoHash&gt;</code> is the use's error.</li>
+asks nothing of <code>K</code>, and <code>Table&lt;NoHash&gt;</code> is the use's error; an alias without parameters names
+one type, and is checked where it is declared, once.</li>
 <li>Every instance is compiled as code of its own — <strong>monomorphization</strong> —
 with <code>T</code> replaced throughout: an <code>int8</code> field takes one byte, a call on a <code>T</code> is a direct
 call. The compiler collects the instances of a program and compiles each once (C3). The
