@@ -20,6 +20,7 @@
 <div class="sidebar-bar"><span class="where">Releases</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
 <ul class="sidebar-box" id="sidebar-box">
 <li><a href="#unreleased">Unreleased</a></li>
+<li><a href="#v5.1.1-2026-12-18">v5.1.1 — 2026-12-18</a></li>
 <li><a href="#v5.1.0-2026-12-17">v5.1.0 — 2026-12-17</a></li>
 <li><a href="#v5.0.2-2026-12-10">v5.0.2 — 2026-12-10</a></li>
 <li><a href="#v5.0.1-2026-12-10">v5.0.1 — 2026-12-10</a></li>
@@ -107,6 +108,11 @@
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Releases" data-pagefind-meta="area:Releases">
 <h1>Releases</h1>
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
+<hr />
+<h2 id="v5.1.1-2026-12-18">v5.1.1 — 2026-12-18<a class="heading-anchor" href="#v5.1.1-2026-12-18" aria-label="Link to this section">#</a></h2>
+<p>A patch for 5.1.0: on macOS a program gives memory back again that a number on the stack could keep, a type alias
+works in a pattern, and a bound an instance breaks is refused wherever the instance is written, where it used to
+end in an internal error.</p>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>A type alias works in a pattern:</strong> <code>C.Red</code>, <code>O.Some(x)</code>, <code>S.Rect { w, h }</code> and <code>Q { x }</code> over <code>type C = Color;</code> and its
