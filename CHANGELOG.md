@@ -30,6 +30,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
+  every profile and target — the program's, the runtime's, a package's own C — is now compiled with
+  `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
+  read as words; the generated C holds that, but with C's type-based alias analysis the optimizer (`-O1` and up,
+  so `release`) may reorder or drop such an access. A program that wrote four bytes as two `uint16` and read them
+  as one `uint32` printed `0` in `release` where `debug` printed the value. The flag costs nothing that could be
+  measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
@@ -41,6 +48,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   (`error[LYR-PKG0002]     Linking app (…)` and the message after it). The driver now passes the standard error on
   line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
   appears as it is drawn.
+
+- **The editor's rename follows two more written forms (lyric#787):** the name of an associated type
+  in a named type argument (`Seq<Item = int>`), in a dotted path (`S.Item`) and in the binding of a
+  conforming type (`type Item = int;`) goes with the rename of `Item`, from any of those places; and a
+  documentation link to a method of an `extend` block (`[Box.grow]`) follows the rename of the method.
+  A macro is no longer renamed — its calls (`retry!(…)`, `@Logged`) are written before the program is
+  expanded, and the rename used to leave every one of them; the editor says so.
+- **Extract function says why when the selection holds a macro call** (`retry!(2) { … };`) instead of
+  "not whole statements".
 
 ### Added
 

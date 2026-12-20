@@ -134,7 +134,7 @@ public static class DefinitionProvider
 
     /// <summary>Which name of a dotted type path the offset stands in, counted from 0; -1 between
     /// them.</summary>
-    private static int SegmentAt(SemanticModel model, NamedType type, int offset) =>
+    internal static int SegmentAt(SemanticModel model, NamedType type, int offset) =>
         SegmentAt(model, type.Span, type.Path, offset);
 
     private static int SegmentAt(SemanticModel model, Span span, string[] names, int offset)
@@ -157,7 +157,7 @@ public static class DefinitionProvider
 
     /// <summary>The name of a named type argument the offset stands on — <c>Item</c> of
     /// <c>Item = int</c> —, written before its argument; <c>null</c> elsewhere.</summary>
-    private static string? ArgumentNameAt(SemanticModel model, NamedType type, string?[] names, int offset)
+    internal static string? ArgumentNameAt(SemanticModel model, NamedType type, string?[] names, int offset)
     {
         var text = model.Compilation.Sources.GetText(type.Span.File);
         for (var k = 0; k < names.Length && k < type.TypeArguments.Length; k++)
@@ -172,7 +172,7 @@ public static class DefinitionProvider
     /// <summary>The associated type a dotted path names at <paramref name="segment"/>: each name
     /// after the first is looked up in the interfaces of the one before — a type parameter's
     /// bounds, an associated type's own bounds, an interface itself.</summary>
-    private static Symbol? Along(SemanticModel model, NamedType type, Symbol head, int segment)
+    internal static Symbol? Along(SemanticModel model, NamedType type, Symbol head, int segment)
     {
         var current = head;
         for (var k = 1; k <= segment; k++)
