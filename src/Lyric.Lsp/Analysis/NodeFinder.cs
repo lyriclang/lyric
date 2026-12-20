@@ -34,6 +34,13 @@ public static class NodeFinder
             if (InScope(module.Members, declaration) is { } symbol)
                 return symbol;
 
+        // The methods of an extend block stand in no scope of a module or a type: the block holds them.
+        if (declaration is FunctionDecl)
+            foreach (var block in model.Compilation.Extensions.Blocks)
+                foreach (var method in block.Methods)
+                    if (ReferenceEquals(method.Declaration, declaration))
+                        return method;
+
         return null;
     }
 

@@ -578,24 +578,81 @@ public sealed class RenameGapTests : IDisposable
         + "struct Person :: Greeter {\n    fn hi(): int { return 1; }\n    fn bye(): int { return 2; }\n}\n\n"
         + "fn main(): int { let p = Person {}; return p.hi() + p.bye(); }\n";
 
-    [Fact]
-    public void An_interface_method_is_refused_with_the_reason_that_implementations_would_be_left_behind()
+    private const string Family =
+        "interface Greeter {\n    fn hi(): int;\n    fn twice(): int { return this.hi() + this.hi(); }\n}\n\n"
+        + "struct Person :: Greeter {\n    fn hi(): int { return 1; }\n}\n\n"
+        + "class Robot :: Greeter {\n    fn hi(): int { return 2; }\n}\n\n"
+        + "enum Mood :: Greeter {\n    Up, Down;\n\n    fn hi(): int { return 3; }\n}\n\n"
+        + "struct Cat { n: int, }\n\n"
+        + "extend Cat :: Greeter {\n    fn hi(): int { return 4; }\n}\n\n"
+        + "fn through(g: Greeter): int { return g.hi() + g.twice(); }\n"
+        + "fn bound<T :: Greeter>(g: T): int { return g.hi(); }\n\n"
+        + "fn main(): int {\n    let p = Person {};\n    let c = Cat { n = 1 };\n"
+        + "    return p.hi() + Robot {}.hi() + Mood.Up.hi() + c.hi() + through(p) + bound(c);\n}\n";
+
+    private static void AssertGreeted(string text)
     {
-        Write("app.lyr", Greeting);
-
-        var refusal = Refused("app.lyr", "hi(): int;", 0, "hello");
-
-        Assert.Contains("method of the interface 'Greeter'", refusal);
+        Assert.DoesNotContain("hi(", text);
+        Assert.Contains("fn hello(): int;", text);
+        Assert.Contains("this.hello() + this.hello()", text);
+        Assert.Contains("g.hello() + g.twice()", text);
+        Assert.Contains("p.hello() + Robot {}.hello() + Mood.Up.hello() + c.hello()", text);
     }
 
     [Fact]
-    public void A_method_that_implements_an_interface_is_refused_with_the_reason()
+    public void An_interface_method_renames_with_every_implementation_and_call()
     {
-        Write("app.lyr", Greeting);
+        Write("app.lyr", Family);
 
-        var refusal = Refused("app.lyr", "hi(): int { return", 0, "hello");
+        var files = Go("app.lyr", "hi(): int;", 0, "hello");
 
-        Assert.Contains("implements a method of an interface", refusal);
+        AssertGreeted(files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_method_that_implements_an_interface_renames_with_the_interface_and_the_others()
+    {
+        Write("app.lyr", Family);
+
+        var files = Go("app.lyr", "hi(): int { return 2; }", 0, "hello");
+
+        AssertGreeted(files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_implementation_in_another_file_renames_too()
+    {
+        Write("greeter.lyr", "pub interface Greeter {\n    fn hi(): int;\n}\n");
+        Write("person.lyr", "import app.greeter { Greeter };\n\npub struct Person :: Greeter {\n    pub fn hi(): int { return 1; }\n}\n");
+        Write("main.lyr", "import app.greeter { Greeter };\nimport app.person { Person };\n\n"
+            + "fn main(): int { let g: Greeter = Person {}; return g.hi() + Person {}.hi(); }\n");
+
+        var files = Go("greeter.lyr", "hi()", 0, "hello");
+
+        Assert.Contains("fn hello(): int;", files["greeter.lyr"]);
+        Assert.Contains("pub fn hello(): int { return 1; }", files["person.lyr"]);
+        Assert.Contains("g.hello() + Person {}.hello()", files["main.lyr"]);
+    }
+
+    [Fact]
+    public void A_method_of_an_interface_is_refused_a_name_one_implementation_already_has_and_nothing_changes()
+    {
+        Write("app.lyr", Greeting.Replace("fn bye(): int { return 2; }", "fn hello(): int { return 2; }")
+            .Replace("p.bye()", "p.hello()"));
+
+        var refusal = Refused("app.lyr", "hi(): int;", 0, "hello");
+
+        Assert.Contains("'hello' is already declared", refusal);
+    }
+
+    [Fact]
+    public void A_method_that_implements_a_library_interface_is_refused_with_the_reason()
+    {
+        Write("app.lyr", "struct P :: Display {\n    fn show(): string { return \"p\"; }\n}\n\nfn main(): int { return P {}.show().length(); }\n");
+
+        var refusal = Refused("app.lyr", "show(): string {", 0, "display");
+
+        Assert.Contains("outside this package", refusal);
     }
 
     [Fact]
