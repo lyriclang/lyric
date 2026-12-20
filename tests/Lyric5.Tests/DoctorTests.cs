@@ -58,21 +58,21 @@ public class DoctorTests
     public void A_process_of_an_older_toolchain_is_named_with_its_number()
     {
         var program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "ping.exe")
-            : OperatingSystem.IsLinux() ? "/bin/sleep" : null;
+            : OperatingSystem.IsLinux() ? "/bin/sh" : null;
         if (program is null || !File.Exists(program)) return; // macOS: a system binary copied is not run
         var home = HomeWith("9.0.0", "9.0.0", "8.0.0");
         var copy = Path.Combine(home.DirectoryOf("8.0.0"), "lyric" + Target.Host.ExecutableSuffix);
         File.Copy(program, copy);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var start = new System.Diagnostics.ProcessStartInfo(copy) { WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true, UseShellExecute = false };
+        var start = new System.Diagnostics.ProcessStartInfo(copy) { WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true };
         if (OperatingSystem.IsWindows()) { start.ArgumentList.Add("-n"); start.ArgumentList.Add("60"); start.ArgumentList.Add("127.0.0.1"); }
-        else start.ArgumentList.Add("60");
+        else { start.ArgumentList.Add("-c"); start.ArgumentList.Add("read line"); } // a shell blocks on its open stdin; a copied multi-call sleep would not run under another name
         using var running = System.Diagnostics.Process.Start(start)!;
         try
         {
             using var _ = Variable("LYRIC_HOME", home.Root);
             Thread.Sleep(300);
-            Assert.False(running.HasExited, "the copy ended at once");
+            Assert.False(running.HasExited, "the copy ended at once, exit code " + (running.HasExited ? running.ExitCode : 0));
             var (exit, output, _) = RunRaw("doctor");
             Assert.Equal(1, exit);
             Assert.True(System.Text.RegularExpressions.Regex.IsMatch(output, $@"(?m)^  problem  servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0\r?$"), $"copy {copy}, pid {running.Id}, home {home.Root}:\n{output}");
