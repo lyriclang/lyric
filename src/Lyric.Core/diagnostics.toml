@@ -6442,6 +6442,8 @@ explanation = '''
 Equality on a user type comes from `Equatable`: `a == b` is `a.equals(b)`. Membership comes from `Contains<T>`: `x in xs` is `xs.contains(x)`. A type that does not conform has no such operator. Two optionals are not compared directly: narrow them first. `== null` is asked only of a `?T`; a value of any other type, a bare type parameter included, is never null.
 
 Declare the conformance (`:: [Equatable]` with `fn equals`), compare fields that have equality, or declare the value optional if it may be absent.
+
+A generic type that declares `:: [Equatable]` has equality only for the arguments that have it: `Handle<T> :: [Equatable]` compares `Handle<Tex>` once `Tex` is `Equatable` too. The message then names the argument that is missing it.
 '''
 wrong = '''
 struct Point {
