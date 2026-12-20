@@ -201,6 +201,11 @@ Each subsystem has its own test project:
 Tests use xUnit. Golden tests compare against snapshot files in `tests/<project>/golden/`; set
 `LYRIC_UPDATE_SNAPSHOTS=1` to rewrite them.
 
+`tests/Lyric5.Tests` keeps what it builds natively in `lyric5-test-cache` under the temp directory,
+shared by every checkout on the machine. `LYRIC5_TEST_CACHE=<dir>` moves it, and `LYRIC_CACHE=<dir>`
+moves the toolchain's own cache: with both set per worktree, test runs in several worktrees run at
+the same time and share nothing.
+
 What CI runs:
 
 - **A pull request** runs what its diff reaches (`tooling/affected.toml`) and a fixed regression

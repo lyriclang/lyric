@@ -800,14 +800,14 @@ public sealed class AstFormatter
         LetPatternStmt lp => LetPatternDoc(lp),
         IfStmt s => IfStmtDoc(s),
         WhileStmt s => Doc.Of(LabelDoc(s.Label), Doc.From("while ("), ExprDoc(s.Condition, Assign),
-            Doc.From(") "), Labeled(s.Label, () => BlockDoc(s.Body))),
-        DoWhileStmt s => Doc.Of(LabelDoc(s.Label), Doc.From("do "), Labeled(s.Label, () => BlockDoc(s.Body)),
+            Doc.From(") "), Labeled(s.Label, () => ControlBlockDoc(s.Body))),
+        DoWhileStmt s => Doc.Of(LabelDoc(s.Label), Doc.From("do "), Labeled(s.Label, () => ControlBlockDoc(s.Body)),
             Doc.From(" while ("), ExprDoc(s.Condition, Assign), Doc.From(");")),
         // Both halves: the head may be a PATTERN ('for ((k, v) in …)') and the loop may carry a
         // LABEL. Written as one, neither is lost when the other is present.
         ForInStmt s => Doc.Of(LabelDoc(s.Label), Doc.From(s.Comptime ? "comptime for (" : "for ("),
             s.Pattern is { } loopPattern ? PatternDoc(loopPattern) : Doc.From(s.Variable),
-            Doc.From(" in "), ExprDoc(Site(s.Iterable, s.Comptime), Assign), Doc.From(") "), Labeled(s.Label, () => BlockDoc(s.Body))),
+            Doc.From(" in "), ExprDoc(Site(s.Iterable, s.Comptime), Assign), Doc.From(") "), Labeled(s.Label, () => ControlBlockDoc(s.Body))),
         BreakStmt b => BreakDoc(b),
         ContinueStmt c => Doc.From(c.Label is null ? "continue;" : $"continue {c.Label};"),
         ReturnStmt s => s.Value is null
@@ -840,6 +840,27 @@ public sealed class AstFormatter
         return BracedDoc(block.Unsafe is null ? Doc.Nil : Doc.From("unsafe "),
             block.Statements.Length == 0 && !AnyCommentIn(block.Span.Start, closing),
             () => SequenceDoc(block.Statements, StmtDoc, (_, _) => Air.User, block.Span.Start, closing));
+    }
+
+    /// <summary>
+    /// The block of a control-flow statement (<c>if</c>, <c>else</c>, loops, a match arm,
+    /// <c>let … else</c>, <c>try</c>, <c>catch</c>). One that holds exactly one <c>return</c>,
+    /// <c>break</c>, <c>continue</c> or <c>throw</c> keeps the one line it was written on, as
+    /// long as it fits: <c>if (x == null) { return; }</c>. The writer's choice stands (as in gofmt):
+    /// what was written on several lines stays so, and nothing is ever joined. A comment inside,
+    /// a second statement, or a width that is exceeded make it the usual several lines. Function
+    /// and lambda bodies are not covered; they go through <see cref="BlockDoc"/>.
+    /// </summary>
+    private Doc ControlBlockDoc(Block block)
+    {
+        if (_synthesized || block.Statements is not [{ } only and (ReturnStmt or BreakStmt or ContinueStmt or ThrowStmt)]
+            || LineOf(block.Span.Start) != LineOf(block.Span.End - 1)
+            || AnyCommentIn(block.Span.Start, block.Span.End - 1))
+            return BlockDoc(block);
+
+        // Flat where it fits the line, else the same broken form BlockDoc writes.
+        return Doc.GroupOf(block.Unsafe is null ? Doc.Nil : Doc.From("unsafe "), Doc.From("{"),
+            Doc.IndentOf(Doc.LineOrSpace, StmtDoc(only)), Doc.LineOrSpace, Doc.From("}"));
     }
 
     private Doc BindingDoc(BindingStmt binding)
@@ -896,7 +917,7 @@ public sealed class AstFormatter
         if (stmt.Else is { } els)
         {
             parts.Add(Doc.From(" else "));
-            parts.Add(BlockDoc(els));
+            parts.Add(ControlBlockDoc(els));
         }
         parts.Add(Doc.From(";"));
         return new Doc.Concat(parts);
@@ -925,14 +946,15 @@ public sealed class AstFormatter
         var parts = new List<Doc>
         {
             Doc.From(stmt.Comptime && !inLadder ? "comptime if (" : "if ("), ExprDoc(Site(stmt.Condition, stmt.Comptime), Assign),
-            Doc.From(") "), BlockDoc(stmt.Then),
+            Doc.From(") "), ControlBlockDoc(stmt.Then),
         };
 
         if (stmt.Else is { } tail)
         {
             parts.Add(Doc.From(" else "));
             // a Block, or the next IfStmt of an else-if ladder
-            parts.Add(tail is IfStmt next && stmt.Comptime ? IfStmtDoc(next, inLadder: true) : StmtDoc(tail));
+            parts.Add(tail is IfStmt next && stmt.Comptime ? IfStmtDoc(next, inLadder: true)
+                : tail is Block elseBlock ? ControlBlockDoc(elseBlock) : StmtDoc(tail));
         }
 
         return new Doc.Concat(parts);
@@ -940,9 +962,9 @@ public sealed class AstFormatter
 
     private Doc TryDoc(TryStmt stmt)
     {
-        var parts = new List<Doc> { Doc.From("try "), BlockDoc(stmt.Body) };
+        var parts = new List<Doc> { Doc.From("try "), ControlBlockDoc(stmt.Body) };
         foreach (var clause in stmt.Catches)
-            parts.Add(Doc.Of(Doc.From(" catch ("), CatchBindingDoc(clause), Doc.From(") "), BlockDoc(clause.Body)));
+            parts.Add(Doc.Of(Doc.From(" catch ("), CatchBindingDoc(clause), Doc.From(") "), ControlBlockDoc(clause.Body)));
 
         return new Doc.Concat(parts);
     }
@@ -1008,7 +1030,7 @@ public sealed class AstFormatter
         line.Add(Doc.From(" => "));
         if (arm.Body is Block block)
         {
-            line.Add(BlockDoc(block)); // a block arm closes itself; no comma
+            line.Add(ControlBlockDoc(block)); // a block arm closes itself; no comma
         }
         else
         {

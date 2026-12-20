@@ -1,0 +1,601 @@
+using System.Numerics;
+using Lyric.AST;
+using Lyric.Core;
+using Lyric.Lexing;
+using Lyric.Parsing;
+using Lyric.Resolver;
+
+namespace Lyric.Sema;
+
+public sealed partial class TypeChecker
+{
+    /// <summary>
+    /// A bodyless function is a NATIVE DECLARATION: the signature is written in Lyric, the
+    /// implementation lives in the runtime, under that name. Reserved for the stdlib —
+    /// in user code nothing could supply the body.
+    /// </summary>
+    /// <remarks>Interfaces are exempt: there, bodyless means abstract, and conformance checks that.
+    /// <see cref="CheckMethods"/> therefore calls this for struct, class and enum only.</remarks>
+    private void RequireBody(FunctionDecl fn, ModuleSymbol module)
+    {
+        if (fn.Body is not null || _comp.IsNative(module)) return;
+
+        // An 'extern' declaration is the one bodyless form user code may write: the body lives
+        // in C, and the linker binds it by symbol.
+        if (fn.Extern is { } spec)
+        {
+            CheckExtern(fn, spec, module);
+            return;
+        }
+
+        _de.Report("LYR-SEM0051", Severity.Error, fn.Span,
+            $"'{fn.Name}' has no body; only standard-library modules may declare native functions");
+    }
+
+    /// <summary>The one foreign boundary is C: another ABI is refused where it is written.</summary>
+    private void CheckExtern(FunctionDecl fn, ExternSpec spec, ModuleSymbol module)
+    {
+        if (spec.Abi == "C") CheckCExtern(fn, spec, module);
+        else
+            _de.Report("LYR-SEM0099", Severity.Error, spec.Span,
+                $"unknown ABI \"{spec.Abi}\" — this compiler binds \"C\"");
+    }
+
+    /// <summary>
+    /// <c>extern "C" fn add(a: int, b: int): int;</c> — the C ABI's first stage: a C function the program calls by its symbol, the function's name unless
+    /// <c>= "symbol"</c> names another, with the scalars C has as they are — integers, floats,
+    /// <c>bool</c> — and <c>void</c> as a return. Strings, pointers, structs and callbacks are the
+    /// type table's; the checker refuses what no first-stage binding carries.
+    /// </summary>
+    private void CheckCExtern(FunctionDecl fn, ExternSpec spec, ModuleSymbol module)
+    {
+        if (spec.Symbol is { } symbol && !CIdentifier.IsMatch(symbol))
+            _de.Report("LYR-SEM0099", Severity.Error, spec.Span, $"'{symbol}' is no C function's name");
+        if (fn.Generics.Length > 0)
+            _de.Report("LYR-SEM0099", Severity.Error, fn.Span,
+                $"'{fn.Name}' is extern and cannot have type parameters — a C function is one signature");
+        if (fn.Throws is not null)
+            _de.Report("LYR-SEM0099", Severity.Error, fn.Throws.Span, $"'{fn.Name}' is a C function, and a C function throws nothing");
+        // C's variadic arguments follow a named one: the callee finds them from it
+        if (fn.CVariadic is { } dots && fn.Parameters.Length == 0)
+            _de.Report("LYR-SEM0099", Severity.Error, dots,
+                $"'{fn.Name}' takes C's variadic arguments, and they follow a parameter — declare the one before '...'");
+        foreach (var p in fn.Parameters)
+        {
+            // A place (03 §2.3a) is an address of Lyric's, and C's addresses are 'Ptr's: no place
+            // crosses. It was taken here once, and the lowering — which has no wire for it —
+            // stopped the toolchain.
+            if (p.IsPlace)
+                _de.Report("LYR-SEM0099", Severity.Error, p.Span,
+                    $"parameter '{p.Name}' of extern '{fn.Name}' takes a place ('&'), which does not cross into C — "
+                    + "what C takes by address is a 'Ptr'");
+            var type = ResolveType(p.Type, module.Members);
+            if (CFault(type, CSite.Parameter, IsStdModule(module)) is { } fault)
+                _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
+                    $"parameter '{p.Name}' of extern '{fn.Name}' has type '{TypeFacts.Display(type)}', which does not "
+                    + $"cross into C — {fault}");
+        }
+        if (fn.ReturnType is { } ret)
+        {
+            var type = ResolveType(ret, module.Members);
+            if (CFault(type, CSite.Return, IsStdModule(module)) is { } fault)
+                _de.Report("LYR-SEM0099", Severity.Error, ret.Span,
+                    $"extern '{fn.Name}' returns '{TypeFacts.Display(type)}', which does not come back from C — {fault}");
+        }
+    }
+
+    /// <summary>Where a type stands at C's boundary: a C function's parameter or result, or a
+    /// field of a <c>@Layout(C)</c> struct.</summary>
+    private enum CSite { Parameter, Return, Field }
+
+    /// <summary>
+    /// What may cross into C, and where — the one table the checker, the lowering and the
+    /// specification read: <c>null</c> where the type crosses, else why not. The integers and the
+    /// floats, <c>bool</c> and <c>char</c> as they are; <c>void</c> as a result; <c>std.ffi</c>'s
+    /// <c>Ptr&lt;T&gt;</c> and <c>CStr</c> as C's pointers, and their optionals as the null one,
+    /// a field's too; a C function's pointer and its optional as a nullable pointer everywhere; a <c>@Layout(C)</c> struct
+    /// by value; an enum with <c>@Layout</c> as its integer, beside a struct's fields; an inline
+    /// array as a field. A <c>string</c> crosses where a <c>CStr</c> parameter takes it, as its
+    /// bytes.
+    /// <para>One row more for the standard library's own C functions, which are the runtime's
+    /// (<paramref name="std"/>): an object of the runtime's — a <c>string</c>, an array, an object of
+    /// a class, a coroutine, or the optional of one — crosses as the runtime's pointer to it, a
+    /// parameter or a result. The runtime is the one C that knows those objects.</para>
+    /// </summary>
+    private string? CFault(LyrType type, CSite site, bool std = false)
+    {
+        const string table = "integers, floats, bool, char, a 'Ptr', a 'CStr' and a '@Layout(C)' struct do";
+        if (std && site != CSite.Field && IsRuntimeObject(type is Optional { Inner: var held } ? held : type))
+            return null;
+        switch (type)
+        {
+            case { IsError: true }:
+                return null;
+            case PrimitiveType { Kind: PrimitiveKind.Void }:
+                return site == CSite.Return ? null : "'void' is a result's, nothing else's";
+            case PrimitiveType { Kind: PrimitiveKind.String }:
+                return site == CSite.Parameter
+                    ? "declare the parameter 'CStr' (std.ffi): a 'string' argument crosses into it as its bytes"
+                    : "a string crosses into C as a 'CStr' (std.ffi), and C's text comes back as one";
+            case PrimitiveType:
+                return null;
+            case GenericInstance g when IsFfiType(g.Definition, "Ptr"):
+                return null;
+            case NamedRef r when IsFfiType(r.Symbol, "CStr"):
+                return null;
+            // an optional pointer is its address, 0 for none: one word, a field's as well
+            case Optional { Inner: var inner } when IsFfiPointer(inner):
+                return null;
+            case Optional { Inner: FnType { IsC: true } }:
+                return null;
+            case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
+                return LayoutOf(s) == "C" ? null
+                    : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";
+            case GenericInstance { Definition: { Kind: TypeSymbolKind.Struct } d }:
+                return $"'{d.Name}' is generic, and '@Layout(C)' lays out one struct, not one per instance";
+            case NamedRef { Symbol: { Kind: TypeSymbolKind.Enum } e }:
+                if (LayoutOf(e) is null) return $"'{e.Name}' is laid out by the compiler; '@Layout(C)' or '@Layout(uint8)' makes it C's integer";
+                return site == CSite.Field ? "an enum crosses as a parameter or a result; a C struct's enum field is its integer" : null;
+            case NamedRef { Symbol: { Kind: TypeSymbolKind.Interface } iface }:
+                if (LayoutOf(iface) != "C") return $"'{iface.Name}' is laid out by the compiler; '@Layout(C)' gives it a C vtable";
+                return site == CSite.Field ? "an interface crosses as a parameter or a result; a C struct field holds a 'Ptr' or 'GcHandle'" : null;
+            case InlineArrayOf ia when site == CSite.Field:
+                return CFault(ia.Element, CSite.Field);
+            // a C function's pointer is one word, wherever C holds it
+            case FnType { IsC: true }:
+                return null;
+            case FnType:
+                return "a Lyric function value holds its environment; C's function pointer is an 'extern \"C\" fn(…) -> T', "
+                       + "which a function or a lambda that captures nothing becomes";
+            default:
+                return table;
+        }
+    }
+
+    /// <summary>
+    /// <c>extern "C" fn(int) -&gt; int</c>: a pointer to a C function, which C calls and which Lyric
+    /// calls as C's. Its parameters and its result cross as a C function's do; it throws nothing
+    /// and takes no place. The ABI is C's, the one boundary.
+    /// </summary>
+    private LyrType ResolveCFunctionType(FunctionType f, string abi, LyrType[] parameters, LyrType result)
+    {
+        if (abi != "C")
+        {
+            _de.Report("LYR-SEM0099", Severity.Error, f.AbiSpan, $"unknown ABI \"{abi}\" — this compiler binds \"C\"");
+            return LyrType.Error;
+        }
+        if (f.Throws is { } thrown)
+            _de.Report("LYR-SEM0099", Severity.Error, thrown.Span, "a C function throws nothing — its type has no 'throws'");
+        if (f.Places.Contains(true))
+            _de.Report("LYR-SEM0099", Severity.Error, f.Span,
+                "a place does not cross into C — what C takes by address is a 'Ptr'");
+        for (var i = 0; i < parameters.Length; i++)
+            if (CFault(parameters[i], CSite.Parameter) is { } fault)
+                _de.Report("LYR-SEM0099", Severity.Error, f.Parameters[i].Span,
+                    $"a C function's parameter of type '{TypeFacts.Display(parameters[i])}' does not cross into C — {fault}");
+        if (CFault(result, CSite.Return) is { } returned)
+            _de.Report("LYR-SEM0099", Severity.Error, f.ReturnType.Span,
+                $"a C function's result of type '{TypeFacts.Display(result)}' does not come back from C — {returned}");
+        return new FnType(parameters, result) { IsC = true };
+    }
+
+    /// <summary>A module of the standard library, whose C functions are the runtime's.</summary>
+    private static bool IsStdModule(ModuleSymbol module) => module.Path is ["std", ..];
+
+    /// <summary>An object the runtime holds and knows: a <c>string</c>, an array, an object of a
+    /// class, a coroutine — what std's C functions take and give as the runtime's pointer.</summary>
+    private static bool IsRuntimeObject(LyrType type) => type is PrimitiveType { Kind: PrimitiveKind.String }
+        or ArrayOf or CoroutineOf
+        or NamedRef { Symbol.Kind: TypeSymbolKind.Class } or GenericInstance { Definition.Kind: TypeSymbolKind.Class };
+
+    /// <summary>Is this <c>std.ffi</c>'s type of this name?</summary>
+    private bool IsFfiType(TypeSymbol symbol, string name) =>
+        _comp.FindModule(["std", "ffi"])?.Members.LookupLocal(name) is TypeSymbol ffi && ReferenceEquals(symbol, ffi);
+
+    /// <summary>A <c>Ptr&lt;T&gt;</c> or a <c>CStr</c>: what C holds by address.</summary>
+    private bool IsFfiPointer(LyrType type) =>
+        type is GenericInstance g && IsFfiType(g.Definition, "Ptr") || type is NamedRef r && IsFfiType(r.Symbol, "CStr");
+
+    /// <summary>The forms <c>@Layout</c> takes: C's own, or an enum's integer type.</summary>
+    private static readonly string[] LayoutForms =
+        ["C", "int8", "int16", "int32", "int64", "int", "uint8", "uint16", "uint32", "uint64", "uint"];
+
+    /// <summary>What <c>@Layout</c> says of a type — <c>"C"</c> or an integer type — or <c>null</c>
+    /// where it stands not, read off the declaration by its path: an unchecked declaration elsewhere
+    /// answers too.</summary>
+    private static string? LayoutOf(TypeSymbol type)
+    {
+        var attributes = type.Declaration switch
+        {
+            StructDecl s => s.Attributes,
+            EnumDecl e => e.Attributes,
+            ClassDecl c => c.Attributes,
+            InterfaceDecl i => i.Attributes,
+            _ => [],
+        };
+        return attributes.FirstOrDefault(a => a.Path is ["Layout"])?.Positional is IdentifierExpr { Name: var form }
+               && LayoutForms.Contains(form) ? form : null;
+    }
+
+    /// <summary><c>@Layout(C)</c> and <c>@Layout(uint8)</c>: the form the attribute takes, a name
+    /// as <c>@callerExpr</c>'s is.</summary>
+    private void CheckLayoutForm(AttributeNode attribute)
+    {
+        if (attribute.Positional is IdentifierExpr { Name: var form } && LayoutForms.Contains(form) && attribute.Fields.Length == 0)
+            return;
+        _de.Report("LYR-SEM0099", Severity.Error, attribute.Span,
+            "'@Layout' takes C's layout or an enum's integer type: '@Layout(C)', '@Layout(uint8)'");
+    }
+
+    /// <summary>
+    /// A type that says <c>@Layout</c>: a struct's fields each cross as a field, in the order
+    /// they are written; an enum has no payload, and its integer holds every variant. A class is
+    /// an object and never C's; a generic type is one per instance.
+    /// </summary>
+    private void CheckLayout(TypeSymbol type)
+    {
+        var attribute = type.Declaration switch
+        {
+            StructDecl s => s.Attributes,
+            EnumDecl e => e.Attributes,
+            ClassDecl c => c.Attributes,
+            InterfaceDecl i => i.Attributes,
+            _ => [],
+        };
+        var layout = attribute.FirstOrDefault(a => a.Path is ["Layout"]);
+        // a variant's integer is C's: only an enum C holds as one has it
+        if ((layout is null || LayoutOf(type) is null) && type.Declaration is EnumDecl plain)
+            foreach (var variant in plain.Variants)
+                if (variant.Value is { } written)
+                    _de.Report("LYR-SEM0099", Severity.Error, written.Span,
+                        $"variant '{variant.Name}' is given an integer, which C holds for it — only an enum with '@Layout' is C's integer");
+        if (layout is null || LayoutOf(type) is not { } form) return;
+        if (type.Kind == TypeSymbolKind.Class)
+        {
+            _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                $"'{type.Name}' is a class, an object behind its header — '@Layout' lays out a struct, an enum, or an interface");
+            return;
+        }
+        if (type.Generics.Length > 0)
+        {
+            _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                $"'{type.Name}' is generic — '@Layout' lays out one type, not one per instance");
+            return;
+        }
+        if (type.Kind == TypeSymbolKind.Interface)
+        {
+            var ifaceDecl = (InterfaceDecl)type.Declaration!;
+            if (form != "C")
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"'@Layout({form})' makes an enum an integer — an interface is laid out as C's vtable, '@Layout(C)'");
+            if (ifaceDecl.Interfaces.Length > 0)
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"@Layout(C) interface '{type.Name}' cannot extend super-interfaces");
+            if (ifaceDecl.Types.Length > 0)
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"@Layout(C) interface '{type.Name}' cannot declare associated types");
+            var seenMethods = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var member in ifaceDecl.Members)
+            {
+                if (member.IsPrivateHelper) continue;
+                if (member.IsStatic)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be static");
+                    continue;
+                }
+                if (member.Generics.Length > 0)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be generic");
+                    continue;
+                }
+                if (member.Throws is not null)
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.Throws.Span,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot declare 'throws'");
+                }
+                if (!seenMethods.Add(member.Name))
+                {
+                    _de.Report("LYR-SEM0099", Severity.Error, member.NameSpan,
+                        $"method '{member.Name}' of '@Layout(C)' interface '{type.Name}' cannot be overloaded");
+                }
+                if (type.Members.LookupLocal(member.Name) is not FunctionSymbol fnSym) continue;
+                foreach (var p in member.Parameters)
+                {
+                    if (p.IsPlace)
+                        _de.Report("LYR-SEM0099", Severity.Error, p.Span,
+                            $"parameter '{p.Name}' of '@Layout(C)' method '{member.Name}' cannot take '&'");
+                    var pt = ResolveType(p.Type, type.Members);
+                    if (CFault(pt, CSite.Parameter) is { } pFault)
+                        _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
+                            $"parameter '{p.Name}' of '@Layout(C)' interface '{type.Name}.{member.Name}' has type '{TypeFacts.Display(pt)}', "
+                            + $"which C does not hold — {pFault}");
+                }
+                var rt = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
+                if (member.ReturnType is not null && CFault(rt, CSite.Return) is { } rFault)
+                    _de.Report("LYR-SEM0099", Severity.Error, member.ReturnType.Span,
+                        $"return type of '@Layout(C)' interface '{type.Name}.{member.Name}' is '{TypeFacts.Display(rt)}', "
+                        + $"which C does not hold — {rFault}");
+            }
+            return;
+        }
+        if (type.Kind == TypeSymbolKind.Struct)
+        {
+            if (form != "C")
+                _de.Report("LYR-SEM0099", Severity.Error, layout.Span,
+                    $"'@Layout({form})' makes an enum an integer — a struct is laid out as C's, '@Layout(C)'");
+            foreach (var field in (type.Declaration as StructDecl)!.Members.OfType<FieldDecl>())
+            {
+                if (type.Members.LookupLocal(field.Name) is not FieldSymbol fs) continue;
+                var fieldType = FieldType(fs);
+                if (CFault(fieldType, CSite.Field) is { } fault)
+                    _de.Report("LYR-SEM0099", Severity.Error, field.Type.Span,
+                        $"field '{field.Name}' of '@Layout(C)' struct '{type.Name}' has type '{TypeFacts.Display(fieldType)}', "
+                        + $"which C does not hold — {fault}");
+            }
+            return;
+        }
+        var declared = (EnumDecl)type.Declaration!;
+        foreach (var variant in declared.Variants)
+            if (variant.TupleFields is { Length: > 0 } || variant.StructFields is { Length: > 0 })
+                _de.Report("LYR-SEM0099", Severity.Error, variant.Span,
+                    $"variant '{variant.Name}' carries a payload — an enum with '@Layout' is C's integer, one per variant");
+        var (min, max) = IntegerRange(form);
+        var values = LayoutValues(declared);
+        var seen = new Dictionary<BigInteger, string>();
+        for (var i = 0; i < values.Length; i++)
+        {
+            var variant = declared.Variants[i];
+            var at = variant.Value?.Span ?? variant.NameSpan;
+            if (values[i] is not { } value)
+            {
+                // where the value is not written, it follows one that could not be read: said there
+                if (variant.Value is { } written)
+                    _de.Report("LYR-SEM0099", Severity.Error, written.Span,
+                        $"variant '{variant.Name}' is given no integer literal — C's integer for it is written as one: '4', '-1', '0x10'");
+                continue;
+            }
+            if (value < min || value > max)
+                _de.Report("LYR-SEM0099", Severity.Error, at,
+                    variant.Value is null
+                        ? $"variant '{variant.Name}' is {value}, one more than the variant before, and '{form}' holds {min} to {max}"
+                        : $"variant '{variant.Name}' is {value}, and '{form}' holds {min} to {max}");
+            else if (!seen.TryAdd(value, variant.Name))
+                _de.Report("LYR-SEM0099", Severity.Error, at,
+                    $"variant '{variant.Name}' is {value}, as '{seen[value]}' is — each variant is its own integer, so C's integer names one");
+        }
+    }
+
+    /// <summary>The integers <c>@Layout(form)</c> holds: C's <c>int</c> for <c>C</c>.</summary>
+    private static (BigInteger Min, BigInteger Max) IntegerRange(string form) => form switch
+    {
+        "int8" => (sbyte.MinValue, sbyte.MaxValue), "uint8" => (0, byte.MaxValue),
+        "int16" => (short.MinValue, short.MaxValue), "uint16" => (0, ushort.MaxValue),
+        "uint32" => (0, uint.MaxValue), "int" or "int64" => (long.MinValue, long.MaxValue),
+        "uint" or "uint64" => (0, ulong.MaxValue),
+        _ => (int.MinValue, int.MaxValue),
+    };
+
+    /// <summary>
+    /// The integer C holds for each variant of an enum with <c>@Layout</c>, numbered as C numbers an
+    /// enum's constants: the integer written after <c>=</c>, else one more than the variant before,
+    /// the first 0. <c>null</c> where it is written as no integer literal, or follows one that is.
+    /// </summary>
+    internal static BigInteger?[] LayoutValues(EnumDecl declared)
+    {
+        var values = new BigInteger?[declared.Variants.Length];
+        BigInteger? next = 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = declared.Variants[i].Value is { } written ? IntegerOf(written) : next;
+            next = values[i] + 1;
+        }
+        return values;
+    }
+
+    private static BigInteger? IntegerOf(Expr written) => written switch
+    {
+        IntLiteralExpr { Suffix: null } literal => literal.Value,
+        UnaryExpr { Operator: UnaryOp.Neg, Operand: IntLiteralExpr { Suffix: null } literal } => -(BigInteger)literal.Value,
+        _ => null,
+    };
+
+    /// <summary><c>@Export</c> and <c>@Export("c_name")</c>: a bare one, or the symbol as a string
+    /// written out — the header and the linker read it before anything is computed.</summary>
+    private void CheckExportForm(AttributeNode attribute)
+    {
+        if (attribute.Fields.Length == 0 && attribute.Positional is null or StringLiteralExpr) return;
+        _de.Report("LYR-SEM0099", Severity.Error, attribute.Span,
+            "'@Export' takes the C symbol as a string written out, '@Export(\"geo_area\")', or nothing for the function's own name");
+    }
+
+    /// <summary>The symbols the program exports, each with where it was claimed: two functions
+    /// cannot both be one symbol.</summary>
+    private readonly Dictionary<string, Span> _exportSymbols = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <c>@Export("geo_area") pub fn area(…)</c>: a function C calls by a symbol. It has a body
+    /// and one signature — <c>pub</c>, no type parameters, not <c>inline</c> —, and what it takes and
+    /// gives crosses as for a C function the program calls (<see cref="CFault"/>), the other way:
+    /// a <c>string</c> is no parameter here, C's text comes in as a <c>CStr</c>. It may throw; C
+    /// then gets <c>LyrStatus</c>. Its declaration in C, and the types that declaration names, go
+    /// into the header the library carries.
+    /// </summary>
+    private void CheckExport(FunctionDecl fn, AttributeNode export, ModuleSymbol module)
+    {
+        // a function is one export, however often a declaration is checked
+        if (_result.Exports.Exists(e => ReferenceEquals(e.Function, fn))) return;
+        var symbol = (export.Positional as StringLiteralExpr)?.Value ?? fn.Name;
+        var faults = 0;
+        void Refuse(Span span, string message)
+        {
+            _de.Report("LYR-SEM0099", Severity.Error, span, message);
+            faults++;
+        }
+        if (!CIdentifier.IsMatch(symbol)) Refuse(export.Span, $"'{symbol}' is no C function's name");
+        else if (symbol.StartsWith("lyr_", StringComparison.Ordinal) || symbol.StartsWith("LYR_", StringComparison.Ordinal))
+            Refuse(export.Span, $"'{symbol}' begins as the runtime's own names do ('lyr_') — name the export otherwise");
+        else if (_exportSymbols.TryGetValue(symbol, out var first) && first != export.Span)
+            Refuse(export.Span, $"'{symbol}' is exported already by another function — one C symbol is one function");
+        else _exportSymbols[symbol] = export.Span;
+        if (fn.Body is null) Refuse(fn.NameSpan, $"'{fn.Name}' has no body to export — an export is a Lyric function C calls");
+        if (!fn.IsPublic) Refuse(fn.NameSpan, $"'{fn.Name}' is exported, and an export is 'pub': C calls it from outside every module");
+        if (fn.Generics.Length > 0) Refuse(fn.NameSpan, $"'{fn.Name}' is generic — an export is one signature, and C has no type arguments");
+        if (fn.IsInline) Refuse(fn.NameSpan, $"'{fn.Name}' is 'inline', set in place at every call — an export is a function C calls");
+        if (fn.IsMacro) Refuse(fn.NameSpan, $"'{fn.Name}' is a macro, which runs while the program compiles — C cannot call it");
+        var parameters = new List<LyrType>();
+        foreach (var p in fn.Parameters)
+        {
+            var type = ResolveType(p.Type, module.Members);
+            parameters.Add(type);
+            if (p.IsPlace)
+                Refuse(p.Span, $"parameter '{p.Name}' of export '{fn.Name}' takes a place ('&'), which C cannot hand — what C hands by address is a 'Ptr'");
+            else if (type is PrimitiveType { Kind: PrimitiveKind.String })
+                Refuse(p.Type.Span, $"parameter '{p.Name}' of export '{fn.Name}' is a 'string', and C hands its text as a 'CStr' (std.ffi) — "
+                                    + "declare it so, and 'toString()' copies it");
+            else if (CFault(type, CSite.Parameter) is { } fault)
+                Refuse(p.Type.Span, $"parameter '{p.Name}' of export '{fn.Name}' has type '{TypeFacts.Display(type)}', which C cannot hand — {fault}");
+        }
+        var result = fn.ReturnType is { } written ? ResolveType(written, module.Members) : LyrType.Void;
+        if (fn.ReturnType is { } returned && CFault(result, CSite.Return) is { } resultFault)
+            Refuse(returned.Span, $"export '{fn.Name}' returns '{TypeFacts.Display(result)}', which C cannot take — {resultFault}");
+        if (faults > 0 || parameters.Concat([result]).Any(t => t.IsError)) return;
+
+        // its declaration as C reads it: the parameters by their names, a throwing export's result
+        // through the last one
+        var names = fn.Parameters.Select(p => CHeaderName(p.Name)).ToList();
+        var declared = parameters.Select((t, i) => CDeclarator(t, names[i])).ToList();
+        string declaration;
+        if (fn.Throws is not null)
+        {
+            if (result is not PrimitiveType { Kind: PrimitiveKind.Void }) declared.Add(CDeclarator(result, "*lyr_out"));
+            declaration = $"LyrStatus {symbol}({(declared.Count == 0 ? "void" : string.Join(", ", declared))})";
+        }
+        else declaration = CDeclarator(result, $"{symbol}({(declared.Count == 0 ? "void" : string.Join(", ", declared))})");
+        _result.Exports.Add(new CExport(fn, symbol, declaration));
+    }
+
+    /// <summary>C's keywords, which a parameter's name in the header is not.</summary>
+    private static readonly HashSet<string> CKeywords =
+    [
+        "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
+        "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed",
+        "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
+        "bool", "true", "false",
+    ];
+
+    private static string CHeaderName(string name) => CKeywords.Contains(name) || name.StartsWith("lyr_", StringComparison.Ordinal) ? name + "_" : name;
+
+    /// <summary>
+    /// The C declaration of <paramref name="inner"/> — a name, a pointer to it, a function's head —
+    /// of a type that crosses (<see cref="CFault"/>): C's integer of each width, <c>bool</c>, a
+    /// <c>char</c> as its scalar value; a <c>Ptr&lt;T&gt;</c> as <c>T *</c> (<c>void *</c> where C
+    /// has no name for <c>T</c>), a <c>CStr</c> as <c>const char *</c>, either's optional alike; a
+    /// C function's pointer in C's form; a <c>@Layout</c> type by the name the header defines it
+    /// under, its module's path and its own (<c>geo_Point</c>).
+    /// </summary>
+    private string CDeclarator(LyrType type, string inner)
+    {
+        string Named(string c) => inner.Length == 0 ? c : $"{c} {inner}";
+        switch (type)
+        {
+            case PrimitiveType { Kind: var kind }:
+                return Named(kind switch
+                {
+                    PrimitiveKind.Int => "int64_t", PrimitiveKind.Uint => "uint64_t",
+                    PrimitiveKind.Int8 => "int8_t", PrimitiveKind.Int16 => "int16_t", PrimitiveKind.Int32 => "int32_t",
+                    PrimitiveKind.Uint8 => "uint8_t", PrimitiveKind.Uint16 => "uint16_t", PrimitiveKind.Uint32 => "uint32_t",
+                    PrimitiveKind.Float => "double", PrimitiveKind.Float32 => "float",
+                    PrimitiveKind.Bool => "bool", PrimitiveKind.Char => "uint32_t",
+                    _ => "void",
+                });
+            case Optional { Inner: var held }:
+                return CDeclarator(held, inner);
+            case GenericInstance g when IsFfiType(g.Definition, "Ptr"):
+                var pointee = g.Arguments is [var target] && CFault(target, CSite.Field) is null && target is not FnType
+                    ? target : LyrType.Void;
+                return CDeclarator(pointee, "*" + inner);
+            case NamedRef r when IsFfiType(r.Symbol, "CStr"):
+                return Named("const char *").Replace("* ", "*");
+            case FnType f:
+                var parameters = f.Parameters.Length == 0 ? "void" : string.Join(", ", f.Parameters.Select(p => CDeclarator(p, "")));
+                return CDeclarator(f.Return, $"(*{inner})({parameters})");
+            case InlineArrayOf ia:
+                return CDeclarator(ia.Element, $"{inner}[{ia.Length}]");
+            case NamedRef { Symbol: var s }:
+                return Named(CHeaderType(s));
+            default:
+                return Named("void");
+        }
+    }
+
+    /// <summary>A <c>@Layout</c> type's name in the header, its definition added to the header's
+    /// types — after every type its fields name, a type through a pointer only declared ahead.</summary>
+    private string CHeaderType(TypeSymbol type)
+    {
+        var name = $"{string.Join('_', ModuleOfType(type))}_{type.Name}".TrimStart('_');
+        // a struct whose fields are still being written — through a pointer to itself — by its tag
+        if (!_headerTypes.Add(type))
+            return type.Kind == TypeSymbolKind.Struct && !_headerTypesDone.Contains(type) ? $"struct {name}" : name;
+        if (type.Kind == TypeSymbolKind.Enum && type.Declaration is EnumDecl declared)
+        {
+            var values = LayoutValues(declared);
+            var constants = string.Join(", ", declared.Variants.Select((v, i) => $"{name}_{v.Name} = {values[i] ?? i}"));
+            var definition = LayoutOf(type) == "C"
+                ? $"typedef enum {name} {{ {constants} }} {name};"
+                : $"typedef {CDeclarator(new PrimitiveType(LayoutKind(LayoutOf(type)!)), "")} {name};\nenum {{ {constants} }};";
+            _result.CHeaderTypes.Add(definition);
+            return name;
+        }
+        if (type.Kind == TypeSymbolKind.Interface && type.Declaration is InterfaceDecl idecl)
+        {
+            _result.CHeaderTypes.Add($"typedef struct {name} {name};");
+            var slots = new List<string> { "    const void *desc;" };
+            foreach (var member in idecl.Members)
+            {
+                if (member.IsPrivateHelper || member.IsStatic || member.Generics.Length > 0) continue;
+                var mParams = new List<string> { $"{name} self" };
+                foreach (var p in member.Parameters)
+                    mParams.Add(CDeclarator(ResolveType(p.Type, type.Members), CHeaderName(p.Name)));
+                var rType = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
+                slots.Add($"    {CDeclarator(rType, $"(*{CHeaderName(member.Name)})({string.Join(", ", mParams)})")};");
+            }
+            _result.CHeaderTypes.Add(
+                $"typedef struct {name}_vtable {{\n{string.Join('\n', slots)}\n}} {name}_vtable;\n"
+                + $"struct {name} {{\n    void *data;\n    const {name}_vtable *vt;\n}};");
+            _headerTypesDone.Add(type);
+            return name;
+        }
+        var fields = new List<string>();
+        foreach (var field in (type.Declaration as StructDecl)?.Members.OfType<FieldDecl>() ?? [])
+            if (type.Members.LookupLocal(field.Name) is FieldSymbol fs)
+                fields.Add($"    {CDeclarator(FieldType(fs), CHeaderName(field.Name))};");
+        _result.CHeaderTypes.Add($"typedef struct {name} {{\n{string.Join('\n', fields)}\n}} {name};");
+        _headerTypesDone.Add(type);
+        return name;
+    }
+
+    private readonly HashSet<TypeSymbol> _headerTypes = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<TypeSymbol> _headerTypesDone = new(ReferenceEqualityComparer.Instance);
+
+    private static PrimitiveKind LayoutKind(string form) => form switch
+    {
+        "int8" => PrimitiveKind.Int8, "int16" => PrimitiveKind.Int16, "int32" => PrimitiveKind.Int32,
+        "uint8" => PrimitiveKind.Uint8, "uint16" => PrimitiveKind.Uint16, "uint32" => PrimitiveKind.Uint32,
+        "uint" or "uint64" => PrimitiveKind.Uint,
+        _ => PrimitiveKind.Int,
+    };
+
+    /// <summary>The path of the module that declares a type, by identity; empty where none does.</summary>
+    private string[] ModuleOfType(TypeSymbol type)
+    {
+        foreach (var module in _comp.Modules)
+            if (ReferenceEquals(module.Members.LookupLocal(type.Name), type))
+                return module.Path;
+        return [];
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex CIdentifier = new("^[A-Za-z_][A-Za-z0-9_]*$");
+
+}
