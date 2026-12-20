@@ -14,6 +14,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,
+  and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
+  The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and
+  the C compiler reads less of it.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
