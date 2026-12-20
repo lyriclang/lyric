@@ -298,7 +298,8 @@ lyric api --diff main --json
   - **Rename** follows a name through every module, pattern, shorthand, import clause, named argument, named type argument (`Seq<Item = int>`) and documentation link (also `[Box.grow]` for a method of an `extend` block), renames an interface method together with its implementations, refuses a macro (its calls are written before the program is expanded), and refuses, naming the
     declaration, when the new name would collide.
   - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
-    command line; the others wait for your choice in the editor.
+    command line; the others wait for your choice in the editor. *Implement missing members* writes the methods an interface requires and its `static let` constants
+    (with `panic("not written yet")` as the value); an associated type is left to you.
   - **Extract function** (with whole statements or one expression selected) moves them into a new function
     and calls it; what they read becomes parameters, what they write is passed as a place, what is used after
     them is returned.
