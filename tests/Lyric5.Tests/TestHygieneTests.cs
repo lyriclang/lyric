@@ -35,6 +35,22 @@ public class TestHygieneTests
         Assert.True(File.Exists(fresh));
     }
 
+    /// <summary>The native test cache lies under the temp directory unless
+    /// <c>LYRIC5_TEST_CACHE</c> moves it; a relative value is made absolute.</summary>
+    [Fact]
+    public void The_test_cache_is_in_the_temp_directory_unless_the_variable_moves_it()
+    {
+        var default_ = Path.Combine(Path.GetTempPath(), "lyric5-test-cache");
+        Assert.Equal(default_, RuntimeBuildTests.CacheRoot(null));
+        Assert.Equal(default_, RuntimeBuildTests.CacheRoot(""));
+
+        var relative = Path.Combine("some", "cache");
+        Assert.Equal(Path.GetFullPath(relative), RuntimeBuildTests.CacheRoot(relative));
+
+        var absolute = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "lyric5-elsewhere"));
+        Assert.Equal(absolute, RuntimeBuildTests.CacheRoot(absolute));
+    }
+
     /// <summary>The user cache's runtime archives, one directory per toolchain version: what
     /// went unused for the age goes, by its stamp or by the directory's time; the version
     /// building keeps its own.</summary>
