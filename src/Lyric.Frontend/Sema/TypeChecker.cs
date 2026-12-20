@@ -361,7 +361,11 @@ public sealed partial class TypeChecker
         // everything it imports, so an initializer may read across an import it declared itself.
         foreach (var module in initOrder)
             if (!_comp.IsCached(module))
+            {
+                var globalsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 ComputeGlobals(module);
+                _progress?.ModuleDone(Phase.Check, module.FullName, System.Diagnostics.Stopwatch.GetElapsedTime(globalsStarted));
+            }
 
         // The associated types first: every conformance's answers are read before any
         // signature that names 'T.Item' is substituted — a body may be checked before the type
@@ -383,12 +387,14 @@ public sealed partial class TypeChecker
             if (userModuleCount > 0)
                 _progress?.UpdateDetail($"modules {checkedModules}/{userModuleCount}");
             _currentModule = module;
+            var moduleStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var ast = _comp.AstOf(module);
             CheckAttributes(ast.Attributes, AttributeSite.Module, targetIsGeneric: false,
                 module.Members, "the module header");
             CheckOverloadSets(module.Members, $"module '{module.FullName}'", inInterface: false);
             foreach (var decl in ast.Declarations)
                 CheckDecl(decl, module);
+            _progress?.ModuleDone(Phase.Check, module.FullName, System.Diagnostics.Stopwatch.GetElapsedTime(moduleStarted));
         }
         _progress?.UpdateDetail("types");
         CheckExtensionBlocks(); // extend bodies, conformance

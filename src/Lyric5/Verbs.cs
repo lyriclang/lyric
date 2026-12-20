@@ -40,6 +40,7 @@ internal static class Verbs
     private static readonly Opt NoCache = new("--no-cache", null, "compile the program's C units again instead of taking them from the cache");
     private static readonly Opt Bin = new("--bin", "<name>", "the package's program");
     private static readonly Opt Verbose = new("-v", null, "say each package, each C unit with its time, and each command of the C compiler, the archiver and the linker as it starts", Alias: "--verbose");
+    private static readonly Opt Timings = new("--timings", null, "end with the time of each phase — read, parse, load, resolve, macros, check, comptime, lower, verify, and for a build emit, cc, link — and of the slowest modules, and the number of modules checked (with --json: one timings event)");
     private static readonly Opt Quiet = new("-q", null, "say no status lines: what is compiled, linked and run", Alias: "--quiet");
 
     /// <summary>The profile's fields, for one build (spec 15 §4).</summary>
@@ -55,8 +56,8 @@ internal static class Verbs
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
     ];
 
-    private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
-    private static readonly Opt[] Building = [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Bin, Offline, Locked, Verbose, Quiet];
+    private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Timings, Quiet];
+    private static readonly Opt[] Building = [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Bin, Offline, Locked, Verbose, Timings, Quiet];
 
     public static readonly VerbSpec[] All =
     [
@@ -69,7 +70,7 @@ internal static class Verbs
         new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Building, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
-            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
+            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Timings, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
         new("bench", "", "build the package's benchmarks in the release profile and run them",
             [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),

@@ -3,7 +3,7 @@
     python3 bench/incremental/measure.py [--runs 3] [--lyric <exe>] [--only small|std|large]
         [--std-top <file>] [--std-base <file>]
         [--large <dir> [--large-bin <name>] --large-site <label>=<relative path> ...]
-        [--no-build] [--no-std-edit] [--work <dir>] [--clean] [--json <file>] [--timeout 1800]
+        [--no-build] [--no-std-edit] [--timings] [--work <dir>] [--clean] [--json <file>] [--timeout 1800]
 
 Measures a given `lyric` executable (default: `lyric` on PATH) on up to three packages, with
 `lyric check` and `lyric build` (debug profile; `--no-build` skips `build`), and prints one
@@ -59,6 +59,10 @@ script checks that the copy really uses its own `stdlib5/` by putting a syntax e
 expecting the report; if that fails, or with `--no-std-edit`, std runs on the executable as given and
 those two sites read "n/a". Children run with `LYRIC_TOOLCHAIN=local`, so the executable measured is
 the one that runs the command and never hands it on to another installed toolchain.
+
+`--timings` runs every command with `lyric ... --timings` and prints a second table: the phases the tool
+lists (read, parse, load, resolve, macros, check, comptime, lower, verify, emit, cc, link) and the number of
+modules checked, those of the minimum run of each scenario. It needs a `lyric` that has the switch (5.2).
 
 ## What is timed
 

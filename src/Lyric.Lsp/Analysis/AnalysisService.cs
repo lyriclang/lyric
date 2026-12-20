@@ -464,9 +464,20 @@ public sealed class AnalysisService : IDisposable
     }
 
     /// <summary>One analysis's time, phase by phase, as a line of the log.</summary>
-    internal static string Timings(string unit, int modules, IReadOnlyList<(string Phase, TimeSpan Time)>? phases, TimeSpan total)
+    internal static string Timings(string unit, int modules, IReadOnlyList<(string Phase, TimeSpan Time)>? phases, TimeSpan total,
+        Lyric.Compiler.CompileProfile? profile = null)
     {
-        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{PhaseList(phases)}";
+        return $"analysed {unit}: {modules} {(modules == 1 ? "module" : "modules")} in {total.TotalMilliseconds:F0} ms{PhaseList(phases)}{ProfileList(profile)}";
+    }
+
+    /// <summary>What <c>lyric check --timings</c> says, in a line: the modules the checker walked and
+    /// the three that took longest, parse and check together.</summary>
+    private static string ProfileList(Lyric.Compiler.CompileProfile? profile)
+    {
+        if (profile is null) return "";
+        var slowest = profile.Modules.OrderByDescending(m => m.Parse + m.Check).Take(3)
+            .Select(m => $"{m.Module} {(m.Parse + m.Check).TotalMilliseconds:F0} ms");
+        return $"; {profile.ModulesChecked} checked; slowest {string.Join(", ", slowest)}";
     }
 
     private static string PhaseList(IReadOnlyList<(string Phase, TimeSpan Time)>? phases) =>
@@ -892,7 +903,7 @@ public sealed class AnalysisService : IDisposable
 
         // What 'lyric check -v' says of a build, said of each analysis in the client's log: where
         // an editor that waits spends its time.
-        await SafeLogAsync(Timings(Path.GetFileName(unit.Root), roots.Count, result.Times, elapsed),
+        await SafeLogAsync(Timings(Path.GetFileName(unit.Root), roots.Count, result.Times, elapsed, result.Profile),
             MessageType.Log).ConfigureAwait(false);
 
         // Recorded even when the result is discarded below: what this unit reads does not depend
