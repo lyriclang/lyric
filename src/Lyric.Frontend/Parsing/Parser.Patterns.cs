@@ -221,7 +221,14 @@ public sealed partial class Parser
             $"expected field name in pattern, got {Shown(_buffer.Current)}");
         Pattern? sub = null;
         var end = nameTok.Span;
-        if (_buffer.Match(TokenKind.Equal)) // x = Pattern
+        // 'x: _' is read as the 'x = _' it stands for, said once where the ':' stands
+        if (_buffer.Check(TokenKind.Colon))
+        {
+            ExpectInitializerEqual(nameTok.Span, "expected '=' in struct pattern (':' is only for types)");
+            sub = ParseOrPattern();
+            end = sub.Span;
+        }
+        else if (_buffer.Match(TokenKind.Equal)) // x = Pattern
         {
             sub = ParseOrPattern();
             end = sub.Span;

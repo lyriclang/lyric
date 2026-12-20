@@ -2760,7 +2760,7 @@ severity = "error"
 area = "03-types"
 summary = "In a struct initializer, in the braces of an attribute, or after `[f]` in an initializer over infos, a field's name is not followed by `=`."
 explanation = '''
-An initializer gives each field its value with `=`: `Point { x = 1, y = 2 }`. A `:` there would read like a type, which is what `:` means everywhere else. A name alone, `Point { x, y }`, takes the binding of that name.
+An initializer gives each field its value with `=`: `Point { x = 1, y = 2 }`. A `:` there would read like a type, which is what `:` means everywhere else. A name alone, `Point { x, y }`, takes the binding of that name. A struct pattern binds its fields the same way: `.A { x = 0 }` matches a field against a pattern, `.A { x }` binds it; `.A { x: 0 }` is read as the first, and said once.
 
 Write `=` between the field and its value.
 '''
