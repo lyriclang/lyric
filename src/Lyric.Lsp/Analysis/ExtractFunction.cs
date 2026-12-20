@@ -128,6 +128,8 @@ internal static class ExtractFunction
         if (path.Skip(fnIndex + 1).SkipLast(1).Any(n => n is LambdaExpr or DeferStmt or ComptimeExpr or ComptimeIfExpr or QuoteExpr
                 or MacroCallExpr or SpliceExpr or StructInitRound || n is BindingStmt { LocalFunction: true }))
             return Outcome.Refused("it stands inside a function value, a deferred call or code the compiler runs while compiling");
+        if (path.Skip(fnIndex + 1).SkipLast(1).Any(n => n is Block { Unsafe: not null }))
+            return Outcome.Refused("it stands inside an 'unsafe' block, and the new function would have none: an operation that needs it would stop compiling");
 
         var owner = fnIndex > 0 && path[fnIndex - 1] is StructDecl or ClassDecl or EnumDecl or ExtendDecl or InterfaceDecl
             ? path[fnIndex - 1] as Decl : null;

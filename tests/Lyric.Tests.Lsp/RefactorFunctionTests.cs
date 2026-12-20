@@ -99,6 +99,34 @@ public sealed class RefactorFunctionTests : IAsyncLifetime
         new("an expression becomes a function that returns it",
             Head + "fn main(): void {\n    let a = 3;\n    let b = 4;\n    println(f\"{‹a * b + 1›}\");\n}\n",
             Head + "fn main(): void {\n    let a = 3;\n    let b = 4;\n    println(f\"{extracted(a, b)}\");\n}\n\nfn extracted(a: int, b: int): int {\n    return a * b + 1;\n}\n"),
+
+        new("a write into a part of a struct var passes the whole var as a place",
+            Head + "struct Point {\n    var x: int,\n    var y: int,\n}\n\nfn main(): void {\n    var p = Point { x = 1, y = 2 };\n    ‹p.x = 3;›\n    println(f\"{p.x} {p.y}\");\n}\n",
+            Head + "struct Point {\n    var x: int,\n    var y: int,\n}\n\nfn main(): void {\n    var p = Point { x = 1, y = 2 };\n    extracted(&p);\n    println(f\"{p.x} {p.y}\");\n}\n\nfn extracted(&p: Point): void {\n    p.x = 3;\n}\n"),
+
+        new("a write into an element of a fixed array var passes the whole array as a place",
+            Head + "fn main(): void {\n    var xs: int[3] = [1, 2, 3];\n    let i = 1;\n    let v = 9;\n    ‹xs[i] = v;›\n    println(f\"{xs[0]} {xs[1]} {xs[2]}\");\n}\n",
+            Head + "fn main(): void {\n    var xs: int[3] = [1, 2, 3];\n    let i = 1;\n    let v = 9;\n    extracted(&xs, i, v);\n    println(f\"{xs[0]} {xs[1]} {xs[2]}\");\n}\n\nfn extracted(&xs: int[3], i: int, v: int): void {\n    xs[i] = v;\n}\n"),
+
+        new("a mut method called on a struct var passes the var as a place",
+            Head + "struct Counter {\n    var n: int,\n\n    mut fn inc(): void { this.n = this.n + 1; }\n}\n\nfn main(): void {\n    var c = Counter { n = 0 };\n    ‹c.inc();›\n    println(f\"{c.n}\");\n}\n",
+            Head + "struct Counter {\n    var n: int,\n\n    mut fn inc(): void { this.n = this.n + 1; }\n}\n\nfn main(): void {\n    var c = Counter { n = 0 };\n    extracted(&c);\n    println(f\"{c.n}\");\n}\n\nfn extracted(&c: Counter): void {\n    c.inc();\n}\n"),
+
+        new("a field written in the short form takes the local of that name as a parameter",
+            Head + "struct Point {\n    x: int,\n    y: int,\n}\n\nfn main(): void {\n    let x = 3;\n    let y = 4;\n    ‹let p = Point { x, y };›\n    println(f\"{p.x}\");\n}\n",
+            Head + "struct Point {\n    x: int,\n    y: int,\n}\n\nfn main(): void {\n    let x = 3;\n    let y = 4;\n    let p = extracted(x, y);\n    println(f\"{p.x}\");\n}\n\nfn extracted(x: int, y: int): Point {\n    let p = Point { x, y };\n    return p;\n}\n"),
+
+        new("a whole unsafe block moves with its own unsafe",
+            Head + "import std.ffi { Ptr };\n\nfn main(): void {\n    var n = 5;\n    ‹unsafe {\n        let p = Ptr.of(&n);\n        p.write(7);\n    }›\n    println(f\"{n}\");\n}\n",
+            Head + "import std.ffi { Ptr };\n\nfn main(): void {\n    var n = 5;\n    extracted(&n);\n    println(f\"{n}\");\n}\n\nfn extracted(&n: int): void {\n    unsafe {\n        let p = Ptr.of(&n);\n        p.write(7);\n    }\n}\n"),
+
+        new("the throws list of the function around goes along whole, though the selection throws one of them",
+            Head + "struct A :: Error {\n    fn message(): string { return \"a\"; }\n}\n\nstruct B :: Error {\n    fn message(): string { return \"b\"; }\n}\n\nfn go(n: int): void throws [A, B] {\n    ‹if (n > 1) { throw A {}; }\n    println(\"ok\");›\n}\n\nfn main(): void {\n    try { go(1); } catch (e) { println(\"c\"); }\n}\n",
+            Head + "struct A :: Error {\n    fn message(): string { return \"a\"; }\n}\n\nstruct B :: Error {\n    fn message(): string { return \"b\"; }\n}\n\nfn go(n: int): void throws [A, B] {\n    try extracted(n);\n}\n\nfn extracted(n: int): void throws [A, B] {\n    if (n > 1) { throw A {}; }\n    println(\"ok\");\n}\n\nfn main(): void {\n    try { go(1); } catch (e) { println(\"c\"); }\n}\n"),
+
+        new("a function value is a result like any other",
+            Head + "fn main(): void {\n    let xs = [1, 2];\n    ‹let f = (a: int) => a + 1;›\n    println(f\"{f(xs[0])}\");\n}\n",
+            Head + "fn main(): void {\n    let xs = [1, 2];\n    let f = extracted();\n    println(f\"{f(xs[0])}\");\n}\n\nfn extracted(): fn(int) -> int {\n    let f = (a: int) => a + 1;\n    return f;\n}\n"),
     ];
 
     [Fact]
@@ -141,6 +169,18 @@ public sealed class RefactorFunctionTests : IAsyncLifetime
             Head + "fn show(o: ?int): void {\n    if (o != null) {\n        ‹println(f\"{o + 1}\");›\n    }\n}\n\nfn main(): void { show(1); }\n", "narrowed"),
         new("half a statement",
             Head + "fn main(): void {\n    let a = 3;\n    println(f\"{a}\");\n    let b = ‹4;\n    println(f\"{b}\");›\n}\n", "statements"),
+        new("a var written next to a function value that reads it",
+            Head + "fn main(): void {\n    var total = 1;\n    ‹total = total + 1;\n    let show = () => { println(f\"{total}\"); };\n    show();›\n}\n", "function value"),
+        new("a selection inside an unsafe block",
+            Head + "import std.ffi { Ptr };\n\nfn main(): void {\n    var n = 5;\n    unsafe {\n        let p = Ptr.of(&n);\n        ‹p.write(7);›\n    }\n    println(f\"{n}\");\n}\n", "unsafe"),
+        new("a type that source cannot write, here a function type that throws",
+            Head + "struct A :: Error {\n    fn message(): string { return \"a\"; }\n}\n\nfn run(f: fn(int) -> int throws A): int throws A {\n    ‹let g = f;›\n    return try g(1);\n}\n\nfn main(): void { }\n", "cannot be written"),
+        new("a yield would give the new function's value",
+            Head + "fn count(): Coroutine<int> {\n    let a = 1;\n    ‹yield a;\n    yield a + 1;›\n}\n\nfn main(): void { }\n", "yield"),
+        new("code the compiler runs while compiling",
+            Head + "fn main(): void {\n    let a = 1;\n    ‹let t = comptime 4;\n    println(f\"{a + t}\");›\n}\n", "compiler reads"),
+        new("a using binding would close when the new function ends",
+            Head + "struct Step :: Closeable {\n    name: string,\n    fn close(): void throws Exception { }\n}\n\nfn work(): void throws Exception {\n    ‹using let a = Step { name = \"x\" };\n    println(\"in\");›\n}\n\nfn main(): void { }\n", "cleanup"),
     ];
 
     [Fact]
@@ -188,6 +228,10 @@ public sealed class RefactorFunctionTests : IAsyncLifetime
             "the method is mut where the one it was taken from is",
             "a generic function's type parameter, with its bound, goes along",
             "an expression becomes a function that returns it",
+            "a write into a part of a struct var passes the whole var as a place",
+            "a write into an element of a fixed array var passes the whole array as a place",
+            "a mut method called on a struct var passes the var as a place",
+            "a field written in the short form takes the local of that name as a parameter",
         };
         var chosen = Cases.Where(c => names.Contains(c.Name)).ToArray();
         Assert.Equal(names.Length, chosen.Length);
@@ -210,6 +254,7 @@ public sealed class RefactorFunctionTests : IAsyncLifetime
         Assert.Contains("== " + (before.Count - 1), was.Out, StringComparison.Ordinal);
         Assert.Equal(was, now);
     }
+
 
     private async Task<(string? After, string? Problem)> ApplyAsync(string marked)
     {

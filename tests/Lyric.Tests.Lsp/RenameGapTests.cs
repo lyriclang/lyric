@@ -655,6 +655,31 @@ public sealed class RenameGapTests : IDisposable
         Assert.Contains("outside this package", refusal);
     }
 
+    private const string Blanket =
+        "interface Shout {\n    fn shout(): string;\n}\n\n"
+        + "extend<T :: Display> T :: Shout {\n    fn shout(): string { return this.show(); }\n}\n\n"
+        + "fn main(): int { return 3.shout().length(); }\n";
+
+    [Fact]
+    public void The_method_of_an_interface_is_refused_where_an_extend_block_for_any_type_implements_it()
+    {
+        Write("app.lyr", Blanket);
+
+        var refusal = Refused("app.lyr", "shout(): string;", 0, "yell");
+
+        Assert.Contains("extend", refusal);
+    }
+
+    [Fact]
+    public void The_implementation_in_an_extend_block_for_any_type_is_refused_too()
+    {
+        Write("app.lyr", Blanket);
+
+        var refusal = Refused("app.lyr", "shout(): string {", 0, "yell");
+
+        Assert.Contains("extend", refusal);
+    }
+
     [Fact]
     public void A_method_that_no_interface_declares_renames_though_its_type_conforms()
     {

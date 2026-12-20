@@ -610,7 +610,13 @@ public static class RenameProvider
         }
 
         // An extend block whose target is no type the tables name (a generic blanket) that conforms to
-        // an interface cannot be searched: it could hold an implementation anywhere.
+        // an interface cannot be searched: it could hold an implementation anywhere. Such a block is
+        // never part of a group, so a group that one of them implements is refused whole.
+        bool Blanket(Facet f) => !f.IsInterface && f.Owner is ExtendDecl && f.Interfaces.Length > 0
+            && (f.Type is null || f.Type is GenericParamSymbol);
+        string BlanketRefusal() => $"'{start.Name}' belongs to the conformance of an interface that an 'extend' block "
+            + "for any type implements; the rename cannot tell which types that block covers, and renaming the rest would break the conformance";
+        if (Blanket(home)) return ([start], BlanketRefusal());
         bool Same(FunctionDecl a, FunctionDecl b) => a.Name == b.Name && a.Parameters.Length == b.Parameters.Length;
 
         var group = new List<FunctionDecl> { start };
@@ -649,15 +655,27 @@ public static class RenameProvider
             }
         }
 
-        if (group.Count == 1) return (group, null);
-
-        foreach (var member in group)
+        foreach (var member in group.Count == 1 ? [] : group)
         {
             var facet = facets.First(f => f.Methods.Any(m => ReferenceEquals(m, member)));
             if (model.Compilation.IsNative(facet.Module))
                 return (group, $"'{start.Name}' belongs to the conformance of an interface that "
                     + $"{(facet.IsInterface ? "is declared" : "is implemented")} in '{facet.Module.FullName}', "
                     + "outside this package; the part there cannot be edited, and renaming the rest would break the conformance");
+        }
+
+        foreach (var blanket in facets.Where(Blanket))
+        {
+            var covered = new HashSet<InterfaceDecl>(ReferenceEqualityComparer.Instance);
+            foreach (var node in blanket.Interfaces)
+                if (Conformance.InterfaceOf(node, binding) is { } iface)
+                    foreach (var parent in Conformance.WithParents(iface, binding))
+                        if (parent.Declaration is InterfaceDecl declared) covered.Add(declared);
+
+            foreach (var member in group)
+                if (facets.First(f => f.Methods.Any(m => ReferenceEquals(m, member))).Owner is InterfaceDecl owner
+                    && covered.Contains(owner) && blanket.Methods.Any(m => Same(m, member)))
+                    return (group, BlanketRefusal());
         }
 
         return (group, null);

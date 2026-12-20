@@ -33,7 +33,7 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   group — the interface method, every implementation, the default bodies' calls and the calls through the
   interface, through a generic bound and through the concrete types. Where a member of the group stands in a package
   that cannot be edited (a library interface such as `Display`), the rename is refused with that reason and nothing
-  changes. Methods of an `extend` block can be renamed on their own now, too.
+  changes, and so is a rename of a method that an `extend` block for any type (`extend<T :: Display> T :: Shout`) implements, since the rename cannot tell which types that covers. Methods of an `extend` block can be renamed on their own now, too.
 
 - **Extract function in the editor (lyric#792):** select whole statements of a block, or one expression, and the editor
   moves them into a new function `extracted` (`refactor.extract.function`) and writes the call. Names the code reads become
@@ -41,7 +41,7 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   the selection is returned. Code that uses `this`, a field or a type parameter of its type becomes a method of that type, `mut` where the method
   it came from is; a `throw` or a `try` gives the new function the `throws` of the one around it and the call a `try`. Where moving would change
   what the program means — a `return`, a `break` whose loop is not in the selection, a `defer`, a name a test narrowed, a variable a function value
-  changes — the action is offered disabled, with the reason.
+  changes — the action is offered disabled, with the reason. A selection inside an `unsafe` block is refused for the same reason: the new function would have no such block.
 
 ### Fixed
 
