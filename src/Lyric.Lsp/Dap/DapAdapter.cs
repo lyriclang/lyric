@@ -49,6 +49,7 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     private LspConnection? _lldb;
     private Process? _process;
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+    private IReadOnlyList<(string Name, string Place)> _places = [];
     private readonly Dictionary<string, string> _globals = new(StringComparer.Ordinal);
     private bool _panics = true;
     private bool _launched;
@@ -186,6 +187,9 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
                 if ((int?)message["request_seq"] is { } answered) _pending.TryRemove(answered, out _);
                 Rewrite(message);
             }
+            else if ((string?)message["type"] == "event" && (string?)message["event"] == "breakpoint"
+                && message["body"] is JsonObject moved && moved["breakpoint"] is JsonObject changed && changed["source"] is JsonObject changedSource)
+                RewriteSource(changedSource);
             await WriteAsync(_client, message, cancellationToken).ConfigureAwait(false);
         }
 
@@ -248,8 +252,48 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
                 // a frame without a Lyric name is the runtime's — the panic's own, the entry, C's
                 // main —: shown, set back
                 if (lyric == name) frame["presentationHint"] = "subtle";
+                if (frame["source"] is JsonObject frameSource) RewriteSource(frameSource);
             }
         }
+        else if (command == "setBreakpoints" && response["body"] is JsonObject set && set["breakpoints"] is JsonArray placed)
+        {
+            foreach (var breakpoint in placed.OfType<JsonObject>())
+                if (breakpoint["source"] is JsonObject breakpointSource) RewriteSource(breakpointSource);
+        }
+    }
+
+    /// <summary>A source as the editor can open it: where the debug information names the file by the
+    /// package (<c>C:\app\src\main.lyr</c> in a PDB), the file where the package lies.</summary>
+    private void RewriteSource(JsonObject source)
+    {
+        if ((string?)source["path"] is not { } path || SourcePath(path, _places) is not { } real) return;
+        source["path"] = real;
+        if (File.Exists(real)) source.Remove("presentationHint");
+    }
+
+    /// <summary>
+    /// The place of a source file the debug information names by its package: a PDB writes the
+    /// build's <c>app/src/main.lyr</c> as <c>C:\app\src\main.lyr</c>, a file that is nowhere. A name
+    /// that starts with a package's name, behind a drive and slashes or none, is the file in the
+    /// package's place; any other path — a real one, the runtime's — is <c>null</c>.
+    /// </summary>
+    public static string? SourcePath(string path, IReadOnlyList<(string Name, string Place)> places)
+    {
+        var rest = path.Replace('\\', '/');
+        var driven = rest.Length >= 2 && char.IsAsciiLetter(rest[0]) && rest[1] == ':';
+        if (driven) rest = rest[2..];
+        // an absolute path of a Unix machine is a real one; a drive's root, or none, is the build's name
+        if (!driven && rest.StartsWith('/')) return null;
+        rest = rest.TrimStart('/');
+        foreach (var (name, place) in places.OrderByDescending(p => p.Name.Length))
+        {
+            var prefix = name.Replace('\\', '/').Trim('/');
+            if (prefix.Length == 0 || !rest.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase)) continue;
+            var tail = rest[(prefix.Length + 1)..];
+            var separator = place.Contains('\\') ? '\\' : '/';
+            return place.TrimEnd('/', '\\') + separator + tail.Replace('/', separator);
+        }
+        return null;
     }
 
     /// <summary>A local's Lyric name: <c>l3_count</c> is <c>count</c>; <c>null</c> for any other
@@ -297,6 +341,7 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         var test = (string?)arguments["test"];
         arguments.Remove("test");
         var (executable, said, places) = options.Build(program, test);
+        _places = places;
         if (said.Length > 0) await OutputAsync(said, cancellationToken).ConfigureAwait(false);
         if (executable is null)
         {
