@@ -18,6 +18,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Added
+
+- **Rename of an interface method renames its implementations (lyric#846):** from the method in the interface or
+  from any implementation, in the type's own declaration or in an `extend` block, the editor renames the whole
+  group — the interface method, every implementation, the default bodies' calls and the calls through the
+  interface, through a generic bound and through the concrete types. Where a member of the group stands in a package
+  that cannot be edited (a library interface such as `Display`), the rename is refused with that reason and nothing
+  changes. Methods of an `extend` block can be renamed on their own now, too.
+
 ### Fixed
 
 - **The editor's rename reaches three more places (lyric#787):** the name in an aliased import leaf

@@ -198,7 +198,7 @@ public sealed class RenameTests : IDisposable
         // The method is what makes 'a + b' mean something: renamed alone it would end the conformance
         // and break the operator, so the rename is refused rather than half done.
         Assert.Null(edits);
-        Assert.Contains("implements a method of an interface", refusal);
+        Assert.Contains("belongs to the conformance of an interface", refusal);
     }
 
     // ------------------------------------------------------------------ refusals
