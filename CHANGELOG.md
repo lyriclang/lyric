@@ -12,6 +12,17 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Changed
+
+- **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
+  `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
+  stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
+  always put on three lines. A block written on several lines stays so: the formatter never joins lines, so no
+  file that is formatted today changes (no file of the standard library or the examples does). A comment in the
+  block, a second statement, or a line that is too wide still give the block on several lines; the body of a
+  function or a lambda is always written on several lines. A one-line block in your own code that you want on
+  three lines: write it on three. The rule is in the specification, `14-cli.md` §8.
+
 ---
 
 ## v5.1.1 — 2026-12-18
