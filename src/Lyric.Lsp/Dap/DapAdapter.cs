@@ -58,7 +58,7 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, JsonObject> _pending = new();
 
     /// <summary>Set once lldb-dap's output has ended: a later request is answered with the same reason.</summary>
-    private string? _lldbEnded;
+    private volatile string? _lldbEnded;
 
     /// <summary>Set once the editor has asked to disconnect: lldb-dap ending after it is the end asked for.</summary>
     private volatile bool _disconnecting;
@@ -145,10 +145,16 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
             }
 
             if ((string?)message["command"] == "disconnect") _disconnecting = true;
-            if ((string?)message["type"] == "request" && (int?)message["seq"] is { } asked)
-                _pending[asked] = message;
+            int? asked = (string?)message["type"] == "request" ? (int?)message["seq"] : null;
+            if (asked is { } number) _pending[number] = message;
             try { await WriteAsync(_lldb!, message, cancellationToken).ConfigureAwait(false); }
-            catch (IOException) { /* lldb-dap ended: its reader says so, and answers what was asked */ }
+            catch (IOException) { /* lldb-dap ended: the check below answers what was asked */ }
+
+            // lldb-dap's reader may have ended, and emptied the open requests, between the check above and the
+            // entry: it sets the reason BEFORE it answers, so either it saw this request or this sees the reason.
+            // Whichever takes the request out of the table answers it, once.
+            if (asked is { } entered && _lldbEnded is { } why && _pending.TryRemove(entered, out var unanswered))
+                await AnswerAsync(unanswered, null, cancellationToken, why).ConfigureAwait(false);
             if ((string?)message["command"] == "disconnect") break;
         }
         try { _process!.StandardInput.Close(); } catch (IOException) { }
@@ -192,9 +198,9 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
                 ? EndedMessage(_process.StartInfo.FileName, ended.ExitCode)
                 : $"lldb-dap at '{_process.StartInfo.FileName}' stopped answering and was left";
             _lldbEnded = said.Replace("ended as it started", "ended");
-            foreach (var request in _pending.Values.OrderBy(r => (int?)r["seq"]))
-                await AnswerAsync(request, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
-            _pending.Clear();
+            foreach (var number in _pending.Keys.OrderBy(k => k))
+                if (_pending.TryRemove(number, out var request))
+                    await AnswerAsync(request, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
             await WriteAsync(_client, new JsonObject
             {
                 ["seq"] = Interlocked.Increment(ref _ownSeq),
