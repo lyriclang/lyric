@@ -15,6 +15,9 @@ public sealed record LldbPin(string Version, string Package, string File, long S
         "libc++.dll", "libunwind.dll", "libwinpthread-1.dll",
     ];
 
+    /// <summary>Where the Python library lldb's interpreter loads lies, in the archive and in the installed folder.</summary>
+    public const string PythonLibrary = "python/lib/python3.14";
+
     /// <summary>The pin this binary carries.</summary>
     public static LldbPin Current { get; } = Read();
 
