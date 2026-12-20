@@ -325,10 +325,13 @@ editor:
 <ul>
 <li><strong>Completion</strong> lists the names that fit the expected type first, and offers names that still
 need an <code>import</code>, writing it for you.</li>
-<li><strong>Rename</strong> follows a name through every module, pattern and shorthand, and refuses, naming the
+<li><strong>Rename</strong> follows a name through every module, pattern, shorthand, import clause, named argument and documentation link, renames an interface method together with its implementations, and refuses, naming the
 declaration, when the new name would collide.</li>
 <li><strong>Quick fixes</strong> write the repair a diagnostic names. <code>lyric fix</code> applies the safe ones from the
 command line; the others wait for your choice in the editor.</li>
+<li><strong>Extract function</strong> (with whole statements or one expression selected) moves them into a new function
+and calls it; what they read becomes parameters, what they write is passed as a place, what is used after
+them is returned.</li>
 <li><strong>Extract variable</strong> (with one expression selected) and <strong>Inline variable</strong> (with the cursor on a
 local <code>let</code>) keep what the program does, and say why when they do not apply.</li>
 </ul>
