@@ -45,7 +45,7 @@ public static partial class Program
     {
         if (args[0] is "--version" or "-V") return Version();
         if (args[0] is "--help" or "-h") return Usage(Console.Out, 0);
-        if (Verbs.Find(args[0]) is not { } verb) return Unknown($"unknown verb '{args[0]}'");
+        if (Verbs.Find(args[0]) is not { } verb) return Unknown($"unknown verb '{args[0]}'{Suggest.DidYouMean(args[0], Verbs.All.Select(v => v.Name))}");
         var rest = args[1..];
         // '--help' among the verb's own options, before a '--', asks for them
         var dash = Array.IndexOf(rest, "--");

@@ -12,6 +12,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Changed
+
+- **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
+  `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
+  `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
+
 ---
 
 ## v5.1.1 — 2026-12-18
