@@ -77,7 +77,7 @@ lyric explain LYR-RT0004
 ### `lyric fix` and `lyric check`
 
 `lyric fix` applies safe automated edits (removing unused imports, replacing `var` with `let` when
-never reassigned, dropping redundant `try` marks, rewriting deprecated symbols, writing braces round the body of an `if` or a loop, the `0` of `1.` and `.5`, the brackets of `throws [A, B]`) and leaves anything
+never reassigned, dropping redundant `try` marks, rewriting deprecated symbols, writing braces round the body of an `if` or a loop, the `0` of `1.` and `.5`, the brackets of `throws [A, B]`, `while (true)` as `loop`) and leaves anything
 ambiguous for you to review:
 
 ```sh

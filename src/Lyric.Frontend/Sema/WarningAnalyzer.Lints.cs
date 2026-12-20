@@ -259,8 +259,18 @@ internal sealed partial class WarningAnalyzer
             while (outer >= 0 && char.IsWhiteSpace(text[outer])) outer--;
             if (outer >= 0 && text[outer] == '(') return;
         }
+        // Two ways out, each one edit: the operator is the '=' between the target and the value (only
+        // whitespace around it), and the double parentheses go round the whole assignment.
+        var gapStart = assign.Target.Span.End;
+        var gap = assign.Value.Span.Start >= gapStart ? text[gapStart..assign.Value.Span.Start] : "";
+        var equals = gap.Trim() == "=" ? gapStart + gap.IndexOf('=') : -1;
+        var compare = equals >= 0
+            ? DiagnosticNote.Suggest("write '==' to compare", new Replacement(new Span(assign.Span.File, equals, equals + 1), "==", Applicability.NeedsReview))
+            : DiagnosticNote.Help("write '==' to compare");
         _de.Report("LYR-SEM0202", Severity.Warning, assign.Span, "this condition assigns — was '==' meant?",
-            DiagnosticNote.Help("write '==' to compare, or '((…))' to assign on purpose"));
+            compare,
+            DiagnosticNote.Suggest("write '((…))' to assign on purpose",
+                new Replacement(assign.Span, $"({text[assign.Span.Start..assign.Span.End]})", Applicability.NeedsReview)));
     }
 
     /// <summary>comparison-always and float-equality.</summary>

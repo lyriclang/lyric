@@ -76,6 +76,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `throws A, B` and `catch (e: A, B)` (`LYR-PAR0049`) get the list `[A, B]` / `in [A, B]`; `inline static`
   (`LYR-PAR0032`) is written `static inline`. All are safe, so `lyric fix` and `source.fixAll` apply them. The
   braces are offered only where reading the statement said nothing more.
+- **Quick fixes for two lints** (lyric#791): `while (true)` (`LYR-SEM0219`) is offered as `loop` — safe, so `lyric fix`
+  and `source.fixAll` apply it; a condition that assigns (`LYR-SEM0202`) is offered both ways out, `==` and the
+  double parentheses that say the assignment is meant, each for a reader to choose.
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
