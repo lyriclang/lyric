@@ -18,6 +18,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Fixed
+
+- **A status line no longer lands inside an error line:** a report is written in pieces — its code, then its message — and
+  the build's status lines (`Linking app …`) come from another thread, so one could split the other
+  (`error[LYR-PKG0002]     Linking app (…)` and the message after it). The driver now passes the standard error on
+  line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
+  appears as it is drawn.
+
 ---
 
 ## v5.1.1 — 2026-12-18
