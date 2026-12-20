@@ -78,6 +78,9 @@ public class VerbTableTests
         Assert.Equal(2, both);
         Assert.Contains("'--release' is '--profile release', and '--profile debug' is given as well", refused);
         Assert.Contains("--release", RunRaw("help", "build").Out);
+    }
+
+    [Fact]
     public void A_bare_lyric_says_the_short_help_and_help_the_long_one()
     {
         var (exit, shortHelp, _) = RunRaw();

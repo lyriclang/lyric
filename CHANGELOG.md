@@ -44,14 +44,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `.lyric-toolchain`). Under `-v` the header is a line each: `Toolchain`, `Compiler` (with its path), `Target` (`host` or
   `cross`) and `Profile`. `lyric check` has no C compiler to name.
 
-### Added
-
 - **`-j <n>` and `--no-cache` for the verbs that build** (`build`, `run`, `test`, `bench`): `-j 4` (also `-j4`, `--jobs=4`)
   compiles at most four C units at once — one per processor before —, and `--no-cache` compiles the program's C units
   again instead of taking them from the cache, which is how a cold build is measured. The runtime, which nothing in the
   program changes, stays cached. A `-j` of 0 or no number is refused.
-
-### Added
 
 - **`lyric doctor`:** looks at what a build needs and says what is wrong — the C compiler found, of the zig version this
   toolchain is tested with, and able to compile a C unit; the home and cache directories writable; the default toolchain

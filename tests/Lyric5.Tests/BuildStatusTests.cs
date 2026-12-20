@@ -274,6 +274,9 @@ public partial class BuildStatusTests
         Assert.Equal("5.1.1", child["LYRIC_TOOLCHAIN_FROM"]);
         Program.SetHandOnVariables(child, "5.1.1", "lyric.toml");
         Assert.Equal("lyric.toml", child["LYRIC_TOOLCHAIN_BECAUSE"]);
+    }
+
+    [Fact]
     public void No_cache_compiles_the_programs_units_again_and_j_limits_and_checks_its_number()
     {
         var dir = Native();
