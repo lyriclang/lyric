@@ -59,8 +59,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 - **`lyric doctor`:** looks at what a build needs and says what is wrong — the C compiler found, of the zig version this
   toolchain is tested with, and able to compile a C unit; the home and cache directories writable; the default toolchain
-  installed and its `bin` on the PATH; no process of an older toolchain still running (a language server an editor started
-  before an update) — one line each, `ok` or `problem` with a `= help:` line, and exit 1 where anything is wrong.
+  installed and its `bin` on the PATH; a process of another installed toolchain (a language server an editor started before an update, or the
+  compiler of a package that asks for another version) is a `note`, not a problem, and does not change the exit code
+  — one line each, `ok`, `note` or `problem` with a `= help:` line, and exit 1 where anything is wrong.
+  `lyric check` no longer lists `-j` and `--no-cache`, which it never used, and refuses them.
 
 ---
 

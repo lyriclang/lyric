@@ -10,13 +10,13 @@ public static partial class Program
 
     /// <summary>One thing <c>lyric doctor</c> looked at: what it is, what it found, and — where it
     /// found a problem — what to do.</summary>
-    private sealed record Finding(string What, string Said, bool Problem, string? Advice = null);
+    private sealed record Finding(string What, string Said, bool Problem, string? Advice = null, bool Note = false);
 
     /// <summary>
     /// <c>lyric doctor</c>: looks at what a build needs and says what is wrong, where
     /// <c>lyric env</c> only says what is set — the C compiler found, of the version this toolchain
     /// is tested with, and able to compile; the home and the cache writable; the default toolchain
-    /// installed and on the PATH; no language server of an older version still running. Exit 1
+    /// installed and on the PATH; no process of another installed toolchain still running (a note, not a problem). Exit 1
     /// where anything is wrong.
     /// </summary>
     private static int Doctor(string[] args)
@@ -37,7 +37,7 @@ public static partial class Program
 
         foreach (var finding in found)
         {
-            Console.Out.WriteLine($"  {(finding.Problem ? "problem" : "ok     ")}  {finding.What,-10}  {finding.Said}");
+            Console.Out.WriteLine($"  {(finding.Problem ? "problem" : finding.Note ? "note   " : "ok     ")}  {finding.What,-10}  {finding.Said}");
             if (finding.Advice is not null) Console.Out.WriteLine($"{"",23}= help: {finding.Advice}");
         }
         var problems = found.Count(f => f.Problem);
@@ -162,9 +162,9 @@ public static partial class Program
             if (version != chosen && !version.StartsWith('.')) old.Add($"lyric {version} (pid {id})");
         }
         yield return old.Count == 0
-            ? new Finding("servers", "no process of an older toolchain runs", false)
-            : new Finding("servers", $"{string.Join(", ", old)} still run{(old.Count == 1 ? "s" : "")}; the default is lyric {chosen}", true,
-                "restart the editor, or end the process; until then 'lyric toolchain remove' of that version is refused");
+            ? new Finding("servers", "no process of another toolchain runs", false)
+            : new Finding("servers", $"{string.Join(", ", old)} still run{(old.Count == 1 ? "s" : "")}; the default is lyric {chosen}", false,
+                "often wanted — a package that asks for another version starts that version's compiler and server; until it ends, 'lyric toolchain remove' of that version is refused", Note: true);
     }
 
     /// <summary>The processes and the files they run: on Linux every <c>/proc/&lt;pid&gt;/exe</c>

@@ -55,6 +55,7 @@ internal static class Verbs
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
     ];
 
+    private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
     private static readonly Opt[] Building = [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Bin, Offline, Locked, Verbose, Quiet];
 
     public static readonly VerbSpec[] All =
@@ -65,7 +66,7 @@ internal static class Verbs
              new("--shared", null, "with --lib: a shared library — lib<name>.so, lib<name>.dylib, <name>.dll — instead of the archive")],
             Lints: true, Json: true),
         new("run", "[<file.lyr>] [-- <args>…]", "build, then run the binary with the arguments after --", Building, Lints: true, Json: true),
-        new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Building, Lints: true, Json: true),
+        new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Building, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
             [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
@@ -116,7 +117,7 @@ internal static class Verbs
             "install toolchains side by side under LYRIC_HOME (install dev, stable or a version — or zig, the C compiler), list them, say or set the default, remove one, update the default to the newest of its channel",
             [new("--available", null, "with list: the versions the channels offer, not the ones installed"),
              new("--force", null, "with remove: remove a version a process still uses — the directory is renamed, and what stays held is deleted by the next toolchain command")]),
-        new("doctor", "", "check what a build needs and say what is wrong: the C compiler and its version, the home and cache directories, the default toolchain, servers of older versions; exit 1 on a problem", []),
+        new("doctor", "", "check what a build needs and say what is wrong: the C compiler and its version, the home and cache directories, the default toolchain, processes of other toolchain versions (a note); exit 1 on a problem", []),
         new("explain", "<code>","what a diagnostic code or a lint means, with a wrong and a right program", []),
         new("completions", "<bash|zsh|fish|pwsh>", "print the shell's completion script for these verbs and options", []),
         new("version", "", "the toolchain and the C compiler it found", []),

@@ -35,7 +35,7 @@ public class DoctorTests
         Assert.Matches(@"(?m)^\d+ problems? found$", output); // the home's bin is not on this machine's PATH either
         // what is right is said as right, in the same run
         Assert.Matches(@"(?m)^  ok       default +lyric 9\.0\.0$", output);
-        Assert.Matches(@"(?m)^  ok       servers +no process of an older toolchain runs$", output);
+        Assert.Matches(@"(?m)^  ok       servers +no process of another toolchain runs$", output);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class DoctorTests
     }
 
     [Fact]
-    public void A_process_of_an_older_toolchain_is_named_with_its_number()
+    public void A_process_of_another_toolchain_is_a_note_with_its_number()
     {
         var program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "ping.exe")
             : OperatingSystem.IsLinux() ? "/bin/sh" : null;
@@ -64,6 +64,11 @@ public class DoctorTests
         var copy = Path.Combine(home.DirectoryOf("8.0.0"), "lyric" + Target.Host.ExecutableSuffix);
         File.Copy(program, copy);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // what this machine finds wrong on its own (another zig, a PATH without the home's bin) is the baseline:
+        // the other toolchain's process must change neither the exit code nor the count of problems
+        string Count(string text) => System.Text.RegularExpressions.Regex.Match(text, @"(?m)^(no|\d+) problems? found$").Value;
+        int baselineExit; string baseline;
+        using (Variable("LYRIC_HOME", home.Root)) { var b = RunRaw("doctor"); baselineExit = b.Exit; baseline = Count(b.Out); }
         var start = new System.Diagnostics.ProcessStartInfo(copy) { WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true };
         if (OperatingSystem.IsWindows()) { start.ArgumentList.Add("-n"); start.ArgumentList.Add("60"); start.ArgumentList.Add("127.0.0.1"); }
         else { start.ArgumentList.Add("-c"); start.ArgumentList.Add("read line"); } // a shell blocks on its open stdin; a copied multi-call sleep would not run under another name
@@ -74,8 +79,8 @@ public class DoctorTests
             Thread.Sleep(300);
             Assert.False(running.HasExited, "the copy ended at once, exit code " + (running.HasExited ? running.ExitCode : 0));
             var (exit, output, _) = RunRaw("doctor");
-            Assert.Equal(1, exit);
-            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(output, $@"(?m)^  problem  servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0\r?$"), $"copy {copy}, pid {running.Id}, home {home.Root}:\n{output}");
+            Assert.True(exit == baselineExit && Count(output) == baseline, $"baseline {baselineExit} {baseline}:\n{output}");
+            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(output, $@"(?m)^  note     servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0\r?$"), $"copy {copy}, pid {running.Id}, home {home.Root}:\n{output}");
         }
         finally
         {

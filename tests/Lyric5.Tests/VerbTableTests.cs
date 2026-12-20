@@ -66,6 +66,20 @@ public class VerbTableTests
     }
 
     [Fact]
+    public void Check_does_not_take_the_options_of_the_C_stage()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));
+        foreach (var option in new[] { "-j", "--no-cache" })
+        {
+            var (exit, _, error) = RunRaw("check", "-C", root, option, "2");
+            Assert.Equal(2, exit);
+            Assert.Contains($"'{option}'", error);
+        }
+        Assert.DoesNotContain("--no-cache", RunRaw("help", "check").Out);
+        Assert.Contains("--no-cache", RunRaw("help", "build").Out);
+    }
+
+    [Fact]
     public void Release_is_profile_release_and_does_not_go_with_a_profile()
     {
         var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));

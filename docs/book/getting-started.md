@@ -33,7 +33,7 @@ The runtime is shipped prebuilt for tier-1 targets. The first time you build wit
 
 ## When something does not work
 
-`lyric doctor` checks what a build needs — a C compiler of the version this toolchain is tested with that can compile, writable `LYRIC_HOME` and cache directories, the default toolchain on your `PATH`, no language server of an older version still running — and says what is wrong and what to do about it. It exits 1 when it finds a problem.
+`lyric doctor` checks what a build needs — a C compiler of the version this toolchain is tested with that can compile, writable `LYRIC_HOME` and cache directories, the default toolchain on your `PATH` — and says what is wrong and what to do about it. It exits 1 when it finds a problem. A process of another installed toolchain (a package that asks for a different version starts that version's compiler and language server) is only a `note`: it does not change the exit code, and `lyric toolchain remove` of that version is refused until the process ends.
 
 ## Managing multiple toolchains
 
