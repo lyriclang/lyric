@@ -73,6 +73,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   was `LYR-SEM0001` (`cannot assign 'float[]' to 'float32[]'`) while the same line in a function checked. Module-level
   `let` and `var` now type their initializer against the annotation, as a local binding does (`uint8[]`, a nested
   `int16[][]`, a tuple of sized numbers).
+
+- **`lyric expand` refuses `-j` and `--no-cache`**, as `check` does: it makes no C, so they did nothing, and its help no longer lists them.
+
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
