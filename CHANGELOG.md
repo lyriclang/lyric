@@ -37,6 +37,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   so `release`) may reorder or drop such an access. A program that wrote four bytes as two `uint16` and read them
   as one `uint32` printed `0` in `release` where `debug` printed the value. The flag costs nothing that could be
   measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).
+- **`lyric dap` says when lldb-dap ends instead of leaving the editor waiting (lyric#838):** an lldb-dap
+  that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
+  toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
+  answered with why (the exit of lldb-dap) and the session is ended.
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
