@@ -1295,7 +1295,7 @@ public sealed partial class TypeChecker
                     _de.Report("LYR-SEM0001", Severity.Error, a.Span,
                         $"'{TypeFacts.Display(handed)}' is one argument here, and '{ps![^1].Name}' takes values of "
                         + $"'{TypeFacts.Display(elem.Element)}'",
-                        DiagnosticNote.Help("to hand the array on as the rest, spread it: write '...' behind the argument"));
+                        Written("to hand the array on as the rest, spread it: write '...' behind the argument", a, "..."));
                     continue;
                 }
                 CheckAssignable(a, argTypes[i]!, elem.Element, a.Span, vp?.Name, vp?.Type.Span);
@@ -1502,13 +1502,19 @@ public sealed partial class TypeChecker
             places[i] = p.IsPlace;
             if (expFn is not null && expFn.PlaceAt(i) != p.IsPlace)
             {
+                // the mark is written before the name; only where the name is written (not a pattern, not a block's
+                // own 'it') is there a place to put it
+                DiagnosticNote[] mark = expFn.PlaceAt(i) && !p.Implicit && p.Pattern is null && p.Span.File.IsValid
+                    ? [DiagnosticNote.Suggest($"write '&{p.Name}'",
+                        new Replacement(new Span(p.Span.File, p.Span.Start, p.Span.Start), "&", Applicability.Safe))]
+                    : [];
                 _de.Report("LYR-SEM0157", Severity.Error, p.Span, !expFn.PlaceAt(i)
                     ? $"'&{p.Name}' takes a place, and the function expected here is handed a value"
                     : p.Implicit
                         ? "this block is handed a place — name the parameter and mark it, '{ &n => … }', so the body shows what it may write"
                         : p.Pattern is not null
                             ? "this parameter is handed a place, and a pattern binds values — name it and mark it, '&pair'"
-                            : $"'{p.Name}' is handed a place: write '&{p.Name}', so the body shows what it may write");
+                            : $"'{p.Name}' is handed a place: write '&{p.Name}', so the body shows what it may write", mark);
                 places[i] = expFn.PlaceAt(i);
             }
             var ps = new ParameterSymbol(p.Name, pt, p) { IsPlace = places[i] };

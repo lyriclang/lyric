@@ -253,9 +253,9 @@ public class DiagnosticQualityTests
         Assert.Contains("parameter 'msg'", sem0001[0].PrimaryLabel);
         Assert.Contains(sem0001[0].Labels ?? [], l => l.Label.Contains("parameter 'msg'"));
         Assert.Contains(sem0001[0].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains(".show()"));
-        Assert.Contains(sem0001[1].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains("as int"));
+        Assert.Contains(sem0001[1].Notes ?? [], n => n.Kind is NoteKind.Help or NoteKind.Suggestion && n.Message.Contains("as int"));
         Assert.Contains(sem0001[2].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains("?? <default>"));
-        Assert.Contains(sem0001[3].Notes ?? [], n => n.Kind == NoteKind.Help && n.Message.Contains(".toArray()"));
+        Assert.Contains(sem0001[3].Notes ?? [], n => n.Kind is NoteKind.Help or NoteKind.Suggestion && n.Message.Contains(".toArray()"));
     }
 
     [Fact]
