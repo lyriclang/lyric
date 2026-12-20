@@ -314,9 +314,7 @@ public class FormatterTests
             fn f(): int {
                 outer: for (i in 0..3) {
                     inner: while (true) {
-                        if (i == 1) {
-                            continue outer;
-                        }
+                        if (i == 1) { continue outer; }
                         break inner;
                     }
                 }
@@ -416,7 +414,7 @@ public class FormatterTests
                 };
             }
 
-            """, Format("fn f(n: int): int { return match (n) { 0 => 1, 1 | 2 => 2, 3..=9 => 3, _ => { return 4; } }; }"));
+            """, Format("fn f(n: int): int { return match (n) { 0 => 1, 1 | 2 => 2, 3..=9 => 3, _ => {\n return 4; } }; }"));
     }
 
     [Fact]
@@ -455,7 +453,7 @@ public class FormatterTests
                 }
             }
 
-            """, Format("fn f(n: int): int { if (n<0) { return -1; } else if (n==0) { return 0; } else { return 1; } }"));
+            """, Format("fn f(n: int): int { if (n<0) {\n return -1; } else if (n==0) {\n return 0; } else {\n return 1; } }"));
     }
 
     [Fact]
