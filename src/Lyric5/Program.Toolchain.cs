@@ -18,10 +18,12 @@ public static partial class Program
         var words = parsed.Words;
         var available = parsed.Flags.Contains("--available");
         if (words.Count == 0) return Unknown("'toolchain' takes an action: install, list, default, remove or update");
+        if (parsed.Flags.Contains("--force") && words[0] != "remove") return Unknown("'--force' goes with 'toolchain remove'");
         if (available && words[0] != "list") return Unknown("'--available' goes with 'toolchain list'");
         var home = ToolchainHome.ForUser();
         try
         {
+            home.SweepRemoved();
             return (words[0], words.Count) switch
             {
                 ("install", 2) when words[1] == "zig" => ToolchainInstallZig(home),
@@ -29,7 +31,7 @@ public static partial class Program
                 ("list", 1) => available ? ToolchainAvailable(home) : ToolchainList(home),
                 ("default", 1) => ToolchainDefault(home, null),
                 ("default", 2) => ToolchainDefault(home, words[1]),
-                ("remove", 2) => ToolchainRemove(home, words[1]),
+                ("remove", 2) => ToolchainRemove(home, words[1], parsed.Flags.Contains("--force")),
                 ("update", 1) => ToolchainUpdate(home),
                 ("install" or "remove", _) => Unknown($"'toolchain {words[0]}' takes one version"),
                 ("default", _) => Unknown("'toolchain default' takes one version, or none to say the default"),
@@ -139,11 +141,13 @@ public static partial class Program
         return 0;
     }
 
-    private static int ToolchainRemove(ToolchainHome home, string asked)
+    private static int ToolchainRemove(ToolchainHome home, string asked, bool force)
     {
         var version = Installed(home, asked);
-        home.Remove(version, ToolchainHome.Running(AppContext.BaseDirectory));
+        var left = home.Remove(version, ToolchainHome.Running(AppContext.BaseDirectory), force);
         Console.Out.WriteLine($"removed lyric {version}");
+        if (left is not null)
+            Console.Out.WriteLine($"  = note: a process still holds files of it; {left} is deleted by the next toolchain command");
         return 0;
     }
 

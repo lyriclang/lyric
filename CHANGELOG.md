@@ -25,6 +25,44 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
+- **A bare `lyric` says a few lines, not sixty:** the version, the eight verbs a day's work starts with, and where the rest
+  is. `lyric help` and `lyric --help` still print every verb and option.
+
+### Fixed
+
+- **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
+  (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
+  had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
+  a file of the version, and refuses naming it (`lyric 5.1.0 is in use by lyric (pid 4711)`, `LYR-CLI0025`, exit 2).
+  `--force` renames the directory and removes the version; what the process still holds is deleted by the next
+  `lyric toolchain` command. Linux and macOS delete a running file without complaint and behave as before.
+- **A status line no longer lands inside an error line:** a report is written in pieces — its code, then its message — and
+  the build's status lines (`Linking app …`) come from another thread, so one could split the other
+  (`error[LYR-PKG0002]     Linking app (…)` and the message after it). The driver now passes the standard error on
+  line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
+  appears as it is drawn.
+
+### Added
+
+- **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
+  `bench`, `env`, …). Together with `--profile` it is refused. It was `LYR-CLI0003` before.
+- **The build's first line names the C compiler and why the toolchain was chosen:** `Toolchain 5.1.1 (x86_64-windows-gnu),
+  zig 0.16.0 (installed zig)` — the origin of the compiler is `--cc`, `LYRIC_CC`, `installed zig` or `PATH` —, and where a
+  setting handed the command to another toolchain, `, chosen by --toolchain 5.1.0` (or `lyric.toml`, `LYRIC_TOOLCHAIN`,
+  `.lyric-toolchain`). Under `-v` the header is a line each: `Toolchain`, `Compiler` (with its path), `Target` (`host` or
+  `cross`) and `Profile`. `lyric check` has no C compiler to name.
+
+- **`-j <n>` and `--no-cache` for the verbs that build** (`build`, `run`, `test`, `bench`): `-j 4` (also `-j4`, `--jobs=4`)
+  compiles at most four C units at once — one per processor before —, and `--no-cache` compiles the program's C units
+  again instead of taking them from the cache, which is how a cold build is measured. The runtime, which nothing in the
+  program changes, stays cached. A `-j` of 0 or no number is refused.
+
+- **`lyric doctor`:** looks at what a build needs and says what is wrong — the C compiler found, of the zig version this
+  toolchain is tested with, and able to compile a C unit; the home and cache directories writable; the default toolchain
+  installed and its `bin` on the PATH; a process of another installed toolchain (a language server an editor started before an update, or the
+  compiler of a package that asks for another version) is a `note`, not a problem, and does not change the exit code
+  — one line each, `ok`, `note` or `problem` with a `= help:` line, and exit 1 where anything is wrong.
+  `lyric check` no longer lists `-j` and `--no-cache`, which it never used, and refuses them.
 
 ### Added
 

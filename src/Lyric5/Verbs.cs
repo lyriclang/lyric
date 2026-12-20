@@ -33,8 +33,11 @@ internal static class Verbs
     private static readonly Opt Offline = new("--offline", null, "fetch nothing: packages from git come from the cache");
     private static readonly Opt Locked = new("--locked", null, "take lyric.lock as it is: fail where the manifests read otherwise, write no lock");
     private static readonly Opt Profile = new("--profile", "<name>", "the build profile: debug, release, asan, tsan, or one of the manifest's (default: LYRIC_PROFILE, else debug)");
+    private static readonly Opt Release = new("--release", null, "shorthand for --profile release");
     private static readonly Opt Target = new("--target", "<triple>", "a Tier 1 target (default: this machine)");
     private static readonly Opt CompilerOpt = new("--cc", "<compiler>", "the C compiler to drive: zig, clang, gcc, or a path (default: LYRIC_CC, installed zig, PATH)");
+    private static readonly Opt Jobs = new("-j", "<n>", "compile at most n C units at once (default: one per processor)", Alias: "--jobs");
+    private static readonly Opt NoCache = new("--no-cache", null, "compile the program's C units again instead of taking them from the cache");
     private static readonly Opt Bin = new("--bin", "<name>", "the package's program");
     private static readonly Opt Verbose = new("-v", null, "say each package, each C unit with its time, and each command of the C compiler, the archiver and the linker as it starts", Alias: "--verbose");
     private static readonly Opt Quiet = new("-q", null, "say no status lines: what is compiled, linked and run", Alias: "--quiet");
@@ -52,7 +55,8 @@ internal static class Verbs
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
     ];
 
-    private static readonly Opt[] Building = [Profile, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
+    private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
+    private static readonly Opt[] Building = [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Bin, Offline, Locked, Verbose, Quiet];
 
     public static readonly VerbSpec[] All =
     [
@@ -62,13 +66,13 @@ internal static class Verbs
              new("--shared", null, "with --lib: a shared library — lib<name>.so, lib<name>.dylib, <name>.dll — instead of the archive")],
             Lints: true, Json: true),
         new("run", "[<file.lyr>] [-- <args>…]", "build, then run the binary with the arguments after --", Building, Lints: true, Json: true),
-        new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Building, Lints: true, Json: true),
+        new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Building, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
-            [Profile, .. Fields, Target, CompilerOpt, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
+            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
         new("bench", "", "build the package's benchmarks in the release profile and run them",
-            [Profile, .. Fields, Target, CompilerOpt, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
+            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
             [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
@@ -88,7 +92,7 @@ internal static class Verbs
              new("--version", null, "say the server's version, the one its initialize answer gives, and exit")]),
         new("dap", "", "the debug adapter: an editor speaks DAP with it on the standard input and output, lldb-dap behind it", []),
         new("env", "", "every setting a build reads, with its value and where it comes from",
-            [Dir, Profile, Target, CompilerOpt, .. Fields, Offline, new("--json", null, "the settings as one JSON document")], Lints: true),
+            [Dir, Profile, Release, Target, CompilerOpt, .. Fields, Offline, new("--json", null, "the settings as one JSON document")], Lints: true),
         new("new", "<name>", "make the directory <name> and a package in it: lyric.toml, src/main.lyr, .gitignore",
             [new("--lib", null, "a library: src/lib.lyr instead of src/main.lyr"),
              new("--git", null, "make a git repository too (without the flag: LYRIC_GIT_ON_NEW=1 asks for one)", Negatable: true), Dir]),
@@ -111,7 +115,9 @@ internal static class Verbs
             [Dir, Offline, new("--json", null, "the one form there is")]),
         new("toolchain", "<install|list|default|remove|update> [<version>|zig]",
             "install toolchains side by side under LYRIC_HOME (install dev, stable or a version — or zig, the C compiler), list them, say or set the default, remove one, update the default to the newest of its channel",
-            [new("--available", null, "with list: the versions the channels offer, not the ones installed")]),
+            [new("--available", null, "with list: the versions the channels offer, not the ones installed"),
+             new("--force", null, "with remove: remove a version a process still uses — the directory is renamed, and what stays held is deleted by the next toolchain command")]),
+        new("doctor", "", "check what a build needs and say what is wrong: the C compiler and its version, the home and cache directories, the default toolchain, processes of other toolchain versions (a note); exit 1 on a problem", []),
         new("explain", "<code>","what a diagnostic code or a lint means, with a wrong and a right program", []),
         new("completions", "<bash|zsh|fish|pwsh>", "print the shell's completion script for these verbs and options", []),
         new("version", "", "the toolchain and the C compiler it found", []),
@@ -163,6 +169,13 @@ internal static class Verbs
             }
             var name = arg.Contains('=') ? arg[..arg.IndexOf('=')] : arg;
             var option = verb.Options.FirstOrDefault(o => o.Name == name || o.Alias == name);
+            // a short option with its value attached: -j4
+            if (option is null && !arg.StartsWith("--", StringComparison.Ordinal) && arg.Length > 2
+                && verb.Options.FirstOrDefault(o => o.Value is not null && (o.Name == arg[..2] || o.Alias == arg[..2])) is { } attached)
+            {
+                values[attached.Name] = arg[2..];
+                continue;
+            }
             if (option is null && name == arg && name.StartsWith("--no-", StringComparison.Ordinal)
                 && verb.Options.Any(o => o.Negatable && o.Name == "--" + name[5..]))
             {
@@ -194,7 +207,43 @@ internal static class Verbs
             }
             values[option.Name] = value;
         }
+        if (flags.Remove("--release"))
+        {
+            if (values.TryGetValue("--profile", out var named))
+            {
+                exit = refuse($"'--release' is '--profile release', and '--profile {named}' is given as well");
+                return null;
+            }
+            values["--profile"] = "release";
+        }
         return new Parsed(values, flags, words, rest);
+    }
+
+    /// <summary>The verbs a day's work starts with, and one line for each: what a bare
+    /// <c>lyric</c> says, so that the full list stays one <c>lyric help</c> away.</summary>
+    public static readonly (string Verb, string Words, string Does)[] Everyday =
+    [
+        ("new", "<name>", "start a package"),
+        ("build", "", "compile the package here"),
+        ("run", "", "build, then run it"),
+        ("test", "", "run the package's tests"),
+        ("check", "", "find the errors and warnings without building"),
+        ("fmt", "", "format the sources"),
+        ("add", "<name>", "add a dependency"),
+        ("toolchain", "<action>", "install, list, switch and remove compiler versions"),
+    ];
+
+    /// <summary>What a bare <c>lyric</c> says: a few lines — the version, the verbs of a day's
+    /// work, where the rest is.</summary>
+    public static void ShortUsage(TextWriter output, string version)
+    {
+        output.WriteLine($"lyric {version} — compile and run Lyric programs");
+        output.WriteLine();
+        output.WriteLine("usage: lyric <verb> [options]");
+        output.WriteLine();
+        foreach (var (verb, words, does) in Everyday) Line(output, $"{verb} {words}".TrimEnd(), does);
+        output.WriteLine();
+        output.WriteLine("lyric help lists every verb and option; lyric help <verb> one verb's options.");
     }
 
     /// <summary><c>lyric help</c>: the verbs, each with its words and what it does, and the options

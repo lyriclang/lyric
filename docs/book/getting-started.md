@@ -31,6 +31,10 @@ lyric 5.0.0
 
 The runtime is shipped prebuilt for tier-1 targets. The first time you build with a different C compiler, target triple, or sanitizer profile, Lyric compiles the runtime from C once and caches it for subsequent builds.
 
+## When something does not work
+
+`lyric doctor` checks what a build needs — a C compiler of the version this toolchain is tested with that can compile, writable `LYRIC_HOME` and cache directories, the default toolchain on your `PATH` — and says what is wrong and what to do about it. It exits 1 when it finds a problem. A process of another installed toolchain (a package that asks for a different version starts that version's compiler and language server) is only a `note`: it does not change the exit code, and `lyric toolchain remove` of that version is refused until the process ends.
+
 ## Managing multiple toolchains
 
 `lyric toolchain` keeps multiple compiler versions side by side under `~/.lyric` (override with `LYRIC_HOME`) and verifies cryptographic signatures and hashes before activating any download. Put `~/.lyric/bin` on your `PATH` to run your chosen default:
@@ -40,7 +44,13 @@ lyric toolchain install stable     # or dev, or an explicit version such as 5.0.
 lyric toolchain list               # installed toolchains (--available lists remote channels)
 lyric toolchain default 5.0.0
 lyric toolchain update             # fetch the newest build on the active channel
+lyric toolchain remove 5.0.0       # delete a version (not the default)
 ```
+
+`remove` first checks that no process uses the version. On Windows a running program — an editor's language server, say —
+keeps its files, so the command refuses and names the process; close it and run `remove` again, or add `--force` to remove
+the version at once and have the next `lyric toolchain` command delete what the process still held. Linux and macOS delete a
+running file without complaint.
 
 A package can also declare the minimum toolchain version it requires inside `lyric.toml`:
 
@@ -126,7 +136,7 @@ Hello, world!
 
 The build pipeline prints its progress to standard error and caches compiled C units aggressively — run `lyric run` again without editing any files and cached units are reused immediately. Pass `-v` to inspect each C unit and command line, or `-q` to suppress progress lines and show only diagnostics and program output.
 
-When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release`:
+When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release` — or `--release` for short:
 
 ```text
 $ lyric build --profile release
@@ -166,7 +176,7 @@ See [Testing and tools](testing-and-tools.md) for a complete tour of writing tes
 | `lyric new <name>` | Create a new package directory (`--lib` for a library) |
 | `lyric init` | Initialize a package inside the current directory |
 | `lyric run` | Build and run the current package |
-| `lyric build` | Build an executable or library (`--profile release`) |
+| `lyric build` | Build an executable or library (`--release`) |
 | `lyric check` | Type-check and run `comptime` checks without linking |
 | `lyric test` | Run `@Test` unit tests and doc-comment examples |
 | `lyric fmt` | Format Lyric source files (`--check`, `--diff`) |

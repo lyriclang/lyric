@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Lyric5.Toolchain;
 using static Lyric5.Tests.PackageFixture;
+using static Lyric5.Tests.ToolchainFixture;
 
 namespace Lyric5.Tests;
 
@@ -228,18 +229,76 @@ public partial class BuildStatusTests
 
         var (normalExit, _, normalErr) = RunRaw("build", "-C", dir, "--color", "never");
         Assert.True(normalExit == 0, normalErr);
-        Assert.Contains(expectedToolchain, normalErr);
-        Assert.Equal(1, normalErr.Replace("\r\n", "\n").Split('\n').Count(l => l == expectedToolchain));
+        Assert.Equal(1, normalErr.Replace("\r\n", "\n").Split('\n').Count(l => l.StartsWith(expectedToolchain, StringComparison.Ordinal)));
+        // the C compiler and where the choice of it came from, on the same line
+        Assert.Matches(@"(?m)^   Toolchain .+ \(" + Regex.Escape(Target.Host.Triple) + @"\), (zig|clang|gcc) \S+ \((installed zig|PATH|LYRIC_CC|--cc)\)$", normalErr);
         Assert.Matches(@"^    Finished debug \[opt 0, debug info, checked\] in \d+\.\d\ds$",
             normalErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
 
         var (verboseExit, _, verboseErr) = RunRaw("build", "-C", dir, "-v", "--color", "never",
             "--profile", "release", "--no-overflow-checks", "--lto");
         Assert.True(verboseExit == 0, verboseErr);
-        Assert.Contains(expectedToolchain, verboseErr);
-        Assert.Equal(1, verboseErr.Replace("\r\n", "\n").Split('\n').Count(l => l == expectedToolchain));
+        // under -v a line each: toolchain, compiler with its path and origin, target, profile
+        var verboseLines = verboseErr.Replace("\r\n", "\n").Split('\n');
+        Assert.Contains($"   Toolchain {Program.DisplayVersion()}", verboseLines);
+        Assert.Matches(@"(?m)^    Compiler (zig|clang|gcc) \S+ \(.+\), from (installed zig|PATH|LYRIC_CC|--cc)$", verboseErr);
+        Assert.Contains($"      Target {Target.Host.Triple} (host)", verboseLines);
+        Assert.Contains(verboseLines, l => l.StartsWith("     Profile release [opt 2", StringComparison.Ordinal));
         Assert.Matches(@"^    Finished release \[opt 2, debug info, wrapping, lto\] in \d+\.\d\ds$",
             verboseErr.Replace("\r\n", "\n").Split('\n').First(l => l.Contains("Finished ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void The_header_says_why_a_setting_chose_the_toolchain()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Main));
+        using var _ = Variable("LYRIC_TOOLCHAIN_BECAUSE", "--toolchain 5.1.0");
+        var (exit, _, error) = RunRaw("check", "-C", dir, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Contains($"   Toolchain {Program.DisplayVersion()} ({Target.Host.Triple}), chosen by --toolchain 5.1.0\n", error.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void The_reason_is_for_the_header_alone_and_not_inherited_by_what_the_command_starts_or_hands_on_to()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Main));
+        using var _ = Variable("LYRIC_TOOLCHAIN_BECAUSE", "--toolchain 5.1.0");
+        Assert.Equal(0, RunRaw("check", "-C", dir).Exit);
+        // a program `run` or `test` starts, or a build script, would inherit the process's variables
+        Assert.Null(Environment.GetEnvironmentVariable("LYRIC_TOOLCHAIN_BECAUSE"));
+
+        // a hand-on without a reason of its own does not pass on the one it was given
+        var child = new Dictionary<string, string?> { ["LYRIC_TOOLCHAIN_BECAUSE"] = "stale", ["PATH"] = "x" };
+        Program.SetHandOnVariables(child, "5.1.1", null);
+        Assert.DoesNotContain("LYRIC_TOOLCHAIN_BECAUSE", child.Keys);
+        Assert.Equal("5.1.1", child["LYRIC_TOOLCHAIN_FROM"]);
+        Program.SetHandOnVariables(child, "5.1.1", "lyric.toml");
+        Assert.Equal("lyric.toml", child["LYRIC_TOOLCHAIN_BECAUSE"]);
+    }
+
+    [Fact]
+    public void No_cache_compiles_the_programs_units_again_and_j_limits_and_checks_its_number()
+    {
+        var dir = Native();
+        Assert.Equal(0, RunRaw("build", "-C", dir).Exit);
+        // a second build takes every unit from the cache and says so
+        var (_, _, warm) = RunRaw("build", "-C", dir, "--color", "never");
+        Assert.DoesNotContain("C units of", warm);
+        Assert.Matches(@"(\d+) of \1 C units from the cache", warm);
+
+        var (exit, _, fresh) = RunRaw("build", "-C", dir, "--color", "never", "--no-cache", "-j", "2");
+        Assert.True(exit == 0, fresh);
+        Assert.Matches(@"Compiling (\d+) of \1 C units? of app", fresh);
+        Assert.DoesNotContain("from the cache", fresh);
+        Assert.Equal(0, RunRaw("build", "-C", dir, "-j4", "--no-cache").Exit);
+        Assert.Equal(0, RunRaw("build", "-C", dir, "--jobs=1").Exit);
+
+        foreach (var bad in new[] { "0", "-1", "x", "" })
+        {
+            var (refused, _, error) = RunRaw("build", "-C", dir, "-j", bad);
+            Assert.Equal(2, refused);
+            Assert.Contains($"'-j' takes the number of C units to compile at once, 1 or more, not '{bad}'", error);
+        }
     }
 
     [Fact]

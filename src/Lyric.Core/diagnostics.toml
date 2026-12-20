@@ -561,7 +561,7 @@ summary = "`lyric toolchain default` or `remove`, or `LYRIC_TOOLCHAIN`, names a 
 explanation = '''
 The toolchains live under `~/.lyric` — or the directory `LYRIC_HOME` names —, each in `toolchains/<version>/`; `config.toml` holds the one key `default`, and `bin` is a link to the default's directory. The default cannot be removed before another is made the default, nor can the toolchain a command runs from remove itself.
 
-Install the version first, make another the default (`lyric toolchain default <version>`), or run the removal from another toolchain.
+Install the version first, make another the default (`lyric toolchain default <version>`), or run the removal from another toolchain. On Windows `remove` also refuses a version whose files a process holds, such as an editor's language server, and names the process: close it, or remove with `--force`, which renames the directory and leaves the next `lyric toolchain` command to delete what stays held.
 '''
 example = '''
 $ lyric toolchain remove 5.0.0

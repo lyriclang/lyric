@@ -162,9 +162,9 @@ public static partial class Program
             return Pipeline.Emit(programs[0], emit, Console.Out, Console.Error, profile, target);
         }
         if (expand) return Pipeline.Expand(programs[0], Console.Out, Console.Error, profile, target);
-        BuildStatus.Toolchain(DisplayVersion(), target);
         if (check)
         {
+            BuildStatus.Toolchain(DisplayVersion(), target, null, BuildStatus.ProfileSummary(profile));
             // every program said, the first that fails deciding the exit
             var exit = 0;
             foreach (var program in programs)
@@ -174,6 +174,7 @@ public static partial class Program
         }
 
         if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
+        BuildStatus.Toolchain(DisplayVersion(), target, NoteOf(compiler, values.GetValueOrDefault("--cc")), BuildStatus.ProfileSummary(profile));
 
         string? executable = null;
         var produced = new List<string>();
@@ -251,7 +252,7 @@ public static partial class Program
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
         if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
-        BuildStatus.Toolchain(DisplayVersion(), target);
+        BuildStatus.Toolchain(DisplayVersion(), target, NoteOf(compiler, values.GetValueOrDefault("--cc")), BuildStatus.ProfileSummary(profile));
         IReadOnlyList<LibraryKind> kinds = flags.Contains("--shared")
             ? [profile.Runtime == RuntimeLinkage.Shared ? LibraryKind.Shared : LibraryKind.Cdylib]
             : project.Manifest?.LibraryKinds is { Count: > 0 } manifestKinds
@@ -287,6 +288,16 @@ public static partial class Program
     /// reporting a command line that asks for none.</summary>
     private static BuildProfile? ProfileOf(Dictionary<string, string> values, HashSet<string> flags, Manifest? manifest)
     {
+        if (values.TryGetValue("-j", out var jobs))
+        {
+            if (!int.TryParse(jobs, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count < 1)
+            {
+                Unknown($"'-j' takes the number of C units to compile at once, 1 or more, not '{jobs}'");
+                return null;
+            }
+            CBuild.Jobs = count;
+        }
+        if (flags.Contains("--no-cache")) CBuild.Fresh = true;
         var profileName = values.GetValueOrDefault("--profile")
                           ?? (Environment.GetEnvironmentVariable("LYRIC_PROFILE") is { Length: > 0 } fromEnvironment ? fromEnvironment : "debug");
         BuildProfile profile;
@@ -340,6 +351,16 @@ public static partial class Program
             if (on || off) profile = set(profile, on);
         }
         return profile;
+    }
+
+    /// <summary>The compiler for the header, with where the choice of it came from.</summary>
+    private static BuildStatus.CompilerNote NoteOf(CCompiler compiler, string? ccOverride)
+    {
+        var origin = !string.IsNullOrWhiteSpace(ccOverride) ? "--cc"
+            : !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LYRIC_CC")) ? "LYRIC_CC"
+            : compiler.Path.StartsWith(Path.Combine(LyricHome.Root, "zig") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "installed zig"
+            : "PATH";
+        return new BuildStatus.CompilerNote(compiler.Name, compiler.Version, compiler.Path, origin);
     }
 
     /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that

@@ -25,10 +25,19 @@ public static partial class Program
     public static int Drive(string[] args)
     {
         var given = args;
+        // a report is written in pieces and the status lines come from other threads: a line of the
+        // one must not land inside the other
+        var plain = Console.Error;
+        var whole = new WholeLineWriter(plain);
+        Console.SetError(whole);
         try
         {
             if (TakeRenderOptions(ref args, out var lints, out var toolchain) is { } refused) return refused;
-            if (args.Length == 0) return Usage(Console.Out, 0);
+            if (args.Length == 0)
+            {
+                Verbs.ShortUsage(Console.Out, DisplayVersion());
+                return 0;
+            }
             if (Switch(args, given, toolchain) is { } handedOn) return handedOn;
             var exit = Dispatch(args, lints, toolchain);
             // the JSON form closes with the count (16 §4); 'run' said it before its program ran
@@ -38,6 +47,11 @@ public static partial class Program
         catch (Exception crash)
         {
             return Crashed(crash, given);
+        }
+        finally
+        {
+            whole.FlushAll();
+            Console.SetError(plain);
         }
     }
 
@@ -59,11 +73,16 @@ public static partial class Program
         if (verbose && Lyric.Core.Rendering.RenderStyle.Current.Events is not null)
             return Unknown("'-v' says the commands as text; '--json' writes events and nothing else");
         CBuild.Echo = verbose ? Console.Error : null;
+        // why this toolchain was chosen is for this command's header: the programs it starts — `run`,
+        // `test`, a build script that calls lyric — are not told it
+        var inheritedReason = Environment.GetEnvironmentVariable(ToolchainSwitch.BecauseVariable);
+        if (inheritedReason is not null) Environment.SetEnvironmentVariable(ToolchainSwitch.BecauseVariable, null);
         // the status lines (14 §1.1) of the verbs that build, unless '-q' or '--json' says none
         var quiet = verb.Options.Any(o => o.Name == "-q") && (dash < 0 ? rest : rest[..dash]).Any(a => a is "-q" or "--quiet");
         if (verb.Options.Any(o => o.Name == "-q") && !quiet && Lyric.Core.Rendering.RenderStyle.Current.Events is null)
         {
             BuildStatus.Writer = Console.Error;
+            BuildStatus.ToolchainReason = inheritedReason;
             BuildStatus.Color = Lyric.Core.Rendering.RenderStyle.Current.Color;
             BuildStatus.Live = !verbose && !Console.IsErrorRedirected;
             BuildStatus.Verbose = verbose;
@@ -72,6 +91,8 @@ public static partial class Program
         finally
         {
             CBuild.Echo = null;
+            CBuild.Jobs = null;
+            CBuild.Fresh = false;
             BuildStatus.Reset();
         }
     }
@@ -93,6 +114,7 @@ public static partial class Program
             "lsp" => Lsp(rest),
             "dap" => Dap(rest),
             "env" => Env(rest, lints, toolchain),
+            "doctor" => Doctor(rest),
             "new" => New(rest, here: false),
             "init" => New(rest, here: true),
             "completions" => Completions(rest),

@@ -66,6 +66,53 @@ public class VerbTableTests
     }
 
     [Fact]
+    public void Check_does_not_take_the_options_of_the_C_stage()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));
+        foreach (var option in new[] { "-j", "--no-cache" })
+        {
+            var (exit, _, error) = RunRaw("check", "-C", root, option, "2");
+            Assert.Equal(2, exit);
+            Assert.Contains($"'{option}'", error);
+        }
+        Assert.DoesNotContain("--no-cache", RunRaw("help", "check").Out);
+        Assert.Contains("--no-cache", RunRaw("help", "build").Out);
+    }
+
+    [Fact]
+    public void Release_is_profile_release_and_does_not_go_with_a_profile()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));
+        var (exit, env, error) = RunRaw("env", "-C", root, "--release");
+        Assert.True(exit == 0, error);
+        Assert.Matches(@"profile +release +\(command line\)", env);
+        Assert.Matches(@"profile +debug ", RunRaw("env", "-C", root).Out);
+
+        var (both, _, refused) = RunRaw("env", "-C", root, "--release", "--profile", "debug");
+        Assert.Equal(2, both);
+        Assert.Contains("'--release' is '--profile release', and '--profile debug' is given as well", refused);
+        Assert.Contains("--release", RunRaw("help", "build").Out);
+    }
+
+    [Fact]
+    public void A_bare_lyric_says_the_short_help_and_help_the_long_one()
+    {
+        var (exit, shortHelp, _) = RunRaw();
+        Assert.Equal(0, exit);
+        var lines = shortHelp.TrimEnd().Split('\n');
+        Assert.True(lines.Length <= 16, $"{lines.Length} lines");
+        Assert.StartsWith("lyric ", lines[0]);
+        Assert.Contains("lyric help lists every verb", shortHelp);
+        foreach (var verb in new[] { "new", "build", "run", "test", "check", "fmt" }) Assert.Contains($"\n  {verb} ", shortHelp);
+        Assert.DoesNotContain("options of every verb", shortHelp);
+
+        var (_, longHelp, _) = RunRaw("help");
+        Assert.Contains("options of every verb", longHelp);
+        Assert.True(longHelp.Split('\n').Length > 40);
+        Assert.Equal(longHelp, RunRaw("--help").Out);
+    }
+
+    [Fact]
     public void Check_says_what_build_says_and_makes_nothing()
     {
         var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", Warns));
