@@ -14,6 +14,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **A function no other unit names is `static` in the generated C:** the C compiler may drop what it inlined, and the
+  binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
+  reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
