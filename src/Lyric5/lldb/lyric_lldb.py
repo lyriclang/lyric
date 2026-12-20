@@ -125,7 +125,9 @@ class ArrayProvider:
                 self.type = self.type.GetPointerType()
         else:
             self.type = target.FindFirstType("uint8_t")
-        self.data = obj.GetChildMemberWithName("data").GetLoadAddress()
+        data = obj.GetChildMemberWithName("data")
+        # a PDB has no flexible array member 'data' either: the elements follow 'len' (header 8, len 8)
+        self.data = data.GetLoadAddress() if data.IsValid() else obj.GetLoadAddress() + 16
         return False
 
     def num_children(self):
