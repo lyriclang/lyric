@@ -40,7 +40,13 @@ lyric toolchain install stable     # or dev, or an explicit version such as 5.0.
 lyric toolchain list               # installed toolchains (--available lists remote channels)
 lyric toolchain default 5.0.0
 lyric toolchain update             # fetch the newest build on the active channel
+lyric toolchain remove 5.0.0       # delete a version (not the default)
 ```
+
+`remove` first checks that no process uses the version. On Windows a running program — an editor's language server, say —
+keeps its files, so the command refuses and names the process; close it and run `remove` again, or add `--force` to remove
+the version at once and have the next `lyric toolchain` command delete what the process still held. Linux and macOS delete a
+running file without complaint.
 
 A package can also declare the minimum toolchain version it requires inside `lyric.toml`:
 

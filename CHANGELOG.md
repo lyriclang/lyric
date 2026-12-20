@@ -18,6 +18,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Fixed
+
+- **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
+  (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
+  had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
+  a file of the version, and refuses naming it (`lyric 5.1.0 is in use by lyric (pid 4711)`, `LYR-CLI0025`, exit 2).
+  `--force` renames the directory and removes the version; what the process still holds is deleted by the next
+  `lyric toolchain` command. Linux and macOS delete a running file without complaint and behave as before.
+
 ---
 
 ## v5.1.1 — 2026-12-18
