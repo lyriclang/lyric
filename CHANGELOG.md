@@ -12,6 +12,16 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ## Unreleased
 
+### Added
+
+- **Extract function in the editor (lyric#792):** select whole statements of a block, or one expression, and the editor
+  moves them into a new function `extracted` (`refactor.extract.function`) and writes the call. Names the code reads become
+  parameters, a `var` that is written or a `&` parameter is passed as a place, the one name (or several, as a tuple) that is used after
+  the selection is returned. Code that uses `this`, a field or a type parameter of its type becomes a method of that type, `mut` where the method
+  it came from is; a `throw` or a `try` gives the new function the `throws` of the one around it and the call a `try`. Where moving would change
+  what the program means — a `return`, a `break` whose loop is not in the selection, a `defer`, a name a test narrowed, a variable a function value
+  changes — the action is offered disabled, with the reason.
+
 ---
 
 ## v5.1.1 — 2026-12-18

@@ -4,7 +4,7 @@ using Lyric.Lsp.Protocol;
 namespace Lyric.Lsp.Analysis;
 
 /// <summary>
-/// The refactorings of a code action request: extract variable (a selection) and inline variable
+/// The refactorings of a code action request: extract variable and extract function (a selection) and inline variable
 /// (the cursor on a local). Neither is ever part of "fix all" — they change a program's shape, not
 /// repair it — and neither is computed for a request that cannot want it: extract needs a selection,
 /// inline needs the cursor on a name, and both need the kind to be among those asked for.
@@ -16,6 +16,7 @@ namespace Lyric.Lsp.Analysis;
 internal static class RefactorActions
 {
     public const string ExtractKind = "refactor.extract";
+    public const string ExtractFunctionKind = "refactor.extract.function";
     public const string InlineKind = "refactor.inline";
 
     public static IReadOnlyList<CodeAction> At(
@@ -25,10 +26,11 @@ internal static class RefactorActions
         var end = Math.Max(start, TextOffsets.ToOffset(snapshot.Text, range.End));
 
         var wantsExtract = CodeActionProvider.KindAllowed(ExtractKind, only) && end > start;
+        var wantsFunction = CodeActionProvider.KindAllowed(ExtractFunctionKind, only) && end > start;
         // Inline stands on a name: a cursor, or a selection of just that name. A longer selection is aimed at extract.
         var wantsInline = CodeActionProvider.KindAllowed(InlineKind, only)
             && (end == start || RenameProvider.IsIdentifier(snapshot.Text[start..end].Trim()));
-        if (!wantsExtract && !wantsInline) return [];
+        if (!wantsExtract && !wantsFunction && !wantsInline) return [];
 
         var facts = new RefactorFacts(snapshot);
         var actions = new List<CodeAction>();
@@ -36,6 +38,10 @@ internal static class RefactorActions
         if (wantsExtract)
             Emit(actions, facts, uri, ExtractVariable.Offer(facts, start, end), ExtractKind, "Extract variable",
                 Asked(ExtractKind, only), disabledSupport);
+
+        if (wantsFunction)
+            Emit(actions, facts, uri, ExtractFunction.Offer(facts, start, end), ExtractFunctionKind, "Extract function",
+                Asked(ExtractFunctionKind, only), disabledSupport);
 
         if (wantsInline)
             Emit(actions, facts, uri, InlineVariable.Offer(facts, start), InlineKind, "Inline variable",

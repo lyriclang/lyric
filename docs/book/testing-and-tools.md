@@ -294,6 +294,9 @@ lyric api --diff main --json
     declaration, when the new name would collide.
   - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
     command line; the others wait for your choice in the editor.
+  - **Extract function** (with whole statements or one expression selected) moves them into a new function
+    and calls it; what they read becomes parameters, what they write is passed as a place, what is used after
+    them is returned.
   - **Extract variable** (with one expression selected) and **Inline variable** (with the cursor on a
     local `let`) keep what the program does, and say why when they do not apply.
 - `lyric dap` runs the Debug Adapter Protocol server backed by `lldb-dap`, supporting source-level

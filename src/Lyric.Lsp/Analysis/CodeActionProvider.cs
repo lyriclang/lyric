@@ -190,7 +190,7 @@ public static class CodeActionProvider
         // Refactorings are asked for with a selection or a cursor on a name, never by a finding, and
         // computed only when the request can want one of them.
         if (snapshot is not null && ReferenceEquals(snapshot.Sources, sources)
-            && (KindAllowed(RefactorActions.ExtractKind, onlyKinds) || KindAllowed(RefactorActions.InlineKind, onlyKinds)))
+            && (KindAllowed(RefactorActions.ExtractKind, onlyKinds) || KindAllowed(RefactorActions.ExtractFunctionKind, onlyKinds) || KindAllowed(RefactorActions.InlineKind, onlyKinds)))
             actions.AddRange(RefactorActions.At(snapshot, uri, range, onlyKinds, disabledSupport));
 
         return versionOf is null
