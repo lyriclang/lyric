@@ -66,12 +66,19 @@ lyric 5.0.0
   edition     5
   c compiler  zig 0.16.0 (/usr/bin/zig)</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The runtime is shipped prebuilt for tier-1 targets. The first time you build with a different C compiler, target triple, or sanitizer profile, Lyric compiles the runtime from C once and caches it for subsequent builds.</p>
+<h2 id="when-something-does-not-work">When something does not work<a class="heading-anchor" href="#when-something-does-not-work" aria-label="Link to this section">#</a></h2>
+<p><code>lyric doctor</code> checks what a build needs — a C compiler of the version this toolchain is tested with that can compile, writable <code>LYRIC_HOME</code> and cache directories, the default toolchain on your <code>PATH</code> — and says what is wrong and what to do about it. It exits 1 when it finds a problem. A process of another installed toolchain (a package that asks for a different version starts that version's compiler and language server) is only a <code>note</code>: it does not change the exit code, and <code>lyric toolchain remove</code> of that version is refused until the process ends.</p>
 <h2 id="managing-multiple-toolchains">Managing multiple toolchains<a class="heading-anchor" href="#managing-multiple-toolchains" aria-label="Link to this section">#</a></h2>
 <p><code>lyric toolchain</code> keeps multiple compiler versions side by side under <code>~/.lyric</code> (override with <code>LYRIC_HOME</code>) and verifies cryptographic signatures and hashes before activating any download. Put <code>~/.lyric/bin</code> on your <code>PATH</code> to run your chosen default:</p>
 <div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install stable     <span class="com"># or dev, or an explicit version such as 5.0.0</span>
 <span class="kw">lyric</span> toolchain list               <span class="com"># installed toolchains (--available lists remote channels)</span>
 <span class="kw">lyric</span> toolchain default 5.0.0
-<span class="kw">lyric</span> toolchain update             <span class="com"># fetch the newest build on the active channel</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<span class="kw">lyric</span> toolchain update             <span class="com"># fetch the newest build on the active channel</span>
+<span class="kw">lyric</span> toolchain remove 5.0.0       <span class="com"># delete a version (not the default)</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p><code>remove</code> first checks that no process uses the version. On Windows a running program — an editor's language server, say —
+keeps its files, so the command refuses and names the process; close it and run <code>remove</code> again, or add <code>--force</code> to remove
+the version at once and have the next <code>lyric toolchain</code> command delete what the process still held. Linux and macOS delete a
+running file without complaint.</p>
 <p>A package can also declare the minimum toolchain version it requires inside <code>lyric.toml</code>:</p>
 <div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
 <span class="ty">name</span> = <span class="str">"hello"</span>
@@ -124,7 +131,7 @@ $ lyric run
      Running out/debug/x86_64-linux-gnu/hello
 Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The build pipeline prints its progress to standard error and caches compiled C units aggressively — run <code>lyric run</code> again without editing any files and cached units are reused immediately. Pass <code>-v</code> to inspect each C unit and command line, or <code>-q</code> to suppress progress lines and show only diagnostics and program output.</p>
-<p>When you want to compile without executing, use <code>lyric build</code>. By default, <code>lyric build</code> uses the <code>debug</code> profile and writes the binary under <code>out/debug/&lt;target&gt;/hello</code>. For an optimized executable, pass <code>--profile release</code>:</p>
+<p>When you want to compile without executing, use <code>lyric build</code>. By default, <code>lyric build</code> uses the <code>debug</code> profile and writes the binary under <code>out/debug/&lt;target&gt;/hello</code>. For an optimized executable, pass <code>--profile release</code> — or <code>--release</code> for short:</p>
 <div class="code-block"><pre><code class="language-text">$ lyric build --profile release
 $ ./out/release/x86_64-linux-gnu/hello
 Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
@@ -192,7 +199,7 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 </tr>
 <tr>
 <td><code>lyric build</code></td>
-<td>Build an executable or library (<code>--profile release</code>)</td>
+<td>Build an executable or library (<code>--release</code>)</td>
 </tr>
 <tr>
 <td><code>lyric check</code></td>
@@ -238,6 +245,7 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 <p class="aside-title">On this page</p>
 <ul>
 <li class="level-2"><a href="#installing-the-toolchain">Installing the toolchain</a></li>
+<li class="level-2"><a href="#when-something-does-not-work">When something does not work</a></li>
 <li class="level-2"><a href="#managing-multiple-toolchains">Managing multiple toolchains</a></li>
 <li class="level-2"><a href="#creating-your-first-package">Creating your first package</a></li>
 <li class="level-2"><a href="#running-building-and-checking">Running, building, and checking</a></li>
