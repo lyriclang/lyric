@@ -62,6 +62,16 @@ public static partial class Program
         return at >= 0 && at + 1 < options.Length ? Path.GetFullPath(options[at + 1]) : Directory.GetCurrentDirectory();
     }
 
+    /// <summary>The variables a handed-on command is told: where it came from, and why — a reason
+    /// this process inherited from the one that handed on to it is not the new one's, so without a
+    /// reason of its own the variable is removed.</summary>
+    public static void SetHandOnVariables(IDictionary<string, string?> environment, string from, string? because)
+    {
+        environment[ToolchainSwitch.FromVariable] = from;
+        if (because is not null) environment[ToolchainSwitch.BecauseVariable] = because;
+        else environment.Remove(ToolchainSwitch.BecauseVariable);
+    }
+
     /// <summary>
     /// The command run by <paramref name="binary"/>, with <c>LYRIC_TOOLCHAIN_FROM</c> set so that it
     /// does not hand it on again: in place of this process on Unix (<c>execve</c>), on Windows as a
@@ -77,8 +87,7 @@ public static partial class Program
         {
             var start = new ProcessStartInfo(binary) { UseShellExecute = false };
             foreach (var arg in args) start.ArgumentList.Add(arg);
-            start.Environment[ToolchainSwitch.FromVariable] = from;
-            if (because is not null) start.Environment[ToolchainSwitch.BecauseVariable] = because;
+            SetHandOnVariables(start.Environment, from, because);
             ConsoleCancelEventHandler wait = (_, e) => e.Cancel = true;
             Console.CancelKeyPress += wait;
             try

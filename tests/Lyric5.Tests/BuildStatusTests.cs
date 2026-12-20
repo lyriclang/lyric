@@ -259,6 +259,24 @@ public partial class BuildStatusTests
     }
 
     [Fact]
+    public void The_reason_is_for_the_header_alone_and_not_inherited_by_what_the_command_starts_or_hands_on_to()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Main));
+        using var _ = Variable("LYRIC_TOOLCHAIN_BECAUSE", "--toolchain 5.1.0");
+        Assert.Equal(0, RunRaw("check", "-C", dir).Exit);
+        // a program `run` or `test` starts, or a build script, would inherit the process's variables
+        Assert.Null(Environment.GetEnvironmentVariable("LYRIC_TOOLCHAIN_BECAUSE"));
+
+        // a hand-on without a reason of its own does not pass on the one it was given
+        var child = new Dictionary<string, string?> { ["LYRIC_TOOLCHAIN_BECAUSE"] = "stale", ["PATH"] = "x" };
+        Program.SetHandOnVariables(child, "5.1.1", null);
+        Assert.DoesNotContain("LYRIC_TOOLCHAIN_BECAUSE", child.Keys);
+        Assert.Equal("5.1.1", child["LYRIC_TOOLCHAIN_FROM"]);
+        Program.SetHandOnVariables(child, "5.1.1", "lyric.toml");
+        Assert.Equal("lyric.toml", child["LYRIC_TOOLCHAIN_BECAUSE"]);
+    }
+
+    [Fact]
     public void Test_says_toolchain_finished_and_running()
     {
         var dir = Package(
