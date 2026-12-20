@@ -126,24 +126,37 @@ is. <code>lyric help</code> and <code>lyric --help</code> still print every verb
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
-<li><strong>Optimized builds no longer assume that memory is read through the type it was written with:</strong> every C unit of
+<li><p><strong>Optimized builds no longer assume that memory is read through the type it was written with:</strong> every C unit of
 every profile and target — the program's, the runtime's, a package's own C — is now compiled with
 <code>-fno-strict-aliasing</code>. <code>Ptr.cast</code> reads and writes the same memory as another type, and so does a byte buffer
 read as words; the generated C holds that, but with C's type-based alias analysis the optimizer (<code>-O1</code> and up,
 so <code>release</code>) may reorder or drop such an access. A program that wrote four bytes as two <code>uint16</code> and read them
 as one <code>uint32</code> printed <code>0</code> in <code>release</code> where <code>debug</code> printed the value. The flag costs nothing that could be
-measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).</li>
-<li><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
+measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).</p>
+</li>
+<li><p><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds
 a file of the version, and refuses naming it (<code>lyric 5.1.0 is in use by lyric (pid 4711)</code>, <code>LYR-CLI0025</code>, exit 2).
 <code>--force</code> renames the directory and removes the version; what the process still holds is deleted by the next
-<code>lyric toolchain</code> command. Linux and macOS delete a running file without complaint and behave as before.</li>
-<li><strong>A status line no longer lands inside an error line:</strong> a report is written in pieces — its code, then its message — and
+<code>lyric toolchain</code> command. Linux and macOS delete a running file without complaint and behave as before.</p>
+</li>
+<li><p><strong>A status line no longer lands inside an error line:</strong> a report is written in pieces — its code, then its message — and
 the build's status lines (<code>Linking app …</code>) come from another thread, so one could split the other
 (<code>error[LYR-PKG0002]     Linking app (…)</code> and the message after it). The driver now passes the standard error on
 line by line: each thread's pieces wait for their newline. A line drawn over with <code>\r</code> (the progress of a fetch) still
-appears as it is drawn.</li>
+appears as it is drawn.</p>
+</li>
+<li><p><strong>The editor's rename follows two more written forms (lyric#787):</strong> the name of an associated type
+in a named type argument (<code>Seq&lt;Item = int&gt;</code>), in a dotted path (<code>S.Item</code>) and in the binding of a
+conforming type (<code>type Item = int;</code>) goes with the rename of <code>Item</code>, from any of those places; and a
+documentation link to a method of an <code>extend</code> block (<code>[Box.grow]</code>) follows the rename of the method.
+A macro is no longer renamed — its calls (<code>retry!(…)</code>, <code>@Logged</code>) are written before the program is
+expanded, and the rename used to leave every one of them; the editor says so.</p>
+</li>
+<li><p><strong>Extract function says why when the selection holds a macro call</strong> (<code>retry!(2) { … };</code>) instead of
+&quot;not whole statements&quot;.</p>
+</li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
 <ul>
