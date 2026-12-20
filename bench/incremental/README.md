@@ -37,6 +37,10 @@ first), **warm** (the same command again), and for every edit site two edits:
 `N` differs on every edit, so nothing is served from a cache keyed by content. The file is restored
 afterwards, also on failure.
 
+Both edits are dead code: nothing calls the new function. The front end does all its work again,
+but the C of a debug build stays the same, so `build` after an edit compiles and links nothing. A
+measurement of the C compiler after a change needs an edit that reaches the program.
+
 What has to be told apart is how many modules depend on the edited one, so every package has at
 least two sites with opposite effect: a module that nothing imports ("top") and a module that
 imports nothing of its package and that nearly everything imports ("base"). Defaults: small has one
@@ -73,7 +77,65 @@ lines go to stderr, the script continues with the next scenario and exits 1 at t
 
 ## Results
 
-Paste measured tables here with their date and machine.
+### 2026-12-20, lyric 5.1.1
+
+Windows 11 x86-64, 8 cores, `x86_64-windows-gnu`, the released toolchain, 3 runs. Seconds.
+
+- small: `examples/jsonserver`, 1 module, 106 lines.
+- std: 34 modules and the generated main, 39,161 lines; top site `std/toml.lyr`, base site
+  `std/core.lyr`.
+- large: a package kept outside the repository, 160 modules under `src/`, 77,090 lines, with a build
+  script, native C sources and one git dependency; top site its entry module, base site a module
+  that 24 others import.
 
 | Package | Command | Scenario | imported by | depends on it (transitive) | wall min | wall median | parsing | analyzing | evaluating | lowering | emitting | compiling | linking |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| small | check | cold |  |  | 0.75 | 0.78 | 0.12 | 0.33 | 0.11 | 0.12 |  |  |  |
+| small | check | warm |  |  | 0.75 | 0.78 | 0.12 | 0.31 | 0.12 | 0.13 |  |  |  |
+| small | check | edit top body | 0 | 0 of 1 | 0.79 | 1.01 | 0.13 | 0.32 | 0.11 | 0.13 |  |  |  |
+| small | check | edit top signature | 0 | 0 of 1 | 0.75 | 0.77 | 0.12 | 0.32 | 0.11 | 0.12 |  |  |  |
+| small | build | cold |  |  | 2.25 | 2.28 | 0.15 | 0.36 | 0.13 | 0.16 | 0.15 | 0.62 | 0.24 |
+| small | build | warm |  |  | 0.05 | 0.06 |  |  |  |  |  |  |  |
+| small | build | edit top body | 0 | 0 of 1 | 0.99 | 1.02 | 0.12 | 0.37 | 0.12 | 0.14 | 0.07 |  |  |
+| small | build | edit top signature | 0 | 0 of 1 | 0.98 | 1.05 | 0.12 | 0.36 | 0.12 | 0.15 | 0.07 |  |  |
+| std | check | cold |  |  | 1.14 | 1.23 | 0.19 | 0.48 | 0.22 | 0.19 |  |  |  |
+| std | check | warm |  |  | 1.14 | 1.17 | 0.19 | 0.48 | 0.22 | 0.19 |  |  |  |
+| std | check | edit main body | 0 | 0 of 35 | 1.16 | 1.17 | 0.18 | 0.50 | 0.21 | 0.19 |  |  |  |
+| std | check | edit main signature | 0 | 0 of 35 | 1.16 | 1.18 | 0.18 | 0.46 | 0.21 | 0.23 |  |  |  |
+| std | check | edit top body | 1 | 1 of 35 | 1.17 | 1.19 | 0.21 | 0.50 | 0.20 | 0.20 |  |  |  |
+| std | check | edit top signature | 1 | 1 of 35 | 1.17 | 1.20 | 0.21 | 0.49 | 0.19 | 0.20 |  |  |  |
+| std | check | edit base body | 29 | 32 of 35 | 1.15 | 1.16 | 0.20 | 0.49 | 0.20 | 0.21 |  |  |  |
+| std | check | edit base signature | 29 | 32 of 35 | 1.17 | 1.17 | 0.20 | 0.48 | 0.19 | 0.22 |  |  |  |
+| std | build | cold |  |  | 1.55 | 1.70 | 0.18 | 0.48 | 0.19 | 0.22 | 0.02 | 0.15 | 0.19 |
+| std | build | warm |  |  | 0.05 | 0.05 |  |  |  |  |  |  |  |
+| std | build | edit main body | 0 | 0 of 35 | 1.14 | 1.16 | 0.18 | 0.48 | 0.21 | 0.18 | 0.00 |  |  |
+| std | build | edit main signature | 0 | 0 of 35 | 1.12 | 1.16 | 0.17 | 0.48 | 0.19 | 0.20 | 0.00 |  |  |
+| std | build | edit top body | 1 | 1 of 35 | 1.15 | 1.20 | 0.18 | 0.48 | 0.21 | 0.18 | 0.00 |  |  |
+| std | build | edit top signature | 1 | 1 of 35 | 1.15 | 1.18 | 0.17 | 0.49 | 0.20 | 0.20 | 0.00 |  |  |
+| std | build | edit base body | 29 | 32 of 35 | 1.16 | 1.16 | 0.18 | 0.50 | 0.21 | 0.18 | 0.00 |  |  |
+| std | build | edit base signature | 29 | 32 of 35 | 1.15 | 1.16 | 0.17 | 0.48 | 0.22 | 0.18 | 0.00 |  |  |
+| large | check | cold |  |  | 9.81 | 10.28 | 1.32 | 3.44 | 1.88 | 1.68 | 0.07 | 0.52 | 0.20 |
+| large | check | warm |  |  | 7.97 | 8.02 | 1.02 | 3.09 | 1.80 | 1.62 |  |  |  |
+| large | check | edit top body | 0 | 0 of 160 | 7.90 | 8.02 | 0.96 | 3.10 | 1.81 | 1.60 |  |  |  |
+| large | check | edit top signature | 0 | 0 of 160 | 7.96 | 7.97 | 0.99 | 3.13 | 1.79 | 1.60 |  |  |  |
+| large | check | edit base body | 24 | 49 of 160 | 7.93 | 7.94 | 1.00 | 3.10 | 1.80 | 1.61 |  |  |  |
+| large | check | edit base signature | 24 | 49 of 160 | 7.96 | 7.98 | 0.99 | 3.13 | 1.79 | 1.62 |  |  |  |
+| large | build | cold |  |  | 16.25 | 16.81 | 1.25 | 3.88 | 2.18 | 1.88 | 2.15 | 3.07 | 0.55 |
+| large | build | warm |  |  | 0.20 | 0.20 |  |  |  |  |  |  |  |
+| large | build | edit top body | 0 | 0 of 160 | 9.68 | 9.69 | 1.03 | 3.16 | 1.82 | 1.62 | 1.46 |  |  |
+| large | build | edit top signature | 0 | 0 of 160 | 9.69 | 9.83 | 1.01 | 3.19 | 1.82 | 1.63 | 1.48 |  |  |
+| large | build | edit base body | 24 | 49 of 160 | 9.67 | 9.69 | 0.99 | 3.20 | 1.82 | 1.64 | 1.45 |  |  |
+| large | build | edit base signature | 24 | 49 of 160 | 9.68 | 9.78 | 1.02 | 3.16 | 1.82 | 1.64 | 1.46 |  |  |
+
+What the numbers say:
+
+- After a one-line change the front end does everything again, whatever was edited: on the large
+  package `check` takes 7.9 s after a change in a module nothing depends on and 7.9 s after one in a
+  module 49 others depend on, as much as with no change at all (8.0 s). Body or signature makes no
+  difference.
+- `check` of the large package spends 1.0 s parsing, 3.1 s analyzing, 1.8 s evaluating compile-time
+  sites and 1.6 s lowering.
+- `build` with nothing changed is 0.2 s. After a one-line change it is 9.7 s: the front end again and
+  1.5 s of emitting C; the C compiler and the linker have nothing to do, the change being dead code.
+- The cold `check` of the large package shows emitting, compiling and linking because its build
+  script is built first.
