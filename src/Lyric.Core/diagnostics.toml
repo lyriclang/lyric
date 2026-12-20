@@ -528,6 +528,8 @@ explanation = '''
 `lyric toolchain install`, `update` and `list --available` read a channel's index — `dev.json` or `stable.json`, signed — from the mirror, and from GitHub where the mirror cannot be reached. `LYRIC_MIRROR` names another mirror in place of both, and `LYRIC_MIRROR_KEY` the key its signatures are made with. A version is one the index lists, with its build part (`+…`) or without; `dev` and `stable` name the newest of each channel.
 
 Check the network, name a version `lyric toolchain list --available` shows, or install on a machine whose target the release has an archive for.
+
+`lyric toolchain install lldb` (Windows) fetches one archive from the project's release page, or from the server `LYRIC_LLDB_MIRROR` names; this error says that server cannot be reached.
 '''
 example = '''
 $ lyric toolchain install 5.9.0
@@ -546,6 +548,8 @@ An install trusts the signature, not the server: the index is signed with the ch
 An index can also be refused for being older than one this machine has seen from the same signer: a mirror behind the channel, or one serving an old index on purpose.
 
 Try again later; if it persists, read what the message says of each source. With `LYRIC_MIRROR` set there is only that source to ask.
+
+`lyric toolchain install lldb` holds the archive to the size and SHA-256 this toolchain pins and keeps eight named files of it: an archive that differs, or lacks one of them, ends here, and nothing is installed.
 '''
 example = '''
 $ lyric toolchain install dev
@@ -561,7 +565,7 @@ summary = "`lyric toolchain default` or `remove`, or `LYRIC_TOOLCHAIN`, names a 
 explanation = '''
 The toolchains live under `~/.lyric` — or the directory `LYRIC_HOME` names —, each in `toolchains/<version>/`; `config.toml` holds the one key `default`, and `bin` is a link to the default's directory. The default cannot be removed before another is made the default, nor can the toolchain a command runs from remove itself.
 
-Install the version first, make another the default (`lyric toolchain default <version>`), or run the removal from another toolchain. On Windows `remove` also refuses a version whose files a process holds, such as an editor's language server, and names the process: close it, or remove with `--force`, which renames the directory and leaves the next `lyric toolchain` command to delete what stays held.
+Install the version first, make another the default (`lyric toolchain default <version>`), or run the removal from another toolchain. `lyric toolchain remove lldb <version>` refuses the lldb this toolchain debugs with unless `--force` is given. On Windows `remove` also refuses a version whose files a process holds, such as an editor's language server, and names the process: close it, or remove with `--force`, which renames the directory and leaves the next `lyric toolchain` command to delete what stays held.
 '''
 example = '''
 $ lyric toolchain remove 5.0.0

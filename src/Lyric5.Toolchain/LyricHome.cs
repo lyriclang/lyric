@@ -30,6 +30,21 @@ public static class LyricHome
     public static string ZigBinary(string root, string version) =>
         Path.Combine(ZigDirectory(root, version), "zig" + (OperatingSystem.IsWindows() ? ".exe" : ""));
 
+    /// <summary>Where the lldb <paramref name="version"/> is installed: <c>lldb/&lt;version&gt;/</c>, beside
+    /// <c>zig/</c> and <c>toolchains/</c> — shared by every toolchain that pins it.</summary>
+    public static string LldbDirectory(string root, string version) => Path.Combine(root, "lldb", version);
+
+    /// <summary>The lldb-dap of the lldb <paramref name="version"/> under <paramref name="root"/>.</summary>
+    public static string LldbDapBinary(string root, string version) => Path.Combine(LldbDirectory(root, version), "bin", "lldb-dap.exe");
+
+    /// <summary>The lldb-dap of the pinned lldb under <paramref name="root"/>; <c>null</c> where it is not installed.
+    /// No other version is taken: the display script hangs on lldb's Python API.</summary>
+    public static string? InstalledLldbDap(string root)
+    {
+        var binary = LldbDapBinary(root, LldbPin.Current.Version);
+        return File.Exists(binary) ? binary : null;
+    }
+
     /// <summary>The pinned zig under <paramref name="root"/>, or any compatible installed zig (>= 0.14).</summary>
     public static string? InstalledZig(string root)
     {

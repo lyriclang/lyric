@@ -27,6 +27,9 @@ public static partial class Program
             return (words[0], words.Count) switch
             {
                 ("install", 2) when words[1] == "zig" => ToolchainInstallZig(home),
+                ("install", 2) when words[1] == "lldb" => ToolchainInstallLldb(home),
+                ("remove", 2) when words[1] == "lldb" => Unknown("'toolchain remove lldb' takes the lldb version to remove: 'lyric toolchain list' says which are installed"),
+                ("remove", 3) when words[1] == "lldb" => ToolchainRemoveLldb(home, words[2], parsed.Flags.Contains("--force")),
                 ("install", 2) => ToolchainInstall(home, words[1]),
                 ("list", 1) => available ? ToolchainAvailable(home) : ToolchainList(home),
                 ("default", 1) => ToolchainDefault(home, null),
@@ -81,6 +84,47 @@ public static partial class Program
         return 0;
     }
 
+    /// <summary>The lldb this toolchain pins, under the home, where <c>lyric dap</c> takes it on Windows. Elsewhere
+    /// the system's lldb is the debugger and nothing is fetched.</summary>
+    private static int ToolchainInstallLldb(ToolchainHome home)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.Out.WriteLine("on this system lyric dap uses the lldb the system has (lldb-dap on the PATH, or LYRIC_LLDB_DAP); nothing to install");
+            return 0;
+        }
+        var version = Lyric5.Toolchain.LldbPin.Current.Version;
+        var fetch = LldbFetch.ForUser(DisplayVersion(), Console.IsErrorRedirected ? null : Console.Error);
+        if (home.IsLldbInstalled(version))
+        {
+            Console.Out.WriteLine($"lldb {version} is installed already");
+            return 0;
+        }
+        Console.Out.WriteLine(fetch.Plan);
+        if (!fetch.Install(home))
+        {
+            Console.Out.WriteLine($"lldb {version} is installed already");
+            return 0;
+        }
+        Console.Out.WriteLine($"installed lldb {version} in {Lyric5.Toolchain.LyricHome.LldbDirectory(home.Root, version)}");
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LYRIC_LLDB_DAP")))
+            Console.Out.WriteLine("  = note: LYRIC_LLDB_DAP is set, and names the lldb-dap over it");
+        return 0;
+    }
+
+    /// <summary>An installed lldb removed: refused for the one this toolchain pins unless forced, as a toolchain in use is.</summary>
+    private static int ToolchainRemoveLldb(ToolchainHome home, string version, bool force)
+    {
+        var dir = Lyric5.Toolchain.LyricHome.LldbDirectory(home.Root, version);
+        if (version.Contains('/') || version.Contains('\\') || version.StartsWith('.') || !Directory.Exists(dir))
+            throw new ToolchainException("LYR-CLI0025", $"lldb {version} is not installed");
+        if (version == Lyric5.Toolchain.LldbPin.Current.Version && !force)
+            throw new ToolchainException("LYR-CLI0025", $"lldb {version} is the one this toolchain ({DisplayVersion()}) debugs with", "--force removes it anyway; lyric toolchain install lldb installs it again");
+        Directory.Delete(dir, recursive: true);
+        Console.Out.WriteLine($"removed lldb {version}");
+        return 0;
+    }
+
     /// <summary>The default set and said, with the advice to put <c>bin</c> on the PATH where it
     /// is not.</summary>
     private static void MakeDefault(ToolchainHome home, string version)
@@ -101,6 +145,11 @@ public static partial class Program
         foreach (var version in installed) Console.Out.WriteLine(version == chosen ? $"{version} (default)" : version);
         var zig = Lyric5.Toolchain.LyricHome.ZigVersion;
         if (home.IsZigInstalled(zig)) Console.Out.WriteLine($"zig {zig} (the C compiler)");
+        var lldbRoot = Path.Combine(home.Root, "lldb");
+        if (Directory.Exists(lldbRoot))
+            foreach (var dir in Directory.EnumerateDirectories(lldbRoot).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
+                if (home.IsLldbInstalled(dir))
+                    Console.Out.WriteLine(dir == Lyric5.Toolchain.LldbPin.Current.Version ? $"lldb {dir} (the debugger of this toolchain)" : $"lldb {dir}");
         return 0;
     }
 
