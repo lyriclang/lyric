@@ -22,7 +22,6 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   block, a second statement, or a line that is too wide still give the block on several lines; the body of a
   function or a lambda is always written on several lines. A one-line block in your own code that you want on
   three lines: write it on three. The rule is in the specification, `14-cli.md` §8.
-
 - **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
