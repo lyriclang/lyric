@@ -110,6 +110,14 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong><code>lyric fmt</code> keeps a short block on its line</strong> (a change of form): a block of an <code>if</code> or <code>else</code>, a loop, a
+<code>match</code> arm, a <code>let … else</code>, a <code>try</code> or a <code>catch</code> that holds exactly one <code>return</code>, <code>break</code>, <code>continue</code> or <code>throw</code>
+stays on one line — <code>if (x == null) { return; }</code> — when it was written on one line and fits the width. It was
+always put on three lines. A block written on several lines stays so: the formatter never joins lines, so no
+file that is formatted today changes (no file of the standard library or the examples does). A comment in the
+block, a second statement, or a line that is too wide still give the block on several lines; the body of a
+function or a lambda is always written on several lines. A one-line block in your own code that you want on
+three lines: write it on three. The rule is in the specification, <code>14-cli.md</code> §8.</li>
 <li><strong>A mistyped verb, option or toolchain action is answered with the nearest that exists:</strong> <code>lyric bild</code> says
 <code>unknown verb 'bild'; did you mean 'build'?</code>, <code>lyric build --no-lt</code> <code>did you mean '--no-lto'?</code>, and
 <code>lyric toolchain remov</code> <code>did you mean 'remove'?</code>. Where nothing is near, the message stays as it was.</li>

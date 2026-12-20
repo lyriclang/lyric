@@ -247,6 +247,10 @@ without modifying any files.</p>
 line reads <code>fold(10, (acc, x) =&gt; {</code>, the block's body is indented under the call, and <code>});</code>
 closes it. Where what stands before the block does not fit on the line, the arguments go one to a
 line.</p>
+<p>A block that holds a single <code>return</code>, <code>break</code>, <code>continue</code> or <code>throw</code> stays on one line if you wrote
+it on one line and it fits: <code>if (x == null) { return; }</code>. The formatter leaves your choice alone — a
+block written on three lines stays on three, and it never joins lines. Function and lambda bodies
+are always written on several lines.</p>
 <h2 id="static-checking-and-automatic-fixes-lyric-check-lyric-fix">Static checking and automatic fixes (<code>lyric check</code>, <code>lyric fix</code>)<a class="heading-anchor" href="#static-checking-and-automatic-fixes-lyric-check-lyric-fix" aria-label="Link to this section">#</a></h2>
 <p><code>lyric check</code> runs the full front end — parsing, resolution, type checking, lints, and <code>comptime</code> /
 macro evaluation — without generating C or linking a binary, making it fast enough to run on every

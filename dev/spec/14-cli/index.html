@@ -580,17 +580,28 @@ nothing. Another shell is refused (exit 2).</li>
 <p><strong>Conformance.</strong> The toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>FmtCommandTests</code>; the form itself
 in <code>tests/Lyric.Tests.Formatting</code>).</p>
 <ol>
-<li><strong><code>lyric fmt</code></strong> puts Lyric files in <strong>the one form</strong>: there are no options that change it. Without
+<li><p><strong><code>lyric fmt</code></strong> puts Lyric files in <strong>the one form</strong>: there are no options that change it. Without
 words it takes the package found from here (<code>-C</code> names another directory) — every <code>.lyr</code> file
-under <code>src/</code> and <code>tests/</code>, and <code>build.lyr</code> —; with words, the files named and no others.</li>
-<li>The form keeps what the program means, its comments and the parentheses it writes; formatting a
+under <code>src/</code> and <code>tests/</code>, and <code>build.lyr</code> —; with words, the files named and no others.</p>
+</li>
+<li><p>The form keeps what the program means, its comments and the parentheses it writes; formatting a
 formatted file changes nothing. A file in the form is not written. A file is written with LF line
-ends and one final newline.</li>
-<li>A file that does not parse is <strong>left as it is</strong>: its findings are said, and the command ends with
-exit 1 after the other files are formatted.</li>
-<li><strong><code>--check</code></strong> writes nothing: it names each file that would change, one to a line, and ends with
+ends and one final newline.</p>
+<p><strong>A short block keeps its line.</strong> A block that holds exactly one statement, a <code>return</code>, <code>break</code>,
+<code>continue</code> or <code>throw</code>, and stands as the body of an <code>if</code> or <code>else</code>, a loop, a <code>match</code> arm, a <code>let</code>
+<code>else</code>, a <code>try</code> or a <code>catch</code>, is written on <strong>one line</strong> — <code>if (x == null) { return; }</code> — when it
+was written on one line and the line, head and block together, fits the width (100 columns). A
+block written on several lines stays on several lines: the form never joins lines. A comment in
+the block, a second statement, or a line that does not fit write the block on several lines. The
+body of a function or of a lambda is not covered: it is always written on several lines.</p>
+</li>
+<li><p>A file that does not parse is <strong>left as it is</strong>: its findings are said, and the command ends with
+exit 1 after the other files are formatted.</p>
+</li>
+<li><p><strong><code>--check</code></strong> writes nothing: it names each file that would change, one to a line, and ends with
 exit 1 where one would, 0 where none would. <strong><code>--diff</code></strong>, with <code>--check</code> only, shows each change
-as a unified diff instead of the name.</li>
+as a unified diff instead of the name.</p>
+</li>
 </ol>
 <h2 id="9-doc">9. <code>doc</code><a class="heading-anchor" href="#9-doc" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 E7</a>)</p>
