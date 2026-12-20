@@ -197,6 +197,33 @@ internal static class Verbs
         return new Parsed(values, flags, words, rest);
     }
 
+    /// <summary>The verbs a day's work starts with, and one line for each: what a bare
+    /// <c>lyric</c> says, so that the full list stays one <c>lyric help</c> away.</summary>
+    public static readonly (string Verb, string Words, string Does)[] Everyday =
+    [
+        ("new", "<name>", "start a package"),
+        ("build", "", "compile the package here"),
+        ("run", "", "build, then run it"),
+        ("test", "", "run the package's tests"),
+        ("check", "", "find the errors and warnings without building"),
+        ("fmt", "", "format the sources"),
+        ("add", "<name>", "add a dependency"),
+        ("toolchain", "<action>", "install, list, switch and remove compiler versions"),
+    ];
+
+    /// <summary>What a bare <c>lyric</c> says: a few lines — the version, the verbs of a day's
+    /// work, where the rest is.</summary>
+    public static void ShortUsage(TextWriter output, string version)
+    {
+        output.WriteLine($"lyric {version} — compile and run Lyric programs");
+        output.WriteLine();
+        output.WriteLine("usage: lyric <verb> [options]");
+        output.WriteLine();
+        foreach (var (verb, words, does) in Everyday) Line(output, $"{verb} {words}".TrimEnd(), does);
+        output.WriteLine();
+        output.WriteLine("lyric help lists every verb and option; lyric help <verb> one verb's options.");
+    }
+
     /// <summary><c>lyric help</c>: the verbs, each with its words and what it does, and the options
     /// every verb takes.</summary>
     public static void Usage(TextWriter output)
