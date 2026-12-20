@@ -1611,7 +1611,7 @@ public sealed class LspServer : IDisposable
             InlayHintProvider = true,
             DocumentFormattingProvider = true,
             DiagnosticProvider = new DiagnosticOptions { InterFileDependencies = true, WorkspaceDiagnostics = false },
-            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "refactor.extract", "refactor.inline", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
+            CodeActionProvider = new CodeActionOptions { CodeActionKinds = ["quickfix", "refactor.extract", "refactor.extract.function", "refactor.inline", "source.organizeImports", "source.removeUnused", "source.fixAll"] },
             ExecuteCommandProvider = new ExecuteCommandOptions { Commands = [LspMethods.ExpandCommand] },
             CodeLensProvider = new CodeLensOptions(),
             TypeDefinitionProvider = true,

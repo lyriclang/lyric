@@ -370,7 +370,7 @@ public sealed class RefactorVariableTests : IAsyncLifetime
     /// <c>run</c>) and whose own <c>main</c> calls them in turn under a label, runs the binary, and
     /// returns what it printed and its exit code. The directory is reused, so the runtime is compiled
     /// once for both directions.</summary>
-    private static (int Exit, string Out) Execute(string dir, IReadOnlyList<string> programs)
+    internal static (int Exit, string Out) Execute(string dir, IReadOnlyList<string> programs)
     {
         if (Directory.Exists(Path.Combine(dir, "src"))) Directory.Delete(Path.Combine(dir, "src"), recursive: true);
         Directory.CreateDirectory(Path.Combine(dir, "src"));
@@ -495,7 +495,7 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         var (uri, before) = await _h.OpenAsync(text, mainPath);
         Assert.Empty(RefactorHarness.Errors(before));
         var offered = await _h.ActionsAsync(uri, text, start, end, Extract);
-        var action = Assert.Single(offered, a => RefactorHarness.Reason(a) is null);
+        var action = Assert.Single(offered, a => RefactorHarness.Reason(a) is null && RefactorHarness.Title(a) != "Extract function");
         var after = RefactorHarness.Apply(text, action, uri);
 
         Assert.Equal(("import std.io { println };\nimport pkg.geo { area };\n\nfn main(): void {\n"
@@ -540,7 +540,8 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         string[] KindsOf(JsonElement[] actions) =>
             [.. actions.Select(a => a.GetProperty("kind").GetString()!).Where(k => k.StartsWith("refactor", StringComparison.Ordinal)).Distinct()];
 
-        Assert.Equal(["refactor.extract"], KindsOf(await _h.ActionsAsync(uri, text, start, end, Extract)));
+        Assert.Equal(["refactor.extract", "refactor.extract.function"], KindsOf(await _h.ActionsAsync(uri, text, start, end, Extract)));
+        Assert.Equal(["refactor.extract.function"], KindsOf(await _h.ActionsAsync(uri, text, start, end, "refactor.extract.function")));
         Assert.Equal(["refactor.inline"], KindsOf(await _h.ActionsAsync(uri, text, cursor, cursor, Inline)));
         Assert.Equal(["refactor.inline"], KindsOf(await _h.ActionsAsync(uri, text, cursor, cursor, "refactor")));
         Assert.Empty(KindsOf(await _h.ActionsAsync(uri, text, start, end, "quickfix")));
@@ -569,8 +570,9 @@ public sealed class RefactorVariableTests : IAsyncLifetime
             Head + "fn main(): void {\n    let a = 3;\n    if (a > 0 && ‹a * 2 > 3›) { println(\"x\"); }\n}\n");
         var (uri, _) = await h.OpenAsync(text);
 
-        Assert.Empty(await h.ActionsAsync(uri, text, start, end, Extract));
-        Assert.Empty(await h.ActionsAsync(uri, text, start, end));
+        // Extract function is no refusal here: where the right-hand side is evaluated stays where it is.
+        Assert.DoesNotContain(await h.ActionsAsync(uri, text, start, end, Extract), a => RefactorHarness.Title(a) != "Extract function");
+        Assert.DoesNotContain(await h.ActionsAsync(uri, text, start, end), a => RefactorHarness.Title(a) != "Extract function");
     }
 
     [Fact]
@@ -713,7 +715,8 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         if (RefactorHarness.Errors(before) is { Length: > 0 } broken)
             return (null, "the program does not compile to begin with: " + string.Join(", ", broken));
 
-        var actions = await _h.ActionsAsync(uri, text, start, end, kind);
+        var actions = (await _h.ActionsAsync(uri, text, start, end, kind))
+            .Where(a => !RefactorHarness.Title(a).StartsWith("Extract function", StringComparison.Ordinal)).ToArray();
         var offered = actions.Where(a => RefactorHarness.Reason(a) is null
             && RefactorHarness.Title(a).Contains(titleHas, StringComparison.Ordinal)).ToArray();
         if (offered.Length == 0)
@@ -740,7 +743,8 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         if (RefactorHarness.Errors(before) is { Length: > 0 } broken)
             return (null, "the program does not compile to begin with: " + string.Join(", ", broken));
 
-        var actions = await _h.ActionsAsync(uri, text, start, end, kind);
+        var actions = (await _h.ActionsAsync(uri, text, start, end, kind))
+            .Where(a => !RefactorHarness.Title(a).StartsWith("Extract function", StringComparison.Ordinal)).ToArray();
         if (actions.Any(a => RefactorHarness.Reason(a) is null))
             return (null, "something was offered: " + string.Join(" | ", actions.Select(RefactorHarness.Title)));
 

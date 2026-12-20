@@ -578,24 +578,106 @@ public sealed class RenameGapTests : IDisposable
         + "struct Person :: Greeter {\n    fn hi(): int { return 1; }\n    fn bye(): int { return 2; }\n}\n\n"
         + "fn main(): int { let p = Person {}; return p.hi() + p.bye(); }\n";
 
-    [Fact]
-    public void An_interface_method_is_refused_with_the_reason_that_implementations_would_be_left_behind()
+    private const string Family =
+        "interface Greeter {\n    fn hi(): int;\n    fn twice(): int { return this.hi() + this.hi(); }\n}\n\n"
+        + "struct Person :: Greeter {\n    fn hi(): int { return 1; }\n}\n\n"
+        + "class Robot :: Greeter {\n    fn hi(): int { return 2; }\n}\n\n"
+        + "enum Mood :: Greeter {\n    Up, Down;\n\n    fn hi(): int { return 3; }\n}\n\n"
+        + "struct Cat { n: int, }\n\n"
+        + "extend Cat :: Greeter {\n    fn hi(): int { return 4; }\n}\n\n"
+        + "fn through(g: Greeter): int { return g.hi() + g.twice(); }\n"
+        + "fn bound<T :: Greeter>(g: T): int { return g.hi(); }\n\n"
+        + "fn main(): int {\n    let p = Person {};\n    let c = Cat { n = 1 };\n"
+        + "    return p.hi() + Robot {}.hi() + Mood.Up.hi() + c.hi() + through(p) + bound(c);\n}\n";
+
+    private static void AssertGreeted(string text)
     {
-        Write("app.lyr", Greeting);
-
-        var refusal = Refused("app.lyr", "hi(): int;", 0, "hello");
-
-        Assert.Contains("method of the interface 'Greeter'", refusal);
+        Assert.DoesNotContain("hi(", text);
+        Assert.Contains("fn hello(): int;", text);
+        Assert.Contains("this.hello() + this.hello()", text);
+        Assert.Contains("g.hello() + g.twice()", text);
+        Assert.Contains("p.hello() + Robot {}.hello() + Mood.Up.hello() + c.hello()", text);
     }
 
     [Fact]
-    public void A_method_that_implements_an_interface_is_refused_with_the_reason()
+    public void An_interface_method_renames_with_every_implementation_and_call()
     {
-        Write("app.lyr", Greeting);
+        Write("app.lyr", Family);
 
-        var refusal = Refused("app.lyr", "hi(): int { return", 0, "hello");
+        var files = Go("app.lyr", "hi(): int;", 0, "hello");
 
-        Assert.Contains("implements a method of an interface", refusal);
+        AssertGreeted(files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_method_that_implements_an_interface_renames_with_the_interface_and_the_others()
+    {
+        Write("app.lyr", Family);
+
+        var files = Go("app.lyr", "hi(): int { return 2; }", 0, "hello");
+
+        AssertGreeted(files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_implementation_in_another_file_renames_too()
+    {
+        Write("greeter.lyr", "pub interface Greeter {\n    fn hi(): int;\n}\n");
+        Write("person.lyr", "import app.greeter { Greeter };\n\npub struct Person :: Greeter {\n    pub fn hi(): int { return 1; }\n}\n");
+        Write("main.lyr", "import app.greeter { Greeter };\nimport app.person { Person };\n\n"
+            + "fn main(): int { let g: Greeter = Person {}; return g.hi() + Person {}.hi(); }\n");
+
+        var files = Go("greeter.lyr", "hi()", 0, "hello");
+
+        Assert.Contains("fn hello(): int;", files["greeter.lyr"]);
+        Assert.Contains("pub fn hello(): int { return 1; }", files["person.lyr"]);
+        Assert.Contains("g.hello() + Person {}.hello()", files["main.lyr"]);
+    }
+
+    [Fact]
+    public void A_method_of_an_interface_is_refused_a_name_one_implementation_already_has_and_nothing_changes()
+    {
+        Write("app.lyr", Greeting.Replace("fn bye(): int { return 2; }", "fn hello(): int { return 2; }")
+            .Replace("p.bye()", "p.hello()"));
+
+        var refusal = Refused("app.lyr", "hi(): int;", 0, "hello");
+
+        Assert.Contains("'hello' is already declared", refusal);
+    }
+
+    [Fact]
+    public void A_method_that_implements_a_library_interface_is_refused_with_the_reason()
+    {
+        Write("app.lyr", "struct P :: Display {\n    fn show(): string { return \"p\"; }\n}\n\nfn main(): int { return P {}.show().length(); }\n");
+
+        var refusal = Refused("app.lyr", "show(): string {", 0, "display");
+
+        Assert.Contains("outside this package", refusal);
+    }
+
+    private const string Blanket =
+        "interface Shout {\n    fn shout(): string;\n}\n\n"
+        + "extend<T :: Display> T :: Shout {\n    fn shout(): string { return this.show(); }\n}\n\n"
+        + "fn main(): int { return 3.shout().length(); }\n";
+
+    [Fact]
+    public void The_method_of_an_interface_is_refused_where_an_extend_block_for_any_type_implements_it()
+    {
+        Write("app.lyr", Blanket);
+
+        var refusal = Refused("app.lyr", "shout(): string;", 0, "yell");
+
+        Assert.Contains("extend", refusal);
+    }
+
+    [Fact]
+    public void The_implementation_in_an_extend_block_for_any_type_is_refused_too()
+    {
+        Write("app.lyr", Blanket);
+
+        var refusal = Refused("app.lyr", "shout(): string {", 0, "yell");
+
+        Assert.Contains("extend", refusal);
     }
 
     [Fact]
@@ -962,5 +1044,76 @@ public sealed class RenameGapTests : IDisposable
 
         Assert.Contains("struct P { w: int }", files["app.lyr"]);
         Assert.Contains("Q { w = x } => x", files["app.lyr"]);
+    }
+
+    // ------------------------------------------------------------------ lyric#787: forms the issue named
+
+    [Fact]
+    public void A_field_renames_and_writes_out_the_shorthand_initializer()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let x = 1; let p = Point { x, y = 2 }; return p.x + p.y; }\n");
+        var files = Go("app.lyr", "x: int", 0, "width");
+        Assert.Contains("Point { width = x, y = 2 }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_local_renames_apart_from_the_field_of_a_shorthand_initializer()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let x = 1; let p = Point { x, y = 2 }; return p.x + p.y; }\n");
+        var files = Go("app.lyr", "let x", 4, "val");
+        Assert.Contains("Point { x = val, y = 2 }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_and_leaves_the_alias_it_is_imported_as()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("m.lyr", "f()", 0, "f2");
+        Assert.Contains("import app.m { f2 as g }", files["app.lyr"]);
+        Assert.Contains("return g()", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_from_the_name_in_an_aliased_import_leaf()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("app.lyr", "f as g", 0, "f2");
+        Assert.Contains("import app.m { f2 as g }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_import_alias_renames_from_the_alias_in_the_clause()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("app.lyr", "g }", 0, "h");
+        Assert.Contains("f as h", files["app.lyr"]);
+        Assert.Contains("return h()", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_parameter_renames_with_the_labels_of_the_named_arguments()
+    {
+        Write("app.lyr", "fn conn(host: int): int { return host; }\nfn main(): int { return conn(host: 1); }\n");
+        var files = Go("app.lyr", "host: int", 0, "name");
+        Assert.Contains("conn(name: 1)", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_field_renames_with_the_struct_pattern_that_names_it()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let p = Point { x = 1, y = 2 }; let Point { x = v, y } = p; return v + y; }\n");
+        var files = Go("app.lyr", "x: int", 0, "width");
+        Assert.Contains("Point { width = v, y }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_with_the_documentation_link_that_names_it()
+    {
+        Write("app.lyr", "/// See [helper].\npub fn helper(): int { return 1; }\nfn main(): int { return helper(); }\n");
+        var files = Go("app.lyr", "helper():", 0, "aid");
+        Assert.Contains("[aid]", files["app.lyr"]);
     }
 }

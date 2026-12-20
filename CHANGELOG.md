@@ -26,6 +26,31 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Added
+
+- **Rename of an interface method renames its implementations (lyric#846):** from the method in the interface or
+  from any implementation, in the type's own declaration or in an `extend` block, the editor renames the whole
+  group — the interface method, every implementation, the default bodies' calls and the calls through the
+  interface, through a generic bound and through the concrete types. Where a member of the group stands in a package
+  that cannot be edited (a library interface such as `Display`), the rename is refused with that reason and nothing
+  changes, and so is a rename of a method that an `extend` block for any type (`extend<T :: Display> T :: Shout`) implements, since the rename cannot tell which types that covers. Methods of an `extend` block can be renamed on their own now, too.
+
+- **Extract function in the editor (lyric#792):** select whole statements of a block, or one expression, and the editor
+  moves them into a new function `extracted` (`refactor.extract.function`) and writes the call. Names the code reads become
+  parameters, a `var` that is written or a `&` parameter is passed as a place, the one name (or several, as a tuple) that is used after
+  the selection is returned. Code that uses `this`, a field or a type parameter of its type becomes a method of that type, `mut` where the method
+  it came from is; a `throw` or a `try` gives the new function the `throws` of the one around it and the call a `try`. Where moving would change
+  what the program means — a `return`, a `break` whose loop is not in the selection, a `defer`, a name a test narrowed, a variable a function value
+  changes — the action is offered disabled, with the reason. A selection inside an `unsafe` block is refused for the same reason: the new function would have no such block.
+
+### Fixed
+
+- **The editor's rename reaches three more places (lyric#787):** the name in an aliased import leaf
+  (`f` of `import m { f as g }`) now starts a rename of the function instead of answering "nothing to
+  rename here"; the links of documentation comments (`[helper]`) follow the rename; and the labels of named
+  arguments (`connect(host: "h")`) follow the rename of the parameter, which used to leave every such call
+  broken.
+
 ---
 
 ## v5.1.1 — 2026-12-18

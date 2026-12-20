@@ -62,13 +62,15 @@ public static class RenameProvider
     }
 
     private static (IReadOnlyList<ReferenceSite>? Edits, RenameRange? Range, string? Refusal)
-        Collect(SemanticModel model, Module root, FileId file, int offset, string? newName, bool projectWide)
+        Collect(SemanticModel model, Module root, FileId file, int offset, string? newName, bool projectWide,
+            bool inGroup = false)
     {
         // An alias is a name of its own: renaming it leaves the declaration it imports alone.
         if (AliasAt(model, root, file, offset) is var (aliasBinding, aliasName))
             return CollectAlias(model, root, aliasBinding, aliasName, newName);
 
-        if ((PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset))
+        if ((PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset)
+                ?? ImportLeafAt(model, root, file, offset))
             is not { } found)
             return Refuse("there is nothing to rename here");
 
@@ -85,8 +87,14 @@ public static class RenameProvider
         if (declaringModule is null || model.Compilation.IsNative(declaringModule))
             return Refuse($"'{symbol.Name}' is declared outside this package");
 
-        if (InterfaceRefusal(model, declaringModule, declaration, symbol) is { } interfaceReason)
-            return Refuse(interfaceReason);
+        // A method that stands in a conformance is renamed together with the other side of it.
+        if (!inGroup && symbol is FunctionSymbol && declaration is FunctionDecl method)
+        {
+            var (group, groupRefusal) = MethodGroup(model, method);
+            if (groupRefusal is not null) return Refuse(groupRefusal);
+            if (group.Count > 1)
+                return CollectGroup(model, root, file, offset, newName, projectWide, method, group);
+        }
 
         // A name a pattern binds stands where the pattern's own text does, and the shorthand
         // 'Rect { w }' is a field name and a local at once: renaming the local writes it out.
@@ -240,6 +248,14 @@ public static class RenameProvider
             }
         }
 
+        // '[helper]' in a documentation comment: the name stands in the text, and no table has it.
+        AddDocLinks(model, symbol, edits);
+
+        // 'connect(host: "h")': the label of a named argument is the parameter's name.
+        if (symbol is ParameterSymbol { Declaration: Param parameter}
+            && NamedArgumentLabels(model, parameter, symbol.Name, edits) is { } labelRefusal)
+            return Refuse(labelRefusal);
+
         // A node can contribute the same span through both tables, and the declaration search can
         // meet a site again; the answer is a set of PLACES.
         var deduplicated = edits
@@ -273,7 +289,9 @@ public static class RenameProvider
         // On a qualifier the range is that name, not the one the node answers for.
         var qualifierAt = NodeFinder.QualifierAt(model, node, offset);
         var range = new RenameRange(
-            qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt] : NameSpans.Of(node) ?? node.Span,
+            qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt]
+                : node is ImportLeaf leafNode ? leafNode.NameSpan
+                : NameSpans.Of(node) ?? node.Span,
             symbol.Name);
         return (deduplicated, range, null);
 
@@ -494,46 +512,173 @@ public static class RenameProvider
     }
 
     /// <summary>
-    /// Why a method that stands in a conformance cannot be renamed alone. An interface's method and
-    /// the method of each type that implements it are separate declarations, and the compiler holds
-    /// them together by name: renaming one side breaks every conformance. Renaming both together
-    /// is not built, so this says so instead of leaving the program broken.
+    /// A method of an interface and the methods that implement it are separate declarations that the
+    /// compiler holds together by name and parameter count, so a rename starts from all of them: the
+    /// edits of each, with its own calls — through the interface, through the concrete types and
+    /// in default bodies — are one set. Whether any of them stands in a package that cannot be edited
+    /// was decided before (<see cref="MethodGroup"/>); a refusal there leaves the program untouched.
     /// </summary>
-    private static string? InterfaceRefusal(SemanticModel model, ModuleSymbol declaringModule, Node declaration, Symbol symbol)
+    private static (IReadOnlyList<ReferenceSite>? Edits, RenameRange? Range, string? Refusal) CollectGroup(
+        SemanticModel model, Module root, FileId file, int offset, string? newName, bool projectWide,
+        FunctionDecl clicked, IReadOnlyList<FunctionDecl> group)
     {
-        if (symbol is not FunctionSymbol || declaration is not FunctionDecl) return null;
+        var (first, range, refusal) = Collect(model, root, file, offset, newName, true, inGroup: true);
+        if (first is null) return (null, null, refusal);
 
-        var root = model.Compilation.AstOf(declaringModule);
-        var path = NodeFinder.PathAt(root, declaration.Span.File, declaration.Span.Start);
-
-        for (var i = path.Count - 1; i >= 0; i--)
+        var all = new List<ReferenceSite>(first);
+        foreach (var member in group)
         {
-            switch (path[i])
-            {
-                case InterfaceDecl owner:
-                    return $"'{symbol.Name}' is a method of the interface '{owner.Name}'; the types that implement it "
-                        + "declare their own methods, and renaming only the interface would break each of them";
+            if (ReferenceEquals(member, clicked)) continue;
+            var memberModule = ModuleOf(model, member.NameSpan.File);
+            if (memberModule is null) return (null, null, $"'{member.Name}' has no module to edit");
+            var (edits, _, memberRefusal) = Collect(model, model.Compilation.AstOf(memberModule),
+                member.NameSpan.File, member.NameSpan.Start, newName, true, inGroup: true);
+            if (edits is null) return (null, null, memberRefusal);
+            all.AddRange(edits);
+        }
 
-                case StructDecl { Interfaces.Length: > 0 }:
-                case ClassDecl { Interfaces.Length: > 0 }:
-                case EnumDecl { Interfaces.Length: > 0 }:
-                case ExtendDecl { Interfaces.Length: > 0 }:
-                    if (!DeclaresInterfaceMember(model, symbol.Name)) return null;
-                    return $"'{symbol.Name}' implements a method of an interface; renaming only the implementation "
-                        + "would leave the type no longer conforming";
+        var sites = all.DistinctBy(site => (site.File, site.Span.Start, site.Span.End)).ToList();
+        if (!projectWide)
+            foreach (var site in sites)
+                if (site.File != file)
+                    return (null, null,
+                        "the file is not part of a package; a rename that would touch other files "
+                        + "needs a lyric.toml");
+        return (sites, range, null);
+    }
+
+    /// <summary>One type, as the places that declare its methods and its conformances.</summary>
+    private sealed record Facet(ModuleSymbol Module, TypeSymbol? Type, Decl Owner, FunctionDecl[] Methods, TypeNode[] Interfaces)
+    {
+        public bool IsInterface => Owner is InterfaceDecl;
+    }
+
+    /// <summary>
+    /// The methods that rename together with <paramref name="start"/>: the method of an interface and
+    /// every method that implements it, found through the conformances the type declares in its own
+    /// declaration or in an <c>extend</c> block; from an implementation, the interface methods it
+    /// implements and their other implementations. A method no interface declares is a group of one.
+    /// A member of the group in a package that cannot be edited refuses the whole rename.
+    /// </summary>
+    private static (IReadOnlyList<FunctionDecl> Group, string? Refusal) MethodGroup(SemanticModel model, FunctionDecl start)
+    {
+        var binding = model.Binding;
+        var facets = new List<Facet>();
+        foreach (var module in model.Compilation.Modules)
+        {
+            foreach (var decl in model.Compilation.AstOf(module).Declarations)
+            {
+                switch (decl)
+                {
+                    case InterfaceDecl i:
+                        facets.Add(new Facet(module, module.Members.LookupLocal(i.Name) as TypeSymbol, i, i.Members, i.Interfaces));
+                        break;
+                    case StructDecl st:
+                        facets.Add(new Facet(module, module.Members.LookupLocal(st.Name) as TypeSymbol, st,
+                            [.. st.Members.OfType<FunctionDecl>()], st.Interfaces));
+                        break;
+                    case ClassDecl cl:
+                        facets.Add(new Facet(module, module.Members.LookupLocal(cl.Name) as TypeSymbol, cl,
+                            [.. cl.Members.OfType<FunctionDecl>()], cl.Interfaces));
+                        break;
+                    case EnumDecl en:
+                        facets.Add(new Facet(module, module.Members.LookupLocal(en.Name) as TypeSymbol, en, en.Methods, en.Interfaces));
+                        break;
+                    case ExtendDecl ex:
+                        facets.Add(new Facet(module, (binding.Resolve(ex.Target) ?? model.Types.RefOf(ex.Target)) as TypeSymbol,
+                            ex, ex.Methods, ex.Interfaces));
+                        break;
+                }
             }
         }
 
-        return null;
-    }
+        var home = facets.FirstOrDefault(f => f.Methods.Any(m => ReferenceEquals(m, start)));
+        if (home is null) return ([start], null);
 
-    private static bool DeclaresInterfaceMember(SemanticModel model, string name)
-    {
-        foreach (var module in model.Compilation.Modules)
-            foreach (var declaration in model.Compilation.AstOf(module).Declarations)
-                if (declaration is InterfaceDecl declared && declared.Members.Any(m => m.Name == name))
-                    return true;
-        return false;
+        // The interface declarations a type conforms to, with their parents: from the type's own
+        // declaration and from every extend block that names it.
+        var closures = new Dictionary<TypeSymbol, HashSet<InterfaceDecl>>(ReferenceEqualityComparer.Instance);
+        foreach (var facet in facets)
+        {
+            if (facet.IsInterface || facet.Type is null) continue;
+            if (!closures.TryGetValue(facet.Type, out var set))
+                closures[facet.Type] = set = new HashSet<InterfaceDecl>(ReferenceEqualityComparer.Instance);
+            foreach (var node in facet.Interfaces)
+                if (Conformance.InterfaceOf(node, binding) is { } iface)
+                    foreach (var parent in Conformance.WithParents(iface, binding))
+                        if (parent.Declaration is InterfaceDecl declared) set.Add(declared);
+        }
+
+        // An extend block whose target is no type the tables name (a generic blanket) that conforms to
+        // an interface cannot be searched: it could hold an implementation anywhere. Such a block is
+        // never part of a group, so a group that one of them implements is refused whole.
+        bool Blanket(Facet f) => !f.IsInterface && f.Owner is ExtendDecl && f.Interfaces.Length > 0
+            && (f.Type is null || f.Type is GenericParamSymbol);
+        string BlanketRefusal() => $"'{start.Name}' belongs to the conformance of an interface that an 'extend' block "
+            + "for any type implements; the rename cannot tell which types that block covers, and renaming the rest would break the conformance";
+        if (Blanket(home)) return ([start], BlanketRefusal());
+        bool Same(FunctionDecl a, FunctionDecl b) => a.Name == b.Name && a.Parameters.Length == b.Parameters.Length;
+
+        var group = new List<FunctionDecl> { start };
+        var members = new HashSet<FunctionDecl>(ReferenceEqualityComparer.Instance) { start };
+        var queue = new Queue<FunctionDecl>([start]);
+        void Add(FunctionDecl declared)
+        {
+            if (members.Add(declared)) { group.Add(declared); queue.Enqueue(declared); }
+        }
+
+        while (queue.Count > 0)
+        {
+            var method = queue.Dequeue();
+            var facet = facets.First(f => f.Methods.Any(m => ReferenceEquals(m, method)));
+            if (facet.Owner is InterfaceDecl declaringInterface)
+            {
+                foreach (var (type, interfaces) in closures)
+                {
+                    if (!interfaces.Contains(declaringInterface)) continue;
+                    foreach (var other in facets.Where(f => !f.IsInterface && ReferenceEquals(f.Type, type)))
+                        foreach (var implementation in other.Methods.Where(m => Same(m, method)))
+                            Add(implementation);
+                }
+
+                foreach (var other in facets.Where(f => f.IsInterface && !ReferenceEquals(f.Owner, declaringInterface)
+                             && f.Type is not null && Conformance.WithParents(f.Type, binding)
+                                 .Any(p => ReferenceEquals(p.Declaration, declaringInterface))))
+                    foreach (var redeclared in other.Methods.Where(m => Same(m, method)))
+                        Add(redeclared);
+            }
+            else if (facet.Type is not null && closures.TryGetValue(facet.Type, out var conformsTo))
+            {
+                foreach (var iface in facets.Where(f => f.IsInterface && conformsTo.Contains((InterfaceDecl)f.Owner)))
+                    foreach (var required in iface.Methods.Where(m => Same(m, method)))
+                        Add(required);
+            }
+        }
+
+        foreach (var member in group.Count == 1 ? [] : group)
+        {
+            var facet = facets.First(f => f.Methods.Any(m => ReferenceEquals(m, member)));
+            if (model.Compilation.IsNative(facet.Module))
+                return (group, $"'{start.Name}' belongs to the conformance of an interface that "
+                    + $"{(facet.IsInterface ? "is declared" : "is implemented")} in '{facet.Module.FullName}', "
+                    + "outside this package; the part there cannot be edited, and renaming the rest would break the conformance");
+        }
+
+        foreach (var blanket in facets.Where(Blanket))
+        {
+            var covered = new HashSet<InterfaceDecl>(ReferenceEqualityComparer.Instance);
+            foreach (var node in blanket.Interfaces)
+                if (Conformance.InterfaceOf(node, binding) is { } iface)
+                    foreach (var parent in Conformance.WithParents(iface, binding))
+                        if (parent.Declaration is InterfaceDecl declared) covered.Add(declared);
+
+            foreach (var member in group)
+                if (facets.First(f => f.Methods.Any(m => ReferenceEquals(m, member))).Owner is InterfaceDecl owner
+                    && covered.Contains(owner) && blanket.Methods.Any(m => Same(m, member)))
+                    return (group, BlanketRefusal());
+        }
+
+        return (group, null);
     }
 
     /// <summary>The import binding that a name written at <paramref name="span"/> stands for, where
@@ -601,6 +746,135 @@ public static class RenameProvider
 
     /// <summary>A binding introduced under another name than the declaration's own. A module is
     /// named by its file, so a binding of one is left to the ordinary path and its refusal.</summary>
+    /// <summary>
+    /// The import leaf the cursor stands on where it names what it imports, <c>f</c> of
+    /// <c>import m { f as g }</c> (or of a plain <c>f</c>): the declaration's name, renamed like
+    /// any use of it. The alias token has its own path, <see cref="AliasAt"/>.
+    /// </summary>
+    private static (Symbol Symbol, Node Node)? ImportLeafAt(SemanticModel model, Module root, FileId file, int offset)
+    {
+        var path = NodeFinder.PathAt(root, file, offset);
+        if (path.Count == 0 || path[^1] is not ImportLeaf leaf) return null;
+        if (NodeFinder.ImportedAt(model, path, file, offset, out var name) is not { } binding) return null;
+        if (!name.File.IsValid || name != leaf.NameSpan) return null;
+        var target = ReferenceProvider.Target(binding);
+        return target is ModuleSymbol ? null : (target, leaf);
+    }
+
+    /// <summary>The links of documentation comments that name <paramref name="symbol"/> by its own
+    /// name: the last segment of <c>[helper]</c> or <c>[mod.Type]</c>, the one before it where the
+    /// link names a member of the renamed type. A link written through an alias names the alias
+    /// and stays.</summary>
+    private static void AddDocLinks(SemanticModel model, Symbol symbol, List<ReferenceSite> edits)
+    {
+        if (model.Compilation.DocLinks is not { } links) return;
+        var sources = model.Compilation.Sources;
+
+        void Add(Span link, string target, int segmentFromEnd)
+        {
+            if (!link.File.IsValid) return;
+            var segments = target.Split('.');
+            var index = segments.Length - 1 - segmentFromEnd;
+            if (index < 0 || segments[index] != symbol.Name) return;
+            var start = link.Start + 1 + segments.Take(index).Sum(x => x.Length + 1);
+            var span = new Span(link.File, start, start + symbol.Name.Length);
+            if (sources.Slice(span).SequenceEqual(symbol.Name.AsSpan())) edits.Add(new ReferenceSite(span.File, span));
+        }
+
+        foreach (var module in model.Compilation.Modules)
+        {
+            if (model.Compilation.IsNative(module)) continue;
+            var ast = model.Compilation.AstOf(module);
+            if (model.Compilation.IsSynthesized(ast.Span.File)) continue;
+
+            foreach (var link in links.Of(module, ast))
+                if (link.Hit is { } hit)
+                {
+                    if (hit.Member is null && ReferenceEquals(ReferenceProvider.Target(hit.Symbol!), symbol))
+                        Add(link.Span, link.Target, 0);
+                    else if (hit.Member is not null && ReferenceEquals(hit.Symbol, symbol))
+                        Add(link.Span, link.Target, 1);
+                    else if (hit.Member is null && hit.Owner is { } owner && ReferenceEquals(owner, symbol))
+                        Add(link.Span, link.Target, 1);
+                }
+
+            var file = ast.Span.File;
+            if (file.IsValid)
+                foreach (var (target, hit, span) in links.OfModuleTextWithSpans(module, ast, sources.GetText(file), file))
+                    if (hit?.Symbol is { } named && hit.Member is null && ReferenceEquals(ReferenceProvider.Target(named), symbol))
+                        Add(span, target, 0);
+        }
+    }
+
+    /// <summary>The label of every named argument <c>name: value</c> that a call to the function
+    /// <paramref name="parameter"/> belongs to writes, or the reason one cannot be found in the
+    /// text. The AST keeps the label as a string without a position, so the text before the argument
+    /// is read: a label is the identifier and the colon right in front of it.</summary>
+    private static string? NamedArgumentLabels(
+        SemanticModel model, Param parameter, string name, List<ReferenceSite> edits)
+    {
+        var sources = model.Compilation.Sources;
+        FunctionDecl? function = null;
+        foreach (var module in model.Compilation.Modules)
+        {
+            function = FunctionOf(model.Compilation.AstOf(module), parameter);
+            if (function is not null) break;
+        }
+        if (function is null || NodeFinder.DeclaredSymbol(model, function) is not { } functionSymbol) return null;
+
+        var callees = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (use, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+            if (ReferenceEquals(ReferenceProvider.Target(bound), functionSymbol)) callees.Add(use);
+        if (callees.Count == 0) return null;
+
+        foreach (var module in model.Compilation.Modules)
+        {
+            var ast = model.Compilation.AstOf(module);
+            if (model.Compilation.IsSynthesized(ast.Span.File)) continue;
+            foreach (var call in Walk(ast).OfType<CallExpr>())
+            {
+                if (call.ArgumentNames is not { } names || !callees.Contains(call.Callee)) continue;
+                for (var i = 0; i < names.Length && i < call.Arguments.Length; i++)
+                {
+                    if (names[i] != name) continue;
+                    var argument = call.Arguments[i];
+                    var start = call.Parenthesized?.FirstOrDefault(p => ReferenceEquals(p.Argument, argument)).Written is { } written
+                        && written.File.IsValid ? written.Start : argument.Span.Start;
+                    var file = argument.Span.File;
+                    var text = sources.GetText(file);
+
+                    var at = start;
+                    while (at > 0 && char.IsWhiteSpace(text[at - 1])) at--;
+                    if (at == 0 || text[at - 1] != ':') return LabelRefusal(sources, argument.Span, name);
+                    at--;
+                    while (at > 0 && char.IsWhiteSpace(text[at - 1])) at--;
+                    var from = at - name.Length;
+                    if (from < 0 || string.CompareOrdinal(text, from, name, 0, name.Length) != 0
+                        || (from > 0 && (char.IsLetterOrDigit(text[from - 1]) || text[from - 1] == '_')))
+                        return LabelRefusal(sources, argument.Span, name);
+                    edits.Add(new ReferenceSite(file, new Span(file, from, at)));
+                }
+            }
+        }
+
+        return null;
+
+        string LabelRefusal(Core.SourceManager sources, Span at, string name) =>
+            $"the label '{name}:' of the argument at {Where(sources, at)} cannot be found in the text; "
+            + "a rename would leave it behind";
+    }
+
+    private static FunctionDecl? FunctionOf(Node root, Param parameter) =>
+        Walk(root).OfType<FunctionDecl>().FirstOrDefault(f => f.Parameters.Any(p => ReferenceEquals(p, parameter)));
+
+    private static IEnumerable<Node> Walk(Node node)
+    {
+        yield return node;
+        foreach (var child in AstChildren.Of(node))
+        foreach (var inner in Walk(child))
+            yield return inner;
+    }
+
     private static bool IsAlias(ImportBindingSymbol binding) =>
         ReferenceProvider.Target(binding) is { } target and not ModuleSymbol && target.Name != binding.Name;
 
