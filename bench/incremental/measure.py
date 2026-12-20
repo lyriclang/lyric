@@ -16,7 +16,6 @@ import argparse, datetime, json, os, pathlib, platform, re, shutil, statistics, 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 PHASES = ['parsing', 'analyzing', 'evaluating', 'lowering', 'emitting', 'compiling', 'linking']
-SCENARIOS = ['cold', 'warm', 'leaf', 'root']
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 COPY_IGNORE = shutil.ignore_patterns('out', '.git', 'node_modules')
 
