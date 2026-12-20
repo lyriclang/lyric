@@ -9,7 +9,7 @@ namespace Lyric5.Tests;
 [Collection("console")]
 public class FmtCommandTests
 {
-    private const string Loose = "fn main(): void { let x = 1; if (x > 0) { return; } }\n";
+    private const string Loose = "fn main(): void { let x = 1; if (x > 0) {\n return; } }\n";
 
     private const string Formed = """
         fn main(): void {
