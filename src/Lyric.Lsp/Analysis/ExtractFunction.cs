@@ -45,10 +45,19 @@ internal static class ExtractFunction
             if (expr is not null) (start, end) = (innerStart, innerEnd);
         }
 
+        if (expr is null && InMacroCall(f, start, end))
+            return Outcome.Refused("the selection holds a macro call, which the compiler reads while compiling: what it makes is not text here to move", candidate: false);
+
         return expr is null
             ? Outcome.Refused("the selection is not whole statements of one block, nor exactly one expression", candidate: false)
             : Expression(f, expr, start, end);
     }
+
+    /// <summary>Whether the selection holds a macro call, <c>name!(…)</c>. The tree has the code the call
+    /// expanded to, not the call, so what is selected has no node of its own and the text is what shows
+    /// it.</summary>
+    private static bool InMacroCall(RefactorFacts f, int start, int end) =>
+        System.Text.RegularExpressions.Regex.IsMatch(f.Text[start..end], @"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*!\s*[({]");
 
     // ------------------------------------------------------------------ what is selected
 

@@ -295,7 +295,7 @@ lyric api --diff main --json
   editor:
   - **Completion** lists the names that fit the expected type first, and offers names that still
     need an `import`, writing it for you.
-  - **Rename** follows a name through every module, pattern, shorthand, import clause, named argument and documentation link, renames an interface method together with its implementations, and refuses, naming the
+  - **Rename** follows a name through every module, pattern, shorthand, import clause, named argument, named type argument (`Seq<Item = int>`) and documentation link (also `[Box.grow]` for a method of an `extend` block), renames an interface method together with its implementations, refuses a macro (its calls are written before the program is expanded), and refuses, naming the
     declaration, when the new name would collide.
   - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
     command line; the others wait for your choice in the editor.

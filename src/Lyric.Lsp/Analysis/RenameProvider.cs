@@ -69,7 +69,7 @@ public static class RenameProvider
         if (AliasAt(model, root, file, offset) is var (aliasBinding, aliasName))
             return CollectAlias(model, root, aliasBinding, aliasName, newName);
 
-        if ((PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset)
+        if ((AssociatedAt(model, root, file, offset) ?? PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset)
                 ?? ImportLeafAt(model, root, file, offset))
             is not { } found)
             return Refuse("there is nothing to rename here");
@@ -86,6 +86,12 @@ public static class RenameProvider
         var declaringModule = ModuleOf(model, declaration.Span.File);
         if (declaringModule is null || model.Compilation.IsNative(declaringModule))
             return Refuse($"'{symbol.Name}' is declared outside this package");
+
+        // 'retry!(n) { … }' and '@Logged': a macro is called by a name written before the program is
+        // expanded, which no table of the expanded program records; a rename would leave every call.
+        if (symbol is FunctionSymbol { IsMacro: true })
+            return Refuse($"'{symbol.Name}' is a macro: its calls are written before the program is expanded, "
+                + "and a rename here would not follow them");
 
         // A method that stands in a conformance is renamed together with the other side of it.
         if (!inGroup && symbol is FunctionSymbol && declaration is FunctionDecl method)
@@ -250,6 +256,11 @@ public static class RenameProvider
 
         // '[helper]' in a documentation comment: the name stands in the text, and no table has it.
         AddDocLinks(model, symbol, edits);
+
+        // 'Seq<Item = int>', 'S.Item' and 'type Item = int;' in a type that conforms: the name of an
+        // associated type is written in places no table records.
+        if (symbol is AssociatedTypeSymbol { Declaration: AssociatedTypeDecl associated })
+            AddAssociatedNames(model, associated, symbol.Name, edits);
 
         // 'connect(host: "h")': the label of a named argument is the parameter's name.
         if (symbol is ParameterSymbol { Declaration: Param parameter}
@@ -796,6 +807,11 @@ public static class RenameProvider
                         Add(link.Span, link.Target, 1);
                     else if (hit.Member is null && hit.Owner is { } owner && ReferenceEquals(owner, symbol))
                         Add(link.Span, link.Target, 1);
+                    // '[Box.grow]' where 'grow' is a method of an extend block for Box: the type stays, the
+                    // member is beyond its own table.
+                    else if (hit.Member == symbol.Name && hit.Symbol is TypeSymbol linked && symbol is FunctionSymbol { Declaration: FunctionDecl method }
+                             && DeclaredInExtend(model, linked, method))
+                        Add(link.Span, link.Target, 0);
                 }
 
             var file = ast.Span.File;
@@ -804,6 +820,18 @@ public static class RenameProvider
                     if (hit?.Symbol is { } named && hit.Member is null && ReferenceEquals(ReferenceProvider.Target(named), symbol))
                         Add(span, target, 0);
         }
+    }
+
+    /// <summary>Whether <paramref name="method"/> is declared in an <c>extend</c> block whose target is
+    /// <paramref name="type"/>.</summary>
+    private static bool DeclaredInExtend(SemanticModel model, TypeSymbol type, FunctionDecl method)
+    {
+        foreach (var module in model.Compilation.Modules)
+            foreach (var extend in model.Compilation.AstOf(module).Declarations.OfType<ExtendDecl>())
+                if (extend.Methods.Any(m => ReferenceEquals(m, method))
+                    && ReferenceEquals(model.Binding.Resolve(extend.Target) ?? model.Types.RefOf(extend.Target), type))
+                    return true;
+        return false;
     }
 
     /// <summary>The label of every named argument <c>name: value</c> that a call to the function
@@ -862,6 +890,125 @@ public static class RenameProvider
         string LabelRefusal(Core.SourceManager sources, Span at, string name) =>
             $"the label '{name}:' of the argument at {Where(sources, at)} cannot be found in the text; "
             + "a rename would leave it behind";
+    }
+
+    /// <summary>The associated type a name stands for where the tables have no row for it: the name
+    /// of a named type argument (<c>Item</c> of <c>Seq&lt;Item = int&gt;</c>), a later segment of a
+    /// dotted path (<c>S.Item</c>), and the binding <c>type Item = int;</c> in a type that conforms.</summary>
+    private static (Symbol Symbol, Node Node)? AssociatedAt(SemanticModel model, Module root, FileId file, int offset)
+    {
+        var path = NodeFinder.PathAt(root, file, offset);
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            switch (path[i])
+            {
+                case NamedType { ArgumentNames: { } names } named
+                    when DefinitionProvider.ArgumentNameAt(model, named, names, offset) is { } label
+                        && (model.Binding.Resolve(named) ?? model.Types.RefOf(named)) is TypeSymbol iface
+                        && iface.Members.LookupLocal(label) is AssociatedTypeSymbol fixedOne:
+                    return (fixedOne, named);
+                case NamedType { Path.Length: > 1 } dotted
+                    when DefinitionProvider.SegmentAt(model, dotted, offset) is > 0 and var segment
+                        && (model.Binding.Resolve(dotted) ?? model.Types.RefOf(dotted)) is { } head
+                        && DefinitionProvider.Along(model, dotted, head, segment) is AssociatedTypeSymbol along:
+                    return (along, dotted);
+                case AssociatedTypeDecl { NameSpan: var name } binding
+                    when i > 0 && path[i - 1] is not InterfaceDecl && name.File == file && offset >= name.Start && offset <= name.End
+                        && DeclaredBy(model, path[i - 1], binding) is { } declared:
+                    return (declared, binding);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The associated type of an interface that <paramref name="binding"/> binds, in a type
+    /// or an extend block that conforms to that interface.</summary>
+    private static AssociatedTypeSymbol? DeclaredBy(SemanticModel model, Node owner, AssociatedTypeDecl binding)
+    {
+        foreach (var node in ConformedTo(owner))
+            if (Conformance.InterfaceOf(node, model.Binding) is { } iface)
+                foreach (var parent in Conformance.WithParents(iface, model.Binding))
+                    if (parent.Members.LookupLocal(binding.Name) is AssociatedTypeSymbol found)
+                        return found;
+        return null;
+    }
+
+    private static IEnumerable<TypeNode> ConformedTo(Node owner) => owner switch
+    {
+        StructDecl s => s.Interfaces,
+        ClassDecl c => c.Interfaces,
+        EnumDecl e => e.Interfaces,
+        ExtendDecl x => x.Interfaces,
+        _ => [],
+    };
+
+    /// <summary>Every place the name of an associated type is written that the tables do not carry.</summary>
+    private static void AddAssociatedNames(SemanticModel model, AssociatedTypeDecl declared, string name, List<ReferenceSite> edits)
+    {
+        var sources = model.Compilation.Sources;
+
+        void Add(FileId file, int start)
+        {
+            var span = new Span(file, start, start + name.Length);
+            if (sources.Slice(span).SequenceEqual(name.AsSpan())) edits.Add(new ReferenceSite(file, span));
+        }
+
+        foreach (var module in model.Compilation.Modules)
+        {
+            if (model.Compilation.IsNative(module)) continue;
+            var ast = model.Compilation.AstOf(module);
+            if (model.Compilation.IsSynthesized(ast.Span.File)) continue;
+
+            foreach (var node in Walk(ast))
+            {
+                switch (node)
+                {
+                    case NamedType { ArgumentNames: { } names } named when named.Span.File.IsValid
+                        && (model.Binding.Resolve(named) ?? model.Types.RefOf(named)) is TypeSymbol iface
+                        && iface.Members.LookupLocal(name) is AssociatedTypeSymbol { Declaration: { } d } && ReferenceEquals(d, declared):
+                    {
+                        var text = sources.GetText(named.Span.File);
+                        for (var k = 0; k < names.Length && k < named.TypeArguments.Length; k++)
+                        {
+                            if (names[k] != name) continue;
+                            var at = text.LastIndexOf(name, named.TypeArguments[k].Span.Start, StringComparison.Ordinal);
+                            if (at >= named.Span.Start) Add(named.Span.File, at);
+                        }
+                        break;
+                    }
+                    case NamedType { Path.Length: > 1 } dotted when dotted.Span.File.IsValid
+                        && (model.Binding.Resolve(dotted) ?? model.Types.RefOf(dotted)) is { } head:
+                    {
+                        var text = sources.GetText(dotted.Span.File);
+                        var at = dotted.Span.Start;
+                        for (var k = 0; k < dotted.Path.Length; k++)
+                        {
+                            at = text.IndexOf(dotted.Path[k], at, StringComparison.Ordinal);
+                            if (at < 0 || at >= dotted.Span.End) break;
+                            if (k > 0 && dotted.Path[k] == name
+                                && DefinitionProvider.Along(model, dotted, head, k) is AssociatedTypeSymbol { Declaration: { } d } && ReferenceEquals(d, declared))
+                                Add(dotted.Span.File, at);
+                            at += dotted.Path[k].Length;
+                        }
+                        break;
+                    }
+                    case StructDecl or ClassDecl or EnumDecl or ExtendDecl:
+                        foreach (var binding in node switch
+                                 {
+                                     StructDecl s => s.Members.OfType<AssociatedTypeDecl>(),
+                                     ClassDecl c => c.Members.OfType<AssociatedTypeDecl>(),
+                                     EnumDecl e => e.Types,
+                                     ExtendDecl x => x.Types,
+                                     _ => [],
+                                 })
+                            if (binding.Name == name && binding.NameSpan.File.IsValid
+                                && DeclaredBy(model, node, binding) is { Declaration: { } d } && ReferenceEquals(d, declared))
+                                Add(binding.NameSpan.File, binding.NameSpan.Start);
+                        break;
+                }
+            }
+        }
     }
 
     private static FunctionDecl? FunctionOf(Node root, Param parameter) =>
