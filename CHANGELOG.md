@@ -38,6 +38,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 - **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
   `bench`, `env`, …). Together with `--profile` it is refused. It was `LYR-CLI0003` before.
+- **The build's first line names the C compiler and why the toolchain was chosen:** `Toolchain 5.1.1 (x86_64-windows-gnu),
+  zig 0.16.0 (installed zig)` — the origin of the compiler is `--cc`, `LYRIC_CC`, `installed zig` or `PATH` —, and where a
+  setting handed the command to another toolchain, `, chosen by --toolchain 5.1.0` (or `lyric.toml`, `LYRIC_TOOLCHAIN`,
+  `.lyric-toolchain`). Under `-v` the header is a line each: `Toolchain`, `Compiler` (with its path), `Target` (`host` or
+  `cross`) and `Profile`. `lyric check` has no C compiler to name.
 
 ---
 

@@ -73,11 +73,16 @@ public static partial class Program
         if (verbose && Lyric.Core.Rendering.RenderStyle.Current.Events is not null)
             return Unknown("'-v' says the commands as text; '--json' writes events and nothing else");
         CBuild.Echo = verbose ? Console.Error : null;
+        // why this toolchain was chosen is for this command's header: the programs it starts — `run`,
+        // `test`, a build script that calls lyric — are not told it
+        var inheritedReason = Environment.GetEnvironmentVariable(ToolchainSwitch.BecauseVariable);
+        if (inheritedReason is not null) Environment.SetEnvironmentVariable(ToolchainSwitch.BecauseVariable, null);
         // the status lines (14 §1.1) of the verbs that build, unless '-q' or '--json' says none
         var quiet = verb.Options.Any(o => o.Name == "-q") && (dash < 0 ? rest : rest[..dash]).Any(a => a is "-q" or "--quiet");
         if (verb.Options.Any(o => o.Name == "-q") && !quiet && Lyric.Core.Rendering.RenderStyle.Current.Events is null)
         {
             BuildStatus.Writer = Console.Error;
+            BuildStatus.ToolchainReason = inheritedReason;
             BuildStatus.Color = Lyric.Core.Rendering.RenderStyle.Current.Color;
             BuildStatus.Live = !verbose && !Console.IsErrorRedirected;
             BuildStatus.Verbose = verbose;
