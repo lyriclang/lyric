@@ -102,6 +102,27 @@ public sealed class AcrossPackagesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_rename_from_the_program_of_what_a_path_dependency_declares_edits_both_packages()
+    {
+        // A path dependency is the user's own code, open for edits: the rename asked at the call in the
+        // program reaches the declaration in the library too (the std library and the git cache are
+        // refused, see the next test).
+        var (harness, lib, main) = await BothOpen();
+        await using var _ = harness;
+
+        var id = await harness.RequestAsync(LspMethods.Rename, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri = main },
+            position = new { line = 3, character = 12 },
+            newName = "gap",
+        }));
+        var changes = (await harness.ReceiveResponseAsync(id)).GetProperty("result").GetProperty("changes");
+
+        Assert.Equal(1, changes.GetProperty(lib).GetArrayLength());
+        Assert.Equal(2, changes.GetProperty(main).GetArrayLength());
+    }
+
+    [Fact]
     public async Task Without_the_program_open_the_library_answers_for_itself()
     {
         // The counter-check: the program's uses come from the program's compilation, which only

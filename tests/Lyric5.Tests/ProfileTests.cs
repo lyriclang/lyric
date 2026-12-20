@@ -27,19 +27,19 @@ public class ProfileTests
     public void The_built_in_profiles_keep_their_flags()
     {
         BuildProfile Own(Profile p) => BuildProfile.Of(p) with { Gc = Collector.Immix };
-        Assert.Equal(["-O0", "-g"], Own(Profile.Debug).Codegen);
-        Assert.Equal(["-O2", "-g", "-DNDEBUG"], Own(Profile.Release).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
+        Assert.Equal(["-O0", "-g", "-fno-strict-aliasing"], Own(Profile.Debug).Codegen);
+        Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG"], Own(Profile.Release).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
         Assert.Empty(BuildProfile.Of(Profile.Release).ProgramFlags);
-        Assert.Equal(["-O2", "-g", "-DNDEBUG", "-DLYR_GC_BOEHM"], (BuildProfile.Of(Profile.Release) with { Gc = Collector.Boehm }).Codegen);
+        Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG", "-DLYR_GC_BOEHM"], (BuildProfile.Of(Profile.Release) with { Gc = Collector.Boehm }).Codegen);
     }
 
     [Fact]
     public void A_field_is_a_flag()
     {
         var release = BuildProfile.Of(Profile.Release) with { Opt = 3, DebugInfo = false, Lto = true, FastMath = true, Gc = Collector.Immix };
-        Assert.Equal(["-O3", "-g0", "-DNDEBUG", "-flto=thin"], release.Codegen);
+        Assert.Equal(["-O3", "-g0", "-fno-strict-aliasing", "-DNDEBUG", "-flto=thin"], release.Codegen);
         Assert.Equal(["-ffast-math", "-ffp-contract=fast"], release.ProgramFlags);
     }
 
