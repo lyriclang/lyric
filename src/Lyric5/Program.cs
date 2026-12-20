@@ -72,6 +72,8 @@ public static partial class Program
         finally
         {
             CBuild.Echo = null;
+            CBuild.Jobs = null;
+            CBuild.Fresh = false;
             BuildStatus.Reset();
         }
     }

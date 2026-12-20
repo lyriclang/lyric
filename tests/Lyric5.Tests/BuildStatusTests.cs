@@ -243,6 +243,31 @@ public partial class BuildStatusTests
     }
 
     [Fact]
+    public void No_cache_compiles_the_programs_units_again_and_j_limits_and_checks_its_number()
+    {
+        var dir = Native();
+        Assert.Equal(0, RunRaw("build", "-C", dir).Exit);
+        // a second build takes every unit from the cache and says so
+        var (_, _, warm) = RunRaw("build", "-C", dir, "--color", "never");
+        Assert.DoesNotContain("C units of", warm);
+        Assert.Matches(@"(\d+) of \1 C units from the cache", warm);
+
+        var (exit, _, fresh) = RunRaw("build", "-C", dir, "--color", "never", "--no-cache", "-j", "2");
+        Assert.True(exit == 0, fresh);
+        Assert.Matches(@"Compiling (\d+) of \1 C units? of app", fresh);
+        Assert.DoesNotContain("from the cache", fresh);
+        Assert.Equal(0, RunRaw("build", "-C", dir, "-j4", "--no-cache").Exit);
+        Assert.Equal(0, RunRaw("build", "-C", dir, "--jobs=1").Exit);
+
+        foreach (var bad in new[] { "0", "-1", "x", "" })
+        {
+            var (refused, _, error) = RunRaw("build", "-C", dir, "-j", bad);
+            Assert.Equal(2, refused);
+            Assert.Contains($"'-j' takes the number of C units to compile at once, 1 or more, not '{bad}'", error);
+        }
+    }
+
+    [Fact]
     public void Test_says_toolchain_finished_and_running()
     {
         var dir = Package(

@@ -18,6 +18,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Added
+
+- **`-j <n>` and `--no-cache` for the verbs that build** (`build`, `run`, `test`, `bench`): `-j 4` (also `-j4`, `--jobs=4`)
+  compiles at most four C units at once — one per processor before —, and `--no-cache` compiles the program's C units
+  again instead of taking them from the cache, which is how a cold build is measured. The runtime, which nothing in the
+  program changes, stays cached. A `-j` of 0 or no number is refused.
+
 ---
 
 ## v5.1.1 — 2026-12-18
