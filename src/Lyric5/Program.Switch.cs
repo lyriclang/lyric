@@ -35,7 +35,7 @@ public static partial class Program
             switch (ToolchainSwitch.Decide(DisplayVersion(), Environment.GetEnvironmentVariable, home, manifest, cliToolchain, pinFile))
             {
                 case SwitchDecision.Installed installed:
-                    return HandOn(home.BinaryOf(installed.Version), given);
+                    return HandOn(home.BinaryOf(installed.Version), given, installed.Why);
                 case SwitchDecision.Missing missing when args[0] is not ("version" or "--version" or "-V")
                                                         && !Console.IsInputRedirected && !Console.IsErrorRedirected:
                     return ToolchainSwitch.Offer(Fetcher(), home, missing, DisplayVersion(), Console.Error, Console.ReadLine) is { } version
@@ -68,7 +68,7 @@ public static partial class Program
     /// child that inherits the console, whose exit is this one's — a Ctrl+C reaches the child and
     /// leaves the parent waiting for it.
     /// </summary>
-    private static int HandOn(string binary, string[] args)
+    private static int HandOn(string binary, string[] args, string? because = null)
     {
         Console.Out.Flush();
         Console.Error.Flush();
@@ -78,6 +78,7 @@ public static partial class Program
             var start = new ProcessStartInfo(binary) { UseShellExecute = false };
             foreach (var arg in args) start.ArgumentList.Add(arg);
             start.Environment[ToolchainSwitch.FromVariable] = from;
+            if (because is not null) start.Environment[ToolchainSwitch.BecauseVariable] = because;
             ConsoleCancelEventHandler wait = (_, e) => e.Cancel = true;
             Console.CancelKeyPress += wait;
             try
@@ -104,9 +105,10 @@ public static partial class Program
             argv[0] = Marshal.StringToCoTaskMemUTF8(binary);
             for (var i = 0; i < args.Length; i++) argv[i + 1] = Marshal.StringToCoTaskMemUTF8(args[i]);
             foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-                if ((string)entry.Key != ToolchainSwitch.FromVariable)
+                if ((string)entry.Key is not (ToolchainSwitch.FromVariable or ToolchainSwitch.BecauseVariable))
                     envp.Add(Marshal.StringToCoTaskMemUTF8($"{entry.Key}={entry.Value}"));
             envp.Add(Marshal.StringToCoTaskMemUTF8($"{ToolchainSwitch.FromVariable}={from}"));
+            if (because is not null) envp.Add(Marshal.StringToCoTaskMemUTF8($"{ToolchainSwitch.BecauseVariable}={because}"));
             envp.Add(IntPtr.Zero);
             Native.execve(binary, argv, [.. envp]);
             // execve returns only where it failed

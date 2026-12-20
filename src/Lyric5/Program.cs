@@ -64,6 +64,7 @@ public static partial class Program
         if (verb.Options.Any(o => o.Name == "-q") && !quiet && Lyric.Core.Rendering.RenderStyle.Current.Events is null)
         {
             BuildStatus.Writer = Console.Error;
+            BuildStatus.ToolchainReason = Environment.GetEnvironmentVariable(ToolchainSwitch.BecauseVariable);
             BuildStatus.Color = Lyric.Core.Rendering.RenderStyle.Current.Color;
             BuildStatus.Live = !verbose && !Console.IsErrorRedirected;
             BuildStatus.Verbose = verbose;

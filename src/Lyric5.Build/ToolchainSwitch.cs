@@ -28,6 +28,10 @@ public static class ToolchainSwitch
     public const string Variable = "LYRIC_TOOLCHAIN";
     public const string FromVariable = "LYRIC_TOOLCHAIN_FROM";
 
+    /// <summary>Set beside <see cref="FromVariable"/>: why the toolchain that handed the command on
+    /// chose the one that runs it (<c>--toolchain 5.1.0</c>, <c>lyric.toml</c> …), for the header.</summary>
+    public const string BecauseVariable = "LYRIC_TOOLCHAIN_BECAUSE";
+
     /// <param name="running">This toolchain's version.</param>
     /// <param name="variable">The environment, by name.</param>
     /// <param name="manifest">The <c>lyric.toml</c> of the package the command runs in, if any.</param>

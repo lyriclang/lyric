@@ -17,6 +17,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
+- **The build's first line names the C compiler and why the toolchain was chosen:** `Toolchain 5.1.1 (x86_64-windows-gnu),
+  zig 0.16.0 (installed zig)` — the origin of the compiler is `--cc`, `LYRIC_CC`, `installed zig` or `PATH` —, and where a
+  setting handed the command to another toolchain, `, chosen by --toolchain 5.1.0` (or `lyric.toml`, `LYRIC_TOOLCHAIN`,
+  `.lyric-toolchain`). Under `-v` the header is a line each: `Toolchain`, `Compiler` (with its path), `Target` (`host` or
+  `cross`) and `Profile`. `lyric check` has no C compiler to name.
 
 ---
 

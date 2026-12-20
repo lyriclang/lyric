@@ -80,7 +80,7 @@ public static partial class Program
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
         if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
-        BuildStatus.Toolchain(DisplayVersion(), target);
+        BuildStatus.Toolchain(DisplayVersion(), target, NoteOf(compiler, values.GetValueOrDefault("--cc")), BuildStatus.ProfileSummary(profile));
         return run(project, profile, target, compiler, values, flags, clock);
     }
 }

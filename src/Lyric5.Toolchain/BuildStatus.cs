@@ -50,8 +50,32 @@ public static class BuildStatus
         if (Verbose) Say(word, what);
     }
 
-    /// <summary>The active toolchain and target line, shown in both normal and <c>-v</c> builds.</summary>
-    public static void Toolchain(string version, Target target) => Say("Toolchain", $"{version} ({target.Triple})");
+    /// <summary>Why this toolchain runs the command, where a setting chose it over the default
+    /// (<c>lyric.toml</c>, <c>--toolchain</c>, <c>LYRIC_TOOLCHAIN</c>, the pin file); set by the
+    /// driver from what the toolchain that handed the command on said.</summary>
+    public static string? ToolchainReason { get; set; }
+
+    /// <summary>The toolchain, the target and — where a build uses one — the C compiler: one line
+    /// of them, and under <c>-v</c> a line each (Toolchain, Compiler with its path and where it came
+    /// from, Target as host or cross, Profile).</summary>
+    public static void Toolchain(string version, Target target, CompilerNote? compiler = null, string? profile = null)
+    {
+        var why = ToolchainReason is { Length: > 0 } reason ? $", chosen by {reason}" : "";
+        if (!Verbose)
+        {
+            var cc = compiler is null ? "" : $", {compiler.Name} {compiler.Version} ({compiler.Origin})";
+            Say("Toolchain", $"{version} ({target.Triple}){cc}{why}");
+            return;
+        }
+        Say("Toolchain", version + why);
+        if (compiler is not null) Say("Compiler", $"{compiler.Name} {compiler.Version} ({compiler.Path}), from {compiler.Origin}");
+        Say("Target", $"{target.Triple} ({(target.IsHost ? "host" : "cross")})");
+        if (profile is not null) Say("Profile", profile);
+    }
+
+    /// <summary>The C compiler as the header says it: its name, version and path, and where the
+    /// choice of it came from — <c>--cc</c>, <c>LYRIC_CC</c>, the installed zig, the PATH.</summary>
+    public sealed record CompilerNote(string Name, string Version, string Path, string Origin);
 
     /// <summary>A profile's key settings as the <c>Finished</c> line summarizes them.</summary>
     public static string ProfileSummary(BuildProfile profile)
@@ -168,6 +192,7 @@ public static class BuildStatus
             _warnings = _units = _cached = 0;
         }
         Writer = null;
+        ToolchainReason = null;
         Color = false;
         Live = false;
         Verbose = false;
