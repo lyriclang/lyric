@@ -373,6 +373,15 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 |---|---|---|
 | D4 | **`is` kettet nicht**, wie Y4 es für die Vergleichsstufe sagt (nicht-assoziativ; Spec 02 schreibt es so): `x is A is B` ist ein Parsefehler wie `a < b < c`. Heute nimmt der Parser die Kette. Uhr: M17 S12b | Y4 |
 
+## Review 2026-12-20 — Lyric 5.2: kurze Einzeiler im Formatter
+
+Entscheidung des Maintainers zum Umfang von 5.2. Der Formatter schreibt heute jeden Block mehrzeilig,
+auch `if (x == null) { return; }`.
+
+| # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
+|---|---|---|---|---|
+| FM1 | **Ein kurzer Einzeiler bleibt einzeilig**: Ein Block, der genau eine Anweisung `return`, `break`, `continue` oder `throw` enthält und mit seinem Kopf in die Zeilenbreite passt, bleibt auf einer Zeile, wenn er auf einer Zeile geschrieben wurde. Die Regel steht in der Spezifikation, und die Änderung steht im Changelog als Formänderung | Frühe Ausstiege sind die häufigste Form, die der Formatter auf drei Zeilen zieht. Eine Formänderung ist ein Minor und braucht eine geschriebene Regel (Y10, 11 E5) | Verworfen: nach Breite zusammenziehen, wie rustfmt es tut. Jede Änderung einer solchen Regel schreibt bestehende Dateien um. **Offen** bis zum Bau: ob der Formatter mehrzeilig Geschriebenes zusammenzieht. Empfohlen ist nein (gofmt lässt die Entscheidung des Schreibers stehen); sonst änderte 5.2 jede bestehende Datei | Y10, 11 E5 |
+
 ---
 
 **Bereich 8 ist damit vollständig entschieden** (Y1–Y12, 2026-09-29) — und mit ihm die Sprache.

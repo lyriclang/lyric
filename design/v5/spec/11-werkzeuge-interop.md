@@ -458,6 +458,40 @@ Gefunden in `stanza_wip` (eine Engine in Lyric) beim Wechsel auf einen neuen Dev
 | P13 | **Der Toolchain-Pin nimmt einen Dev-Build als Minimum**: `toolchain = "5.0.0-dev.20261119"` verlangt mindestens den Dev-Build dieses Tages. Jeder Dev-Build derselben Version vom selben Tag an genügt, ebenso jede Release ab dieser Version. Ein älterer Dev-Build ist `LYR-PKG0009`, wie eine ältere Version. Der Commit-Hash hinter `+` zählt nicht, denn er ist nicht geordnet. Vorher zählte ein Dev-Build als die Version, deren Dev-Build er ist: `"5.0"` nahm jeden alten Dev-Build, ohne die Fixes, die ein Paket braucht. **Vor M18**, als Slice nach L8 | P12 |
 | L8 | **`warnings` wirkt auf das, was warnt**: Die Stufe eines Lints entsteht zuerst ohne `warnings`, aus Attribut, Kommandozeile, Manifest und der eigenen Stufe. Ist sie dann `warn`, entscheidet der engste `warnings`-Selektor. `-D warnings` (`--deny-warnings`, `denyWarnings`) macht so jede Warnung zum Fehler, und was `allow` ist, bleibt still. `-A warnings` schaltet alle Warnungen ab, `-W warnings` ändert nichts. Vorher stand `warnings` für jeden Lint, auch die auf `allow`: `--deny-warnings` meldete an `stanza_wip` 53.534 Fehler, ohne den Schalter keinen. Wie Rusts `-D warnings`. **Sofort**, mit Spec 16 §5 | L1, L2 |
 
+## Review 2026-12-20 — Lyric 5.2: inkrementelles Frontend, Editor, CLI, Schalter
+
+Nach 5.1.1 hat der Maintainer den Umfang von 5.2 entschieden: Editor, Tempo des Compilers, CLI. Der
+Build-Cache und das erzeugte C stehen in 01, die Formatter-Regel in 08. Gemessen (lyric#723): In einem
+Paket mit 65.000 Zeilen dauert es nach einer Änderung in einem Blattmodul 10,4 s bis zu den Diagnosen,
+im obersten Modul 9,0 s. Die Uhr jeder Zeile ist 5.2; verfolgt wird in den Issues des Milestones „5.2“.
+
+### Frontend
+
+| # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
+|---|---|---|---|---|
+| W10 | **Phasenzeiten sind sichtbar**: `--timings` an `check`, `build` und `test` nennt die Zeit je Phase und je Modul; der Server schreibt sie in sein Log (lyric#723 Schritt 1) | Grundlage jeder Arbeit am Tempo: ohne die Verteilung auf Prüfen, `comptime`, Senken und C-Ausgabe ist jede Zielzahl geraten | — | E1 |
+| W11 | **Das Frontend wird inkrementell über getrennte Tabellen je Modul.** Was die Prüfung eines Moduls ergibt, liegt in einem Behälter des Moduls. Was dem Programm gehört (`extend`-Blöcke, Konformanzen, Instanzen), liegt in einer Registratur, die je Eintrag das Herkunftsmodul trägt und sich nach Modul entfernen lässt. Jedes Modul hat einen **Schnittstellen-Abdruck**: einen Hash über alles, was ein Importeur sehen kann. Für den Bau gibt es einen zweiten Abdruck, der auch generische und `inline`-Rümpfe enthält, weil deren Code beim Aufrufer entsteht | E1 hat modulgranulare Wiederverwendung entschieden; gebaut ist sie für die Standardbibliothek und für die Importe einer Anfrage, nicht für das geänderte Modul und seine Importeure. Getrennte Tabellen bringen den größten Teil des Gewinns mit einem Bruchteil des Umbaus | Verworfen: ein Abfragemodell wie Salsa (rust-analyzer) oder Roslyn. Es gewinnt auch innerhalb großer Dateien, verlangt aber einen neuen Checker; E1 hat es schon verworfen | E1 |
+| W12 | **Nach einer Änderung wird neu geprüft: das Modul selbst; seine Importeure nur, wenn sich sein Abdruck ändert; alles, wenn sich die Menge der `extend`- oder Konformanz-Blöcke ändert.** Das gilt im Editor und im Bau (lyric#723 Schritt 3). Im Editor kommen die Diagnosen des geänderten Moduls zuerst, die der Abhängigen danach | Blöcke und Konformanzen wirken ohne Import (04 Regel 10), und `T[n]` erzeugt Blöcke in `std.core`: Sie sind die eine Stelle, an der ein Modul in ein anderes hineinwirkt. Die grobe Regel ist sicher | Nicht in 5.2: ein Abdruck je Block mit einer Liste, welches Modul welchen Block gefragt hat. Das wäre feiner für den, der oft an `extend`-Blöcken arbeitet, und ist ein möglicher zweiter Schritt | E1, 04 |
+| W13 | **Gleichheit ist ein Dauertest**: Für eine Folge von Änderungen an einem Korpus gleicht das inkrementelle Ergebnis dem einer frischen Prüfung, geprüft in der CI | Ein inkrementeller Checker, der selten eine alte Antwort gibt, ist schlimmer als ein langsamer, und ohne den Test bemerkt es niemand | — | E1 |
+
+### Editor
+
+| # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
+|---|---|---|---|---|
+| W14 | **„Funktion extrahieren“ kommt in 5.2** (lyric#792 Schritt 3), auf der Analyse, die „Variable extrahieren“ seit 5.1 nutzt | IDE4 nannte die strukturellen Refaktorierungen eine Tür nach 5.0; „Variable extrahieren“ und „Variable inlinen“ sind seit 5.1 gebaut (lyric#792 Schritte 1 und 2) | „Parameter einführen“ und „Signatur ändern“ bleiben bei IDE4 | IDE4 |
+| W15 | **Rename erfasst die Methode eines Interfaces samt ihren Implementierungen**, im eigenen Paket. Ein Treffer in einem fremden Paket bricht das Umbenennen mit einer Meldung ab | Ohne die Implementierungen hinterlässt Rename ein Paket, das nicht mehr prüft | Verworfen: in Abhängigkeiten umbenennen. Deren Quelle gehört dem Paket nicht | E2 |
+| W16 | **Quickfixes zu Reparaturen, die der Compiler bisher nur in Worten nennt** (lyric#791); dazu die Fehler in Rename und in den Quickfixes (lyric#787, lyric#786) | G7: eine Reparatur, die der Compiler kennt, soll er auch ausführen können | — | G7, IDE1 |
+| W17 | **Debuggen unter Windows hängt nicht mehr an einer festen Python-Version** (lyric#838) | E4 nannte lldb unter Windows als Risiko; es ist eingetreten: lldb startet dort nur mit genau der Python-Version, gegen die es gebaut wurde, und auch damit laufen die Tests des Adapters nicht durch. Die Abhängigkeit von einer festen Python-Version ist nicht gewollt; der Weg wird mit dem Slice geplant | — | E4 |
+
+### CLI und Toolchain
+
+| # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
+|---|---|---|---|---|
+| W18 | **Die CLI hilft bei Tippfehlern und fasst sich kurz**: ein unbekanntes Verb oder ein unbekannter Schalter bekommt einen Vorschlag (`lyric bild` → `build`); bloßes `lyric` zeigt eine kurze Hilfe, `lyric help` die lange; `--release` ist die Kurzform von `--profile release` | Heute nennt beides nur `lyric help`, die Hilfe hat rund 60 Zeilen, und `--release` ist `LYR-CLI0003` | — | C1, C3 |
+| W19 | **Die Kopfzeile eines Baus nennt den C-Compiler und den Grund seiner Auswahl**, unter `-v` in getrennten Zeilen (lyric#764); die Fortschrittszeile zerreißt keine Fehlerzeile mehr (lyric#836); `lyric update` stürzt nicht ab, wenn der Tag schon der neueste ist (lyric#766) | Fehler und Lücken der CLI aus dem Gebrauch | — | C7 |
+| W20 | **`lyric doctor` wird gebaut**: Es prüft, ob der C-Compiler gefunden wird und in passender Version vorliegt, die Pfade und Schreibrechte der Toolchain und ob Server älterer Versionen laufen | B9 (2026-11-10) schob `doctor` hinter 5.0, weil `lyric env` dasselbe sage. `env` zeigt Werte, es prüft sie nicht | B9 ist in diesem Teil überholt; `lyric demangle` bleibt eine Tür | T1, B9 |
+| W21 | **`lyric toolchain remove` lehnt ab, wenn die Version läuft**, und nennt den Prozess; `--force` benennt den Ordner um und räumt beim nächsten Lauf auf (lyric#840). Geprüft wird vor jeder Änderung. Unter Linux und macOS darf eine laufende Datei gelöscht werden; dort bleibt das Verhalten | Heute endet der Befehl unter Windows mit einem internen Fehler und einem halb entfernten Ordner | Verworfen: den haltenden Prozess beenden. Das ist meist der Server eines offenen Editors | T2 |
+| W22 | **Schalter zur Diagnose von Cache und Optimierer**: `--timings` (W10); `--explain-rebuild` nennt je neu gebauter Einheit den Grund; `-j <n>` begrenzt die parallelen Aufträge; `--no-cache` baut am Cache vorbei; `--emit expanded\|ir-opt\|asm\|obj` gibt die Zwischenstufen aus; `--opt-passes` und `--opt-limit` wählen und begrenzen die Pässe des Optimierers; `--verify-ir` prüft das IR nach jedem Pass | Ein Cache, der nicht sagt, warum er neu baut, und ein Optimierer, dessen Pässe sich nicht einzeln abschalten lassen, sind nicht zu untersuchen | — | C3, 01 C10 |
 
 ---
 
