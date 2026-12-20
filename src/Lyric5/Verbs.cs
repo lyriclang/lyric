@@ -171,7 +171,9 @@ internal static class Verbs
             }
             if (option is null)
             {
-                exit = refuse($"unknown option '{arg}' for '{verb.Name}'");
+                var spellings = verb.Options.Concat(Global).SelectMany(o => new[] { o.Name, o.Alias, o.Negatable ? "--no-" + o.Name[2..] : null })
+                    .OfType<string>();
+                exit = refuse($"unknown option '{arg}' for '{verb.Name}'{Suggest.DidYouMean(name, spellings)}");
                 return null;
             }
             if (option.Value is null)
