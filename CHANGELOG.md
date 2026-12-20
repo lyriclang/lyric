@@ -30,6 +30,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
+  every profile and target — the program's, the runtime's, a package's own C — is now compiled with
+  `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
+  read as words; the generated C holds that, but with C's type-based alias analysis the optimizer (`-O1` and up,
+  so `release`) may reorder or drop such an access. A program that wrote four bytes as two `uint16` and read them
+  as one `uint32` printed `0` in `release` where `debug` printed the value. The flag costs nothing that could be
+  measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
