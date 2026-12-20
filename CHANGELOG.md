@@ -62,6 +62,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 - **`std.compress` is checked against a second implementation:** a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's `System.IO.Compression` read every stream, and has `std.compress` read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with `limitLengths` broken on purpose it goes red.
 
+- **Quick fixes for syntax the parser names in words** (lyric#791): a statement written for the body of `if`,
+  `else`, `while`, `do` or `for` (`LYR-PAR0017`) is offered in braces; `1.` and `.5` (`LYR-LEX0016`) get their `0`;
+  `throws A, B` and `catch (e: A, B)` (`LYR-PAR0049`) get the list `[A, B]` / `in [A, B]`; `inline static`
+  (`LYR-PAR0032`) is written `static inline`. All are safe, so `lyric fix` and `source.fixAll` apply them. The
+  braces are offered only where reading the statement said nothing more.
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
