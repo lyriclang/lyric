@@ -526,10 +526,10 @@ public sealed class RenameTests : IDisposable
     }
 
     [Fact]
-    public void Renaming_from_the_leaf_in_the_import_clause_is_no_alias_rename()
+    public void Renaming_from_the_leaf_in_the_import_clause_renames_the_function_not_the_alias()
     {
-        // The clause's leaf is the declaration's name, not the alias. Renaming from there is not
-        // offered at all (the clause is no use the tables carry); it must not be taken for the alias.
+        // The clause's leaf is the declaration's name, not the alias: renaming from there renames
+        // the function, in its module and in the clause, and leaves the alias and its uses alone.
         var util = Write("util.lyr", AliasUtil);
         var app = Write("app.lyr", AliasApp);
 
@@ -537,8 +537,11 @@ public sealed class RenameTests : IDisposable
         Assert.True(result.Ok);
         var (edits, refusal) = RenameAt(result, app, AliasApp.IndexOf("f as", StringComparison.Ordinal), "h");
 
-        Assert.Null(edits);
-        Assert.Equal("there is nothing to rename here", refusal);
+        Assert.Null(refusal);
+        Assert.NotNull(edits);
+        var applied = Applied(result, edits, "h");
+        Assert.Contains("import app.util { h as g }", applied["app.lyr"]);
+        Assert.Contains("fn h()", applied["util.lyr"]);
     }
 
     [Fact]
