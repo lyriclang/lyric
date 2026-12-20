@@ -13,7 +13,7 @@ public static partial class Program
 
     /// <summary>The verbs that never hand a command on: they read no package, or manage the
     /// toolchains themselves.</summary>
-    private static readonly HashSet<string> Unswitched = ["toolchain", "help", "explain", "completions", "new", "init", "-h", "--help"];
+    private static readonly HashSet<string> Unswitched = ["toolchain", "doctor", "help", "explain", "completions", "new", "init", "-h", "--help"];
 
     /// <summary>
     /// Before the verb: the toolchain <see cref="ToolchainSwitch"/> decides on runs the command —

@@ -31,6 +31,10 @@ lyric 5.0.0
 
 The runtime is shipped prebuilt for tier-1 targets. The first time you build with a different C compiler, target triple, or sanitizer profile, Lyric compiles the runtime from C once and caches it for subsequent builds.
 
+## When something does not work
+
+`lyric doctor` checks what a build needs — a C compiler of the version this toolchain is tested with that can compile, writable `LYRIC_HOME` and cache directories, the default toolchain on your `PATH`, no language server of an older version still running — and says what is wrong and what to do about it. It exits 1 when it finds a problem.
+
 ## Managing multiple toolchains
 
 `lyric toolchain` keeps multiple compiler versions side by side under `~/.lyric` (override with `LYRIC_HOME`) and verifies cryptographic signatures and hashes before activating any download. Put `~/.lyric/bin` on your `PATH` to run your chosen default:

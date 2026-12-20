@@ -114,6 +114,7 @@ public static partial class Program
             "lsp" => Lsp(rest),
             "dap" => Dap(rest),
             "env" => Env(rest, lints, toolchain),
+            "doctor" => Doctor(rest),
             "new" => New(rest, here: false),
             "init" => New(rest, here: true),
             "completions" => Completions(rest),
