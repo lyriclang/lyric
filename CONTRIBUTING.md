@@ -202,8 +202,9 @@ Tests use xUnit. Golden tests compare against snapshot files in `tests/<project>
 `LYRIC_UPDATE_SNAPSHOTS=1` to rewrite them.
 
 `tests/Lyric5.Tests` keeps what it builds natively in `lyric5-test-cache` under the temp directory,
-shared by every checkout on the machine. `LYRIC5_TEST_CACHE=<dir>` moves it, which lets test runs in
-several worktrees run at the same time without sharing anything.
+shared by every checkout on the machine. `LYRIC5_TEST_CACHE=<dir>` moves it, and `LYRIC_CACHE=<dir>`
+moves the toolchain's own cache: with both set per worktree, test runs in several worktrees run at
+the same time and share nothing.
 
 What CI runs:
 
