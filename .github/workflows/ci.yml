@@ -391,6 +391,16 @@ jobs:
       # the lldb the toolchain installs for Windows (`lyric toolchain install lldb`, pinned in tooling/lldb-pin) —
       # what a user's `lyric dap` runs behind it; LLVM's own lldb-dap does not start without a Python it does not bring.
       # The tests isolate LYRIC_HOME, so the installed lldb-dap is named to them.
+      # The archive is 182 MB, and is fetched once per pin: the installed folder is cached under a key made of
+      # tooling/lldb-pin (its version and SHA-256), so only a changed pin loads it again. Restore and save are two
+      # steps so that a failed test run, which this job allows, still saves it.
+      - name: Restore the installed lldb
+        id: lldb-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.lyric/lldb
+          key: lldb-${{ runner.os }}-${{ hashFiles('tooling/lldb-pin') }}
+
       - name: Install lldb the way a user does
         shell: bash
         run: |
@@ -400,6 +410,13 @@ jobs:
           ls -l "$dap"
           echo "LYRIC_LLDB_DAP=$(cygpath -w "$dap")" >> "$GITHUB_ENV"
           "$dap" --version || true
+
+      - name: Save the installed lldb
+        if: steps.lldb-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.lyric/lldb
+          key: ${{ steps.lldb-cache.outputs.cache-primary-key }}
 
       - name: The adapter's tests
         shell: bash
