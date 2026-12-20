@@ -157,9 +157,7 @@ public static partial class Program
         {
             using (process)
             {
-                string? path;
-                try { path = process.MainModule?.FileName; }
-                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { continue; }
+                var path = ProgramOf(process);
                 if (path is null || process.Id == Environment.ProcessId) continue;
                 var full = Path.GetFullPath(path);
                 if (!full.StartsWith(ownTree, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
@@ -171,5 +169,21 @@ public static partial class Program
             ? new Finding("servers", "no process of an older toolchain runs", false)
             : new Finding("servers", $"{string.Join(", ", old)} still run{(old.Count == 1 ? "s" : "")}; the default is lyric {chosen}", true,
                 "restart the editor, or end the process; until then 'lyric toolchain remove' of that version is refused");
+    }
+
+    /// <summary>The file a process runs: on Linux the link <c>/proc/&lt;pid&gt;/exe</c>, where the
+    /// process list's own answer is not always the file; elsewhere its main module.</summary>
+    private static string? ProgramOf(Process process)
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux() && new FileInfo($"/proc/{process.Id}/exe").ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                return target.FullName;
+            return process.MainModule?.FileName;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }

@@ -73,7 +73,7 @@ public class DoctorTests
             using var _ = Variable("LYRIC_HOME", home.Root);
             var (exit, output, _) = RunRaw("doctor");
             Assert.Equal(1, exit);
-            Assert.Matches($@"(?m)^  problem  servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0$", output);
+            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(output, $@"(?m)^  problem  servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0\r?$"), $"copy {copy}, pid {running.Id}, home {home.Root}:\n{output}");
         }
         finally
         {
