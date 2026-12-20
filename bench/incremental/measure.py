@@ -35,11 +35,13 @@ def tail(text, n=15):
     return '\n'.join(text.rstrip().splitlines()[-n:])
 
 def parse_phases(text):
-    """The phase times of the 'Timings' line, in seconds; empty when the tool printed none."""
+    """The phase times of the last 'Timings' line, in seconds; empty when the tool printed none.
+    A package with a build script prints one line for the script and then one for itself."""
     found = {}
     for line in ANSI.sub('', text).splitlines():
         m = re.match(r'\s*Timings\s+(.*)$', line)
         if not m: continue
+        found = {}
         for name, value, unit in re.findall(r'([a-z]+)\s+([0-9.]+)(ms|s)\b', m.group(1)):
             found[name] = float(value) / (1000.0 if unit == 'ms' else 1.0)
     return found
