@@ -168,6 +168,62 @@ public class ToolchainTests
         Assert.Equal(primary, home.BinaryOf(newVersion));
     }
 
+    private static Lyric5.Build.ToolchainHome HomeWith(params string[] versions)
+    {
+        var home = new Lyric5.Build.ToolchainHome(TestDirectories.Fresh("lyric-home-"));
+        foreach (var version in versions)
+        {
+            Directory.CreateDirectory(home.DirectoryOf(version));
+            File.WriteAllText(Path.Combine(home.DirectoryOf(version), Lyric5.Toolchain.ToolchainManifest.FileName), "{}");
+        }
+        home.SetDefault(versions[0]);
+        return home;
+    }
+
+    [Fact]
+    public void Remove_deletes_a_toolchain_nothing_holds()
+    {
+        var home = HomeWith("9.0.0", "8.0.0");
+        Assert.Null(home.Remove("8.0.0", home.DirectoryOf("9.0.0")));
+        Assert.Equal(new[] { "9.0.0" }, home.Installed());
+        Assert.Equal(new[] { "9.0.0" }, Directory.GetDirectories(home.Toolchains).Select(d => Path.GetFileName(d)).ToArray());
+    }
+
+    [Fact]
+    public void Remove_refuses_a_toolchain_whose_program_runs_and_force_sets_it_aside_for_the_next_sweep()
+    {
+        if (!OperatingSystem.IsWindows()) return; // elsewhere a running file may be deleted: the behaviour stays
+        var home = HomeWith("9.0.0", "8.0.0");
+        var program = Path.Combine(home.DirectoryOf("8.0.0"), "lyric.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), program);
+        using var running = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, "-n 60 127.0.0.1")
+        {
+            WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true, UseShellExecute = false,
+        })!;
+        try
+        {
+            var refused = Assert.Throws<Lyric5.Build.ToolchainException>(() => home.Remove("8.0.0", home.DirectoryOf("9.0.0")));
+            Assert.Equal("LYR-CLI0025", refused.Code);
+            Assert.Contains($"pid {running.Id}", refused.Message);
+            Assert.Equal(new[] { "9.0.0", "8.0.0" }, home.Installed());
+            Assert.True(File.Exists(program));
+
+            var aside = home.Remove("8.0.0", home.DirectoryOf("9.0.0"), force: true);
+            Assert.NotNull(aside);
+            Assert.Equal(new[] { "9.0.0" }, home.Installed());
+            Assert.False(Directory.Exists(home.DirectoryOf("8.0.0")));
+            home.SweepRemoved();
+            Assert.True(Directory.Exists(aside)); // still held
+        }
+        finally
+        {
+            running.Kill();
+            running.WaitForExit();
+        }
+        home.SweepRemoved();
+        Assert.Equal(new[] { "9.0.0" }, Directory.GetDirectories(home.Toolchains).Select(d => Path.GetFileName(d)).ToArray());
+    }
+
     [Theory]
     [InlineData(@"\\wsl.localhost\Ubuntu\home\user\app", true)]
     [InlineData(@"\\wsl$\Ubuntu\home\user\app", true)]

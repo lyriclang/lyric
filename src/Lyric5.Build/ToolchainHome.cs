@@ -30,6 +30,9 @@ public sealed class ToolchainHome(string root)
     /// <summary>The prefix of a directory an install unpacks into before it is in place.</summary>
     private const string PartialPrefix = ".partial-";
 
+    /// <summary>The prefix of a directory a removal renamed a toolchain to.</summary>
+    private const string RemovedPrefix = ".removed-";
+
     public string Root { get; } = Path.GetFullPath(root);
     public string Toolchains => Path.Combine(Root, "toolchains");
     public string Bin => Path.Combine(Root, "bin");
@@ -139,18 +142,50 @@ public sealed class ToolchainHome(string root)
     }
 
     /// <summary>Removes the installed <paramref name="version"/>; not the default, nor the
-    /// toolchain at <paramref name="running"/>, the directory of the one that runs.</summary>
-    public void Remove(string version, string running)
+    /// toolchain at <paramref name="running"/>, the directory of the one that runs. Before anything
+    /// is touched the files are asked for: where a process holds one (Windows does not delete a
+    /// binary that runs), the removal is refused and names it — unless <paramref name="force"/>,
+    /// which renames the directory and leaves what is held to be cleared by a later command.</summary>
+    /// <returns>The directory a part of the toolchain stays in because a process holds it, or
+    /// <c>null</c> where it is gone altogether.</returns>
+    public string? Remove(string version, string running, bool force = false)
     {
         var dir = DirectoryOf(version);
         if (SamePath(dir, running))
             throw new ToolchainException("LYR-CLI0025", $"lyric {version} is the toolchain that runs this command", "remove it from another toolchain");
         if (Default() == version)
             throw new ToolchainException("LYR-CLI0025", $"lyric {version} is the default", "make another the default first: lyric toolchain default <version>");
+        if (!force && FileHolders.Under(dir) is { Count: > 0 } holders)
+            throw new ToolchainException("LYR-CLI0025", $"lyric {version} is in use by {string.Join(", ", holders)}",
+                "close it — an editor's language server of that version, perhaps — and remove again, or remove with --force: the directory is renamed, and what stays held is deleted by the next toolchain command");
         // renamed aside first, so that a removal cut short leaves no toolchain half there
-        var aside = Path.Combine(Toolchains, $"{PartialPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}");
-        Directory.Move(dir, aside);
-        Directory.Delete(aside, recursive: true);
+        var aside = Path.Combine(Toolchains, $"{RemovedPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}");
+        try { Directory.Move(dir, aside); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ToolchainException("LYR-CLI0025", $"lyric {version} cannot be removed: {e.Message}", "close what uses it and remove again");
+        }
+        try
+        {
+            Directory.Delete(aside, recursive: true);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return aside;
+        }
+    }
+
+    /// <summary>Deletes the directories a removal left because a process held them; the ones still
+    /// held stay for the next time.</summary>
+    public void SweepRemoved()
+    {
+        if (!Directory.Exists(Toolchains)) return;
+        foreach (var left in Directory.EnumerateDirectories(Toolchains, RemovedPrefix + "*"))
+        {
+            try { Directory.Delete(left, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>A fresh directory to unpack into, beside the toolchains so that moving it into place
