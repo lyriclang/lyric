@@ -1116,4 +1116,92 @@ public sealed class RenameGapTests : IDisposable
         var files = Go("app.lyr", "helper():", 0, "aid");
         Assert.Contains("[aid]", files["app.lyr"]);
     }
+
+    // ------------------------------------------------------------------ the leftovers of lyric#787
+
+    private const string Named =
+        "interface Seq {\n    type Item;\n    fn first(): Self.Item;\n}\n\n"
+        + "struct Nums :: Seq {\n    type Item = int;\n    fn first(): int { return 1; }\n}\n\n"
+        + "fn take<S :: [Seq<Item = int>]>(s: S): int {\n    let x: S.Item = s.first();\n    return x;\n}\n\n"
+        + "fn main(): int { return take(Nums {}); }\n";
+
+    [Fact]
+    public void Renaming_an_associated_type_renames_the_name_in_a_named_type_argument()
+    {
+        Write("app.lyr", Named);
+
+        var texts = Go("app.lyr", "type Item;", 5, "Elem");
+
+        Assert.Contains("Seq<Elem = int>", texts["app.lyr"]);
+        Assert.DoesNotContain("Item", texts["app.lyr"]);
+    }
+
+    [Fact]
+    public void Renaming_from_the_name_in_a_named_type_argument_renames_the_associated_type()
+    {
+        Write("app.lyr", Named);
+
+        var texts = Go("app.lyr", "Item = int>", 0, "Elem");
+
+        Assert.Contains("type Elem;", texts["app.lyr"]);
+        Assert.DoesNotContain("Item", texts["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_documentation_link_to_a_method_of_an_extend_block_follows_its_rename()
+    {
+        Write("app.lyr", "struct Box { n: int }\n\nextend Box {\n    fn grow(): int { return this.n + 1; }\n}\n\n"
+            + "/// Calls [Box.grow].\nfn main(): int { return Box { n = 1 }.grow(); }\n");
+
+        var texts = Go("app.lyr", "fn grow", 3, "widen");
+
+        Assert.Contains("[Box.widen]", texts["app.lyr"]);
+        Assert.DoesNotContain("grow", texts["app.lyr"]);
+    }
+
+    private const string RetryMacro =
+        "import std.syntax { Block, Expr, Stmt };\n\n"
+        + "pub macro retry(n: Expr, body: Block): Stmt[] {\n"
+        + "    return quote {\n        var attempts = 0;\n        loop {\n            attempts += 1;\n            try {\n"
+        + "                #{body}\n                break;\n            } catch (e) {\n                if (attempts >= #{n}) {\n"
+        + "                    throw e;\n                }\n            }\n        }\n    };\n}\n";
+
+    private const string RetryUse =
+        "import app.tools { retry };\n\nfn main(): int {\n    var r = 0;\n    retry!(2) { r = 1; };\n    return r;\n}\n";
+
+    [Fact]
+    public void A_macro_is_not_renamed_because_its_calls_are_written_before_expansion()
+    {
+        Write("tools.lyr", RetryMacro);
+        Write("main.lyr", RetryUse);
+
+        var refusal = Refused("tools.lyr", "retry(", 0, "again");
+
+        Assert.Contains("is a macro", refusal);
+        Assert.Contains("retry!(2)", _texts["main.lyr"]);
+    }
+
+    [Fact]
+    public void A_name_the_arguments_of_a_macro_call_use_is_renamed_through_its_declaration()
+    {
+        // The counter-check: what a macro call holds as an argument is ordinary code, and the rename
+        // from a use outside it reaches it.
+        Write("tools.lyr", RetryMacro);
+        Write("main.lyr", RetryUse);
+
+        var texts = Go("main.lyr", "return r", 7, "q");
+
+        Assert.Contains("retry!(2) { q = 1; };", texts["main.lyr"]);
+    }
+
+    [Fact]
+    public void A_name_inside_a_macro_call_is_not_offered_for_rename_from_there()
+    {
+        Write("tools.lyr", RetryMacro);
+        Write("main.lyr", RetryUse);
+
+        var refusal = Refused("main.lyr", "r = 1", 0, "q");
+
+        Assert.False(string.IsNullOrEmpty(refusal));
+    }
 }

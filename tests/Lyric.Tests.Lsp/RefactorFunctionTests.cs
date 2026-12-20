@@ -256,6 +256,33 @@ public sealed class RefactorFunctionTests : IAsyncLifetime
     }
 
 
+    [Fact]
+    public async Task A_macro_call_in_the_selection_is_refused_with_the_reason()
+    {
+        // A macro is defined in a module of its own and called from this one.
+        var root = Path.Combine(_h.Directory, "macropkg");
+        System.IO.Directory.CreateDirectory(Path.Combine(root, "src"));
+        File.WriteAllText(Path.Combine(root, "lyric.toml"), "[package]\nname = \"macropkg\"\nversion = \"0.1.0\"\n");
+        File.WriteAllText(Path.Combine(root, "src", "tools.lyr"),
+            "import std.syntax { Block, Expr, Stmt };\n\n"
+            + "pub macro retry(n: Expr, body: Block): Stmt[] {\n"
+            + "    return quote {\n        var attempts = 0;\n        loop {\n            attempts += 1;\n            try {\n"
+            + "                #{body}\n                break;\n            } catch (e) {\n                if (attempts >= #{n}) {\n"
+            + "                    throw e;\n                }\n            }\n        }\n    };\n}\n");
+        var marked = "import macropkg.tools { retry };\n\nfn main(): int {\n    var r = 0;\n    ‹retry!(2) { r = 1; };›\n    return r;\n}\n";
+        var path = Path.Combine(root, "src", "main.lyr");
+        var (text, start, end) = RefactorHarness.Unmarked(marked);
+        File.WriteAllText(path, text);
+
+        var (uri, before) = await _h.OpenAsync(text, path);
+        Assert.Empty(RefactorHarness.Errors(before));
+        var actions = await _h.ActionsAsync(uri, text, start, end, Kind);
+
+        Assert.DoesNotContain(actions, a => RefactorHarness.Reason(a) is null);
+        var reason = RefactorHarness.Reason(Assert.Single(actions));
+        Assert.Contains("compiler reads", reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<(string? After, string? Problem)> ApplyAsync(string marked)
     {
         var (text, start, end) = RefactorHarness.Unmarked(marked);
