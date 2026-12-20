@@ -13,8 +13,17 @@ public class RuntimeBuildTests
 {
     private static readonly string Root = RuntimeLayout.FindRoot(AppContext.BaseDirectory);
 
-    /// <summary>Stable across runs, so the collector is compiled once per machine, not per test run.</summary>
-    private static readonly string Cache = Path.Combine(Path.GetTempPath(), "lyric5-test-cache");
+    /// <summary>Stable across runs, so the collector is compiled once per machine, not per test run.
+    /// The directory is <c>lyric5-test-cache</c> under the temp directory unless
+    /// <c>LYRIC5_TEST_CACHE</c> names another, which test runs that must share nothing set.</summary>
+    private static readonly string Cache = CacheRoot(Environment.GetEnvironmentVariable("LYRIC5_TEST_CACHE"));
+
+    /// <summary>The cache directory for the value of <c>LYRIC5_TEST_CACHE</c>: that value as an
+    /// absolute path, or the default under the temp directory when it is unset or empty.</summary>
+    internal static string CacheRoot(string? configured) =>
+        string.IsNullOrEmpty(configured)
+            ? Path.Combine(Path.GetTempPath(), "lyric5-test-cache")
+            : Path.GetFullPath(configured);
 
     /// <summary>
     /// What a checkout builds by name — the programs under <c>bin/</c>, the emitted units under
