@@ -65,6 +65,7 @@ public static class Pipeline
     {
         var result = SourceCompiler.Lower(SourceOf(project), OptionsFor(project, profile, target) with { Progress = phases });
         phases?.Dispose();
+        ReportProfile(result);
         BuildStatus.Warned(phases is null ? 0 : result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
         if (!result.Render(error) || result.Ir is null) return null;
         if (SubsetGate.Check(result.Ir, result.Diagnostics)) return result;
@@ -90,6 +91,13 @@ public static class Pipeline
         if (!result.Render(error) || result.Expanded is null) return 1;
         output.WriteLine(Lyric.Formatting.AstFormatter.FormatDeclarations(result.Expanded.Declarations));
         return 0;
+    }
+
+    /// <summary>What <c>--timings</c> reads of a front-end run.</summary>
+    internal static void ReportProfile(CompileResult result)
+    {
+        if (result.Profile is { } profile)
+            BuildStatus.Profile(profile.Phases, profile.Modules.Select(m => (m.Module, m.Parse, m.Check)), profile.ModulesChecked);
     }
 
     private static ScriptSource SourceOf(Project project) =>

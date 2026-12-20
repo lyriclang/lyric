@@ -61,6 +61,14 @@ public static class SourceCompiler
 
     private static CompileResult Run(ScriptSource source, Stage stage, CompilerOptions options)
     {
+        // every run is timed, whoever listens: the phases and the modules are kept (CompileResult.Profile)
+        var timings = new PhaseTimings(options.Progress);
+        var result = RunCore(source, stage, options with { Progress = timings });
+        return result with { Profile = timings.Snapshot() };
+    }
+
+    private static CompileResult RunCore(ScriptSource source, Stage stage, CompilerOptions options)
+    {
         var report = options.Progress;
         var times = new PhaseClock();
         StdlibSnapshot? stdSnapshot = null;
@@ -99,8 +107,10 @@ public static class SourceCompiler
         times.Mark(PhaseClock.Read);
 
         report?.BeginPhase(Phase.Parse, source.DisplayName);
+        var entryParse = Stopwatch.GetTimestamp();
         var parsedEntry = ParsedModule.Parse(sources, id, diagnostics);
         var entry = parsedEntry.Ast;
+        report?.ModuleDone(Phase.Parse, source.ModuleName ?? "main", Stopwatch.GetElapsedTime(entryParse));
         report?.EndPhase();
         times.Mark(PhaseClock.Parse);
 
@@ -155,7 +165,9 @@ public static class SourceCompiler
 
                     var started = Stopwatch.GetTimestamp();
                     var result = stdlib(modulePath);
-                    loaderTime += Stopwatch.GetElapsedTime(started);
+                    var took = Stopwatch.GetElapsedTime(started);
+                    loaderTime += took;
+                    if (result is not null) report?.ModuleDone(Phase.Parse, name, took);
                     if (underModule && result is null) packageSeed!.RememberMissing(name);
 
                     if (result is not null)
@@ -574,7 +586,9 @@ public static class SourceCompiler
     {
         options ??= new CompilerOptions();
         var used = new StdlibSnapshot?[1];
-        var result = CheckProjectCore(roots, options, used);
+        var timings = new PhaseTimings(options.Progress);
+        var result = CheckProjectCore(roots, options with { Progress = timings }, used);
+        result = result with { Profile = timings.Snapshot() };
         // what a query on one of the package's modules may start from
         return result.Model is { } model && used[0] is { } std
             ? result with { Seed = new PackageSeed(model, result.Sources, std, options) }
@@ -609,7 +623,9 @@ public static class SourceCompiler
             options.Cancellation.ThrowIfCancellationRequested();
             if (root.Open(sources, diagnostics) is not { } id) continue;
 
+            var rootParse = Stopwatch.GetTimestamp();
             var parsed = ParsedModule.Parse(sources, id, diagnostics);
+            report?.ModuleDone(Phase.Parse, root.ModuleName ?? root.DisplayName, Stopwatch.GetElapsedTime(rootParse));
             parsedRoots.Add((parsed, root.ModuleName));
         }
 
@@ -630,8 +646,13 @@ public static class SourceCompiler
                     var name = string.Join('.', modulePath);
                     if (parsedModules.TryGetValue(name, out var again))
                         return trees is not null && trees.TryGetValue(name, out var expanded) ? again with { Ast = expanded } : again;
+                    var started = Stopwatch.GetTimestamp();
                     var loaded = baseLoader(modulePath);
-                    if (loaded is not null) parsedModules[name] = loaded;
+                    if (loaded is not null)
+                    {
+                        parsedModules[name] = loaded;
+                        report?.ModuleDone(Phase.Parse, name, Stopwatch.GetElapsedTime(started));
+                    }
                     return loaded;
                 },
                 WarnNative = options.WarnDeps,
@@ -1086,6 +1107,10 @@ public sealed record CompileResult(
     /// from <see cref="SourceCompiler.CheckProject"/> and from a single file once it has been parsed;
     /// <c>null</c> otherwise.</summary>
     public IReadOnlyList<(string Phase, TimeSpan Time)>? Times { get; init; }
+
+    /// <summary>What the run took by phase and by module, however it ended; the phases once each,
+    /// the modules' parse and check (<c>--timings</c>).</summary>
+    public CompileProfile? Profile { get; init; }
 
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>

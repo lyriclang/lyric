@@ -157,6 +157,8 @@ During editing, `lyric check` runs parsing, name resolution, type checking, lint
 lyric check
 ```
 
+To see where a check or a build spends its time, add `--timings` (it works on `lyric check`, `lyric build` and `lyric test`): after the usual output you get the time of each phase — parsing, loading the imports, name resolution, type checking, compile-time evaluation, lowering, and for a build the C compiler and the linker —, how many modules were checked, and the slowest modules with their parse and check times. With `--json` the same arrives as one `timings` event.
+
 If the compiler rejects something, [What the compiler tells you](diagnostics.md) explains how to read diagnostics, and `lyric explain <CODE>` prints detailed help for any diagnostic code right in your terminal.
 
 ## Testing and formatting

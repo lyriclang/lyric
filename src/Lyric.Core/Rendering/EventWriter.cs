@@ -136,6 +136,28 @@ public sealed class EventWriter(TextWriter output)
         });
     }
 
+    /// <summary>What <c>--timings</c> asks for (14 §1.1): the phases of the command with their
+    /// times in milliseconds, the number of modules checked, and every module's parse and check
+    /// time. Written once, before the summary.</summary>
+    public void Timings(IEnumerable<(string Phase, TimeSpan Time)> phases, int modulesChecked,
+        IEnumerable<(string Module, TimeSpan Parse, TimeSpan Check)> modules) => Line("timings", w =>
+    {
+        w.WriteStartObject("phases");
+        foreach (var (phase, time) in phases) w.WriteNumber(phase, Math.Round(time.TotalMilliseconds, 3));
+        w.WriteEndObject();
+        w.WriteNumber("modulesChecked", modulesChecked);
+        w.WriteStartArray("modules");
+        foreach (var (module, parse, check) in modules)
+        {
+            w.WriteStartObject();
+            w.WriteString("module", module);
+            w.WriteNumber("parse", Math.Round(parse.TotalMilliseconds, 3));
+            w.WriteNumber("check", Math.Round(check.TotalMilliseconds, 3));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    });
+
     /// <summary>The toolchain's own failure: a bug of lyric, never of the program.</summary>
     public void Ice(string code, string message, string? place, string? trace) => Line("ice", w =>
     {

@@ -16,6 +16,8 @@ import argparse, datetime, json, os, pathlib, platform, re, shutil, statistics, 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 PHASES = ['parsing', 'analyzing', 'evaluating', 'lowering', 'emitting', 'compiling', 'linking']
+# what `--timings` lists (spec 14 §1.1); the row of a phase that did not run stays empty
+TIMED = ['read', 'parse', 'load', 'resolve', 'macros', 'check', 'comptime', 'lower', 'verify', 'emit', 'cc', 'link']
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 COPY_IGNORE = shutil.ignore_patterns('out', '.git', 'node_modules')
 
@@ -46,6 +48,29 @@ def parse_phases(text):
             found[name] = float(value) / (1000.0 if unit == 'ms' else 1.0)
     return found
 
+def parse_timings(text):
+    """The `Timings:` block `--timings` prints, in seconds, with the number of modules checked under
+    'checked' and the number of modules listed under nothing; empty when there is none. A package with a
+    build script compiles the script first: only the block of the command itself is the last."""
+    found = {}
+    block = False
+    for line in ANSI.sub('', text).splitlines():
+        if line.strip() == 'Timings:':
+            block, found = True, {}
+            continue
+        if not block:
+            continue
+        m = re.match(r'\s+([a-z]+)\s+([0-9.]+)s$', line)
+        if m and m.group(1) in TIMED:
+            found[m.group(1)] = float(m.group(2))
+            continue
+        m = re.match(r'\s+modules checked: (\d+)$', line)
+        if m:
+            found['checked'] = int(m.group(1))
+        elif not line.startswith(' '):
+            block = False
+    return found
+
 def run_lyric(exe, args, cwd, timeout, env):
     """One command: wall time of the whole process, exit code (None on a timeout), phase times,
     and the combined output."""
@@ -56,10 +81,10 @@ def run_lyric(exe, args, cwd, timeout, env):
     except subprocess.TimeoutExpired as e:
         wall = time.perf_counter() - start
         out = ''.join(x.decode('utf-8', 'replace') if isinstance(x, bytes) else (x or '') for x in (e.stdout, e.stderr))
-        return {'wall': wall, 'exit': None, 'timeout': True, 'phases': {}, 'output': out}
+        return {'wall': wall, 'exit': None, 'timeout': True, 'phases': {}, 'timings': {}, 'output': out}
     wall = time.perf_counter() - start
     out = (r.stdout or '') + (r.stderr or '')
-    return {'wall': wall, 'exit': r.returncode, 'timeout': False, 'phases': parse_phases(out), 'output': out}
+    return {'wall': wall, 'exit': r.returncode, 'timeout': False, 'phases': parse_phases(out), 'timings': parse_timings(out), 'output': out}
 
 KINDS = ['body', 'signature']
 
@@ -187,9 +212,9 @@ def scenario_list(pkg):
             out.append((f'edit {site.label} {kind}', site, kind))
     return out
 
-def measure_package(pkg, commands, runs, timeout, env, results, failures):
+def measure_package(pkg, commands, runs, timeout, env, results, failures, timings=False):
     for command in commands:
-        args = [command] + pkg.extra_args
+        args = [command] + pkg.extra_args + (['--timings'] if timings else [])
         plan = scenario_list(pkg)
         for idx, (name, site, kind) in enumerate(plan):
             row = {'package': pkg.key, 'command': command, 'scenario': name, 'site': site.label if site else None,
@@ -209,7 +234,7 @@ def measure_package(pkg, commands, runs, timeout, env, results, failures):
                     elif target is not None:
                         edit(target, kind)
                     r = run_lyric(pkg.exe, args, pkg.dir, timeout, env)
-                    row['runs'].append({k: r[k] for k in ('wall', 'exit', 'timeout', 'phases')})
+                    row['runs'].append({k: r[k] for k in ('wall', 'exit', 'timeout', 'phases', 'timings')})
                     if r['exit'] != 0:
                         record_failure(row, r, failures)
                         break
@@ -258,6 +283,20 @@ def table(results, totals):
         lines.append('| ' + ' | '.join([row['package'], row['command'], row['scenario']] + dep + cells) + ' |')
     return '\n'.join(lines)
 
+def timings_table(results):
+    """The `--timings` phases of the minimum run of each scenario, in seconds, and the modules checked."""
+    head = ['Package', 'Command', 'Scenario', 'wall min'] + TIMED + ['modules checked']
+    lines = ['| ' + ' | '.join(head) + ' |', '|' + '|'.join(['---'] * 3 + ['---:'] * (len(head) - 3)) + '|']
+    for row in results:
+        good = [r for r in row['runs'] if r['exit'] == 0]
+        if row['note'] or 'failure' in row or not good:
+            continue
+        best = min(good, key=lambda r: r['wall'])
+        t = best['timings']
+        cells = [fmt(best['wall'])] + [fmt(t.get(p)) for p in TIMED] + ['' if 'checked' not in t else str(t['checked'])]
+        lines.append('| ' + ' | '.join([row['package'], row['command'], row['scenario']] + cells) + ' |')
+    return '\n'.join(lines)
+
 def pick_std_top(lib_dir, mods):
     """The std module that no other std module imports; of several, the one with the most lines."""
     graph = module_graph({f'std.{m}': lib_dir / 'std' / f'{m}.lyr' for m in mods})
@@ -280,6 +319,7 @@ def main():
     ap.add_argument('--no-std-edit', action='store_true', help='run std on the installed toolchain; its top and base sites are n/a')
     ap.add_argument('--work', help='work directory (default: a fresh one under the temp directory)')
     ap.add_argument('--clean', action='store_true', help='remove the work directory at the end')
+    ap.add_argument('--timings', action='store_true', help='run the commands with --timings and print a second table of its phases (needs a lyric that has it)')
     ap.add_argument('--json', help='write all raw numbers to this file')
     ap.add_argument('--timeout', type=float, default=1800, help='seconds per command (default 1800)')
     a = ap.parse_args()
@@ -385,7 +425,7 @@ def main():
     start = time.time()
     for pkg in packages:
         print(f'measuring {pkg.key} ...', file=sys.stderr)
-        measure_package(pkg, commands, a.runs, a.timeout, env, results, failures)
+        measure_package(pkg, commands, a.runs, a.timeout, env, results, failures, a.timings)
     elapsed = time.time() - start
 
     print(f'{version} | {datetime.date.today().isoformat()} | {platform.system()} {platform.release()} | {os.cpu_count()} cores | runs: {a.runs}')
@@ -401,6 +441,12 @@ def main():
     print()
     print(table(results, totals))
     print()
+    if a.timings:
+        print(timings_table(results))
+        print()
+        print('Phases as `--timings` prints them, seconds, of the minimum run; a phase that did not run is empty '
+              '(emit, cc and link only for a build, and cc only where a C unit was stale).')
+        print()
     print('Times in seconds, whole process; wall is min and median over the runs, the phase columns are those of '
           'the minimum run. cold = out/ removed first (the toolchain\'s user-level cache is left as it is); warm = same '
           'command again; "edit <site> body" = one private function appended to the site\'s module, "edit <site> signature" = '

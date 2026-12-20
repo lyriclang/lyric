@@ -26,11 +26,18 @@ public static class BuildStatus
     /// <summary><c>-v</c>: each package and each C unit gets a line of its own.</summary>
     public static bool Verbose { get; set; }
 
+    /// <summary><c>--timings</c>: the command ends with the time of each phase and of each module
+    /// (<see cref="WriteTimings"/>), whether or not the status lines are said.</summary>
+    public static bool Timings { get; set; }
+
     private static readonly object Gate = new();
     private static readonly List<(string Word, TimeSpan Time)> Times = [];
     private static Step? _open;
     private static bool _drawn;
     private static int _warnings, _units, _cached;
+    private static readonly List<(string Phase, TimeSpan Time)> ProfilePhases = [];
+    private static readonly Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules = new(StringComparer.Ordinal);
+    private static int _modulesChecked;
 
     /// <summary>One step: <c>   Compiling app v0.1.0 (src/main.lyr)</c>.</summary>
     public static void Say(string word, string what)
@@ -168,6 +175,73 @@ public static class BuildStatus
         Say("Timings", string.Join(", ", times));
     }
 
+    /// <summary>What a run of the front end took, for <c>--timings</c>: its phases and modules, added
+    /// to those of the command's other runs (the build scripts are compiled too).</summary>
+    public static void Profile(IEnumerable<(string Phase, TimeSpan Time)> phases,
+        IEnumerable<(string Module, TimeSpan Parse, TimeSpan Check)> modules, int modulesChecked)
+    {
+        if (!Timings) return;
+        lock (Gate)
+        {
+            foreach (var (phase, time) in phases)
+            {
+                var at = ProfilePhases.FindIndex(p => p.Phase == phase);
+                if (at < 0) ProfilePhases.Add((phase, time));
+                else ProfilePhases[at] = (phase, ProfilePhases[at].Time + time);
+            }
+            foreach (var (module, parse, check) in modules)
+            {
+                ProfileModules.TryGetValue(module, out var had);
+                ProfileModules[module] = (had.Parse + parse, had.Check + check);
+            }
+            _modulesChecked += modulesChecked;
+        }
+    }
+
+    /// <summary>How many modules <see cref="WriteTimings"/> lists, the slowest first.</summary>
+    public const int SlowestModules = 20;
+
+    /// <summary>The <c>--timings</c> report (spec 14 §1.1): each phase of the command once —
+    /// <c>read</c>, <c>parse</c>, <c>load</c>, <c>resolve</c>, <c>macros</c>, <c>check</c>,
+    /// <c>comptime</c>, <c>lower</c>, <c>verify</c>, then the C steps <c>emit</c>, <c>cc</c>,
+    /// <c>link</c> — with its time, the number of modules checked, and the slowest modules with their
+    /// parse and check times. A phase that did not run is not listed.</summary>
+    public static void WriteTimings(TextWriter writer)
+    {
+        if (!Timings) return;
+        var report = Report();
+        writer.WriteLine("Timings:");
+        foreach (var (phase, time) in report.Phases)
+            writer.WriteLine($"  {phase,-10} {Seconds(time)}");
+        writer.WriteLine($"  modules checked: {report.ModulesChecked}");
+        if (report.Modules.Count == 0) return;
+        writer.WriteLine($"  slowest modules (parse, check){(report.Modules.Count > SlowestModules ? $", {SlowestModules} of {report.Modules.Count}" : "")}:");
+        foreach (var (module, parse, check) in report.Modules.Take(SlowestModules))
+            writer.WriteLine($"    {module,-40} {Seconds(parse)} {Seconds(check)}");
+    }
+
+    /// <summary>What <see cref="WriteTimings"/> says, as data: the phases in the order of the pipeline,
+    /// the modules by their parse and check time, the slowest first.</summary>
+    public static (IReadOnlyList<(string Phase, TimeSpan Time)> Phases,
+        IReadOnlyList<(string Module, TimeSpan Parse, TimeSpan Check)> Modules, int ModulesChecked) Report()
+    {
+        lock (Gate)
+        {
+            var phases = new List<(string Phase, TimeSpan Time)>(ProfilePhases);
+            // the C steps are the build's own: the emitting, the C compiler's units, the linker
+            foreach (var (word, phase) in new[] { ("Emitting", "emit"), ("Compiling", "cc"), ("Linking", "link") })
+            {
+                var time = Times.Where(t => t.Word == word).Aggregate(TimeSpan.Zero, (sum, t) => sum + t.Time);
+                if (Times.Any(t => t.Word == word)) phases.Add((phase, time));
+            }
+            var modules = ProfileModules
+                .Select(m => (m.Key, m.Value.Parse, m.Value.Check))
+                .OrderByDescending(m => m.Parse + m.Check).ThenBy(m => m.Key, StringComparer.Ordinal)
+                .ToList();
+            return (phases, modules, _modulesChecked);
+        }
+    }
+
     /// <summary>A file's size as a reader takes it: <c>1.2 MB</c>.</summary>
     public static string Size(long bytes) =>
         bytes < 1024 ? $"{bytes} B"
@@ -189,6 +263,9 @@ public static class BuildStatus
         lock (Gate)
         {
             Times.Clear();
+            ProfilePhases.Clear();
+            ProfileModules.Clear();
+            _modulesChecked = 0;
             _warnings = _units = _cached = 0;
         }
         Writer = null;
@@ -196,6 +273,7 @@ public static class BuildStatus
         Color = false;
         Live = false;
         Verbose = false;
+        Timings = false;
     }
 
     /// <summary>A step begun by <see cref="Begin"/>; disposing it ends the step.</summary>
@@ -220,10 +298,10 @@ public static class BuildStatus
             if (_ended) return;
             _ended = true;
             var time = Stopwatch.GetElapsedTime(_started);
+            lock (Gate) Times.Add((Word, time));
             if (Writer is not { } writer) return;
             lock (Gate)
             {
-                Times.Add((Word, time));
                 if (!ReferenceEquals(_open, this)) return;
                 _open = null;
                 writer.WriteLine($"\r{BuildStatus.Word(Word)} {What} {Seconds(time)}\u001b[K");

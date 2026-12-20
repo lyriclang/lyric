@@ -44,6 +44,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Added
 
+- **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
+  front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
+  `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
+  (today every module of the program, the standard library's cached ones excepted); and the twenty slowest modules
+  with their parse and check times. With `--json` the same is one `timings` event before the summary, with all
+  modules, in milliseconds. A phase that did not run is not listed; without the switch nothing changes in what a
+  command prints. The language server writes the number of modules checked and the three slowest into its log line
+  for each analysis. `bench/incremental/measure.py --timings` tabulates the phases.
 - **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
   `bench`, `env`, …). Together with `--profile` it is refused. It was `LYR-CLI0003` before.
 - **The build's first line names the C compiler and why the toolchain was chosen:** `Toolchain 5.1.1 (x86_64-windows-gnu),

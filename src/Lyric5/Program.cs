@@ -87,9 +87,12 @@ public static partial class Program
             BuildStatus.Live = !verbose && !Console.IsErrorRedirected;
             BuildStatus.Verbose = verbose;
         }
+        // '--timings': the time of each phase, after everything the command said (spec 14 §1.1)
+        BuildStatus.Timings = verb.Options.Any(o => o.Name == "--timings") && (dash < 0 ? rest : rest[..dash]).Contains("--timings");
         try { return Dispatched(verb, rest, lints, toolchain); }
         finally
         {
+            if (BuildStatus.Timings) SayTimings();
             CBuild.Echo = null;
             CBuild.Jobs = null;
             CBuild.Fresh = false;
@@ -276,6 +279,19 @@ public static partial class Program
     {
         Verbs.Usage(output);
         return exit;
+    }
+
+    /// <summary><c>--timings</c>: the phases and modules, as text on the standard error, or as one
+    /// <c>timings</c> event where the JSON form is on.</summary>
+    private static void SayTimings()
+    {
+        if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } events)
+        {
+            var report = BuildStatus.Report();
+            events.Timings(report.Phases, report.ModulesChecked, report.Modules);
+            return;
+        }
+        BuildStatus.WriteTimings(Console.Error);
     }
 
     private static int Unknown(string what)

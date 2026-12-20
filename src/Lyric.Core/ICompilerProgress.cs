@@ -15,4 +15,8 @@ public interface ICompilerProgress
 
     /// <summary>A phase that ran inside another, timed by itself.</summary>
     void ReportPhase(Phase phase, string detail, TimeSpan elapsed);
+
+    /// <summary>A module's own share of the parse or the check phase, said when it is done: what
+    /// <c>--timings</c> says per module. No listener needs to implement it.</summary>
+    void ModuleDone(Phase phase, string module, TimeSpan elapsed) { }
 }
