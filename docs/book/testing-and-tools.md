@@ -198,6 +198,11 @@ line reads `fold(10, (acc, x) => {`, the block's body is indented under the call
 closes it. Where what stands before the block does not fit on the line, the arguments go one to a
 line.
 
+A block that holds a single `return`, `break`, `continue` or `throw` stays on one line if you wrote
+it on one line and it fits: `if (x == null) { return; }`. The formatter leaves your choice alone — a
+block written on three lines stays on three, and it never joins lines. Function and lambda bodies
+are always written on several lines.
+
 ## Static checking and automatic fixes (`lyric check`, `lyric fix`)
 
 `lyric check` runs the full front end — parsing, resolution, type checking, lints, and `comptime` /

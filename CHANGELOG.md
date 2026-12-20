@@ -14,6 +14,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
+  `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
+  stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
+  always put on three lines. A block written on several lines stays so: the formatter never joins lines, so no
+  file that is formatted today changes (no file of the standard library or the examples does). A comment in the
+  block, a second statement, or a line that is too wide still give the block on several lines; the body of a
+  function or a lambda is always written on several lines. A one-line block in your own code that you want on
+  three lines: write it on three. The rule is in the specification, `14-cli.md` §8.
 - **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
