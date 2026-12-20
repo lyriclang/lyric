@@ -18,6 +18,14 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Fixed
+
+- **The editor's rename reaches three more places (lyric#787):** the name in an aliased import leaf
+  (`f` of `import m { f as g }`) now starts a rename of the function instead of answering "nothing to
+  rename here"; the links of documentation comments (`[helper]`) follow the rename; and the labels of named
+  arguments (`connect(host: "h")`) follow the rename of the parameter, which used to leave every such call
+  broken.
+
 ---
 
 ## v5.1.1 — 2026-12-18

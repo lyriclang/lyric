@@ -68,7 +68,8 @@ public static class RenameProvider
         if (AliasAt(model, root, file, offset) is var (aliasBinding, aliasName))
             return CollectAlias(model, root, aliasBinding, aliasName, newName);
 
-        if ((PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset))
+        if ((PatternFieldAt(model, root, file, offset) ?? ReferenceProvider.SymbolNodeAt(model, root, file, offset)
+                ?? ImportLeafAt(model, root, file, offset))
             is not { } found)
             return Refuse("there is nothing to rename here");
 
@@ -240,6 +241,14 @@ public static class RenameProvider
             }
         }
 
+        // '[helper]' in a documentation comment: the name stands in the text, and no table has it.
+        AddDocLinks(model, symbol, edits);
+
+        // 'connect(host: "h")': the label of a named argument is the parameter's name.
+        if (symbol is ParameterSymbol { Declaration: Param parameter}
+            && NamedArgumentLabels(model, parameter, symbol.Name, edits) is { } labelRefusal)
+            return Refuse(labelRefusal);
+
         // A node can contribute the same span through both tables, and the declaration search can
         // meet a site again; the answer is a set of PLACES.
         var deduplicated = edits
@@ -273,7 +282,9 @@ public static class RenameProvider
         // On a qualifier the range is that name, not the one the node answers for.
         var qualifierAt = NodeFinder.QualifierAt(model, node, offset);
         var range = new RenameRange(
-            qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt] : NameSpans.Of(node) ?? node.Span,
+            qualifierAt >= 0 ? NodeFinder.PathSpansOf(node)[qualifierAt]
+                : node is ImportLeaf leafNode ? leafNode.NameSpan
+                : NameSpans.Of(node) ?? node.Span,
             symbol.Name);
         return (deduplicated, range, null);
 
@@ -601,6 +612,135 @@ public static class RenameProvider
 
     /// <summary>A binding introduced under another name than the declaration's own. A module is
     /// named by its file, so a binding of one is left to the ordinary path and its refusal.</summary>
+    /// <summary>
+    /// The import leaf the cursor stands on where it names what it imports, <c>f</c> of
+    /// <c>import m { f as g }</c> (or of a plain <c>f</c>): the declaration's name, renamed like
+    /// any use of it. The alias token has its own path, <see cref="AliasAt"/>.
+    /// </summary>
+    private static (Symbol Symbol, Node Node)? ImportLeafAt(SemanticModel model, Module root, FileId file, int offset)
+    {
+        var path = NodeFinder.PathAt(root, file, offset);
+        if (path.Count == 0 || path[^1] is not ImportLeaf leaf) return null;
+        if (NodeFinder.ImportedAt(model, path, file, offset, out var name) is not { } binding) return null;
+        if (!name.File.IsValid || name != leaf.NameSpan) return null;
+        var target = ReferenceProvider.Target(binding);
+        return target is ModuleSymbol ? null : (target, leaf);
+    }
+
+    /// <summary>The links of documentation comments that name <paramref name="symbol"/> by its own
+    /// name: the last segment of <c>[helper]</c> or <c>[mod.Type]</c>, the one before it where the
+    /// link names a member of the renamed type. A link written through an alias names the alias
+    /// and stays.</summary>
+    private static void AddDocLinks(SemanticModel model, Symbol symbol, List<ReferenceSite> edits)
+    {
+        if (model.Compilation.DocLinks is not { } links) return;
+        var sources = model.Compilation.Sources;
+
+        void Add(Span link, string target, int segmentFromEnd)
+        {
+            if (!link.File.IsValid) return;
+            var segments = target.Split('.');
+            var index = segments.Length - 1 - segmentFromEnd;
+            if (index < 0 || segments[index] != symbol.Name) return;
+            var start = link.Start + 1 + segments.Take(index).Sum(x => x.Length + 1);
+            var span = new Span(link.File, start, start + symbol.Name.Length);
+            if (sources.Slice(span).SequenceEqual(symbol.Name.AsSpan())) edits.Add(new ReferenceSite(span.File, span));
+        }
+
+        foreach (var module in model.Compilation.Modules)
+        {
+            if (model.Compilation.IsNative(module)) continue;
+            var ast = model.Compilation.AstOf(module);
+            if (model.Compilation.IsSynthesized(ast.Span.File)) continue;
+
+            foreach (var link in links.Of(module, ast))
+                if (link.Hit is { } hit)
+                {
+                    if (hit.Member is null && ReferenceEquals(ReferenceProvider.Target(hit.Symbol!), symbol))
+                        Add(link.Span, link.Target, 0);
+                    else if (hit.Member is not null && ReferenceEquals(hit.Symbol, symbol))
+                        Add(link.Span, link.Target, 1);
+                    else if (hit.Member is null && hit.Owner is { } owner && ReferenceEquals(owner, symbol))
+                        Add(link.Span, link.Target, 1);
+                }
+
+            var file = ast.Span.File;
+            if (file.IsValid)
+                foreach (var (target, hit, span) in links.OfModuleTextWithSpans(module, ast, sources.GetText(file), file))
+                    if (hit?.Symbol is { } named && hit.Member is null && ReferenceEquals(ReferenceProvider.Target(named), symbol))
+                        Add(span, target, 0);
+        }
+    }
+
+    /// <summary>The label of every named argument <c>name: value</c> that a call to the function
+    /// <paramref name="parameter"/> belongs to writes, or the reason one cannot be found in the
+    /// text. The AST keeps the label as a string without a position, so the text before the argument
+    /// is read: a label is the identifier and the colon right in front of it.</summary>
+    private static string? NamedArgumentLabels(
+        SemanticModel model, Param parameter, string name, List<ReferenceSite> edits)
+    {
+        var sources = model.Compilation.Sources;
+        FunctionDecl? function = null;
+        foreach (var module in model.Compilation.Modules)
+        {
+            function = FunctionOf(model.Compilation.AstOf(module), parameter);
+            if (function is not null) break;
+        }
+        if (function is null || NodeFinder.DeclaredSymbol(model, function) is not { } functionSymbol) return null;
+
+        var callees = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var (use, bound) in model.Types.AllReferences.Concat(model.Binding.All))
+            if (ReferenceEquals(ReferenceProvider.Target(bound), functionSymbol)) callees.Add(use);
+        if (callees.Count == 0) return null;
+
+        foreach (var module in model.Compilation.Modules)
+        {
+            var ast = model.Compilation.AstOf(module);
+            if (model.Compilation.IsSynthesized(ast.Span.File)) continue;
+            foreach (var call in Walk(ast).OfType<CallExpr>())
+            {
+                if (call.ArgumentNames is not { } names || !callees.Contains(call.Callee)) continue;
+                for (var i = 0; i < names.Length && i < call.Arguments.Length; i++)
+                {
+                    if (names[i] != name) continue;
+                    var argument = call.Arguments[i];
+                    var start = call.Parenthesized?.FirstOrDefault(p => ReferenceEquals(p.Argument, argument)).Written is { } written
+                        && written.File.IsValid ? written.Start : argument.Span.Start;
+                    var file = argument.Span.File;
+                    var text = sources.GetText(file);
+
+                    var at = start;
+                    while (at > 0 && char.IsWhiteSpace(text[at - 1])) at--;
+                    if (at == 0 || text[at - 1] != ':') return LabelRefusal(sources, argument.Span, name);
+                    at--;
+                    while (at > 0 && char.IsWhiteSpace(text[at - 1])) at--;
+                    var from = at - name.Length;
+                    if (from < 0 || string.CompareOrdinal(text, from, name, 0, name.Length) != 0
+                        || (from > 0 && (char.IsLetterOrDigit(text[from - 1]) || text[from - 1] == '_')))
+                        return LabelRefusal(sources, argument.Span, name);
+                    edits.Add(new ReferenceSite(file, new Span(file, from, at)));
+                }
+            }
+        }
+
+        return null;
+
+        string LabelRefusal(Core.SourceManager sources, Span at, string name) =>
+            $"the label '{name}:' of the argument at {Where(sources, at)} cannot be found in the text; "
+            + "a rename would leave it behind";
+    }
+
+    private static FunctionDecl? FunctionOf(Node root, Param parameter) =>
+        Walk(root).OfType<FunctionDecl>().FirstOrDefault(f => f.Parameters.Any(p => ReferenceEquals(p, parameter)));
+
+    private static IEnumerable<Node> Walk(Node node)
+    {
+        yield return node;
+        foreach (var child in AstChildren.Of(node))
+        foreach (var inner in Walk(child))
+            yield return inner;
+    }
+
     private static bool IsAlias(ImportBindingSymbol binding) =>
         ReferenceProvider.Target(binding) is { } target and not ModuleSymbol && target.Name != binding.Name;
 

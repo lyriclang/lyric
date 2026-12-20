@@ -963,4 +963,75 @@ public sealed class RenameGapTests : IDisposable
         Assert.Contains("struct P { w: int }", files["app.lyr"]);
         Assert.Contains("Q { w = x } => x", files["app.lyr"]);
     }
+
+    // ------------------------------------------------------------------ lyric#787: forms the issue named
+
+    [Fact]
+    public void A_field_renames_and_writes_out_the_shorthand_initializer()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let x = 1; let p = Point { x, y = 2 }; return p.x + p.y; }\n");
+        var files = Go("app.lyr", "x: int", 0, "width");
+        Assert.Contains("Point { width = x, y = 2 }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_local_renames_apart_from_the_field_of_a_shorthand_initializer()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let x = 1; let p = Point { x, y = 2 }; return p.x + p.y; }\n");
+        var files = Go("app.lyr", "let x", 4, "val");
+        Assert.Contains("Point { x = val, y = 2 }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_and_leaves_the_alias_it_is_imported_as()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("m.lyr", "f()", 0, "f2");
+        Assert.Contains("import app.m { f2 as g }", files["app.lyr"]);
+        Assert.Contains("return g()", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_from_the_name_in_an_aliased_import_leaf()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("app.lyr", "f as g", 0, "f2");
+        Assert.Contains("import app.m { f2 as g }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void An_import_alias_renames_from_the_alias_in_the_clause()
+    {
+        Write("m.lyr", "pub fn f(): int { return 1; }\n");
+        Write("app.lyr", "import app.m { f as g };\nfn main(): int { return g(); }\n");
+        var files = Go("app.lyr", "g }", 0, "h");
+        Assert.Contains("f as h", files["app.lyr"]);
+        Assert.Contains("return h()", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_parameter_renames_with_the_labels_of_the_named_arguments()
+    {
+        Write("app.lyr", "fn conn(host: int): int { return host; }\nfn main(): int { return conn(host: 1); }\n");
+        var files = Go("app.lyr", "host: int", 0, "name");
+        Assert.Contains("conn(name: 1)", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_field_renames_with_the_struct_pattern_that_names_it()
+    {
+        Write("app.lyr", "struct Point { x: int, y: int }\nfn main(): int { let p = Point { x = 1, y = 2 }; let Point { x = v, y } = p; return v + y; }\n");
+        var files = Go("app.lyr", "x: int", 0, "width");
+        Assert.Contains("Point { width = v, y }", files["app.lyr"]);
+    }
+
+    [Fact]
+    public void A_function_renames_with_the_documentation_link_that_names_it()
+    {
+        Write("app.lyr", "/// See [helper].\npub fn helper(): int { return 1; }\nfn main(): int { return helper(); }\n");
+        var files = Go("app.lyr", "helper():", 0, "aid");
+        Assert.Contains("[aid]", files["app.lyr"]);
+    }
 }
