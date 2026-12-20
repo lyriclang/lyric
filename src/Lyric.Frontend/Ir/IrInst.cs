@@ -63,8 +63,11 @@ public sealed record StoreField(TempId Object, TypeId Type, FieldId Field, TempI
 // is something other than "the compiler produced nonsense", and only the second belongs in the
 // verifier.
 public sealed record NewArray(TempId Dest, IrType Element, TempId[] Elements, Span Span) : IrOp(Span);
-public sealed record LoadElem(TempId Dest, TempId Array, TempId Index, IrType Element, Span Span) : IrOp(Span);
-public sealed record StoreElem(TempId Array, TempId Index, TempId Value, Span Span) : IrOp(Span);
+// <c>InBounds</c>: the lowering proved the index is below the array's length from the shape of the
+// loop it stands in (a counted loop up to the array's own length, a walk over its elements), so the
+// back end emits no check. Nothing else sets it, and nothing may set it on a guess.
+public sealed record LoadElem(TempId Dest, TempId Array, TempId Index, IrType Element, Span Span, bool InBounds = false) : IrOp(Span);
+public sealed record StoreElem(TempId Array, TempId Index, TempId Value, Span Span, bool InBounds = false) : IrOp(Span);
 public sealed record ArrayLen(TempId Dest, TempId Array, Span Span) : IrOp(Span);
 /// <summary>A view of the elements <c>[Low, High)</c> of an array or of a view: checked
 /// against the source's length, then a pointer and a length, no copy. <c>Array</c> is the source

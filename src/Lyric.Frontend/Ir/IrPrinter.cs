@@ -162,8 +162,8 @@ public static class IrPrinter
 
         NewArray a => $"{a.Dest}: {TypeStr(new IrArrayType(a.Element))} = newarr " +
                       $"{TypeStr(a.Element)} [{string.Join(", ", a.Elements)}]",
-        LoadElem e => $"{e.Dest}: {TypeStr(e.Element)} = loadelem {e.Array}, {e.Index}",
-        StoreElem e => $"storeelem {e.Array}, {e.Index}, {e.Value}",
+        LoadElem e => $"{e.Dest}: {TypeStr(e.Element)} = loadelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}",
+        StoreElem e => $"storeelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}, {e.Value}",
         ArrayLen a => $"{a.Dest}: i64 = arraylen {a.Array}",
         MakeSlice s => $"{s.Dest}: {TypeStr(new IrSliceType(s.Element))} = mkslice{(s.Chars ? ".chars" : "")} {s.Array}, {s.Low}, {s.High}",
         NewInline n => $"{n.Dest}: {TypeStr(new IrInlineArrayType(n.Element, n.Length))} = newinline "
