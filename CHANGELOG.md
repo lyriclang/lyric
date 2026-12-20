@@ -18,6 +18,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Added
+
+- **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
+  `bench`, `env`, …). Together with `--profile` it is refused. It was `LYR-CLI0003` before.
+
 ---
 
 ## v5.1.1 — 2026-12-18
