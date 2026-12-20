@@ -288,6 +288,16 @@ public static partial class Program
     /// reporting a command line that asks for none.</summary>
     private static BuildProfile? ProfileOf(Dictionary<string, string> values, HashSet<string> flags, Manifest? manifest)
     {
+        if (values.TryGetValue("-j", out var jobs))
+        {
+            if (!int.TryParse(jobs, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count < 1)
+            {
+                Unknown($"'-j' takes the number of C units to compile at once, 1 or more, not '{jobs}'");
+                return null;
+            }
+            CBuild.Jobs = count;
+        }
+        if (flags.Contains("--no-cache")) CBuild.Fresh = true;
         var profileName = values.GetValueOrDefault("--profile")
                           ?? (Environment.GetEnvironmentVariable("LYRIC_PROFILE") is { Length: > 0 } fromEnvironment ? fromEnvironment : "debug");
         BuildProfile profile;

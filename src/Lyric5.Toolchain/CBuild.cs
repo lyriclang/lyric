@@ -175,12 +175,15 @@ public sealed partial class CBuild
     {
         var dirHeaderHashes = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
         var objects = new string[units.Count];
+        // '--no-cache' is the program's units: the runtime's, which nothing of the program changes, stay
+        var fresh = Fresh && of is not null;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Jobs ?? -1 };
         if (units.Count >= 8)
-            Parallel.For(0, units.Count, i => objects[i] = ObjectOf(units[i], dirHeaderHashes));
+            Parallel.For(0, units.Count, options, i => objects[i] = ObjectOf(units[i], dirHeaderHashes));
         else
             for (var i = 0; i < units.Count; i++)
                 objects[i] = ObjectOf(units[i], dirHeaderHashes);
-        var stale = Enumerable.Range(0, units.Count).Where(i => !File.Exists(objects[i])).ToList();
+        var stale = Enumerable.Range(0, units.Count).Where(i => fresh || !File.Exists(objects[i])).ToList();
         if (of is not null) BuildStatus.Units(units.Count, units.Count - stale.Count);
         // the runtime's units count under its own step, which its caller says
         using var step = of is not null && stale.Count > 0
@@ -188,10 +191,10 @@ public sealed partial class CBuild
             : null;
         var errors = new ConcurrentBag<string>();
         var done = 0;
-        Parallel.ForEach(stale, i =>
+        Parallel.ForEach(stale, options, i =>
         {
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            try { CompileTo(units[i], objects[i]); }
+            try { CompileTo(units[i], objects[i], force: fresh); }
             catch (CBuildException exception) { errors.Add(exception.Message); }
             var name = units[i].Shown ?? Path.GetFileName(units[i].Source);
             BuildStatus.SayVerbose("Compiled", $"{name} ({Path.GetFileName(units[i].Source)}) {BuildStatus.Seconds(System.Diagnostics.Stopwatch.GetElapsedTime(started))}");
@@ -208,9 +211,9 @@ public sealed partial class CBuild
     private string ObjectOf(CUnit unit, ConcurrentDictionary<string, byte[]>? dirHeaderHashes = null) =>
         Path.Combine(_cacheDir, "obj", $"{Path.GetFileNameWithoutExtension(unit.Source)}-{CacheKey(unit, dirHeaderHashes)}.o");
 
-    private string CompileTo(CUnit unit, string target)
+    private string CompileTo(CUnit unit, string target, bool force = false)
     {
-        if (File.Exists(target)) return target;
+        if (!force && File.Exists(target)) return target;
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         // Unique per compilation, not per process: builds in one process (parallel tests, a
@@ -632,6 +635,13 @@ public sealed partial class CBuild
     /// linker said as it starts (spec 14 §1.1); <c>null</c>: nowhere. The driver's, for one command:
     /// set before the build and cleared after it.</summary>
     public static TextWriter? Echo { get; set; }
+
+    /// <summary><c>-j</c>: how many C units are compiled at once; <c>null</c>: one per processor.</summary>
+    public static int? Jobs { get; set; }
+
+    /// <summary><c>--no-cache</c>: the program's C units are compiled again, whatever the cache
+    /// holds (the objects it makes are kept as ever).</summary>
+    public static bool Fresh { get; set; }
 
     private static readonly object EchoGate = new();
 

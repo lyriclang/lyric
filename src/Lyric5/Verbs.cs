@@ -36,6 +36,8 @@ internal static class Verbs
     private static readonly Opt Release = new("--release", null, "shorthand for --profile release");
     private static readonly Opt Target = new("--target", "<triple>", "a Tier 1 target (default: this machine)");
     private static readonly Opt CompilerOpt = new("--cc", "<compiler>", "the C compiler to drive: zig, clang, gcc, or a path (default: LYRIC_CC, installed zig, PATH)");
+    private static readonly Opt Jobs = new("-j", "<n>", "compile at most n C units at once (default: one per processor)", Alias: "--jobs");
+    private static readonly Opt NoCache = new("--no-cache", null, "compile the program's C units again instead of taking them from the cache");
     private static readonly Opt Bin = new("--bin", "<name>", "the package's program");
     private static readonly Opt Verbose = new("-v", null, "say each package, each C unit with its time, and each command of the C compiler, the archiver and the linker as it starts", Alias: "--verbose");
     private static readonly Opt Quiet = new("-q", null, "say no status lines: what is compiled, linked and run", Alias: "--quiet");
@@ -54,6 +56,7 @@ internal static class Verbs
     ];
 
     private static readonly Opt[] Building = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Quiet];
+    private static readonly Opt[] Building = [Profile, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Bin, Offline, Locked, Verbose, Quiet];
 
     public static readonly VerbSpec[] All =
     [
@@ -70,6 +73,10 @@ internal static class Verbs
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
         new("bench", "", "build the package's benchmarks in the release profile and run them",
             [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
+            [Profile, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
+             new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
+        new("bench", "", "build the package's benchmarks in the release profile and run them",
+            [Profile, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
             [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
@@ -165,6 +172,13 @@ internal static class Verbs
             }
             var name = arg.Contains('=') ? arg[..arg.IndexOf('=')] : arg;
             var option = verb.Options.FirstOrDefault(o => o.Name == name || o.Alias == name);
+            // a short option with its value attached: -j4
+            if (option is null && !arg.StartsWith("--", StringComparison.Ordinal) && arg.Length > 2
+                && verb.Options.FirstOrDefault(o => o.Value is not null && (o.Name == arg[..2] || o.Alias == arg[..2])) is { } attached)
+            {
+                values[attached.Name] = arg[2..];
+                continue;
+            }
             if (option is null && name == arg && name.StartsWith("--no-", StringComparison.Ordinal)
                 && verb.Options.Any(o => o.Negatable && o.Name == "--" + name[5..]))
             {
