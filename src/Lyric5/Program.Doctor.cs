@@ -33,6 +33,7 @@ public static partial class Program
         found.Add(DoctorWritable("home", home.Root, "set LYRIC_HOME to a directory you may write to"));
         found.Add(DoctorWritable("cache", UserCache.Root, "set LYRIC_CACHE to a directory you may write to"));
         found.AddRange(DoctorDefault(home));
+        found.AddRange(DoctorDebugger(home));
         found.AddRange(DoctorServers(home));
 
         foreach (var finding in found)
@@ -88,6 +89,35 @@ public static partial class Program
         yield return failure is null
             ? new Finding("compiles", "a C unit compiles", false)
             : new Finding("compiles", $"a C unit does not compile: {failure}", true, "run the compiler by hand on a small C file to see why");
+    }
+
+    /// <summary>The debugger <c>lyric dap</c> runs behind itself, on Windows, where it is the lldb the toolchain
+    /// installs: the one <c>LYRIC_LLDB_DAP</c> names, else the installed one — no lldb is a note, as debugging is
+    /// not what a build needs. Elsewhere the system's lldb is the debugger and nothing is said.</summary>
+    private static IEnumerable<Finding> DoctorDebugger(ToolchainHome home)
+    {
+        if (!OperatingSystem.IsWindows()) yield break;
+        var install = $"lyric toolchain install lldb installs lldb {LldbPin.Current.Version}, the one this toolchain debugs with";
+        var named = Environment.GetEnvironmentVariable("LYRIC_LLDB_DAP");
+        if (!string.IsNullOrWhiteSpace(named))
+        {
+            yield return File.Exists(named)
+                ? new Finding("debugger", $"LYRIC_LLDB_DAP names {named}", false)
+                : new Finding("debugger", $"LYRIC_LLDB_DAP names '{named}', and it is not a file", true, "unset it, or name an lldb-dap that exists");
+            yield break;
+        }
+        var version = LldbPin.Current.Version;
+        if (home.IsLldbInstalled(version))
+        {
+            yield return new Finding("debugger", $"lldb {version} in {LyricHome.LldbDirectory(home.Root, version)}", false);
+            yield break;
+        }
+        var other = Directory.Exists(Path.Combine(home.Root, "lldb"))
+            ? Directory.EnumerateDirectories(Path.Combine(home.Root, "lldb")).Select(Path.GetFileName).OfType<string>().FirstOrDefault(home.IsLldbInstalled)
+            : null;
+        yield return other is not null
+            ? new Finding("debugger", $"lldb {other} is installed, and this toolchain debugs with {version}", false, install, Note: true)
+            : new Finding("debugger", "no lldb installed: lyric dap has no debugger here", false, install, Note: true);
     }
 
     /// <summary>Whether the zig <paramref name="found"/> is the <paramref name="pinned"/> version —

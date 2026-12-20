@@ -18,6 +18,8 @@ public static partial class Program
         var adapter = new DapAdapter(Console.OpenStandardInput(), Console.OpenStandardOutput(), new DapAdapterOptions(BuildForDebug)
         {
             LldbScript = Path.Combine(AppContext.BaseDirectory, "lldb", "lyric_lldb.py"),
+            // on Windows the lldb the toolchain manages, where installed: LLVM's own needs a Python it does not bring
+            Backend = new LldbBackend(OperatingSystem.IsWindows() ? Lyric5.Toolchain.LyricHome.InstalledLldbDap(Lyric5.Toolchain.LyricHome.Root) : null),
         });
         return adapter.RunAsync().GetAwaiter().GetResult();
     }

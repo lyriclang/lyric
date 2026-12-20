@@ -334,9 +334,9 @@ public class DapCommandTests
         Assert.Equal($"lldb-dap at '{standIn}' ended as it started (exit 3)", (string?)answer["message"]);
 
         Assert.Equal(
-            "lldb-dap at 'lldb-dap.exe' ended as it started (exit -1073741515, 0xC0000135): a DLL it links is not found — LLVM's lldb links Python (python310.dll for LLVM 20); on Windows lyric dap is measured, not promised — Visual Studio's debugger reads the program's PDB",
+            "lldb-dap at 'lldb-dap.exe' ended as it started (exit -1073741515, 0xC0000135): a DLL it links is not found — LLVM's lldb links Python (python310.dll for LLVM 20); on Windows 'lyric toolchain install lldb' installs an lldb that works — LLVM's own needs a Python it does not bring",
             DapAdapter.EndedMessage("lldb-dap.exe", unchecked((int)0xC0000135)));
-        Assert.EndsWith("(exit -1073740791, 0xC0000409); on Windows lyric dap is measured, not promised — Visual Studio's debugger reads the program's PDB",
+        Assert.EndsWith("(exit -1073740791, 0xC0000409); on Windows 'lyric toolchain install lldb' installs an lldb that works — LLVM's own needs a Python it does not bring",
             DapAdapter.EndedMessage("lldb-dap.exe", unchecked((int)0xC0000409)));
     }
 }
