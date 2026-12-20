@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Measures `lyric check` and `lyric build` (debug profile) on a small package, on the standard
-library and on a large package, cold, warm and after a one-line change in a leaf or in the root
-module, and prints one Markdown table.
+library and on a large package: cold, warm, and after a one-line change at each of several edit
+sites (a module nothing imports, a module nearly everything imports), as a change of a function
+body and as a change of the module's visible surface. Prints one Markdown table.
 
     python3 bench/incremental/measure.py [--runs 3] [--lyric <exe>] [--only small|std|large]
-        [--large <dir> [--large-bin <name>] --large-leaf <path> --large-root <path>]
+        [--std-top <file>] [--std-base <file>]
+        [--large <dir> [--large-bin <name>] --large-site <label>=<relative path> ...]
         [--no-build] [--no-std-edit] [--work <dir>] [--clean] [--json <file>] [--timeout 1800]
 
 Every package is measured in a copy under the work directory; nothing in the original packages or
-in the installed toolchain is ever written. See README.md for the definitions of the scenarios."""
+in the installed toolchain is ever written. See README.md for the scenarios."""
 import argparse, datetime, json, os, pathlib, platform, re, shutil, statistics, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -58,18 +60,77 @@ def run_lyric(exe, args, cwd, timeout, env):
     out = (r.stdout or '') + (r.stderr or '')
     return {'wall': wall, 'exit': r.returncode, 'timeout': False, 'phases': parse_phases(out), 'output': out}
 
-class Package:
-    def __init__(self, key, title, directory, exe, leaf, root, extra_args, src_files):
-        self.key, self.title, self.dir, self.exe = key, title, directory, exe
-        self.leaf, self.root = leaf, root          # relative paths, or None, or a string starting 'n/a'
-        self.extra_args = extra_args
-        self.src_files = src_files                  # the .lyr files that count as the package's modules
+KINDS = ['body', 'signature']
 
-def edit(path):
-    """Appends one private function with a number never used before; returns the original bytes."""
+class Site:
+    """An edit site: a label, the file edited (None when it cannot be edited: `note` says why) and
+    how many modules import it directly and depend on it through any chain of imports."""
+    def __init__(self, label, file, note=None):
+        self.label, self.file, self.note = label, file, note
+        self.direct = self.transitive = None
+
+class Package:
+    def __init__(self, key, directory, exe, sites, extra_args, files, graph):
+        self.key, self.dir, self.exe, self.sites = key, directory, exe, sites
+        self.extra_args = extra_args
+        self.files = files          # the .lyr files that count as the package's modules
+        self.graph = graph          # {module name: (file or None, set of imported names)}
+
+IMPORT = re.compile(r'^\s*import\s+([\w.]+)', re.M)
+
+def scan_imports(path):
+    return set(IMPORT.findall(path.read_text(encoding='utf-8', errors='replace')))
+
+def module_graph(modules):
+    """modules: {name: file}. The imports of each that name another module of the corpus."""
+    graph = {}
+    for name, f in modules.items():
+        graph[name] = (f, {i for i in scan_imports(f) if i in modules and i != name})
+    return graph
+
+def package_name(directory):
+    m = re.search(r'^\s*name\s*=\s*"([^"]+)"', (directory / 'lyric.toml').read_text(encoding='utf-8'), re.M)
+    return m.group(1) if m else directory.name
+
+def package_modules(directory):
+    name, src = package_name(directory), directory / 'src'
+    mods = {}
+    for f in sorted(src.rglob('*.lyr')):
+        mods[name + '.' + '.'.join(f.relative_to(src).with_suffix('').parts)] = f
+    return mods
+
+def dependents(graph):
+    """{module: (direct importers, transitive dependents)}."""
+    rev = {m: set() for m in graph}
+    for m, (_, imps) in graph.items():
+        for i in imps:
+            rev[i].add(m)
+    out = {}
+    for m in graph:
+        seen, todo = set(), list(rev[m])
+        while todo:
+            x = todo.pop()
+            if x in seen: continue
+            seen.add(x)
+            todo.extend(rev[x])
+        seen.discard(m)
+        out[m] = (len(rev[m]), len(seen))
+    return out
+
+def fill_dependents(pkg, names_by_file):
+    deps = dependents(pkg.graph)
+    for site in pkg.sites:
+        if site.file is not None and str(site.file) in names_by_file:
+            site.direct, site.transitive = deps[names_by_file[str(site.file)]]
+
+def edit(path, kind):
+    """Appends one function with a number never used before (private for 'body', public for
+    'signature'); returns the original bytes."""
     original = path.read_bytes()
     probe_counter[0] += 1
-    path.write_bytes(original + b'\n' + f'fn measureProbe{probe_counter[0]}(): int {{ return {probe_counter[0]}; }}\n'.encode())
+    n = probe_counter[0]
+    vis = 'pub ' if kind == 'signature' else ''
+    path.write_bytes(original + b'\n' + f'{vis}fn measureProbe{n}(): int {{ return {n}; }}\n'.encode())
     return original
 
 def count(files):
@@ -118,27 +179,34 @@ def make_std_copy(work, lyric_exe, env, small_dir, timeout):
         return None, None, 'the copied executable did not report a syntax error put into its stdlib5/std/uri.lyr (exit %s)' % r['exit']
     return cexe, target / 'stdlib5', 'the copy reported the syntax error put into its own stdlib5/std/uri.lyr'
 
+def scenario_list(pkg):
+    out = [('cold', None, None), ('warm', None, None)]
+    for site in pkg.sites:
+        for kind in KINDS:
+            out.append((f'edit {site.label} {kind}', site, kind))
+    return out
+
 def measure_package(pkg, commands, runs, timeout, env, results, failures):
     for command in commands:
         args = [command] + pkg.extra_args
-        rewarm = lambda: run_lyric(pkg.exe, args, pkg.dir, timeout, env)
-        for scenario in SCENARIOS:
-            row = {'package': pkg.key, 'command': command, 'scenario': scenario, 'runs': [], 'note': None}
+        plan = scenario_list(pkg)
+        for idx, (name, site, kind) in enumerate(plan):
+            row = {'package': pkg.key, 'command': command, 'scenario': name, 'site': site.label if site else None,
+                   'file': str(site.file) if site and site.file else None, 'kind': kind,
+                   'imported_by': site.direct if site else None, 'transitive': site.transitive if site else None,
+                   'runs': [], 'note': None}
             results.append(row)
-            target = None
-            if scenario in ('leaf', 'root'):
-                rel = pkg.leaf if scenario == 'leaf' else pkg.root
-                if rel is None or rel.startswith('n/a'):
-                    row['note'] = rel or 'n/a (not given)'
-                    continue
-                target = (pkg.dir / rel) if not os.path.isabs(rel) else pathlib.Path(rel)
+            if site is not None and site.file is None:
+                row['note'] = site.note or 'n/a'
+                continue
+            target = site.file if site else None
             original = target.read_bytes() if target else None
             try:
                 for _ in range(runs):
-                    if scenario == 'cold':
+                    if name == 'cold':
                         rmtree(pkg.dir / 'out')
                     elif target is not None:
-                        edit(target)
+                        edit(target, kind)
                     r = run_lyric(pkg.exe, args, pkg.dir, timeout, env)
                     row['runs'].append({k: r[k] for k in ('wall', 'exit', 'timeout', 'phases')})
                     if r['exit'] != 0:
@@ -147,8 +215,8 @@ def measure_package(pkg, commands, runs, timeout, env, results, failures):
             finally:
                 if target is not None:
                     target.write_bytes(original)
-            if target is not None and scenario == 'leaf':
-                rewarm()   # leaves the build state matching the reverted file for the next scenario
+            if target is not None and idx < len(plan) - 1:
+                run_lyric(pkg.exe, args, pkg.dir, timeout, env)   # builds the reverted file: the next scenario starts warm
 
 def record_failure(row, r, failures):
     row.setdefault('failure', {'exit': r['exit'], 'timeout': r['timeout'], 'tail': tail(r['output'])})
@@ -170,21 +238,31 @@ def summarize(row):
     best = min(good, key=lambda r: r['wall'])
     return min(walls), statistics.median(walls), best['phases']
 
-def table(results, packages_shown):
-    head = ['Package', 'Command', 'Scenario', 'wall min', 'wall median'] + PHASES
+def table(results, totals):
+    head = ['Package', 'Command', 'Scenario', 'imported by', 'depends on it (transitive)', 'wall min', 'wall median'] + PHASES
     lines = ['| ' + ' | '.join(head) + ' |', '|' + '|'.join(['---'] * 3 + ['---:'] * (len(head) - 3)) + '|']
     for row in results:
-        if row['note']:
-            cells = [row['note']] + [''] * (len(head) - 4)
-            lines.append('| ' + ' | '.join([row['package'], row['command'], row['scenario']] + cells) + ' |')
-            continue
+        total = totals.get(row['package'])
+        if row['imported_by'] is not None:
+            dep = [str(row['imported_by']), f"{row['transitive']} of {total}"]
+        else:
+            dep = ['', '']
         mn, med, ph = summarize(row)
-        if isinstance(mn, str):
-            cells = [mn] + [''] * (len(head) - 4)
+        if row['note']:
+            cells = [row['note']] + [''] * (len(head) - 6)
+        elif isinstance(mn, str):
+            cells = [mn] + [''] * (len(head) - 6)
         else:
             cells = [fmt(mn), fmt(med)] + [fmt(ph.get(p)) for p in PHASES]
-        lines.append('| ' + ' | '.join([row['package'], row['command'], row['scenario']] + cells) + ' |')
+        lines.append('| ' + ' | '.join([row['package'], row['command'], row['scenario']] + dep + cells) + ' |')
     return '\n'.join(lines)
+
+def pick_std_top(lib_dir, mods):
+    """The std module that no other std module imports; of several, the one with the most lines."""
+    graph = module_graph({f'std.{m}': lib_dir / 'std' / f'{m}.lyr' for m in mods})
+    imported = set().union(*(imps for _, imps in graph.values()))
+    tops = [n for n in graph if n not in imported]
+    return max(tops, key=lambda n: count([graph[n][0]])[1])[len('std.'):] if tops else None
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
@@ -192,11 +270,13 @@ def main():
     ap.add_argument('--runs', type=int, default=3)
     ap.add_argument('--large', help='directory of a large package (skipped when absent)')
     ap.add_argument('--large-bin', help='its [[bin]] to build (passed as --bin)')
-    ap.add_argument('--large-leaf', help='path of the large package\'s leaf module, relative to it')
-    ap.add_argument('--large-root', help='path of the large package\'s root module, relative to it')
+    ap.add_argument('--large-site', action='append', default=[], metavar='LABEL=PATH',
+                    help='an edit site of the large package: a label and a file relative to the package (repeatable)')
+    ap.add_argument('--std-top', help='std module that no other std module imports (file name, e.g. toml.lyr); default: chosen from the import graph')
+    ap.add_argument('--std-base', default='core.lyr', help='std module nearly everything imports (default core.lyr)')
     ap.add_argument('--only', action='append', choices=['small', 'std', 'large'], help='measure only these (repeatable)')
     ap.add_argument('--no-build', action='store_true', help='measure `check` only')
-    ap.add_argument('--no-std-edit', action='store_true', help='run std on the installed toolchain; its leaf row is n/a')
+    ap.add_argument('--no-std-edit', action='store_true', help='run std on the installed toolchain; its top and base sites are n/a')
     ap.add_argument('--work', help='work directory (default: a fresh one under the temp directory)')
     ap.add_argument('--clean', action='store_true', help='remove the work directory at the end')
     ap.add_argument('--json', help='write all raw numbers to this file')
@@ -224,9 +304,15 @@ def main():
         small_copy = work / 'small'
         rmtree(small_copy)
         shutil.copytree(ROOT / 'examples' / 'jsonserver', small_copy, ignore=COPY_IGNORE)
+
+    def package_from_dir(key, directory, exe, sites, extra):
+        mods = package_modules(directory)
+        pkg = Package(key, directory, exe, sites, extra, list(mods.values()), module_graph(mods))
+        fill_dependents(pkg, {str(f): n for n, f in mods.items()})
+        return pkg
+
     if 'small' in only:
-        files = sorted((small_copy / 'src').rglob('*.lyr'))
-        packages.append(Package('small', 'small', small_copy, lyric_exe, 'n/a (one module)', 'src/main.lyr', [], files))
+        packages.append(package_from_dir('small', small_copy, lyric_exe, [Site('top', small_copy / 'src' / 'main.lyr')], []))
 
     if 'std' in only:
         std_exe, std_lib, note = lyric_exe, None, None
@@ -247,9 +333,24 @@ def main():
         rmtree(std_dir)
         (std_dir / 'src').mkdir(parents=True)
         (std_dir / 'lyric.toml').write_text('[package]\nname = "stdall"\nversion = "0.1.0"\n')
-        (std_dir / 'src' / 'main.lyr').write_text(''.join(f'import std.{m};\n' for m in mods) + 'fn main(): void { }\n')
-        leaf = str(lib_dir / 'std' / 'uri.lyr') if std_lib is not None else 'n/a (std not editable with this executable)'
-        pkg = Package('std', 'std', std_dir, std_exe, leaf, 'src/main.lyr', [], [lib_dir / 'std' / f'{m}.lyr' for m in mods])
+        main_file = std_dir / 'src' / 'main.lyr'
+        main_file.write_text(''.join(f'import std.{m};\n' for m in mods) + 'fn main(): void { }\n')
+        top = a.std_top[:-4] if a.std_top and a.std_top.endswith('.lyr') else (a.std_top or pick_std_top(lib_dir, mods))
+        base = a.std_base[:-4] if a.std_base.endswith('.lyr') else a.std_base
+        notes.append(f'std top site: std/{top}.lyr (no other std module imports it); base site: std/{base}.lyr')
+        sites = [Site('main', main_file)]
+        for label, m in (('top', top), ('base', base)):
+            if std_lib is None or m is None or not (lib_dir / 'std' / f'{m}.lyr').exists():
+                sites.append(Site(label, None, 'n/a (std not editable with this executable)'))
+            else:
+                sites.append(Site(label, lib_dir / 'std' / f'{m}.lyr'))
+        corpus = {f'std.{m}': lib_dir / 'std' / f'{m}.lyr' for m in mods}
+        graph = module_graph(corpus)
+        graph['stdall.main'] = (main_file, set(corpus))     # the generated main imports every std module
+        pkg = Package('std', std_dir, std_exe, sites, [], [lib_dir / 'std' / f'{m}.lyr' for m in mods], graph)
+        names = {str(f): n for n, f in corpus.items()}
+        names[str(main_file)] = 'stdall.main'
+        fill_dependents(pkg, names)
         packages.append(pkg)
 
     if 'large' in only and a.large:
@@ -261,8 +362,21 @@ def main():
         rmtree(dst)
         shutil.copytree(src, dst, ignore=COPY_IGNORE)
         extra = ['--offline'] + (['--bin', a.large_bin] if a.large_bin else [])
-        files = sorted((dst / 'src').rglob('*.lyr')) if (dst / 'src').is_dir() else []
-        packages.append(Package('large', 'large', dst, lyric_exe, a.large_leaf, a.large_root, extra, files))
+        sites = []
+        for spec in a.large_site:
+            label, _, rel = spec.partition('=')
+            if not rel or not (dst / rel).is_file():
+                print(f'--large-site {spec}: expected LABEL=PATH with PATH a file of the package', file=sys.stderr)
+                return 2
+            sites.append(Site(label, dst / rel))
+        if not sites:
+            print('--large needs at least one --large-site LABEL=PATH', file=sys.stderr)
+            return 2
+        if (dst / 'src').is_dir():
+            packages.append(package_from_dir('large', dst, lyric_exe, sites, extra))
+        else:
+            print('--large: the package has no src/', file=sys.stderr)
+            return 2
     elif a.only and 'large' in a.only:
         print('--only large without --large: nothing to measure', file=sys.stderr)
 
@@ -275,24 +389,29 @@ def main():
 
     print(f'{version} | {datetime.date.today().isoformat()} | {platform.system()} {platform.release()} | {os.cpu_count()} cores | runs: {a.runs}')
     print()
+    totals = {}
     for pkg in packages:
-        n, l = count(pkg.src_files)
-        what = 'files under the compiler\'s stdlib5/std' if pkg.key == 'std' else 'modules under src/'
+        n, l = count(pkg.files)
+        totals[pkg.key] = len(pkg.graph)
+        what = 'files under the compiler\'s stdlib5/std (plus the generated main)' if pkg.key == 'std' else 'modules under src/'
         print(f'- {pkg.key}: {n} {what}, {l} lines')
     for n in notes:
         print(f'- note: {n}')
     print()
-    print(table(results, packages))
+    print(table(results, totals))
     print()
-    print('Legend: times in seconds, whole process; "wall" is min and median over the runs, the phase columns '
-          'are those of the minimum run. cold = out/ removed first (the toolchain\'s user-level cache is left as it is); '
-          'warm = same command again; leaf = after a one-line change in a module that imports no other module of its package '
-          'and that others import; root = after a one-line change in the entry module that nothing imports.')
+    print('Times in seconds, whole process; wall is min and median over the runs, the phase columns are those of '
+          'the minimum run. cold = out/ removed first (the toolchain\'s user-level cache is left as it is); warm = same '
+          'command again; "edit <site> body" = one private function appended to the site\'s module, "edit <site> signature" = '
+          'one public function appended. "imported by" counts the modules that import the site directly, "depends on it" '
+          'those that reach it through any chain of imports, of the package\'s total.')
+    if 'large' in totals:
+        print('For the large package only its own src/ modules are counted: dependencies and the standard library are not.')
 
     if a.json:
         doc = {'version': version, 'date': datetime.datetime.now().isoformat(timespec='seconds'), 'os': platform.platform(),
                'cpu_count': os.cpu_count(), 'runs': a.runs, 'work': str(work), 'notes': notes, 'elapsed_seconds': elapsed,
-               'packages': {p.key: dict(zip(('modules', 'lines'), count(p.src_files))) for p in packages},
+               'packages': {p.key: {'modules_total': len(p.graph), 'files': count(p.files)[0], 'lines': count(p.files)[1]} for p in packages},
                'results': results}
         pathlib.Path(a.json).write_text(json.dumps(doc, indent=2))
     if a.clean:

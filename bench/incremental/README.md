@@ -1,7 +1,8 @@
 # bench/incremental — check and build, cold, warm and after a one-line change
 
     python3 bench/incremental/measure.py [--runs 3] [--lyric <exe>] [--only small|std|large]
-        [--large <dir> [--large-bin <name>] --large-leaf <path> --large-root <path>]
+        [--std-top <file>] [--std-base <file>]
+        [--large <dir> [--large-bin <name>] --large-site <label>=<relative path> ...]
         [--no-build] [--no-std-edit] [--work <dir>] [--clean] [--json <file>] [--timeout 1800]
 
 Measures a given `lyric` executable (default: `lyric` on PATH) on up to three packages, with
@@ -16,7 +17,8 @@ Markdown table. Python 3, standard library only.
   `main`. Unused-import warnings are expected.
 - **large** — a package kept outside the repository, passed with `--large <dir>`; skipped when
   absent. It is run with `--offline` (git dependencies and `lyric.lock` come from the cache);
-  `--large-bin <name>` selects one `[[bin]]` (`--bin <name>`).
+  `--large-bin <name>` selects one `[[bin]]` (`--bin <name>`). Its edit sites are given with
+  `--large-site <label>=<relative path>`, repeatable.
 
 Every package is copied into the work directory (`--work`, default a fresh directory under the
 temp directory, printed at start; removed at the end with `--clean`), leaving out `out/`, `.git/`
@@ -24,34 +26,35 @@ and `node_modules`. All commands run inside the copies; the originals are never 
 
 ## Scenarios
 
-Per package and command, in this order, each `--runs` times (default 3):
+Per package and command, each `--runs` times (default 3): **cold** (the package's `out/` removed
+first), **warm** (the same command again), and for every edit site two edits:
 
-| Scenario | What happens before the timed command |
-|---|---|
-| cold | the package's `out/` is removed |
-| warm | nothing: the same command again |
-| leaf | one line appended to the leaf module |
-| root | one line appended to the root module |
+- **body**: a private function is appended to the site's module (`fn measureProbe<N>(): int ...`);
+  nothing an importer can see changes.
+- **signature**: a public function is appended (`pub fn measureProbe<N>(): int ...`); the module's
+  visible surface changes.
 
-The **root** module is the entry module that nothing else imports (the top of the import tree);
-the **leaf** module is one that imports no other module of its package and that other modules
-import (the bottom of the tree). For the small package there is one module: it is the root and
-the leaf row reads "n/a". For std the root is the generated `src/main.lyr` and the leaf is
-`std/uri.lyr`; for the large package they are `--large-leaf` and `--large-root`, paths relative to
-the package.
+`N` differs on every edit, so nothing is served from a cache keyed by content. The file is restored
+afterwards, also on failure.
 
-The one-line change is a new private function, `fn measureProbe<N>(): int { return <N>; }`, with
-an `N` that differs on every edit, so nothing is served from a cache keyed by content. The file is
-restored after the scenario (also on failure). An unused private function draws a warning, not an
-error.
+What has to be told apart is how many modules depend on the edited one, so every package has at
+least two sites with opposite effect: a module that nothing imports ("top") and a module that
+imports nothing of its package and that nearly everything imports ("base"). Defaults: small has one
+module, `src/main.lyr`, as its only site; std has the generated `src/main.lyr` ("main"), the std
+module no other std module imports ("top": chosen from the import graph, the largest of several,
+printed at start; `--std-top`) and `std/core.lyr` ("base"; `--std-base`). The table's **imported by**
+column counts the modules of the package's own corpus that import the site directly, **depends on it**
+those that reach it through any chain of imports, out of the corpus total (found by scanning
+`import` lines). For std the corpus is the std modules plus the generated main, which imports all
+of them, so the "top" module shows one importer. For the large package only its own `src/` modules
+are counted, not its dependencies or the standard library.
 
-To edit `std/uri.lyr` without touching the installation, the std package runs on a copy of the
-directory that holds the executable and its `stdlib5/` (all four std scenarios use the copy, so
-they are comparable). The script checks that the copy really uses its own `stdlib5/` by putting a
-syntax error into the copy and expecting the report; if that fails, or with `--no-std-edit`, std
-runs on the executable as given and its leaf row reads "n/a". Children run with
-`LYRIC_TOOLCHAIN=local`, so the executable measured is the one that runs the command and never
-hands it on to another installed toolchain.
+The std sites "top" and "base" edit the toolchain's own `stdlib5/`, so std runs on a copy of the
+directory that holds the executable (all std scenarios use the copy, so they are comparable). The
+script checks that the copy really uses its own `stdlib5/` by putting a syntax error into the copy and
+expecting the report; if that fails, or with `--no-std-edit`, std runs on the executable as given and
+those two sites read "n/a". Children run with `LYRIC_TOOLCHAIN=local`, so the executable measured is
+the one that runs the command and never hands it on to another installed toolchain.
 
 ## What is timed
 
@@ -72,5 +75,5 @@ lines go to stderr, the script continues with the next scenario and exits 1 at t
 
 Paste measured tables here with their date and machine.
 
-| Package | Command | Scenario | wall min | wall median | parsing | analyzing | evaluating | lowering | emitting | compiling | linking |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Package | Command | Scenario | imported by | depends on it (transitive) | wall min | wall median | parsing | analyzing | evaluating | lowering | emitting | compiling | linking |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
