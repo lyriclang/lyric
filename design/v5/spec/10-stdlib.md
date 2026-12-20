@@ -283,7 +283,7 @@ Sprachnachträge eingetragen: 05 K7 (Join-Regel), 05 R7 (`for` schließt `Closea
 | C4 | **`Map`**: `[k]` → `?V`, `[k] = v` (N3), `get`, `getOr(k, d)`, `getOrInsert(k, make)`, `insert(k, v): ?V` (alter Wert), `remove(k): ?V`, `containsKey`, `update(k, f)`, `retain(p)`, `keys/values/entries`, `from(pairs)`; **kein `entry`-Typ**. **Implementierung: Swiss-Table** (offene Adressierung, Gruppen-Metadaten, Last 7/8, Tombstone-Rehash), SipHash-1-3 (K2); `Set` über dieselbe Tabelle. *Review 2026-10-06 (01 B14): die Kontrollwörter in einem Array für sich, Schlüssel und Wert nebeneinander in einem Slot-Array* | Rust hashbrown, Abseil; verworfen: `entry`-API, Robin-Hood |
 | C5 | **`Set`**: Mengenoperationen als **Methoden** `union`, `intersect`, `difference`, `symmetricDifference`, `isSubset/isSuperset/isDisjoint` (B2; 4.x frei); keine Mengen-Operatoren (Tür) | Kotlin, Swift |
 | C6 | **`Deque`** (Ringpuffer): `pushFront/pushBack/popFront/popBack/peekFront/peekBack`, `[i]`, **`Iterable`** vorn→hinten — „a queue is drained, not walked" (4.x) fällt | Rust `VecDeque`, C# `Queue` |
-| C7 | **Concat und Wiederholung als Operatoren** (Maintainer): `+` auf `string`, `T[]` (`Add<Out = T[]>`), `Slice<T>` (`Out = T[]`) → neuer Wert; **`xs * n`** auf `string` und **`extend<T :: [Clone]> T[] :: [Mul<Rhs = int, Out = T[]>]`** — **jeder Slot ein `clone()`** (K5): `[List.new()] * 3` sind drei Listen, ein nicht-`Clone`-Element ist ein Übersetzungsfehler mit Hinweis auf `arrayOf`. Kein `n * xs`. **`arrayOf<T>(n, f: fn(int) -> T): T[]`** bleibt (frische, indexabhängige Elemente); `arrayFilled` fällt (= `[v] * n`). **Inline**: `let buf: uint8[64] = [0] * 64;` — konstantes `n` mit erwartetem `T[N]` baut zur Übersetzungszeit (T13); `T[N] :: [Default]` bedingt (D7-Synthese für Structs mit Array-Feld); `T[]` hat kein `Default` (`[T.default()] * n`) | Rust `vec![x; n]` (verlangt `Clone`), Python `+`/`*`; verworfen: Verbot der Wiederholung (Vorfassung C7, Pythons Alias-Falle — gelöst durch Clone je Slot) |
+| C7 | **Concat und Wiederholung als Operatoren** (Maintainer): `+` auf `string`, `T[]` (`Add<Out = T[]>`), `Slice<T>` (`Out = T[]`) → neuer Wert; **`xs * n`** (seit der Runde „SIMD“ auch auf `T[N]`, 03 SM3) auf `string` und **`extend<T :: [Clone]> T[] :: [Mul<Rhs = int, Out = T[]>]`** — **jeder Slot ein `clone()`** (K5): `[List.new()] * 3` sind drei Listen, ein nicht-`Clone`-Element ist ein Übersetzungsfehler mit Hinweis auf `arrayOf`. Kein `n * xs`. **`arrayOf<T>(n, f: fn(int) -> T): T[]`** bleibt (frische, indexabhängige Elemente); `arrayFilled` fällt (= `[v] * n`). **Inline**: `let buf: uint8[64] = [0] * 64;` — konstantes `n` mit erwartetem `T[N]` baut zur Übersetzungszeit (T13); `T[N] :: [Default]` bedingt (D7-Synthese für Structs mit Array-Feld); `T[]` hat kein `Default` (`[T.default()] * n`) | Rust `vec![x; n]` (verlangt `Clone`), Python `+`/`*`; verworfen: Verbot der Wiederholung (Vorfassung C7, Pythons Alias-Falle — gelöst durch Clone je Slot) |
 | C8 | **Hash-Fähigkeit**: `string`, Tupel, `T[N]` (Inline-Wert), Structs strukturell; **`T[]`, `Slice`, `List`, `Map`, `Set` nicht `Hashable`** (Referenz mit schreibbaren Slots; COL-30 A); `Map<int[], V>` ist ein Übersetzungsfehler an der Aufrufstelle | C#, Java; Rust nur für `[T; N]` — gilt für unser `T[N]` |
 | C9 | **Gleichheit/Anzeige**: `List`, `T[]`, `Slice`, `Set`, `Map`, `Deque` bedingt `Equatable` (elementweise; `Set`/`Map` ordnungsunabhängig); `Debug` automatisch (`[1, 2, 3]`, `{a: 1}`, Strings zitiert); **`Display` explizit konformiert = Debug-Form** (D7 „auf Anfrage"), damit `println("{xs}")` druckt — mit Anführungszeichen um Strings, weil `[a, b]` die Grenzen verlöre | Python/Kotlin (drucken Container); Rust (kein `Display` für `Vec`) verworfen |
 | C10 | **Ordnung**: `sort()` stabil (K3), `sortUnstable()`, `sortBy(cmp: fn(T, T) -> Ordering)`, `sortByKey(f)`; `binarySearch` verlangt `TotalOrder` (`NaN` bräche sie, COL-39 D) | Rust |
@@ -640,6 +640,104 @@ drei Revisionen, jede mit Evaluation), auch wenn `const` selbst Surface ohne Bru
 | B. Übergang: ein `static let` mit einem Initialisierer, den der Interpreter rechnet, erfüllt das `const`-Mitglied mit einer Warnung, bis zur nächsten Major | Kein Bruch in 5.3 | Der Compiler muss einen `static let` zur Übersetzungszeit lesen — gegen 03 KW2 („hängt an der Deklaration, nicht am Initialisierer“) — und zwei Regeln bleiben nebeneinander |
 | C. Nur wo die Länge gebraucht wird: `Digest.size`/`blockSize` und `Integer.bitWidth` werden `const`, `min`/`max`/`epsilon`/`zero`/`one` bleiben `static let` | Kleinster Bruch (ein Interface für die Hälfte der Fälle) | Zwei Arten Konstante im selben Typ; `T[int8.max]` bleibt unschreibbar |
 | D. Die Interfaces bleiben bei `static let`; `const` gibt es in Typen und auf Modulebene, nicht in Interface-Anforderungen | Kein Bruch | Wertparameter ohne Interface-Anbindung: `uint8[D.size]` bleibt unmöglich; K5 der Runde (`const size: int;` im Interface) fällt |
+
+## Nachtrag 2026-12-20 (2) — `std.simd` (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Zielversion 5.3; Maßstab C++26 `std::simd` und
+Highway). Kennungen **SM1–SM19**, V*n* der Runde = SM*n*; die Typregeln stehen in 03 (SM3–SM5,
+SM7), Übersetzung und Laufzeit in 01 (SM10, SM13, SM14, SM16, SM17), die Attribute in 09 (SM11, SM12),
+die Profilfelder in 11 (SM16). Gebaut wird x86-64; jedes andere Ziel rechnet über den skalaren
+Rückfall richtig, nur nicht schneller. Die Wertparameter und `const` sind die der Runde „Konstanten
+und Wertparameter“ (03 KW1–KW11, 08 KW16–KW17).
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM1 | **`Vec<T, const N: int>`** in `std.simd`, ein eigener Typ mit dem Layout und der Ausrichtung von `T[N]`. `T` ist `int8`–`int64`, `uint8`–`uint64`, `float32` oder `float64`; kein `bool`, kein `char`, keine Zeiger. `N` ist eine Zweierpotenz von 1 bis 64 (`comptime assert`, 08 KW17) | Passt auf Register; später ohne Bruch auf jedes `N` erweiterbar, umgekehrt nicht | C++26 (dort 1–64 beliebig) |
+| SM2 | **`Mask<T, N>`**, an den Elementtyp gebunden. Die Ablage ist nicht Teil der Zusage. Umwandeln zwischen Masken gleicher Länge ist eine Methode | AVX2 will die Maske als Vektor in Elementbreite, AVX-512 als Bitfeld | C++26, Rust |
+| SM6 | **Die Sicht `lanes`** über `T[]` und `Slice` (der Name des Typs der Sicht ist offen): jede Operation liefert sofort ein **neues Array**; dazu die Formen `+= -= *= /=` in-place. Ungleiche Längen brechen zur Laufzeit ab. Die Prüfung aus 03 SM5 gilt je Operation; das Zielarray kann bei einem Überlauf schon beschrieben sein. Der Ausdruck `xs.lanes * 2.0 + zs.lanes` legt also ein Zwischenarray an | Einfach; wer es vermeiden will, schreibt die Schleife über `Vec` | NumPy |
+| SM8 | **Laden und Speichern sind immer unausgerichtet**; strengere Ausrichtung über `@Align` (09, offen). `load`, `store`, `gather`, `scatter` prüfen die Grenzen; die Formen mit `Unchecked` stehen in `unsafe` (11 X4). `loadPartial` liefert Vektor und Maske für den Rest am Ende | Folgt aus SM1 (kostenlose Umdeutung, 03 SM7); Linie wie das geplante `std.raw`. Der erste Slice misst, ob die unausgerichtete Form etwas kostet | — |
+| SM9 | **Maskenvergleiche sind Methoden** (`eq ne lt le gt ge`); `==` bleibt `bool` | `==` kommt aus `Equatable` und liefert `bool` (04 D6). Uhr: nach dem ersten SIMD-Slice wird an echtem Code geprüft, ob Vergleichsoperatoren lohnen | — |
+| SM15 | **Native Breite über einen gewöhnlichen Wertparameter**: `simd.nativeLanes<T>` ist eine `const` (03 KW1), die je Fassung (09 SM11) den Wert ihres Befehlssatzes hat, außerhalb einer Fassung den der Basis. Kein zweiter Vektortyp. Zur Schreibweise siehe den Befund in 03 | Kein Mechanismus neben Wertparametern und Fassungen | nicht Highways Tags |
+| SM18 | **Roher Zugriff in `std.simd.x86`**, erzeugt aus einer eingecheckten Befehlsliste, mit den Namen von Intel (`mm256_sad_epu8`); der Namens-Lint (N1) überspringt das Modul. Dieselben `Vec` und `Mask` wie die portable API. Nicht `unsafe`, solange kein Zeiger im Spiel ist; der Aufruf verlangt den Befehlssatz (09 SM12). Umfang: bis AVX2 vollständig, AVX-512 mit dem AVX-512-Slice. Später `std.simd.arm` | Handbuch, Anleitungen und C-Code passen ohne Nachschlagen | Rust `core::arch` |
+| SM19 | **Namen der portablen API**: Maske `any all none count first`, verknüpft mit `& \| ^ !`; Auswahl `mask.select(a, b)`; Anlegen `splat from load iota`; Reduktionen `sum product min max`, bei Ganzzahlen `and or xor` (Reihenfolge der Gleitkomma-Reduktionen: 01 SM10); Umordnen `shuffle reverse rotate interleave split concat`; Umwandeln `cast<U>()` (Werte) und `bitCast<U>()` (Bits) | Der erste Slice soll nicht raten | — |
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| Jede Länge von 1 bis 64 | aufgefüllte Register; Reduktionen und Vergleiche müssten maskieren |
+| `Mask<N>` ohne Elementtyp | Umwandeln vor jedem Gebrauch auf AVX2 |
+| `Vec` auf Registerbreite ausgerichtet | bräche die kostenlose Umdeutung (03 SM7) |
+| Ein eigener Vektortyp ohne Länge für die native Breite | ein Mechanismus neben Wertparametern (SM15) |
+| Eigene Namen für Plattformbefehle | Handbuch und C-Code passten nicht mehr (SM18) |
+
+**Türen, mit Uhr.**
+
+| Tür | Uhr |
+|---|---|
+| NEON (`std.simd.arm`) | nach 5.3, ohne Änderung der API |
+| SVE und RVV: die Breite steht erst zur Laufzeit fest. Festgehalten ist nur der Weg — derselbe Kern mit einer garantierten festen Breite, größere über die Laufzeitauswahl | entschieden, wenn ARM an der Reihe ist |
+| Vergleichsoperatoren statt Methoden (SM9) | nach dem ersten SIMD-Slice |
+| Ausdrücke auf der Sicht, die erst bei der Zuweisung rechnen (SM6) | keine |
+
+**Bau** (Plan 5.3): S1 portabel (SM1–SM10, SM17, SM19) · S2 Sicht und Umdeutung (SM6, SM7) · S3 x86-64
+bis AVX2 · S4 Laufzeitauswahl (SM11–SM14) · S5 AVX-512 · S6 roher Zugriff (SM18) · S7 native Breite
+(SM15). Gestrichen wird notfalls von hinten.
+
+**Befund (1): `min` und `max` bei NaN, heute** (gemessen mit `lyric` 5.1.1). Die skalaren sind freie
+Funktionen in `std.math` (`stdlib5/std/math.lyr`, Zeilen 57–66) und nicht an `Float` oder `Ordered`
+gebunden:
+
+```
+pub fn min<T :: [Ordered]>(a: T, b: T): T { return if (b < a) b else a; }
+pub fn max<T :: [Ordered]>(a: T, b: T): T { return if (b > a) b else a; }
+```
+
+Ihre Doku sagt: „Returns `a` when the two are equal, and when they are unordered (a NaN).“ Die Folge
+ist **asymmetrisch**, mit `nan = float.nan`: `min(nan, 1.0)` ist `nan`, `min(1.0, nan)` ist `1.0`;
+ebenso `max`. Bei gleichen Werten gewinnt `a`, auch bei den Nullen mit Vorzeichen: `min(-0.0, 0.0)`
+ist `-0.0`, `min(0.0, -0.0)` ist `0.0`. Das ist weder C's `fmin` (die Zahl gewinnt gegen NaN) noch
+IEEE `minimum` (NaN gewinnt immer). SM10 sagt, `Vec.min`/`Vec.max` verhielten sich bei NaN „wie die
+skalaren“; das heißt: das Ergebnis hängt von der Reihenfolge der Operanden ab, und die Reduktion
+`min` über ein Array von `float` liefert je nach Lage des NaN eine Zahl oder NaN. Die
+x86-Befehle `minps`/`maxps` geben bei NaN den zweiten Operanden zurück (`minps(x, y)` ist `x < y ? x : y`),
+`min(a, b)` ist hier `b < a ? b : a`, also `minps(b, a)`: die Übereinstimmung geht mit vertauschten
+Operanden, auch bei den Nullen. Das ist hergeleitet, nicht gemessen; es gehört in den Bitgleichheits-Test
+von SM17. Offen ist, **ob das die gewollte Regel ist** oder ob SM10 sie ändert (eine Entscheidung des
+Maintainers, kein Teil dieses Textes). Die Doku der skalaren sagt es schon; ob ein Lint oder ein
+Hinweis an `std.math.min` für Gleitkomma-Aufrufer wünschenswert wäre, ebenfalls.
+
+**Befund (2): wie `sqrt`, `abs`, `fma`, `floor`, `ceil`, `round`, `trunc` heute gesenkt werden.**
+
+| Funktion | Heute in `stdlib5/std/math.lyr` | Im erzeugten C | Zur Übersetzungszeit |
+|---|---|---|---|
+| `sqrt`, `floor`, `ceil`, `round`, `trunc` | `asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x)` über `extern "C" fn libmSqrt(x: float): float = "sqrt";` (Zeilen 116–139, 256–260); ein `float32` rechnet in `float` und rundet einmal | `CEmitter.AppendForeignImports` (`src/Lyric5.Compiler/CEmitter.cs:978–990`) schreibt `extern double lyr_c_sqrt(double) __asm__(LYR_C_SYMBOL("sqrt"));` und ruft `lyr_c_sqrt(…)`: ein Aufruf eines Symbols mit Namensetikett, kein `sqrt` aus `math.h` und kein `__builtin_sqrt` | `Natives.cs:363–388`: `Math.Floor`, `Math.Ceiling`, `Math.Truncate`, `Math.Sqrt`, ein eigenes `C:round` |
+| `abs` | Lyric: `if (x < T.zero) { return -x; } return if (x == T.zero) T.zero else x;` für jedes `Signed` (Zeile 229); `abs(-0.0)` ist `0.0`, `abs(nan)` ist `nan` | gewöhnlicher Vergleich und Negation, kein `fabs` | — |
+| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
+| `min`, `max` | siehe Befund (1) | `if` auf zwei Vergleichen | — |
+
+Vorversuch (nur Verhältnisse, siehe oben): in dieser Form erreicht `-fno-math-errno` den Gewinn
+nicht; `sqrt` über `lyr_c_sqrt` blieb bei rund 36 ms je 16.384 × 1000 Elemente, der Aufruf von
+`math.h`-`sqrt` fiel mit dem Flag auf rund 18 ms, `__builtin_sqrt` ebenso. Ob das auf Linux, macOS
+und AArch64 gleich ist, wurde nicht gemessen. SM17 (01) senkt die neun Funktionen als eingebaute
+Operationen; sein Bitgleichheits-Test hat damit zwei Seiten: die heutige Senkung und `-O2`, und die
+Fälle aus Befund (1).
+
+**Befund (3): die fünf offenen Messungen und der Slice, der sie liefert.** Die Runde nennt die Fragen;
+die Zuordnung zu den Slices der Bau-Liste ist die dieses Textes und kein Beschluss.
+
+| # | Frage | Slice | Wie |
+|---|---|---|---|
+| 1 | Kostet die unausgerichtete Form auf den Zielen etwas (SM8)? | S1 (die Zielmessung für x86-64 bei S3) | Schleife über `load`/`store` an ausgerichteten und versetzten Adressen, 3 Ziele, mit Kontrolllauf |
+| 2 | Bringt `x86-64-v2` an den eigenen Benchmarks etwas (SM16)? | S3, vor dem Wechsel der Vorgabe | `bench/` mit `targetCpu` gegen Basis; das Ergebnis entscheidet, ob die Vorgabe wechselt. **Vorversuch:** `popcount` rund 1,6-fach, Zeichen zählen rund 1,6-fach, `sqrt` nichts |
+| 3 | Wie verhalten sich die skalaren `min`/`max` bei NaN (SM10)? | beantwortet (Befund 1); offen bleibt die Entscheidung und der Test | Testfälle aus Befund 1 in S1 |
+| 4 | Bleiben die neun Funktionen aus SM17 bitgleich zur heutigen Senkung? | S1 | Ein Test je Funktion: Eingaben aus Randfällen (NaN, ±0, ±∞, Subnormale, Halbwerte bei `round`) gegen die heutige Senkung, skalar und je Lane; für `fma` ohne heutige Senkung gegen die exakte Rechnung |
+| 5 | Die Zahlen aus den Vorversuchen (3,4-fach; 4–11 %) stammen aus einem Bericht und sind nicht unabhängig nachgestellt | S1 für die Prüfkosten (SM5); S4 für den ABI-Bruch (SM14) | eigener Lauf auf Linux, macOS und Windows, mit den drei Fassungen aus dem Bericht und je einem Kontrolllauf |
+
+**Weitere Lücken im Text der Runde** (Befund, nicht entschieden): `@Align` (SM8) und `@Float {
+reassociate }` (01 SM10) sind in keinem Bereich des Designs definiert; `std.raw`, auf das SM8 sich
+beruft, ist selbst noch Gegenstand einer Runde; 08 Y1 führt `unsafe` unter „Bewusst nicht“, obwohl 11 X4
+es als kontextuelles Wort eingeführt hat.
 
 ---
 
