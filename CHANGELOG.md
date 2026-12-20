@@ -26,6 +26,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   a file of the version, and refuses naming it (`lyric 5.1.0 is in use by lyric (pid 4711)`, `LYR-CLI0025`, exit 2).
   `--force` renames the directory and removes the version; what the process still holds is deleted by the next
   `lyric toolchain` command. Linux and macOS delete a running file without complaint and behave as before.
+- **A status line no longer lands inside an error line:** a report is written in pieces — its code, then its message — and
+  the build's status lines (`Linking app …`) come from another thread, so one could split the other
+  (`error[LYR-PKG0002]     Linking app (…)` and the message after it). The driver now passes the standard error on
+  line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
+  appears as it is drawn.
 
 ---
 

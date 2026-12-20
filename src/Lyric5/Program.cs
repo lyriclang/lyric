@@ -25,6 +25,11 @@ public static partial class Program
     public static int Drive(string[] args)
     {
         var given = args;
+        // a report is written in pieces and the status lines come from other threads: a line of the
+        // one must not land inside the other
+        var plain = Console.Error;
+        var whole = new WholeLineWriter(plain);
+        Console.SetError(whole);
         try
         {
             if (TakeRenderOptions(ref args, out var lints, out var toolchain) is { } refused) return refused;
@@ -38,6 +43,11 @@ public static partial class Program
         catch (Exception crash)
         {
             return Crashed(crash, given);
+        }
+        finally
+        {
+            whole.FlushAll();
+            Console.SetError(plain);
         }
     }
 
