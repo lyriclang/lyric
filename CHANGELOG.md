@@ -18,6 +18,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
 
+### Added
+
+- **`lyric doctor`:** looks at what a build needs and says what is wrong — the C compiler found, of the zig version this
+  toolchain is tested with, and able to compile a C unit; the home and cache directories writable; the default toolchain
+  installed and its `bin` on the PATH; no process of an older toolchain still running (a language server an editor started
+  before an update) — one line each, `ok` or `problem` with a `= help:` line, and exit 1 where anything is wrong.
+
 ---
 
 ## v5.1.1 — 2026-12-18

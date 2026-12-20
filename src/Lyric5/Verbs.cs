@@ -112,6 +112,7 @@ internal static class Verbs
         new("toolchain", "<install|list|default|remove|update> [<version>|zig]",
             "install toolchains side by side under LYRIC_HOME (install dev, stable or a version — or zig, the C compiler), list them, say or set the default, remove one, update the default to the newest of its channel",
             [new("--available", null, "with list: the versions the channels offer, not the ones installed")]),
+        new("doctor", "", "check what a build needs and say what is wrong: the C compiler and its version, the home and cache directories, the default toolchain, servers of older versions; exit 1 on a problem", []),
         new("explain", "<code>","what a diagnostic code or a lint means, with a wrong and a right program", []),
         new("completions", "<bash|zsh|fish|pwsh>", "print the shell's completion script for these verbs and options", []),
         new("version", "", "the toolchain and the C compiler it found", []),
