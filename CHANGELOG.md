@@ -53,6 +53,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   answered with why (the exit of lldb-dap) and the session is ended.
 - **Two builds in one process no longer share their status and C-build state** (lyric#801, lyric#876): the status lines' writer, times and counters, and `-v`, `-j` and `--no-cache`, belong to the build's own flow of execution instead of static fields. The summary of a build could throw `Collection was modified` (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (`u0.c`) said its `Compiled` line into the verbose build of `DriverTests`, and one build's `--no-cache` made a concurrent build compile everything again.
 - **`lyric dap` on Windows shows the source where the program stops, and a string as its text:** a PDB names a file of the package as `C:\app\src\main.lyr`, a file that is nowhere; the adapter now writes the package's place into the frames, breakpoints and breakpoint events it passes on, so the editor opens the file. A string showed `""` because a PDB has no `bytes` member of `LyrStr` and no `data` member of `LyrArr` (DWARF has); the display script now reads the text and the elements behind `len`. Linux and macOS are unchanged.
+
+- **A module-level binding takes its literal from its annotation:** `let xs: float32[] = [0.5];` at the top of a module
+  was `LYR-SEM0001` (`cannot assign 'float[]' to 'float32[]'`) while the same line in a function checked. Module-level
+  `let` and `var` now type their initializer against the annotation, as a local binding does (`uint8[]`, a nested
+  `int16[][]`, a tuple of sized numbers).
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
