@@ -30,6 +30,11 @@ public class LldbInstallTests
             }
             foreach (var member in LldbPin.Members) Add($"bin/{member}", $"the bytes of {member}");
             Add("bin/lldb.exe", "not kept");
+            Add("python/lib/python3.14/os.py", "the library");
+            Add("python/lib/python3.14/site-packages/lldb/__init__.py", "the lldb module");
+            Add("python/lib/python3.14/test/test_os.py", "not kept");
+            Add("python/lib/python3.14/json/tool/x.py", "kept");
+            Add("python/include/python3.14/Python.h", "not kept");
             Add("LICENSE.TXT", "LLVM licence");
             Add("python/LICENSE.txt", "PSF licence");
             Add("x86_64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt", "winpthreads licence");
@@ -62,6 +67,11 @@ public class LldbInstallTests
         Assert.Equal("LLVM licence", File.ReadAllText(Path.Combine(dir, "licenses", "LLVM-LICENSE.TXT")));
         Assert.Equal("PSF licence", File.ReadAllText(Path.Combine(dir, "licenses", "Python-LICENSE.txt")));
         Assert.Equal("winpthreads licence", File.ReadAllText(Path.Combine(dir, "licenses", "winpthreads-COPYING.txt")));
+        Assert.Equal("the library", File.ReadAllText(Path.Combine(dir, "python", "lib", "python3.14", "os.py")));
+        Assert.Equal("the lldb module", File.ReadAllText(Path.Combine(dir, "python", "lib", "python3.14", "site-packages", "lldb", "__init__.py")));
+        Assert.True(File.Exists(Path.Combine(dir, "python", "lib", "python3.14", "json", "tool", "x.py")));
+        Assert.False(File.Exists(Path.Combine(dir, "python", "lib", "python3.14", "test", "test_os.py")), "a test of Python was kept");
+        Assert.False(Directory.Exists(Path.Combine(dir, "python", "include")), "Python's headers were kept");
         Assert.Contains(pin.Sha256, File.ReadAllText(Path.Combine(dir, "source.json")));
         Assert.Empty(Directory.GetDirectories(home.Toolchains));
 
@@ -98,6 +108,19 @@ public class LldbInstallTests
         Assert.Contains("libunwind.dll", refused.Message);
         Assert.False(Directory.Exists(LyricHome.LldbDirectory(home.Root, "9.9.9")));
         Assert.Empty(Directory.GetDirectories(home.Toolchains));
+    }
+
+    [Fact]
+    public void An_archive_without_the_lldb_python_module_is_refused_and_nothing_is_left()
+    {
+        var archive = Archive(without: "python/lib/python3.14/site-packages/lldb/__init__.py");
+        using var server = new MirrorServer(TestDirectories.Fresh("lyric5-lldb-mirror-"));
+        server.Served[$"/{Package}.zip"] = archive;
+        var home = FreshHome();
+
+        var refused = Assert.Throws<ToolchainException>(() => Fetch(PinOf(archive, server.Address), server).Install(home));
+        Assert.Equal("LYR-CLI0024", refused.Code);
+        Assert.False(Directory.Exists(LyricHome.LldbDirectory(home.Root, "9.9.9")));
     }
 
     [Fact]

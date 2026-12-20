@@ -7,8 +7,9 @@ namespace Lyric5.Build;
 /// <summary>
 /// <c>lyric toolchain install lldb</c> (Windows): the lldb this toolchain pins, taken from the
 /// project's own archive — its name, size and SHA-256 are the pin's, so a changed archive is refused —,
-/// of which only the eight files lldb-dap needs are kept, unchanged, with the licence texts of what they
-/// are made from, in <c>lldb/&lt;version&gt;/</c> under the home, shared by every toolchain that pins it.
+/// of which only the eight files lldb-dap needs and the Python library its script interpreter loads
+/// (<c>python/lib/python3.14</c>, without its tests and tools; lldb has no Python without it) are kept,
+/// unchanged, with the licence texts of what they are made from, in <c>lldb/&lt;version&gt;/</c> under the home, shared by every toolchain that pins it.
 /// It is unpacked beside the toolchains and moved into place only when all of it holds; a folder
 /// of the version that is there is never fetched again. <c>LYRIC_LLDB_MIRROR</c> names another server
 /// for the directory the archive is served from.
@@ -36,7 +37,7 @@ public sealed class LldbFetch
     }
 
     /// <summary>What the install takes from the network, said before it does: the version, the archive, its size.</summary>
-    public string Plan => $"lldb {_pin.Version}: {_pin.File} ({_pin.Size / 1048576.0:0} MB) from {_base}; the eight files lldb-dap needs are kept, with their licences";
+    public string Plan => $"lldb {_pin.Version}: {_pin.File} ({_pin.Size / 1048576.0:0} MB) from {_base}; the eight files lldb-dap needs and the Python library of its scripts (about 32 MB) are kept, with their licences";
 
     private static string Top(string file) => file.EndsWith(".zip", StringComparison.Ordinal) ? file[..^4] : file;
 
@@ -86,6 +87,7 @@ public sealed class LldbFetch
             Directory.CreateDirectory(Path.Combine(tree, "licenses"));
             foreach (var member in LldbPin.Members) Take(zip, $"{top}/bin/{member}", Path.Combine(tree, "bin", member));
             foreach (var (from, to) in Licences) Take(zip, $"{top}/{from}", Path.Combine(tree, "licenses", to));
+            TakeLibrary(zip, $"{top}/{LldbPin.PythonLibrary}/", Path.Combine(tree, LldbPin.PythonLibrary.Replace('/', Path.DirectorySeparatorChar)));
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -108,6 +110,31 @@ public sealed class LldbFetch
             json.WriteEndObject();
         }
         File.WriteAllBytes(Path.Combine(tree, "source.json"), bytes.ToArray());
+    }
+
+    /// <summary>What of the Python library lldb's interpreter does not need: tests, the installer, the IDE and its demos.</summary>
+    private static readonly string[] LibrarySkipped = ["test/", "tests/", "ensurepip/", "idlelib/", "tkinter/", "turtledemo/", "config-3.14/", "pydoc_data/", "venv/", "lib2to3/"];
+
+    /// <summary>The library under <paramref name="prefix"/> written to <paramref name="to"/>, of the same layout: lldb
+    /// finds its Python beside the folder of its DLLs, as <c>python/lib/python3.14</c>, with the <c>lldb</c> module in
+    /// <c>site-packages</c>. A name that leaves the folder is a broken archive.</summary>
+    private void TakeLibrary(ZipArchive zip, string prefix, string to)
+    {
+        var any = false;
+        foreach (var entry in zip.Entries)
+        {
+            if (!entry.FullName.StartsWith(prefix, StringComparison.Ordinal) || entry.FullName.EndsWith('/')) continue;
+            var relative = entry.FullName[prefix.Length..];
+            if (relative.Split('/').Contains("..") || relative.Contains('\\') || Path.IsPathRooted(relative))
+                throw new ToolchainException("LYR-CLI0024", $"{_pin.File} holds a name that leaves its folder: {entry.FullName}", "nothing was installed");
+            if (LibrarySkipped.Any(skipped => relative.StartsWith(skipped, StringComparison.Ordinal) || relative.Contains("/" + skipped, StringComparison.Ordinal))) continue;
+            var target = Path.Combine(to, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target);
+            any = true;
+        }
+        if (!any || !File.Exists(Path.Combine(to, "site-packages", "lldb", "__init__.py")))
+            throw new ToolchainException("LYR-CLI0024", $"{_pin.File} holds no {prefix}site-packages/lldb", "nothing was installed");
     }
 
     /// <summary>The entry <paramref name="name"/> written to <paramref name="to"/>, a fixed path of ours.</summary>
