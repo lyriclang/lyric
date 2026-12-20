@@ -17,6 +17,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **A mistyped verb, option or toolchain action is answered with the nearest that exists:** `lyric bild` says
   `unknown verb 'bild'; did you mean 'build'?`, `lyric build --no-lt` `did you mean '--no-lto'?`, and
   `lyric toolchain remov` `did you mean 'remove'?`. Where nothing is near, the message stays as it was.
+- **A bare `lyric` says a few lines, not sixty:** the version, the eight verbs a day's work starts with, and where the rest
+  is. `lyric help` and `lyric --help` still print every verb and option.
 
 ### Fixed
 

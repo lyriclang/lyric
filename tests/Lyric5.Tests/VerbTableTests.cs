@@ -78,6 +78,21 @@ public class VerbTableTests
         Assert.Equal(2, both);
         Assert.Contains("'--release' is '--profile release', and '--profile debug' is given as well", refused);
         Assert.Contains("--release", RunRaw("help", "build").Out);
+    public void A_bare_lyric_says_the_short_help_and_help_the_long_one()
+    {
+        var (exit, shortHelp, _) = RunRaw();
+        Assert.Equal(0, exit);
+        var lines = shortHelp.TrimEnd().Split('\n');
+        Assert.True(lines.Length <= 16, $"{lines.Length} lines");
+        Assert.StartsWith("lyric ", lines[0]);
+        Assert.Contains("lyric help lists every verb", shortHelp);
+        foreach (var verb in new[] { "new", "build", "run", "test", "check", "fmt" }) Assert.Contains($"\n  {verb} ", shortHelp);
+        Assert.DoesNotContain("options of every verb", shortHelp);
+
+        var (_, longHelp, _) = RunRaw("help");
+        Assert.Contains("options of every verb", longHelp);
+        Assert.True(longHelp.Split('\n').Length > 40);
+        Assert.Equal(longHelp, RunRaw("--help").Out);
     }
 
     [Fact]

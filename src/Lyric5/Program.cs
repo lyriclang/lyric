@@ -33,7 +33,11 @@ public static partial class Program
         try
         {
             if (TakeRenderOptions(ref args, out var lints, out var toolchain) is { } refused) return refused;
-            if (args.Length == 0) return Usage(Console.Out, 0);
+            if (args.Length == 0)
+            {
+                Verbs.ShortUsage(Console.Out, DisplayVersion());
+                return 0;
+            }
             if (Switch(args, given, toolchain) is { } handedOn) return handedOn;
             var exit = Dispatch(args, lints, toolchain);
             // the JSON form closes with the count (16 §4); 'run' said it before its program ran
