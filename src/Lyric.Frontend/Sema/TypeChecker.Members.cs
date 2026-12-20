@@ -163,7 +163,7 @@ public sealed partial class TypeChecker
         string? unimported = null;
         var hiddenHere = TypeFacts.SymbolOf(targetType) is { } owner ? HiddenCandidate(owner, mem.Member, out unimported) : null;
         _de.Report("LYR-SEM0012", Severity.Error, instMemberAt, $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
-            [.. new[] { hiddenHere ?? HiddenBlockMember(baseType, mem.Member), ImportNote(unimported) }.OfType<DiagnosticNote>()]);
+            [.. new[] { hiddenHere ?? HiddenBlockMember(baseType, mem.Member) ?? UnloadedBlockMember(baseType, mem.Member), ImportNote(unimported) }.OfType<DiagnosticNote>()]);
         return LyrType.Error;
     }
 
@@ -895,7 +895,7 @@ public sealed partial class TypeChecker
         // A blanket block's member, asked last: the receiver binds its parameter.
         var receiver = _memberReceiver is GenericInstance own && ReferenceEquals(own.Definition, ts) ? own : SelfType(ts);
         if (BlanketMember(receiver, member, span) is { } blanket) return blanket;
-        var hidden = HiddenCandidate(ts, member, out var unimported) ?? HiddenBlockMember(receiver, member);
+        var hidden = HiddenCandidate(ts, member, out var unimported) ?? HiddenBlockMember(receiver, member) ?? UnloadedBlockMember(receiver, member);
         var near = NameSuggestion.Note(member, MemberFacts
             .OfInstance(_comp, _binding, ts, _currentModule)
             .Select(candidate => candidate.Symbol.Name));

@@ -5272,7 +5272,7 @@ summary = "A member access `x.name` names no field, method or element of the val
 explanation = '''
 A member comes from the type's declaration, from its conformances, or from an `extend` block in scope. A block of methods is in scope where its module is imported, whatever the import names: `import std.io;` brings `writeAll` to everything that is a `Writer`. Built-in members such as an array's `length()` are methods and are called.
 
-Correct the name, call the method, or import the module of the block that adds the member; the error names that module where the program already holds it. A module nothing in the program imports is not read, so its blocks cannot be named.
+Correct the name, call the method, or import the module of the block that adds the member; the error names that module, and writes the import as a suggestion. It looks in the modules the program holds, and where none explains the member, in the files of the standard library and of the package that nothing imports: a public method of a block on the same type, by name. That is a hint, not a proof that the block applies to this value.
 '''
 wrong = '''
 fn main(): void {
