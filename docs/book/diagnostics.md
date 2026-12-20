@@ -25,8 +25,11 @@ error[LYR-SEM0001]: cannot assign 'int' to 'float'
   |               -----   ^^^^^^^^^
   |               |
   |               expected 'float' here
+help: cast explicitly with 'as float'
+ --> src/main.lyr:3:23
   |
-  = help: cast explicitly with 'as float'
+3 |     let half: float = (count / 2) as float;
+  |                       ~~~~~~~~~~~~~~~~~~~~
 ```
 
 Every diagnostic has the same parts:
