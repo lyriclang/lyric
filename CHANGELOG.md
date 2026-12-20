@@ -60,6 +60,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Added
 
+- **"Implement missing members" writes the constants an interface requires** (lyric#786): a `static let label: string;` of
+  the interface is written into the conforming type with the interface's own type and `panic(\"not written yet\")`
+  for the value, as the method stubs stop. An associated type (`type Item;`) is still left to the author: no type
+  stands for it that is not a guess.
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked

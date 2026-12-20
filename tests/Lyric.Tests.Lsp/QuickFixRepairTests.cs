@@ -344,3 +344,45 @@ public sealed partial class CodeActionTests
         Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Import '", StringComparison.Ordinal));
     }
 }
+
+public sealed partial class CodeActionTests
+{
+    // ---- the constants an interface requires (lyric#786)
+
+    [Fact]
+    public async Task A_required_static_let_is_written_with_the_interfaces_type_and_a_value_that_stops()
+    {
+        var (after, action) = await Repaired(
+            "interface Named { static let label: string; }\nstruct S :: [Named] { x: int, }\nfn main(): void { }\n",
+            "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains("static let label: string = panic(\"not written yet\");", after);
+        Assert.False(action.GetProperty("isPreferred").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_required_static_let_of_self_is_written_with_self()
+    {
+        var (after, _) = await Repaired(
+            "interface Zero { static let zero: Self; }\nstruct S :: [Zero] { x: int, }\nfn main(): void { }\n",
+            "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains("static let zero: Self = panic(\"not written yet\");", after);
+    }
+
+    [Fact]
+    public async Task A_static_let_the_type_already_has_is_not_written_again()
+    {
+        var (_, actions) = await ActionsFor(
+            "interface Named { static let label: string; }\nstruct S :: [Named] { x: int, static let label: string = \"s\"; }\nfn main(): void { }\n");
+        Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_associated_type_is_left_to_the_author_whatever_else_is_written()
+    {
+        var program = "interface Bag { type Item; fn size(): int; }\nstruct S :: [Bag] { x: int, }\nfn main(): void { }\n";
+        var (_, actions) = await ActionsFor(program);
+        var implement = Assert.Single(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
+        // the one `type Item;` is the interface's own: nothing is written for it
+        Assert.Equal(1, ApplyEdits(program, implement).Split("type Item").Length - 1);
+    }
+}

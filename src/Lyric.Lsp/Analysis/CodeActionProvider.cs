@@ -504,6 +504,16 @@ public static class CodeActionProvider
 
         var stubs = new List<string>();
         var queued = new HashSet<(string, int)>();
+        var queuedStatics = new HashSet<string>(StringComparer.Ordinal);
+        IEnumerable<string> declaredStatics = decl switch
+        {
+            StructDecl s => s.Members.OfType<StaticBindingDecl>().Select(b => b.Name),
+            ClassDecl c => c.Members.OfType<StaticBindingDecl>().Select(b => b.Name),
+            EnumDecl e => e.Statics.Select(b => b.Name),
+            ExtendDecl x => x.Statics.Select(b => b.Name),
+            _ => [],
+        };
+        var staticNames = declaredStatics.ToHashSet(StringComparer.Ordinal);
         foreach (var node in ifaceNodes)
         {
             if (Conformance.InterfaceOf(node, binding) is not { } direct) continue;
@@ -517,6 +527,19 @@ public static class CodeActionProvider
                     // by name and by how many parameters: an overload of another arity is not this one
                     if (existing.Has(im.Name, im.Parameters.Length) || !queued.Add((im.Name, im.Parameters.Length))) continue;
                     if (FormatMethodStub(snapshot.Sources, im, visibilityPrefix, argMap) is { } stub) stubs.Add(stub);
+                }
+                // The constants it requires, <c>static let label: string;</c>: the interface's own type, and a
+                // value that stops the program where the author has not said one yet — as the method stubs do.
+                // An associated type (<c>type Item;</c>) is not written: no type stands for it that is not a guess.
+                foreach (var required in idecl.Statics)
+                {
+                    if (required.Binding.Initializer is not null || required.Binding.Type is not { } requiredType) continue;
+                    if (staticNames.Contains(required.Name) || queuedStatics.Contains(required.Name)) continue;
+                    if (TypeText(snapshot.Sources, requiredType, argMap) is { } typeText)
+                    {
+                        queuedStatics.Add(required.Name);
+                        stubs.Add($"{visibilityPrefix}static let {required.Name}: {typeText} = panic(\"not written yet\");");
+                    }
                 }
             }
         }
@@ -593,7 +616,9 @@ public static class CodeActionProvider
 
         return new CodeAction
         {
-            Title = stubs.Count == 1 ? "Implement missing method" : "Implement missing methods",
+            Title = queuedStatics.Count > 0
+                ? "Implement missing members"
+                : stubs.Count == 1 ? "Implement missing method" : "Implement missing methods",
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
@@ -727,6 +752,30 @@ public static class CodeActionProvider
             }
         }
         return visibilityPrefix + signature + " { panic(\"not written yet\"); }";
+    }
+
+    /// <summary>The text of a type as the interface wrote it, with the type arguments the conformance names put in
+    /// the place of the interface's type parameters; <c>null</c> where the text is not at hand.</summary>
+    private static string? TypeText(SourceManager sources, TypeNode type, Dictionary<string, string> argMap)
+    {
+        var at = type.Span;
+        if (!at.File.IsValid) return null;
+        var text = sources.GetText(at.File);
+        if (at.End > text.Length || at.End <= at.Start) return null;
+        var written = text[at.Start..at.End];
+        var uses = new List<(int From, int To, string With)>();
+        Collect(type);
+        foreach (var (from, to, with) in uses.OrderByDescending(u => u.From))
+            written = written[..(from - at.Start)] + with + written[(to - at.Start)..];
+        return written.Trim();
+
+        void Collect(Node node)
+        {
+            if (node is NamedType { Path: [var only], TypeArguments.Length: 0 } named
+                && argMap.TryGetValue(only, out var with) && named.Span.File == at.File)
+                uses.Add((named.Span.Start, named.Span.End, with));
+            foreach (var child in AstChildren.Of(node)) Collect(child);
+        }
     }
 
     /// <summary>Whether the text holds the separator outside its comments: a comma in a trailing
