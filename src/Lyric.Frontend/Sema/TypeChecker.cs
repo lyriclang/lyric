@@ -134,7 +134,13 @@ public sealed partial class TypeChecker
     /// every lambda entry, so a nested lambda's returns never leak into the outer collection.</summary>
     private List<LyrType>? _returnInference;
     private LyrType? _currentThis;
-    private ModuleSymbol? _currentModule; // for extension visibility
+    private ModuleSymbol? _currentModuleValue;
+    // for extension visibility; the result learns it too, to record the origin of what is written (F2 step 1)
+    private ModuleSymbol? _currentModule
+    {
+        get => _currentModuleValue;
+        set { _currentModuleValue = value; _result.Writing = value; }
+    }
     private Dictionary<Symbol, LyrType> _narrowed = new(ReferenceEqualityComparer.Instance); // ?T narrowed to T inside a proven non-null region
     private readonly CancellationToken _cancellation;
     private int _cancelPoll;
@@ -406,8 +412,18 @@ public sealed partial class TypeChecker
         RecordAskedConformances();
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
         _currentModule = null;
+        DeclareProgramTables();
         new FlowAnalyzer(_comp, _result, _de).Run(); // definite assignment
         return _result;
+    }
+
+    /// <summary>The sizes of the program tables the checker itself keeps, for the test that sums their origins (F2 step 1).</summary>
+    private void DeclareProgramTables()
+    {
+        _result.Origins.Declare("_inheritedDefaults", _inheritedDefaults.Count);
+        _result.Origins.Declare("_askedInterfaces", _askedInterfaces.Count);
+        _result.Origins.Declare("_exportSymbols", _exportSymbols.Count);
+        _result.Origins.Declare("_headerTypes", _headerTypes.Count);
     }
 
     // --- declarations ---

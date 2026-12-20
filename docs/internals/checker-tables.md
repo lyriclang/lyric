@@ -331,6 +331,45 @@ emission order. All four follow module order and function order, which F2 does n
 right gate for every F2 step, and that module order must stay what it is. `TypeResult.Quotes` is numbered in checker order and "the lowering numbers them for the
 interpreter" (`TypeResult.cs:76-83`); how that number is used was not traced, and it is not known whether it reaches an output.
 
+## F2 step 1: the origin of every entry of a program table
+
+**What was built.** `TypeResult.Writing` is the module whose check is writing; the checker's `_currentModule` sets it where it sets itself. Each
+program table notes the origin of an entry where it makes the entry (`ResultOrigins`, `OriginList<T>`): the ten tables of `TypeResult` that F1 called Program
+(`ComptimeSites`, `Exports`, `CHeaderTypes`, `ReparsedRoots`, `_assocAnswers`, `_blockAnswers`, `_conformanceImpls`, `_blockConformances`, `_witnessArguments`,
+`_expansions`) and four of the checker's own (`_inheritedDefaults`, `_askedInterfaces`, `_exportSymbols`, `_headerTypes`). Nothing reads an origin but the
+tests. `TypeResult.OriginReport()` gives, per table, the number of entries and the origin of each; the two must agree. The node-keyed (Module) tables
+are not changed: their origin is the file of the key, which the test below checks.
+
+**What the tests say** (`ResultOriginsTests`; red once against a writer that did not note: `_conformanceImpls: 4 entries, 0 origins`):
+
+- *Every entry has an origin that is a module of the compilation, and the origins add up to the table*, for a three-module program and for a program over
+  the standard library with an `@Export` and a `@Layout(C)` type. The second program makes entries in all fourteen tables (the test asserts it, so a table
+  the program does not reach cannot pass for free). Entries by origin over the standard library (the largest three origins of each):
+  `ComptimeSites` 118 (`std.core` 115, `std.hash` 2, `main` 1); `ReparsedRoots` 143 (`std.core` 125, `std.math` 18); `_assocAnswers` 213 (`std.core` 123,
+  `std.iter` 55, `std.collections` 23); `_conformanceImpls` 542 (`std.core` 406, `std.collections` 65, `std.iter` 45); `_inheritedDefaults` 186 (`std.core` 132,
+  `std.iter` 28, `std.hash` 11, `main` 2); `_expansions` 18 (all `std.math`); `_blockAnswers` 4 and `_witnessArguments` 1 (`std.core`); `_askedInterfaces` 2 (`std.fmt`).
+- *Every node-keyed Module table splits into the modules by file.* All 28 such tables that hold entries over the standard library resolve every key to
+  a module, with one step the first inventory did not know: a file **made** for a derived block or a macro is not a module's file, so the key's module is that of the text it
+  was made from (`SourceManager.OriginOf`, followed to a written file). Of the 19,519 entries of `_types`, 2,837 are in such files.
+
+**What F1 had missed.**
+
+1. *Entries written with no module current.* Two `_blockConformances` entries of the standard-library program are made while the checker has no current
+   module: a pass after the module loop (`CheckExtensionBlocks` and the passes after it run with `_currentModule = null`), and the lowering asks the same
+   question later (`SatisfiesAt`, `FunctionLowerer.cs:2081, 7004`), when nothing is current at all. The registry's blocks carry their module, so
+   `NoteBlock` takes the block's module and counts the entry as a fallback (`ResultOrigins.FallbacksOf`). **An origin by the writer is not always
+   available; for block-carrying entries the block's module is the second source, and it is the one to remove by.**
+2. *Expansions are filed in one module and made by another.* A default method of `std.core` walked over the fields of a `std.math` type is parsed again
+   into a tree whose nodes are in `std.core`'s file (the default's) and is checked while `std.math` is. 921 node-keyed entries are of that kind
+   (`_types` 525, `_refs` 232, `_typeArguments` 56, `_metaFrom` 36, `_metaSites` 36, `_metaRounds` 18, `_decidedIfs` 18), and so does
+   `ReparsedRoots` (18 of its 143). Their origin must be the asker, found by the root they hang from (`_reparsedOwners` and `ReparsedRoots`), not by file: filed by file they would
+   be dropped with `std.core` and left stale for `std.math`. The test pins the set of tables with such entries; a table that starts to hold them fails it.
+3. *Only these tables.* No other Module table of `TypeResult` has an entry whose file and asker differ; this was the question the F1 proposal
+   (item 3) could only suspect.
+
+**What it did not change.** The C and the diagnostics of the three measurement packages are byte-identical before and after (the table is in the report of the PR). The
+conformance suite, run against the working tree, debug profile, with the pin at the merge of lyric-spec#458, is in the report too.
+
 ## What the earlier work already does
 
 `PackageSeed` (the editor's answer for one module of a package) attaches the checked closure of a module's imports to a new
@@ -361,8 +400,8 @@ signature is resolved (during B's own check), and the checker-local `_checkedSet
 replaced by a test on the result.
 
 **Order of work.**
-1. Origin tracking with no change of reads: the registry's entries and the node-keyed writers record the current module; a test
-   checks that every entry has an origin and that the sum over modules equals the whole. (Small; finds what F1 missed.)
+1. *(Done in F2 step 1, see above.)* Origin tracking with no change of reads: the program tables record the writer's module (or the block's, or the asker for expansions); a test
+   checks that every entry has an origin and that the sum over modules equals the whole.
 2. The Module tables move behind the container façade, one table family at a time (expressions and references first, since
    most of the rest hangs on them), with the whole conformance suite and bytewise equal C after each family.
 3. The registry: blocks, answers, impls and witnesses with origins and `RemoveFrom(module)`; then the three ordered lists.
