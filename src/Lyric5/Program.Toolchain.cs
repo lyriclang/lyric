@@ -34,7 +34,9 @@ public static partial class Program
                 ("install" or "remove", _) => Unknown($"'toolchain {words[0]}' takes one version"),
                 ("default", _) => Unknown("'toolchain default' takes one version, or none to say the default"),
                 ("list" or "update", _) => Unknown($"'toolchain {words[0]}' takes no version"),
-                _ => Unknown($"no action '{words[0]}' for 'toolchain': install, list, default, remove or update"),
+                _ => Unknown(Suggest.Closest(words[0], ["install", "list", "default", "remove", "update"]) is { } near
+                    ? $"no action '{words[0]}' for 'toolchain'; did you mean '{near}'?"
+                    : $"no action '{words[0]}' for 'toolchain': install, list, default, remove or update"),
             };
         }
         catch (ToolchainException refused)
