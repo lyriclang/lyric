@@ -126,6 +126,13 @@ is. <code>lyric help</code> and <code>lyric --help</code> still print every verb
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>Optimized builds no longer assume that memory is read through the type it was written with:</strong> every C unit of
+every profile and target — the program's, the runtime's, a package's own C — is now compiled with
+<code>-fno-strict-aliasing</code>. <code>Ptr.cast</code> reads and writes the same memory as another type, and so does a byte buffer
+read as words; the generated C holds that, but with C's type-based alias analysis the optimizer (<code>-O1</code> and up,
+so <code>release</code>) may reorder or drop such an access. A program that wrote four bytes as two <code>uint16</code> and read them
+as one <code>uint32</code> printed <code>0</code> in <code>release</code> where <code>debug</code> printed the value. The flag costs nothing that could be
+measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).</li>
 <li><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds
