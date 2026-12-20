@@ -71,7 +71,11 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     {
         get
         {
+            // Memory is read through another type than it was written with (Ptr.cast, a byte
+            // buffer read as words): the language allows it, so the C compiler must not assume
+            // otherwise.
             var flags = new List<string> { $"-O{Opt}", DebugInfo ? "-g" : "-g0" };
+            flags.Add("-fno-strict-aliasing");
             if (Base == Profile.Release) flags.Add("-DNDEBUG");
             if (Base is Profile.Asan or Profile.Tsan) flags.Add("-fno-omit-frame-pointer");
             if (Lto) flags.Add("-flto=thin");

@@ -65,6 +65,38 @@ public class ToolchainTests
         Assert.Contains("-fno-omit-frame-pointer", plain);
     }
 
+    /// <summary>Lyric reads and writes memory through <c>Ptr.cast</c>, and the generated C is
+    /// read by the same words — a type-based alias analysis would let the C compiler assume what
+    /// the language does not promise. Every unit of every profile, target and compiler is compiled
+    /// without it, and so is the link (a gcc LTO link compiles again).</summary>
+    [Theory]
+    [InlineData(Profile.Debug, CCompilerKind.Zig)]
+    [InlineData(Profile.Release, CCompilerKind.Zig)]
+    [InlineData(Profile.Release, CCompilerKind.Gcc)]
+    [InlineData(Profile.Release, CCompilerKind.Clang)]
+    [InlineData(Profile.Asan, CCompilerKind.Clang)]
+    [InlineData(Profile.Tsan, CCompilerKind.Clang)]
+    public void No_unit_is_compiled_under_strict_aliasing(Profile profile, CCompilerKind kind)
+    {
+        var cache = TestDirectories.Fresh("lyric5-alias-");
+        var compiler = new CCompiler(kind, "/usr/bin/" + kind.ToString().ToLowerInvariant(), "1");
+        var units = new[]
+        {
+            new CUnit("a.c", [], []),
+            new CUnit("b.c", [], [], Instrument: false, ExtraFlags: ["-w", "-std=gnu11"]),
+        };
+        foreach (var target in Target.Tier1)
+        {
+            if (kind != CCompilerKind.Zig && target.Triple != Target.Host.Triple) continue;
+            foreach (var lto in new[] { false, true })
+            {
+                var build = new CBuild(compiler, target, BuildProfile.Of(profile) with { Lto = lto }, cache);
+                foreach (var unit in units)
+                    Assert.Contains("-fno-strict-aliasing", build.FlagsFor(unit));
+            }
+        }
+    }
+
     [Fact]
     public void The_cache_key_moves_with_a_header_and_stays_without_a_change()
     {
