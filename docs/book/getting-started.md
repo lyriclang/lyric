@@ -132,7 +132,7 @@ Hello, world!
 
 The build pipeline prints its progress to standard error and caches compiled C units aggressively — run `lyric run` again without editing any files and cached units are reused immediately. Pass `-v` to inspect each C unit and command line, or `-q` to suppress progress lines and show only diagnostics and program output.
 
-When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release`:
+When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release` — or `--release` for short:
 
 ```text
 $ lyric build --profile release
@@ -172,7 +172,7 @@ See [Testing and tools](testing-and-tools.md) for a complete tour of writing tes
 | `lyric new <name>` | Create a new package directory (`--lib` for a library) |
 | `lyric init` | Initialize a package inside the current directory |
 | `lyric run` | Build and run the current package |
-| `lyric build` | Build an executable or library (`--profile release`) |
+| `lyric build` | Build an executable or library (`--release`) |
 | `lyric check` | Type-check and run `comptime` checks without linking |
 | `lyric test` | Run `@Test` unit tests and doc-comment examples |
 | `lyric fmt` | Format Lyric source files (`--check`, `--diff`) |

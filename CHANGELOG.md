@@ -32,6 +32,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
   appears as it is drawn.
 
+### Added
+
+- **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
+  `bench`, `env`, …). Together with `--profile` it is refused. It was `LYR-CLI0003` before.
+
 ---
 
 ## v5.1.1 — 2026-12-18

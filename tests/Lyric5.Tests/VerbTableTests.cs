@@ -66,6 +66,21 @@ public class VerbTableTests
     }
 
     [Fact]
+    public void Release_is_profile_release_and_does_not_go_with_a_profile()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));
+        var (exit, env, error) = RunRaw("env", "-C", root, "--release");
+        Assert.True(exit == 0, error);
+        Assert.Matches(@"profile +release +\(command line\)", env);
+        Assert.Matches(@"profile +debug ", RunRaw("env", "-C", root).Out);
+
+        var (both, _, refused) = RunRaw("env", "-C", root, "--release", "--profile", "debug");
+        Assert.Equal(2, both);
+        Assert.Contains("'--release' is '--profile release', and '--profile debug' is given as well", refused);
+        Assert.Contains("--release", RunRaw("help", "build").Out);
+    }
+
+    [Fact]
     public void Check_says_what_build_says_and_makes_nothing()
     {
         var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", Warns));
