@@ -153,17 +153,13 @@ public static partial class Program
         try { chosen = home.Default(); } catch (ToolchainException) { yield break; }
         var ownTree = Path.TrimEndingDirectorySeparator(Path.GetFullPath(home.Toolchains)) + Path.DirectorySeparatorChar;
         var old = new List<string>();
-        foreach (var process in Process.GetProcessesByName(ToolchainHome.BinaryName))
+        foreach (var (id, path) in RunningPrograms())
         {
-            using (process)
-            {
-                var path = ProgramOf(process);
-                if (path is null || process.Id == Environment.ProcessId) continue;
-                var full = Path.GetFullPath(path);
-                if (!full.StartsWith(ownTree, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
-                var version = full[ownTree.Length..].Split(Path.DirectorySeparatorChar, 2)[0];
-                if (version != chosen && !version.StartsWith('.')) old.Add($"lyric {version} (pid {process.Id})");
-            }
+            if (id == Environment.ProcessId) continue;
+            var full = Path.GetFullPath(path);
+            if (!full.StartsWith(ownTree, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
+            var version = full[ownTree.Length..].Split(Path.DirectorySeparatorChar, 2)[0];
+            if (version != chosen && !version.StartsWith('.')) old.Add($"lyric {version} (pid {id})");
         }
         yield return old.Count == 0
             ? new Finding("servers", "no process of an older toolchain runs", false)
@@ -171,19 +167,32 @@ public static partial class Program
                 "restart the editor, or end the process; until then 'lyric toolchain remove' of that version is refused");
     }
 
-    /// <summary>The file a process runs: on Linux the link <c>/proc/&lt;pid&gt;/exe</c>, where the
-    /// process list's own answer is not always the file; elsewhere its main module.</summary>
-    private static string? ProgramOf(Process process)
+    /// <summary>The processes and the files they run: on Linux every <c>/proc/&lt;pid&gt;/exe</c>
+    /// there is — what a toolchain's file is called there is the file's, not the process list's
+    /// name for it —; elsewhere the processes named <c>lyric</c>.</summary>
+    private static IEnumerable<(int Id, string Path)> RunningPrograms()
     {
-        try
+        if (OperatingSystem.IsLinux() && Directory.Exists("/proc"))
         {
-            if (OperatingSystem.IsLinux() && new FileInfo($"/proc/{process.Id}/exe").ResolveLinkTarget(returnFinalTarget: true) is { } target)
-                return target.FullName;
-            return process.MainModule?.FileName;
+            foreach (var entry in Directory.EnumerateDirectories("/proc"))
+            {
+                if (!int.TryParse(System.IO.Path.GetFileName(entry), out var id)) continue;
+                string? target = null;
+                try { target = new FileInfo(System.IO.Path.Combine(entry, "exe")).ResolveLinkTarget(returnFinalTarget: true)?.FullName; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                if (target is not null) yield return (id, target);
+            }
+            yield break;
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+        foreach (var process in Process.GetProcessesByName(ToolchainHome.BinaryName))
         {
-            return null;
+            using (process)
+            {
+                string? path;
+                try { path = process.MainModule?.FileName; }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { continue; }
+                if (path is not null) yield return (process.Id, path);
+            }
         }
     }
 }

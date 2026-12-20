@@ -71,6 +71,8 @@ public class DoctorTests
         try
         {
             using var _ = Variable("LYRIC_HOME", home.Root);
+            Thread.Sleep(300);
+            Assert.False(running.HasExited, "the copy ended at once");
             var (exit, output, _) = RunRaw("doctor");
             Assert.Equal(1, exit);
             Assert.True(System.Text.RegularExpressions.Regex.IsMatch(output, $@"(?m)^  problem  servers +lyric 8\.0\.0 \(pid {running.Id}\) still runs; the default is lyric 9\.0\.0\r?$"), $"copy {copy}, pid {running.Id}, home {home.Root}:\n{output}");
