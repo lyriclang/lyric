@@ -42,6 +42,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   line by line: each thread's pieces wait for their newline. A line drawn over with `\r` (the progress of a fetch) still
   appears as it is drawn.
 
+- **The editor's rename follows two more written forms (lyric#787):** the name of an associated type
+  in a named type argument (`Seq<Item = int>`), in a dotted path (`S.Item`) and in the binding of a
+  conforming type (`type Item = int;`) goes with the rename of `Item`, from any of those places; and a
+  documentation link to a method of an `extend` block (`[Box.grow]`) follows the rename of the method.
+  A macro is no longer renamed — its calls (`retry!(…)`, `@Logged`) are written before the program is
+  expanded, and the rename used to leave every one of them; the editor says so.
+- **Extract function says why when the selection holds a macro call** (`retry!(2) { … };`) instead of
+  "not whole statements".
+
 ### Added
 
 - **`--release`:** shorthand for `--profile release`, on every verb that takes a profile (`build`, `run`, `check`, `test`,
