@@ -360,10 +360,10 @@ jobs:
           print(f"lyric --version:    {best([lyric, '--version'], 10):.1f} ms (min of 10)")
           PY
 
-  # lyric dap on Windows, MEASURED and not promised (design 11 E4): the binary there carries PDB
-  # rather than DWARF, and whether LLVM's lldb-dap reads it — a line breakpoint, the locals, the
-  # stop at a panic — is what this job reports. It runs by hand and on main and develop, and its failure fails
-  # no run.
+  # lyric dap on Windows (design 11 E4): the binary there carries PDB rather than DWARF; the tests
+  # run a line breakpoint, the locals, the stop at a panic against the lldb `lyric toolchain install
+  # lldb` installs (measured 2026-12-20: 6 of 7 locally; the seventh
+  # waits on the late-ending fix). It runs by hand and on main and develop, and its failure fails no run.
   dap-windows:
     name: lyric dap on Windows (measured)
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
@@ -388,12 +388,18 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Find lldb-dap
+      # the lldb the toolchain installs for Windows (`lyric toolchain install lldb`, pinned in tooling/lldb-pin) —
+      # what a user's `lyric dap` runs behind it; LLVM's own lldb-dap does not start without a Python it does not bring.
+      # The tests isolate LYRIC_HOME, so the installed lldb-dap is named to them.
+      - name: Install lldb the way a user does
         shell: bash
         run: |
-          dap=$(ls "/c/Program Files/LLVM/bin/lldb-dap.exe" 2>/dev/null || command -v lldb-dap || true)
-          echo "lldb-dap: ${dap:-none}"
-          if [ -n "$dap" ]; then echo "LYRIC_LLDB_DAP=$(cygpath -w "$dap")" >> "$GITHUB_ENV"; "$dap" --version || true; fi
+          dotnet run --project src/Lyric5 --configuration Release -- toolchain install lldb
+          version=$(awk '$1 == "version" { print $2 }' tooling/lldb-pin)
+          dap="$USERPROFILE/.lyric/lldb/$version/bin/lldb-dap.exe"
+          ls -l "$dap"
+          echo "LYRIC_LLDB_DAP=$(cygpath -w "$dap")" >> "$GITHUB_ENV"
+          "$dap" --version || true
 
       - name: The adapter's tests
         shell: bash
