@@ -60,6 +60,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Added
 
+- **`std.compress` is checked against a second implementation:** a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's `System.IO.Compression` read every stream, and has `std.compress` read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with `limitLengths` broken on purpose it goes red.
+
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
