@@ -185,6 +185,7 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@NonExhaustive` | Enum/`sealed`-Interface: `match` außerhalb des Pakets braucht `_` — die Regel, die 4.x versprach und nie prüfte |
 | `@callerExpr(param)`, `@callerLine`, `@callerFile` | Quelltext/Position des Arguments als Parameterdefault (A8 Sprosse 3) |
 | `@When(cond)` | Bedingungskompilierung (A6) |
+| `@Multiversion { … }`, `@TargetFeature { … }` | Fassungen je Befehlssatz und eine Funktion für einen Befehlssatz (SM11, SM12; Runde 2026-12-20) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -289,6 +290,26 @@ Anzahl der Meldungen. Und eine Folge für 03 KW9: nennt der Initialisierer einen
 (`const n = N * 2;`), rechnet die Normalform ihn mit (`T[n]` gleicht `T[N + N]`); nennt er eine
 Funktion (`const n = f(N);`), ist der Wert im generischen Rumpf unbekannt, und `n` ist ein Baustein,
 der nur sich selbst gleicht. Beides ist vor dem Bau zu bestätigen.
+
+## Runde 2026-12-20 (2) — SIMD: `@Multiversion` und `@TargetFeature` (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Kennungen **SM1–SM19**, V*n* der Runde = SM*n*;
+`std.simd` in 10, Typregeln in 03, Laufzeit in 01, Profilfelder in 11). Beide Attribute sind Art 2
+(A1: vom Compiler an der Identität erkannt, geschlossene Liste in `std.core`, A3) und stehen in der
+Liste A11.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM11 | **Laufzeitauswahl in zwei Schichten.** Normalfall: **`@Multiversion { .avx2, .avx512 }`** an der Funktion — der Compiler erzeugt eine Fassung je genanntem Befehlssatz, die Basis und den Verteiler, der beim Start (01 SM13) wählt. Darunter **`@TargetFeature { … }`** an einer Funktion und die Abfrage `simd.supports(…)`. In eine Fassung kommen generische Funktionen und alles aus `std.simd`; **gewöhnliche Funktionen nur mit eigenem `@Multiversion`** | Eine Quelle, kein Fehler beim Verteilen von Hand | Highway |
+| SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
+
+**Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
+Vertrag: SM11, SM12). **Offen**: `@Align` (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
+keinem Bereich als Art-2-Attribut vereinbart — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
+`reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
+hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
+gibt es keine einzelne Erlaubnis, nur alles zusammen (`float_control(precise, off)`).
 
 ---
 

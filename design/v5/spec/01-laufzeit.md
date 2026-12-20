@@ -193,7 +193,7 @@ GC-Vertrag umsonst (Go: kleine Runtime, Bibliothek in Go; Rust: `core` in Rust).
 | | Entscheidung |
 |---|---|
 | Instruktions-/Zeitbudget | **nein** — Rolle von Lyric-Script. Die Safepoint-Polls bleiben; ein Budget darauf ist eine Tür für Hosts |
-| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend |
+| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend. *Runde 2026-12-20 (SIMD): dazu die Erlaubnis je Funktion (`@Float { … }`, SM10); „SSE2“ ist die Basis, die Vorgabe kann auf `x86-64-v2` steigen (SM16)* |
 | „Never a process abort" | **aufgegeben**: Paniken beenden den Prozess (E5), mit Hook für Hosts; Isolation über Lyric-Script oder Kindprozess |
 
 ## L11 — Start und Binärgröße: **entschieden** (2026-09-28)
@@ -311,6 +311,35 @@ Milestones „5.2“.
 | R3 | **Release-Einheiten werden nach Größe geteilt** (`units` im Profil), und die Zeitgrenzen für den C-Compiler und den Linker sind im Manifest einstellbar (`ccTimeout`, `linkTimeout`) | Eine einzelne C-Einheit mit 113 MB lief über die feste Zeitgrenze; ein großes Test-Binary ließ sich im Release nicht bauen | Verworfen: die feste Grenze nur zu erhöhen. Sie verschiebt das Problem zum nächsten größeren Programm | C2′, 11 W2 |
 | R4 | **Ein möglicher Fehlübersetzer ab `-O1` wird geklärt, bevor am Optimierer oder am erzeugten C etwas geändert wird.** Dazu wird `-fno-strict-aliasing` eingeschaltet und gemessen, was es kostet, und das erzeugte C wird auf Zugriffe durch Zeiger fremden Typs durchgesehen (`Ptr.cast`, Enum-Nutzlasten, Interface-Werte). Bestätigt sich der Fehler, geht die Reparatur als Patch hinaus | Beobachtet wurden Fehler, die nur in den Stufen 1 und 2 auftraten und nie im Debug. Jede Optimierung, die danach kommt, würde sonst auf unsicherem Grund gemessen | **Offen** bis zum Ergebnis: der Schalter bleibt immer an, oder das C liest überall über `memcpy` und braucht ihn nicht. Das zweite ist sauberer und ändert den Emitter in der Breite | L8, C5 |
 | R5 | **Vier Verbesserungen am erzeugten C**, nach R4: (1) eine Modulbindung mit konstantem Initialisierer wird gefaltet statt beim Start gesetzt und bei jedem Gebrauch geladen — als Optimierung ohne Zusage; die Zusage gibt die Bindungsart `const` (Runde 2026-12-20, 03 KW1–KW3); (2) eine Zählschleife `for (i in 0..xs.length())` bekommt keine Überlaufprüfung am Zähler und keine Indexprüfung für `xs[i]`, solange `xs` in der Schleife nicht neu zugewiesen wird; (3) was nicht exportiert ist und seine Einheit nicht verlässt, ist `static`; (4) `#line` steht nur bei einem Zeilenwechsel (C13, entschieden am 2026-11-24 und noch nicht so gebaut: in einem Programm mit 1.560 Zeilen C sind 664 `#line`) | Alle vier sind am erzeugten C eines kleinen Programms belegt, in Debug und Release | Verworfen: ein Schalter, der die Indexprüfung im ganzen Programm abstellt. Entfernt wird eine Prüfung nur, wo die Form der Schleife allein beweist, dass sie nie anschlägt; eine falsch entfernte Prüfung ist ein Speicherfehler | C5, C13 |
+
+## Review 2026-12-20 (2) — SIMD: Reduktionen, Erkennung, Übergabe, Basis, eingebaute Funktionen
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Zielversion 5.3). Die Kennungen sind **SM1–SM19**
+(V*n* der Runde = SM*n*): `std.simd` steht in 10, die Typregeln in 03, die Attribute in 09, die
+Profilfelder in 11. Hier stehen, was die Laufzeit und das erzeugte C angeht. Wo eine ältere Zeile
+dieses Dokuments widerspricht (L10), gilt die Zeile hier. Zahlen mit der Kennzeichnung
+**Vorversuch** stammen aus einem Bericht (`zig` 0.16.0, ein Windows-x86-64-Rechner mit AVX2 ohne
+AVX-512; sonst nur übersetzt und die Assembly gelesen) und sind nicht unabhängig nachgestellt.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM10 | **Gleitkomma-Reduktionen (`sum`, `product`) rechnen in einer festen, aufgeschriebenen Baumreihenfolge** (paarweise), auf jedem Ziel bitgleich; frei nur unter `@Float { reassociate }` (09, offen). `min`/`max` verhalten sich bei NaN wie die skalaren (10, Befund 1: die Regel ist heute asymmetrisch) | Determinismus (L10); `comptime` bitgleich zur Laufzeit (09 Q7). **Vorversuch:** `reassociate` je Funktion lässt sich ohne `-ffast-math` an der Datei einschalten (`#pragma clang fp reassociate(on)`), es bleibt an den Operationen auch nach dem Einsetzen; ein Skalarprodukt wurde damit rund 8-fach schneller und ändert sein Ergebnis | — |
+| SM13 | **Die Laufzeit erkennt die CPU selbst**, einmal beim Start (`cpuid`/`xgetbv`, auch der Zustand des Betriebssystems für AVX und AVX-512) | **Vorversuch:** `__builtin_cpu_supports` und `target_clones` linken mit `zig` 0.16.0 nicht (`__cpu_model` und `__cpu_indicator_init` aus der compiler-rt fehlen, gleich auf Linux, Windows und macOS); die eigene Erkennung linkt und lief auf Windows | Highway |
+| SM14 | **Ein `Vec` geht über eine nicht eingebettete Funktionsgrenze immer über den Speicher**, nie in Registern | **Vorversuch** (Windows, `-mavx2` gegen Basis, je Aufrufer und Aufgerufener): Aufrufer AVX2 gegen Aufgerufener Basis ergab einen Absturz, Basis gegen AVX2 falsche Werte; unter SysV (nur übersetzt) wird ein 256-Bit-Parameter mit AVX auf `ymm` und ohne AVX auf dem Stapel übergeben. Ein 256-Bit-`Vec` in einer Schnittstelle würde je nach Fassung verschieden übergeben | — |
+| SM16 | **Basis-Befehlssatz**: `x86-64-v2` als Vorgabe, über `targetCpu` änderbar (11 P3), **erst wenn eine Messung an den eigenen Benchmarks einen Gewinn zeigt**; sonst bleibt `x86-64`. Changelog-Eintrag; `lyric doctor` (11 W20) nennt die Stufe. Der erzeugte C-Befehl heißt für `zig` `x86_64_v2` (Unterstrich) | Kein Absturz auf alten CPUs ohne belegten Nutzen. **Vorversuch:** `popcount` und das Zählen eines Zeichens rund 1,6-fach schneller mit `x86_64_v2`, `sqrt` unverändert | — |
+| SM17 | **`sqrt abs fma min max floor ceil round trunc` werden als eingebaute Operationen gesenkt**, skalar und auf `Vec`, mit einem Bitgleichheits-Test je Funktion. `-fno-math-errno` entfällt als Frage. Wie die Funktionen heute gesenkt werden und was der Test vergleichen muss: 10, Befund 2 | Ein Befehl statt eines Aufrufs je Element: die heutige Form (ein Aufruf eines Symbols mit Namensetikett) erreicht den Gewinn auch mit dem Flag nicht (Vorversuch) | — |
+
+**Angepasst im selben Zug.**
+
+- **L10**, Zeile „Numerik“: die Aussage „IEEE binary64/32 ohne Fast-Math … zuschaltbar“ gilt weiter; hinzu kommen die **Erlaubnis je
+  Funktion** (`@Float { … }`, SM10) und der Basis-Befehlssatz (SM16): „SSE2“ ist die Basis, die
+  Vorgabe kann auf `x86-64-v2` steigen.
+
+**Offen** (Befund; die fünf Messungen mit Slice stehen in 10, „Befund (3)“): ob SM16 die Vorgabe
+anhebt; ob die Erkennung (SM13) auf AArch64 und macOS gleich einfach ist (nicht geprüft); ob ein
+Zielmerkmal in einem Fassungswechsel den C-Cache-Schlüssel (R1) ändert — er ist je Einheit
+(Fassung) verschieden und trägt das Merkmal, sonst nimmt ein Release-Bau nach einem Debug-Bau den
+falschen Code (der Schlüssel enthielt schon einmal `target` und `profile` nicht, 13 S12d).
 
 ---
 
