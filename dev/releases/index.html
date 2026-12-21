@@ -110,6 +110,11 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>A counted loop checks less:</strong> <code>for (i in 0..xs.length()) { … xs[i] … }</code> reads and writes <code>xs[i]</code> without the index
+check — <code>i</code> cannot leave <code>xs</code> — when <code>xs</code> is a parameter, a <code>let</code>, or a <code>var</code> the body neither assigns nor hands out
+as a place, and so does <code>for (x in xs)</code>; the step of every <code>for (i in a..b)</code> no longer checks for overflow, where
+<code>i + 1</code> cannot exceed the last value. Any other bound, a start that is not a literal, <code>..=</code>, another array than the
+one measured, or an <code>xs</code> the loop replaces keeps every check it had; a wrong index still panics.</li>
 <li><strong>A module <code>let</code> whose value is known is that value where it is read:</strong> <code>let limit = 10;</code> and <code>let twice = limit * 2 + 1;</code>
 no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
 This holds for a literal and for <code>+ - * / %</code> on integers made of literals and of other such bindings, as long as
