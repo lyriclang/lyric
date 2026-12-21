@@ -185,6 +185,7 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@NonExhaustive` | Enum/`sealed`-Interface: `match` außerhalb des Pakets braucht `_` — die Regel, die 4.x versprach und nie prüfte |
 | `@callerExpr(param)`, `@callerLine`, `@callerFile` | Quelltext/Position des Arguments als Parameterdefault (A8 Sprosse 3) |
 | `@When(cond)` | Bedingungskompilierung (A6) |
+| `@Multiversion { … }`, `@TargetFeature { … }` | Fassungen je Befehlssatz und eine Funktion für einen Befehlssatz (SM11, SM12; Runde 2026-12-20) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -234,6 +235,81 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | B5 | **Ein `Type` von std.meta steht nicht an einer Typposition eines `quote`** (10 M1): ein Makro schreibt den Typ als Text (`std.syntax`). Tür nach 5.0 | A7 |
 | C1 | **`@SeesConformer` ist entschieden** — der Befund des Maintainers in der Durchsicht nach M10 (Punkt 6, „W10“), gebaut in b67bb3c6 (2026-10-15), hier nachgetragen: die Defaults eines so markierten Interfaces fragen mit dem Modul des Konformers und sehen jedes seiner Felder (Spec 11 §1 Regel 15, §4 Regel 10). Das ersetzt für diese Interfaces die Absage an den Opt-in in D2: std.core's Familie und `Encode`/`Decode` mussten private Felder sehen, und vorher stand dafür eine Liste von Namen im Compiler | D2 |
 | C2 | **Die übrigen Punkte der Durchsicht nach M10**, mit dem Maintainer entschieden und gebaut, hier nachgetragen (Spec 11 §4 zitiert sie): **W6** jeder Leser fragt die Variable seiner eigenen Schleife (`attribute`, `variantAttribute`, `memberAttribute`; 99608a6d); **W9** ein `FieldInfo` sagt `kind` und `hasDefault` (7ad1bacf); **X2** die Felder einer Nutzlast-Variante nehmen ihre Defaults wie die eines Structs (ce8c45c9); **X3** ein Member wird über seine Info gerufen, `e.[m](…)` und `T.[m](…)` (913b683f); **X4** `members<T>()` mit `kind` und `parameters`, `parameterAttribute` (0b42ad20); **X5** der Typ eines Felds über seine Info, `T.[f]` (d12f00a7) | R1, A7 |
+
+## Runde 2026-12-20 — `const`: Auswertung, Lint, Instanzen (Lyric 5.3)
+
+Aus der Runde „Konstanten und Wertparameter“ (Maintainer, 2026-12-20; die Bindungsart steht in 03
+KW1–KW11, Modulregeln in 07 KW12–KW14, Wort und Grammatik in 08 KW15–KW18). Hier steht, wie der
+Initialisierer einer `const` ausgewertet wird. Wo eine ältere Zeile dieses Dokuments widerspricht,
+gilt die Zeile hier.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| KW19 | **Der ganze Initialisierer einer `const` läuft zur Übersetzungszeit**, ohne geschriebenes `comptime`. Jede Funktion darf vorkommen, die der Interpreter ausführen kann (A4: reiner Code, Q3); es gibt keine Markierung an Funktionen. Das Ergebnis ist ein `comptime`-Wert (Q1: jeder Werttyp, keine Referenz). Was sich nicht auswerten lässt — I/O, ein Heap-Objekt als Ergebnis, ein Aufruf, den der Interpreter nicht kennt, das Budget (Q5) —, ist ein Übersetzungsfehler an der `const`-Zeile; eine Panik ebenso, mit innerem Backtrace (Q6) | Ein Begriff von „Wert zur Compile-Zeit“ (A2 F4). Kein zweiter, engerer Begriff, keine zweite Art von Funktion | Zig; nicht Rusts `const fn` |
+| KW20 | **`let x = comptime e` bleibt.** Ein **Lint** (Warnung, mit Quickfix) schlägt `const` vor, wenn der ganze Initialisierer eines unveränderlichen Modul-`let` ein `comptime`-Ausdruck ist | `comptime` bindet als Präfix enger als erwartet: `let a = comptime 10 / (3 - 3);` rechnet nur die `10` vorab und bricht erst beim Programmstart ab (gemessen mit 5.1.1: `LYR-RT0001` vor der ersten Zeile von `main`; `comptime (10 / (3 - 3))` meldet `LYR-CT0001` beim Übersetzen). `const` hat die Falle nicht | — |
+| KW21 | **`comptime assert(bedingung, "text")`** (Grammatik 08 KW17) wertet die Bedingung **je Instanz** aus, wie `comptime if` und `comptime for` im generischen Rumpf (A4 Q2, A7 R3). Die Meldung zeigt den Text, die Werte der beteiligten Parameter und die Stelle, die die Instanz verlangt | `comptime if`/`comptime for` laufen im generischen Rumpf schon je Instanz; ein Rumpf wird einmal geprüft (03), die Bedingung braucht die Werte | C++ `static_assert`, Zig `@compileError` |
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| `const x = comptime e` als Pflichtform | sagt dasselbe zweimal und hat die Präfix-Falle (KW20) |
+| Markierte Funktionen (`const fn`) | eine zweite Art von Funktion; die halbe Standardbibliothek müsste markiert werden |
+| Eine Teilmenge des Interpreters für `const` | ein zweiter, engerer Begriff von „Wert zur Compile-Zeit“ (KW19) |
+
+**Befund zu KW19 (gemessen mit 5.1.1, Teil der offenen Fragen unten).** `comptime int.max` und
+`comptime float.fromBits(0x7FF0000000000000)` rechnen (die Konstanten `Float.infinity` und `nan`
+der Standardbibliothek sind so geschrieben). `comptime sizeOf<int>()` ist ein Fehler — `sizeOf` ist
+nach 10 B3 eine Funktion, die das C beantwortet (der Interpreter kennt das Layout des Ziels nicht,
+13 S12d) —, aber in einer generischen Funktion (`comptime sizeOf<T>()`) meldet 5.1.1
+`LYR-ICE0002` „type argument 0 is not concrete“, einen Compilerfehler statt einer Meldung an der
+Stelle. Eine `const n = sizeOf<T>();` träfe dasselbe; KW19 verlangt dafür einen Übersetzungsfehler
+an der `const`-Zeile, nicht einen ICE.
+
+**Offen: `const` in einem Block einer generischen Funktion.** Ob sie je Instanz neu gerechnet wird,
+ist in der Runde als „naheliegend: ja, wie `comptime if`“ notiert, aber nicht entschieden. Was das
+Design heute sagt:
+
+- Ein generischer Rumpf wird **einmal** geprüft (03, Kopf; T19) und je Instanz gesenkt.
+- `comptime if` prüft **beide** Zweige einmal im generischen Rumpf (A4 Q2) und **emittiert einen**
+  je Instanz (A6 B1); wo es eine Runde über Infos entscheidet, prüft es je Entfaltung nur den
+  gewählten Zweig (09 D4, 13 P5: „je Instanz entfaltet und geprüft“).
+- `comptime for` über `fields(T)` entfaltet je Instanz (A7 R3); `std.meta` gibt „Typinformation als
+  Konstanten je Instanz“ (13, Nachtrag 2026-10-13, Plan für M9b).
+- Eine Konstante je Instanz gibt es für den generischen Typ schon (07 M8a-3: „eine Konstante je
+  Instanz“, je Instanz gefaltet).
+- Gemessen (5.1.1): `let n = comptime typeName<T>();` in `fn probe<T>()` ergibt `int8` für
+  `probe<int8>()` und `P` für `probe<P>()` — ein `comptime`-Ausdruck, der `T` nennt, ist je Instanz
+  gerechnet; `comptime if (isStruct<T>())` wählt je Instanz den Zweig.
+
+Danach ist „ja, je Instanz“ die Lesart, die jede vorhandene Regel stützt, und KW21 setzt sie für
+`comptime assert` schon. Zu entscheiden bleibt, was sich ergibt, wenn der Initialisierer **keinen**
+Typ- oder Wertparameter nennt: je Instanz gleich, also einmal gerechnet und geteilt (eine Panik
+dann einmal gemeldet, nicht je Instanz) — das ist eine Optimierung ohne sichtbare Wirkung außer der
+Anzahl der Meldungen. Und eine Folge für 03 KW9: nennt der Initialisierer einen **Wertparameter**
+(`const n = N * 2;`), rechnet die Normalform ihn mit (`T[n]` gleicht `T[N + N]`); nennt er eine
+Funktion (`const n = f(N);`), ist der Wert im generischen Rumpf unbekannt, und `n` ist ein Baustein,
+der nur sich selbst gleicht. Beides ist vor dem Bau zu bestätigen.
+
+## Runde 2026-12-20 (2) — SIMD: `@Multiversion` und `@TargetFeature` (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Kennungen **SM1–SM19**, V*n* der Runde = SM*n*;
+`std.simd` in 10, Typregeln in 03, Laufzeit in 01, Profilfelder in 11). Beide Attribute sind Art 2
+(A1: vom Compiler an der Identität erkannt, geschlossene Liste in `std.core`, A3) und stehen in der
+Liste A11.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM11 | **Laufzeitauswahl in zwei Schichten.** Normalfall: **`@Multiversion { .avx2, .avx512 }`** an der Funktion — der Compiler erzeugt eine Fassung je genanntem Befehlssatz, die Basis und den Verteiler, der beim Start (01 SM13) wählt. Darunter **`@TargetFeature { … }`** an einer Funktion und die Abfrage `simd.supports(…)`. In eine Fassung kommen generische Funktionen und alles aus `std.simd`; **gewöhnliche Funktionen nur mit eigenem `@Multiversion`** | Eine Quelle, kein Fehler beim Verteilen von Hand | Highway |
+| SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
+
+**Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
+Vertrag: SM11, SM12). **Offen**: `@Align` (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
+keinem Bereich als Art-2-Attribut vereinbart — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
+`reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
+hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
+gibt es keine einzelne Erlaubnis, nur alles zusammen (`float_control(precise, off)`).
 
 ---
 

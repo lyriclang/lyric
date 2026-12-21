@@ -126,14 +126,28 @@ public sealed partial class TypeChecker
             if (from is PrimitiveType { Kind: not (PrimitiveKind.String or PrimitiveKind.Void) })
                 return [DiagnosticNote.Help($"convert '{fromText}' to 'string' with '.show()' or string interpolation 'f\"{{...}}\"'")];
             if (from is StringViewType)
-                return [DiagnosticNote.Help("convert 'StringView' to 'string' with '.toString()'")];
+                return [Written("convert 'StringView' to 'string' with '.toString()'", expr, ".toString()")];
         }
         if ((from is SliceOf sl && to is ArrayOf ar && LyrType.Equal(sl.Element, ar.Element))
             || (from is InlineArrayOf ia && to is ArrayOf iar && LyrType.Equal(ia.Element, iar.Element)))
-            return [DiagnosticNote.Help("copy into a heap array with '.toArray()'")];
+            return [Written("copy into a heap array with '.toArray()'", expr, ".toArray()")];
         if (TypeFacts.IsNumeric(from) && TypeFacts.IsNumeric(to))
-            return [DiagnosticNote.Help($"cast explicitly with 'as {toText}'")];
+            return [Written($"cast explicitly with 'as {toText}'", expr, $" as {toText}")];
         return [];
+    }
+
+    /// <summary>A help that is a change: <paramref name="suffix"/> written behind the expression. It
+    /// binds to what stands before it, so an expression that is not a name, a member, a call, an
+    /// index or a literal goes in parentheses first. Offered for a reader to confirm (a copy or a
+    /// narrowing is a choice); words alone where the expression has no place in the source.</summary>
+    private DiagnosticNote Written(string message, Expr expr, string suffix)
+    {
+        if (!expr.Span.File.IsValid) return DiagnosticNote.Help(message);
+        var at = new Span(expr.Span.File, expr.Span.End, expr.Span.End);
+        var simple = expr is IdentifierExpr or MemberExpr or CallExpr or IndexExpr or IntLiteralExpr or FloatLiteralExpr;
+        return DiagnosticNote.Suggest(message, simple
+            ? new Replacement(at, suffix, Applicability.NeedsReview)
+            : new Replacement(expr.Span, $"({_comp.TextOf(expr.Span)}){suffix}", Applicability.NeedsReview));
     }
 
     /// <summary>

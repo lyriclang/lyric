@@ -47,12 +47,12 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     bb5:; goto bb3;
     bb6:; t11 = total; t12 = i; t13 = LYR_CHECKED_ADD(t11, t12); total = t13;
 #line 5
-    goto bb3; bb7:; t17 = (int64_t)INT64_C(1); t18 = LYR_CHECKED_ADD(t14, t17); l1__range0 = t18; goto bb1;
+    goto bb3; bb7:; t17 = (int64_t)INT64_C(1); t18 = LYR_WRAP_ADD(int64_t, uint64_t, t14, t17); l1__range0 = t18; goto bb1;
 #line 9
     bb8:; LYR_LOOP_POLL(lyr_poll); t21 = l4__range2; t22 = l5__last3; t23 = (uint8_t)(t21 < t22); if (t23) goto bb9; else goto bb11; bb9:; j = t21;
     t24 = j; t25 = (int64_t)INT64_C(5); t26 = (uint8_t)(t24 == t25); if (t26) goto bb12; else goto bb13;
 #line 9
-    bb10:; LYR_LOOP_POLL(lyr_poll); t30 = l4__range2; t31 = (int64_t)INT64_C(1); t32 = LYR_CHECKED_ADD(t30, t31); l4__range2 = t32; goto bb8;
+    bb10:; LYR_LOOP_POLL(lyr_poll); t30 = l4__range2; t31 = (int64_t)INT64_C(1); t32 = LYR_WRAP_ADD(int64_t, uint64_t, t30, t31); l4__range2 = t32; goto bb8;
 #line 13
     bb11:; LYR_LOOP_POLL(lyr_poll); t33 = total; return t33;
 #line 10

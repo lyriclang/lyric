@@ -87,6 +87,64 @@ public sealed partial class CEmitter
     private readonly bool _overflowChecks;
     private readonly bool _optimized;
 
+    /// <summary>The functions that stay inside their unit: <c>static</c>, no prototype in the
+    /// program's header, no symbol for the linker (<see cref="InternalFunctions"/>).</summary>
+    private HashSet<IrFunction> Internals { get; init; } = new(ReferenceEqualityComparer.Instance);
+
+    private bool IsInternal(IrFunction function) => Internals.Contains(function);
+
+    /// <summary>
+    /// The functions no other translation unit names. A function is internal when every use of
+    /// it is a call, a closure, a coroutine or a callback made by a function of its own unit, and
+    /// nothing outside the code names it: not the entry, the initializer, an export, an attribute
+    /// row, a table of an interface. The rest keep the external linkage that the other units,
+    /// the runtime and the debugger's names reach them by.
+    /// </summary>
+    /// <param name="unitOf">The unit each function is written in; two functions with the same key
+    /// are in one translation unit.</param>
+    internal static HashSet<IrFunction> InternalFunctions(IrModule module, Func<int, string> unitOf)
+    {
+        var named = new HashSet<int>();
+        void Root(FunctionId? id) { if (id is { } f) named.Add(f.Value); }
+        Root(module.EntryFunction);
+        Root(module.GlobalInit);
+        Root(module.TaskMain);
+        if (module.Embedding is { } embedding) { Root(embedding.Run); Root(embedding.Step); Root(embedding.Pump); Root(embedding.End); }
+        foreach (var export in module.ExportRoots) Root(export);
+        foreach (var export in module.Exports) Root(export.Function);
+        foreach (var attribute in module.Attributes)
+            if (attribute.TargetKind == IrAttributeTarget.Function) named.Add(attribute.Target);
+        foreach (var impl in module.Impls)
+            foreach (var method in impl.Methods) Root(method);
+
+        // the unit of every function that uses another, per used function
+        var usedBy = new Dictionary<int, HashSet<string>>();
+        void Use(int target, string unit)
+        {
+            if (!usedBy.TryGetValue(target, out var units)) usedBy[target] = units = new HashSet<string>(StringComparer.Ordinal);
+            units.Add(unit);
+        }
+        for (var i = 0; i < module.Functions.Count; i++)
+        {
+            var unit = unitOf(i);
+            foreach (var block in module.Functions[i].Blocks)
+                foreach (var op in block.Insts)
+                    switch (op)
+                    {
+                        case Call c: Use(c.Target.Value, unit); break;
+                        case MakeClosure m: Use(m.Target.Value, unit); break;
+                        case MakeCoroutine mc: Use(mc.Body.Value, unit); break;
+                        case CCallback cb: Use(cb.Function.Value, unit); break;
+                    }
+        }
+
+        var result = new HashSet<IrFunction>(ReferenceEqualityComparer.Instance);
+        foreach (var (target, units) in usedBy)
+            if (!named.Contains(target) && units.Count == 1 && units.Contains(unitOf(target)))
+                result.Add(module.Functions[target]);
+        return result;
+    }
+
     private CEmitter(IrModule module, SourceManager sources, string? stdlibRoot, string? instance, bool overflowChecks, bool optimized,
         EmitKind kind = EmitKind.FullMain, List<int>? scope = null)
         : this(module, sources, stdlibRoot, instance is null ? null : new HashSet<string>(StringComparer.Ordinal) { instance },
@@ -174,11 +232,12 @@ public sealed partial class CEmitter
     /// it unless it says otherwise: without, <c>+ - *</c> and negation wrap.</param>
     public static IReadOnlyList<Unit> Emit(IrModule module, SourceManager sources, string? stdlibRoot = null, bool overflowChecks = true, bool optimized = false)
     {
-        var units = new List<Unit> { new(null, new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized).Text()) };
+        var internals = InternalFunctions(module, i => InstanceOf(module.Functions[i].Name) ?? "");
+        var units = new List<Unit> { new(null, new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized) { Internals = internals }.Text()) };
         var instances = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         foreach (var instance in instances)
-            units.Add(new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()));
+            units.Add(new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text()));
         return units;
     }
 
@@ -190,8 +249,6 @@ public sealed partial class CEmitter
     public static UnitSet EmitUnits(IrModule module, SourceManager sources, string? stdlibRoot = null,
         bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h")
     {
-        var headerText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Header, []).HeaderUnitText();
-
         var byFile = new Dictionary<int, List<int>>();
         var entryScope = new List<int>();
         for (var i = 0; i < module.Functions.Count; i++)
@@ -216,11 +273,23 @@ public sealed partial class CEmitter
             }
         }
 
+        // the units the functions are written in, to see which ones no other unit names
+        var parts = byFile.ToDictionary(kv => kv.Key, kv => ModuleParts(module, kv.Value));
+        var unitOf = new string[module.Functions.Count];
+        foreach (var (file, filesParts) in parts)
+            for (var k = 0; k < filesParts.Count; k++)
+                foreach (var f in filesParts[k]) unitOf[f] = $"m{file}.{k}";
+        foreach (var f in entryScope) unitOf[f] = "entry";
+        for (var i = 0; i < unitOf.Length; i++) unitOf[i] ??= InstanceOf(module.Functions[i].Name) ?? "?";
+        var internals = InternalFunctions(module, i => unitOf[i]);
+
+        var headerText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Header, []) { Internals = internals }.HeaderUnitText();
+
         var moduleUnits = byFile
             .SelectMany(kv =>
             {
-                var emitters = ModuleParts(module, kv.Value)
-                    .Select(part => new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, part))
+                var emitters = parts[kv.Key]
+                    .Select(part => new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, part) { Internals = internals })
                     .ToList();
                 var modName = emitters[0].ModuleUnitName(new FileId(kv.Key));
                 return emitters.Select((emitter, k) =>
@@ -235,7 +304,7 @@ public sealed partial class CEmitter
             .Select(x => x.Unit)
             .ToList();
 
-        var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope).EntryUnitText(headerInclude);
+        var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope) { Internals = internals }.EntryUnitText(headerInclude);
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
@@ -245,7 +314,7 @@ public sealed partial class CEmitter
         if (instanceNames.Count <= InstanceBucketThreshold)
         {
             instances = instanceNames
-                .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized).Text()))
+                .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text()))
                 .ToList();
         }
         else
@@ -262,7 +331,7 @@ public sealed partial class CEmitter
             {
                 if (buckets[b] is not { } set) continue;
                 var label = $"bucket-{b:D2} ({set.Count} instances)";
-                instances.Add(new Unit($"bucket-{b:D2}", new CEmitter(module, sources, stdlibRoot, set, label, overflowChecks, optimized).Text()));
+                instances.Add(new Unit($"bucket-{b:D2}", new CEmitter(module, sources, stdlibRoot, set, label, overflowChecks, optimized) { Internals = internals }.Text()));
             }
         }
 
@@ -1105,7 +1174,7 @@ public sealed partial class CEmitter
 
         _out.AppendLine("/* prototypes */");
         for (var i = 0; i < _module.Functions.Count; i++)
-            _out.Append(Signature(_module.Functions[i])).AppendLine(";");
+            if (!IsInternal(_module.Functions[i])) _out.Append(Signature(_module.Functions[i])).AppendLine(";");
 
         if (ErrorsEndTheProgram() || _module.Exports.Any(e => e.Throws))
         {
@@ -1124,6 +1193,7 @@ public sealed partial class CEmitter
         _out.AppendLine($"#include \"{headerInclude}\"");
         _out.AppendLine();
 
+        AppendInternalPrototypes();
         var helpers = new StringBuilder();
         AppendScopeHelpers(helpers);
         var body = new StringBuilder();
@@ -1175,6 +1245,7 @@ public sealed partial class CEmitter
         if (ErrorsEndTheProgram() || _module.Exports.Any(e => e.Throws))
             _out.Append(ReportAdapters(define: true)).AppendLine();
 
+        AppendInternalPrototypes();
         var helpers = new StringBuilder();
         AppendScopeHelpers(helpers);
         var body = new StringBuilder();
@@ -1186,6 +1257,17 @@ public sealed partial class CEmitter
         if (helpers.Length > 0) _out.Append(helpers).AppendLine();
         _out.Append(body);
         return _out.ToString();
+    }
+
+    /// <summary>The prototypes of this unit's internal functions: the header has none, they are
+    /// the unit's own.</summary>
+    private void AppendInternalPrototypes()
+    {
+        var own = Scope().Where(IsInternal).ToList();
+        if (own.Count == 0) return;
+        _out.AppendLine("/* prototypes of the functions no other unit names */");
+        foreach (var function in own) _out.Append(Signature(function)).AppendLine(";");
+        _out.AppendLine();
     }
 
     private string Text()
@@ -1235,7 +1317,7 @@ public sealed partial class CEmitter
         // The module's unit declares every function; an instance's unit its own and the ones
         // they name, wherever those are defined — every function has external linkage, so a
         // unit may call across.
-        var declared = _main ? Enumerable.Range(0, _module.Functions.Count)
+        var declared = _main ? Enumerable.Range(0, _module.Functions.Count).Where(i => !IsInternal(_module.Functions[i]) || _scope.Contains(i))
             : _scope.Concat(ScopeOps().Select(op => op switch
             {
                 Call c => c.Target.Value,
@@ -2051,7 +2133,8 @@ public sealed partial class CEmitter
         // what the source asks of the C compiler: a hint, no promise
         var hints = (function.Hints.HasFlag(IrHints.AlwaysInline) ? "LYR_ALWAYS_INLINE " : "")
                     + (function.Hints.HasFlag(IrHints.Cold) ? "LYR_COLD " : "");
-        return $"{keep}{hints}{CType(function.ReturnType)} {FunctionName(function.Name)}({(parameters.Count == 0 ? "void" : string.Join(", ", parameters))})";
+        var linkage = IsInternal(function) ? "static " : "";
+        return $"{linkage}{keep}{hints}{CType(function.ReturnType)} {FunctionName(function.Name)}({(parameters.Count == 0 ? "void" : string.Join(", ", parameters))})";
     }
 
     /// <summary>Whether a function handles errors at all: the in-flight error local exists only
@@ -2804,8 +2887,9 @@ public sealed partial class CEmitter
                 : $"LYR_CHECK_RANGE({Temp(s.Low)}, {Temp(s.High)}, {Length(s.Array)}); ")
             + $"{Temp(s.Dest)} = ({CType(TypeOf(s.Dest))}){{ {Elements(s.Array, s.Element)} + {Temp(s.Low)}, {Temp(s.High)} - {Temp(s.Low)} }};",
         // An element is a place in the array: a struct element is aliased where it lies,
-        // a scalar or a reference read out. The bounds check runs in every profile.
-        LoadElem e => $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array)}); {Temp(e.Dest)} = "
+        // a scalar or a reference read out. The bounds check runs in every profile, except where the
+        // lowering proved the index from the shape of a loop.
+        LoadElem e => (e.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array)}); ") + $"{Temp(e.Dest)} = "
             + (IsAggregate(e.Element) ? "&" : "") + $"{Elements(e.Array, e.Element)}[{Temp(e.Index)}];",
         StoreElem s => StoreElement(s),
         ArrayConcat c => $"{Temp(c.Dest)} = lyr_arr_concat(&{ArrayDescriptor(c.Element)}, {Temp(c.Left)}, {Temp(c.Right)});",
@@ -3107,7 +3191,7 @@ public sealed partial class CEmitter
             _ => ((IrArrayType)TypeOf(s.Array)).Element,
         };
         var slot = $"{Elements(s.Array, element)}[{Temp(s.Index)}]";
-        var check = $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array)}); ";
+        var check = s.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array)}); ";
         // Through a view the barrier gets the interior pointer as the place: it takes a place as
         // it is (the note on Store), and the collector understands interior pointers.
         var place = TypeOf(s.Array) is IrSliceType ? $"{Temp(s.Array)}.ptr" : Temp(s.Array);

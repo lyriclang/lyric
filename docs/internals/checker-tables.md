@@ -35,12 +35,12 @@ checker changed for this document; the class of each table is also in code
 
 | | Module | Program | Cache | Constant | Total |
 |---|---:|---:|---:|---:|---:|
-| `TypeChecker` | 6 | 5 | 39 | 4 | 54 |
+| `TypeChecker` | 7 | 5 | 38 | 4 | 54 |
 | `TypeResult` | 65 | 10 | 1 | 1 | 77 |
 
 
 The shape of it: nearly all of `TypeResult` is module-owned (65 of 77), nearly all of `TypeChecker` is
-working state that a new checker run has anyway (39 of 54). What has to be taken apart is small: the
+working state that a new checker run has anyway (38 of 54). What has to be taken apart is small: the
 ten program tables of `TypeResult` (`ComptimeSites`, `Exports`, `CHeaderTypes`, `_assocAnswers`,
 `_blockAnswers`, `_conformanceImpls`, `_blockConformances`, `_witnessArguments`, `_expansions`
 and `ReparsedRoots`, which is mixed), the five program fields of `TypeChecker`, and the registries outside both
@@ -96,7 +96,7 @@ classes (below).
 | `_contextless` | Cache |  | per-function (or per-top-level unit) working list, judged when the unit is done; nothing outlives it except di |
 | `_unsafeOperations` | Cache |  | transient stack, balanced in CheckBlock's try/finally. |
 | `_walked` | Cache |  | transient per-block stack, popped at block end. |
-| `_boundsChecked` | Cache |  | duplication cache) with a correctness side effect: dropping it only makes the bounds check run (and, if unmute |
+| `_boundsChecked` | Module |  | key is a `TypeNode` of one module's tree; read only as a guard on its own two writes; losing it repeats a diagnostic (decided in F2 step 0, below). |
 | `_blockTargets` | Cache |  | lazily built cache of all blocks' targets; never refreshed after first use (stale if blocks are added later; f |
 | `_aliasBodies` | Cache |  | lazy whole-program cache recomputable from the ASTs; (would need per-module partition or invalidation for incr |
 | `_compilerWritten` | Cache |  | nodes are freshly created by the checker while checking code of the current module and consumed only when that |
@@ -238,17 +238,137 @@ modules (in initialization order); `_metaRounds`, `_knownFields`, `_knownVariant
 
 - The checker's single-value fields (several dozen: core symbols such as `_error`, `_task`, `_slice`; `_currentModule`, `_currentReturn`,
   `_depth`, `_probing`, …). They are set once or per function; none is a table.
-- **Tables outside the two classes** that the checker or its helpers write: `Compilation.Extensions` (the block registry:
-  `Withdraw` above), `Compilation.InlineArrayBlocks`, the symbol tables of `ModuleSymbol` and the `BindingResult`. They are the
-  resolver's, were not inventoried here, and `PackageSeed` already treats them by filtering blocks by module when attaching. F2 needs
-  an inventory of them before it starts (see the proposal).
-- **Unclear: `_boundsChecked`** (`TypeChecker.TypeResolution.cs:295, 402`): a cache by classification, but it was not proved whether a type node
-  of another module's declaration is resolved there while A is checked; if so it is one more crossing.
-- **Unclear: `_callees`**: module-owned, but its consumer iterates `_result.OwnReferences`; what that holds for cached modules was not checked.
-- **Unclear: the owner of an implicit block's tree** when a `derive` sits on a type of another module (assumed `block.Module`, `Resolver.cs:459`).
+- **Tables outside the two classes**: inventoried in "F2 step 0" below. `Compilation.Documentation` is a table but not a collection field.
+- The three entries that were "unclear" (`_boundsChecked`, `_callees`, the owner of an implicit block) are decided in "F2 step 0" below.
 - Readers were searched in `src/` only; a test may read a table the document calls checker-internal (`_typesTested`, `_knownPayloads`).
 - The report of the spike that `PackageSeed.cs` points to could not be found in the repository, the issues or the notes folders; this
   document went by the code and by the commit that introduced `PackageSeed` (`069738bda`).
+
+## F2 step 0: the tables outside the two classes, and the three open entries
+
+Read in F2 step 0 (reading only, nothing was changed in the checker). The resolver's tables the checker writes into or reads
+are classified in the same four classes and guarded by the same test (`CheckerTables.cs`, owners `Compilation`, `ExtensionRegistry`,
+`ExtensionBlock`, `BindingResult`, `ModuleSymbol`, `SymbolTable`): **28 more rows, Module 15, Program 4, Cache 4, Constant 5.** The
+test found five collections of `ExtensionBlock` that the first inventory did not know (they are per block, classed Module).
+
+| Owner | Table | Class | Crosses | Writers → readers (who needs it) |
+|---|---|---|---|---|
+| `Compilation` | `_modules` | Program | | `AddModule`, `AttachCached` → everything; the order is an identity (`FirstOrDefault` lookups, `InitializationOrder`) |
+| `Compilation` | `_asts`, `_loaded` | Module | | per module, at declaration; `AstOf` is read by lowering, `LoadedAstOf` by macros and the seeds |
+| `Compilation` | `_native`, `_cached` | Module | | one flag per module |
+| `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
+| `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
+| `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
+| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
+| `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
+| `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
+| `ExtensionBlock` | `FixationBindings`, `OpenParameters`, `UnboundParameters`, `Generics`, `Methods` | Module | | per block; set at `Declarations.cs:846-855, 887-890, 922-928` while the block's module is current |
+| `BindingResult` | `_bindings` | Module | | `Resolver.cs:520,521,1032,1240,1242`, `TypeResolution.cs:97`; keys are nodes of the module being resolved or checked; `_parent` is the cached std result. Read by lowering (`TypeTable` 7, `ModuleLowerer` 3) |
+| `BindingResult` | `_qualifiers` | Module | | keyed by file; the one writer that looked foreign, `MacroExpander.cs:131`, takes the file of the macro's user, so it does not cross. Read by `WarningAnalyzer` and the editor, not by lowering |
+| `BindingResult` | `_synthesizedInterfaces` | Module | | `Resolver.cs:1024` → editor only |
+| `ModuleSymbol` | `Members` (a `SymbolTable`: `_byName`, `_ordered`, `_overloads`) | Module | | `DeclareTop` and `DeclareImport` write only the module's own table; an import copies a reference into the importer's table and never writes the target's. Read by lowering (about 55 sites) |
+| `ModuleSymbol` | `Path` | Constant | | constructor |
+
+`Compilation.Documentation` (a `DocumentationTable`) is a table too and spans modules (`Resolver.cs:415` records an entry for a replaced
+declaration; `Absorb`); it is Program and read by the editor only. It is not a collection field, so the guard test does not see it.
+
+**What this adds to the picture.** The Program class is now nine tables, not five-plus-ten: `_modules`, `_cachedInlineArrayLengths`,
+`InlineArrayBlocks`, `_blocks` and the documentation, besides the registries of F1. Two of them cross for a structural reason:
+
+- *The inline-array blocks.* `T[N]` written in module A makes a block that is owned by `std.core`. Its owner (`block.Module`) is `core`;
+  its demander is A. An origin that names only the owner would keep the block when A is dropped, which is right (another module may need
+  the same length), and would lose that A asked for it. The block must carry its owner and the registry no demander: a block that nobody
+  asks for any more is harmless, since lengths are only ever added.
+- *`Withdraw`.* Probing the implicit blocks (`ProbeImplicitBlocks`, `Declarations.cs:373-403`) deletes a block from the program-wide list and
+  rebuilds both indexes. It is a program-wide pass that runs before the module loop (`TypeChecker.cs:374` against `:383`) and iterates to a
+  fixpoint, because one type's rendering reads another's (`:370-371`): a struct in B that derives `Debug` over a field of a type in A is
+  kept or withdrawn depending on A's block. It cannot run per module.
+
+### The three entries that were open
+
+1. **`_boundsChecked` is Module** (it was classed Cache). The key is the `TypeNode` of the written use (`TypeResolution.cs:293-295, 400-402`), and a node
+   belongs to exactly one module's tree (the synthesized blocks are parsed into the declaring module's own tree). The only readers are
+   the two `Contains` guards on the same two writes, so another module cannot reach an entry. The entry is made only when the check was clean or
+   its report was audible (`|| !_de.IsMuted`); losing it makes the bounds check run again and a diagnostic repeat, never be lost. When a module
+   is rechecked its entries are to be dropped with the module (a stale entry would silence a diagnostic that should come again), which is what "Module"
+   means here. One caution for the container: `ExpandAlias` (`:283`) resolves an alias body declared in module B while A is checked. The write goes to the *use's* node, which is A's, so the entry is filed by the node's file, not by `_currentModule`; only that rule survives a lazy resolution of B's own nodes during A's check. Generic alias bodies are excluded by `AliasBodies`.
+2. **`_callees` is Module, with a global post pass.** One writer (`Calls.cs:816`, while a call is checked), one reader (`CheckInlineFunctions`,
+   `Calls.cs:1679-1685`, called once from `TypeChecker.cs:405`), nothing outside the checker reads it. A cached module is not checked
+   (`TypeChecker.cs:363, 385`; `Calls.cs:1689`) and `OwnReferences` excludes the cached parent's references, so cached modules contribute no entry and need none. The
+   join walks all of `OwnReferences` against the one set: with a set per module the lookup must go to the set of the module that owns the
+   reference's node, or SEM0183 would be reported for every call whose callee is in another container. It also has to run after
+   `CheckExtensionBlocks` (`:400`), which checks bodies of extension blocks after the module loop.
+3. **The owner of an implicit block is `block.Module`, and it is always the module that declares the type.** `Resolver.Synthesize` (`Resolver.cs:357-400`)
+   builds the blocks of *one* declaration from that declaration's own interface list and declares them into that same module; a `derive` in
+   A for a type of B does not occur (an `extend` of B's type in A is a written block). `block.Module` is set at the block's constructor
+   (`Resolver.cs:422-460`). The one block family with a foreign demander is the inline-array one above, owned by `core`. So the
+   origin of an implicit block needs no new field. Its *survival* is decided by a program-wide pass (the fixpoint above), and the registry
+   has to treat that as a program fact, not as the module's.
+
+### Do the numbers of `ComptimeSites` reach the generated C?
+
+**No.** The index is the position in `TypeResult.ComptimeSites` (`SiteList`, `TypeResult.cs:1059-1080`: a list plus a reference-keyed dictionary;
+`Add` is a no-op for a known site), written only at `TypeChecker.Meta.cs:237` in the order the checker meets a site, one counter for the program. It
+is used as a key between the checker, the hoisting pass and the evaluator:
+
+- `ModuleLowerer.cs:386-400` makes a hoisting function per site and names it `<comptime:i>` (`ComptimeTable.cs:26`); the evaluator finds it by
+  `EndsWith("<comptime:i>")` (`ComptimeEvaluator.cs:43-62`) and stores `values[i]`;
+- the real lowering asks `IndexOf(site)` and emits the *value* as a literal (`FunctionLowerer.cs:3181`, `EmitComptimeValue`): the C carries the value, never the index;
+- the hoisted module goes to the interpreter (`optimize:false`, `Hoist = true`, `SourceCompiler.cs:386-388`), not to the emitter, so no name
+  `<comptime:i>` becomes a C symbol (`CEmitter.FunctionName` would turn it into `lyr_<comptime_i>_hash`, but nothing sends it there);
+- `GlobalInitializer.cs:43`, `InactiveUses.cs:30,36`, `SourceCompiler.cs:256, 324, 396, 409, 430, 724` and `TestRun.cs:274` use it only as an index.
+
+What the order does change: the order in which comptime diagnostics are reported (`Evaluate` iterates in index order) and what a budget is spent on first.
+What it must not do: leave the list partial between the hoisting pass and the real lowering; `IndexOf` would be -1 and `FunctionLowerer.cs:3186-3188`
+throws a `Bug`. The std snapshot is safe because a child `TypeResult` copies the parent's sites (`TypeResult.cs:18-21`) and the two counts are compared
+(`SourceCompiler.cs:256, 724`). So a per-module list concatenated in initialization order is allowed, provided the concatenation is one list for both passes.
+
+**Counters that do reach the C, and what they depend on** (not checker order, but they decide whether F2 may change "the C is the same"):
+the lambda name `{enclosing}.<lambda{_pending.Count}>` (`LambdaTable.cs:122`) and the built names `<{what}{_built.Count}>` (`LambdaTable.cs:53`) are numbered
+in *lowering* order and become C symbols (`CEmitter.cs:415`); the function ids (`FunctionIds.cs:22`) order the emitted function list; the overload ordinal
+(`InstanceTable.cs:105-112`) depends on declaration order inside a group; the string literal pool `lyr_lit{_literals.Count}` (`CEmitter.cs:3107`) is numbered in
+emission order. All four follow module order and function order, which F2 does not touch; they are the reason that a byte comparison of the C is the
+right gate for every F2 step, and that module order must stay what it is. `TypeResult.Quotes` is numbered in checker order and "the lowering numbers them for the
+interpreter" (`TypeResult.cs:76-83`); how that number is used was not traced, and it is not known whether it reaches an output.
+
+## F2 step 1: the origin of every entry of a program table
+
+**What was built.** `TypeResult.Writing` is the module whose check is writing; the checker's `_currentModule` sets it where it sets itself. Each
+program table notes the origin of an entry where it makes the entry (`ResultOrigins`, `OriginList<T>`): the ten tables of `TypeResult` that F1 called Program
+(`ComptimeSites`, `Exports`, `CHeaderTypes`, `ReparsedRoots`, `_assocAnswers`, `_blockAnswers`, `_conformanceImpls`, `_blockConformances`, `_witnessArguments`,
+`_expansions`) and four of the checker's own (`_inheritedDefaults`, `_askedInterfaces`, `_exportSymbols`, `_headerTypes`). Nothing reads an origin but the
+tests. `TypeResult.OriginReport()` gives, per table, the number of entries and the origin of each; the two must agree. The node-keyed (Module) tables
+are not changed: their origin is the file of the key, which the test below checks.
+
+**What the tests say** (`ResultOriginsTests`; red once against a writer that did not note: `_conformanceImpls: 4 entries, 0 origins`):
+
+- *Every entry has an origin that is a module of the compilation, and the origins add up to the table*, for a three-module program and for a program over
+  the standard library with an `@Export` and a `@Layout(C)` type. The second program makes entries in all fourteen tables (the test asserts it, so a table
+  the program does not reach cannot pass for free). Entries by origin over the standard library (the largest three origins of each):
+  `ComptimeSites` 118 (`std.core` 115, `std.hash` 2, `main` 1); `ReparsedRoots` 143 (`std.core` 125, `std.math` 18); `_assocAnswers` 213 (`std.core` 123,
+  `std.iter` 55, `std.collections` 23); `_conformanceImpls` 542 (`std.core` 406, `std.collections` 65, `std.iter` 45); `_inheritedDefaults` 186 (`std.core` 132,
+  `std.iter` 28, `std.hash` 11, `main` 2); `_expansions` 18 (all `std.math`); `_blockAnswers` 4 and `_witnessArguments` 1 (`std.core`); `_askedInterfaces` 2 (`std.fmt`).
+- *Every node-keyed Module table splits into the modules by file.* All 28 such tables that hold entries over the standard library resolve every key to
+  a module, with one step the first inventory did not know: a file **made** for a derived block or a macro is not a module's file, so the key's module is that of the text it
+  was made from (`SourceManager.OriginOf`, followed to a written file). Of the 19,519 entries of `_types`, 2,837 are in such files.
+
+**What F1 had missed.**
+
+1. *Entries written with no module current.* Two `_blockConformances` entries of the standard-library program are made while the checker has no current
+   module: a pass after the module loop (`CheckExtensionBlocks` and the passes after it run with `_currentModule = null`), and the lowering asks the same
+   question later (`SatisfiesAt`, `FunctionLowerer.cs:2081, 7004`), when nothing is current at all. The registry's blocks carry their module, so
+   `NoteBlock` takes the block's module and counts the entry as a fallback (`ResultOrigins.FallbacksOf`). **An origin by the writer is not always
+   available; for block-carrying entries the block's module is the second source, and it is the one to remove by.**
+2. *Expansions are filed in one module and made by another.* A default method of `std.core` walked over the fields of a `std.math` type is parsed again
+   into a tree whose nodes are in `std.core`'s file (the default's) and is checked while `std.math` is. 921 node-keyed entries are of that kind
+   (`_types` 525, `_refs` 232, `_typeArguments` 56, `_metaFrom` 36, `_metaSites` 36, `_metaRounds` 18, `_decidedIfs` 18), and so does
+   `ReparsedRoots` (18 of its 143). Their origin must be the asker, found by the root they hang from (`_reparsedOwners` and `ReparsedRoots`), not by file: filed by file they would
+   be dropped with `std.core` and left stale for `std.math`. The test pins the set of tables with such entries; a table that starts to hold them fails it.
+3. *Only these tables.* No other Module table of `TypeResult` has an entry whose file and asker differ; this was the question the F1 proposal
+   (item 3) could only suspect.
+
+**What it did not change.** The C and the diagnostics of the three measurement packages are byte-identical before and after (the table is in the report of the PR). The
+conformance suite, run against the working tree, debug profile, with the pin at the merge of lyric-spec#458, is in the report too.
 
 ## What the earlier work already does
 
@@ -280,8 +400,8 @@ signature is resolved (during B's own check), and the checker-local `_checkedSet
 replaced by a test on the result.
 
 **Order of work.**
-1. Origin tracking with no change of reads: the registry's entries and the node-keyed writers record the current module; a test
-   checks that every entry has an origin and that the sum over modules equals the whole. (Small; finds what F1 missed.)
+1. *(Done in F2 step 1, see above.)* Origin tracking with no change of reads: the program tables record the writer's module (or the block's, or the asker for expansions); a test
+   checks that every entry has an origin and that the sum over modules equals the whole.
 2. The Module tables move behind the container façade, one table family at a time (expressions and references first, since
    most of the rest hangs on them), with the whole conformance suite and bytewise equal C after each family.
 3. The registry: blocks, answers, impls and witnesses with origins and `RemoveFrom(module)`; then the three ordered lists.
@@ -298,10 +418,9 @@ replaced by a test on the result.
 - Add-only sets and tables (`_indexed`, `_boxed`, `_inlineLambdas`, the implicit-block probe's leftovers) cannot unset a stale entry; a module's
   entries must be removed before it is checked again, not overwritten.
 - Report-once state is behaviour: today a dropped diagnostic is never said again (`_reportedThrows`, `_cyclic`, `_witnessWordsSaid`).
-- Entry numbering: `ComptimeSites` are numbered across the program in discovery order (globals of all modules first, then declarations, then
-  blocks). A per-module list concatenated in module order would number them differently; the numbers must not reach the C, which is
-  to be verified before the step, not assumed.
-- The tables of `Compilation` and the symbols (not inventoried) may hold more of item 1 than `TypeResult` does.
+- Entry numbering: `ComptimeSites` are numbered across the program in discovery order. The numbers do not reach the C (see F2 step 0), but the list must
+  stay one list for the hoisting pass and the real lowering; a per-module list concatenated in initialization order is allowed.
+- The resolver's registries (F2 step 0) hold the structural crossings: inline-array blocks owned by `core` and demanded by every module, and `Withdraw`, a program-wide fixpoint.
 
 **Alternatives.**
 - *A journal instead of containers*: keep the global dictionaries; every writer also appends its key to the current module's journal; removing a
@@ -312,6 +431,8 @@ replaced by a test on the result.
   conformances between modules has no order.
 - *Queries (the Salsa model)*: decided against (11 E1); the inventory supports that decision, since 65 of 77 result tables are keyed by nodes and are rebuilt by
   re-walking a module's body, and what is global is a few registries, not many cross-referencing queries.
+
+**For F3 (the fingerprint of a module).** Cut it so that it names what a module's result depends on (its text, the fingerprints of what it imports, the registry entries it reads) and not the checker's working state, so that lowering and the C emission, which cost almost as much as checking (F0 measurement), can use the same fingerprint as their cache key. The lowering reads the program tables (`_blocks`, `InlineArrayBlocks`, the instance numbering) that F2 gives an origin, so the fingerprint needs the origin lists to say which modules a result was built against.
 
 Choice: containers with a façade, as in the strand's plan, started with the journal-like origin tracking of step 1, which costs little and
 turns the "unclear" and "unverified" items above into tests before anything is moved.

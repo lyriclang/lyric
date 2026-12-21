@@ -115,7 +115,7 @@ internal static class Verbs
         new("metadata", "", "the package as JSON: its graph, programs, profiles, targets",
             [Dir, Offline, new("--json", null, "the one form there is")]),
         new("toolchain", "<install|list|default|remove|update> [<version>|zig]",
-            "install toolchains side by side under LYRIC_HOME (install dev, stable or a version — or zig, the C compiler), list them, say or set the default, remove one, update the default to the newest of its channel",
+            "install toolchains side by side under LYRIC_HOME (install dev, stable or a version — or zig, the C compiler, or lldb, the debugger on Windows), list them, say or set the default, remove one, update the default to the newest of its channel",
             [new("--available", null, "with list: the versions the channels offer, not the ones installed"),
              new("--force", null, "with remove: remove a version a process still uses — the directory is renamed, and what stays held is deleted by the next toolchain command")]),
         new("doctor", "", "check what a build needs and say what is wrong: the C compiler and its version, the home and cache directories, the default toolchain, processes of other toolchain versions (a note); exit 1 on a problem", []),

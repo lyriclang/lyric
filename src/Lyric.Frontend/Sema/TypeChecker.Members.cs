@@ -384,7 +384,7 @@ public sealed partial class TypeChecker
                 if (IsHeapResident(mem.Target)) return ofView;
                 _de.Report("LYR-SEM0115", Severity.Error, mem.MemberSpan,
                     $"'{mem.Member}' is a member of a view, and this inline array lies in a frame rather than the heap",
-                    DiagnosticNote.Help($"copy it first: '{_comp.TextOf(mem.Target.Span)}.toArray().{mem.Member}(…)'"));
+                    Written($"copy it first: '{_comp.TextOf(mem.Target.Span)}.toArray().{mem.Member}(…)'", mem.Target, ".toArray()"));
                 return LyrType.Error;
             }
         }

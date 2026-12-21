@@ -4,13 +4,13 @@
 #include <math.h>
 
 /* prototypes */
-int64_t lyr_app_main_fib(int64_t n);
-int64_t lyr_app_main_fibIter(int64_t n);
+static int64_t lyr_app_main_fib(int64_t n);
+static int64_t lyr_app_main_fibIter(int64_t n);
 LYR_NOINLINE int64_t lyr_app_main_main(void);
 void lyr__globals__9ee5f9b5(void);
 
 #line 3 "programs/fib.lyr"
-int64_t lyr_app_main_fib(int64_t n) {
+static int64_t lyr_app_main_fib(int64_t n) {
 #line 3
     LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line 3
@@ -25,7 +25,7 @@ int64_t lyr_app_main_fib(int64_t n) {
 }
 
 #line 8 "programs/fib.lyr"
-int64_t lyr_app_main_fibIter(int64_t n) {
+static int64_t lyr_app_main_fibIter(int64_t n) {
 #line 8
     int64_t a = 0; int64_t b = 0; LYR_NODEBUG int64_t l3__range0 = 0; LYR_NODEBUG int64_t l4__last1 = 0;
 #line 8
@@ -48,7 +48,7 @@ int64_t lyr_app_main_fibIter(int64_t n) {
     t10 = b; a = t10;
     t11 = next; b = t11;
 #line 10
-    goto bb3; bb3:; t12 = l3__range0; t13 = (int64_t)INT64_C(1); t14 = LYR_CHECKED_ADD(t12, t13); l3__range0 = t14; goto bb1;
+    goto bb3; bb3:; t12 = l3__range0; t13 = (int64_t)INT64_C(1); t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13); l3__range0 = t14; goto bb1;
 #line 15
     bb4:; t15 = a; return t15;
 }

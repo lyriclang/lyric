@@ -4,15 +4,15 @@
 #include <math.h>
 
 /* prototypes */
-int64_t lyr_app_main_add(int64_t a, int64_t b);
-int64_t lyr_app_main_div(int64_t a, int64_t b);
-int64_t lyr_app_main_rem(int64_t a, int64_t b);
-int64_t lyr_app_main_neg(int64_t a);
+static int64_t lyr_app_main_add(int64_t a, int64_t b);
+static int64_t lyr_app_main_div(int64_t a, int64_t b);
+static int64_t lyr_app_main_rem(int64_t a, int64_t b);
+static int64_t lyr_app_main_neg(int64_t a);
 LYR_NOINLINE int64_t lyr_app_main_main(void);
 void lyr__globals__9ee5f9b5(void);
 
 #line 2 "programs/checks.lyr"
-int64_t lyr_app_main_add(int64_t a, int64_t b) {
+static int64_t lyr_app_main_add(int64_t a, int64_t b) {
 #line 2
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 2
@@ -20,7 +20,7 @@ int64_t lyr_app_main_add(int64_t a, int64_t b) {
 }
 
 #line 3 "programs/checks.lyr"
-int64_t lyr_app_main_div(int64_t a, int64_t b) {
+static int64_t lyr_app_main_div(int64_t a, int64_t b) {
 #line 3
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 3
@@ -28,7 +28,7 @@ int64_t lyr_app_main_div(int64_t a, int64_t b) {
 }
 
 #line 4 "programs/checks.lyr"
-int64_t lyr_app_main_rem(int64_t a, int64_t b) {
+static int64_t lyr_app_main_rem(int64_t a, int64_t b) {
 #line 4
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 4
@@ -36,7 +36,7 @@ int64_t lyr_app_main_rem(int64_t a, int64_t b) {
 }
 
 #line 5 "programs/checks.lyr"
-int64_t lyr_app_main_neg(int64_t a) {
+static int64_t lyr_app_main_neg(int64_t a) {
 #line 5
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line 5
