@@ -2764,7 +2764,7 @@ severity = "error"
 area = "03-types"
 summary = "In a struct initializer, in the braces of an attribute, or after `[f]` in an initializer over infos, a field's name is not followed by `=`."
 explanation = '''
-An initializer gives each field its value with `=`: `Point { x = 1, y = 2 }`. A `:` there would read like a type, which is what `:` means everywhere else. A name alone, `Point { x, y }`, takes the binding of that name.
+An initializer gives each field its value with `=`: `Point { x = 1, y = 2 }`. A `:` there would read like a type, which is what `:` means everywhere else. A name alone, `Point { x, y }`, takes the binding of that name. A struct pattern binds its fields the same way: `.A { x = 0 }` matches a field against a pattern, `.A { x }` binds it; `.A { x: 0 }` is read as the first, and said once.
 
 Write `=` between the field and its value.
 '''
@@ -5276,7 +5276,7 @@ summary = "A member access `x.name` names no field, method or element of the val
 explanation = '''
 A member comes from the type's declaration, from its conformances, or from an `extend` block in scope. A block of methods is in scope where its module is imported, whatever the import names: `import std.io;` brings `writeAll` to everything that is a `Writer`. Built-in members such as an array's `length()` are methods and are called.
 
-Correct the name, call the method, or import the module of the block that adds the member; the error names that module where the program already holds it. A module nothing in the program imports is not read, so its blocks cannot be named.
+Correct the name, call the method, or import the module of the block that adds the member; the error names that module, and writes the import as a suggestion. It looks in the modules the program holds, and where none explains the member, in the files of the standard library and of the package that nothing imports: a public method of a block on the same type, by name. That is a hint, not a proof that the block applies to this value.
 '''
 wrong = '''
 fn main(): void {
@@ -6446,6 +6446,8 @@ explanation = '''
 Equality on a user type comes from `Equatable`: `a == b` is `a.equals(b)`. Membership comes from `Contains<T>`: `x in xs` is `xs.contains(x)`. A type that does not conform has no such operator. Two optionals are not compared directly: narrow them first. `== null` is asked only of a `?T`; a value of any other type, a bare type parameter included, is never null.
 
 Declare the conformance (`:: [Equatable]` with `fn equals`), compare fields that have equality, or declare the value optional if it may be absent.
+
+A generic type that declares `:: [Equatable]` has equality only for the arguments that have it: `Handle<T> :: [Equatable]` compares `Handle<Tex>` once `Tex` is `Equatable` too. The message then names the argument that is missing it.
 '''
 wrong = '''
 struct Point {
