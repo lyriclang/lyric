@@ -172,6 +172,12 @@ expanded, and the rename used to leave every one of them; the editor says so.</p
 <ul>
 <li><p><strong><code>std.compress</code> is checked against a second implementation:</strong> a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's <code>System.IO.Compression</code> read every stream, and has <code>std.compress</code> read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with <code>limitLengths</code> broken on purpose it goes red.</p>
 </li>
+<li><p><strong>Quick fixes for syntax the parser names in words</strong> (lyric#791): a statement written for the body of <code>if</code>,
+<code>else</code>, <code>while</code>, <code>do</code> or <code>for</code> (<code>LYR-PAR0017</code>) is offered in braces; <code>1.</code> and <code>.5</code> (<code>LYR-LEX0016</code>) get their <code>0</code>;
+<code>throws A, B</code> and <code>catch (e: A, B)</code> (<code>LYR-PAR0049</code>) get the list <code>[A, B]</code> / <code>in [A, B]</code>; <code>inline static</code>
+(<code>LYR-PAR0032</code>) is written <code>static inline</code>. All are safe, so <code>lyric fix</code> and <code>source.fixAll</code> apply them. The
+braces are offered only where reading the statement said nothing more.</p>
+</li>
 <li><p><strong><code>--timings</code> on <code>check</code>, <code>build</code> and <code>test</code>:</strong> after everything the command says, the time of each phase of the
 front end once — <code>read</code>, <code>parse</code>, <code>load</code> (the imported modules' files read and parsed), <code>resolve</code>, <code>macros</code>, <code>check</code>,
 <code>comptime</code>, <code>lower</code>, <code>verify</code> — and for a build <code>emit</code>, <code>cc</code> and <code>link</code>; the number of modules the checker walked
