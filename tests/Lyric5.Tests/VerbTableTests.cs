@@ -66,12 +66,12 @@ public class VerbTableTests
     }
 
     [Fact]
-    public void Check_does_not_take_the_options_of_the_C_stage()
+    public void Check_and_expand_do_not_take_the_options_of_the_C_stage()
     {
         var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void {}\n"));
-        foreach (var option in new[] { "-j", "--no-cache" })
+        foreach (var (verb, option) in new[] { "check", "expand" }.SelectMany(v => new[] { "-j", "--no-cache" }.Select(o => (v, o))))
         {
-            var (exit, _, error) = RunRaw("check", "-C", root, option, "2");
+            var (exit, _, error) = RunRaw(verb, "-C", root, option, "2");
             Assert.Equal(2, exit);
             Assert.Contains($"'{option}'", error);
         }
