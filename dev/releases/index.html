@@ -144,6 +144,8 @@ that ended after its first moments — on Windows, LLVM's, when it is asked to i
 toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
 answered with why (the exit of lldb-dap) and the session is ended.</p>
 </li>
+<li><p><strong>Two builds in one process no longer share their status and C-build state</strong> (lyric#801, lyric#876): the status lines' writer, times and counters, and <code>-v</code>, <code>-j</code> and <code>--no-cache</code>, belong to the build's own flow of execution instead of static fields. The summary of a build could throw <code>Collection was modified</code> (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (<code>u0.c</code>) said its <code>Compiled</code> line into the verbose build of <code>DriverTests</code>, and one build's <code>--no-cache</code> made a concurrent build compile everything again.</p>
+</li>
 <li><p><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds
