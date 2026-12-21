@@ -562,44 +562,25 @@ public sealed class TypeResult
 
     public void MarkThrowingPull(Node pull, LyrType[] thrown) => _modules.Of(pull).ThrowingPulls[pull] = thrown;
 
-    /// <summary>The yields of coroutine bodies: where <c>close()</c> finds the coroutine
-    /// suspended, such a yield throws <c>Cancelled</c>. Recorded by the checker, which knows whose
-    /// body a yield stands in — a lambda's yield in a body is the other, dynamic kind.</summary>
-    private readonly HashSet<YieldStmt> _bodyYields = new(ReferenceEqualityComparer.Instance);
+    public void MarkBodyYield(YieldStmt yield) => _modules.Of(yield).BodyYields.Add(yield);
 
-    public void MarkBodyYield(YieldStmt yield) => _bodyYields.Add(yield);
+    public bool IsBodyYield(YieldStmt yield) => _modules.Of(yield).BodyYields.Contains(yield) || (_parent?.IsBodyYield(yield) ?? false);
 
-    public bool IsBodyYield(YieldStmt yield) => _bodyYields.Contains(yield) || (_parent?.IsBodyYield(yield) ?? false);
+    public void MarkGeneratorLambda(LambdaExpr lambda) => _modules.Of(lambda).GeneratorLambdas.Add(lambda);
 
-    /// <summary>The generator lambdas: a lambda with a yield of its own, of type
-    /// <c>fn(…) -> Coroutine&lt;Y, R&gt;</c>, lowered as a coroutine's factory and body.</summary>
-    private readonly HashSet<LambdaExpr> _generatorLambdas = new(ReferenceEqualityComparer.Instance);
+    public void MarkSpread(Expr argument) => _modules.Of(argument).Spreads.Add(argument);
 
-    public void MarkGeneratorLambda(LambdaExpr lambda) => _generatorLambdas.Add(lambda);
+    public bool IsSpread(Expr argument) => _modules.Of(argument).Spreads.Contains(argument) || (_parent?.IsSpread(argument) ?? false);
 
-    /// <summary>The arguments a call spreads over its variadic parameter, <c>f(xs...)</c>
-    /// (08 §1.1 rule 1): checked to be the rest, alone, and of the parameter's array type — the
-    /// lowering hands such an argument on as the array it is.</summary>
-    private readonly HashSet<Expr> _spreads = new(ReferenceEqualityComparer.Instance);
-
-    public void MarkSpread(Expr argument) => _spreads.Add(argument);
-
-    public bool IsSpread(Expr argument) => _spreads.Contains(argument) || (_parent?.IsSpread(argument) ?? false);
-
-    public bool IsGeneratorLambda(LambdaExpr lambda) => _generatorLambdas.Contains(lambda) || (_parent?.IsGeneratorLambda(lambda) ?? false);
+    public bool IsGeneratorLambda(LambdaExpr lambda) => _modules.Of(lambda).GeneratorLambdas.Contains(lambda) || (_parent?.IsGeneratorLambda(lambda) ?? false);
 
     public LyrType[]? ThrownByPull(Node pull) =>
         _modules.Of(pull).ThrowingPulls.TryGetValue(pull, out var t) ? t : _parent?.ThrownByPull(pull);
 
-    /// <summary>The members a clause's binding answers of its record, <c>e.suppressed()</c> and
-    /// <c>e.backtrace()</c>: the member, and the binding whose record the
-    /// lowering keeps for the clause and reads.</summary>
-    private readonly Dictionary<MemberExpr, LocalSymbol> _recordQueries = new(ReferenceEqualityComparer.Instance);
-
-    public void MarkRecordQuery(MemberExpr member, LocalSymbol binding) => _recordQueries[member] = binding;
+    public void MarkRecordQuery(MemberExpr member, LocalSymbol binding) => _modules.Of(member).RecordQueries[member] = binding;
 
     public LocalSymbol? RecordQueryOf(MemberExpr member) =>
-        _recordQueries.GetValueOrDefault(member) ?? _parent?.RecordQueryOf(member);
+        _modules.Of(member).RecordQueries.GetValueOrDefault(member) ?? _parent?.RecordQueryOf(member);
 
     // --- errors ---------------------------------------------------------
 
@@ -715,58 +696,21 @@ public sealed class TypeResult
     // Captures: which outer locals, parameters and 'this' a lambda captures implicitly. The consumer
     // is closure lifting.
     private static readonly IReadOnlyList<Symbol> NoCaptures = [];
-    private readonly Dictionary<Node, (IReadOnlyList<Symbol> Symbols, bool This)> _captures = new(ReferenceEqualityComparer.Instance);
-
-    private readonly Dictionary<MemberExpr, (LambdaExpr Lambda, LocalSymbol Receiver)> _methodValues = new(ReferenceEqualityComparer.Instance);
 
     /// <summary><c>obj.method</c> as a value: the lambda that calls it on what the local holds.</summary>
     public void SetMethodValue(MemberExpr member, LambdaExpr lambda, LocalSymbol receiver) =>
-        _methodValues[member] = (lambda, receiver);
+        _modules.Of(member).MethodValues[member] = (lambda, receiver);
     public (LambdaExpr Lambda, LocalSymbol Receiver)? MethodValueOf(MemberExpr member) =>
-        _methodValues.TryGetValue(member, out var value) ? value : _parent?.MethodValueOf(member);
+        _modules.Of(member).MethodValues.TryGetValue(member, out var value) ? value : _parent?.MethodValueOf(member);
 
     public void SetCaptures(Node lambda, IReadOnlyList<Symbol> symbols, bool capturesThis) =>
-        _captures[lambda] = (symbols, capturesThis);
+        _modules.Of(lambda).Captures[lambda] = (symbols, capturesThis);
     public (IReadOnlyList<Symbol> Symbols, bool CapturesThis) CapturesOf(Node lambda) =>
-        _captures.TryGetValue(lambda, out var c) ? c : _parent?.CapturesOf(lambda) ?? (NoCaptures, false);
+        _modules.Of(lambda).Captures.TryGetValue(lambda, out var c) ? c : _parent?.CapturesOf(lambda) ?? (NoCaptures, false);
 
-    /// <summary>
-    /// Locals a closure SHARES with its enclosing function: they live in a heap cell rather than in a
-    /// frame slot.
-    ///
-    /// <para>A captured <c>var</c> has to be shared: when the closure writes, the function sees it,
-    /// and the other way round. A frame slot cannot do that once the frame ends and the closure
-    /// lives on.</para>
-    ///
-    /// <para>Only <c>var</c>. A <c>let</c> and a parameter never change — assigning to a parameter is
-    /// <c>LYR-SEM0019</c> — so for them "copy the value" and "share the variable" are
-    /// indistinguishable, and the copy is cheaper.</para>
-    /// </summary>
-    private readonly HashSet<Symbol> _boxed = new(ReferenceEqualityComparer.Instance);
+    public void MarkBoxed(Symbol symbol) => _modules.Of(symbol).Boxed.Add(symbol);
 
-    public void MarkBoxed(Symbol symbol) => _boxed.Add(symbol);
-
-    /// <summary>
-    /// The method call an operator expression stands for.
-    ///
-    /// <para><c>==</c> on an <c>Equatable</c> type IS <c>a.equals(b)</c>: the checker builds that
-    /// call from synthetic nodes, checks it through the ordinary member path, and stores it here.
-    /// The lowering emits the stored call instead of a <c>BinOp</c> — deriving the method a second
-    /// time there would be a second answer to which function an operator means.</para>
-    ///
-    /// <para>Only the call is stored; what to make of its result follows from the operator on the
-    /// node itself. <c>!=</c> negates <c>equals</c>, and the four orderings compare what
-    /// <c>compare</c> answered against zero — a stored flag beside the node's own operator would be
-    /// a second copy of it.</para>
-    ///
-    /// <para>The synthetic nodes hang in no tree, so syntax walks never meet them; they reuse the
-    /// REAL operand nodes as receiver and argument, which is what makes the stored call lower the
-    /// operands exactly once.</para>
-    /// </summary>
-    private readonly Dictionary<Node, CallExpr> _operatorCalls =
-        new(ReferenceEqualityComparer.Instance);
-
-    public void DesugarOperator(Node op, CallExpr call) => _operatorCalls[op] = call;
+    public void DesugarOperator(Node op, CallExpr call) => _modules.Of(op).OperatorCalls[op] = call;
 
     /// <summary>A <c>for</c> over Lyric 5's protocol: the two calls the loop
     /// makes and the hidden variable the iterator lives in, checked as written calls are.</summary>
@@ -781,53 +725,36 @@ public sealed class TypeResult
         public bool CloseIfCloseable { get; init; }
     }
 
-    private readonly Dictionary<ForInStmt, ForInProtocol> _forIns = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>An f-string written into one builder: the builder's local, the call
     /// that makes it, the calls that append the pieces in order, the call that takes the text.</summary>
     public sealed record InterpolationPlan(LocalSymbol Builder, CallExpr Start, CallExpr[] Pieces, CallExpr Finish);
 
-    private readonly Dictionary<InterpolatedStringExpr, InterpolationPlan> _interpolations = new(ReferenceEqualityComparer.Instance);
-
-    public void RecordInterpolation(InterpolatedStringExpr text, InterpolationPlan plan) => _interpolations[text] = plan;
+    public void RecordInterpolation(InterpolatedStringExpr text, InterpolationPlan plan) => _modules.Of(text).Interpolations[text] = plan;
 
     public InterpolationPlan? InterpolationOf(InterpolatedStringExpr text) =>
-        _interpolations.TryGetValue(text, out var plan) ? plan : _parent?.InterpolationOf(text);
+        _modules.Of(text).Interpolations.TryGetValue(text, out var plan) ? plan : _parent?.InterpolationOf(text);
 
     public void RecordForIn(ForInStmt loop, CallExpr iter, CallExpr next, LocalSymbol cursor, DeferStmt? close = null,
         bool closeIfCloseable = false) =>
-        _forIns[loop] = new ForInProtocol(iter, next, cursor) { Close = close, CloseIfCloseable = closeIfCloseable };
+        _modules.Of(loop).ForIns[loop] = new ForInProtocol(iter, next, cursor) { Close = close, CloseIfCloseable = closeIfCloseable };
 
-    public ForInProtocol? ForInOf(ForInStmt loop) => _forIns.TryGetValue(loop, out var p) ? p : _parent?.ForInOf(loop);
+    public ForInProtocol? ForInOf(ForInStmt loop) => _modules.Of(loop).ForIns.TryGetValue(loop, out var p) ? p : _parent?.ForInOf(loop);
 
-    /// <summary>A <c>for</c> over an array, a view or an inline array in Lyric 5: the index loop.</summary>
-    private readonly HashSet<ForInStmt> _indexed = new(ReferenceEqualityComparer.Instance);
+    public void MarkIndexed(ForInStmt loop) => _modules.Of(loop).Indexed.Add(loop);
 
-    public void MarkIndexed(ForInStmt loop) => _indexed.Add(loop);
+    public bool IsIndexed(ForInStmt loop) => _modules.Of(loop).Indexed.Contains(loop) || (_parent?.IsIndexed(loop) ?? false);
 
-    public bool IsIndexed(ForInStmt loop) => _indexed.Contains(loop) || (_parent?.IsIndexed(loop) ?? false);
+    public CallExpr? OperatorCallOf(Node op) => _modules.Of(op).OperatorCalls.GetValueOrDefault(op) ?? _parent?.OperatorCallOf(op);
 
-    public CallExpr? OperatorCallOf(Node op) => _operatorCalls.GetValueOrDefault(op) ?? _parent?.OperatorCallOf(op);
-
-    /// <summary>A range on a type that gives a view of itself (std.core's <c>AsSlice&lt;T&gt;</c>):
-    /// <c>list[a..b]</c> checked as <c>list.asSlice()[a..b]</c>, the index the lowering
-    /// takes in its place.</summary>
-    private readonly Dictionary<IndexExpr, IndexExpr> _rangesThroughViews = new(ReferenceEqualityComparer.Instance);
-
-    public void DesugarRangeThroughView(IndexExpr range, IndexExpr throughView) => _rangesThroughViews[range] = throughView;
+    public void DesugarRangeThroughView(IndexExpr range, IndexExpr throughView) => _modules.Of(range).RangesThroughViews[range] = throughView;
 
     public IndexExpr? RangeThroughViewOf(IndexExpr range) =>
-        _rangesThroughViews.GetValueOrDefault(range) ?? _parent?.RangeThroughViewOf(range);
+        _modules.Of(range).RangesThroughViews.GetValueOrDefault(range) ?? _parent?.RangeThroughViewOf(range);
 
-    /// <summary>An array literal that stands for a <c>FromArrayLiteral&lt;T&gt;</c>,
-    /// with the element type its elements were checked against: the lowering builds the array of
-    /// them and calls the expected type's <c>fromLiteral</c>.</summary>
-    private readonly Dictionary<ArrayLitExpr, LyrType> _literalsInto = new(ReferenceEqualityComparer.Instance);
-
-    public void RecordLiteralInto(ArrayLitExpr literal, LyrType element) => _literalsInto[literal] = element;
+    public void RecordLiteralInto(ArrayLitExpr literal, LyrType element) => _modules.Of(literal).LiteralsInto[literal] = element;
 
     public LyrType? LiteralElementOf(ArrayLitExpr literal) =>
-        _literalsInto.GetValueOrDefault(literal) ?? _parent?.LiteralElementOf(literal);
+        _modules.Of(literal).LiteralsInto.GetValueOrDefault(literal) ?? _parent?.LiteralElementOf(literal);
 
     /// <summary>
     /// The type arguments of a call site, inferred or written.
@@ -843,16 +770,10 @@ public sealed class TypeResult
     public void SetTypeArguments(Node call, LyrType[] arguments) =>
         _modules.Of(call).TypeArguments[call] = arguments;
 
-    /// <summary>The arguments of a call that names some of them, in PARAMETER order: the
-    /// entry of a parameter the call leaves to its default is <c>null</c>; what overflows into a
-    /// <c>params</c> tail follows the fixed parameters. Absent for a call that names nothing,
-    /// whose arguments stand in parameter order already.</summary>
-    private readonly Dictionary<Node, Expr?[]> _arranged = new(ReferenceEqualityComparer.Instance);
-
-    public void SetArrangedArguments(Node call, Expr?[] arranged) => _arranged[call] = arranged;
+    public void SetArrangedArguments(Node call, Expr?[] arranged) => _modules.Of(call).Arranged[call] = arranged;
 
     public Expr?[]? ArrangedArgumentsOf(Node call) =>
-        _arranged.TryGetValue(call, out var a) ? a : _parent?.ArrangedArgumentsOf(call);
+        _modules.Of(call).Arranged.TryGetValue(call, out var a) ? a : _parent?.ArrangedArgumentsOf(call);
 
     /// <summary>The type arguments of a call; empty when the callee is not generic.</summary>
     public LyrType[] TypeArgumentsOf(Node call) =>
@@ -861,15 +782,11 @@ public sealed class TypeResult
     /// <summary>Does this symbol live in a cell rather than in a frame slot? The lowering asks at
     /// EVERY access site, outside the closure too, because both sides have to see the same
     /// cell.</summary>
-    public bool IsBoxed(Symbol symbol) => _boxed.Contains(symbol) || (_parent?.IsBoxed(symbol) ?? false);
+    public bool IsBoxed(Symbol symbol) => _modules.Of(symbol).Boxed.Contains(symbol) || (_parent?.IsBoxed(symbol) ?? false);
 
-    /// <summary>The lambda literals an <c>inline fn</c>'s call sets in place:
-    /// no closure, their <c>return</c> the enclosing function's, their loops its loops.</summary>
-    private readonly HashSet<LambdaExpr> _inlineLambdas = new(ReferenceEqualityComparer.Instance);
+    public void MarkInlineLambda(LambdaExpr lambda) => _modules.Of(lambda).InlineLambdas.Add(lambda);
 
-    public void MarkInlineLambda(LambdaExpr lambda) => _inlineLambdas.Add(lambda);
-
-    public bool IsInlineLambda(LambdaExpr lambda) => _inlineLambdas.Contains(lambda) || (_parent?.IsInlineLambda(lambda) ?? false);
+    public bool IsInlineLambda(LambdaExpr lambda) => _modules.Of(lambda).InlineLambdas.Contains(lambda) || (_parent?.IsInlineLambda(lambda) ?? false);
 
     // ------------------------------------------------------------------ std.meta
 
