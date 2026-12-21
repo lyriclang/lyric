@@ -4,13 +4,13 @@
 #include <math.h>
 
 /* prototypes */
-int64_t lyr_app_main_fib(int64_t n);
-int64_t lyr_app_main_fibIter(int64_t n);
+static int64_t lyr_app_main_fib(int64_t n);
+static int64_t lyr_app_main_fibIter(int64_t n);
 LYR_NOINLINE int64_t lyr_app_main_main(void);
 void lyr__globals__9ee5f9b5(void);
 
 #line 3 "programs/fib.lyr"
-int64_t lyr_app_main_fib(int64_t n) {
+static int64_t lyr_app_main_fib(int64_t n) {
 #line 3
     LYR_STACK_CHECK();
 #line 3
@@ -77,7 +77,7 @@ bb2:;
 }
 
 #line 8 "programs/fib.lyr"
-int64_t lyr_app_main_fibIter(int64_t n) {
+static int64_t lyr_app_main_fibIter(int64_t n) {
 #line 8
     int64_t a = 0;
 #line 8

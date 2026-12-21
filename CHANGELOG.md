@@ -14,6 +14,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **A function no other unit names is `static` in the generated C:** the C compiler may drop what it inlined, and the
+  binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
+  reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.
 - **A counted loop checks less:** `for (i in 0..xs.length()) { … xs[i] … }` reads and writes `xs[i]` without the index
   check — `i` cannot leave `xs` — when `xs` is a parameter, a `let`, or a `var` the body neither assigns nor hands out
   as a place, and so does `for (x in xs)`; the step of every `for (i in a..b)` no longer checks for overflow, where
