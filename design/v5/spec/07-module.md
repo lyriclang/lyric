@@ -109,7 +109,7 @@ kompilierung** dafür (Rust `#[cfg(test)]` überflüssig); Plattformbedingungen:
 | # | Regel | Vorbild |
 |---|---|---|
 | G1 | Ein Modul hat **keinen Rumpf** — nur Deklarationen; ein Import führt nichts aus | Go, Rust |
-| G2 | Modul-`let`/`var` **eager beim Programmstart**, in Abhängigkeitsreihenfolge (Importe zuerst), innerhalb eines Moduls in Deklarationsreihenfolge; Zyklen Fehler; nur erreichbare Module (L11) | Go |
+| G2 | Modul-`let`/`var` **eager beim Programmstart**, in Abhängigkeitsreihenfolge (Importe zuerst), innerhalb eines Moduls in Deklarationsreihenfolge; Zyklen Fehler; nur erreichbare Module (L11). *Runde 2026-12-20: eine `const` ist davon ausgenommen — sie hat keine Reihenfolge und wird nie beim Start gesetzt (KW12)* | Go |
 | G3 | Ein Initializer darf nicht werfen: `try!` oder Panik | Rust `static`, Go |
 | G4 | **`Lazy<T>` als Bibliothek** (über `Once`, N10) — kein Sprachfeature | Rust `LazyLock`, Kotlin |
 | G5 | **Top-Level-`var` erlaubt** (`internal` per Default); unter Threads ohne `Atomic`/`Mutex` → Warnung (N10) | Go, Kotlin, Swift |
@@ -194,7 +194,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M6-30 | **Feld gegen Funktion**: in einer Methode meint ein Aufruf `name(…)` ein gleichnamiges Feld nur, wenn es aufrufbar ist; sonst sucht die Auflösung nach außen weiter. Ohne Aufruf meint der Name das Feld. Locals und Parameter verdecken weiter ganz | V6 |
 | M7-11 | I8 präzisiert: die Warnung beim Verdecken eines Prelude-Namens gilt Deklarationen auf Modulebene und Importen. Locals und Parameter verdecken still; wo es beißt, erklärt eine Note den Fehler (wie K4) | V3 I8, V6 K6 |
 | M8a-11 | Module, aus denen das Prelude Namen nimmt (`std.core`, `std.collections`), sind in jedem Modul sichtbar, samt ihren Blöcken | V3 I8 |
-| M8a-3 | **Konstanten generischer Typen**: `static let` in einem generischen Typ oder Block darf die Typparameter nennen; es gibt eine Konstante je Instanz. Der Initialisierer ist ein **konstanter Ausdruck** — Literale, `null`, leere Literale, andere Konstanten (auch `T.zero` unter einem Constraint), Struct-Initializer aus solchen — und wird je Instanz gefaltet. Es gibt keine Laufzeit-Initialisierung und damit keine Reihenfolge; ein Aufruf im Initialisierer ist ein Fehler. Reichere Ausdrücke kommen mit `comptime` (09) | V5 G2 |
+| M8a-3 | **Konstanten generischer Typen**: `static let` in einem generischen Typ oder Block darf die Typparameter nennen; es gibt eine Konstante je Instanz. Der Initialisierer ist ein **konstanter Ausdruck** — Literale, `null`, leere Literale, andere Konstanten (auch `T.zero` unter einem Constraint), Struct-Initializer aus solchen — und wird je Instanz gefaltet. Es gibt keine Laufzeit-Initialisierung und damit keine Reihenfolge; ein Aufruf im Initialisierer ist ein Fehler. Reichere Ausdrücke kommen mit `comptime` (09). *Runde 2026-12-20: die Konstante je Instanz schreibt sich `const` (03 KW4), ihr Initialisierer ist jeder Ausdruck, den der Interpreter ausführt (09 KW19), und der Aufruf ist dort kein Fehler mehr; für ein `static let` im generischen Typ bleibt die Zeile bis zur Entscheidung unter „Offen: `static let` im generischen Typ“ unten* | V5 G2 |
 | M7-6 | **Paketzyklen sind ein Fehler**, gemeldet mit dem Weg (`app -> geo -> app`) | V7 |
 | M7-7 | **Ein Repository, ein Paket**: ein Paket aus Git liegt an der Wurzel seines Repositorys und nennt keine Pfad-Abhängigkeit. Mehrere Pakete je Repository kommen mit Workspaces (P9) wieder | V7 P8, P9 |
 | M7-8 | **`lyric update` hebt auf den neuesten Tag der Linie** (nie über die Major), schreibt Manifest und Lock; `lyric update <paket>` hebt eines. Branches holt es neu, ein `rev` bleibt | V7 P4 |
@@ -241,6 +241,59 @@ weiter):
 | # | Entscheidung | Betrifft |
 |---|---|---|
 | S5′ | Eine **inhärente** Erweiterung aus einem anderen Modul als dem ihres Typs ist sichtbar, wo **ihr Modul importiert** ist (so schon gebaut) **oder wo ein `pub import` es weiterreicht** — wie ein Name: wer `pub import a.b { x }` schreibt, reicht auch `a.b`s Erweiterungen weiter. Das Prelude reicht so `std.string` weiter. Zwei gleichnamige Erweiterungen aus verschiedenen sichtbaren Modulen an einer Stelle sind ein Fehler, der beide nennt. Konformanzen bleiben global (S5) | S5, I1 |
+
+## Runde 2026-12-20 — Konstanten: Sichtbarkeit, Reihenfolge, Selbstimport (Lyric 5.3)
+
+Aus der Runde „Konstanten und Wertparameter“ (Maintainer, 2026-12-20; die Bindungsart steht in
+03 KW1–KW11). Hier steht, was ein Modul angeht. Wo eine ältere Zeile dieses Dokuments
+widerspricht, gilt die Zeile hier; V5 G2 und M8a-3 sind im selben Zug angepasst.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| KW12 | **Eine `const` hat die Sichtbarkeit jedes Mitglieds** (`pub const`, `internal` als Default, `private`; V2 S0, S4 für Interfaces). **Es gibt keine Reihenfolge der Initialisierung**: eine `const` darf eine später deklarierte nennen, auch aus einem anderen Modul. Ein Kreis ist ein Übersetzungsfehler, der den Kreis nennt. Eine `const` liest kein `let` und kein `static let` (03 KW2) | Nichts geschieht zur Laufzeit, anders als bei Modul-`let` und `var` (V5 G2). Die Regel hängt an der Deklaration | — |
+| KW13 | **Der Wert einer `pub const` gehört zum Fingerabdruck ihres Moduls**: zum Schnittstellen-Abdruck, den ein Importeur sieht, und zum Abdruck des Baus (11 W11, 01 R1). Eine geänderte Zahl macht die Importeure neu prüfbar | Der Wert kann in einem fremden Modul in einem Typ stehen (`T[maxSides]`): die Instanz ändert sich mit ihm. Vorgabe an das inkrementelle Frontend und den Build-Cache aus 5.2 | — |
+| KW14 | **Ein Modul darf sich selbst importieren**, mit denselben Regeln wie jeder Import (V3): qualifiziert (`import q.geo.shapes;`) und mit Alias (`import q.geo.shapes as me;`). Eigene Namen sind damit qualifiziert nennbar, auch eine `const` im Muster (08 KW18). Der **selektive** Selbstimport stößt mit den eigenen Namen zusammen (K3) und bleibt ein Fehler. Die Warnung für unbenutzte Importe (I5) gilt wie sonst. Heute ist jeder Selbstimport `LYR-RES0005` (Importkreis); die Regel nimmt ihn aus dem Kreis aus | Kein neues Wort; dieselbe Schreibweise wie von außen (M1); löst auch die Verdeckung durch lokale Namen (K4) | Haskell (immer qualifizierbar), Rust `self::`; nicht Go |
+
+**Verworfen**: ein eigenes Wort für das eigene Modul (`self`, `this`) und der volle Pfad als immer
+sichtbarer Name — beides ein zweiter Weg neben M1.
+
+**Angepasst im selben Zug.**
+
+- **V5 G2** nimmt `const` aus: „Modul-`let`/`var` eager beim Programmstart …“ gilt für Bindungen der
+  Laufzeit; eine `const` hat keine Reihenfolge (KW12).
+- **M8a-3** (Konstanten generischer Typen): die Konstante je Instanz ist seit dieser Runde eine
+  `const` im Typ (03 KW4), ihr Initialisierer ein beliebiger Ausdruck des Interpreters (09 KW19)
+  und nicht mehr auf Literale und Struct-Initializer beschränkt; die Fehlermeldung, die auf eine
+  `static fn` verweist (`LYR-SEM0169`), gilt für `const` nicht. Was M8a-3 für ein **`static let`**
+  im generischen Typ sagt, gilt bis zur Entscheidung unten weiter.
+
+**Befund zum selektiven Selbstimport** (verlangt vorab; gemessen mit `lyric` 5.1.1 an einem Paket
+`q` mit `src/geo/shapes.lyr`, das `import q.geo.shapes …;` und `pub let limit: int = 12;` enthält):
+
+| Schreibweise im Modul `q.geo.shapes` | 5.1.1 | Welche Regel |
+|---|---|---|
+| `import q.geo.shapes;` | `LYR-RES0005` Importkreis `q.geo.shapes -> q.geo.shapes` | Die Kreiserkennung läuft auf den Importen eines Moduls und kennt keine Ausnahme für das Modul selbst (`Resolver.DetectImportCycles`) |
+| `import q.geo.shapes as me;` | dieselbe | dieselbe |
+| `import q.geo.shapes { limit };` | `LYR-RES0005` **und** `LYR-RES0001` „'limit' is already declared in this module“ | Der zweite Fehler ist K3: Top-Level-Name und Import teilen einen Namensraum, die Kollision ist ein Fehler. Er bleibt, wenn der Kreis fällt |
+| `import q.geo.shapes { limit as lim };` | nur `LYR-RES0005` | **Keine** vorhandene Regel lehnt es ab: I2 erlaubt das Rename, `lim` kollidiert mit nichts (K3). Fällt `LYR-RES0005` für Selbstimporte, wäre diese Form gültig |
+
+**Offen.** KW14 sagt, der selektive Selbstimport sei nach den bestehenden Regeln ein Fehler. Das
+stimmt für `{ limit }` (K3, `LYR-RES0001`), **nicht** für `{ limit as lim }`: die Form ist nach I2
+und K3 ein gültiger Import eines eigenen Namens unter einem zweiten Namen und ginge durch, sobald
+der Selbstimport erlaubt ist. Zwei Wege: (a) sie gilt und ist harmlos (ein Alias auf einen eigenen
+Namen, I5 warnt, wenn er ungenutzt ist); (b) der selektive Selbstimport ist als Form ein Fehler
+(eine Zeile in V3, ein Code). Entschieden ist nichts; K18 der Runde nennt nur die Form ohne Rename.
+
+**Offen: `static let` im generischen Typ (M8a-3).** M8a-3 verlangt dort einen konstanten Ausdruck
+und lehnt einen Aufruf ab (`LYR-SEM0169`, gemessen: `struct Box<T> { static let k: int = f(); }`;
+im nicht generischen `struct Plain { static let k: int = f(); }` nimmt 5.1.1 den Aufruf an und setzt
+beim Start). 03 KW4 sagt dagegen, `static let` werde beim Start gesetzt und dürfe Referenzen halten.
+Beide Sätze zusammen ergeben im generischen Typ ein `static let`, das nach M8a-3 nur eine
+verkappte `const` ist. Zu entscheiden: fällt `static let` im generischen Typ (dann `LYR-SEM0169`
+retiriert, die Konstante je Instanz ist ausschließlich `const`), oder hält es je Instanz einen beim
+Start gesetzten Wert mit Referenzen? Empfohlen ist die erste Lesart (eine Regel weniger, kein
+Start-Setzen je Instanz); sie ist ein Bruch für ein vorhandenes `static let` im generischen Typ, das
+dann `const` wird, und braucht eine Meldung mit Vorschlag.
 
 ---
 

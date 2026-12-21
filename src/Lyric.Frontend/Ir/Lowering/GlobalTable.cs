@@ -57,7 +57,7 @@ internal sealed class GlobalTable
                 {
                     case GlobalBindingDecl global
                         when module.Members.LookupLocal(global.Binding.Name) is GlobalSymbol symbol:
-                        Add(symbol, global.Binding, module, symbol.Name, types, typeTable);
+                        AddModuleBinding(symbol, global.Binding, module, symbol.Name, types, typeTable);
                         break;
 
                     // A 'static let' on a type is the same mechanism; only the name carries the type, so
@@ -148,6 +148,130 @@ internal sealed class GlobalTable
             return;
         }
         Add(symbol, binding, module, name, types, typeTable);
+    }
+
+    /// <summary>
+    /// A module <c>let</c> whose value the compiler knows — a literal, or integer arithmetic on
+    /// literals and on other such bindings that cannot fail — is that value wherever it is read, and
+    /// has no slot and no line in the init function. Nothing a program can tell: the initializer
+    /// ran without effect and without a fault, so skipping it changes neither the order nor the
+    /// errors of the initialization. Anything else keeps its slot and runs in order.
+    /// </summary>
+    private void AddModuleBinding(GlobalSymbol symbol, BindingStmt binding, ModuleSymbol module, string name,
+        TypeResult types, TypeTable typeTable)
+    {
+        if (_assigned.ContainsKey(symbol) || _constants.ContainsKey(symbol) || _values.ContainsKey(symbol)) return;
+        // a 'var' is written, so it is a slot
+        if (binding.IsMutable)
+        {
+            Add(symbol, binding, module, name, types, typeTable);
+            return;
+        }
+        var declared = typeTable.Lower(types.TypeOfGlobal(symbol), binding.Span);
+        if (IsLiteral(binding.Initializer))
+        {
+            _constants[symbol] = (binding.Initializer!, declared);
+            return;
+        }
+        if (declared is IrScalarType { Kind: var kind } scalar && IsInteger(kind)
+            && FoldInteger(binding.Initializer, types, typeTable, 0) is { } folded && folded.Kind == kind)
+        {
+            _values[symbol] = (new IntConst(Bits(folded.Value, kind)), scalar);
+            return;
+        }
+        Add(symbol, binding, module, name, types, typeTable);
+    }
+
+    private static bool IsInteger(IrScalar kind) => kind is >= IrScalar.I8 and <= IrScalar.U64;
+
+    private static int WidthOf(IrScalar kind) => kind switch
+    {
+        IrScalar.I8 or IrScalar.U8 => 8,
+        IrScalar.I16 or IrScalar.U16 => 16,
+        IrScalar.I32 or IrScalar.U32 => 32,
+        _ => 64,
+    };
+
+    private static bool IsSigned(IrScalar kind) => kind is IrScalar.I8 or IrScalar.I16 or IrScalar.I32 or IrScalar.I64;
+
+    private static bool Fits(Int128 value, IrScalar kind) => IsSigned(kind)
+        ? value >= -(Int128.One << (WidthOf(kind) - 1)) && value < Int128.One << (WidthOf(kind) - 1)
+        : value >= 0 && value < Int128.One << WidthOf(kind);
+
+    /// <summary>The IntConst encoding: two's complement at the type's width, zero-extended to 64 bits.</summary>
+    private static ulong Bits(Int128 value, IrScalar kind)
+    {
+        var bits = unchecked((ulong)(long)value);
+        var width = WidthOf(kind);
+        return width < 64 ? bits & ((1UL << width) - 1) : bits;
+    }
+
+    private static Int128 FromBits(ulong bits, IrScalar kind)
+    {
+        if (!IsSigned(kind)) return bits;
+        var width = WidthOf(kind);
+        return width == 64 ? (long)bits : (long)(bits << (64 - width)) >> (64 - width);
+    }
+
+    /// <summary>
+    /// The value of an integer expression made of literals, <c>+ - * / %</c> and bindings folded
+    /// before, or <c>null</c> where the program would not simply compute it: an operand that is no
+    /// such thing, or an operation that overflows its type or divides by zero — that one runs
+    /// at the start and panics there, so it keeps its slot and its line.
+    /// </summary>
+    private (Int128 Value, IrScalar Kind)? FoldInteger(Expr? e, TypeResult types, TypeTable typeTable, int depth)
+    {
+        if (depth > 16 || e is null) return null;
+        if (typeTable.Lower(types.TypeOf(e), e.Span) is not IrScalarType { Kind: var kind } || !IsInteger(kind)) return null;
+        switch (e)
+        {
+            case IntLiteralExpr literal:
+                return Fits(literal.Value, kind) ? (literal.Value, kind) : null;
+            case UnaryExpr { Operator: UnaryOp.Neg, Operand: IntLiteralExpr magnitude }:
+            {
+                Int128 negated = -(Int128)magnitude.Value;
+                return Fits(negated, kind) ? (negated, kind) : null;
+            }
+            case UnaryExpr { Operator: UnaryOp.Neg, Operand: var operand }:
+            {
+                if (FoldInteger(operand, types, typeTable, depth + 1) is not { } inner || inner.Kind != kind) return null;
+                return Fits(-inner.Value, kind) ? (-inner.Value, kind) : null;
+            }
+            case BinaryExpr { Operator: BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div or BinaryOp.Rem } binary:
+            {
+                if (FoldInteger(binary.Left, types, typeTable, depth + 1) is not { } left || left.Kind != kind) return null;
+                if (FoldInteger(binary.Right, types, typeTable, depth + 1) is not { } right || right.Kind != kind) return null;
+                Int128 result;
+                switch (binary.Operator)
+                {
+                    case BinaryOp.Add: result = left.Value + right.Value; break;
+                    case BinaryOp.Sub: result = left.Value - right.Value; break;
+                    case BinaryOp.Mul: result = left.Value * right.Value; break;
+                    default:
+                        if (right.Value == 0) return null;
+                        result = binary.Operator == BinaryOp.Div ? left.Value / right.Value : left.Value % right.Value;
+                        break;
+                }
+                // MIN / -1 is the one quotient that does not fit, which Fits sees; MIN % -1 is 0
+                // and still panics, so the divisor -1 with the smallest dividend is out as well
+                if (binary.Operator == BinaryOp.Rem && right.Value == -1 && !Fits(-left.Value, kind)) return null;
+                return Fits(result, kind) ? (result, kind) : null;
+            }
+            case IdentifierExpr name:
+            {
+                var bound = types.RefOf(name);
+                if (bound is ImportBindingSymbol import) bound = import.Target;
+                if (bound is not GlobalSymbol global) return null;
+                if (_values.TryGetValue(global, out var known))
+                    return known.Type is IrScalarType { Kind: var knownKind } && knownKind == kind
+                        && known.Value is IntConst bits ? (FromBits(bits.Value, kind), kind) : null;
+                if (_constants.TryGetValue(global, out var literal) && literal.Type is IrScalarType { Kind: var literalKind } && literalKind == kind)
+                    return FoldInteger(literal.Literal, types, typeTable, depth + 1);
+                return null;
+            }
+            default:
+                return null;
+        }
     }
 
     private readonly Dictionary<GlobalSymbol, (IrConstValue Value, IrType Type)> _values =

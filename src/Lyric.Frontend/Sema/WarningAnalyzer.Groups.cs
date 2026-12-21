@@ -163,8 +163,15 @@ internal sealed partial class WarningAnalyzer
                 VisitHabits(lambda.Body, loop: null);
                 return;
             case WhileStmt { Condition: BoolLiteralExpr { Value: true } } w:
-                _de.Report("LYR-SEM0219", Severity.Warning, new Span(w.Span.File, w.Span.Start, w.Condition.Span.End + 1),
-                    "'while (true)' is a 'loop'", DiagnosticNote.Help("write 'loop { … }'"));
+            {
+                var head = new Span(w.Span.File, w.Span.Start, w.Condition.Span.End + 1);
+                // the head is 'while (true)' as written, nothing else: a comment between the words stays a note
+                var shape = _comp.Sources.GetText(head.File)[head.Start..head.End];
+                _de.Report("LYR-SEM0219", Severity.Warning, head, "'while (true)' is a 'loop'",
+                    System.Text.RegularExpressions.Regex.IsMatch(shape, @"^while\s*\(\s*true\s*\)$")
+                        ? DiagnosticNote.Suggest("write 'loop { … }'", new Replacement(head, "loop", Applicability.Safe))
+                        : DiagnosticNote.Help("write 'loop { … }'"));
+            }
                 break;
             case CallExpr { Callee: MemberExpr { Member: "clone" } member, Arguments: [] } call:
                 WarnRedundantClone(call, member);

@@ -3730,7 +3730,7 @@ bb3:; LYR_LOOP_POLL(lyr_poll);
 #line 22
     t22 = (int64_t)INT64_C(1);
 #line 22
-    t23 = LYR_CHECKED_ADD(t21, t22);
+    t23 = LYR_WRAP_ADD(int64_t, uint64_t, t21, t22);
 #line 22
     l2__range0 = t23;
 #line 22

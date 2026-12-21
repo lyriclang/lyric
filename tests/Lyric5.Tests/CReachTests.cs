@@ -53,10 +53,10 @@ public class CReachTests
         var program = Emit("""
             import std.io { println };
 
-            let base: int = 40;
-            let derived: int[] = [base, 2];
-            let only: int = 3;
-            let unread: int[] = [only, 7];
+            let base: int[] = [40];
+            let derived: int[][] = [base, [2]];
+            let only: int[] = [3];
+            let unread: int[][] = [only, [7]];
             let called: int = side();
 
             fn side(): int {
@@ -65,7 +65,7 @@ public class CReachTests
             }
 
             fn main(): int {
-                println(f"{derived[0] + derived[1]}");
+                println(f"{derived[0][0] + derived[1][0]}");
                 return 0;
             }
             """);

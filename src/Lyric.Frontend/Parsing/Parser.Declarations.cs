@@ -621,12 +621,15 @@ public sealed partial class Parser
         ExternSpec? spec = null)
     {
         // 'inline fn'
+        var inlineWord = _buffer.Current.Span;
         var isInline = _buffer.Match(TokenKind.Inline);
         // the order is '[static] [inline] [mut] fn': 'inline static' is refused and read as what it
         // says — the rest of the member parses as written, no cascade
         if (isInline && !isStatic && _buffer.Check(TokenKind.Static))
         {
-            _de.Report("LYR-PAR0032", Severity.Error, _buffer.Current.Span, "'static' comes before 'inline': write 'static inline fn'");
+            var staticWord = _buffer.Current.Span;
+            _de.Report(new Diagnostic("LYR-PAR0032", Severity.Error, staticWord, "'static' comes before 'inline': write 'static inline fn'",
+                [DiagnosticNote.Suggest("write 'static inline'", new Replacement(Span.Union(inlineWord, staticWord), "static inline", Applicability.Safe))]));
             _buffer.Advance();
             isStatic = true;
         }
@@ -734,8 +737,10 @@ public sealed partial class Parser
         var types = new List<TypeNode> { first };
         while (_buffer.Match(TokenKind.Comma)) types.Add(ParseType());
         var all = Span.Union(first.Span, types[^1].Span);
-        _de.Report("LYR-PAR0049", Severity.Error, all,
-            $"several thrown types are a list — write 'throws [{string.Join(", ", types.Select(t => _sm.Slice(t.Span).ToString()))}]'");
+        var thrown = string.Join(", ", types.Select(t => _sm.Slice(t.Span).ToString()));
+        _de.Report(new Diagnostic("LYR-PAR0049", Severity.Error, all,
+            $"several thrown types are a list — write 'throws [{thrown}]'",
+            [DiagnosticNote.Suggest("write the list", new Replacement(all, $"[{thrown}]", Applicability.Safe))]));
         return new ThrowsClause(types.ToArray(), Span.Union(keyword, all));
     }
 

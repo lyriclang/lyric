@@ -170,7 +170,7 @@ bb7:;
 #line 5
     t17 = (int64_t)INT64_C(1);
 #line 5
-    t18 = LYR_CHECKED_ADD(t14, t17);
+    t18 = LYR_WRAP_ADD(int64_t, uint64_t, t14, t17);
 #line 5
     l1__range0 = t18;
 #line 5
@@ -201,7 +201,7 @@ bb10:; LYR_LOOP_POLL(lyr_poll);
 #line 9
     t31 = (int64_t)INT64_C(1);
 #line 9
-    t32 = LYR_CHECKED_ADD(t30, t31);
+    t32 = LYR_WRAP_ADD(int64_t, uint64_t, t30, t31);
 #line 9
     l4__range2 = t32;
 #line 9
