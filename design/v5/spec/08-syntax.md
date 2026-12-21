@@ -52,10 +52,10 @@ stehen kann. `quote {` und `comptime {` sähen aus wie ein Trailing-Lambda-Aufru
 |---|---|
 | **Reserviert** (31) | `import as pub internal private static struct class enum interface extend fn mut let var if else while do for in is match loop break continue return yield defer using try catch throw quote comptime true false null this` |
 | **Entfällt** | `module` (M2), `resume` (N2: `co.next()`), `params` (→ `...`), `opaque` (T15) |
-| **Kontextuell** | `type`, `throws`, `extern`, `sealed` (vor `interface`), `by` (Konformanzliste), `with` (nach Ausdruck), `inline` (vor `fn`), `macro` (vor Namen) |
+| **Kontextuell** | `type`, `throws`, `extern`, `sealed` (vor `interface`), `by` (Konformanzliste), `with` (nach Ausdruck), `inline` (vor `fn`), `macro` (vor Namen), `const` (vor einem Namen in einer Deklaration und in einer Parameterliste; Runde 2026-12-20, KW15) |
 | **Builtin-Typnamen** (Bezeichner, nicht deklarierbar, K5) | `int uint float int8…int64 uint8…uint64 float32 float64 bool char string void never Self` |
 | **Bibliothek, keine Wörter** | `wait`, `await`, `spawn`, `select`, `panic`, `assert`, `new`, `main`, `it` |
-| **Bewusst nicht** | `const`, `async`/`await`, `unsafe`, `where`, `override`/`abstract`/`super`/`virtual`, `impl`, `switch`/`case`/`goto`/`finally`, `ref`, `inout`, `params` |
+| **Bewusst nicht** | `async`/`await`, `unsafe`, `where`, `override`/`abstract`/`super`/`virtual`, `impl`, `switch`/`case`/`goto`/`finally`, `ref`, `inout`, `params` |
 
 *Prüfung 2026-10-07 (N2e):* die Zählung „31“ war falsch — die Liste nennt 39. **`loop`** und
 **`using`** hat die Spec kontextuell entschieden (07 §1 Regel 1: ein Wort nur vor seinem `{`;
@@ -98,7 +98,7 @@ Aufrufstelle (Y1, T12) — `&` steht nie in einem Typ; keine `ref`-Locals, keine
 | D7 | `class Dog :: [Walker by legs]` — `by` im Listeneintrag |
 | D8 | **`sealed interface Shape { }`** — geschlossene Konformermenge im Paket: `match` über Typ-Patterns erschöpfend ohne `_`, ein neuer Konformer macht jedes `match` ohne ihn zum Fehler, fremde Pakete konformieren nicht, der Compiler darf `switch` über Deskriptoren emittieren. Gegen Enum: eigenständige Typen mit eigenen Membern (Kotlin, Java 17) |
 | D9 | `fn f(): int throws [IoError, ParseError]`; ein Typ auch ohne Klammern (Listenregel D5/D6); bar = `Error` |
-| D10 | Interface: `type Item;` / `type Out = Self;`, `static fn parse(s: string): ?Self;`, `static let ZERO: Self;`, Default-Rümpfe, `private fn` Helfer |
+| D10 | Interface: `type Item;` / `type Out = Self;`, `static fn parse(s: string): ?Self;`, `static let ZERO: Self;`, `const SIZE: int;`, Default-Rümpfe, `private fn` Helfer |
 | D11 | **Koroutine nur über den Rückgabetyp** `Coroutine<int>` + `yield` — keine Signaturmarkierung (keine Färbung). *Review 2026-10-05 (M6-3): Generator ist, was selbst yieldet oder keinen Wert zurückgibt* |
 | D12 | `extend T { }`, `extend T :: [I] { }`, `extend<T :: [I]> T[] { }`, `private extend T { }` |
 | D13 | `macro Name(target: StructDecl, n: Expr): Decl { … }` (Y12) |
@@ -151,7 +151,7 @@ extend<T :: [Display]> T[] :: [Display] { fn show(): string { … } }
 | 1 | Postfix `.` `?.` `[ ]` `( )` `!` `++` `--` `with { }` | links | `with` auf Postfix-Stufe (M6); Makro-`!` gehört zum Namen |
 | 2 | Präfix `!` `-` `~` `++` `--` `&` `comptime` `try` `try?` `try!` `throw` | rechts | `&x` nur in Argumentposition (und als Zeichen am Parameteranfang, T12 — dort kein Operator); `try` deckt den ganzen Ausdruck rechts (`try a + b` = `try (a + b)`) |
 | 3 | `as` | links | über `*` |
-| 4 | `*` `/` `%` `*%` | links | **Wrap-Operatoren in Zig-Schreibweise `+%` `-%` `*%`** (Swift-`&+` kollidiert mit Präfix-`&`); **nur auf Ganzzahltypen**, kein Interface, kein Default (ein Default `addWrap = add` wäre eine Lüge — Wickeln folgt nicht aus Addieren; `WrappingAdd :: [Add]` als additive Tür, Rust-`num-traits`-Form) |
+| 4 | `*` `/` `%` `*%` | links | **Wrap-Operatoren in Zig-Schreibweise `+%` `-%` `*%`** (Swift-`&+` kollidiert mit Präfix-`&`); **nur auf Ganzzahltypen** (seit der Runde 2026-12-20 „SIMD“ auch auf `Vec` mit Ganzzahl-Elementen und auf der Sicht `lanes`, 03 SM5), kein Interface, kein Default (ein Default `addWrap = add` wäre eine Lüge — Wickeln folgt nicht aus Addieren; `WrappingAdd :: [Add]` als additive Tür, Rust-`num-traits`-Form) |
 | 5 | `+` `-` `+%` `-%` | links | |
 | 6 | `<<` `>>` | links | |
 | 7 | `..` `..=` | nicht-assoz. | Werte (T13); `0..n+1` = `0..(n+1)` |
@@ -196,8 +196,8 @@ Makro-`quote`; JS-ASI verworfen.
 
 ## Y6 — Patterns: **entschieden** (2026-09-29)
 
-**Bloße Namen** (der Catch-all-Befund): **ein bloßer Name ist immer eine Bindung**; Varianten
-schreibt man `.Red` (implizites Member, T9) oder `Signal.Red`. **Eine Bindung, die wie eine
+**Bloße Namen** (der Catch-all-Befund): **ein bloßer Name ist immer eine Bindung** (ein qualifizierter
+Name kann eine `const` sein, 08 KW18); Varianten schreibt man `.Red` (implizites Member, T9) oder `Signal.Red`. **Eine Bindung, die wie eine
 Variante des Scrutinee-Typs heißt, ist ein Fehler** („meinst du `.Red`?" — fängt Migration und
 Tippfehler; Rust `bindings_with_variant_name`); **ein unerreichbarer Arm ist eine Warnung**
 (Spec-Satz „not an error" bleibt; Rust `unreachable_patterns`). `Yelow =>` bekommt damit zwei
@@ -346,7 +346,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M6-3 | D11 erweitert (06) | Y2 D11 |
 | M8a-1 | `x[k] op= v` und `x[k]++` auf Containern (02 M4) | Y4 |
 | A9f | Der Schiebezähler ist jeder Ganzzahltyp (03 T2) | Y4 |
-| M8a-10 | `static let` steht im Enum-Rumpf. `+%`, `-%`, `*%` bleiben auf den eingebauten Ganzzahlen (generisch `wrappingAdd` …). Im Schleifenkopf steht nur das schlichte `try` | Y2, Y4, Y5 |
+| M8a-10 | `static let` steht im Enum-Rumpf. `+%`, `-%`, `*%` bleiben auf den eingebauten Ganzzahlen (generisch `wrappingAdd` …); die Runde „SIMD“ nimmt `Vec` mit Ganzzahl-Elementen dazu (03 SM5). Im Schleifenkopf steht nur das schlichte `try` | Y2, Y4, Y5 |
 | A3 | `Format { fn format(spec: StringView, &out: StringBuilder) }` — es gilt die Form aus 10 S7 | Y7 |
 | A4 | **Nullauffüllung gruppiert mit** (`{1234:010,}` ist `00,001,234`); die Breite zählt die Trenner und ist ein Minimum | Y7 |
 | M8a-8 | **Rundung unter einer Präzision: eine exakte Hälfte geht von null weg**, wie `round()` (`{0.125:.2f}` ist `0.13`, `{2.5:.0f}` ist `3`). Der Text entsteht aus der exakten Dezimalentwicklung, gleich auf jeder Plattform | Y7 |
@@ -381,6 +381,37 @@ auch `if (x == null) { return; }`.
 | # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
 |---|---|---|---|---|
 | FM1 | **Ein kurzer Einzeiler bleibt einzeilig**: Ein Block, der genau eine Anweisung `return`, `break`, `continue` oder `throw` enthält und mit seinem Kopf in die Zeilenbreite passt, bleibt auf einer Zeile, wenn er auf einer Zeile geschrieben wurde. Die Regel steht in der Spezifikation, und die Änderung steht im Changelog als Formänderung | Frühe Ausstiege sind die häufigste Form, die der Formatter auf drei Zeilen zieht. Eine Formänderung ist ein Minor und braucht eine geschriebene Regel (Y10, 11 E5) | Verworfen: nach Breite zusammenziehen, wie rustfmt es tut. Jede Änderung einer solchen Regel schreibt bestehende Dateien um. **Offen** bis zum Bau: ob der Formatter mehrzeilig Geschriebenes zusammenzieht. Empfohlen ist nein (gofmt lässt die Entscheidung des Schreibers stehen); sonst änderte 5.2 jede bestehende Datei | Y10, 11 E5 |
+
+## Runde 2026-12-20 — `const`, Wertparameter, `comptime assert` (Lyric 5.3)
+
+Aus der Runde „Konstanten und Wertparameter“ (Maintainer, 2026-12-20; Bindungsart und Längen in 03
+KW1–KW11, Modulregeln in 07 KW12–KW14, Auswertung in 09 KW19–KW21). Hier stehen das Wort, die
+Grammatik und das Muster. Wo eine ältere Zeile dieses Dokuments widerspricht, gilt die Zeile hier;
+die Liste „Bewusst nicht“ in Y1 und die Zeile D10 sind im selben Zug angepasst.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| KW15 | **`const` ist kein reserviertes Wort.** Es wirkt nur am Anfang einer Deklaration und in einer Parameterliste; ein vorhandener Name `const` bleibt gültig (`let const = 1;`, ein Feld, eine Funktion — gemessen mit 5.1.1, dort ein gewöhnlicher Name). Lesart des Parsers: eine Deklaration erkennt er daran, dass dem Wort ein Name folgt, was ein Ausdruck an dieser Stelle nicht hätte | Bricht keinen Code und braucht keine Edition (V9) | Y1: kontextuell, wo kein Bezeichner stehen kann |
+| KW16 | **Grammatik.** Deklaration: `Sichtbarkeit? 'const' Name (':' Typ)? '=' Ausdruck ';'` auf Modulebene, im Rumpf eines Typs (als Mitglied, getrennt wie die anderen Member, D1) und im Block; Anforderung im Interface: `'const' Name ':' Typ ';'` (kein Modifikator, 07 S4). Wertparameter in der Parameterliste von `fn`, `struct`, `class`, `enum`, `interface`, `type`: `'const' Name ':' Typ ('=' Wertargument)?`, neben den Typparametern in der Reihenfolge der Schreibweise (`<T, const N: int = 64>`). Wertargument: ein Literal, ein Name, `+ - * /` und Klammern (03 KW6), der Reihe nach oder benannt (`zeros<N = 8>()`); ein Argument, das mehr ist, steht als `const`-Zwischenname davor | Eine Form für die Bindungsart überall; die Parameterform wiederholt das Wort | Rust `const N: usize` |
+| KW17 | **`comptime assert(bedingung, "text")`** steht im Rumpf eines Typs, einer Funktion und auf Modulebene; es ist ein Statement beziehungsweise ein Mitglied, kein Ausdruck, und braucht beide Argumente. Es wird je Instanz ausgewertet (09 KW21). Keine Bedingungen in der Signatur: `where` bleibt kein Wort (Y1) | `comptime` ist schon reserviert (Y1) und `assert` die Funktion der Bibliothek; kein neues Wort | C++ `static_assert`, Zig `@compileError` |
+| KW18 | **Im Muster ist nur ein qualifizierter Name eine Konstante** (`Key.escape`, `shapes.limit`, mit dem Alias des eigenen Moduls `me.limit`, 07 KW14); ein **bloßer** Name bindet weiter neu (Y6). Ein Punkt im Namen kann keine Bindung sein | Konstanten und Bindungen heißen beide in camelCase; ein bloßer Name als Konstante änderte beim Tippfehler oder bei einer später hinzugefügten `const` still, was der Arm tut | nicht Rust (dort trennt nur die Großschreibung) |
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| `comptime let` als Name der Bindungsart | sagt dasselbe umständlicher; ein eigenes Wort ist gerechtfertigt, seit es die dritte Bindungsart gibt |
+| `const x = comptime e` als Pflichtform | sagt dasselbe zweimal und hat die Präfix-Falle (09 KW20) |
+| Ein bloßer `const`-Name im Muster | Ein Tippfehler oder ein später hinzugefügtes `const` ändert still, was der Arm tut (KW18) |
+| Ein reserviertes Wort `const` | bräche jeden Namen `const` und verlangte eine Edition (KW15) |
+
+**Angepasst im selben Zug.**
+
+- **Y1, Zeile „Bewusst nicht“**: `const` verlässt die Liste. Dazu der Satz im Anschluss an die
+  Prüfung 2026-10-07: `const` ist kontextuell (KW15).
+- **D10** (Interface-Member) nennt neben `static let ZERO: Self;` die Anforderung `const SIZE: int;`.
+- **Y6**: „ein bloßer Name ist immer eine Bindung“ gilt weiter; der qualifizierte Name als Konstante
+  steht daneben (KW18).
 
 ---
 

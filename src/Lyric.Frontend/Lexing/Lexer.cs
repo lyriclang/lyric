@@ -520,7 +520,8 @@ public sealed class Lexer
             _pos++; //Consume '.'
             var written = _source.Substring(numberStart, _pos - numberStart);
             _diagnostics.Report(new Diagnostic("LYR-LEX0016", Severity.Error, new Span(_file, numberStart, _pos),
-                $"a float literal has digits on both sides of its '.': write '{written}0'"));
+                $"a float literal has digits on both sides of its '.': write '{written}0'",
+                [DiagnosticNote.Suggest($"write '{written}0'", new Replacement(new Span(_file, _pos, _pos), "0", Applicability.Safe))]));
             isFloat = true;
         }
 

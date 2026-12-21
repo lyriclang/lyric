@@ -345,4 +345,30 @@ public class DapCommandTests
         Assert.EndsWith("(exit -1073740791, 0xC0000409); on Windows 'lyric toolchain install lldb' installs an lldb that works — LLVM's own needs a Python it does not bring",
             DapAdapter.EndedMessage("lldb-dap.exe", unchecked((int)0xC0000409)));
     }
+
+    /// <summary>
+    /// An lldb-dap that ends LATER — after the first moments in which a missing DLL shows, as the one
+    /// that dies on the script it is asked to import does (measured with LLVM 22 on Windows: 180 s of
+    /// waiting) — answers the request the editor waits for with why, and ends the session, instead of
+    /// leaving the editor to time out. A stand-in that sleeps 0.8 s and exits with 3.
+    /// </summary>
+    [Fact]
+    public void An_lldb_dap_that_ends_while_a_request_is_open_is_said_with_its_exit()
+    {
+        var dir = TestDirectories.Fresh("lyric5-dap-late-");
+        var source = Path.Combine(dir, "late.c");
+        File.WriteAllText(source, "#ifdef _WIN32\n#include <windows.h>\n#else\n#include <unistd.h>\n#endif\n"
+            + "int main(void) {\n#ifdef _WIN32\n    Sleep(800);\n#else\n    usleep(800000);\n#endif\n    return 3;\n}\n");
+        var compiler = Lyric5.Toolchain.CCompiler.Locate() ?? throw new InvalidOperationException("no C compiler");
+        var standIn = Path.Combine(dir, "lldb-dap" + Lyric5.Toolchain.Target.Host.ExecutableSuffix);
+        string[] compile = [source, "-o", standIn];
+        var built = Lyric5.Toolchain.ProcessRunner.Run(compiler.Path, compiler.Kind == Lyric5.Toolchain.CCompilerKind.Zig ? ["cc", .. compile] : compile, TimeSpan.FromMinutes(10));
+        Assert.True(built.ExitCode == 0, built.Stderr);
+
+        using var dap = new Session(("LYRIC_LLDB_DAP", standIn));
+        var answer = dap.Response(dap.Send("initialize", new JsonObject { ["adapterID"] = "lyric" }));
+        Assert.False((bool?)answer["success"]);
+        Assert.Equal($"lldb-dap at '{standIn}' ended (exit 3)", (string?)answer["message"]);
+        Assert.NotNull(dap.Until(m => (string?)m["event"] == "terminated", "the end of the session"));
+    }
 }

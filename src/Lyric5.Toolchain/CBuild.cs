@@ -634,14 +634,14 @@ public sealed partial class CBuild
     /// <summary>Where <c>lyric build -v</c> has every command of the C compiler, the archiver and the
     /// linker said as it starts (spec 14 §1.1); <c>null</c>: nowhere. The driver's, for one command:
     /// set before the build and cleared after it.</summary>
-    public static TextWriter? Echo { get; set; }
+    public static TextWriter? Echo { get => BuildStatus.Current.Echo; set => BuildStatus.OwnSession.Echo = value; }
 
     /// <summary><c>-j</c>: how many C units are compiled at once; <c>null</c>: one per processor.</summary>
-    public static int? Jobs { get; set; }
+    public static int? Jobs { get => BuildStatus.Current.Jobs; set => BuildStatus.OwnSession.Jobs = value; }
 
     /// <summary><c>--no-cache</c>: the program's C units are compiled again, whatever the cache
     /// holds (the objects it makes are kept as ever).</summary>
-    public static bool Fresh { get; set; }
+    public static bool Fresh { get => BuildStatus.Current.Fresh; set => BuildStatus.OwnSession.Fresh = value; }
 
     private static readonly object EchoGate = new();
 

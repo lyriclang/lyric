@@ -698,7 +698,7 @@ bb3:;
 #line 23
     t103 = (int64_t)INT64_C(1);
 #line 23
-    t104 = LYR_CHECKED_ADD(t102, t103);
+    t104 = LYR_WRAP_ADD(int64_t, uint64_t, t102, t103);
 #line 23
     l7__range0 = t104;
 #line 23
@@ -742,7 +742,7 @@ bb7:;
 #line 24
     t114 = (int64_t)INT64_C(1);
 #line 24
-    t115 = LYR_CHECKED_ADD(t113, t114);
+    t115 = LYR_WRAP_ADD(int64_t, uint64_t, t113, t114);
 #line 24
     l10__range2 = t115;
 #line 24

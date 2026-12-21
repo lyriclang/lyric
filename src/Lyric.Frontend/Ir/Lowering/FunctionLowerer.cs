@@ -2022,7 +2022,8 @@ internal sealed class FunctionLowerer
         var current = _slots.NewTemp(sequenceType);
         _b.Emit(new LoadLocal(current, sequence, sequenceType, span));
         var value = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(value, current, at, element, span));
+        // the array is the loop's own hidden copy, the index is below its length by the test above
+        _b.Emit(new LoadElem(value, current, at, element, span, InBounds: true));
         var variable = _slots.DeclareFor(loopVar, element);
         _b.Emit(new StoreLocal(variable, value, span));
         if (stmt.Pattern is { } pattern)
@@ -2037,7 +2038,7 @@ internal sealed class FunctionLowerer
         var again = _slots.NewTemp(i64);
         _b.Emit(new LoadLocal(again, index, i64, span));
         var next = _slots.NewTemp(i64);
-        _b.Emit(new BinOp(next, IrBinKind.Add, i64, again, IntConstant(1, span), span));
+        _b.Emit(new BinOp(next, IrBinKind.AddWrap, i64, again, IntConstant(1, span), span));
         _b.Emit(new StoreLocal(index, next, span));
         _b.Seal(new Branch(condBlock, span));
 
@@ -2156,7 +2157,10 @@ internal sealed class FunctionLowerer
 
         _loops.Push(new LoopScope(_b, stepBlock, exitBlock)
             { DeferDepth = _defers.Count, Label = stmt.Label });
+        var below = CountedBelow(range, loopVar, stmt.Body, elementType);
+        if (below is { } fact) _countedBelow.Add(fact);
         if (LowerScope(stmt.Body)) _b.Seal(new Branch(stepBlock, stmt.Body.Span));
+        if (below is not null) _countedBelow.RemoveAt(_countedBelow.Count - 1);
         _loops.Pop();
 
         _b.SwitchTo(stepBlock);
@@ -2175,13 +2179,87 @@ internal sealed class FunctionLowerer
         var one = _slots.NewTemp(elementType);
         _b.Emit(new Const(one, elementType, new IntConst(1), span));
         var next = _slots.NewTemp(elementType);
-        _b.Emit(new BinOp(next, IrBinKind.Add, elementType, again, one, span));
+        // The step runs only where the cursor is below the last value: no round of this loop adds
+        // one to a cursor that is at the type's top, so the sum needs no overflow check. The cursor
+        // is the loop's own, no name of the program reaches it.
+        var stepKind = elementType is IrScalarType { Kind: >= IrScalar.I8 and <= IrScalar.U64 } ? IrBinKind.AddWrap : IrBinKind.Add;
+        _b.Emit(new BinOp(next, stepKind, elementType, again, one, span));
         _b.Emit(new StoreLocal(cursor, next, span));
         _b.Seal(new Branch(condBlock, span));
 
         _b.SwitchTo(exitBlock);
         return true;
     }
+
+    /// <summary>
+    /// The counted loops whose index variable is proven to be below an array's length: the loop
+    /// variable, and the array's name. Within the body of <c>for (i in 0..xs.length())</c>, an
+    /// <c>xs[i]</c> is in bounds.
+    /// </summary>
+    private readonly List<(LocalSymbol Index, Symbol Array)> _countedBelow = new();
+
+    /// <summary>
+    /// Whether <c>for (i in 0..xs.length()) { … }</c> keeps <c>i</c> inside <c>xs</c>, the one shape
+    /// recognized: an exclusive range from a literal — never negative — to the length of a name
+    /// that holds one array from the loop's start to its end. <c>i</c> is the loop's own copy of
+    /// the cursor and cannot be written; the array's length cannot change; so the name has to
+    /// stay the same array: a parameter that is no place, a <c>let</c>, or a <c>var</c> that no
+    /// closure writes (it would be boxed) and the body neither assigns nor hands out as a place.
+    /// Any other bound, any other start, <c>..=</c>, any other array expression keeps its check.
+    /// </summary>
+    private (LocalSymbol, Symbol)? CountedBelow(RangeExpr range, LocalSymbol loopVar, Block body, IrType elementType)
+    {
+        if (range.IsInclusive || loopVar.IsMutable || range.Low is not IntLiteralExpr) return null;
+        if (elementType is not IrScalarType { Kind: IrScalar.I64 }) return null;
+        if (range.High is not CallExpr { Callee: MemberExpr { Member: "length", IsOptional: false } length, Arguments.Length: 0 }) return null;
+        if (length.Target is not IdentifierExpr named || _types.RefOf(named) is not { } array) return null;
+        if (TypeOfExpr(length.Target) is not (IrArrayType or IrSliceType)) return null;
+        switch (array)
+        {
+            case ParameterSymbol { IsPlace: false }:
+            case LocalSymbol { IsMutable: false }:
+                break;
+            case LocalSymbol { IsMutable: true } mutable when !_types.IsBoxed(mutable) && !Replaces(body, array):
+                break;
+            default:
+                return null;
+        }
+        return (loopVar, array);
+    }
+
+    /// <summary>Whether a tree assigns the name as a whole or hands it out as a place — anywhere in
+    /// it, a closure's body included. An element write <c>xs[i] = v</c> does neither.</summary>
+    private bool Replaces(Node tree, Symbol name)
+    {
+        switch (tree)
+        {
+            case AssignExpr { Target: IndexExpr or MemberExpr }:
+                break;
+            case AssignExpr assign when Names(assign.Target, name):
+                return true;
+            case UnaryExpr { Operator: UnaryOp.Place } place when Names(place.Operand, name):
+                return true;
+        }
+        foreach (var child in AstChildren.Of(tree))
+            if (Replaces(child, name)) return true;
+        return false;
+    }
+
+    /// <summary>Whether the name occurs anywhere in an assignment's target.</summary>
+    private bool Names(Node tree, Symbol name)
+    {
+        if (tree is IdentifierExpr identifier && ReferenceEquals(_types.RefOf(identifier), name)) return true;
+        foreach (var child in AstChildren.Of(tree))
+            if (Names(child, name)) return true;
+        return false;
+    }
+
+    /// <summary>Whether an <c>xs[i]</c> is one the enclosing counted loops proved to be in bounds.</summary>
+    private bool IndexProven(IndexExpr expr) =>
+        _countedBelow.Count > 0
+        && expr.Index is IdentifierExpr index && _types.RefOf(index) is LocalSymbol counter
+        && expr.Target is IdentifierExpr target && _types.RefOf(target) is { } array
+        && _countedBelow.Exists(f => ReferenceEquals(f.Index, counter) && ReferenceEquals(f.Array, array));
 
     private TempId IntConstant(long value, Core.Span span)
     {
@@ -3601,7 +3679,7 @@ internal sealed class FunctionLowerer
             // target type for 'null' to take its shape from, and a 'T' in a '?T' slot would stay
             // unwrapped. The same rule as for 'stloc' in LowerAssign.
             var assigned = LowerExprAs(expr.Value, element);
-            _b.Emit(new StoreElem(array, index, assigned, expr.Span));
+            _b.Emit(new StoreElem(array, index, assigned, expr.Span, IndexProven(indexed)));
             return assigned;
         }
 
@@ -3615,13 +3693,14 @@ internal sealed class FunctionLowerer
                 },
                 value => _b.Emit(new StoreElem(array, index, value, expr.Span)));
 
+        var proven = IndexProven(indexed);
         var current = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(current, array, index, element, indexed.Span));
+        _b.Emit(new LoadElem(current, array, index, element, indexed.Span, proven));
 
         var operand = LowerExpr(expr.Value);
         var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element,
             current, operand, expr.Span);
-        _b.Emit(new StoreElem(array, index, result, expr.Span));
+        _b.Emit(new StoreElem(array, index, result, expr.Span, proven));
         return result;
     }
 
@@ -5031,7 +5110,7 @@ internal sealed class FunctionLowerer
 
         var (array, index, element) = ResolveIndexAccess(expr);
         var dest = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(dest, array, index, element, expr.Span));
+        _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr)));
         return dest;
     }
 
