@@ -557,6 +557,7 @@ public sealed partial class TypeChecker
         foreach (var (iface, member, conformer, self, entry) in _inheritedDefaults)
         {
             if (!_result.IsMetaDefault(member) || _result.ExpansionOf(member, conformer) is not null) continue;
+            if (_scope is not null && conformer.Home is { } taking && !_scope.Contains(taking)) continue;
             if (iface.SelfParam is not { } selfParam || Reparsed(member) is not { } fresh) continue;
             if (conformer.Home is { } taker) _result.RegisterReparsed(fresh, taker);
             var saved = (_currentModule, _selfAs, _metaIface);

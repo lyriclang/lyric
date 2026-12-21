@@ -1684,7 +1684,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckInlineFunctions()
     {
-        foreach (var (node, symbol) in _result.OwnReferences)
+        foreach (var (node, symbol) in _result.OwnReferencesIn(_scope))
             if (symbol is FunctionSymbol { Declaration: FunctionDecl { IsInline: true } } called && node is Expr used
                 && !_callees.Contains(used))
                 _de.Report("LYR-SEM0183", Severity.Error, used.Span,
@@ -1717,7 +1717,7 @@ public sealed partial class TypeChecker
                         : CoroutineShape.YieldsIn(fn.Body) ? "its body yields: a coroutine's body runs where it is pulled, not where it is called"
                         : null;
                     if (why is null) inlines.Add(fn);
-                    else _de.Report("LYR-SEM0184", Severity.Error, fn.NameSpan, $"'{fn.Name}' cannot be inline — {why}");
+                    else if (ChecksFile(fn.NameSpan.File)) _de.Report("LYR-SEM0184", Severity.Error, fn.NameSpan, $"'{fn.Name}' cannot be inline — {why}");
                 }
             }
         }
@@ -1736,6 +1736,7 @@ public sealed partial class TypeChecker
             {
                 if (node is CallExpr call && InlineOf(TargetSymbol(call.Callee)) is { } next) calls.Add((next, call));
                 if (node is IdentifierExpr id && _result.RefOf(id) is ParameterSymbol p && lambdas.Contains(p)
+                    && ChecksFile(id.Span.File)
                     && !(parent is CallExpr c && ReferenceEquals(c.Callee, id))
                     && !(parent is CallExpr passed && InlineOf(TargetSymbol(passed.Callee)) is not null))
                     _de.Report("LYR-SEM0181", Severity.Error, id.Span,
@@ -1753,8 +1754,10 @@ public sealed partial class TypeChecker
             foreach (var (to, at) in edges.GetValueOrDefault(from) ?? [])
             {
                 if (state.GetValueOrDefault(to) == 1)
-                    _de.Report("LYR-SEM0182", Severity.Error, at.Span,
+                {
+                    if (ChecksFile(at.Span.File)) _de.Report("LYR-SEM0182", Severity.Error, at.Span,
                         $"'{to.Name}' is an inline function this call reaches again — it would be set in place without end");
+                }
                 else if (state.GetValueOrDefault(to) == 0) Visit(to);
             }
             state[from] = 2;

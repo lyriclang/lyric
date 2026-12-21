@@ -17,8 +17,11 @@ internal sealed class FlowAnalyzer
     private readonly TypeResult _types;
     private readonly DiagnosticEngine _de;
 
-    public FlowAnalyzer(Compilation comp, TypeResult types, DiagnosticEngine de)
+    private readonly IReadOnlySet<ModuleSymbol>? _scope;
+
+    public FlowAnalyzer(Compilation comp, TypeResult types, DiagnosticEngine de, IReadOnlySet<ModuleSymbol>? scope = null)
     {
+        _scope = scope;
         _comp = comp;
         _types = types;
         _de = de;
@@ -56,7 +59,7 @@ internal sealed class FlowAnalyzer
     {
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (_comp.IsCached(module) || _scope is not null && !_scope.Contains(module)) continue;
             foreach (var decl in _comp.AstOf(module).Declarations)
                 AnalyzeDecl(decl);
         }

@@ -266,7 +266,7 @@ public sealed partial class TypeChecker
         BindAssociatedBounds();
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (!Checks(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts
@@ -277,6 +277,7 @@ public sealed partial class TypeChecker
         for (var i = _comp.CachedExtensionCount; i < blocks.Count; i++)
         {
             var block = blocks[i];
+            if (!ChecksBlock(i, block)) continue;
             // A built-in conforms through its block alone ('extend int :: [Add]'): its answers
             // hang on the builtin's symbol, found by the type's name.
             if (block.Target is not { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum or TypeSymbolKind.Builtin } target
@@ -367,7 +368,7 @@ public sealed partial class TypeChecker
     {
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (!Checks(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
             {

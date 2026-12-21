@@ -688,6 +688,10 @@ public sealed class TypeResult
     /// <summary>References bound in this compilation alone (excluding any cached parent).</summary>
     public IEnumerable<KeyValuePair<Node, Symbol>> OwnReferences => _modules.InOrder().SelectMany(t => t.Refs);
 
+    /// <summary>The references of the given modules' containers; every container's where <paramref name="scope"/> is <c>null</c>.</summary>
+    internal IEnumerable<KeyValuePair<Node, Symbol>> OwnReferencesIn(IReadOnlySet<ModuleSymbol>? scope) =>
+        scope is null ? OwnReferences : _modules.InOrder().Where(t => t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Refs);
+
     /// <summary>
     /// Every node bound to a symbol, uses and declarations alike.
     ///
