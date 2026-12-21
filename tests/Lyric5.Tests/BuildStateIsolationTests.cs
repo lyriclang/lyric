@@ -51,6 +51,29 @@ public class BuildStateIsolationTests
         other.SetResult();
     }
 
+    /// <summary>What <c>check --timings</c> lists comes from its own steps: a C step another build
+    /// ends must not appear as <c>cc</c> in it (seen on Windows in <c>TimingsTests</c>).</summary>
+    [Fact]
+    public async Task Another_builds_steps_do_not_appear_in_this_builds_timings()
+    {
+        var go = new TaskCompletionSource();
+        var other = Task.Run(async () =>
+        {
+            await go.Task;
+            BuildStatus.Begin("Compiling", "1 C unit of other").Dispose();
+        });
+        BuildStatus.Timings = true;
+        try
+        {
+            go.SetResult();
+            await other;
+            Assert.DoesNotContain(BuildStatus.Report().Phases, p => p.Phase == "cc");
+            BuildStatus.Begin("Compiling", "1 C unit of this").Dispose();
+            Assert.Contains(BuildStatus.Report().Phases, p => p.Phase == "cc");
+        }
+        finally { BuildStatus.Reset(); }
+    }
+
     [Fact]
     public void The_summary_may_be_read_while_a_worker_ends_a_step()
     {
