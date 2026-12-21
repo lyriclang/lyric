@@ -314,7 +314,7 @@ lyric api --diff main --json
     lyric toolchain install lldb
     ```
 
-    It fetches one archive (182 MB, checked against a size and a SHA-256 the toolchain carries) from the llvm-mingw project's release page,
+    It fetches one archive (182 MB, checked against a size and a SHA-256 the toolchain carries) from the release page of llvm-mingw (github.com/mstorsjo/llvm-mingw) — it is that project's build, not a Lyric one —
     keeps the files `lldb-dap` needs and the Python library of its display scripts (about 180 MB installed), with the licence texts of LLVM,
     Python and winpthreads, in `lldb/<version>/` under `~/.lyric`. `lyric toolchain list` shows it, `lyric toolchain remove lldb <version>`
     removes it, and `lyric doctor` says whether it is there. `LYRIC_LLDB_MIRROR` names another server for the archive.
