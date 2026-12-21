@@ -56,6 +56,7 @@
 <p>An install trusts the signature, not the server: the index is signed with the channel's key, and it gives each archive's size and SHA-256; the archive lists every file it holds in <code>toolchain.json</code>. What one source serves wrongly is said in a warning and the next source asked, because only a signature and a hash make anything acceptable. This error means none served what holds. A difference anywhere stops the install before the toolchain is in place.</p>
 <p>An index can also be refused for being older than one this machine has seen from the same signer: a mirror behind the channel, or one serving an old index on purpose.</p>
 <p>Try again later; if it persists, read what the message says of each source. With <code>LYRIC_MIRROR</code> set there is only that source to ask.</p>
+<p><code>lyric toolchain install lldb</code> holds the archive to the size and SHA-256 this toolchain pins and keeps eight named files of it: an archive that differs, or lacks one of them, ends here, and nothing is installed.</p>
 <h2 id="example">Example</h2>
 <pre><code>$ lyric toolchain install dev
 error[LYR-CLI0024]: lyric-5.0.0-dev.20261028-linux-x64.tar.gz has the SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, and its index gives 4e4c294b331f7a2099a379bec34b9f9fc03dc46ab465d998f4d683da53487e6d
