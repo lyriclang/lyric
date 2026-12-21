@@ -114,7 +114,13 @@ public class DapCommandTests
         public JsonObject Event(string name) => Until(m => (string?)m["event"] == name, $"the event '{name}'");
 
         /// <summary>What lldb-dap was sent, as its own log has it.</summary>
-        public string Sent() => File.Exists(_log) ? File.ReadAllText(_log) : "";
+        public string Sent()
+        {
+            if (!File.Exists(_log)) return "";
+            // lldb-dap still holds its log open, and on Windows a plain read is refused
+            using var stream = new FileStream(_log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return new StreamReader(stream).ReadToEnd();
+        }
 
         public void Dispose()
         {
