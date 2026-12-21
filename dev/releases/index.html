@@ -110,6 +110,9 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>A function no other unit names is <code>static</code> in the generated C:</strong> the C compiler may drop what it inlined, and the
+binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
+reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.</li>
 <li><strong>A counted loop checks less:</strong> <code>for (i in 0..xs.length()) { … xs[i] … }</code> reads and writes <code>xs[i]</code> without the index
 check — <code>i</code> cannot leave <code>xs</code> — when <code>xs</code> is a parameter, a <code>let</code>, or a <code>var</code> the body neither assigns nor hands out
 as a place, and so does <code>for (x in xs)</code>; the step of every <code>for (i in a..b)</code> no longer checks for overflow, where
