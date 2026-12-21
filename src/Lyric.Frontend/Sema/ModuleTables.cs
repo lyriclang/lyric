@@ -120,6 +120,45 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     public readonly Dictionary<VariantInitExpr, (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values)> VariantInits = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<IfStmt, bool> DecidedIfs = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<Node, FunctionDecl> ReparsedOwners = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The type of each module <c>let</c> and <c>static let</c>. The TypeChecker fills it,
+    /// the lowering reads it: a global has no expression its type could hang on.</summary>
+    public readonly Dictionary<GlobalSymbol, LyrType> Globals =
+        new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<QuoteExpr, string> QuoteModule = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<AttributeNode, ComptimeExpr> AttributeValues = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<ImportDecl, List<ImportBindingSymbol>> LocalImportBindings = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<ImportDecl, List<ModuleSymbol>> LocalImportModules = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parameters <c>@callerExpr</c> sits on, each with the
+    /// parameter whose argument's text it gives, and where that text comes from.</summary>
+    public readonly Dictionary<Param, string> CallerExpr = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<Expr> CstrArguments = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<Expr, (ulong? IntBits, double? FloatValue)> AdaptedConstants = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<Expr> CCallbacks = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CallExpr, int> CallbackUserdata = new(ReferenceEqualityComparer.Instance);
+    /// <summary><c>std.ffi</c>'s <c>lib.symbol&lt;F&gt;(name)</c> with <c>F</c> a C function's type:
+    /// the lowering reads the symbol's address, which a value of <c>F</c> is.</summary>
+    public readonly HashSet<CallExpr> LibrarySymbols = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parameters <c>@callerLine</c> or <c>@callerFile</c> sits on, each with
+    /// what of the call's place it takes.</summary>
+    public readonly Dictionary<Param, CallerPlace> CallerPlace = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parameters of a block only its conformance names (05 §13 rule 9), as a call of
+    /// its member bound them — <c>U</c> of <c>m.into()</c> by the type the position expects. The
+    /// lowering adds them to what the receiver binds.</summary>
+    public readonly Dictionary<Node, IReadOnlyDictionary<GenericParamSymbol, LyrType>> OpenBlockArguments = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<ImplicitMemberExpr, GenericInstance> ImplicitInstances = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<ImplicitMemberExpr, LyrType> ImplicitExpected = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The instance of a generic interface a member reached through a type parameter's
+    /// constraint belongs to — <c>Into&lt;Centimeters&gt;</c> of <c>t.into()</c> under
+    /// <c>T :: [Into&lt;Centimeters&gt;]</c> —, in the generic body's terms: the lowering asks the
+    /// block that gives it at the instance for exactly that one (05 §13 rule 9).</summary>
+    public readonly Dictionary<MemberExpr, LyrType> ConstraintInstances = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The qualified calls <c>I.m(this)</c> written in the type's own implementation of
+    /// <c>m</c>: they reach the interface's default, not the implementation they stand in.</summary>
+    public readonly HashSet<MemberExpr> DefaultCalls = new(ReferenceEqualityComparer.Instance);
+    /// <summary><c>:: [Walker by legs]</c>: the field a type delegates an interface's
+    /// members to — the interface and every parent of it. The lowering builds the forwarders
+    /// from it; the checker answers member lookups with it.</summary>
+    public readonly Dictionary<(TypeSymbol, TypeSymbol), (string Field, FieldSymbol Symbol)> Delegations = new();
 }
 
 /// <summary>Finds the container of a node. A node belongs to the module whose file it stands in — a file made for a

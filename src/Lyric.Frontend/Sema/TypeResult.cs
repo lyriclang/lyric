@@ -55,7 +55,7 @@ public sealed class TypeResult
             foreach (var q in parent.Quotes)
             {
                 Quotes.Add(q);
-                _quoteModule[q] = parent.QuoteModule(q);
+                _modules.Of(q).QuoteModule[q] = parent.QuoteModule(q);
             }
         }
     }
@@ -75,7 +75,7 @@ public sealed class TypeResult
     /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
     public MarkerExpectation? Expectation { get; internal set; }
 
-    /// <summary>The expression types, references and type arguments, a container a module.</summary>
+    /// <summary>Every table of the checked code, a container a module; what belongs to the program as a whole stays here.</summary>
     private readonly ModuleIndex _modules = new();
 
     /// <summary>Says whose modules the containers are: before the first write.</summary>
@@ -91,12 +91,7 @@ public sealed class TypeResult
     /// <summary>How many nodes are placed by the module that asked and not by their file; the map is gone with the result.</summary>
     public int ReparsedNodes => _modules.ReparsedNodes;
 
-    /// <summary>The type of each module <c>let</c> and <c>static let</c>. The TypeChecker fills it,
-    /// the lowering reads it: a global has no expression its type could hang on.</summary>
-    private readonly Dictionary<GlobalSymbol, LyrType> _globals =
-        new(ReferenceEqualityComparer.Instance);
-
-    public void BindGlobal(GlobalSymbol symbol, LyrType type) => _globals[symbol] = type;
+    public void BindGlobal(GlobalSymbol symbol, LyrType type) => _modules.Of(symbol).Globals[symbol] = type;
 
     public void SetType(Expr expr, LyrType type) => _modules.Of(expr).Types[expr] = type;
 
@@ -120,22 +115,19 @@ public sealed class TypeResult
     /// with the module it stands in: the lowering numbers them for the interpreter, which builds
     /// the tree, and a free name of the content is that module's.</summary>
     public List<QuoteExpr> Quotes { get; } = [];
-    private readonly Dictionary<QuoteExpr, string> _quoteModule = new(ReferenceEqualityComparer.Instance);
     public void NoteQuote(QuoteExpr quote, string module)
     {
-        if (_quoteModule.TryAdd(quote, module)) Quotes.Add(quote);
+        if (_modules.Of(quote).QuoteModule.TryAdd(quote, module)) Quotes.Add(quote);
     }
-    public string QuoteModule(QuoteExpr quote) => _quoteModule[quote];
-
-    private readonly Dictionary<AttributeNode, ComptimeExpr> _attributeValues = new(ReferenceEqualityComparer.Instance);
+    public string QuoteModule(QuoteExpr quote) => _modules.Of(quote).QuoteModule[quote];
 
     /// <summary>A Lyric 5 attribute's value: the struct it writes, as the
     /// <c>comptime</c> site the checker made of it — one of <see cref="ComptimeSites"/>, whose
     /// evaluated constant holds every field, written or defaulted.</summary>
     public ComptimeExpr? AttributeValueOf(AttributeNode attribute) =>
-        _attributeValues.GetValueOrDefault(attribute) ?? _parent?.AttributeValueOf(attribute);
+        _modules.Of(attribute).AttributeValues.GetValueOrDefault(attribute) ?? _parent?.AttributeValueOf(attribute);
 
-    internal void SetAttributeValue(AttributeNode attribute, ComptimeExpr value) => _attributeValues[attribute] = value;
+    internal void SetAttributeValue(AttributeNode attribute, ComptimeExpr value) => _modules.Of(attribute).AttributeValues[attribute] = value;
 
     /// <summary>Every typed expression with its type. The consumer is the test that checks the
     /// <see cref="ErrorType"/> invariant; without an enumeration it could only be checked where
@@ -158,57 +150,49 @@ public sealed class TypeResult
 
     public void BindRef(Node node, Symbol symbol) => _modules.Of(node).Refs[node] = symbol;
 
-    private readonly Dictionary<ImportDecl, List<ImportBindingSymbol>> _localImportBindings = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ImportDecl, List<ModuleSymbol>> _localImportModules = new(ReferenceEqualityComparer.Instance);
-
     public void RecordLocalImportBinding(ImportDecl import, ImportBindingSymbol binding)
     {
-        if (!_localImportBindings.TryGetValue(import, out var list))
-            _localImportBindings[import] = list = [];
+        if (!_modules.Of(import).LocalImportBindings.TryGetValue(import, out var list))
+            _modules.Of(import).LocalImportBindings[import] = list = [];
         list.Add(binding);
     }
 
     public IReadOnlyList<ImportBindingSymbol> LocalImportBindings(ImportDecl import) =>
-        _localImportBindings.TryGetValue(import, out var list) ? list : (_parent?.LocalImportBindings(import) ?? []);
+        _modules.Of(import).LocalImportBindings.TryGetValue(import, out var list) ? list : (_parent?.LocalImportBindings(import) ?? []);
+
+    private IEnumerable<ImportBindingSymbol> OwnLocalImportBindings =>
+        _modules.InOrder().SelectMany(t => t.LocalImportBindings.Values).SelectMany(x => x);
 
     public IEnumerable<ImportBindingSymbol> AllLocalImportBindings =>
         _parent is null
-            ? _localImportBindings.Values.SelectMany(x => x)
-            : _localImportBindings.Values.SelectMany(x => x).Concat(_parent.AllLocalImportBindings);
+            ? OwnLocalImportBindings
+            : OwnLocalImportBindings.Concat(_parent.AllLocalImportBindings);
 
     public void RecordLocalImportModules(ImportDecl import, IEnumerable<ModuleSymbol> modules)
     {
-        if (!_localImportModules.TryGetValue(import, out var list))
-            _localImportModules[import] = list = [];
+        if (!_modules.Of(import).LocalImportModules.TryGetValue(import, out var list))
+            _modules.Of(import).LocalImportModules[import] = list = [];
         foreach (var m in modules)
             if (!list.Any(existing => ReferenceEquals(existing, m)))
                 list.Add(m);
     }
 
     public IReadOnlyList<ModuleSymbol> LocalImportModules(ImportDecl import) =>
-        _localImportModules.TryGetValue(import, out var list) ? list : (_parent?.LocalImportModules(import) ?? []);
+        _modules.Of(import).LocalImportModules.TryGetValue(import, out var list) ? list : (_parent?.LocalImportModules(import) ?? []);
 
-    /// <summary>The parameters <c>@callerExpr</c> sits on, each with the
-    /// parameter whose argument's text it gives, and where that text comes from.</summary>
-    private readonly Dictionary<Param, string> _callerExpr = new(ReferenceEqualityComparer.Instance);
-
-    public void BindCallerExpr(Param parameter, string target) => _callerExpr[parameter] = target;
-
-    private readonly HashSet<Expr> _cstrArguments = new(ReferenceEqualityComparer.Instance);
+    public void BindCallerExpr(Param parameter, string target) => _modules.Of(parameter).CallerExpr[parameter] = target;
 
     /// <summary>A <c>string</c> argument of a C function's <c>CStr</c> parameter: it crosses as
     /// its bytes, without a copy.</summary>
-    public bool IsCStrArgument(Expr argument) => _cstrArguments.Contains(argument) || (_parent?.IsCStrArgument(argument) ?? false);
-    internal void MarkCStrArgument(Expr argument) => _cstrArguments.Add(argument);
+    public bool IsCStrArgument(Expr argument) => _modules.Of(argument).CstrArguments.Contains(argument) || (_parent?.IsCStrArgument(argument) ?? false);
+    internal void MarkCStrArgument(Expr argument) => _modules.Of(argument).CstrArguments.Add(argument);
 
-    private readonly Dictionary<Expr, (ulong? IntBits, double? FloatValue)> _adaptedConstants = new(ReferenceEqualityComparer.Instance);
-
-    internal void SetAdaptedIntConstant(Expr expr, ulong bits) => _adaptedConstants[expr] = (bits, null);
-    internal void SetAdaptedFloatConstant(Expr expr, double value) => _adaptedConstants[expr] = (null, value);
+    internal void SetAdaptedIntConstant(Expr expr, ulong bits) => _modules.Of(expr).AdaptedConstants[expr] = (bits, null);
+    internal void SetAdaptedFloatConstant(Expr expr, double value) => _modules.Of(expr).AdaptedConstants[expr] = (null, value);
 
     public bool TryGetAdaptedConstant(Expr expr, out ulong? intBits, out double? floatValue)
     {
-        if (_adaptedConstants.TryGetValue(expr, out var entry))
+        if (_modules.Of(expr).AdaptedConstants.TryGetValue(expr, out var entry))
         {
             intBits = entry.IntBits;
             floatValue = entry.FloatValue;
@@ -220,43 +204,31 @@ public sealed class TypeResult
         return false;
     }
 
-    private readonly HashSet<Expr> _cCallbacks = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>A function — named, or a lambda that captures nothing — where a C function's
     /// pointer is expected: C calls it through a trampoline.</summary>
-    public bool IsCCallback(Expr source) => _cCallbacks.Contains(source) || (_parent?.IsCCallback(source) ?? false);
-    internal void MarkCCallback(Expr source) => _cCallbacks.Add(source);
-
-    private readonly Dictionary<CallExpr, int> _callbackUserdata = new(ReferenceEqualityComparer.Instance);
+    public bool IsCCallback(Expr source) => _modules.Of(source).CCallbacks.Contains(source) || (_parent?.IsCCallback(source) ?? false);
+    internal void MarkCCallback(Expr source) => _modules.Of(source).CCallbacks.Add(source);
 
     /// <summary><c>Callback&lt;C&gt;.new(closure)</c>: which of <c>C</c>'s parameters is the
     /// userdata — its first or its last —, or <c>null</c> for any other call.</summary>
     public int? CallbackUserdataOf(CallExpr call) =>
-        _callbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
-    internal void SetCallbackUserdata(CallExpr call, int at) => _callbackUserdata[call] = at;
+        _modules.Of(call).CallbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
+    internal void SetCallbackUserdata(CallExpr call, int at) => _modules.Of(call).CallbackUserdata[call] = at;
 
-    /// <summary><c>std.ffi</c>'s <c>lib.symbol&lt;F&gt;(name)</c> with <c>F</c> a C function's type:
-    /// the lowering reads the symbol's address, which a value of <c>F</c> is.</summary>
-    private readonly HashSet<CallExpr> _librarySymbols = new(ReferenceEqualityComparer.Instance);
-
-    public bool IsLibrarySymbol(CallExpr call) => _librarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
-    internal void SetLibrarySymbol(CallExpr call) => _librarySymbols.Add(call);
+    public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
+    internal void SetLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Add(call);
 
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>
     public string? CallerExprOf(Param parameter) =>
-        _callerExpr.GetValueOrDefault(parameter) ?? _parent?.CallerExprOf(parameter);
+        _modules.Of(parameter).CallerExpr.GetValueOrDefault(parameter) ?? _parent?.CallerExprOf(parameter);
 
-    /// <summary>The parameters <c>@callerLine</c> or <c>@callerFile</c> sits on, each with
-    /// what of the call's place it takes.</summary>
-    private readonly Dictionary<Param, CallerPlace> _callerPlace = new(ReferenceEqualityComparer.Instance);
-
-    public void BindCallerPlace(Param parameter, CallerPlace place) => _callerPlace[parameter] = place;
+    public void BindCallerPlace(Param parameter, CallerPlace place) => _modules.Of(parameter).CallerPlace[parameter] = place;
 
     /// <summary>What of the call's place <paramref name="parameter"/> takes, or <c>null</c> where
     /// neither <c>@callerLine</c> nor <c>@callerFile</c> sits on it.</summary>
     public CallerPlace? CallerPlaceOf(Param parameter) =>
-        _callerPlace.TryGetValue(parameter, out var place) ? place : _parent?.CallerPlaceOf(parameter);
+        _modules.Of(parameter).CallerPlace.TryGetValue(parameter, out var place) ? place : _parent?.CallerPlaceOf(parameter);
 
     /// <summary>The source text of a span — what a call wrote —, for the lowering.</summary>
     public Func<Lyric.Core.Span, string>? SourceText { get; internal set; }
@@ -272,46 +244,30 @@ public sealed class TypeResult
     /// block's conformance names (rule 9): <c>Open</c>, empty where there are none.</summary>
     public Func<LyrType, FunctionSymbol, LyrType?, (ExtensionBlock Block, FunctionSymbol? Method, IReadOnlyDictionary<GenericParamSymbol, LyrType> Open)?>? ConformanceBlock { get; internal set; }
 
-    /// <summary>The parameters of a block only its conformance names (05 §13 rule 9), as a call of
-    /// its member bound them — <c>U</c> of <c>m.into()</c> by the type the position expects. The
-    /// lowering adds them to what the receiver binds.</summary>
-    private readonly Dictionary<Node, IReadOnlyDictionary<GenericParamSymbol, LyrType>> _openBlockArguments = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ImplicitMemberExpr, GenericInstance> _implicitInstances = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ImplicitMemberExpr, LyrType> _implicitExpected = new(ReferenceEqualityComparer.Instance);
-
-    public void SetImplicitInstance(ImplicitMemberExpr member, GenericInstance instance) => _implicitInstances[member] = instance;
+    public void SetImplicitInstance(ImplicitMemberExpr member, GenericInstance instance) => _modules.Of(member).ImplicitInstances[member] = instance;
 
     /// <summary>The instance whose static an implicit member names: <c>.of(f)</c> at an expected <c>Result&lt;int, E&gt;</c>.</summary>
     public GenericInstance? ImplicitInstanceOf(ImplicitMemberExpr member) =>
-        _implicitInstances.GetValueOrDefault(member) ?? _parent?.ImplicitInstanceOf(member);
+        _modules.Of(member).ImplicitInstances.GetValueOrDefault(member) ?? _parent?.ImplicitInstanceOf(member);
 
-    public void SetImplicitExpected(ImplicitMemberExpr member, LyrType expected) => _implicitExpected[member] = expected;
+    public void SetImplicitExpected(ImplicitMemberExpr member, LyrType expected) => _modules.Of(member).ImplicitExpected[member] = expected;
 
     /// <summary>The expected contextual type recorded at <paramref name="member"/> when the checker inspected an implicit member expression.</summary>
     public LyrType? ImplicitExpectedOf(ImplicitMemberExpr member) =>
-        _implicitExpected.GetValueOrDefault(member) ?? _parent?.ImplicitExpectedOf(member);
+        _modules.Of(member).ImplicitExpected.GetValueOrDefault(member) ?? _parent?.ImplicitExpectedOf(member);
 
-    public void SetOpenBlockArguments(Node call, IReadOnlyDictionary<GenericParamSymbol, LyrType> bound) => _openBlockArguments[call] = bound;
+    public void SetOpenBlockArguments(Node call, IReadOnlyDictionary<GenericParamSymbol, LyrType> bound) => _modules.Of(call).OpenBlockArguments[call] = bound;
 
     public IReadOnlyDictionary<GenericParamSymbol, LyrType>? OpenBlockArgumentsOf(Node call) =>
-        _openBlockArguments.GetValueOrDefault(call) ?? _parent?.OpenBlockArgumentsOf(call);
+        _modules.Of(call).OpenBlockArguments.GetValueOrDefault(call) ?? _parent?.OpenBlockArgumentsOf(call);
 
-    /// <summary>The instance of a generic interface a member reached through a type parameter's
-    /// constraint belongs to — <c>Into&lt;Centimeters&gt;</c> of <c>t.into()</c> under
-    /// <c>T :: [Into&lt;Centimeters&gt;]</c> —, in the generic body's terms: the lowering asks the
-    /// block that gives it at the instance for exactly that one (05 §13 rule 9).</summary>
-    private readonly Dictionary<MemberExpr, LyrType> _constraintInstances = new(ReferenceEqualityComparer.Instance);
+    public void RecordConstraintInstance(MemberExpr member, LyrType instance) => _modules.Of(member).ConstraintInstances[member] = instance;
 
-    public void RecordConstraintInstance(MemberExpr member, LyrType instance) => _constraintInstances[member] = instance;
-
-    /// <summary>The qualified calls <c>I.m(this)</c> written in the type's own implementation of
-    /// <c>m</c>: they reach the interface's default, not the implementation they stand in.</summary>
-    private readonly HashSet<MemberExpr> _defaultCalls = new(ReferenceEqualityComparer.Instance);
-    public void MarkDefaultCall(MemberExpr member) => _defaultCalls.Add(member);
-    public bool IsDefaultCall(MemberExpr member) => _defaultCalls.Contains(member) || (_parent?.IsDefaultCall(member) ?? false);
+    public void MarkDefaultCall(MemberExpr member) => _modules.Of(member).DefaultCalls.Add(member);
+    public bool IsDefaultCall(MemberExpr member) => _modules.Of(member).DefaultCalls.Contains(member) || (_parent?.IsDefaultCall(member) ?? false);
 
     public LyrType? ConstraintInstanceOf(MemberExpr member) =>
-        _constraintInstances.GetValueOrDefault(member) ?? _parent?.ConstraintInstanceOf(member);
+        _modules.Of(member).ConstraintInstances.GetValueOrDefault(member) ?? _parent?.ConstraintInstanceOf(member);
 
     /// <summary>Whether a type conforms to an interface — the sema's answer at an instance the
     /// lowering reached, for a question the checked code could not settle: is the concrete
@@ -496,20 +452,16 @@ public sealed class TypeResult
         }
     }
 
-    /// <summary><c>:: [Walker by legs]</c>: the field a type delegates an interface's
-    /// members to — the interface and every parent of it. The lowering builds the forwarders
-    /// from it; the checker answers member lookups with it.</summary>
-    private readonly Dictionary<(TypeSymbol, TypeSymbol), (string Field, FieldSymbol Symbol)> _delegations = new();
-
     public void RecordDelegation(TypeSymbol implementer, TypeSymbol iface, string field, FieldSymbol symbol) =>
-        _delegations[(implementer, iface)] = (field, symbol);
+        _modules.Of(implementer).Delegations[(implementer, iface)] = (field, symbol);
 
     public string? DelegationOf(TypeSymbol implementer, TypeSymbol iface) =>
-        _delegations.TryGetValue((implementer, iface), out var d) ? d.Field : _parent?.DelegationOf(implementer, iface);
+        _modules.Of(implementer).Delegations.TryGetValue((implementer, iface), out var d) ? d.Field : _parent?.DelegationOf(implementer, iface);
 
     public IEnumerable<(TypeSymbol Interface, string Field)> DelegationsOf(TypeSymbol implementer)
     {
-        var own = _delegations.Where(e => ReferenceEquals(e.Key.Item1, implementer)).Select(e => (e.Key.Item2, e.Value.Field));
+        // every delegation of a type is kept where the type is declared
+        var own = _modules.Of(implementer).Delegations.Where(e => ReferenceEquals(e.Key.Item1, implementer)).Select(e => (e.Key.Item2, e.Value.Field));
         return _parent is null ? own : own.Concat(_parent.DelegationsOf(implementer));
     }
 
@@ -684,7 +636,7 @@ public sealed class TypeResult
     /// <see cref="TypeOf"/>, because a global is not an expression: its type hangs on the symbol,
     /// not on a use site.</summary>
     public LyrType TypeOfGlobal(GlobalSymbol symbol) =>
-        _globals.TryGetValue(symbol, out var t) ? t : _parent?.TypeOfGlobal(symbol) ?? LyrType.Error;
+        _modules.Of(symbol).Globals.TryGetValue(symbol, out var t) ? t : _parent?.TypeOfGlobal(symbol) ?? LyrType.Error;
 
     // Exhaustiveness: matches proven by the TypeChecker. Flow and definite-assignment analysis read
     // this without needing type knowledge of their own.

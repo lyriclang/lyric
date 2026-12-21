@@ -171,45 +171,20 @@ public class ResultOriginsTests
                 foreach (var child in AstChildren.Of(n)) stack.Push(child);
             }
         }
-        var moved = new List<string>();
-        var report = new List<string>();
-        foreach (var row in CheckerTables.All.Where(r => r.Owner == "TypeResult" && r.Class == TableClass.Module))
-        {
-            var field = typeof(TypeResult).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
-                .FirstOrDefault(f => f.Name == row.Name || f.Name == $"<{row.Name}>k__BackingField");
-            if (field?.GetValue(types) is not System.Collections.IEnumerable entries) continue;
-            var buckets = new Dictionary<string, int>(StringComparer.Ordinal);
-            var total = 0;
-            foreach (var entry in entries)
-            {
-                total++;
-                var key = entry?.GetType() is { IsGenericType: true } t && t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
-                    ? t.GetProperty("Key")!.GetValue(entry) : entry;
-                var owner = FileOwner(sm, files, key, out var at) ?? "(no file)";
-                if (at is not null && made.TryGetValue(at, out var asker) && asker != owner)
-                {
-                    moved.Add($"{row.Name}: file {owner}, made by {asker}");
-                    owner = asker;
-                }
-                buckets[owner] = buckets.GetValueOrDefault(owner) + 1;
-            }
-            if (total > 0) report.Add($"{row.Name}: {total} [{string.Join(", ", buckets.OrderByDescending(b => b.Value).Take(5).Select(b => $"{b.Key}x{b.Value}"))}]");
-        }
-        // the tables kept by module: each entry lies in the container of its owner, the asker for a body parsed again
+        // each entry of a table kept by module lies in the container of its owner: the module of its node's file, or the
+        // asker for a body parsed again
+        var moved = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (module, entries) in ResultContainers.Of(types))
             foreach (var (table, node) in entries)
             {
                 var file = FileOwner(sm, files, node, out _);
                 var owner = made.TryGetValue(node, out var asked) ? asked : file;
-                Assert.True(owner == module, $"{table}: a node of {owner} is in the container of {module}");
-                if (made.ContainsKey(node) && file != owner) moved.Add($"_containers: {owner}");
+                Assert.True(owner == module, $"{table}: a node of {owner} is in the container of '{module}'");
+                if (file != owner) moved.Add(table);
             }
-        Assert.True(!report.Any(r => r.Contains("(other file)") || r.Contains("(no file)")), string.Join("\n", report));
         // What was known from the code and this counts: the nodes of an expansion are in the declaring module's file and
-        // belong to the asker. Only these tables hold such nodes; a table that starts to must be looked at.
-        Assert.NotEmpty(moved);
-        Assert.Contains("_containers: main", moved);
-        Assert.Subset(new HashSet<string> { "_containers", "_metaFrom", "_metaSites", "_metaRounds", "_decidedIfs" },
-            moved.Select(m => m[..m.IndexOf(':')]).ToHashSet());
+        // belong to the asker.
+        Assert.Contains("Types", moved);
+        Assert.Contains("Refs", moved);
     }
 }

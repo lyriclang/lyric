@@ -60,6 +60,19 @@ public class ModuleContainersTests
     }
 
     [Fact]
+    public void The_local_imports_come_in_module_order()
+    {
+        var (comp, _, de) = Modules(name => name == "zulu"
+            ? "pub fn here(): void { }\n"
+            : "pub fn use_it(): void { import zulu { here }; here(); }\n");
+        var result = new TypeChecker(comp, comp.Resolve(), de).Check();
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
+        var byFile = comp.Modules.ToDictionary(m => comp.AstOf(m).Span.File, m => m.FullName);
+        var walked = result.AllLocalImportBindings.Select(b => byFile[b.Declaration!.Span.File]).ToArray();
+        Assert.Equal(comp.Modules.Select(m => m.FullName).Where(n => n != "zulu").ToArray(), walked);
+    }
+
+    [Fact]
     public void Every_entry_is_in_the_container_of_its_module_and_the_containers_hold_all_of_them()
     {
         var (comp, _, de) = Modules(name => "pub fn value_" + name + "(): int { let x = 1; return x; }\n");
