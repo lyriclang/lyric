@@ -14,6 +14,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,
+  and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
+  The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and
+  the C compiler reads less of it.
 - **A function no other unit names is `static` in the generated C:** the C compiler may drop what it inlined, and the
   binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
   reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.
