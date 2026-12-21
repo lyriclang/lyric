@@ -97,6 +97,48 @@ public class RemoveModuleTests
         Assert.Empty(types.Exports);
     }
 
+    /// <summary>Two modules export the same layout types and an interface: the header holds each once, in the order
+    /// the first export met them, whichever module wrote them first or again.</summary>
+    [Fact]
+    public void Header_types_two_modules_export_are_written_once_in_the_order_of_first_appearance()
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de) { ModuleLoader = StdlibLoader.ForRoot(Path.Combine(RepoRoot(), "stdlib5"), sm, de) };
+        void Module(string name, string text) =>
+            comp.AddModule(new Parser(sm, sm.AddVirtual(name + ".lyr", text), de).ParseModule(), name);
+        Module("base", """
+            @Layout(C) pub struct Pt { pub x: int32, pub y: int32 }
+            @Layout(C) pub struct Qt { pub p: Pt, pub z: int32 }
+            @Layout(C) pub interface Show { fn show(): int; }
+            """);
+        Module("first", """
+            import base;
+            @Export pub fn firstNorm(p: base.Pt, s: base.Show): int32 { return p.x; }
+            """);
+        Module("second", """
+            import base;
+            @Export pub fn secondNorm(s: base.Show, q: base.Qt, p: base.Pt): int32 { return q.z; }
+            """);
+        Module("main", """
+            import first;
+            import second;
+            fn main(): void { }
+            """);
+        var types = new TypeChecker(comp, comp.Resolve(), de).Check();
+        Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics.Where(d => d.Severity == Severity.Error)));
+
+        Assert.Equal(
+        [
+            "typedef struct base_Pt {",
+            "typedef struct base_Show base_Show;",
+            "typedef struct base_Show_vtable {",
+            "typedef struct base_Qt {",
+        ], types.CHeaderTypes.Select(t => t.Split('\n')[0].TrimEnd('\r')).ToList());
+        Assert.Equal("typedef struct base_Pt {\n    int32_t x;\n    int32_t y;\n} base_Pt;", types.CHeaderTypes[0]);
+        Assert.Equal("typedef struct base_Qt {\n    base_Pt p;\n    int32_t z;\n} base_Qt;", types.CHeaderTypes[3]);
+    }
+
     [Fact]
     public void The_sites_that_stay_keep_their_order_and_are_numbered_again()
     {
