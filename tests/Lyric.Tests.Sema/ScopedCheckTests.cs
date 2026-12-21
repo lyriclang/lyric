@@ -8,6 +8,9 @@ namespace Lyric.Tests.Sema;
 /// <summary>
 /// A checker given a set of modules checks those and no others. Each of the program-wide passes of the checker is shown
 /// with a module that makes it say something: it says it when the module is in the set, and not when only another is.
+/// Five passes read tables a fresh result holds nothing of another module in: the flow analysis, the first loop of the inline check
+/// (the references of the result), the expansion of inherited defaults, the probe of implicit blocks, and the asked conformances.
+/// They are shown with a result that is carried on, once the checker can be given one.
 /// </summary>
 public class ScopedCheckTests
 {
@@ -26,6 +29,7 @@ public class ScopedCheckTests
         ("method_sets", "struct Box { x: int }\nextend Box { fn tag(): int { return 1; } }\nextend Box { fn tag(): int { return 2; } }", "LYR-SEM0121"),
         ("static_sets", "struct Box { x: int }\nextend Box { static let x = 1; }", "LYR-SEM0121"),
         ("inline_functions", "inline fn twice(): int { return 2; }\nfn g(): int { let f = twice; return 1; }", "LYR-SEM0183"),
+        ("inline_shapes", "interface Walk { inline fn step(): int; }", "LYR-SEM0184"),
         ("flow", "fn f(): int { let x: int; return x; }", "LYR-SEM0018"),
     ];
 
