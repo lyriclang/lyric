@@ -156,6 +156,26 @@ answered with why (the exit of lldb-dap) and the session is ended.</p>
 </li>
 <li><p><strong><code>lyric dap</code> on Windows shows the source where the program stops, and a string as its text:</strong> a PDB names a file of the package as <code>C:\app\src\main.lyr</code>, a file that is nowhere; the adapter now writes the package's place into the frames, breakpoints and breakpoint events it passes on, so the editor opens the file. A string showed <code>&quot;&quot;</code> because a PDB has no <code>bytes</code> member of <code>LyrStr</code> and no <code>data</code> member of <code>LyrArr</code> (DWARF has); the display script now reads the text and the elements behind <code>len</code>. Linux and macOS are unchanged.</p>
 </li>
+<li><p><strong>A missing member names the module that adds it, also where nothing loads that module:</strong> <code>xs.asPtr()</code> without <code>import std.ffi;</code>
+said only that <code>int[]</code> has no member <code>asPtr</code>, and so did a method an <code>extend</code> block of the package adds in a file nothing
+imports. <code>LYR-SEM0012</code> now looks in the files of the standard library and of the package for a public method of that
+name in a block on the same type, names the module and offers <code>import std.ffi;</code>. The files are read only where the
+report is about to be written; a member no module adds keeps the old message.</p>
+</li>
+<li><p><strong>One wrong struct pattern is one error:</strong> <code>.A { x: _ }</code> — a <code>:</code> where a field of a pattern takes its pattern with <code>=</code> —
+gave fourteen errors, the parser's recovery. It now reads the <code>:</code> as the <code>=</code> it stands for and says so once
+(<code>LYR-PAR0037</code>, with the edit), as it does in a struct initializer.</p>
+</li>
+<li><p><strong><code>==</code> on a generic type names the argument that stops it:</strong> <code>Handle&lt;Tex&gt; != Handle&lt;Tex&gt;</code> with <code>struct Handle&lt;T&gt; :: [Equatable]</code>
+and a <code>Tex</code> that is not <code>Equatable</code> said that equality comes from <code>Equatable</code> and asked for what <code>Handle</code> already had.
+<code>LYR-SEM0059</code> now says that its equality needs <code>Tex</code> to be <code>Equatable</code>, with the help <code>declare 'Tex' with ':: [Equatable]'</code>.
+A type with no conformance at all keeps the old text.</p>
+</li>
+<li><p><strong>A module-level binding takes its literal from its annotation:</strong> <code>let xs: float32[] = [0.5];</code> at the top of a module
+was <code>LYR-SEM0001</code> (<code>cannot assign 'float[]' to 'float32[]'</code>) while the same line in a function checked. Module-level
+<code>let</code> and <code>var</code> now type their initializer against the annotation, as a local binding does (<code>uint8[]</code>, a nested
+<code>int16[][]</code>, a tuple of sized numbers).</p>
+</li>
 <li><p><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds

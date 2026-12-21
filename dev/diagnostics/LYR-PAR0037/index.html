@@ -89,7 +89,7 @@
 <p class="meta">error · <a href="../../spec/03-types/">spec 03-types</a></p>
 <p>In a struct initializer, in the braces of an attribute, or after <code>[f]</code> in an initializer over infos, a field's name is not followed by <code>=</code>.</p>
 <h2 id="explanation">Explanation</h2>
-<p>An initializer gives each field its value with <code>=</code>: <code>Point { x = 1, y = 2 }</code>. A <code>:</code> there would read like a type, which is what <code>:</code> means everywhere else. A name alone, <code>Point { x, y }</code>, takes the binding of that name.</p>
+<p>An initializer gives each field its value with <code>=</code>: <code>Point { x = 1, y = 2 }</code>. A <code>:</code> there would read like a type, which is what <code>:</code> means everywhere else. A name alone, <code>Point { x, y }</code>, takes the binding of that name. A struct pattern binds its fields the same way: <code>.A { x = 0 }</code> matches a field against a pattern, <code>.A { x }</code> binds it; <code>.A { x: 0 }</code> is read as the first, and said once.</p>
 <p>Write <code>=</code> between the field and its value.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">struct</span> <span class="ty">Point</span> { x: <span class="ty">int</span>, y: <span class="ty">int</span> }

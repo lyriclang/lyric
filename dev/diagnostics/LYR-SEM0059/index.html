@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>Equality on a user type comes from <code>Equatable</code>: <code>a == b</code> is <code>a.equals(b)</code>. Membership comes from <code>Contains&lt;T&gt;</code>: <code>x in xs</code> is <code>xs.contains(x)</code>. A type that does not conform has no such operator. Two optionals are not compared directly: narrow them first. <code>== null</code> is asked only of a <code>?T</code>; a value of any other type, a bare type parameter included, is never null.</p>
 <p>Declare the conformance (<code>:: [Equatable]</code> with <code>fn equals</code>), compare fields that have equality, or declare the value optional if it may be absent.</p>
+<p>A generic type that declares <code>:: [Equatable]</code> has equality only for the arguments that have it: <code>Handle&lt;T&gt; :: [Equatable]</code> compares <code>Handle&lt;Tex&gt;</code> once <code>Tex</code> is <code>Equatable</code> too. The message then names the argument that is missing it.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">struct</span> <span class="ty">Point</span> {
     x: <span class="ty">int</span>,
