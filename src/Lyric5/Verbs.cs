@@ -68,7 +68,7 @@ internal static class Verbs
             Lints: true, Json: true),
         new("run", "[<file.lyr>] [-- <args>…]", "build, then run the binary with the arguments after --", Building, Lints: true, Json: true),
         new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
-        new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Building, Lints: true),
+        new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Checking, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
             [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Timings, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),

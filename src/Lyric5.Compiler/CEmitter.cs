@@ -2525,8 +2525,11 @@ public sealed partial class CEmitter
         _function = function;
         _file = null;
         _fn = new StringBuilder();
-        Line(FirstSpan(function));
+        _open = false;
+        var head = FirstSpan(function);
+        if (head != default) Directive(head);
         _fn.Append(Signature(function)).AppendLine(" {");
+        _next = head == default ? 0 : _sources.LocateStart(head).Line + 1;
         var prologue = _fn.Length;
 
         var storageSlots = CoalesceStorage(function);
@@ -2582,32 +2585,53 @@ public sealed partial class CEmitter
         if (function.Blocks.Count > 0 && function.Blocks[0].Id != function.Entry)
             _fn.AppendLine($"    goto bb{function.Entry.Value};");
 
-        // Every line of the prologue at the function's own line: C counts on from a #line, and the
-        // locals zeroed below the signature took the lines of the statements after it — a
-        // breakpoint on one of those stopped before the locals had a value.
-        if (FirstSpan(function) is var first && first != default)
+        // The prologue at the function's own line: C counts on from a #line, and the locals zeroed
+        // below the signature took the lines of the statements after it — a breakpoint on one of
+        // those stopped before the locals had a value. Several declarations to a line, so that one
+        // directive serves them all.
+        if (head != default)
         {
             var written = _fn.ToString(prologue, _fn.Length - prologue);
             _fn.Length = prologue;
-            var line = _sources.LocateStart(first).Line;
+            var line = _sources.LocateStart(head).Line;
+            var chunk = new StringBuilder();
+            void Flush()
+            {
+                if (chunk.Length == 0) return;
+                _fn.AppendLine($"#line {line}").AppendLine(chunk.ToString());
+                chunk.Clear();
+            }
             foreach (var text in written.Split('\n'))
                 if (text.TrimEnd('\r') is { Length: > 0 } code)
-                    _fn.AppendLine($"#line {line}").AppendLine(code);
+                {
+                    if (chunk.Length > 0 && chunk.Length + code.Length > PrologueLine) Flush();
+                    chunk.Append(chunk.Length == 0 ? code : " " + code.TrimStart());
+                }
+            Flush();
+            _next = line + 1;
         }
 
         foreach (var block in function.Blocks)
         {
-            _fn.AppendLine(loopHeads.Contains(block.Id.Value) ? $"bb{block.Id.Value}:; LYR_LOOP_POLL(lyr_poll);" : $"bb{block.Id.Value}:;");
+            var label = loopHeads.Contains(block.Id.Value) ? $"bb{block.Id.Value}:; LYR_LOOP_POLL(lyr_poll);" : $"bb{block.Id.Value}:;";
+            var first = block.Insts.Count > 0 ? block.Insts[0].Span : block.Terminator?.Span ?? default;
+            // the label stands before the block's first statement, on its line when it has a position
+            if (first == default)
+            {
+                Statement(default, label);
+                label = "";
+            }
             foreach (var inst in block.Insts)
             {
-                Line(inst.Span);
-                _fn.Append("    ").AppendLine(Instruction(inst));
+                Statement(inst.Span, label.Length > 0 ? label + " " + Instruction(inst) : Instruction(inst));
+                label = "";
             }
             if (block.Terminator is { } terminator)
             {
-                Line(terminator.Span);
-                _fn.Append("    ").AppendLine(Terminator(terminator));
+                Statement(terminator.Span, label.Length > 0 ? label + " " + Terminator(terminator) : Terminator(terminator));
+                label = "";
             }
+            if (label.Length > 0) Statement(default, label);
         }
         _fn.AppendLine("}");
         _fn.AppendLine();
@@ -2652,16 +2676,62 @@ public sealed partial class CEmitter
         return default;
     }
 
+    /// <summary>The longest line of declarations a prologue is written in.</summary>
+    private const int PrologueLine = 120;
+
+    /// <summary>The number C gives the next physical line of the function: the last directive's
+    /// line, counted on by every line written since.</summary>
+    private int _next;
+
+    /// <summary>The source line of the statements on the last physical line, which may take more
+    /// statements of that line; <c>null</c> when it may not.</summary>
+    private int? _openLine;
+
+    /// <summary>Whether the last physical line of the function is a line of statements that
+    /// takes another from the same source line.</summary>
+    private bool _open;
+
     /// <summary>
-    /// A <c>#line</c> before every statement that has a source position: the debugger, the
-    /// profiler and the backtrace then show the <c>.lyr</c> line, never the C. Before EVERY
-    /// statement, because the directive numbers only the line that follows it and C counts on from
-    /// there — two statements from one <c>.lyr</c> line would otherwise land on two. The file name
-    /// goes only where it changes.
+    /// A statement at its source position, so that the debugger, the profiler and the backtrace
+    /// show the <c>.lyr</c> line, never the C. A <c>#line</c> numbers only the line that follows
+    /// it, and C counts on from there, so the directive is written where the line the statement
+    /// wants is not the one C would give it anyway: a statement from the line of the one before
+    /// stands on the same physical line, one from the next line follows on a line of its own, and
+    /// only a jump — a loop's head, a branch's far side, another file — asks for a directive.
+    /// The file name goes only where it changes. A statement without a position inherits what C
+    /// counts, and takes no more statements.
     /// </summary>
-    private void Line(Span span)
+    private void Statement(Span span, string text)
     {
-        if (span == default) return;
+        if (span == default)
+        {
+            _fn.Append("    ").AppendLine(text);
+            _next += 1 + text.Count(c => c == '\n');
+            _open = false;
+            return;
+        }
+        var line = _sources.LocateStart(span).Line;
+        if (_open && span.File == _file && _openLine == line)
+        {
+            // one physical line more of the same source line: back over the line's end
+            _fn.Length -= Environment.NewLine.Length;
+            _fn.Append(' ').AppendLine(text);
+            _open = !text.Contains('\n');
+            if (text.Contains('\n')) _next += text.Count(c => c == '\n');
+            return;
+        }
+        if (span.File != _file || line != _next) Directive(span);
+        _fn.Append("    ").AppendLine(text);
+        var extra = text.Count(c => c == '\n');
+        _next = line + 1 + extra;
+        _open = extra == 0;
+        _openLine = line;
+    }
+
+    /// <summary>The <c>#line</c> that gives the next physical line the source line of
+    /// <paramref name="span"/>.</summary>
+    private void Directive(Span span)
+    {
         var position = _sources.LocateStart(span);
         if (span.File != _file)
         {
@@ -2669,6 +2739,7 @@ public sealed partial class CEmitter
             _fn.AppendLine($"#line {position.Line} \"{SourcePath(span.File).Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
         }
         else _fn.AppendLine($"#line {position.Line}");
+        _next = position.Line;
     }
 
     /// <summary>The path a <c>#line</c> names: a standard-library source relative to the
