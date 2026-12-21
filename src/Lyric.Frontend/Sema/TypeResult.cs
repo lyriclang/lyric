@@ -330,7 +330,6 @@ public sealed class TypeResult
     private readonly Dictionary<AssociatedTypeSymbol, Dictionary<TypeSymbol, List<(LyrType Instance, LyrType Answer, ExtensionBlock? Block)>>> _assocAnswers =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> _blockAnswers = [];
-    private readonly HashSet<FunctionDecl> _metaDefaults = new(ReferenceEqualityComparer.Instance);
 
     internal Func<AssociatedTypeSymbol, LyrType, LyrType?>? ResolveBlockAnswer { get; set; }
 
@@ -403,8 +402,8 @@ public sealed class TypeResult
     public IEnumerable<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> OwnBlockAnswers =>
         _blockAnswers;
 
-    public void MarkMetaDefault(FunctionDecl fn) => _metaDefaults.Add(fn);
-    public bool IsMetaDefault(FunctionDecl fn) => _metaDefaults.Contains(fn) || (_parent?.IsMetaDefault(fn) ?? false);
+    public void MarkMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Add(fn);
+    public bool IsMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Contains(fn) || (_parent?.IsMetaDefault(fn) ?? false);
 
     /// <summary>
     /// Which function satisfied which conformance: keyed by (implementing type, interface,
@@ -863,47 +862,40 @@ public sealed class TypeResult
     /// <summary>The interfaces a type conforms to, its parents' with them.</summary>
     public Func<LyrType, TypeSymbol[]>? MetaConformances { get; internal set; }
 
-    private readonly Dictionary<CallExpr, ModuleSymbol> _metaFrom = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<ComptimeExpr> _metaSites = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ForInStmt, MetaRound[]> _metaRounds = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<FieldByInfoExpr, MemberExpr> _fieldMembers = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<LocalSymbol, MetaField> _knownFields = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(FunctionDecl Default, TypeSymbol Conformer), (FunctionDecl Expansion, LyrType Self)> _expansions = new();
 
     /// <summary>The module a question to <c>std.meta</c> is asked from: whose fields it may see.</summary>
     public ModuleSymbol? MetaFromOf(CallExpr call) =>
-        _metaFrom.GetValueOrDefault(call) ?? _parent?.MetaFromOf(call);
-    internal void SetMetaFrom(CallExpr call, ModuleSymbol module) => _metaFrom[call] = module;
-
-    private readonly HashSet<CallExpr> _metaFromConformer = new(ReferenceEqualityComparer.Instance);
+        _modules.Of(call).MetaFrom.GetValueOrDefault(call) ?? _parent?.MetaFromOf(call);
+    internal void SetMetaFrom(CallExpr call, ModuleSymbol module) => _modules.Of(call).MetaFrom[call] = module;
 
     /// <summary>A question about <c>Self</c> in a default of an interface marked
     /// <c>@SeesConformer</c> (11 §4 rule 10; W10), checked once for every conformer: the lowering
     /// asks it with the module of the conformer it answers for, not the interface's.</summary>
     public bool MetaFromConformer(CallExpr call) =>
-        _metaFromConformer.Contains(call) || (_parent?.MetaFromConformer(call) ?? false);
-    internal void MarkMetaFromConformer(CallExpr call) => _metaFromConformer.Add(call);
+        _modules.Of(call).MetaFromConformer.Contains(call) || (_parent?.MetaFromConformer(call) ?? false);
+    internal void MarkMetaFromConformer(CallExpr call) => _modules.Of(call).MetaFromConformer.Add(call);
 
     /// <summary>A <c>comptime</c> expression that is a question to <c>std.meta</c>: answered per
     /// instance by the lowering, never a site of its own.</summary>
     public bool IsMetaSite(ComptimeExpr site) =>
-        _metaSites.Contains(site) || (_parent?.IsMetaSite(site) ?? false);
-    internal void MarkMetaSite(ComptimeExpr site) => _metaSites.Add(site);
+        _modules.Of(site).MetaSites.Contains(site) || (_parent?.IsMetaSite(site) ?? false);
+    internal void MarkMetaSite(ComptimeExpr site) => _modules.Of(site).MetaSites.Add(site);
 
     /// <summary>A <c>comptime for</c> over the fields of a known type, one body per field.</summary>
     public MetaRound[]? MetaRoundsOf(ForInStmt loop) =>
-        _metaRounds.GetValueOrDefault(loop) ?? _parent?.MetaRoundsOf(loop);
-    internal void SetMetaRounds(ForInStmt loop, MetaRound[] rounds) => _metaRounds[loop] = rounds;
+        _modules.Of(loop).MetaRounds.GetValueOrDefault(loop) ?? _parent?.MetaRoundsOf(loop);
+    internal void SetMetaRounds(ForInStmt loop, MetaRound[] rounds) => _modules.Of(loop).MetaRounds[loop] = rounds;
 
     /// <summary><c>e.[f]</c> as the member access it is in its round.</summary>
     public MemberExpr? FieldMemberOf(FieldByInfoExpr access) =>
-        _fieldMembers.GetValueOrDefault(access) ?? _parent?.FieldMemberOf(access);
-    internal void SetFieldMember(FieldByInfoExpr access, MemberExpr member) => _fieldMembers[access] = member;
+        _modules.Of(access).FieldMembers.GetValueOrDefault(access) ?? _parent?.FieldMemberOf(access);
+    internal void SetFieldMember(FieldByInfoExpr access, MemberExpr member) => _modules.Of(access).FieldMembers[access] = member;
 
     /// <summary>The field a round's variable holds the info of: a constant where it is read.</summary>
     public MetaField? KnownFieldOf(LocalSymbol variable) =>
-        _knownFields.GetValueOrDefault(variable) ?? _parent?.KnownFieldOf(variable);
-    internal void SetKnownField(LocalSymbol variable, MetaField field) => _knownFields[variable] = field;
+        _modules.Of(variable).KnownFields.GetValueOrDefault(variable) ?? _parent?.KnownFieldOf(variable);
+    internal void SetKnownField(LocalSymbol variable, MetaField field) => _modules.Of(variable).KnownFields[variable] = field;
 
     /// <summary>A default whose body walks the fields of <c>Self</c>, set in place for one
     /// conformer: parsed again, checked with <c>Self</c> that conformer.</summary>
@@ -919,80 +911,66 @@ public sealed class TypeResult
         else _expansions[(@default, conformer)] = (expansion, self);   // rewritten: the first writer stays the origin
     }
 
-    // ------------------------------------------------------------------ variants and initializers over infos
-    private readonly Dictionary<LocalSymbol, MetaVariant> _knownVariants = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<LocalSymbol, MetaVariant> _knownPayloads = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<LocalSymbol, MetaMember> _knownMembers = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<LocalSymbol, MetaParam> _knownParams = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<CallExpr, TypeAliasDecl> _aliasAsked = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<TypeTestExpr, MetaVariant> _variantTests = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<PayloadByInfoExpr, (MetaVariant Variant, MetaField Field)> _payloadAccesses = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Expr, Expr> _rewrites = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<VariantInitExpr, (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values)> _variantInits = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>The variant a round's variable holds the info of (a loop over <c>variants</c>).</summary>
     public MetaVariant? KnownVariantOf(LocalSymbol variable) =>
-        _knownVariants.GetValueOrDefault(variable) ?? _parent?.KnownVariantOf(variable);
-    internal void SetKnownVariant(LocalSymbol variable, MetaVariant variant) => _knownVariants[variable] = variant;
+        _modules.Of(variable).KnownVariants.GetValueOrDefault(variable) ?? _parent?.KnownVariantOf(variable);
+    internal void SetKnownVariant(LocalSymbol variable, MetaVariant variant) => _modules.Of(variable).KnownVariants[variable] = variant;
 
     /// <summary>The variant whose payload a round's variable walks (a loop over <c>v.payload</c>);
     /// the field itself is <see cref="KnownFieldOf"/>.</summary>
     public MetaVariant? KnownPayloadOf(LocalSymbol variable) =>
-        _knownPayloads.GetValueOrDefault(variable) ?? _parent?.KnownPayloadOf(variable);
-    internal void SetKnownPayload(LocalSymbol variable, MetaVariant variant) => _knownPayloads[variable] = variant;
+        _modules.Of(variable).KnownPayloads.GetValueOrDefault(variable) ?? _parent?.KnownPayloadOf(variable);
+    internal void SetKnownPayload(LocalSymbol variable, MetaVariant variant) => _modules.Of(variable).KnownPayloads[variable] = variant;
 
     /// <summary>The member a round's variable holds the info of (a loop over <c>members</c>).</summary>
     public MetaMember? KnownMemberOf(LocalSymbol variable) =>
-        _knownMembers.GetValueOrDefault(variable) ?? _parent?.KnownMemberOf(variable);
-    internal void SetKnownMember(LocalSymbol variable, MetaMember member) => _knownMembers[variable] = member;
+        _modules.Of(variable).KnownMembers.GetValueOrDefault(variable) ?? _parent?.KnownMemberOf(variable);
+    internal void SetKnownMember(LocalSymbol variable, MetaMember member) => _modules.Of(variable).KnownMembers[variable] = member;
 
     /// <summary>The parameter a round's variable holds the info of (a loop over <c>m.parameters</c>; X4).</summary>
     public MetaParam? KnownParamOf(LocalSymbol variable) =>
-        _knownParams.GetValueOrDefault(variable) ?? _parent?.KnownParamOf(variable);
-    internal void SetKnownParam(LocalSymbol variable, MetaParam parameter) => _knownParams[variable] = parameter;
+        _modules.Of(variable).KnownParams.GetValueOrDefault(variable) ?? _parent?.KnownParamOf(variable);
+    internal void SetKnownParam(LocalSymbol variable, MetaParam parameter) => _modules.Of(variable).KnownParams[variable] = parameter;
 
     /// <summary><c>typeAttribute&lt;T, A&gt;()</c> whose <c>T</c> is written as an alias: the alias, whose
     /// own attributes are the answer — the type argument itself resolves through it.</summary>
     public TypeAliasDecl? AliasAskedOf(CallExpr call) =>
-        _aliasAsked.GetValueOrDefault(call) ?? _parent?.AliasAskedOf(call);
-    internal void SetAliasAsked(CallExpr call, TypeAliasDecl alias) => _aliasAsked[call] = alias;
+        _modules.Of(call).AliasAsked.GetValueOrDefault(call) ?? _parent?.AliasAskedOf(call);
+    internal void SetAliasAsked(CallExpr call, TypeAliasDecl alias) => _modules.Of(call).AliasAsked[call] = alias;
 
     /// <summary><c>e is v</c> in a round: the variant tested, by its position.</summary>
     public MetaVariant? VariantTestOf(TypeTestExpr test) =>
-        _variantTests.GetValueOrDefault(test) ?? _parent?.VariantTestOf(test);
-    internal void SetVariantTest(TypeTestExpr test, MetaVariant variant) => _variantTests[test] = variant;
+        _modules.Of(test).VariantTests.GetValueOrDefault(test) ?? _parent?.VariantTestOf(test);
+    internal void SetVariantTest(TypeTestExpr test, MetaVariant variant) => _modules.Of(test).VariantTests[test] = variant;
 
     /// <summary><c>e.[v, p]</c> in a round: the variant and its payload field.</summary>
     public (MetaVariant Variant, MetaField Field)? PayloadAccessOf(PayloadByInfoExpr access) =>
-        _payloadAccesses.TryGetValue(access, out var found) ? found : _parent?.PayloadAccessOf(access);
-    internal void SetPayloadAccess(PayloadByInfoExpr access, (MetaVariant Variant, MetaField Field) found) => _payloadAccesses[access] = found;
-
-    private readonly Dictionary<IfStmt, bool> _decidedIfs = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Node, FunctionDecl> _reparsedOwners = new(ReferenceEqualityComparer.Instance);
+        _modules.Of(access).PayloadAccesses.TryGetValue(access, out var found) ? found : _parent?.PayloadAccessOf(access);
+    internal void SetPayloadAccess(PayloadByInfoExpr access, (MetaVariant Variant, MetaField Field) found) => _modules.Of(access).PayloadAccesses[access] = found;
 
     /// <summary>The function a round's loop was parsed again from: its 'mut' is the round's.</summary>
     public FunctionDecl? ReparsedOwnerOf(Node root) =>
-        _reparsedOwners.GetValueOrDefault(root) ?? _parent?.ReparsedOwnerOf(root);
-    internal void SetReparsedOwner(Node root, FunctionDecl? owner) { if (owner is not null) _reparsedOwners[root] = owner; }
+        _modules.Of(root).ReparsedOwners.GetValueOrDefault(root) ?? _parent?.ReparsedOwnerOf(root);
+    internal void SetReparsedOwner(Node root, FunctionDecl? owner) { if (owner is not null) _modules.Of(root).ReparsedOwners[root] = owner; }
 
     /// <summary>A <c>comptime if</c> statement whose condition a round decided: the
     /// branch the checker checked, the one the lowering takes.</summary>
     public bool? DecidedIf(IfStmt stmt) =>
-        _decidedIfs.TryGetValue(stmt, out var chosen) ? chosen : _parent?.DecidedIf(stmt);
-    internal void SetDecidedIf(IfStmt stmt, bool chosen) => _decidedIfs[stmt] = chosen;
+        _modules.Of(stmt).DecidedIfs.TryGetValue(stmt, out var chosen) ? chosen : _parent?.DecidedIf(stmt);
+    internal void SetDecidedIf(IfStmt stmt, bool chosen) => _modules.Of(stmt).DecidedIfs[stmt] = chosen;
 
     /// <summary>What the lowering takes for an expression instead of itself: the chosen arm of a
     /// <c>comptime if</c> a round decided, an initializer over infos as the named one it stands
     /// for, <c>E.[v](…)</c> as the call of the variant.</summary>
     public Expr? RewriteOf(Expr expr) =>
-        _rewrites.GetValueOrDefault(expr) ?? _parent?.RewriteOf(expr);
-    internal void SetRewrite(Expr from, Expr to) => _rewrites[from] = to;
+        _modules.Of(expr).Rewrites.GetValueOrDefault(expr) ?? _parent?.RewriteOf(expr);
+    internal void SetRewrite(Expr from, Expr to) => _modules.Of(from).Rewrites[from] = to;
 
     /// <summary><c>E.[v] { … }</c>: the variant, the enum, and the payload's values in the
     /// payload's order.</summary>
     public (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values)? VariantInitOf(VariantInitExpr init) =>
-        _variantInits.TryGetValue(init, out var found) ? found : _parent?.VariantInitOf(init);
-    internal void SetVariantInit(VariantInitExpr init, (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values) found) => _variantInits[init] = found;
+        _modules.Of(init).VariantInits.TryGetValue(init, out var found) ? found : _parent?.VariantInitOf(init);
+    internal void SetVariantInit(VariantInitExpr init, (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values) found) => _modules.Of(init).VariantInits[init] = found;
 
     /// <summary>What was parsed again — a round's body, a default set in place —: nodes of their
     /// own over text the walkers read once, at the declaration. What they say of it, the written

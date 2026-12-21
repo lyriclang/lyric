@@ -101,6 +101,25 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     /// <c>e.backtrace()</c>: the member, and the binding whose record the
     /// lowering keeps for the clause and reads.</summary>
     public readonly Dictionary<MemberExpr, LocalSymbol> RecordQueries = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<FunctionDecl> MetaDefaults = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CallExpr, ModuleSymbol> MetaFrom = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<ComptimeExpr> MetaSites = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<ForInStmt, MetaRound[]> MetaRounds = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<FieldByInfoExpr, MemberExpr> FieldMembers = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<LocalSymbol, MetaField> KnownFields = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<CallExpr> MetaFromConformer = new(ReferenceEqualityComparer.Instance);
+    // ------------------------------------------------------------------ variants and initializers over infos
+    public readonly Dictionary<LocalSymbol, MetaVariant> KnownVariants = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<LocalSymbol, MetaVariant> KnownPayloads = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<LocalSymbol, MetaMember> KnownMembers = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<LocalSymbol, MetaParam> KnownParams = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CallExpr, TypeAliasDecl> AliasAsked = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<TypeTestExpr, MetaVariant> VariantTests = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<PayloadByInfoExpr, (MetaVariant Variant, MetaField Field)> PayloadAccesses = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<Expr, Expr> Rewrites = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<VariantInitExpr, (EnumVariantSymbol Variant, LyrType Enum, Expr?[] Values)> VariantInits = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<IfStmt, bool> DecidedIfs = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<Node, FunctionDecl> ReparsedOwners = new(ReferenceEqualityComparer.Instance);
 }
 
 /// <summary>Finds the container of a node. A node belongs to the module whose file it stands in — a file made for a
