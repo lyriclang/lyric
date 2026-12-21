@@ -134,6 +134,11 @@ so <code>release</code>) may reorder or drop such an access. A program that wrot
 as one <code>uint32</code> printed <code>0</code> in <code>release</code> where <code>debug</code> printed the value. The flag costs nothing that could be
 measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).</p>
 </li>
+<li><p><strong><code>lyric dap</code> says when lldb-dap ends instead of leaving the editor waiting (lyric#838):</strong> an lldb-dap
+that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
+toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
+answered with why (the exit of lldb-dap) and the session is ended.</p>
+</li>
 <li><p><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds
