@@ -447,8 +447,11 @@ min=3 max=14</code></pre>
   |               -----   ^^^^^^^^^
   |               |
   |               expected 'float' here
+help: cast explicitly with 'as float'
+ --&gt; src/main.lyr:3:23
   |
-  = help: cast explicitly with 'as float'</code></pre>
+3 |     let half: float = (count / 2) as float;
+  |                       ~~~~~~~~~~~~~~~~~~~~</code></pre>
 <p>Use <code>as</code> when you want a direct cast (knowing floats truncate toward zero and narrowing integers keep low bits), <code>T.exact(v)</code> when you want <code>null</code> on out-of-range values, <code>T.clamping(v)</code> to clamp to <code>T.min</code>..<code>T.max</code>, and <code>try? T.parse(s)</code> when reading text that might be malformed:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 

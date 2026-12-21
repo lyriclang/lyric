@@ -191,6 +191,14 @@ braces are offered only where reading the statement said nothing more.</p>
 and <code>source.fixAll</code> apply it; a condition that assigns (<code>LYR-SEM0202</code>) is offered both ways out, <code>==</code> and the
 double parentheses that say the assignment is meant, each for a reader to choose.</p>
 </li>
+<li><p><strong>Quick fixes for conversions and receivers the checker names in words</strong> (lyric#791): where the message names the
+repair, the editor offers it, for a reader to confirm — <code>.toString()</code> for a <code>StringView</code> where a <code>string</code> stands,
+<code>.toArray()</code> for a view or an inline array where an array stands (and before a member only a view has, <code>LYR-SEM0115</code>),
+<code>as T</code> between numbers, <code>...</code> behind an array handed on as the rest, <code>this.</code> before a field or method named without
+its receiver (<code>LYR-SEM0055</code>, only where there is a <code>this</code>). <code>&amp;</code> before the parameter of a lambda that is handed a
+place (<code>LYR-SEM0157</code>) is safe and applied by <code>lyric fix</code>. An expression that is no name, member, call or literal
+is put in parentheses first, so the suffix binds to all of it.</p>
+</li>
 <li><p><strong><code>--timings</code> on <code>check</code>, <code>build</code> and <code>test</code>:</strong> after everything the command says, the time of each phase of the
 front end once — <code>read</code>, <code>parse</code>, <code>load</code> (the imported modules' files read and parsed), <code>resolve</code>, <code>macros</code>, <code>check</code>,
 <code>comptime</code>, <code>lower</code>, <code>verify</code> — and for a build <code>emit</code>, <code>cc</code> and <code>link</code>; the number of modules the checker walked
