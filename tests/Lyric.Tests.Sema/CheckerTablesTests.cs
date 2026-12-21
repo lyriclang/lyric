@@ -40,6 +40,8 @@ public class CheckerTablesTests
     [InlineData("ModuleSymbol")]
     [InlineData("ExtensionBlock")]
     [InlineData("SymbolTable")]
+    [InlineData("ModuleTables")]
+    [InlineData("ModuleIndex")]
     public void Every_collection_has_a_class_and_every_class_a_collection(string owner)
     {
         var type = TypeOfOwner(owner);

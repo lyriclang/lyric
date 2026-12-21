@@ -165,6 +165,7 @@ public sealed partial class TypeChecker
         _result.ResolveBlockAnswer = BlockAnswerFor;
         _result.BlockInWorld = BlockInWorld;
         _result.SourceText = comp.TextOf;
+        _result.UseModules(comp);
         _result.ConformanceBlock = ConformanceBlockFor;
         _result.BlockBinding = BlockBindingFor;
         _result.BlanketBlockFor = BlanketBlockOf;
