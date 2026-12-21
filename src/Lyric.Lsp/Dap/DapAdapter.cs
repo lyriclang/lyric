@@ -53,6 +53,16 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     private bool _panics = true;
     private bool _launched;
 
+    /// <summary>What the editor asked and lldb-dap has not answered yet, by the request's number: if
+    /// lldb-dap ends first, each of them is answered with why.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, JsonObject> _pending = new();
+
+    /// <summary>Set once lldb-dap's output has ended: a later request is answered with the same reason.</summary>
+    private volatile string? _lldbEnded;
+
+    /// <summary>Set once the editor has asked to disconnect: lldb-dap ending after it is the end asked for.</summary>
+    private volatile bool _disconnecting;
+
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
     {
         var first = await ReadAsync(_client, cancellationToken).ConfigureAwait(false);
@@ -127,7 +137,24 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
                     if (_launched) await LldbCommandAsync($"breakpoint {(_panics ? "enable" : "disable")} {PanicBreakpoint}", cancellationToken).ConfigureAwait(false);
                     continue;
             }
-            await WriteAsync(_lldb!, message, cancellationToken).ConfigureAwait(false);
+            if (_lldbEnded is not null)
+            {
+                if ((string?)message["type"] == "request") await AnswerAsync(message, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
+                if ((string?)message["command"] == "disconnect") break;
+                continue;
+            }
+
+            if ((string?)message["command"] == "disconnect") _disconnecting = true;
+            int? asked = (string?)message["type"] == "request" ? (int?)message["seq"] : null;
+            if (asked is { } number) _pending[number] = message;
+            try { await WriteAsync(_lldb!, message, cancellationToken).ConfigureAwait(false); }
+            catch (IOException) { /* lldb-dap ended: the check below answers what was asked */ }
+
+            // lldb-dap's reader may have ended, and emptied the open requests, between the check above and the
+            // entry: it sets the reason BEFORE it answers, so either it saw this request or this sees the reason.
+            // Whichever takes the request out of the table answers it, once.
+            if (asked is { } entered && _lldbEnded is { } why && _pending.TryRemove(entered, out var unanswered))
+                await AnswerAsync(unanswered, null, cancellationToken, why).ConfigureAwait(false);
             if ((string?)message["command"] == "disconnect") break;
         }
         try { _process!.StandardInput.Close(); } catch (IOException) { }
@@ -154,8 +181,32 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         {
             // the answer to what the adapter asked itself: the editor did not ask it
             if ((string?)message["type"] == "response" && (int?)message["request_seq"] >= 2_000_000) continue;
-            if ((string?)message["type"] == "response") Rewrite(message);
+            if ((string?)message["type"] == "response")
+            {
+                if ((int?)message["request_seq"] is { } answered) _pending.TryRemove(answered, out _);
+                Rewrite(message);
+            }
             await WriteAsync(_client, message, cancellationToken).ConfigureAwait(false);
+        }
+
+        // lldb-dap's output ended while the editor may still be waiting: say why, to each request it
+        // has not answered, and to the editor that the session is over, instead of leaving it to time out
+        if (_process is { } ended && !_disconnecting && !cancellationToken.IsCancellationRequested)
+        {
+            var exited = ended.WaitForExit(TimeSpan.FromSeconds(2));
+            var said = exited
+                ? EndedMessage(_process.StartInfo.FileName, ended.ExitCode)
+                : $"lldb-dap at '{_process.StartInfo.FileName}' stopped answering and was left";
+            _lldbEnded = said.Replace("ended as it started", "ended");
+            foreach (var number in _pending.Keys.OrderBy(k => k))
+                if (_pending.TryRemove(number, out var request))
+                    await AnswerAsync(request, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
+            await WriteAsync(_client, new JsonObject
+            {
+                ["seq"] = Interlocked.Increment(ref _ownSeq),
+                ["type"] = "event",
+                ["event"] = "terminated",
+            }, cancellationToken).ConfigureAwait(false);
         }
     }
 
