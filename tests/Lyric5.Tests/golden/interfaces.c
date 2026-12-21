@@ -1179,7 +1179,7 @@ bb2:;
 #line 87
     t151 = i;
 #line 87
-    LYR_CHECK_INDEX(t151, t150->len); t152 = LYR_ARR_DATA(t150, LyrIface)[t151];
+    t152 = LYR_ARR_DATA(t150, LyrIface)[t151];
 #line 87
     t153 = ((const lyr_vt_ty_app_main_Damageable *)t152.vt)->s1(t152);
 #line 87
@@ -1194,7 +1194,7 @@ bb3:;
 #line 87
     t156 = (int64_t)INT64_C(1);
 #line 87
-    t157 = LYR_CHECKED_ADD(t155, t156);
+    t157 = LYR_WRAP_ADD(int64_t, uint64_t, t155, t156);
 #line 87
     l14__range0 = t157;
 #line 87

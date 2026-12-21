@@ -59,8 +59,6 @@ extern int64_t lyr_c_lyr_console_flush(int64_t) __asm__(LYR_C_SYMBOL("lyr_consol
 
 /* module-level bindings */
 lyr_ty_app_main_Point lyr_g_app_main_Point_ORIGIN = {0};
-int64_t lyr_g_app_main_base = 0;
-int64_t lyr_g_app_main_twice = 0;
 LyrStr *lyr_g_app_main_greeting = NULL;
 int64_t lyr_g_app_main_counter = 0;
 lyr_ty_app_main_Log *lyr_g_app_main_log = NULL;
@@ -475,8 +473,8 @@ bb0:;
     lyr_std_core_fstringText(t2, t5);
 #line 35
     t7 = l0__fstring;
-#line 35
-    t8 = lyr_g_app_main_base;
+#line 20
+    t8 = (int64_t)INT64_C(3);
 #line 35
     lyr_std_core_fstringInt(t7, t8);
 #line 35
@@ -494,7 +492,7 @@ bb0:;
 #line 35
     t14 = l0__fstring;
 #line 35
-    t15 = lyr_g_app_main_twice;
+    t15 = (int64_t)INT64_C(6);
 #line 35
     lyr_std_core_fstringInt(t14, t15);
 #line 35
@@ -1766,39 +1764,31 @@ void lyr__globals__9ee5f9b5(void) {
 #line 14
     LYR_NODEBUG lyr_ty_app_main_Point *t2 = &t2_s;
 #line 14
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG LyrStr *t3 = NULL;
 #line 14
-    LYR_NODEBUG int64_t t4 = 0;
+    LYR_NODEBUG LyrStr *t4 = NULL;
 #line 14
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG LyrStr *t5 = NULL;
 #line 14
     LYR_NODEBUG int64_t t6 = 0;
 #line 14
-    LYR_NODEBUG LyrStr *t7 = NULL;
+    LYR_NODEBUG int64_t t7 = 0;
 #line 14
     LYR_NODEBUG LyrStr *t8 = NULL;
 #line 14
-    LYR_NODEBUG LyrStr *t9 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Log *t9 = NULL;
 #line 14
     LYR_NODEBUG int64_t t10 = 0;
 #line 14
     LYR_NODEBUG int64_t t11 = 0;
 #line 14
-    LYR_NODEBUG LyrStr *t12 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_Point *t12 = &t2_s;
 #line 14
-    LYR_NODEBUG lyr_ty_app_main_Log *t13 = NULL;
+    LYR_NODEBUG LyrArr *t13 = NULL;
 #line 14
     LYR_NODEBUG int64_t t14 = 0;
 #line 14
-    LYR_NODEBUG int64_t t15 = 0;
-#line 14
-    LYR_NODEBUG lyr_ty_app_main_Point *t16 = &t2_s;
-#line 14
-    LYR_NODEBUG LyrArr *t17 = NULL;
-#line 14
-    LYR_NODEBUG int64_t t18 = 0;
-#line 14
-    LYR_NODEBUG LyrArr *t19 = NULL;
+    LYR_NODEBUG LyrArr *t15 = NULL;
 bb0:;
 #line 14
     t0 = (int64_t)INT64_C(0);
@@ -1812,60 +1802,48 @@ bb0:;
     t2->y = t1;
 #line 14
     lyr_g_app_main_Point_ORIGIN = *t2;
-#line 20
-    t3 = (int64_t)INT64_C(3);
-#line 20
-    lyr_g_app_main_base = t3;
-#line 21
-    t4 = lyr_g_app_main_base;
-#line 21
-    t5 = (int64_t)INT64_C(2);
-#line 21
-    t6 = LYR_CHECKED_MUL(t4, t5);
-#line 21
-    lyr_g_app_main_twice = t6;
 #line 22
-    t7 = (LyrStr *)&lyr_lit8;
+    t3 = (LyrStr *)&lyr_lit8;
 #line 22
-    t8 = (LyrStr *)&lyr_lit9;
+    t4 = (LyrStr *)&lyr_lit9;
 #line 22
-    t9 = lyr_c_lyr_str_concat(t7, t8);
+    t5 = lyr_c_lyr_str_concat(t3, t4);
 #line 22
-    lyr_g_app_main_greeting = t9;
+    lyr_g_app_main_greeting = t5;
 #line 23
-    t10 = (int64_t)INT64_C(0);
+    t6 = (int64_t)INT64_C(0);
 #line 23
-    lyr_g_app_main_counter = t10;
+    lyr_g_app_main_counter = t6;
 #line 24
-    t11 = (int64_t)INT64_C(0);
+    t7 = (int64_t)INT64_C(0);
 #line 24
-    t12 = (LyrStr *)&lyr_lit10;
+    t8 = (LyrStr *)&lyr_lit10;
 #line 24
-    t13 = (lyr_ty_app_main_Log *)lyr_alloc(&lyr_desc_ty_app_main_Log);
+    t9 = (lyr_ty_app_main_Log *)lyr_alloc(&lyr_desc_ty_app_main_Log);
 #line 24
-    t13->lines = t11;
+    t9->lines = t7;
 #line 24
-    LYR_WRITE_BARRIER(t13, &t13->last, t12);
+    LYR_WRITE_BARRIER(t9, &t9->last, t8);
 #line 24
-    lyr_g_app_main_log = t13;
+    lyr_g_app_main_log = t9;
 #line 25
-    t14 = (int64_t)INT64_C(1);
+    t10 = (int64_t)INT64_C(1);
 #line 25
-    t15 = (int64_t)INT64_C(2);
+    t11 = (int64_t)INT64_C(2);
 #line 25
-    t2_s = (lyr_ty_app_main_Point){0}; t16 = &t2_s;
+    t2_s = (lyr_ty_app_main_Point){0}; t12 = &t2_s;
 #line 25
-    t16->x = t14;
+    t12->x = t10;
 #line 25
-    t16->y = t15;
+    t12->y = t11;
 #line 25
-    t17 = lyr_alloc_array(&lyr_desc_arr_ty14_app_main_Point, 1); LYR_ARR_DATA(t17, lyr_ty_app_main_Point)[0] = *t16;
+    t13 = lyr_alloc_array(&lyr_desc_arr_ty14_app_main_Point, 1); LYR_ARR_DATA(t13, lyr_ty_app_main_Point)[0] = *t12;
 #line 25
-    t18 = (int64_t)INT64_C(2);
+    t14 = (int64_t)INT64_C(2);
 #line 25
-    t19 = lyr_arr_repeat(&lyr_desc_arr_ty14_app_main_Point, t17, t18);
+    t15 = lyr_arr_repeat(&lyr_desc_arr_ty14_app_main_Point, t13, t14);
 #line 25
-    lyr_g_app_main_points = t19;
+    lyr_g_app_main_points = t15;
     return;
 }
 

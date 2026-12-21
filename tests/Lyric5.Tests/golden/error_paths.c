@@ -1531,7 +1531,7 @@ bb3:; LYR_LOOP_POLL(lyr_poll);
 #line 73
     t48 = (int64_t)INT64_C(1);
 #line 73
-    t49 = LYR_CHECKED_ADD(t47, t48);
+    t49 = LYR_WRAP_ADD(int64_t, uint64_t, t47, t48);
 #line 73
     l1__range0 = t49;
 #line 73

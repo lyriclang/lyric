@@ -9738,7 +9738,7 @@ bb6:;
 #line _
     t90 = (int64_t)INT64_C(1);
 #line _
-    t91 = LYR_CHECKED_ADD(t89, t90);
+    t91 = LYR_WRAP_ADD(int64_t, uint64_t, t89, t90);
 #line _
     l4__range1 = t91;
 #line _
@@ -10253,7 +10253,7 @@ bb3:; LYR_LOOP_POLL(lyr_poll);
 #line 40
     t17 = (int64_t)INT64_C(1);
 #line 40
-    t18 = LYR_CHECKED_ADD(t16, t17);
+    t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17);
 #line 40
     l0__range0 = t18;
 #line 40
@@ -10386,7 +10386,7 @@ bb3:; LYR_LOOP_POLL(lyr_poll);
 #line 46
     t17 = (int64_t)INT64_C(1);
 #line 46
-    t18 = LYR_CHECKED_ADD(t16, t17);
+    t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17);
 #line 46
     l0__range0 = t18;
 #line 46

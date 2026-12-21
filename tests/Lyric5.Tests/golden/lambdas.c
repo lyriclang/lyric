@@ -282,7 +282,7 @@ bb2:;
 #line 18
     t10 = i;
 #line 18
-    LYR_CHECK_INDEX(t10, t9->len); t11 = LYR_ARR_DATA(t9, int64_t)[t10];
+    t11 = LYR_ARR_DATA(t9, int64_t)[t10];
 #line 18
     t12 = t7.fn(t7.env, t8, t11, NULL);
 #line 18
@@ -295,7 +295,7 @@ bb3:;
 #line 18
     t14 = (int64_t)INT64_C(1);
 #line 18
-    t15 = LYR_CHECKED_ADD(t13, t14);
+    t15 = LYR_WRAP_ADD(int64_t, uint64_t, t13, t14);
 #line 18
     l4__range0 = t15;
 #line 18
@@ -377,7 +377,7 @@ bb2:;
 #line 21
     t8 = i;
 #line 21
-    LYR_CHECK_INDEX(t8, t7->len); t9 = LYR_ARR_DATA(t7, int64_t)[t8];
+    t9 = LYR_ARR_DATA(t7, int64_t)[t8];
 #line 21
     t6.fn(t6.env, t9, NULL);
 #line 21
@@ -388,7 +388,7 @@ bb3:;
 #line 21
     t11 = (int64_t)INT64_C(1);
 #line 21
-    t12 = LYR_CHECKED_ADD(t10, t11);
+    t12 = LYR_WRAP_ADD(int64_t, uint64_t, t10, t11);
 #line 21
     l2__range0 = t12;
 #line 21
@@ -488,7 +488,7 @@ bb2:;
 #line 24
     t10 = i;
 #line 24
-    LYR_CHECK_INDEX(t10, t9->len); t11 = &LYR_ARR_DATA(t9, lyr_ty_0tup_i64_i64)[t10];
+    t11 = &LYR_ARR_DATA(t9, lyr_ty_0tup_i64_i64)[t10];
 #line 24
     t11_s = *t11; t12 = &t11_s;
 #line 24
@@ -503,7 +503,7 @@ bb3:;
 #line 24
     t15 = (int64_t)INT64_C(1);
 #line 24
-    t16 = LYR_CHECKED_ADD(t14, t15);
+    t16 = LYR_WRAP_ADD(int64_t, uint64_t, t14, t15);
 #line 24
     l3__range0 = t16;
 #line 24

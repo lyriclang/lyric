@@ -2816,8 +2816,9 @@ public sealed partial class CEmitter
                 : $"LYR_CHECK_RANGE({Temp(s.Low)}, {Temp(s.High)}, {Length(s.Array)}); ")
             + $"{Temp(s.Dest)} = ({CType(TypeOf(s.Dest))}){{ {Elements(s.Array, s.Element)} + {Temp(s.Low)}, {Temp(s.High)} - {Temp(s.Low)} }};",
         // An element is a place in the array: a struct element is aliased where it lies,
-        // a scalar or a reference read out. The bounds check runs in every profile.
-        LoadElem e => $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array)}); {Temp(e.Dest)} = "
+        // a scalar or a reference read out. The bounds check runs in every profile, except where the
+        // lowering proved the index from the shape of a loop.
+        LoadElem e => (e.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array)}); ") + $"{Temp(e.Dest)} = "
             + (IsAggregate(e.Element) ? "&" : "") + $"{Elements(e.Array, e.Element)}[{Temp(e.Index)}];",
         StoreElem s => StoreElement(s),
         ArrayConcat c => $"{Temp(c.Dest)} = lyr_arr_concat(&{ArrayDescriptor(c.Element)}, {Temp(c.Left)}, {Temp(c.Right)});",
@@ -3119,7 +3120,7 @@ public sealed partial class CEmitter
             _ => ((IrArrayType)TypeOf(s.Array)).Element,
         };
         var slot = $"{Elements(s.Array, element)}[{Temp(s.Index)}]";
-        var check = $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array)}); ";
+        var check = s.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array)}); ";
         // Through a view the barrier gets the interior pointer as the place: it takes a place as
         // it is (the note on Store), and the collector understands interior pointers.
         var place = TypeOf(s.Array) is IrSliceType ? $"{Temp(s.Array)}.ptr" : Temp(s.Array);

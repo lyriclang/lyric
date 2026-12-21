@@ -636,7 +636,7 @@ public sealed partial class TypeChecker
         // value of the program has (RecordAskedConformances)
         if (TypeFacts.KindOf(target) == TypeSymbolKind.Interface
             && !_askedInterfaces.Any(known => LyrType.Equal(known, target)))
-            _askedInterfaces.Add(target);
+            { _askedInterfaces.Add(target); _result.Origins.Note("_askedInterfaces", _currentModule); }
         switch (target)
         {
             case TypeParamType tp:

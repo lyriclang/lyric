@@ -180,7 +180,7 @@ bb2:;
 #line 19
     t9 = i;
 #line 19
-    LYR_CHECK_INDEX(t9, t8.len); t10 = t8.ptr[t9];
+    t10 = t8.ptr[t9];
 #line 19
     t11 = LYR_CHECKED_ADD(t7, t10);
 #line 19
@@ -193,7 +193,7 @@ bb3:;
 #line 19
     t13 = (int64_t)INT64_C(1);
 #line 19
-    t14 = LYR_CHECKED_ADD(t12, t13);
+    t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13);
 #line 19
     l2__range0 = t14;
 #line 19
@@ -298,7 +298,7 @@ bb3:;
 #line 25
     t13 = (int64_t)INT64_C(1);
 #line 25
-    t14 = LYR_CHECKED_ADD(t12, t13);
+    t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13);
 #line 25
     l2__range0 = t14;
 #line 25

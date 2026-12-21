@@ -17,6 +17,16 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **A function no other unit names is `static` in the generated C:** the C compiler may drop what it inlined, and the
   binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
   reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.
+- **A counted loop checks less:** `for (i in 0..xs.length()) { … xs[i] … }` reads and writes `xs[i]` without the index
+  check — `i` cannot leave `xs` — when `xs` is a parameter, a `let`, or a `var` the body neither assigns nor hands out
+  as a place, and so does `for (x in xs)`; the step of every `for (i in a..b)` no longer checks for overflow, where
+  `i + 1` cannot exceed the last value. Any other bound, a start that is not a literal, `..=`, another array than the
+  one measured, or an `xs` the loop replaces keeps every check it had; a wrong index still panics.
+- **A module `let` whose value is known is that value where it is read:** `let limit = 10;` and `let twice = limit * 2 + 1;`
+  no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
+  This holds for a literal and for `+ - * / %` on integers made of literals and of other such bindings, as long as
+  the arithmetic fits its type and does not divide by zero (that one still runs, and fails, at the start). Nothing
+  you can write tells the difference; the program is smaller and its loops read no memory for the bound.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
@@ -40,6 +50,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   so `release`) may reorder or drop such an access. A program that wrote four bytes as two `uint16` and read them
   as one `uint32` printed `0` in `release` where `debug` printed the value. The flag costs nothing that could be
   measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).
+- **`lyric dap` says when lldb-dap ends instead of leaving the editor waiting (lyric#838):** an lldb-dap
+  that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
+  toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
+  answered with why (the exit of lldb-dap) and the session is ended.
+- **Two builds in one process no longer share their status and C-build state** (lyric#801, lyric#876): the status lines' writer, times and counters, and `-v`, `-j` and `--no-cache`, belong to the build's own flow of execution instead of static fields. The summary of a build could throw `Collection was modified` (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (`u0.c`) said its `Compiled` line into the verbose build of `DriverTests`, and one build's `--no-cache` made a concurrent build compile everything again.
+
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
@@ -63,6 +79,16 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Added
 
+- **`std.compress` is checked against a second implementation:** a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's `System.IO.Compression` read every stream, and has `std.compress` read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with `limitLengths` broken on purpose it goes red.
+
+- **Quick fixes for syntax the parser names in words** (lyric#791): a statement written for the body of `if`,
+  `else`, `while`, `do` or `for` (`LYR-PAR0017`) is offered in braces; `1.` and `.5` (`LYR-LEX0016`) get their `0`;
+  `throws A, B` and `catch (e: A, B)` (`LYR-PAR0049`) get the list `[A, B]` / `in [A, B]`; `inline static`
+  (`LYR-PAR0032`) is written `static inline`. All are safe, so `lyric fix` and `source.fixAll` apply them. The
+  braces are offered only where reading the statement said nothing more.
+- **Quick fixes for two lints** (lyric#791): `while (true)` (`LYR-SEM0219`) is offered as `loop` — safe, so `lyric fix`
+  and `source.fixAll` apply it; a condition that assigns (`LYR-SEM0202`) is offered both ways out, `==` and the
+  double parentheses that say the assignment is meant, each for a reader to choose.
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
