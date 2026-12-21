@@ -190,7 +190,7 @@ See [Testing and tools](testing-and-tools.md) for a complete tour of writing tes
 
 ## Debugging and migrating from Lyric 4
 
-Debug builds preserve source names in emitted C (`p.x` rather than mangled temporaries) and include full debug symbols. `lyric dap` launches LLVM's `lldb-dap` debugger (`LYRIC_LLDB_DAP` sets a custom path), stopping right where a panic occurs. In plain `lldb`, load `lldb/lyric.lldbinit` from the toolchain directory to pretty-print Lyric strings, arrays, and enums. On Windows, debug builds generate a PDB for Visual Studio's debugger (`lyric dap` is experimental on Windows because `lldb-dap.exe` depends on a matching `python310.dll`).
+Debug builds preserve source names in emitted C (`p.x` rather than mangled temporaries) and include full debug symbols. `lyric dap` launches LLVM's `lldb-dap` debugger (`LYRIC_LLDB_DAP` sets a custom path), stopping right where a panic occurs. In plain `lldb`, load `lldb/lyric.lldbinit` from the toolchain directory to pretty-print Lyric strings, arrays, and enums. On Windows, debug builds generate a PDB (Visual Studio's debugger reads it), and `lyric dap` runs behind the lldb that `lyric toolchain install lldb` installs: LLVM's own `lldb-dap.exe` does not start without a Python it does not bring. See [Editor and debugger](testing-and-tools.md#editor-and-debugger-lyric-lsp-lyric-dap).
 
 If you have existing Lyric 4 code, `lyric fix --from-4` upgrades your package in place — rewriting module headers, updating imports to Lyric 5 modules, converting `lyric.json` to `lyric.toml`, updating `resume c` to `c.next()!`, and adjusting format strings — while writing remaining manual items to `fix-from-4.txt`. Preview changes first with `--dry-run`, or read [Coming from Lyric 4](coming-from-lyric-4.md).
 

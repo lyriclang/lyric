@@ -305,7 +305,20 @@ lyric api --diff main --json
   - **Extract variable** (with one expression selected) and **Inline variable** (with the cursor on a
     local `let`) keep what the program does, and say why when they do not apply.
 - `lyric dap` runs the Debug Adapter Protocol server backed by `lldb-dap`, supporting source-level
-  breakpoints, stepping, and variable inspection.
+  breakpoints, stepping, and variable inspection. The program is built in the debug profile first, a
+  panic stops the program where it happens, and frames and values are shown as Lyric writes them.
+  - **Which `lldb-dap`:** the one `LYRIC_LLDB_DAP` names; else, on Windows, the lldb below; else the one on your `PATH` (Xcode's on macOS).
+  - **On Windows** the debugger is installed once, on your say-so, and shared by every Lyric version that uses it. Nothing downloads it for you: `lyric dap` has no console to ask on, so without it your editor shows the message below.
+
+    ```sh
+    lyric toolchain install lldb
+    ```
+
+    It fetches one archive (182 MB, checked against a size and a SHA-256 the toolchain carries) from the release page of llvm-mingw (github.com/mstorsjo/llvm-mingw) — it is that project's build, not a Lyric one —
+    keeps the files `lldb-dap` needs and the Python library of its display scripts (about 180 MB installed), with the licence texts of LLVM,
+    Python and winpthreads, in `lldb/<version>/` under `~/.lyric`. `lyric toolchain list` shows it, `lyric toolchain remove lldb <version>`
+    removes it, and `lyric doctor` says whether it is there. `LYRIC_LLDB_MIRROR` names another server for the archive.
+  - **No debugger found:** the editor is told `no lldb is installed: 'lyric toolchain install lldb' installs…` as an error with the id 4101, so an editor that knows the id can offer to run it.
 
 Next, learn how to read compiler diagnostics, query any error code, and troubleshoot common failures:
 [What the compiler tells you](diagnostics.md).

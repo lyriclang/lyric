@@ -37,7 +37,7 @@ public sealed class LldbFetch
     }
 
     /// <summary>What the install takes from the network, said before it does: the version, the archive, its size.</summary>
-    public string Plan => $"lldb {_pin.Version}: {_pin.File} ({_pin.Size / 1048576.0:0} MB) from {_base}; the eight files lldb-dap needs and the Python library of its scripts (about 32 MB) are kept, with their licences";
+    public string Plan => $"lldb {_pin.Version}: {_pin.File} ({_pin.Size / 1048576.0:0} MB) from {_base}; the eight files lldb-dap needs and the Python library of its scripts are kept, with their licences (that library is about 32 MB; the installed folder as a whole about 180 MB)";
 
     private static string Top(string file) => file.EndsWith(".zip", StringComparison.Ordinal) ? file[..^4] : file;
 
