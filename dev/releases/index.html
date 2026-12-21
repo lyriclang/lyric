@@ -160,6 +160,8 @@ expanded, and the rename used to leave every one of them; the editor says so.</p
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><p><strong><code>std.compress</code> is checked against a second implementation:</strong> a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's <code>System.IO.Compression</code> read every stream, and has <code>std.compress</code> read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with <code>limitLengths</code> broken on purpose it goes red.</p>
+</li>
 <li><p><strong><code>--timings</code> on <code>check</code>, <code>build</code> and <code>test</code>:</strong> after everything the command says, the time of each phase of the
 front end once — <code>read</code>, <code>parse</code>, <code>load</code> (the imported modules' files read and parsed), <code>resolve</code>, <code>macros</code>, <code>check</code>,
 <code>comptime</code>, <code>lower</code>, <code>verify</code> — and for a build <code>emit</code>, <code>cc</code> and <code>link</code>; the number of modules the checker walked
