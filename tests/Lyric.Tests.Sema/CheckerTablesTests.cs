@@ -31,6 +31,11 @@ public class CheckerTablesTests
         type.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(f => IsCollection(f.FieldType)).Select(NameOf).Order(StringComparer.Ordinal).ToList();
 
+    /// <summary>What belongs to a module is kept in that module's container: no such table goes back into the result.</summary>
+    [Fact]
+    public void The_result_holds_no_table_that_belongs_to_a_module() =>
+        Assert.Empty(CheckerTables.All.Where(r => r.Owner == "TypeResult" && r.Class == TableClass.Module).Select(r => r.Name));
+
     [Theory]
     [InlineData("TypeChecker")]
     [InlineData("TypeResult")]

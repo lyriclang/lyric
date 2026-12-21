@@ -372,11 +372,15 @@ are not changed: their origin is the file of the key, which the test below check
 **What it did not change.** The C and the diagnostics of the three measurement packages are byte-identical before and after (the table is in the report of the PR). The
 conformance suite, run against the working tree, debug profile, with the pin at the merge of lyric-spec#458, is in the report too.
 
-## F2 step 2a: the expression types, references and type arguments, a container a module
+## F2 step 2: the tables of the checked code, a container a module
 
-`TypeResult` keeps `_types`, `_refs` and `_typeArguments` in one `ModuleTables` per module; `ModuleIndex` finds the container of a node. The public face of `TypeResult`
-is unchanged, so lowering, analyzers and the editor do not change. All three tables are keyed by nodes (there are no keys without a node here; `_globals`
-(keyed by a symbol, whose declaration is a node) and `_quoteModule` (keyed by a `QuoteExpr`, a node) are moved in the second part and go by that node).
+`TypeResult` keeps `_types`, `_refs` and `_typeArguments` (the first part) in one `ModuleTables` per module; `ModuleIndex` finds the container of a node. The public face of `TypeResult`
+is unchanged, so lowering, analyzers and the editor do not change. The second part moved every other table of class Module there too: what is left in
+`TypeResult` is the program's (the lists across modules, the `comptime` sites) and caches.
+
+*Keys that are not nodes.* A table keyed by a symbol (`_globals`, `_boxed`, the `_known…` tables of a comptime round) is filed where the symbol is declared, one
+keyed by a pair (`_delegations`) where the implementing type is declared; a symbol without a declaration goes to the container of no module. `_quoteModule` is
+keyed by a `QuoteExpr`, a node.
 
 *Routing.* A body parsed again belongs to the module that asked: the conformer's for an expansion, the module being checked for a round (that of the reparsed outer body
 where there is one). Where that is another module than the file's, its nodes are registered when the body is parsed (`TypeChecker.Reparsed`), before anything is written
@@ -384,7 +388,7 @@ about them; otherwise the file leads there and nothing is kept (registering ever
 goes by its file, a synthesized file followed to the file it was made from, the answer remembered per file. Nothing is registered after a write, so a node never
 changes container. A node of no module (no file) is in the container of no module.
 
-*Order.* A walk over a whole table (`AllTypes`, `ExpressionTypes`, `OwnReferences`, `AllReferences`) takes the containers in the compilation's module order and each in
+*Order.* A walk over a whole table (`AllTypes`, `ExpressionTypes`, `OwnReferences`, `AllReferences`, `AllPatternAliases`, `AllLocalImportBindings`) takes the containers in the compilation's module order and each in
 the order of writing (`ModuleContainersTests`).
 
 *The map of reparsed nodes* lives and dies with the `TypeResult`; a result is written by one check and a language server builds a new one for the next, with the old one as
