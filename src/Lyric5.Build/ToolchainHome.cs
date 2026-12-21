@@ -48,6 +48,8 @@ public sealed class ToolchainHome(string root)
 
     public bool IsZigInstalled(string version) => File.Exists(LyricHome.ZigBinary(Root, version));
 
+    public bool IsLldbInstalled(string version) => File.Exists(LyricHome.LldbDapBinary(Root, version));
+
     /// <summary>The binary of the installed <paramref name="version"/> (falling back to legacy <c>lyric5</c> for pre-5.0 archives).</summary>
     public string BinaryOf(string version)
     {
