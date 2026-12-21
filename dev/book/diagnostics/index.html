@@ -164,7 +164,7 @@ are case-insensitive and the <code>LYR-</code> prefix is optional; lints can be 
 <span class="kw">lyric</span> explain LYR-RT0004</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <h3 id="lyric-fix-and-lyric-check"><code>lyric fix</code> and <code>lyric check</code><a class="heading-anchor" href="#lyric-fix-and-lyric-check" aria-label="Link to this section">#</a></h3>
 <p><code>lyric fix</code> applies safe automated edits (removing unused imports, replacing <code>var</code> with <code>let</code> when
-never reassigned, dropping redundant <code>try</code> marks, rewriting deprecated symbols, writing braces round the body of an <code>if</code> or a loop, the <code>0</code> of <code>1.</code> and <code>.5</code>, the brackets of <code>throws [A, B]</code>) and leaves anything
+never reassigned, dropping redundant <code>try</code> marks, rewriting deprecated symbols, writing braces round the body of an <code>if</code> or a loop, the <code>0</code> of <code>1.</code> and <code>.5</code>, the brackets of <code>throws [A, B]</code>, <code>while (true)</code> as <code>loop</code>) and leaves anything
 ambiguous for you to review:</p>
 <div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check
 <span class="kw">lyric</span> fix --dry-run

@@ -157,7 +157,11 @@ where there is one a <code>message</code> (why it was skipped, what ended it) an
 the run's count — <code>passed</code>, <code>failed</code>, <code>skipped</code>. <strong><code>output</code></strong>: a line the program wrote that is no event
 — <code>stream</code> (<code>stdout</code>, <code>stderr</code>) and <code>text</code>.</li>
 <li><strong><code>fix</code></strong>: a change <code>lyric fix</code> made (§6) — <code>path</code>, the <code>line</code> and <code>column</code> where it begins, the <code>code</code>
-of the finding it answers, and the <code>text</code> put in.</li>
+of the finding it answers, and the <code>text</code> put in.
+<strong><code>timings</code></strong> (<code>--timings</code>, <a href="../../spec/14-cli/">14 §1.1</a>): once, before the summary — <code>phases</code>, an object of
+the phases that ran with their time in milliseconds (<code>read</code>, <code>parse</code>, <code>load</code>, <code>resolve</code>, <code>macros</code>,
+<code>check</code>, <code>comptime</code>, <code>lower</code>, <code>verify</code>, and for a build <code>emit</code>, <code>cc</code>, <code>link</code>), <code>modulesChecked</code>, and
+<code>modules</code>, an array of every module's <code>module</code>, <code>parse</code> and <code>check</code> in milliseconds.</li>
 <li><strong><code>summary</code></strong> closes the command — <code>errors</code> and <code>warnings</code>, the findings said — once; <code>run</code> writes it
 before its program runs. <strong><code>ice</code></strong>: the toolchain's own failure (<code>LYR-ICE…</code>) — <code>code</code>, <code>message</code>, where
 it was (<code>while</code>) and its <code>trace</code>.</li>

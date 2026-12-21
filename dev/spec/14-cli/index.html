@@ -120,7 +120,17 @@ without <code>--lib</code>, and <code>--lib</code> with a file, <code>--bin</cod
 <li><strong><code>-v</code></strong> (<code>--verbose</code>) on <code>build</code>, <code>run</code>, <code>check</code>, <code>expand</code>, <code>test</code> and <code>bench</code> says each command
 of the C compiler, the archiver and the linker on the standard error as it starts —
 <code>running: </code> and the command —, the build scripts' and the bindings' among them; what is up to
-date runs nothing and says nothing. It writes text: with <code>--json</code> it is refused (exit 2).</li>
+date runs nothing and says nothing. It writes text: with <code>--json</code> it is refused (exit 2).
+<strong><code>--timings</code></strong> on <code>build</code>, <code>check</code> and <code>test</code> ends the command — after what it said, and also
+when it fails — with what each phase took on the standard error: one line <code>Timings:</code>, then a line a
+phase — the time of each phase that ran, once: <code>read</code>, <code>parse</code>, <code>load</code> (the imported modules' files
+read and parsed), <code>resolve</code>, <code>macros</code>, <code>check</code>, <code>comptime</code>, <code>lower</code>, <code>verify</code>, and for a build
+<code>emit</code> (the C), <code>cc</code> (the C units compiled) and <code>link</code> —, a line <code>modules checked: &lt;n&gt;</code> (the modules the
+checker walked), and the slowest modules, twenty at most, each with its parse and its check time. A
+phase that did not run — a unit up to date has no <code>cc</code> — has no line, and the times of a command that
+compiles several programs (a build script, the program) are added up. With <strong><code>--json</code></strong> the
+same is one <strong><code>timings</code></strong> event (<a href="../../spec/16-diagnostics/">16 §4</a>) before the summary. Without the switch
+nothing of this is said.</li>
 <li><strong>Status lines.</strong> <code>build</code>, <code>run</code>, <code>check</code>, <code>expand</code>, <code>test</code> and <code>bench</code> say each step that does
 work on the standard error as it starts, one line each — a word right-aligned in twelve
 columns, then what it works on —, whether or not the standard error is a terminal:
@@ -365,7 +375,7 @@ program's.</li>
 <tr>
 <td><code>build</code></td>
 <td><code>[&lt;file.lyr&gt;]</code></td>
-<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code>, <code>--emit &lt;ir|c&gt;</code>, <code>--lib</code>, <code>--shared</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--timings</code>, <code>--quiet, -q</code>, <code>--emit &lt;ir|c&gt;</code>, <code>--lib</code>, <code>--shared</code></td>
 <td>yes</td>
 <td>yes</td>
 </tr>
@@ -379,7 +389,7 @@ program's.</li>
 <tr>
 <td><code>check</code></td>
 <td><code>[&lt;file.lyr&gt;]</code></td>
-<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--bin &lt;name&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--timings</code>, <code>--quiet, -q</code></td>
 <td>yes</td>
 <td>yes</td>
 </tr>
@@ -393,7 +403,7 @@ program's.</li>
 <tr>
 <td><code>test</code></td>
 <td>—</td>
-<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--no-run</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--timings</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--no-run</code></td>
 <td>yes</td>
 <td>yes</td>
 </tr>

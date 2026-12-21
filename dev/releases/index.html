@@ -185,6 +185,10 @@ expanded, and the rename used to leave every one of them; the editor says so.</p
 (<code>LYR-PAR0032</code>) is written <code>static inline</code>. All are safe, so <code>lyric fix</code> and <code>source.fixAll</code> apply them. The
 braces are offered only where reading the statement said nothing more.</p>
 </li>
+<li><p><strong>Quick fixes for two lints</strong> (lyric#791): <code>while (true)</code> (<code>LYR-SEM0219</code>) is offered as <code>loop</code> — safe, so <code>lyric fix</code>
+and <code>source.fixAll</code> apply it; a condition that assigns (<code>LYR-SEM0202</code>) is offered both ways out, <code>==</code> and the
+double parentheses that say the assignment is meant, each for a reader to choose.</p>
+</li>
 <li><p><strong><code>--timings</code> on <code>check</code>, <code>build</code> and <code>test</code>:</strong> after everything the command says, the time of each phase of the
 front end once — <code>read</code>, <code>parse</code>, <code>load</code> (the imported modules' files read and parsed), <code>resolve</code>, <code>macros</code>, <code>check</code>,
 <code>comptime</code>, <code>lower</code>, <code>verify</code> — and for a build <code>emit</code>, <code>cc</code> and <code>link</code>; the number of modules the checker walked
