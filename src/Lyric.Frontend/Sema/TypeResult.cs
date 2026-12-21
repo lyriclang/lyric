@@ -53,6 +53,51 @@ public sealed class TypeResult
         return sizes.ToDictionary(e => e.Key, e => (e.Value, (IReadOnlyList<string>)origins[e.Key].ToList()), StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Takes a module out of this result, so that it can be checked again: its container, and of the program's tables
+    /// every entry that names a declaration of the module or that no other module asked for. An entry another module
+    /// asked for too stays, with one asker less. What the parent holds is not touched, and neither is the compilation:
+    /// its blocks go by <see cref="ExtensionRegistry.RemoveFrom"/>.
+    /// </summary>
+    public void RemoveFrom(ModuleSymbol module)
+    {
+        var name = module.FullName;
+        bool Declared(Symbol symbol) => ReferenceEquals(_modules.Of(symbol).Module, module);
+        bool Written(Node node) => ReferenceEquals(_modules.Of(node).Module, module);
+        bool Block(ExtensionBlock block) => ReferenceEquals(block.Module, module);
+
+        // every question of where something is declared is asked before the module's container goes
+        ComptimeSites.RemoveFrom(name, Written);
+        Exports.RemoveFrom(name, e => Written(e.Function));
+        CHeaderTypes.RemoveFrom(name, _ => false);
+        Quotes.RemoveAll(Written);
+
+        foreach (var (member, byConformer) in _assocAnswers.ToArray())
+        {
+            foreach (var (conformer, list) in byConformer.ToArray())
+            {
+                list.RemoveAll(e => e.By.Remove(name) | Declared(conformer) | (e.Block is not null && Block(e.Block)));
+                if (list.Count == 0) byConformer.Remove(conformer);
+            }
+            if (Declared(member) || byConformer.Count == 0) _assocAnswers.Remove(member);
+        }
+        _blockAnswers.RemoveAll(e => e.By.Remove(name) | Declared(e.Member) | Block(e.Block));
+        _blockConformances.RemoveAll(e => e.By.Remove(name) | Declared(e.Iface) | Block(e.Block));
+        _witnessArguments.RemoveAll(e => e.By.Remove(name) | Declared(e.Witness));
+        foreach (var (key, list) in _conformanceImpls.ToArray())
+        {
+            list.RemoveAll(e => e.By.Remove(name) | Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl));
+            if (list.Count == 0) _conformanceImpls.Remove(key);
+        }
+        foreach (var (key, value) in _expansions.ToArray())
+            if (value.By.Remove(name) | Declared(key.Conformer) | Written(key.Default))
+                _expansions.Remove(key);
+
+        // the roots last but one: whose a reparsed node is, is said by the map the container leaves with
+        ReparsedRoots.RemoveFrom(name, Written);
+        _modules.Remove(module);
+    }
+
     public TypeResult(TypeResult? parent = null)
     {
         _parent = parent;
@@ -985,6 +1030,24 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         {
             _sites.Add(site);
             _askers.Add(new Askers(_owner.Writing?.FullName ?? ResultOrigins.None));
+        }
+    }
+
+    /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
+    /// for; the rest keeps its order, and is numbered again.</summary>
+    internal void RemoveFrom(string module, Func<ComptimeExpr, bool> declaredThere)
+    {
+        var sites = _sites.ToArray();
+        var askers = _askers.ToArray();
+        _sites.Clear();
+        _askers.Clear();
+        _index.Clear();
+        for (var i = 0; i < sites.Length; i++)
+        {
+            if (askers[i].Remove(module) | declaredThere(sites[i])) continue;
+            _index[sites[i]] = _sites.Count;
+            _sites.Add(sites[i]);
+            _askers.Add(askers[i]);
         }
     }
 

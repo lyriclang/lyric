@@ -63,6 +63,13 @@ internal sealed class Askers
     {
         if (module is not null && !_modules.Contains(module.FullName)) _modules.Add(module.FullName);
     }
+
+    /// <summary>Takes a module off the askers; <c>true</c> where none is left and the entry is nobody's.</summary>
+    internal bool Remove(string module)
+    {
+        _modules.Remove(module);
+        return _modules.Count == 0;
+    }
 }
 
 /// <summary>A list of the program that records, for each element, the modules that asked for it.</summary>
@@ -91,6 +98,25 @@ public sealed class OriginList<T> : List<T>
     }
 
     internal IEnumerable<string> FirstAskers => _askers.Select(a => a.First);
+
+    /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
+    /// for; the rest keeps its order.</summary>
+    internal void RemoveFrom(string module, Func<T, bool> declaredThere)
+    {
+        var items = ToArray();
+        var askers = _askers.ToArray();
+        var keys = _keys?.ToDictionary(k => k.Value, k => k.Key);
+        base.Clear();
+        _askers.Clear();
+        _keys?.Clear();
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (askers[i].Remove(module) | declaredThere(items[i])) continue;
+            if (keys is not null && keys.TryGetValue(i, out var key)) _keys![key] = Count;
+            base.Add(items[i]);
+            _askers.Add(askers[i]);
+        }
+    }
 
     /// <summary>The elements of the parent's list, with the askers the parent recorded.</summary>
     internal void AddFrom(OriginList<T> parent)

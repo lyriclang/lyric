@@ -26,6 +26,13 @@ public sealed class ExtensionRegistry
         BuildIndex();
     }
 
+    /// <summary>Takes out the blocks a module declared and builds the index again. A block another module asked the
+    /// standard library for (an inline array's) is that library's and stays.</summary>
+    public void RemoveFrom(ModuleSymbol module)
+    {
+        if (_blocks.RemoveAll(b => ReferenceEquals(b.Module, module)) > 0) BuildIndex();
+    }
+
     /// <summary>Builds the lookup index after target resolution.</summary>
     public void BuildIndex()
     {
