@@ -176,6 +176,8 @@ was <code>LYR-SEM0001</code> (<code>cannot assign 'float[]' to 'float32[]'</code
 <code>let</code> and <code>var</code> now type their initializer against the annotation, as a local binding does (<code>uint8[]</code>, a nested
 <code>int16[][]</code>, a tuple of sized numbers).</p>
 </li>
+<li><p><strong><code>lyric expand</code> refuses <code>-j</code> and <code>--no-cache</code></strong>, as <code>check</code> does: it makes no C, so they did nothing, and its help no longer lists them.</p>
+</li>
 <li><p><strong><code>lyric toolchain remove</code> of a version that still runs:</strong> on Windows the command ended in an internal error
 (<code>LYR-ICE0001</code>) and left the directory half deleted when a process of that version ran — a language server an editor
 had started before <code>lyric toolchain update</code>, for one. It now asks first, before anything is touched, which process holds
