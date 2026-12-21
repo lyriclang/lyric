@@ -13,6 +13,11 @@ public class CheckerTablesTests
 {
     private static readonly Type Checker = typeof(TypeResult).Assembly.GetType("Lyric.Sema.TypeChecker", throwOnError: true)!;
 
+    /// <summary>The class a row's owner names: the checker's two, and the resolver's tables the checker writes into (F2 step 0).</summary>
+    private static Type TypeOfOwner(string owner) =>
+        owner == "TypeChecker" ? Checker
+        : typeof(TypeResult).Assembly.GetTypes().Single(t => t.Name == owner && (t.Namespace ?? "").StartsWith("Lyric.", StringComparison.Ordinal));
+
     private static string NameOf(FieldInfo field) =>
         Regex.Match(field.Name, @"^<(\w+)>k__BackingField$") is { Success: true } backing ? backing.Groups[1].Value : field.Name;
 
@@ -29,9 +34,15 @@ public class CheckerTablesTests
     [Theory]
     [InlineData("TypeChecker")]
     [InlineData("TypeResult")]
+    [InlineData("Compilation")]
+    [InlineData("ExtensionRegistry")]
+    [InlineData("BindingResult")]
+    [InlineData("ModuleSymbol")]
+    [InlineData("ExtensionBlock")]
+    [InlineData("SymbolTable")]
     public void Every_collection_has_a_class_and_every_class_a_collection(string owner)
     {
-        var type = owner == "TypeChecker" ? Checker : typeof(TypeResult);
+        var type = TypeOfOwner(owner);
         var fields = CollectionsOf(type);
         var rows = CheckerTables.All.Where(r => r.Owner == owner).Select(r => r.Name).Order(StringComparer.Ordinal).ToList();
 
@@ -50,8 +61,8 @@ public class CheckerTablesTests
         foreach (var row in CheckerTables.All)
         {
             Assert.False(string.IsNullOrWhiteSpace(row.Why), $"{row.Owner}.{row.Name} has no evidence");
-            if (row.Class != TableClass.Constant) continue;
-            var type = row.Owner == "TypeChecker" ? Checker : typeof(TypeResult);
+            if (row.Class != TableClass.Constant || row.Owner is not ("TypeChecker" or "TypeResult")) continue;
+            var type = TypeOfOwner(row.Owner);
             var field = type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).FirstOrDefault(f => f.Name == row.Name);
             Assert.True(field is { IsInitOnly: true }, $"{row.Owner}.{row.Name} is a constant: it must be a static readonly field");
         }

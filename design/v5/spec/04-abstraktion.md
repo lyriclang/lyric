@@ -136,7 +136,7 @@ assoziierte Typen** (`type Out = Self;`) sind erlaubt.
 
 | Operator | Interface / Regel |
 |---|---|
-| `+ - * / %` | `Add`, `Sub`, `Mul`, `Div`, `Rem` je `<Rhs = Self>`, `type Out = Self`. **Eine Auflösung**: `a * b` ist exakt `a.mul(b)`, Konformanz nach dem statischen Typ von `b`, Literale adaptieren (T8); zwei Konformanzen, die ein Literal beide nehmen → Mehrdeutigkeit, annotieren. §5.1's Versprechen gilt per Konstruktion |
+| `+ - * / %` | `Add`, `Sub`, `Mul`, `Div`, `Rem` je `<Rhs = Self>`, `type Out = Self`. **Eine Auflösung**: `a * b` ist exakt `a.mul(b)`, Konformanz nach dem statischen Typ von `b`, Literale adaptieren (T8); zwei Konformanzen, die ein Literal beide nehmen → Mehrdeutigkeit, annotieren. §5.1's Versprechen gilt per Konstruktion. *Runde 2026-12-20 (SIMD): `Vec` und die Sicht `lanes` rechnen elementweise über diese Interfaces, ein Skalar verteilt sich (03 SM3, SM4); Arrays verketten und wiederholen (SM3)* |
 | `-x` | `Neg { type Out = Self }` |
 | `& \| ^ ~ << >>` | `BitAnd`, `BitOr`, `BitXor`, `BitNot`, `Shl<Rhs = int>`, `Shr` |
 | `!x` | nur `bool`, kein Interface |
@@ -249,7 +249,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M4-4 | `Ordered` für ein Enum mit Nutzlast vergleicht die Variantenposition zuerst, dann die Nutzlast von links | D7 |
 | M7-12 | **Ein Typ mit einem Feld, das ein Modul nicht nennen darf, ist dort nicht baubar** — weder per Initializer noch per `with`, auch wenn das Feld einen Default hat (Fabrikpflicht) | D11 |
 | M7-12 | **Interface-Helfer** (`private fn` mit Rumpf, 07 S4): aufrufbar nur aus den Defaults desselben Interfaces, dort auch auf anderen Werten des Interfaces; ein Kind-Interface ruft ihn nicht | D14 |
-| M8a-10 | `static let` steht auch im Rumpf eines Enums. Konstanten generischer Typen: 07 V5 | — |
+| M8a-10 | `static let` steht auch im Rumpf eines Enums. Konstanten generischer Typen: 07 V5, M8a-3; ab 5.3 als `const` im Typ (03 KW4) | — |
 
 ## Review 2026-10-07 — die offenen Punkte nach M8a
 

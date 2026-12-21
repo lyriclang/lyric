@@ -438,7 +438,7 @@ public sealed partial class TypeChecker
             Refuse(export.Span, $"'{symbol}' begins as the runtime's own names do ('lyr_') — name the export otherwise");
         else if (_exportSymbols.TryGetValue(symbol, out var first) && first != export.Span)
             Refuse(export.Span, $"'{symbol}' is exported already by another function — one C symbol is one function");
-        else _exportSymbols[symbol] = export.Span;
+        else { _exportSymbols[symbol] = export.Span; _result.Origins.Note("_exportSymbols", _currentModule); }
         if (fn.Body is null) Refuse(fn.NameSpan, $"'{fn.Name}' has no body to export — an export is a Lyric function C calls");
         if (!fn.IsPublic) Refuse(fn.NameSpan, $"'{fn.Name}' is exported, and an export is 'pub': C calls it from outside every module");
         if (fn.Generics.Length > 0) Refuse(fn.NameSpan, $"'{fn.Name}' is generic — an export is one signature, and C has no type arguments");
@@ -538,6 +538,7 @@ public sealed partial class TypeChecker
         // a struct whose fields are still being written — through a pointer to itself — by its tag
         if (!_headerTypes.Add(type))
             return type.Kind == TypeSymbolKind.Struct && !_headerTypesDone.Contains(type) ? $"struct {name}" : name;
+        _result.Origins.Note("_headerTypes", _currentModule);
         if (type.Kind == TypeSymbolKind.Enum && type.Declaration is EnumDecl declared)
         {
             var values = LayoutValues(declared);

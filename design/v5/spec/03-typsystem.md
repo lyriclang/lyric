@@ -107,7 +107,7 @@ Monomorphisierung bleibt eindeutig. **T9 muss diesem Grundsatz gehorchen.**
   statischen Membern ist **nur als Constraint** nutzbar, nicht als Wert; der Compiler sagt es an
   der Verwendungsstelle („benutze es als Constraint"). Rust „dyn-compatible", Swift.
 - **Statische Member: ja** — `static fn parse(s: string): ?Self`, `static fn default(): Self`,
-  `static let ZERO: Self` (assoziierte Konstante); nur durch einen Constraint aufrufbar
+  `static let ZERO: Self` (assoziierte Konstante; seit der Runde 2026-12-20 schreibt sich eine Konstante zur Übersetzungszeit `const ZERO: Self`, KW4); nur durch einen Constraint aufrufbar
   (`T.parse(s)`). C# 11 „static abstract members" für generische Mathematik.
 - **Bibliotheksaufteilung**: `Equatable`, `Hashable`, `Ordered`, `Display`, `Default`, `Parse`,
   `Clone` über `Self` (homogen); `Add<Rhs>`, `Mul<…>`, `Index<K>`, `Into<T>` mit Typparametern
@@ -273,7 +273,7 @@ die Regel „Zeichen am Parameteranfang" ausdrücklich (T17). Grammatik: ein Par
 | A1 | **`T[]`** bleibt Heap-Objekt, feste Länge, Referenz (V10); Member aus der stdlib über `extend<T> T[]` (X2) — nur `length` und Index sind Primitive | Compiler-Sonderfälle je Methode |
 | A2 | **View-Typ `Slice<T>`** (Arbeitsname) in `std.core`: Struct {Innenzeiger, Länge}, 16 B, kopierbar, **teilt die Elemente** (schreibt durch); `arr[a..b]`, `arr[..b]`, `arr[a..]`, `arr[..]` erzeugen ihn ohne Kopie; die stdlib schreibt Member einmal auf `Slice<T>`, `T[]` gibt einen View von sich. Kein Lebensdauermodell: der GC hält den Block (L1). **`StringView`** (Name Bereich 10 B2; Arbeitsname war `str`) als unveränderlicher View auf UTF-8; `s[a..b]` mit **Byte-Indizes und Panik an Nicht-Zeichengrenzen** (Rust); kein `s[i]` für Zeichen, `s.chars()` ist der Iterator. Das Array-Pattern `[first, ..rest]` bindet `rest` als View (Bereich 8) | Go-Slices als Primitiv (Aliasing ohne Marker, `append`), Swift `ArraySlice` (CoW, Original-Indizes), C# `Span` (Escape-Regeln), Kopien (Java) |
 | A3 | **Ranges als Typ je Form**: `Range` (`a..b`), `RangeInclusive` (`a..=b`), `RangeFrom` (`a..`), `RangeTo` (`..b`), `RangeFull` (`..`) — Structs in `std.core`; `Range`/`RangeInclusive` sind `Iterator`; `for (i in ..5)` ist ein Übersetzungsfehler; `for (i in a..b)` mit Range-Literal wird zur **Zählschleife** ohne Objekt (Rust). Die 4.x-Regel „Ranges sind keine Werte" fällt | ein Typ mit `inclusive`-Flag (Überlauf bei `0..=MAX` als halboffen, Laufzeitprüfung statt Typfehler) |
-| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` in 5.0 **nur Literal**, Generizität über `N` (`const N`) ist Tür (T18); mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
+| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` war in 5.0 **nur Literal**; seit der Runde 2026-12-20 (5.3) steht dort ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus (KW5–KW11), und `<const N: int>` ist keine Tür mehr; mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. `+` und `*` verketten und wiederholen auch `T[N]` (SM3); **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
 
 ## T14 — Index-Familie: **entschieden** (2026-09-28)
 
@@ -322,7 +322,7 @@ Typkonstruktor — `fn(?&int)`, `(&int)[]` und `List<&int>` sind nicht schreibba
 | doppelter Constraint | Fehler |
 | **Default-Typargumente** | ja — `interface Add<Rhs = Self>`, `class Map<K, V, H = DefaultHasher>` (Rust, C++) |
 | partielle Listen | über `_` (T8) |
-| Wertparameter | 5.0 nur Literale in `T[N]` (T13); `const N` als Generik: Tür |
+| Wertparameter | 5.0 nur Literale in `T[N]` (T13); ab 5.3 `<const N: int>` mit Ableitung, Vorgabewert und Normalform (KW5–KW11) |
 | höhere Kinds | nein; `FromIterator`-artige Interfaces decken den Fall |
 
 ## T19 — Grenzen der Monomorphisierung: **entschieden** (2026-09-28)
@@ -488,6 +488,103 @@ die Darstellung (die Box der Wurzel) könnte es nicht halten. Als Typargument un
 die Menge eine Menge und macht die Instanz. `Join<A, B>` reduziert verschiedene Teile auf die
 Menge. Ein **geschriebenes** Typargument `<[A, B]>` bleibt Tür (mit den Werttypen): die Menge
 kommt durch Inferenz und durch `throws` in einen Typ.
+
+## Runde 2026-12-20 — Konstanten und Wertparameter (Lyric 5.3)
+
+Anlass: `T[N]` nimmt als Länge nur ein Literal (T13 A4); ein Name darf in keinem Typ stehen, ein
+Interface kann keine Länge je Implementierer nennen (10 S4b: `Digest.finish(): uint8[]`), und
+`join(a: T[N], b: T[M]): T[N + M]` ist nicht schreibbar. Dazu fehlte der Sprache ein Wort für
+„Wert zur Übersetzungszeit“: `static let` und Modul-`let` setzt die Laufzeit beim Start, und ob ein
+Name in einem Typ stehen dürfte, hinge an einer Analyse des Initialisierers. Entschieden vom
+Maintainer am 2026-12-20, Zielversion 5.3. Die Bindungsart steht hier, die Sichtbarkeit und der
+Selbstimport in 07 (KW12–KW14), das Wort, die Grammatik und das Muster in 08 (KW15–KW18), die
+Auswertung in 09 (KW19–KW21). Wo eine ältere Zeile dieses Dokuments widerspricht, gilt die Zeile
+hier; T5, T13 A4 und T18 sind im selben Zug angepasst.
+
+**Bindungsart.**
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| KW1 | **`const` ist eine dritte Bindungsart** neben `let` und `var`: ein Wert zur Übersetzungszeit. Sie steht auf Modulebene, im Rumpf eines Typs, in einem Interface und in einem Block. Im erzeugten C gibt es dafür nie eine Variable | Die Sprache braucht Namen, die in Typen stehen dürfen. Das Wort war abgelehnt, als eine dritte Bindungsart nicht lohnte (08 Y1) | Rust `const`, Zig |
+| KW2 | **Nur ein `const`-Name darf dort stehen, wo die Sprache einen Wert zur Übersetzungszeit verlangt**: als Länge in `T[…]`, als Wertargument, im Initialisierer einer anderen `const`. Eine `const` liest kein `let` und kein `static let`, auch wenn dessen Wert ein Literal ist | Ob ein Name in einem Typ stehen darf, hängt an der Deklaration und nicht am Initialisierer | — |
+| KW3 | **Der Compiler faltet daneben ein gewöhnliches, unveränderliches Modul-`let` mit konstantem Initialisierer**, als reine Optimierung ohne Zusage (5.2, 01 R5) | Tempo ohne neue Regel für den Nutzer | — |
+| KW4 | **`const` in Typen und Interfaces**: `const size: int = 32;` im Rumpf eines Typs, `const size: int;` als Anforderung eines Interfaces. **`static let` bleibt** die unveränderliche Bindung im Namensraum eines Typs, die beim Programmstart gesetzt wird und Referenzen halten darf. Die Konstante je Instanz eines generischen Typs (07 M8a-3) ist damit eine `const` | Dieselbe Trennung wie auf Modulebene: `const` zur Übersetzungszeit, `let` zur Laufzeit | — |
+
+**Wertparameter und Längen.**
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| KW5 | **Wertparameter schreiben sich `<const N: int>`.** Erlaubte Typen: alle Ganzzahltypen, `bool`, `char`, Enums ohne Nutzlast. Gleitkomma, Strings, Structs und Arrays sind eine Tür | Dasselbe Wort wie die Bindungsart. Gleichheit und Instanzschlüssel bleiben einfach (kein NaN, kein Vorzeichen der Null) | Rust stabil: Ganzzahlen, `bool`, `char` |
+| KW6 | **Als Wertargument und als Länge in `T[…]` steht**: ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus mit `+ - * /` und Klammern. Keine Aufrufe, Vergleiche oder Shifts; mehr geht über einen `const`-Zwischennamen | `>` und `>>` stoßen sich mit dem Schließen der Typargumente (T8, Spec 02 §6.3); die Form passt zur Normalform (KW9) | — |
+| KW7 | **Ableitung** aus Argumenttypen (`T[N]`, jeder generische Typ mit Wertparameter) und aus Array-Literalen an einer solchen Stelle; ausdrücklich der Reihe nach (`zeros<float32, 8>()`) oder benannt (`zeros<N = 8>()`). **Rückwärts durch Rechnen** nur für die lineare Form mit einer Unbekannten: `N + k`, `N - k`, `k * N` (Letzteres nur, wenn die Division aufgeht). Zwei Unbekannte in einem Ausdruck sind nicht ableitbar; die Meldung nennt den Ausweg | `tail` und `split` als Gegenstücke zur Verkettung sollen ohne ausgeschriebene Länge aufrufbar sein. Eine lineare Gleichung mit einer Unbekannten ist Arithmetik und kein Beweiser. Fällt die Rückwärts-Ableitung aus dem Zeitrahmen, wird sie ohne Bruch nachgereicht | — |
+| KW8 | **Vorgabewerte**: `<const N: int = 64>`, nach KW6; ein Vorgabewert darf frühere Parameter nennen | Wie bei Typparametern (T18) | — |
+| KW9 | **Normalform für Längen**: eine Summe von Produkten mit ganzzahligen Faktoren, sortiert, Gleiches zusammengezählt. `N + M` gleicht `M + N`, `N * 2` gleicht `N + N`. **Division** wird nur ausgerechnet, wenn beide Seiten bekannt sind; sonst ist `N / 2` ein unteilbarer Baustein, der nur sich selbst gleicht. Zwei Längen mit verschiedener Normalform gelten als verschieden; die Meldung zeigt beide | Ein generischer Rumpf wird einmal geprüft (Kopf dieses Dokuments), also muss der Checker Längen vergleichen. Kein Beweiser: die Regel lehnt Richtiges ab, nimmt aber nie Falsches an. Ganzzahl-Division rundet | Rust hat diesen Teil nicht stabil; Swift 6.2 erlaubt kein Rechnen |
+| KW10 | **Eine Länge ist nie negativ und passt in `int`.** Verletzt eine Instanz das, ist es ein Übersetzungsfehler an der Stelle, die die Instanz verlangt | Erst die Instanz kennt den Wert | — |
+| KW11 | **Der Instanzschlüssel trägt den ausgerechneten Wert** in fester Schreibweise, auf den Typ des Parameters gebracht; Enum-Werte mit vollem Pfad. `4`, `width` und `2 + 2` sind dieselbe Instanz. `typeName` und Meldungen zeigen diesen Text; eine Notiz darf sagen, woher ein Wert kommt. Im generischen Rumpf steht die Normalform im Schlüssel. Der Bau bekommt einen eigenen Test auf Eindeutigkeit des Schlüssels | Ein Typ hat einen Namen; der Schlüssel (T19, 01 L7) muss eindeutig sein | — |
+
+**Bau**, in vier Stufen: N1 `const`; N2 Wertparameter mit Ableitung; N3 Normalform und
+Rückwärts-Ableitung; N4 `+` und `*` auf `T[N]` (Verketten und Wiederholen, wie auf `T[]`, 10 C7);
+dazu der Selbstimport (07 KW14) und der Lint (09 KW20). Gemessen vor dem Bau: comptime-Stellen
+werden mit ihrer Zahl überproportional teurer (rund 100 µs je Stelle bei 1.000, rund 240 µs bei
+10.000; die Ursache ist nicht einzeln gemessen). Das ist zu beheben, bevor `const` viele Stellen
+erzeugt.
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| Kein neues Wort, nur Falten | Ob ein Name in einem Typ stehen darf, hinge an einer Analyse (KW2) |
+| `static let` als die Konstante in Typen | `static let` nimmt heute Aufrufe und Referenzen an und wird dann beim Start gesetzt (5.1.1 gemessen); die Regel hinge wieder am Initialisierer |
+| Jeder comptime-Werttyp als Wertparameter | Gleichheit bei Gleitkomma und Structs ungeklärt (KW5) |
+| Beliebige Ausdrücke als Wertargument | stößt sich mit `>`; im generischen Rumpf nicht vergleichbar (KW6) |
+| Ein allgemeiner Gleichungslöser für Längen und für die Ableitung | ein Beweiser; KW7 und KW9 sind bewusst Arithmetik |
+| Bereiche in der Signatur (`const N: int in 1..=64`) | deckt keine Zweierpotenz; Bedingungen stehen in `comptime assert` (08 KW16) |
+
+**Offen** (vor dem Bau zu klären; Befunde in 10, „Nachtrag 2026-12-20“, und 07, 09 am Ende):
+
+- Welche `static let` der Standardbibliothek werden `const`, und was geschieht mit einer fremden
+  Konformanz (10).
+- Was von 07 M8a-3 für ein `static let` im generischen Typ bleibt (07).
+- Ob eine `const` in einem Block einer generischen Funktion je Instanz neu gerechnet wird, und was
+  die Normalform dann mit ihr tut (09).
+
+## Runde 2026-12-20 (2) — SIMD: die Typregeln (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Zielversion 5.3; Maßstab C++26 `std::simd` und
+Highway). Die Kennungen heißen **SM1–SM19**; die Zuordnung zu den Regeln V1–V19 der Runde ist
+V*n* = SM*n*. Hier stehen die Typregeln; `std.simd` selbst steht in 10 (SM1, SM2, SM6, SM8, SM9, SM15,
+SM17–SM19), die Übersetzung und die Laufzeit in 01 (SM10, SM13, SM14, SM16, SM17), die Attribute in
+09 (SM11, SM12), die Profilfelder in 11 (SM16). Aufbauend auf der Runde „Konstanten und Wertparameter“ (KW1–KW11): `Vec<T, const
+N: int>` ist ein Wertparameter nach KW5, die Bedingung an `N` ein `comptime assert` (08 KW17). Zahlen,
+die als **Vorversuch** gekennzeichnet sind, stammen aus einem Bericht mit `zig` 0.16.0 auf einem
+Rechner (x86-64 mit AVX2, ohne AVX-512, Windows) und sind nicht unabhängig nachgestellt; nur die
+Verhältnisse gelten, die Prozessläufe streuten bis rund 1,5-fach.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM3 | **`+ - * / %` rechnen elementweise nur auf `Vec` und auf der Sicht `lanes`** über `T[]` und `Slice` (10 SM6). **Arrays, auch `T[N]`, verketten mit `+` und wiederholen mit `*`** (10 C7; Bau-Stufe N4 der Runde „Konstanten und Wertparameter“) — keine neuen Zeichen. Wie `==` auf einem `T[N]` (10, Review 2026-11-10, S4b) liefert der Compiler diese Operatoren, denn `extend` auf `T[N]` ist verboten (M4-2). `Vec` und die Sicht nehmen die Operatoren über `Add`, `Sub`, `Mul`, `Div`, `Rem` (04 D6) | Ein eigener Typ für Rechnen statt einer Schreibweise, die man vergessen kann: `a + b` heißt für jeden Typ eine Sache | C++26, Rust |
+| SM4 | **Ein Skalar neben einem Vektor wird auf alle Elemente verteilt**, wenn er ein Literal ist oder genau den Elementtyp hat, links oder rechts. Keine Zahlumwandlung: ein `int` neben `Vec<float32, 8>` ist ein Fehler, auch wenn T1c weiten ließe | Formeln bleiben lesbar (`v * 2.0 + c`); die Auflösung nach 04 D6 (Konformanz nach dem Typ des rechten Operanden, Literale adaptieren, T8) bleibt eine; keine stille Umwandlung von Zahlen (T1c: nie `int` → `float`) | C++26; nicht Highway |
+| SM5 | **Ganzzahl-Elemente: `+` prüft, `+%` läuft um** (T2). Die Prüfung rechnet als Vektor und prüft **einmal nach der Operation**; die Meldung nennt Operation und Zeile, nicht das Element. Division und Rest durch null prüfen vorher. Auch `+% -% *%` stehen auf `Vec` mit Ganzzahl-Elementen und auf der Sicht (08 Y4 ist angepasst) | Je Element zu prüfen und sofort abzubrechen verhindert die Vektorisierung. **Vorversuch** (L-Lauf, AVX2, 16.384 Elemente im Cache): Prüfung je Element rund 3,4-fach langsamer als umlaufend, als Vektor gesammelt 4–11 %; bei einer Million Elementen (speichergebunden) liegen alle innerhalb 10–25 %. Die Prüfung bleibt im Normalfall an | — |
+| SM7 | **Die Umdeutung zwischen `T[N]` und `Vec<T, N>` ist ausdrücklich** (`Vec.from(a)`, `v.toArray()`) und kostenlos (gleiches Layout, SM1 in 10). Ein Array-Literal darf direkt an einer `Vec`-Stelle stehen (der Weg dafür ist `FromArrayLiteral`, 10 K4, T3) | Sonst wäre `a + b` je nach Zieltyp Verkettung (SM3) oder Addition | — |
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| Punkt-Operatoren (`.+`, `.*`) | ein vergessener Punkt wäre typgleich und still falsch |
+| Prüfung je Element bei Ganzzahlen | Faktor 3,4 im Vorversuch; die Prüfung wäre faktisch tot |
+| Stille Umdeutung zwischen `T[N]` und `Vec` | `a + b` hinge am Zieltyp (SM7) |
+| Ausdrücke auf der Sicht, die erst bei der Zuweisung rechnen | ein eigener Mechanismus; Tür (10 SM6) |
+
+**Offen (Befund).** SM15 nennt `simd.nativeLanes<T>` eine `const` und der Beispielcode der Runde
+schreibt `clampScale<simd.nativeLanes<float32>>(…)`. Das ist eine `const` **mit Typparameter**.
+Die Runde „Konstanten“ kennt `const` nur ohne Parameter (KW1) und nennt als Wertargument nur ein
+Literal, einen `const`-Namen, einen Wertparameter und Rechnen daraus (KW6); `nativeLanes<float32>`
+ist keins davon, und das `>>` am Ende stößt sich mit dem Schließen der Typargumente (KW6, Spec 02
+§6.3). Zu entscheiden vor dem Bau von S7: eine generische `const` zulassen (dann eine Zeile in KW1
+und KW6), oder die Breite über einen `const`-Zwischennamen (`const w = simd.nativeLanes<float32>;`,
+dann nennt der Beispielcode ihn). Dazu: der Wert der `const` hängt von der Fassung ab (09 SM11), er
+gehört deshalb als ausgerechneter Wert in den Instanzschlüssel jeder Instanz, die ihn nennt (KW11).
 
 ---
 

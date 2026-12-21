@@ -72,6 +72,7 @@ public static partial class Program
         var verbose = verb.Options.Any(o => o.Name == "-v") && (dash < 0 ? rest : rest[..dash]).Any(a => a is "-v" or "--verbose");
         if (verbose && Lyric.Core.Rendering.RenderStyle.Current.Events is not null)
             return Unknown("'-v' says the commands as text; '--json' writes events and nothing else");
+        BuildStatus.OpenSession();
         CBuild.Echo = verbose ? Console.Error : null;
         // why this toolchain was chosen is for this command's header: the programs it starts — `run`,
         // `test`, a build script that calls lyric — are not told it

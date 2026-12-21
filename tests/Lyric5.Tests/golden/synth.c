@@ -15331,7 +15331,7 @@ bb3:; LYR_LOOP_POLL(lyr_poll);
 #line _
     t21 = (int64_t)INT64_C(1);
 #line _
-    t22 = LYR_CHECKED_ADD(t20, t21);
+    t22 = LYR_WRAP_ADD(int64_t, uint64_t, t20, t21);
 #line _
     l2__range0 = t22;
 #line _
@@ -15368,7 +15368,7 @@ bb6:;
 #line _
     t18 = i;
 #line _
-    LYR_CHECK_INDEX(t18, t17.len); t19 = t17.ptr[t18];
+    t19 = t17.ptr[t18];
 #line _
     lyr_std_core__default__Debug_int_debugTo_7eb93672(t19, t16);
 #line _

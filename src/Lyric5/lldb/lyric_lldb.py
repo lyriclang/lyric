@@ -88,7 +88,9 @@ def string_summary(valobj, internal_dict):
     # the string's own parts, not the none the provider gives
     obj = obj.GetNonSyntheticValue()
     length = obj.GetChildMemberWithName("len").GetValueAsSigned()
-    address = obj.GetChildMemberWithName("bytes").GetLoadAddress()
+    bytes_member = obj.GetChildMemberWithName("bytes")
+    # a PDB has no flexible array member 'bytes' (DWARF does): the text follows 'len', 16 bytes after the header
+    address = bytes_member.GetLoadAddress() if bytes_member.IsValid() else obj.GetLoadAddress() + 16
     data = b""
     if length > 0:
         error = lldb.SBError()
@@ -123,7 +125,9 @@ class ArrayProvider:
                 self.type = self.type.GetPointerType()
         else:
             self.type = target.FindFirstType("uint8_t")
-        self.data = obj.GetChildMemberWithName("data").GetLoadAddress()
+        data = obj.GetChildMemberWithName("data")
+        # a PDB has no flexible array member 'data' either: the elements follow 'len' (header 8, len 8)
+        self.data = data.GetLoadAddress() if data.IsValid() else obj.GetLoadAddress() + 16
         return False
 
     def num_children(self):
