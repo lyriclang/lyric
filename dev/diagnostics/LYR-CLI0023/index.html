@@ -55,7 +55,7 @@
 <h2 id="explanation">Explanation</h2>
 <p><code>lyric toolchain install</code>, <code>update</code> and <code>list --available</code> read a channel's index — <code>dev.json</code> or <code>stable.json</code>, signed — from the mirror, and from GitHub where the mirror cannot be reached. <code>LYRIC_MIRROR</code> names another mirror in place of both, and <code>LYRIC_MIRROR_KEY</code> the key its signatures are made with. A version is one the index lists, with its build part (<code>+…</code>) or without; <code>dev</code> and <code>stable</code> name the newest of each channel.</p>
 <p>Check the network, name a version <code>lyric toolchain list --available</code> shows, or install on a machine whose target the release has an archive for.</p>
-<p><code>lyric toolchain install lldb</code> (Windows) fetches one archive from the project's release page, or from the server <code>LYRIC_LLDB_MIRROR</code> names; this error says that server cannot be reached.</p>
+<p><code>lyric toolchain install lldb</code> (Windows) fetches one archive from the release page of llvm-mingw (github.com/mstorsjo/llvm-mingw, not a Lyric release; <code>tooling/lldb-pin</code> names it), or from the server <code>LYRIC_LLDB_MIRROR</code> names; this error says that server cannot be reached.</p>
 <h2 id="example">Example</h2>
 <pre><code>$ lyric toolchain install 5.9.0
 error[LYR-CLI0023]: the channel 'stable' has no version 5.9.0
