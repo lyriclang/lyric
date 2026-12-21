@@ -16,6 +16,10 @@ namespace Lyric5.Tests;
 public class DapCommandTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
+    // 'initialized' comes after the launched program's native build. With a cold C cache that build
+    // took over 90 s on the Windows runner and 260 s on a developer's machine (227 s of it the link);
+    // warm it takes 5 s. It gets the time the other C builds in this file get.
+    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(10);
 
     private sealed class Session : IDisposable
     {
@@ -78,7 +82,7 @@ public class DapCommandTests
         /// 'configurationDone' —, so a wait looks here before it reads on.</summary>
         private readonly List<JsonObject> _passed = [];
 
-        public JsonObject Until(Func<JsonObject, bool> wanted, string what)
+        public JsonObject Until(Func<JsonObject, bool> wanted, string what, TimeSpan? within = null)
         {
             var earlier = _passed.FindIndex(m => wanted(m));
             if (earlier >= 0)
@@ -87,7 +91,7 @@ public class DapCommandTests
                 _passed.RemoveAt(earlier);
                 return found;
             }
-            var deadline = DateTime.UtcNow + Timeout;
+            var deadline = DateTime.UtcNow + (within ?? Timeout);
             while (true)
             {
                 JsonObject? message;
@@ -104,14 +108,15 @@ public class DapCommandTests
 
         private string LldbLog()
         {
-            try { return "\nlldb-dap said:\n" + string.Join('\n', File.ReadAllLines(_log).TakeLast(80).Select(l => l.Length > 400 ? l[..400] : l)); }
+            try { return "\nlldb-dap said:\n" + string.Join('\n', Sent().Split('\n').TakeLast(80).Select(l => l.Length > 400 ? l[..400] : l)); }
             catch (IOException) { return ""; }
         }
 
         public JsonObject Response(int seq) =>
             Until(m => (string?)m["type"] == "response" && (int?)m["request_seq"] == seq, $"the answer to {seq}");
 
-        public JsonObject Event(string name) => Until(m => (string?)m["event"] == name, $"the event '{name}'");
+        public JsonObject Event(string name) =>
+            Until(m => (string?)m["event"] == name, $"the event '{name}'", name == "initialized" ? BuildTimeout : null);
 
         /// <summary>What lldb-dap was sent, as its own log has it.</summary>
         public string Sent()
