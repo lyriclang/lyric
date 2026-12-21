@@ -3,7 +3,7 @@ using Lyric.Resolver;
 namespace Lyric.Sema;
 
 /// <summary>
-/// Which module's check wrote each entry of the program's tables (strand F, F2 step 1). Nothing
+/// Which module's check wrote each entry of the program's tables. Nothing
 /// reads it but the tests: the checker's answers do not change. It is the first half of
 /// "removing a module removes the entries it wrote": the origin is recorded where the entry is made,
 /// from <see cref="TypeResult.Writing"/>, the module the checker has current at that moment.

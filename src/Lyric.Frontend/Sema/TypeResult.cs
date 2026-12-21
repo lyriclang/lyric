@@ -13,10 +13,10 @@ public sealed class TypeResult
     private readonly TypeResult? _parent;
 
     /// <summary>The module whose check is writing now; the checker sets it where it sets its current module
-    /// (F2 step 1). <c>null</c> outside any module's check.</summary>
+    ///. <c>null</c> outside any module's check.</summary>
     public ModuleSymbol? Writing { get; set; }
 
-    /// <summary>Which module's check wrote each entry of the program's tables (F2 step 1).</summary>
+    /// <summary>Which module's check wrote each entry of the program's tables.</summary>
     public ResultOrigins Origins { get; } = new();
 
     /// <summary>For every program table that records its origins: how many entries it holds and the origin of each.

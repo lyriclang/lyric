@@ -7,7 +7,7 @@ using Lyric.Sema;
 namespace Lyric.Tests.Sema;
 
 /// <summary>
-/// F2 step 1: every entry of the program's tables knows the module whose check wrote it, and the
+/// Every entry of the program's tables knows the module whose check wrote it, and the
 /// origins add up to the table. Nothing reads the origins yet, so nothing else changes.
 /// </summary>
 public class ResultOriginsTests
@@ -186,7 +186,7 @@ public class ResultOriginsTests
             if (total > 0) report.Add($"{row.Name}: {total} [{string.Join(", ", buckets.OrderByDescending(b => b.Value).Take(5).Select(b => $"{b.Key}x{b.Value}"))}]");
         }
         Assert.True(!report.Any(r => r.Contains("(other file)") || r.Contains("(no file)")), string.Join("\n", report));
-        // What F1 knew from the code and this counts: the nodes of an expansion are in the declaring module's file and
+        // What was known from the code and this counts: the nodes of an expansion are in the declaring module's file and
         // belong to the asker. Only these tables hold such nodes; a table that starts to must be looked at.
         Assert.NotEmpty(moved);
         Assert.Subset(new HashSet<string> { "_types", "_refs", "_typeArguments", "_metaFrom", "_metaSites", "_metaRounds", "_decidedIfs" },

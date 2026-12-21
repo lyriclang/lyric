@@ -135,7 +135,7 @@ public sealed partial class TypeChecker
     private List<LyrType>? _returnInference;
     private LyrType? _currentThis;
     private ModuleSymbol? _currentModuleValue;
-    // for extension visibility; the result learns it too, to record the origin of what is written (F2 step 1)
+    // for extension visibility; the result learns it too, to record the origin of what is written
     private ModuleSymbol? _currentModule
     {
         get => _currentModuleValue;
@@ -417,7 +417,7 @@ public sealed partial class TypeChecker
         return _result;
     }
 
-    /// <summary>The sizes of the program tables the checker itself keeps, for the test that sums their origins (F2 step 1).</summary>
+    /// <summary>The sizes of the program tables the checker itself keeps, for the test that sums their origins.</summary>
     private void DeclareProgramTables()
     {
         _result.Origins.Declare("_inheritedDefaults", _inheritedDefaults.Count);
