@@ -136,7 +136,7 @@ assoziierte Typen** (`type Out = Self;`) sind erlaubt.
 
 | Operator | Interface / Regel |
 |---|---|
-| `+ - * / %` | `Add`, `Sub`, `Mul`, `Div`, `Rem` je `<Rhs = Self>`, `type Out = Self`. **Eine Auflösung**: `a * b` ist exakt `a.mul(b)`, Konformanz nach dem statischen Typ von `b`, Literale adaptieren (T8); zwei Konformanzen, die ein Literal beide nehmen → Mehrdeutigkeit, annotieren. §5.1's Versprechen gilt per Konstruktion |
+| `+ - * / %` | `Add`, `Sub`, `Mul`, `Div`, `Rem` je `<Rhs = Self>`, `type Out = Self`. **Eine Auflösung**: `a * b` ist exakt `a.mul(b)`, Konformanz nach dem statischen Typ von `b`, Literale adaptieren (T8); zwei Konformanzen, die ein Literal beide nehmen → Mehrdeutigkeit, annotieren. §5.1's Versprechen gilt per Konstruktion. *Runde 2026-12-20 (SIMD): `Vec` und die Sicht `lanes` rechnen elementweise über diese Interfaces, ein Skalar verteilt sich (03 SM3, SM4); Arrays verketten und wiederholen (SM3)* |
 | `-x` | `Neg { type Out = Self }` |
 | `& \| ^ ~ << >>` | `BitAnd`, `BitOr`, `BitXor`, `BitNot`, `Shl<Rhs = int>`, `Shr` |
 | `!x` | nur `bool`, kein Interface |

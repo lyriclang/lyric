@@ -273,7 +273,7 @@ die Regel „Zeichen am Parameteranfang" ausdrücklich (T17). Grammatik: ein Par
 | A1 | **`T[]`** bleibt Heap-Objekt, feste Länge, Referenz (V10); Member aus der stdlib über `extend<T> T[]` (X2) — nur `length` und Index sind Primitive | Compiler-Sonderfälle je Methode |
 | A2 | **View-Typ `Slice<T>`** (Arbeitsname) in `std.core`: Struct {Innenzeiger, Länge}, 16 B, kopierbar, **teilt die Elemente** (schreibt durch); `arr[a..b]`, `arr[..b]`, `arr[a..]`, `arr[..]` erzeugen ihn ohne Kopie; die stdlib schreibt Member einmal auf `Slice<T>`, `T[]` gibt einen View von sich. Kein Lebensdauermodell: der GC hält den Block (L1). **`StringView`** (Name Bereich 10 B2; Arbeitsname war `str`) als unveränderlicher View auf UTF-8; `s[a..b]` mit **Byte-Indizes und Panik an Nicht-Zeichengrenzen** (Rust); kein `s[i]` für Zeichen, `s.chars()` ist der Iterator. Das Array-Pattern `[first, ..rest]` bindet `rest` als View (Bereich 8) | Go-Slices als Primitiv (Aliasing ohne Marker, `append`), Swift `ArraySlice` (CoW, Original-Indizes), C# `Span` (Escape-Regeln), Kopien (Java) |
 | A3 | **Ranges als Typ je Form**: `Range` (`a..b`), `RangeInclusive` (`a..=b`), `RangeFrom` (`a..`), `RangeTo` (`..b`), `RangeFull` (`..`) — Structs in `std.core`; `Range`/`RangeInclusive` sind `Iterator`; `for (i in ..5)` ist ein Übersetzungsfehler; `for (i in a..b)` mit Range-Literal wird zur **Zählschleife** ohne Objekt (Rust). Die 4.x-Regel „Ranges sind keine Werte" fällt | ein Typ mit `inclusive`-Flag (Überlauf bei `0..=MAX` als halboffen, Laufzeitprüfung statt Typfehler) |
-| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` war in 5.0 **nur Literal**; seit der Runde 2026-12-20 (5.3) steht dort ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus (KW5–KW11), und `<const N: int>` ist keine Tür mehr; mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
+| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` war in 5.0 **nur Literal**; seit der Runde 2026-12-20 (5.3) steht dort ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus (KW5–KW11), und `<const N: int>` ist keine Tür mehr; mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. `+` und `*` verketten und wiederholen auch `T[N]` (SM3); **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
 
 ## T14 — Index-Familie: **entschieden** (2026-09-28)
 
@@ -547,6 +547,44 @@ erzeugt.
 - Was von 07 M8a-3 für ein `static let` im generischen Typ bleibt (07).
 - Ob eine `const` in einem Block einer generischen Funktion je Instanz neu gerechnet wird, und was
   die Normalform dann mit ihr tut (09).
+
+## Runde 2026-12-20 (2) — SIMD: die Typregeln (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Zielversion 5.3; Maßstab C++26 `std::simd` und
+Highway). Die Kennungen heißen **SM1–SM19**; die Zuordnung zu den Regeln V1–V19 der Runde ist
+V*n* = SM*n*. Hier stehen die Typregeln; `std.simd` selbst steht in 10 (SM1, SM2, SM6, SM8, SM9, SM15,
+SM17–SM19), die Übersetzung und die Laufzeit in 01 (SM10, SM13, SM14, SM16, SM17), die Attribute in
+09 (SM11, SM12), die Profilfelder in 11 (SM16). Aufbauend auf der Runde „Konstanten und Wertparameter“ (KW1–KW11): `Vec<T, const
+N: int>` ist ein Wertparameter nach KW5, die Bedingung an `N` ein `comptime assert` (08 KW17). Zahlen,
+die als **Vorversuch** gekennzeichnet sind, stammen aus einem Bericht mit `zig` 0.16.0 auf einem
+Rechner (x86-64 mit AVX2, ohne AVX-512, Windows) und sind nicht unabhängig nachgestellt; nur die
+Verhältnisse gelten, die Prozessläufe streuten bis rund 1,5-fach.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| SM3 | **`+ - * / %` rechnen elementweise nur auf `Vec` und auf der Sicht `lanes`** über `T[]` und `Slice` (10 SM6). **Arrays, auch `T[N]`, verketten mit `+` und wiederholen mit `*`** (10 C7; Bau-Stufe N4 der Runde „Konstanten und Wertparameter“) — keine neuen Zeichen. Wie `==` auf einem `T[N]` (10, Review 2026-11-10, S4b) liefert der Compiler diese Operatoren, denn `extend` auf `T[N]` ist verboten (M4-2). `Vec` und die Sicht nehmen die Operatoren über `Add`, `Sub`, `Mul`, `Div`, `Rem` (04 D6) | Ein eigener Typ für Rechnen statt einer Schreibweise, die man vergessen kann: `a + b` heißt für jeden Typ eine Sache | C++26, Rust |
+| SM4 | **Ein Skalar neben einem Vektor wird auf alle Elemente verteilt**, wenn er ein Literal ist oder genau den Elementtyp hat, links oder rechts. Keine Zahlumwandlung: ein `int` neben `Vec<float32, 8>` ist ein Fehler, auch wenn T1c weiten ließe | Formeln bleiben lesbar (`v * 2.0 + c`); die Auflösung nach 04 D6 (Konformanz nach dem Typ des rechten Operanden, Literale adaptieren, T8) bleibt eine; keine stille Umwandlung von Zahlen (T1c: nie `int` → `float`) | C++26; nicht Highway |
+| SM5 | **Ganzzahl-Elemente: `+` prüft, `+%` läuft um** (T2). Die Prüfung rechnet als Vektor und prüft **einmal nach der Operation**; die Meldung nennt Operation und Zeile, nicht das Element. Division und Rest durch null prüfen vorher. Auch `+% -% *%` stehen auf `Vec` mit Ganzzahl-Elementen und auf der Sicht (08 Y4 ist angepasst) | Je Element zu prüfen und sofort abzubrechen verhindert die Vektorisierung. **Vorversuch** (L-Lauf, AVX2, 16.384 Elemente im Cache): Prüfung je Element rund 3,4-fach langsamer als umlaufend, als Vektor gesammelt 4–11 %; bei einer Million Elementen (speichergebunden) liegen alle innerhalb 10–25 %. Die Prüfung bleibt im Normalfall an | — |
+| SM7 | **Die Umdeutung zwischen `T[N]` und `Vec<T, N>` ist ausdrücklich** (`Vec.from(a)`, `v.toArray()`) und kostenlos (gleiches Layout, SM1 in 10). Ein Array-Literal darf direkt an einer `Vec`-Stelle stehen (der Weg dafür ist `FromArrayLiteral`, 10 K4, T3) | Sonst wäre `a + b` je nach Zieltyp Verkettung (SM3) oder Addition | — |
+
+**Verworfen.**
+
+| Weg | Warum nicht |
+|---|---|
+| Punkt-Operatoren (`.+`, `.*`) | ein vergessener Punkt wäre typgleich und still falsch |
+| Prüfung je Element bei Ganzzahlen | Faktor 3,4 im Vorversuch; die Prüfung wäre faktisch tot |
+| Stille Umdeutung zwischen `T[N]` und `Vec` | `a + b` hinge am Zieltyp (SM7) |
+| Ausdrücke auf der Sicht, die erst bei der Zuweisung rechnen | ein eigener Mechanismus; Tür (10 SM6) |
+
+**Offen (Befund).** SM15 nennt `simd.nativeLanes<T>` eine `const` und der Beispielcode der Runde
+schreibt `clampScale<simd.nativeLanes<float32>>(…)`. Das ist eine `const` **mit Typparameter**.
+Die Runde „Konstanten“ kennt `const` nur ohne Parameter (KW1) und nennt als Wertargument nur ein
+Literal, einen `const`-Namen, einen Wertparameter und Rechnen daraus (KW6); `nativeLanes<float32>`
+ist keins davon, und das `>>` am Ende stößt sich mit dem Schließen der Typargumente (KW6, Spec 02
+§6.3). Zu entscheiden vor dem Bau von S7: eine generische `const` zulassen (dann eine Zeile in KW1
+und KW6), oder die Breite über einen `const`-Zwischennamen (`const w = simd.nativeLanes<float32>;`,
+dann nennt der Beispielcode ihn). Dazu: der Wert der `const` hängt von der Fassung ab (09 SM11), er
+gehört deshalb als ausgerechneter Wert in den Instanzschlüssel jeder Instanz, die ihn nennt (KW11).
 
 ---
 

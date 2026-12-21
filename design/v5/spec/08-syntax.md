@@ -151,7 +151,7 @@ extend<T :: [Display]> T[] :: [Display] { fn show(): string { … } }
 | 1 | Postfix `.` `?.` `[ ]` `( )` `!` `++` `--` `with { }` | links | `with` auf Postfix-Stufe (M6); Makro-`!` gehört zum Namen |
 | 2 | Präfix `!` `-` `~` `++` `--` `&` `comptime` `try` `try?` `try!` `throw` | rechts | `&x` nur in Argumentposition (und als Zeichen am Parameteranfang, T12 — dort kein Operator); `try` deckt den ganzen Ausdruck rechts (`try a + b` = `try (a + b)`) |
 | 3 | `as` | links | über `*` |
-| 4 | `*` `/` `%` `*%` | links | **Wrap-Operatoren in Zig-Schreibweise `+%` `-%` `*%`** (Swift-`&+` kollidiert mit Präfix-`&`); **nur auf Ganzzahltypen**, kein Interface, kein Default (ein Default `addWrap = add` wäre eine Lüge — Wickeln folgt nicht aus Addieren; `WrappingAdd :: [Add]` als additive Tür, Rust-`num-traits`-Form) |
+| 4 | `*` `/` `%` `*%` | links | **Wrap-Operatoren in Zig-Schreibweise `+%` `-%` `*%`** (Swift-`&+` kollidiert mit Präfix-`&`); **nur auf Ganzzahltypen** (seit der Runde 2026-12-20 „SIMD“ auch auf `Vec` mit Ganzzahl-Elementen und auf der Sicht `lanes`, 03 SM5), kein Interface, kein Default (ein Default `addWrap = add` wäre eine Lüge — Wickeln folgt nicht aus Addieren; `WrappingAdd :: [Add]` als additive Tür, Rust-`num-traits`-Form) |
 | 5 | `+` `-` `+%` `-%` | links | |
 | 6 | `<<` `>>` | links | |
 | 7 | `..` `..=` | nicht-assoz. | Werte (T13); `0..n+1` = `0..(n+1)` |
@@ -346,7 +346,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M6-3 | D11 erweitert (06) | Y2 D11 |
 | M8a-1 | `x[k] op= v` und `x[k]++` auf Containern (02 M4) | Y4 |
 | A9f | Der Schiebezähler ist jeder Ganzzahltyp (03 T2) | Y4 |
-| M8a-10 | `static let` steht im Enum-Rumpf. `+%`, `-%`, `*%` bleiben auf den eingebauten Ganzzahlen (generisch `wrappingAdd` …). Im Schleifenkopf steht nur das schlichte `try` | Y2, Y4, Y5 |
+| M8a-10 | `static let` steht im Enum-Rumpf. `+%`, `-%`, `*%` bleiben auf den eingebauten Ganzzahlen (generisch `wrappingAdd` …); die Runde „SIMD“ nimmt `Vec` mit Ganzzahl-Elementen dazu (03 SM5). Im Schleifenkopf steht nur das schlichte `try` | Y2, Y4, Y5 |
 | A3 | `Format { fn format(spec: StringView, &out: StringBuilder) }` — es gilt die Form aus 10 S7 | Y7 |
 | A4 | **Nullauffüllung gruppiert mit** (`{1234:010,}` ist `00,001,234`); die Breite zählt die Trenner und ist ein Minimum | Y7 |
 | M8a-8 | **Rundung unter einer Präzision: eine exakte Hälfte geht von null weg**, wie `round()` (`{0.125:.2f}` ist `0.13`, `{2.5:.0f}` ist `3`). Der Text entsteht aus der exakten Dezimalentwicklung, gleich auf jeder Plattform | Y7 |
