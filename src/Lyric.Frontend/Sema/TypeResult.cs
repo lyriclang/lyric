@@ -97,7 +97,6 @@ public sealed class TypeResult
         new(ReferenceEqualityComparer.Instance);
 
     public void BindGlobal(GlobalSymbol symbol, LyrType type) => _globals[symbol] = type;
-    private readonly HashSet<Node> _exhaustiveMatches = new(ReferenceEqualityComparer.Instance);
 
     public void SetType(Expr expr, LyrType type) => _modules.Of(expr).Types[expr] = type;
 
@@ -658,34 +657,30 @@ public sealed class TypeResult
     public LyrType? TypeTested(TypePattern pattern) =>
         _modules.Of(pattern).TypesTested.GetValueOrDefault(pattern) ?? _parent?.TypeTested(pattern);
 
-    private readonly Dictionary<TypeSetPattern, LyrType[]> _typeSets = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>The types a type-set pattern tests, resolved — the set its binding carries.</summary>
-    public void RecordTypeSet(TypeSetPattern pattern, LyrType[] set) => _typeSets[pattern] = set;
+    public void RecordTypeSet(TypeSetPattern pattern, LyrType[] set) => _modules.Of(pattern).TypeSets[pattern] = set;
 
     public LyrType[]? TypeSet(TypeSetPattern pattern) =>
-        _typeSets.GetValueOrDefault(pattern) ?? _parent?.TypeSet(pattern);
-
-    private readonly Dictionary<VariantPattern, TypeSymbol> _patternAliases = new(ReferenceEqualityComparer.Instance);
+        _modules.Of(pattern).TypeSets.GetValueOrDefault(pattern) ?? _parent?.TypeSet(pattern);
 
     /// <summary>The type alias a pattern's path is written through — <c>C</c> of <c>C.Red</c> and of
     /// <c>C { x }</c> — which the pattern's own symbol (the variant, the struct) does not say.</summary>
-    public void RecordPatternAlias(VariantPattern pattern, TypeSymbol alias) => _patternAliases[pattern] = alias;
+    public void RecordPatternAlias(VariantPattern pattern, TypeSymbol alias) => _modules.Of(pattern).PatternAliases[pattern] = alias;
 
     public TypeSymbol? PatternAlias(VariantPattern pattern) =>
-        _patternAliases.GetValueOrDefault(pattern) ?? _parent?.PatternAlias(pattern);
+        _modules.Of(pattern).PatternAliases.GetValueOrDefault(pattern) ?? _parent?.PatternAlias(pattern);
+
+    private IEnumerable<KeyValuePair<VariantPattern, TypeSymbol>> OwnPatternAliases => _modules.InOrder().SelectMany(t => t.PatternAliases);
 
     public IEnumerable<KeyValuePair<VariantPattern, TypeSymbol>> AllPatternAliases =>
-        _parent is null ? _patternAliases : _patternAliases.Concat(_parent.AllPatternAliases);
-
-    private readonly Dictionary<CallExpr, StructInitExpr> _shorthands = new(ReferenceEqualityComparer.Instance);
+        _parent is null ? OwnPatternAliases : OwnPatternAliases.Concat(_parent.AllPatternAliases);
 
     /// <summary><c>Point { v }</c>, read as a call with a trailing block, which the checker found to be
     /// the shorthand initializer: checked as that, and lowered as that.</summary>
-    public void DesugarShorthand(CallExpr call, StructInitExpr init) => _shorthands[call] = init;
+    public void DesugarShorthand(CallExpr call, StructInitExpr init) => _modules.Of(call).Shorthands[call] = init;
 
     public StructInitExpr? ShorthandOf(CallExpr call) =>
-        _shorthands.GetValueOrDefault(call) ?? _parent?.ShorthandOf(call);
+        _modules.Of(call).Shorthands.GetValueOrDefault(call) ?? _parent?.ShorthandOf(call);
 
     public Symbol? RefOf(Node node) =>
         _modules.Of(node).Refs.TryGetValue(node, out var s) ? s : _parent?.RefOf(node);
@@ -713,9 +708,9 @@ public sealed class TypeResult
 
     // Exhaustiveness: matches proven by the TypeChecker. Flow and definite-assignment analysis read
     // this without needing type knowledge of their own.
-    public void MarkMatchExhaustive(Node match) => _exhaustiveMatches.Add(match);
+    public void MarkMatchExhaustive(Node match) => _modules.Of(match).ExhaustiveMatches.Add(match);
     public bool IsMatchExhaustive(Node match) =>
-        _exhaustiveMatches.Contains(match) || (_parent?.IsMatchExhaustive(match) ?? false);
+        _modules.Of(match).ExhaustiveMatches.Contains(match) || (_parent?.IsMatchExhaustive(match) ?? false);
 
     // Captures: which outer locals, parameters and 'this' a lambda captures implicitly. The consumer
     // is closure lifting.

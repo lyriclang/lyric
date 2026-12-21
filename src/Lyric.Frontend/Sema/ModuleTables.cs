@@ -27,6 +27,10 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     /// site of a coroutine is the pull, never the call: a call builds a suspended frame and runs
     /// nothing.</para></summary>
     public readonly Dictionary<Node, LyrType[]> ThrowingPulls = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<Node> ExhaustiveMatches = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<TypeSetPattern, LyrType[]> TypeSets = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<VariantPattern, TypeSymbol> PatternAliases = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CallExpr, StructInitExpr> Shorthands = new(ReferenceEqualityComparer.Instance);
 }
 
 /// <summary>Finds the container of a node. A node belongs to the module whose file it stands in — a file made for a
