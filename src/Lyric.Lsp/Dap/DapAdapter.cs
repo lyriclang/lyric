@@ -18,6 +18,9 @@ public sealed record DapAdapterOptions(Func<string, string?, DebugBuild> Build)
     /// <summary>The lldb-dap to run; found where it usually is without it.</summary>
     public string? LldbDap { get; init; }
 
+    /// <summary>The debugger to find the DAP program with; lldb where none is given.</summary>
+    public IDebugBackend? Backend { get; init; }
+
     /// <summary>The Python lldb imports at the start: the toolchain's <c>lldb/lyric_lldb.py</c>,
     /// which shows Lyric's values as Lyric writes them.</summary>
     public string? LldbScript { get; init; }
@@ -68,10 +71,11 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     {
         var first = await ReadAsync(_client, cancellationToken).ConfigureAwait(false);
         if (first is null) return 1;
-        var lldbDap = options.LldbDap ?? FindLldbDap();
+        var backend = options.Backend ?? new LldbBackend(null);
+        var lldbDap = options.LldbDap ?? backend.Locate();
         if (lldbDap is null)
         {
-            await RefuseAsync(first, "lldb-dap was not found: install LLVM's lldb, or set LYRIC_LLDB_DAP to it", cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(first, backend.NotFound, cancellationToken, backend.NotFoundId).ConfigureAwait(false);
             return 1;
         }
 
@@ -105,11 +109,11 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     /// <c>0xC0000135</c> is a DLL it links that is not found — LLVM's lldb links Python
     /// (<c>python310.dll</c> for LLVM 20), which LLVM's installer does not bring. With that
     /// Python LLVM 20.1.8's ends all the same (<c>0xC0000409</c>, measured on the runner): on
-    /// Windows the adapter is measured, not promised, and Visual Studio's debugger reads the PDB.</summary>
+    /// Windows the toolchain installs an lldb that works (<c>lyric toolchain install lldb</c>).</summary>
     public static string EndedMessage(string lldbDap, int exit)
     {
         var said = $"lldb-dap at '{lldbDap}' ended as it started (exit {exit}{(exit < 0 || exit > 255 ? $", 0x{exit:X8}" : "")})";
-        var windows = "; on Windows lyric dap is measured, not promised — Visual Studio's debugger reads the program's PDB";
+        var windows = "; on Windows 'lyric toolchain install lldb' installs an lldb that works — LLVM's own needs a Python it does not bring";
         return unchecked((uint)exit) switch
         {
             0xC0000135 => said + ": a DLL it links is not found — LLVM's lldb links Python (python310.dll for LLVM 20)" + windows,
@@ -388,7 +392,7 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
             ["arguments"] = new JsonObject { ["expression"] = "`" + command, ["context"] = "repl" },
         }, cancellationToken);
 
-    private Task AnswerAsync(JsonObject request, JsonObject? body, CancellationToken cancellationToken, string? refused = null)
+    private Task AnswerAsync(JsonObject request, JsonObject? body, CancellationToken cancellationToken, string? refused = null, int? errorId = null)
     {
         var response = new JsonObject
         {
@@ -399,6 +403,9 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
             ["success"] = refused is null,
         };
         if (refused is not null) response["message"] = refused;
+        // DAP's own shape for an error the user should be told: a client that knows the id can offer what it asks for
+        if (refused is not null && errorId is { } id)
+            body = new JsonObject { ["error"] = new JsonObject { ["id"] = id, ["format"] = refused, ["showUser"] = true } };
         if (body is not null) response["body"] = body;
         return WriteAsync(_client, response, cancellationToken);
     }
@@ -414,12 +421,12 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
 
     /// <summary>An editor that cannot be served: its first request refused, then its messages read
     /// until it lets go.</summary>
-    private async Task RefuseAsync(JsonObject first, string why, CancellationToken cancellationToken)
+    private async Task RefuseAsync(JsonObject first, string why, CancellationToken cancellationToken, int? errorId = null)
     {
         for (JsonObject? message = first; message is not null; message = await ReadAsync(_client, cancellationToken).ConfigureAwait(false))
         {
             if ((string?)message["type"] != "request") continue;
-            await AnswerAsync(message, null, cancellationToken, why).ConfigureAwait(false);
+            await AnswerAsync(message, null, cancellationToken, why, errorId).ConfigureAwait(false);
             if ((string?)message["command"] == "disconnect") return;
         }
     }
