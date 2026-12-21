@@ -14,6 +14,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **A module `let` whose value is known is that value where it is read:** `let limit = 10;` and `let twice = limit * 2 + 1;`
+  no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
+  This holds for a literal and for `+ - * / %` on integers made of literals and of other such bindings, as long as
+  the arithmetic fits its type and does not divide by zero (that one still runs, and fails, at the start). Nothing
+  you can write tells the difference; the program is smaller and its loops read no memory for the bound.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
