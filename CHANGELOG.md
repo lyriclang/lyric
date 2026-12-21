@@ -14,6 +14,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **A counted loop checks less:** `for (i in 0..xs.length()) { … xs[i] … }` reads and writes `xs[i]` without the index
+  check — `i` cannot leave `xs` — when `xs` is a parameter, a `let`, or a `var` the body neither assigns nor hands out
+  as a place, and so does `for (x in xs)`; the step of every `for (i in a..b)` no longer checks for overflow, where
+  `i + 1` cannot exceed the last value. Any other bound, a start that is not a literal, `..=`, another array than the
+  one measured, or an `xs` the loop replaces keeps every check it had; a wrong index still panics.
 - **A module `let` whose value is known is that value where it is read:** `let limit = 10;` and `let twice = limit * 2 + 1;`
   no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
   This holds for a literal and for `+ - * / %` on integers made of literals and of other such bindings, as long as

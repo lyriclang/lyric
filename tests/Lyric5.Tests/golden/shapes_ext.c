@@ -1734,7 +1734,7 @@ bb3:;
 #line 18
     t13 = (int64_t)INT64_C(1);
 #line 18
-    t14 = LYR_CHECKED_ADD(t12, t13);
+    t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13);
 #line 18
     l2__range0 = t14;
 #line 18
