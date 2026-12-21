@@ -110,6 +110,11 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>A module <code>let</code> whose value is known is that value where it is read:</strong> <code>let limit = 10;</code> and <code>let twice = limit * 2 + 1;</code>
+no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
+This holds for a literal and for <code>+ - * / %</code> on integers made of literals and of other such bindings, as long as
+the arithmetic fits its type and does not divide by zero (that one still runs, and fails, at the start). Nothing
+you can write tells the difference; the program is smaller and its loops read no memory for the bound.</li>
 <li><strong><code>lyric fmt</code> keeps a short block on its line</strong> (a change of form): a block of an <code>if</code> or <code>else</code>, a loop, a
 <code>match</code> arm, a <code>let … else</code>, a <code>try</code> or a <code>catch</code> that holds exactly one <code>return</code>, <code>break</code>, <code>continue</code> or <code>throw</code>
 stays on one line — <code>if (x == null) { return; }</code> — when it was written on one line and fits the width. It was
