@@ -19,6 +19,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   as a place, and so does `for (x in xs)`; the step of every `for (i in a..b)` no longer checks for overflow, where
   `i + 1` cannot exceed the last value. Any other bound, a start that is not a literal, `..=`, another array than the
   one measured, or an `xs` the loop replaces keeps every check it had; a wrong index still panics.
+- **A module `let` whose value is known is that value where it is read:** `let limit = 10;` and `let twice = limit * 2 + 1;`
+  no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
+  This holds for a literal and for `+ - * / %` on integers made of literals and of other such bindings, as long as
+  the arithmetic fits its type and does not divide by zero (that one still runs, and fails, at the start). Nothing
+  you can write tells the difference; the program is smaller and its loops read no memory for the bound.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
@@ -42,6 +47,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   so `release`) may reorder or drop such an access. A program that wrote four bytes as two `uint16` and read them
   as one `uint32` printed `0` in `release` where `debug` printed the value. The flag costs nothing that could be
   measured on the benchmarks (every program within 6 % of the old time in both directions, the noise of the runs).
+- **`lyric dap` says when lldb-dap ends instead of leaving the editor waiting (lyric#838):** an lldb-dap
+  that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
+  toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
+  answered with why (the exit of lldb-dap) and the session is ended.
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
@@ -64,6 +73,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   "not whole statements".
 
 ### Added
+
+- **`std.compress` is checked against a second implementation:** a test builds a megabyte of image-like data (filter bytes, residuals of every rarity, long repetitions; a fixed generator, no one's files), compresses it at levels 0 to 9 and lets .NET's `System.IO.Compression` read every stream, and has `std.compress` read what .NET writes at all its levels. No defect showed (findings 19 and 41 do not reproduce on this data); the test stays as a safeguard — with `limitLengths` broken on purpose it goes red.
 
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,

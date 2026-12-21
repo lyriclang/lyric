@@ -249,7 +249,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M4-4 | `Ordered` für ein Enum mit Nutzlast vergleicht die Variantenposition zuerst, dann die Nutzlast von links | D7 |
 | M7-12 | **Ein Typ mit einem Feld, das ein Modul nicht nennen darf, ist dort nicht baubar** — weder per Initializer noch per `with`, auch wenn das Feld einen Default hat (Fabrikpflicht) | D11 |
 | M7-12 | **Interface-Helfer** (`private fn` mit Rumpf, 07 S4): aufrufbar nur aus den Defaults desselben Interfaces, dort auch auf anderen Werten des Interfaces; ein Kind-Interface ruft ihn nicht | D14 |
-| M8a-10 | `static let` steht auch im Rumpf eines Enums. Konstanten generischer Typen: 07 V5 | — |
+| M8a-10 | `static let` steht auch im Rumpf eines Enums. Konstanten generischer Typen: 07 V5, M8a-3; ab 5.3 als `const` im Typ (03 KW4) | — |
 
 ## Review 2026-10-07 — die offenen Punkte nach M8a
 

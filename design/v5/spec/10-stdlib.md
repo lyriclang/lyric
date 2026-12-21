@@ -124,7 +124,7 @@ erscheint, wo geschnitten wird (Tokenizer, Parser, `split`/`lines`) — C++ `str
 
 | # | Regel | Beispiel |
 |---|---|---|
-| N1 | Typen PascalCase (Builtins `int`, `string`, … ausgenommen); Funktionen, Methoden, Felder camelCase; Module klein und kurz; Konstanten sind statische Member — kein `intMax` | `int.max`, `float.epsilon` |
+| N1 | Typen PascalCase (Builtins `int`, `string`, … ausgenommen); Funktionen, Methoden, Felder camelCase; Module klein und kurz; Konstanten sind statische Member — kein `intMax`; seit der Runde 2026-12-20 ist eine Konstante zur Übersetzungszeit ein `const`-Member (03 KW4), ob die der Zahlentypen es werden, ist offen (unten) | `int.max`, `float.epsilon` |
 | N2 | Funktionen Verben oder Verb-Objekt; Prädikate `is`/`has`/`contains`/`can`; **Felder Substantive, Methoden Verben** (löst SL-35 bei einem Namensraum) | `int.parse`, `isBlank`, `containsKey` |
 | N3 | Konstruktoren auf dem Typ: `new` (Zucker `Point(1, 2)`), `empty()`, `withCapacity(n)`, `of(Elemente)`, `from(andere Darstellung)`, `ofEinheit(x)` | `List.of([1, 2])`, `Map.from(pairs)`, `Duration.ofSecs(5)` |
 | N4 | `toX()` materialisiert/kopiert, `asX()` reinterpretiert in O(1), `into` nur Operator-Anker | `toList()`, `asBytes()` |
@@ -451,7 +451,7 @@ Dokuments dem widerspricht, gilt die Zeile hier.
 | S6b | **Ein Aufruf an eine reguläre Datei ist kein Abbruchpunkt** (bestätigt): er parkt den Task, endet in begrenzter Zeit, und ein Abbruch zeigt sich beim nächsten echten Warten. Früher aufzuhören gäbe dem Aufrufer einen Puffer zurück, in den der Pool noch schreibt — P4 (13) verbietet die Kopie, die das löste. Wie Go mit Datei-I/O | O10 |
 | S3 | **Die Puffer-Hüllen sind Klassen** (bestätigt, die Umsetzungsnotiz in O2): die Inline-Form wartet auf Views über Frame-Arrays, die 03 §5.3 bewusst nicht hat. `BufWriter.close()` lässt den inneren Writer offen; dass `BufWriter.new(File.create(p))` die Datei ohne Warnung leckt, schließt die R3-Warnung, wenn sie einen Handle ohne eigenen Namen sieht. Uhr: M12 | O2 |
 | S4c | **`random.nextInRange(0..10)`, `random.nextFloat()`, `random.shuffle(xs)`** statt der Kurzformen `random.int(…)` und `random.float()`: `int` und `float` sind eingebaute Typnamen, die keine Deklaration trägt (07 K5) — die Namen der Methoden von `Random`, ein Name je Konzept. Verworfen: K5 für modulqualifizierte Funktionen lockern (größer, und `int(…)` läse sich als Konversion) | Q2 |
-| S4b | **`Digest.finish(): uint8[]`** statt `uint8[N]`: ein Interface nennt keine Länge je Implementierer, solange es keine generische Konstante gibt (03 T13). Der Einzeiler `sha256` behält `uint8[32]`; `blockSize` und `new()` im Interface braucht `Hmac<D>` | Q4 |
+| S4b | **`Digest.finish(): uint8[]`** statt `uint8[N]`: ein Interface nennt keine Länge je Implementierer, solange es keine generische Konstante gibt (03 T13). *Runde 2026-12-20: Wertparameter und `const` in Interfaces gibt es ab 5.3 (03 KW4, KW5); ob `Digest` seine Länge damit nennt, ist offen (unten)* Der Einzeiler `sha256` behält `uint8[32]`; `blockSize` und `new()` im Interface braucht `Hmac<D>` | Q4 |
 | S4b | **Ein nacktes `T[N]` ist `Equatable` und `Hashable`**, wie C8 es sagt: der Compiler erzeugt `equals` und `hash` je Instanztyp in der Senkung, denn `extend` auf `T[N]` ist verboten (03 M4-2). Ein Struct mit einem `T[N]`-Feld vergleicht schon elementweise; heute fehlt `d == digest()` für `uint8[4]` (`LYR-SEM0059`), nichts in M8b hängt daran (`constantTimeEq`, `toArray()`). Uhr: M8c. *Gebaut M8c S3b, anders als hier gedacht: nicht in der Senkung, sondern als Quelltext im Resolver — je Länge, die das Programm schreibt, ein Block `Equatable` und einer `Hashable` auf `T[N]` in std.core, wie die Synthese von 04 D7. Ein Block über eine geschriebene Länge ist schreibbar, nur einer über eine generische nicht; so bleibt es eine Grammatik, ein Checker, eine Senkung.* | C8 |
 | S4a | **Base64 ohne Padding** (JOSE, RFC 7515) kommt, wo es gebraucht wird — als eigene Funktionen oder als Options-Struct (N12), entschieden dort. Bis dahin sind beide Alphabete gepaddet und streng dekodiert (RFC 4648 §3.2). Uhr: M10, mit `http` und `uri`. **Entschieden M10 S5 (2026-10-14):** `Base64Url.encodeUnpadded`/`decodeUnpadded`, eigene Funktionen, so streng wie die gepaddeten | Q5 |
 
@@ -583,6 +583,63 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | B6 | **`warn` und `note` in `std.syntax`** (M2) werden gebaut: ein Makro, das nur ablehnen kann, zwingt den Nutzer zum Raten. `map` über einen Baum ist eine Tür nach 5.0 — ein Makro schreibt seinen Lauf selbst. Uhr: M17 S12d | M2 |
 | B7 | **`comptime Regex.new(…)` prüft zur Übersetzungszeit** — Tür nach 5.0, wie die Spec es schon sagt (S8) | S8 |
 | B8 | **`list[a..b]` gibt keinen `Slice<T>`** (C3): `list.asSlice()[a..b]` sagt, dass der View am Puffer der Liste hängt. Tür nach 5.0 | C3 |
+
+## Nachtrag 2026-12-20 — Zahlenkonstanten in Interfaces: offen vor dem Bau von `const`
+
+Die Runde „Konstanten und Wertparameter“ (03 KW1–KW11) hat entschieden, dass die Zahlenkonstanten
+in Interfaces (`Integer.min`, `Float.epsilon`, `Digest.size`) `const` werden. Offen ist, was das
+einer fremden Konformanz tut und welche Übergangsregel es braucht. Das ist ein Befund, keine
+Entscheidung; die Zählung steht auf `stdlib5/` des Stands 5.1.1.
+
+**Welche `static let` in Interfaces es gibt.**
+
+| Interface (Datei) | Mitglieder | Typ | Konformer in `std` |
+|---|---|---|---|
+| `Num` (`std/core.lyr`) | `zero`, `one` | `Self` | `int`, `int8/16/32`, `uint`, `uint8/16/32`, `float`, `float32` |
+| `Integer` (`std/core.lyr`) | `min`, `max`, `bitWidth`, `isSigned` | `Self`, `Self`, `int`, `bool` | die acht Ganzzahlblöcke |
+| `Float` (`std/core.lyr`) | `epsilon`, `infinity`, `nan`, `min`, `max`, `leastPositive` | `Self` | `float`, `float32` |
+| `Digest` (`std/crypto.lyr`) | `size`, `blockSize` | `int` | `Sha256`, `Sha512`, `Sha1`, `Md5` |
+
+Das sind 14 Anforderungen in 4 Interfaces und 72 `static let` in den Konformern (64 in `std.core`,
+8 in `std.crypto`). Die Werte sind Literale bis auf `Float.infinity` und `nan`, die über
+`float.fromBits(…)` entstehen; der Interpreter rechnet das (`comptime float.fromBits(0x7FF0…)`,
+gemessen), 09 KW19 lässt es zu. Kein `static let` in einem Interface hält eine Referenz. Außerhalb
+von Interfaces bleibt `static let` für `Zone.utc` (`std/time.lyr`: ein `Zone`-Wert, in dem ein Feld `null` ist; es wird beim Start
+gesetzt) — das ist die Art Wert, für die 03 KW4 `static let` behält.
+
+**Was bricht und was nicht.**
+
+- **Lesen bricht nicht.** `T.min`, `T.zero`, `D.size` und `D.blockSize` schreiben sich als `const`
+  gleich. Die Leser in `std` (`core` 3118–3172, `iter` 1035/1051, `math` 79–110, `Hmac` in `crypto`
+  631–657) bleiben, wie sie sind.
+- **Eine fremde Konformanz bricht**, sobald sie `static let` schreibt, wo das Interface `const`
+  verlangt. Gemessen mit 5.1.1 (kein `const` dort): ein Typ außerhalb von `std` mit
+  `struct Sum8 :: Digest { …; static let size: int = 1; static let blockSize: int = 64; … }` und
+  `fn width<D :: Digest>(): int { return D.size; }` übersetzt und läuft heute (Ausgabe `1`). Die
+  nächstliegende vorhandene Meldung für „das Interface verlangt eine andere Art Mitglied“ ist
+  `LYR-SEM0020` („does not implement abstract method“), gemessen mit `interface Sized { static fn
+  size(): int; }` und `struct S :: Sized { static let size: int = 1; }`; wie die Meldung für
+  `const` gegen `static let` lautet, ist offen. In diesem Repository gibt es keine solche
+  Konformanz außerhalb von `std` (`tests/std` nutzt `Digest`, `Num`, `Integer`, `Float` nur als
+  Schranke); wie viele es draußen gibt, ist unbekannt.
+- **Ein Konformer, dessen Initialisierer der Interpreter nicht rechnet** (er liest Zustand, ruft
+  etwas mit I/O), wird ein Fehler an der `const`-Zeile statt eines Wertes beim Start (09 KW19).
+- **`Digest.finish(): uint8[]`** (S4b) nennt weiter keine Länge, wenn nur `const size: int;` im
+  Interface steht: `uint8[Self.size]` ist keine der Formen aus 03 KW6 (Literal, `const`-Name,
+  Wertparameter, Rechnen daraus). Ob ein Interface-Mitglied wie `D.size` als Länge steht, ist eine
+  eigene Frage an KW6.
+
+**Einordnung nach CONTRIBUTING.** Ein Bruch einer fremden Konformanz ist ein **Major** (mindestens
+drei Revisionen, jede mit Evaluation), auch wenn `const` selbst Surface ohne Bruch ist.
+
+**Wege** (nicht entschieden):
+
+| Weg | Wirkung | Preis |
+|---|---|---|
+| A. Streng in 5.3: ein `const`-Mitglied erfüllt nur ein `const` | Eine Regel (03 KW2); die Meldung hat einen Quickfix `static let` → `const` | Ein Bruch für jede fremde Konformanz; Major-Klasse |
+| B. Übergang: ein `static let` mit einem Initialisierer, den der Interpreter rechnet, erfüllt das `const`-Mitglied mit einer Warnung, bis zur nächsten Major | Kein Bruch in 5.3 | Der Compiler muss einen `static let` zur Übersetzungszeit lesen — gegen 03 KW2 („hängt an der Deklaration, nicht am Initialisierer“) — und zwei Regeln bleiben nebeneinander |
+| C. Nur wo die Länge gebraucht wird: `Digest.size`/`blockSize` und `Integer.bitWidth` werden `const`, `min`/`max`/`epsilon`/`zero`/`one` bleiben `static let` | Kleinster Bruch (ein Interface für die Hälfte der Fälle) | Zwei Arten Konstante im selben Typ; `T[int8.max]` bleibt unschreibbar |
+| D. Die Interfaces bleiben bei `static let`; `const` gibt es in Typen und auf Modulebene, nicht in Interface-Anforderungen | Kein Bruch | Wertparameter ohne Interface-Anbindung: `uint8[D.size]` bleibt unmöglich; K5 der Runde (`const size: int;` im Interface) fällt |
 
 ---
 

@@ -1,0 +1,67 @@
+// Deterministic image-like test data for the std.compress oracle tests: 1024 rows of one filter
+// byte and 1024 pixels, as a PNG encoder feeds DEFLATE. Nothing random: a fixed generator.
+//
+//     lyric5 run -- <variant 1..3> <file>
+//
+// Variant 1: residuals drawn with a geometric law (symbol k has the chance 2^-(k+1)), so a
+// megabyte of them holds symbols of every rarity, deep Huffman trees. Variant 2: smooth
+// gradients with a little noise and long repetitions between rows. Variant 3: the geometric
+// residuals over blocks that repeat earlier rows verbatim at long distances.
+import std.fs { File };
+import std.os { args };
+import std.io { eprintln };
+
+fn next(x: int): int {
+    return (x * 1103515245 + 12345) & 0x7FFFFFFF;
+}
+
+fn geometric(bits: int): int {
+    var k = 0;
+    var b = bits;
+    while ((b & 1) == 1 && k < 30) {
+        k += 1;
+        b = b >> 1;
+    }
+    return k;
+}
+
+fn main(): int throws Error {
+    let given = args();
+    if (given.length() != 3) {
+        eprintln("usage: synthimage <variant 1..3> <file>");
+        return 2;
+    }
+    let variant = try int.parse(given[1]);
+    let width = 1024;
+    let stride = width + 1;
+    let total = stride * 1024;
+    var data: uint8[] = [0u8] * total;
+    var x = 12345 + variant;
+    var row = 0;
+    while (row < 1024) {
+        let at = row * stride;
+        data[at] = (row % 5) as uint8;
+        var col = 0;
+        while (col < width) {
+            x = next(x);
+            var v = 0;
+            if (variant == 1) {
+                v = geometric(x >> 8);
+            } else if (variant == 2) {
+                v = ((col / 8 + row / 3) + (if ((x >> 16) % 7 == 0) 1 else 0)) % 256;
+            } else {
+                v = geometric(x >> 8);
+                if (row >= 64 && (row / 32) % 2 == 1) {
+                    v = data[(row - 64) * stride + 1 + col] as int;
+                }
+            }
+            data[at + 1 + col] = v as uint8;
+            col += 1;
+        }
+        row += 1;
+    }
+    var out = try File.create(given[2]);
+    try out.writeAll(data[..]);
+    try out.close();
+    return 0;
+}
