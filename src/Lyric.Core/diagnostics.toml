@@ -529,7 +529,7 @@ explanation = '''
 
 Check the network, name a version `lyric toolchain list --available` shows, or install on a machine whose target the release has an archive for.
 
-`lyric toolchain install lldb` (Windows) fetches one archive from the project's release page, or from the server `LYRIC_LLDB_MIRROR` names; this error says that server cannot be reached.
+`lyric toolchain install lldb` (Windows) fetches one archive from the release page of llvm-mingw (github.com/mstorsjo/llvm-mingw, not a Lyric release; `tooling/lldb-pin` names it), or from the server `LYRIC_LLDB_MIRROR` names; this error says that server cannot be reached.
 '''
 example = '''
 $ lyric toolchain install 5.9.0
