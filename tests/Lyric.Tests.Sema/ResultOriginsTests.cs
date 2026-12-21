@@ -96,7 +96,7 @@ public class ResultOriginsTests
         // the tables the program must have made entries in, or the test says nothing about them
         foreach (var table in new[] { "ComptimeSites", "Exports", "CHeaderTypes", "ReparsedRoots", "_assocAnswers", "_blockAnswers",
                      "_blockConformances", "_conformanceImpls", "_expansions", "_witnessArguments", "_inheritedDefaults",
-                     "_askedInterfaces", "_exportSymbols", "_headerTypes" })
+                     "_askedInterfaces", "_exportSymbols" })
             Assert.True(report[table].Entries > 0, $"the program made no entry in {table}");
         Assert.Contains("main", report["Exports"].Origins);
         Assert.Equal(["main", "std.core"], report["ComptimeSites"].Origins.Where(o => o is "main" or "std.core").Distinct().Order(StringComparer.Ordinal).ToArray());

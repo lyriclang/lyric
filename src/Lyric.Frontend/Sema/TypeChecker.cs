@@ -424,7 +424,6 @@ public sealed partial class TypeChecker
         _result.Origins.Declare("_inheritedDefaults", _inheritedDefaults.Count);
         _result.Origins.Declare("_askedInterfaces", _askedInterfaces.Count);
         _result.Origins.Declare("_exportSymbols", _exportSymbols.Count);
-        _result.Origins.Declare("_headerTypes", _headerTypes.Count);
     }
 
     // --- declarations ---

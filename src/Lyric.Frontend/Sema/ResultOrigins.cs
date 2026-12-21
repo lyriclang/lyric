@@ -15,6 +15,7 @@ public sealed class ResultOrigins
     /// <summary>The origin of an entry written outside any module's check.</summary>
     public const string None = "";
 
+    // the tables of the checker; an entry of the result carries its own askers
     private readonly Dictionary<string, List<string>> _origins = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _sizes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _fallbacks = new(StringComparer.Ordinal);
@@ -29,11 +30,11 @@ public sealed class ResultOrigins
 
     /// <summary>Notes an entry that carries a block. Written while no module is current (a pass after the module loop, or the
     /// lowering asking the checker's questions) the origin is the block's module, and the entry is counted as a fallback.</summary>
-    internal void NoteBlock(string table, ModuleSymbol? writing, ExtensionBlock block)
+    internal Askers NoteBlock(string table, ModuleSymbol? writing, ExtensionBlock block)
     {
-        if (writing is not null) { Note(table, writing); return; }
-        Note(table, block.Module);
+        if (writing is not null) return new Askers(writing.FullName);
         _fallbacks[table] = _fallbacks.GetValueOrDefault(table) + 1;
+        return new Askers(block.Module.FullName);
     }
 
     /// <summary>How many entries of a table took the block's module because no module was current.</summary>
@@ -47,28 +48,58 @@ public sealed class ResultOrigins
     internal IReadOnlyDictionary<string, int> Declared => _sizes;
 }
 
-/// <summary>A list of the program that records, for each element, the module that added it.</summary>
+/// <summary>The modules that asked for one entry of a program table, the one that made it first. An entry that is
+/// recorded once however often it is asked for keeps every asker: it is only nobody's when all of them are gone.</summary>
+internal sealed class Askers
+{
+    private readonly List<string> _modules;
+
+    internal Askers(string first) => _modules = [first];
+    internal Askers(Askers other) => _modules = [.. other._modules];
+
+    internal string First => _modules[0];
+
+    internal void Add(ModuleSymbol? module)
+    {
+        if (module is not null && !_modules.Contains(module.FullName)) _modules.Add(module.FullName);
+    }
+}
+
+/// <summary>A list of the program that records, for each element, the modules that asked for it.</summary>
 public sealed class OriginList<T> : List<T>
 {
     private readonly TypeResult _owner;
-    private readonly string _table;
+    private readonly List<Askers> _askers = [];
+    private Dictionary<string, int>? _keys;
 
-    internal OriginList(TypeResult owner, string table) => (_owner, _table) = (owner, table);
+    internal OriginList(TypeResult owner) => _owner = owner;
 
     public new void Add(T item)
     {
         base.Add(item);
-        _owner.Origins.Note(_table, _owner.Writing);
+        _askers.Add(new Askers(_owner.Writing?.FullName ?? ResultOrigins.None));
     }
 
-    /// <summary>The elements of the parent's list, with the origins the parent recorded.</summary>
-    internal void AddFrom(OriginList<T> parent, ResultOrigins parentOrigins)
+    /// <summary>Adds an element the program holds once: a later module that asks for the same
+    /// <paramref name="key"/> becomes one more asker of the first one's element.</summary>
+    internal void AddDistinct(string key, T item)
     {
-        var origins = parentOrigins.Of(_table);
+        _keys ??= new Dictionary<string, int>(StringComparer.Ordinal);
+        if (_keys.TryGetValue(key, out var at)) { _askers[at].Add(_owner.Writing); return; }
+        _keys[key] = Count;
+        Add(item);
+    }
+
+    internal IEnumerable<string> FirstAskers => _askers.Select(a => a.First);
+
+    /// <summary>The elements of the parent's list, with the askers the parent recorded.</summary>
+    internal void AddFrom(OriginList<T> parent)
+    {
         for (var i = 0; i < parent.Count; i++)
         {
             base.Add(parent[i]);
-            _owner.Origins.Note(_table, i < origins.Count ? origins[i] : ResultOrigins.None);
+            _askers.Add(new Askers(parent._askers[i]));
         }
+        if (parent._keys is not null) _keys = new Dictionary<string, int>(parent._keys, StringComparer.Ordinal);
     }
 }

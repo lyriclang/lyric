@@ -462,6 +462,15 @@ public sealed partial class TypeChecker
             Refuse(returned.Span, $"export '{fn.Name}' returns '{TypeFacts.Display(result)}', which C cannot take — {resultFault}");
         if (faults > 0 || parameters.Concat([result]).Any(t => t.IsError)) return;
 
+        // every exporting module writes the types its declarations name, so that each is an asker of them; the
+        // result keeps the first text of each
+        if (!ReferenceEquals(_headerModule, module))
+        {
+            _headerTypes.Clear();
+            _headerTypesDone.Clear();
+            _headerModule = module;
+        }
+
         // its declaration as C reads it: the parameters by their names, a throwing export's result
         // through the last one
         var names = fn.Parameters.Select(p => CHeaderName(p.Name)).ToList();
@@ -538,7 +547,6 @@ public sealed partial class TypeChecker
         // a struct whose fields are still being written — through a pointer to itself — by its tag
         if (!_headerTypes.Add(type))
             return type.Kind == TypeSymbolKind.Struct && !_headerTypesDone.Contains(type) ? $"struct {name}" : name;
-        _result.Origins.Note("_headerTypes", _currentModule);
         if (type.Kind == TypeSymbolKind.Enum && type.Declaration is EnumDecl declared)
         {
             var values = LayoutValues(declared);
@@ -546,12 +554,12 @@ public sealed partial class TypeChecker
             var definition = LayoutOf(type) == "C"
                 ? $"typedef enum {name} {{ {constants} }} {name};"
                 : $"typedef {CDeclarator(new PrimitiveType(LayoutKind(LayoutOf(type)!)), "")} {name};\nenum {{ {constants} }};";
-            _result.CHeaderTypes.Add(definition);
+            _result.CHeaderTypes.AddDistinct(name, definition);
             return name;
         }
         if (type.Kind == TypeSymbolKind.Interface && type.Declaration is InterfaceDecl idecl)
         {
-            _result.CHeaderTypes.Add($"typedef struct {name} {name};");
+            _result.CHeaderTypes.AddDistinct($"{name} ahead", $"typedef struct {name} {name};");
             var slots = new List<string> { "    const void *desc;" };
             foreach (var member in idecl.Members)
             {
@@ -562,7 +570,7 @@ public sealed partial class TypeChecker
                 var rType = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
                 slots.Add($"    {CDeclarator(rType, $"(*{CHeaderName(member.Name)})({string.Join(", ", mParams)})")};");
             }
-            _result.CHeaderTypes.Add(
+            _result.CHeaderTypes.AddDistinct(name,
                 $"typedef struct {name}_vtable {{\n{string.Join('\n', slots)}\n}} {name}_vtable;\n"
                 + $"struct {name} {{\n    void *data;\n    const {name}_vtable *vt;\n}};");
             _headerTypesDone.Add(type);
@@ -572,11 +580,12 @@ public sealed partial class TypeChecker
         foreach (var field in (type.Declaration as StructDecl)?.Members.OfType<FieldDecl>() ?? [])
             if (type.Members.LookupLocal(field.Name) is FieldSymbol fs)
                 fields.Add($"    {CDeclarator(FieldType(fs), CHeaderName(field.Name))};");
-        _result.CHeaderTypes.Add($"typedef struct {name} {{\n{string.Join('\n', fields)}\n}} {name};");
+        _result.CHeaderTypes.AddDistinct(name, $"typedef struct {name} {{\n{string.Join('\n', fields)}\n}} {name};");
         _headerTypesDone.Add(type);
         return name;
     }
 
+    private ModuleSymbol? _headerModule;
     private readonly HashSet<TypeSymbol> _headerTypes = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TypeSymbol> _headerTypesDone = new(ReferenceEqualityComparer.Instance);
 
