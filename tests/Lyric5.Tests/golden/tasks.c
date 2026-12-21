@@ -682,65 +682,15 @@ int lyr_error_cause(LyrIface e, LyrIface *next) { lyr_opt_iface14_std_core_Error
 #line 17 "programs/tasks.lyr"
 static void lyr_app_main_note(LyrStr *s) {
 #line 17
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *l1__if0 = NULL; LYR_NODEBUG LyrStr *t0 = NULL;
 #line 17
-    LYR_NODEBUG LyrStr *l1__if0 = NULL;
+    LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG LyrStr *t3 = NULL;
 #line 17
-    LYR_NODEBUG LyrStr *t0 = NULL;
+    LYR_NODEBUG LyrStr *t4 = NULL; LYR_NODEBUG LyrStr *t5 = NULL; LYR_NODEBUG LyrStr *t6 = NULL;
 #line 17
-    LYR_NODEBUG LyrStr *t1 = NULL;
+    LYR_NODEBUG LyrStr *t7 = NULL; LYR_NODEBUG LyrStr *t8 = NULL; LYR_NODEBUG LyrStr *t9 = NULL;
 #line 17
-    LYR_NODEBUG uint8_t t2 = 0;
-#line 17
-    LYR_NODEBUG LyrStr *t3 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t4 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t5 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t6 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t7 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t8 = NULL;
-#line 17
-    LYR_NODEBUG LyrStr *t9 = NULL;
-bb0:;
-#line 17
-    t0 = lyr_g_app_main_log;
-#line 17
-    t1 = (LyrStr *)&lyr_lit0;
-#line 17
-    t2 = (uint8_t)lyr_str_eq(t0, t1);
-#line 17
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line 17
-    t3 = s;
-#line 17
-    l1__if0 = t3;
-#line 17
-    goto bb3;
-bb2:;
-#line 17
-    t4 = lyr_g_app_main_log;
-#line 17
-    t5 = (LyrStr *)&lyr_lit1;
-#line 17
-    t6 = lyr_c_lyr_str_concat(t4, t5);
-#line 17
-    t7 = s;
-#line 17
-    t8 = lyr_c_lyr_str_concat(t6, t7);
-#line 17
-    l1__if0 = t8;
-#line 17
-    goto bb3;
-bb3:;
-#line 17
-    t9 = l1__if0;
-#line 17
-    lyr_g_app_main_log = t9;
+    bb0:; t0 = lyr_g_app_main_log; t1 = (LyrStr *)&lyr_lit0; t2 = (uint8_t)lyr_str_eq(t0, t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = s; l1__if0 = t3; goto bb3; bb2:; t4 = lyr_g_app_main_log; t5 = (LyrStr *)&lyr_lit1; t6 = lyr_c_lyr_str_concat(t4, t5); t7 = s; t8 = lyr_c_lyr_str_concat(t6, t7); l1__if0 = t8; goto bb3; bb3:; t9 = l1__if0; lyr_g_app_main_log = t9;
 #line 16
     return;
 }
@@ -748,36 +698,12 @@ bb3:;
 #line 21 "programs/tasks.lyr"
 static void lyr_app_main_flush(LyrStr *title) {
 #line 21
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *t0 = NULL; LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 21
-    LYR_NODEBUG LyrStr *t0 = NULL;
+    LYR_NODEBUG LyrStr *t3 = NULL; LYR_NODEBUG LyrStr *t4 = NULL; LYR_NODEBUG LyrStr *t5 = NULL;
 #line 21
-    LYR_NODEBUG LyrStr *t1 = NULL;
-#line 21
-    LYR_NODEBUG LyrStr *t2 = NULL;
-#line 21
-    LYR_NODEBUG LyrStr *t3 = NULL;
-#line 21
-    LYR_NODEBUG LyrStr *t4 = NULL;
-#line 21
-    LYR_NODEBUG LyrStr *t5 = NULL;
-bb0:;
-#line 21
-    t0 = title;
-#line 21
-    t1 = (LyrStr *)&lyr_lit1;
-#line 21
-    t2 = lyr_c_lyr_str_concat(t0, t1);
-#line 21
-    t3 = lyr_g_app_main_log;
-#line 21
-    t4 = lyr_c_lyr_str_concat(t2, t3);
-#line 21
-    lyr_std_io_println_string__d598c8ee(t4);
-#line 22
-    t5 = (LyrStr *)&lyr_lit0;
-#line 22
-    lyr_g_app_main_log = t5;
+    bb0:; t0 = title; t1 = (LyrStr *)&lyr_lit1; t2 = lyr_c_lyr_str_concat(t0, t1); t3 = lyr_g_app_main_log; t4 = lyr_c_lyr_str_concat(t2, t3); lyr_std_io_println_string__d598c8ee(t4);
+    t5 = (LyrStr *)&lyr_lit0; lyr_g_app_main_log = t5;
 #line 20
     return;
 }
@@ -786,265 +712,92 @@ bb0:;
 static LyrCoro * lyr_app_main_numbers(void) {
 #line 25
     LYR_NODEBUG LyrCoro *t0 = NULL;
-bb0:;
 #line 25
-    t0 = lyr_coro_new(&lyr_desc_coro_i64_to_void, lyr_corun_app_main_numbers__body__12de241d, NULL, 0);
-#line 25
-    return t0;
+    bb0:; t0 = lyr_coro_new(&lyr_desc_coro_i64_to_void, lyr_corun_app_main_numbers__body__12de241d, NULL, 0); return t0;
 }
 
 #line 32 "programs/tasks.lyr"
 LYR_NOINLINE void lyr_app_main_main(LyrErr **lyr_err) {
 #line 32
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LyrCoro *gen = NULL; int64_t n = 0;
 #line 32
-    LyrCoro *gen = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l2__fstring = NULL; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line 32
-    int64_t n = 0;
+    LYR_NODEBUG lyr_ty_std_time_Duration t8_s = {0}; LYR_NODEBUG lyr_opt_i64 t24_s = {0};
 #line 32
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l2__fstring = NULL;
+    LYR_NODEBUG lyr_fn_to_void t0 = {0}; LYR_NODEBUG lyr_fn_to_void t1 = {0}; LYR_NODEBUG lyr_fn_to_void t2 = {0};
 #line 32
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG LyrStr *t3 = NULL; LYR_NODEBUG LyrStr *t4 = NULL; LYR_NODEBUG lyr_fn_to_void t5 = {0};
 #line 32
-    LYR_NODEBUG lyr_ty_std_time_Duration t8_s = {0};
+    LYR_NODEBUG lyr_fn_to_void t6 = {0}; LYR_NODEBUG int64_t t7 = 0;
 #line 32
-    LYR_NODEBUG lyr_opt_i64 t24_s = {0};
+    LYR_NODEBUG lyr_ty_std_time_Duration *t8 = &t8_s; LYR_NODEBUG LyrStr *t9 = NULL;
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t0 = {0};
+    LYR_NODEBUG lyr_fn_to_void t10 = {0}; LYR_NODEBUG lyr_fn_to_void t11 = {0}; LYR_NODEBUG lyr_fn_to_void t12 = {0};
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t1 = {0};
+    LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t14 = &t8_s; LYR_NODEBUG LyrStr *t15 = NULL;
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t2 = {0};
+    LYR_NODEBUG lyr_fn_to_void t16 = {0}; LYR_NODEBUG int64_t t17 = 0;
 #line 32
-    LYR_NODEBUG LyrStr *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_time_Duration *t18 = &t8_s; LYR_NODEBUG LyrStr *t19 = NULL;
 #line 32
-    LYR_NODEBUG LyrStr *t4 = NULL;
+    LYR_NODEBUG LyrStr *t20 = NULL; LYR_NODEBUG lyr_fn_to_void t21 = {0}; LYR_NODEBUG LyrCoro *t22 = NULL;
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t5 = {0};
+    LYR_NODEBUG LyrCoro *t23 = NULL; LYR_NODEBUG lyr_opt_i64 *t24 = &t24_s; LYR_NODEBUG uint8_t t25 = 0;
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t6 = {0};
+    LYR_NODEBUG int64_t t26 = 0; LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t28 = NULL;
 #line 32
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t29 = NULL; LYR_NODEBUG int64_t t30 = 0;
 #line 32
-    LYR_NODEBUG lyr_ty_std_time_Duration *t8 = &t8_s;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t31 = NULL; LYR_NODEBUG LyrStr *t32 = NULL;
 #line 32
-    LYR_NODEBUG LyrStr *t9 = NULL;
+    LYR_NODEBUG LyrStr *t33 = NULL; LYR_NODEBUG LyrStr *t34 = NULL; LYR_NODEBUG lyr_fn_to_void t35 = {0};
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t10 = {0};
+    LYR_NODEBUG LyrStr *t36 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line 32
-    LYR_NODEBUG lyr_fn_to_void t11 = {0};
-#line 32
-    LYR_NODEBUG lyr_fn_to_void t12 = {0};
-#line 32
-    LYR_NODEBUG int64_t t13 = 0;
-#line 32
-    LYR_NODEBUG lyr_ty_std_time_Duration *t14 = &t8_s;
-#line 32
-    LYR_NODEBUG LyrStr *t15 = NULL;
-#line 32
-    LYR_NODEBUG lyr_fn_to_void t16 = {0};
-#line 32
-    LYR_NODEBUG int64_t t17 = 0;
-#line 32
-    LYR_NODEBUG lyr_ty_std_time_Duration *t18 = &t8_s;
-#line 32
-    LYR_NODEBUG LyrStr *t19 = NULL;
-#line 32
-    LYR_NODEBUG LyrStr *t20 = NULL;
-#line 32
-    LYR_NODEBUG lyr_fn_to_void t21 = {0};
-#line 32
-    LYR_NODEBUG LyrCoro *t22 = NULL;
-#line 32
-    LYR_NODEBUG LyrCoro *t23 = NULL;
-#line 32
-    LYR_NODEBUG lyr_opt_i64 *t24 = &t24_s;
-#line 32
-    LYR_NODEBUG uint8_t t25 = 0;
-#line 32
-    LYR_NODEBUG int64_t t26 = 0;
-#line 32
-    LYR_NODEBUG int64_t t27 = 0;
-#line 32
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t28 = NULL;
-#line 32
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t29 = NULL;
-#line 32
-    LYR_NODEBUG int64_t t30 = 0;
-#line 32
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t31 = NULL;
-#line 32
-    LYR_NODEBUG LyrStr *t32 = NULL;
-#line 32
-    LYR_NODEBUG LyrStr *t33 = NULL;
-#line 32
-    LYR_NODEBUG LyrStr *t34 = NULL;
-#line 32
-    LYR_NODEBUG lyr_fn_to_void t35 = {0};
-#line 32
-    LYR_NODEBUG LyrStr *t36 = NULL;
-#line 32
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line 32
-    t0 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda0__06393d45, NULL };
-#line 32
-    lyr_std_task_spawnDetached(t0);
-#line 33
-    t1 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda1__0436fb88, NULL };
-#line 33
-    lyr_std_task_spawnDetached(t1);
-#line 34
-    t2 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda2__0634c017, NULL };
-#line 34
-    lyr_std_task_spawnDetached(t2);
-#line 35
-    lyr_std_task_yieldNow(&lyr_e);
-#line 35
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line 35
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 36
-    t3 = (LyrStr *)&lyr_lit2;
-#line 36
-    lyr_app_main_note(t3);
-#line 37
-    t4 = (LyrStr *)&lyr_lit3;
-#line 37
-    lyr_app_main_flush(t4);
+    bb0:; t0 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda0__06393d45, NULL }; lyr_std_task_spawnDetached(t0);
+    t1 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda1__0436fb88, NULL }; lyr_std_task_spawnDetached(t1);
+    t2 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda2__0634c017, NULL }; lyr_std_task_spawnDetached(t2);
+    lyr_std_task_yieldNow(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
+    bb2:; t3 = (LyrStr *)&lyr_lit2; lyr_app_main_note(t3);
+    t4 = (LyrStr *)&lyr_lit3; lyr_app_main_flush(t4);
 #line 39
-    t5 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda3__04327e5a, NULL };
-#line 39
-    lyr_std_task_spawnDetached(t5);
+    t5 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda3__04327e5a, NULL }; lyr_std_task_spawnDetached(t5);
 #line 45
-    t6 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda4__0643caa1, NULL };
-#line 45
-    lyr_std_task_spawnDetached(t6);
+    t6 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda4__0643caa1, NULL }; lyr_std_task_spawnDetached(t6);
 #line 51
-    t7 = (int64_t)INT64_C(50);
-#line 51
-    t8_s = lyr_std_time_Duration_ofMillis(t7); t8 = &t8_s;
-#line 51
-    lyr_std_task_sleep(*t8, &lyr_e);
-#line 51
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb3;
-bb3:;
-#line 52
-    t9 = (LyrStr *)&lyr_lit4;
-#line 52
-    lyr_app_main_flush(t9);
+    t7 = (int64_t)INT64_C(50); t8_s = lyr_std_time_Duration_ofMillis(t7); t8 = &t8_s; lyr_std_task_sleep(*t8, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb3;
+    bb3:; t9 = (LyrStr *)&lyr_lit4; lyr_app_main_flush(t9);
 #line 54
-    t10 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda5__8440bf64, NULL };
-#line 54
-    lyr_std_task_spawnDetached(t10);
+    t10 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda5__8440bf64, NULL }; lyr_std_task_spawnDetached(t10);
 #line 58
-    t11 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda6__863e83f3, NULL };
-#line 58
-    lyr_std_task_spawnDetached(t11);
+    t11 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda6__863e83f3, NULL }; lyr_std_task_spawnDetached(t11);
 #line 62
-    t12 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda7__843c4236, NULL };
-#line 62
-    lyr_std_task_spawnDetached(t12);
+    t12 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda7__843c4236, NULL }; lyr_std_task_spawnDetached(t12);
 #line 66
-    t13 = (int64_t)INT64_C(200);
-#line 66
-    t8_s = lyr_std_time_Duration_ofMillis(t13); t14 = &t8_s;
-#line 66
-    lyr_std_task_sleep(*t14, &lyr_e);
-#line 66
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb4;
-bb4:;
-#line 67
-    t15 = (LyrStr *)&lyr_lit5;
-#line 67
-    lyr_app_main_flush(t15);
+    t13 = (int64_t)INT64_C(200); t8_s = lyr_std_time_Duration_ofMillis(t13); t14 = &t8_s; lyr_std_task_sleep(*t14, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb4;
+    bb4:; t15 = (LyrStr *)&lyr_lit5; lyr_app_main_flush(t15);
 #line 69
-    t16 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda8__864d8e7d, NULL };
-#line 69
-    lyr_std_task_spawnDetached(t16);
-#line 70
-    t17 = (int64_t)INT64_C(0);
-#line 70
-    t8_s = lyr_std_time_Duration_ofNanos(t17); t18 = &t8_s;
-#line 70
-    lyr_std_task_sleep(*t18, &lyr_e);
-#line 70
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb5;
-bb5:;
-#line 71
-    t19 = (LyrStr *)&lyr_lit2;
-#line 71
-    lyr_app_main_note(t19);
-#line 72
-    t20 = (LyrStr *)&lyr_lit6;
-#line 72
-    lyr_app_main_flush(t20);
+    t16 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda8__864d8e7d, NULL }; lyr_std_task_spawnDetached(t16);
+    t17 = (int64_t)INT64_C(0); t8_s = lyr_std_time_Duration_ofNanos(t17); t18 = &t8_s; lyr_std_task_sleep(*t18, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb5;
+    bb5:; t19 = (LyrStr *)&lyr_lit2; lyr_app_main_note(t19);
+    t20 = (LyrStr *)&lyr_lit6; lyr_app_main_flush(t20);
 #line 74
-    t21 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda9__044a8340, NULL };
-#line 74
-    lyr_std_task_spawnDetached(t21);
+    t21 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda9__044a8340, NULL }; lyr_std_task_spawnDetached(t21);
 #line 78
-    t22 = lyr_app_main_numbers();
-#line 78
-    gen = t22;
-#line 79
-    goto bb6;
-bb6:; LYR_LOOP_POLL(lyr_poll);
-#line 79
-    t23 = gen;
-#line 79
-    if (lyr_coro_status(t23) != LYR_CORO_DONE) lyr_coro_resume(t23); if (lyr_coro_status(t23) == LYR_CORO_DONE) { t24_s = (lyr_opt_i64){0}; t24 = &t24_s; } else { t24_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t23), .has = 1 }; t24 = &t24_s; }
-#line 79
-    t25 = t24->has;
-#line 79
-    if (t25) goto bb7; else goto bb8;
-bb7:;
-#line 79
-    t26 = t24->value;
-#line 79
-    n = t26;
-#line 79
-    goto bb9;
-bb8:;
+    t22 = lyr_app_main_numbers(); gen = t22;
+    goto bb6; bb6:; LYR_LOOP_POLL(lyr_poll); t23 = gen; if (lyr_coro_status(t23) != LYR_CORO_DONE) lyr_coro_resume(t23); if (lyr_coro_status(t23) == LYR_CORO_DONE) { t24_s = (lyr_opt_i64){0}; t24 = &t24_s; } else { t24_s = (lyr_opt_i64){ .value = *(int64_t *)lyr_coro_transfer(t23), .has = 1 }; t24 = &t24_s; } t25 = t24->has; if (t25) goto bb7; else goto bb8; bb7:; t26 = t24->value; n = t26; goto bb9;
 #line 82
-    t33 = (LyrStr *)&lyr_lit7;
-#line 82
-    lyr_app_main_note(t33);
-#line 83
-    t34 = (LyrStr *)&lyr_lit8;
-#line 83
-    lyr_app_main_flush(t34);
+    bb8:; t33 = (LyrStr *)&lyr_lit7; lyr_app_main_note(t33);
+    t34 = (LyrStr *)&lyr_lit8; lyr_app_main_flush(t34);
 #line 85
-    t35 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda10__d888f8d4, NULL };
-#line 85
-    lyr_std_task_spawnDetached(t35);
+    t35 = (lyr_fn_to_void){ lyr_thunk_app_main_main__lambda10__d888f8d4, NULL }; lyr_std_task_spawnDetached(t35);
 #line 89
-    t36 = (LyrStr *)&lyr_lit9;
-#line 89
-    lyr_std_io_println_string__d598c8ee(t36);
+    t36 = (LyrStr *)&lyr_lit9; lyr_std_io_println_string__d598c8ee(t36);
 #line 31
     return;
-bb9:;
 #line 80
-    t27 = (int64_t)INT64_C(20);
-#line 80
-    t28 = lyr_std_core_fstringStart(t27);
-#line 80
-    l2__fstring = t28;
-#line 80
-    t29 = l2__fstring;
-#line 80
-    t30 = n;
-#line 80
-    lyr_std_core_fstringInt(t29, t30);
-#line 80
-    t31 = l2__fstring;
-#line 80
-    t32 = lyr_std_core_fstringEnd(t31);
-#line 80
-    lyr_app_main_note(t32);
+    bb9:; t27 = (int64_t)INT64_C(20); t28 = lyr_std_core_fstringStart(t27); l2__fstring = t28; t29 = l2__fstring; t30 = n; lyr_std_core_fstringInt(t29, t30); t31 = l2__fstring; t32 = lyr_std_core_fstringEnd(t31); lyr_app_main_note(t32);
 #line 79
     goto bb6;
 }
@@ -1052,52 +805,25 @@ bb9:;
 #line _ "stdlib5/std/core.lyr"
 static lyr_ty_std_core_StringBuilder * lyr_std_core_fstringStart(int64_t room) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL;
-bb0:;
-#line _
-    t0 = room;
-#line _
-    t1 = lyr_std_core_StringBuilder_sized(t0);
-#line _
-    return t1;
+    bb0:; t0 = room; t1 = lyr_std_core_StringBuilder_sized(t0); return t1;
 }
 
 #line _ "stdlib5/std/core.lyr"
 static LyrStr * lyr_std_core_fstringEnd(lyr_ty_std_core_StringBuilder *out) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrStr *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t1 = NULL;
-bb0:;
-#line _
-    t0 = out;
-#line _
-    t1 = lyr_std_core_StringBuilder_toString(t0);
-#line _
-    return t1;
+    bb0:; t0 = out; t1 = lyr_std_core_StringBuilder_toString(t0); return t1;
 }
 
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_fstringText(lyr_ty_std_core_StringBuilder *out, lyr_slice_u8 text) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG lyr_slice_u8 t1 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t1 = {0};
-bb0:;
-#line _
-    t0 = out;
-#line _
-    t1 = text;
-#line _
-    lyr_std_core_StringBuilder_appendStr(t0, t1);
+    bb0:; t0 = out; t1 = text; lyr_std_core_StringBuilder_appendStr(t0, t1);
 #line _
     return;
 }
@@ -1105,18 +831,9 @@ bb0:;
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_fstringInt(lyr_ty_std_core_StringBuilder *out, int64_t value) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
-#line _
-    LYR_NODEBUG int64_t t1 = 0;
-bb0:;
-#line _
-    t0 = out;
-#line _
-    t1 = value;
-#line _
-    lyr_std_core_StringBuilder_putInt(t0, t1);
+    bb0:; t0 = out; t1 = value; lyr_std_core_StringBuilder_putInt(t0, t1);
 #line _
     return;
 }
@@ -1124,47 +841,21 @@ bb0:;
 #line _ "stdlib5/std/core.lyr"
 lyr_opt_iface14_std_core_Error lyr_std_core_Error_cause(LyrIface this) {
 #line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error t0_s = {0};
+    LYR_NODEBUG lyr_opt_iface14_std_core_Error t0_s = {0}; LYR_NODEBUG lyr_opt_iface14_std_core_Error *t0 = &t0_s;
 #line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t0 = &t0_s;
-bb0:;
-#line _
-    t0_s = (lyr_opt_iface14_std_core_Error){0}; t0 = &t0_s;
-#line _
-    return *t0;
+    bb0:; t0_s = (lyr_opt_iface14_std_core_Error){0}; t0 = &t0_s; return *t0;
 }
 
 #line _ "stdlib5/std/core.lyr"
 void lyr_std_core_Debug_debugTo(LyrIface this, lyr_ty_std_core_StringBuilder *out) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrIface t1 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t1 = {0};
-#line _
-    LYR_NODEBUG LyrStr *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t4 = {0};
+    LYR_NODEBUG LyrStr *t2 = NULL; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_slice_u8 t4 = {0};
 #line _
     LYR_NODEBUG int64_t t5 = 0;
-bb0:;
 #line _
-    t0 = out;
-#line _
-    t1 = this;
-#line _
-    t2 = ((const lyr_vt_ty_std_core_Debug *)t1.vt)->s0(t1);
-#line _
-    t3 = t2->len;
-#line _
-    t5 = (int64_t)INT64_C(0);
-#line _
-    LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 };
-#line _
-    lyr_std_core_StringBuilder_appendStr(t0, t4);
+    bb0:; t0 = out; t1 = this; t2 = ((const lyr_vt_ty_std_core_Debug *)t1.vt)->s0(t1); t3 = t2->len; t5 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 }; lyr_std_core_StringBuilder_appendStr(t0, t4);
 #line _
     return;
 }
@@ -1172,148 +863,40 @@ bb0:;
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *this, lyr_slice_u8 l1_s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t n = 0; LYR_NODEBUG int64_t l3__inline0 = 0; lyr_slice_u8 l4_s = {0};
 #line _
-    int64_t n = 0;
+    LyrArr *bytes = NULL; int64_t at = 0; lyr_slice_u8 l7_s = {0}; lyr_slice_u8 from = {0};
 #line _
-    LYR_NODEBUG int64_t l3__inline0 = 0;
+    LYR_NODEBUG lyr_slice_u8 t0 = {0}; LYR_NODEBUG lyr_slice_u8 t1 = {0}; LYR_NODEBUG lyr_slice_u8 t2 = {0};
 #line _
-    lyr_slice_u8 l4_s = {0};
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t5 = NULL;
 #line _
-    LyrArr *bytes = NULL;
+    LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL; LYR_NODEBUG LyrArr *t8 = NULL;
 #line _
-    int64_t at = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t9 = NULL; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    lyr_slice_u8 l7_s = {0};
+    LYR_NODEBUG lyr_slice_u8 t11 = {0}; LYR_NODEBUG lyr_slice_u8 t12 = {0}; LYR_NODEBUG lyr_slice_u8 t13 = {0};
 #line _
-    lyr_slice_u8 from = {0};
+    LYR_NODEBUG LyrArr *t14 = NULL; LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG lyr_slice_u8 t16 = {0};
 #line _
-    LYR_NODEBUG lyr_slice_u8 t0 = {0};
+    LYR_NODEBUG uint64_t t17 = 0; LYR_NODEBUG lyr_slice_u8 t18 = {0}; LYR_NODEBUG int64_t t19 = 0;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t1 = {0};
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t20 = NULL; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t2 = {0};
+    LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG int64_t t23 = 0; LYR_NODEBUG int64_t t24 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t5 = NULL;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t9 = NULL;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t11 = {0};
-#line _
-    LYR_NODEBUG lyr_slice_u8 t12 = {0};
-#line _
-    LYR_NODEBUG lyr_slice_u8 t13 = {0};
-#line _
-    LYR_NODEBUG LyrArr *t14 = NULL;
-#line _
-    LYR_NODEBUG int64_t t15 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t16 = {0};
-#line _
-    LYR_NODEBUG uint64_t t17 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t18 = {0};
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t21 = NULL;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG int64_t t23 = 0;
-#line _
-    LYR_NODEBUG int64_t t24 = 0;
-bb0:;
-#line _
-    t0 = l1_s;
+    bb0:; t0 = l1_s;
 #line _
     l4_s = t0;
 #line _
-    t1 = l4_s;
+    t1 = l4_s; t2 = LYR_VIEW_BYTES(t1); t3 = t2.len; l3__inline0 = t3; goto bb1; bb1:; t4 = l3__inline0; n = t4;
+    t5 = this; t6 = n; lyr_std_core_StringBuilder_reserve(t5, t6);
+    t7 = this; t8 = t7->bytes; t9 = this; t10 = t9->count; t11 = l1_s;
 #line _
-    t2 = LYR_VIEW_BYTES(t1);
+    bytes = t8; at = t10; l7_s = t11;
 #line _
-    t3 = t2.len;
-#line _
-    l3__inline0 = t3;
-#line _
-    goto bb1;
-bb1:;
-#line _
-    t4 = l3__inline0;
-#line _
-    n = t4;
-#line _
-    t5 = this;
-#line _
-    t6 = n;
-#line _
-    lyr_std_core_StringBuilder_reserve(t5, t6);
-#line _
-    t7 = this;
-#line _
-    t8 = t7->bytes;
-#line _
-    t9 = this;
-#line _
-    t10 = t9->count;
-#line _
-    t11 = l1_s;
-#line _
-    bytes = t8;
-#line _
-    at = t10;
-#line _
-    l7_s = t11;
-#line _
-    t12 = l7_s;
-#line _
-    t13 = LYR_VIEW_BYTES(t12);
-#line _
-    from = t13;
-#line _
-    t14 = bytes;
-#line _
-    t15 = at;
-#line _
-    t16 = from;
-#line _
-    t17 = (uint64_t)(uintptr_t)t16.ptr;
-#line _
-    t18 = from;
-#line _
-    t19 = t18.len;
-#line _
-    lyr_c_lyr_bytes_put(t14, t15, t17, t19);
-#line _
-    goto bb2;
-bb2:;
-#line _
-    t20 = this;
-#line _
-    t21 = this;
-#line _
-    t22 = t21->count;
-#line _
-    t23 = n;
-#line _
-    t24 = LYR_CHECKED_ADD(t22, t23);
-#line _
-    t20->count = t24;
+    t12 = l7_s; t13 = LYR_VIEW_BYTES(t12); from = t13; t14 = bytes; t15 = at; t16 = from; t17 = (uint64_t)(uintptr_t)t16.ptr; t18 = from; t19 = t18.len; lyr_c_lyr_bytes_put(t14, t15, t17, t19); goto bb2;
+    bb2:; t20 = this; t21 = this; t22 = t21->count; t23 = n; t24 = LYR_CHECKED_ADD(t22, t23); t20->count = t24;
 #line _
     return;
 }
@@ -1321,60 +904,18 @@ bb2:;
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *this, int64_t v) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t3 = NULL;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t5 = NULL; LYR_NODEBUG LyrArr *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t3 = NULL;
+    LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t5 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL;
-#line _
-    LYR_NODEBUG int64_t t8 = 0;
-#line _
-    LYR_NODEBUG int64_t t9 = 0;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = (int64_t)INT64_C(20);
-#line _
-    lyr_std_core_StringBuilder_reserve(t0, t1);
-#line _
-    t2 = this;
-#line _
-    t3 = this;
-#line _
-    t4 = t3->count;
-#line _
-    t5 = this;
-#line _
-    t6 = t5->bytes;
-#line _
-    t7 = this;
-#line _
-    t8 = t7->count;
-#line _
-    t9 = v;
-#line _
-    t10 = lyr_c_lyr_bytes_put_int(t6, t8, t9);
-#line _
-    t11 = LYR_CHECKED_ADD(t4, t10);
-#line _
-    t2->count = t11;
+    bb0:; t0 = this; t1 = (int64_t)INT64_C(20); lyr_std_core_StringBuilder_reserve(t0, t1);
+    t2 = this; t3 = this; t4 = t3->count; t5 = this; t6 = t5->bytes; t7 = this; t8 = t7->count; t9 = v; t10 = lyr_c_lyr_bytes_put_int(t6, t8, t9); t11 = LYR_CHECKED_ADD(t4, t10); t2->count = t11;
 #line _
     return;
 }
@@ -1382,313 +923,86 @@ bb0:;
 #line _ "stdlib5/std/core.lyr"
 static lyr_ty_std_core_StringBuilder * lyr_std_core_StringBuilder_sized(int64_t room) {
 #line _
-    uint8_t zero = 0;
+    uint8_t zero = 0; LYR_NODEBUG uint8_t t0 = 0; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG LyrArr *t2 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t0 = 0;
-#line _
-    LYR_NODEBUG uint8_t t1 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t4 = NULL;
-#line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG LyrArr *t4 = NULL; LYR_NODEBUG int64_t t5 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
-bb0:;
 #line _
-    t0 = (uint8_t)UINT64_C(0);
-#line _
-    zero = t0;
-#line _
-    t1 = zero;
-#line _
-    t2 = lyr_alloc_array(&lyr_desc_arr_u8, 1); LYR_ARR_DATA(t2, uint8_t)[0] = t1;
-#line _
-    t3 = room;
-#line _
-    t4 = lyr_arr_repeat(&lyr_desc_arr_u8, t2, t3);
-#line _
-    t5 = (int64_t)INT64_C(0);
-#line _
-    t6 = (lyr_ty_std_core_StringBuilder *)lyr_alloc(&lyr_desc_ty_std_core_StringBuilder);
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->bytes, t4);
-#line _
-    t6->count = t5;
-#line _
-    return t6;
+    bb0:; t0 = (uint8_t)UINT64_C(0); zero = t0;
+    t1 = zero; t2 = lyr_alloc_array(&lyr_desc_arr_u8, 1); LYR_ARR_DATA(t2, uint8_t)[0] = t1; t3 = room; t4 = lyr_arr_repeat(&lyr_desc_arr_u8, t2, t3); t5 = (int64_t)INT64_C(0); t6 = (lyr_ty_std_core_StringBuilder *)lyr_alloc(&lyr_desc_ty_std_core_StringBuilder); LYR_WRITE_BARRIER(t6, &t6->bytes, t4); t6->count = t5; return t6;
 }
 
 #line _ "stdlib5/std/core.lyr"
 static LyrStr * lyr_std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilder *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrArr *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG LyrStr *t4 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG LyrStr *t4 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->bytes;
-#line _
-    t2 = this;
-#line _
-    t3 = t2->count;
-#line _
-    t4 = lyr_c_lyr_str_from_byte_array(t1, t3);
-#line _
-    return t4;
+    bb0:; t0 = this; t1 = t0->bytes; t2 = this; t3 = t2->count; t4 = lyr_c_lyr_str_from_byte_array(t1, t3); return t4;
 }
 
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *this, int64_t n) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
+    LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t4 = NULL;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG LyrArr *t5 = NULL; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG uint8_t t7 = 0;
 #line _
-    LYR_NODEBUG int64_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t8 = NULL; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t9 = NULL;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t4 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t5 = NULL;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-#line _
-    LYR_NODEBUG uint8_t t7 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t9 = NULL;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->count;
-#line _
-    t2 = n;
-#line _
-    t3 = LYR_CHECKED_ADD(t1, t2);
-#line _
-    t4 = this;
-#line _
-    t5 = t4->bytes;
-#line _
-    t6 = t5->len;
-#line _
-    t7 = (uint8_t)(t3 > t6);
-#line _
-    if (t7) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t8 = this;
-#line _
-    t9 = this;
-#line _
-    t10 = t9->count;
-#line _
-    t11 = n;
-#line _
-    t12 = LYR_CHECKED_ADD(t10, t11);
-#line _
-    lyr_std_core_StringBuilder_grow(t8, t12);
+    bb0:; t0 = this; t1 = t0->count; t2 = n; t3 = LYR_CHECKED_ADD(t1, t2); t4 = this; t5 = t4->bytes; t6 = t5->len; t7 = (uint8_t)(t3 > t6); if (t7) goto bb1; else goto bb2;
+    bb1:; t8 = this; t9 = this; t10 = t9->count; t11 = n; t12 = LYR_CHECKED_ADD(t10, t11); lyr_std_core_StringBuilder_grow(t8, t12);
 #line _
     goto bb2;
-bb2:;
 #line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/core.lyr"
 static void lyr_std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this, int64_t need) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t room = 0; LYR_NODEBUG int64_t l3__if0 = 0; uint8_t zero = 0; LyrArr *grown = NULL;
 #line _
-    int64_t room = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrArr *t1 = NULL; LYR_NODEBUG int64_t t2 = 0;
 #line _
-    LYR_NODEBUG int64_t l3__if0 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    uint8_t zero = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL; LYR_NODEBUG LyrArr *t7 = NULL; LYR_NODEBUG int64_t t8 = 0;
 #line _
-    LyrArr *grown = NULL;
+    LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t1 = NULL;
+    LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    LYR_NODEBUG int64_t t2 = 0;
+    LYR_NODEBUG uint8_t t18 = 0; LYR_NODEBUG uint8_t t19 = 0; LYR_NODEBUG LyrArr *t20 = NULL;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG LyrArr *t22 = NULL; LYR_NODEBUG LyrArr *t23 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t24 = NULL; LYR_NODEBUG LyrArr *t25 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t26 = NULL; LYR_NODEBUG int64_t t27 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t7 = NULL;
-#line _
-    LYR_NODEBUG int64_t t8 = 0;
-#line _
-    LYR_NODEBUG int64_t t9 = 0;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG int64_t t15 = 0;
-#line _
-    LYR_NODEBUG int64_t t16 = 0;
-#line _
-    LYR_NODEBUG int64_t t17 = 0;
-#line _
-    LYR_NODEBUG uint8_t t18 = 0;
-#line _
-    LYR_NODEBUG uint8_t t19 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t20 = NULL;
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t22 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t24 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t26 = NULL;
-#line _
-    LYR_NODEBUG int64_t t27 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t28 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t29 = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t28 = NULL; LYR_NODEBUG LyrArr *t29 = NULL;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0->bytes;
-#line _
-    t2 = t1->len;
-#line _
-    t3 = (int64_t)INT64_C(0);
-#line _
-    t4 = (uint8_t)(t2 == t3);
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = (int64_t)INT64_C(16);
-#line _
-    l3__if0 = t5;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t6 = this;
-#line _
-    t7 = t6->bytes;
-#line _
-    t8 = t7->len;
-#line _
-    t9 = (int64_t)INT64_C(2);
-#line _
-    t10 = LYR_CHECKED_MUL(t8, t9);
-#line _
-    l3__if0 = t10;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t11 = l3__if0;
-#line _
-    room = t11;
+    bb0:; t0 = this; t1 = t0->bytes; t2 = t1->len; t3 = (int64_t)INT64_C(0); t4 = (uint8_t)(t2 == t3); if (t4) goto bb1; else goto bb2; bb1:; t5 = (int64_t)INT64_C(16); l3__if0 = t5; goto bb3; bb2:; t6 = this; t7 = t6->bytes; t8 = t7->len; t9 = (int64_t)INT64_C(2); t10 = LYR_CHECKED_MUL(t8, t9); l3__if0 = t10; goto bb3; bb3:; t11 = l3__if0; room = t11;
+    goto bb4; bb4:; LYR_LOOP_POLL(lyr_poll); t12 = room; t13 = need; t14 = (uint8_t)(t12 < t13); if (t14) goto bb5; else goto bb6;
+    bb5:; t15 = room; t16 = (int64_t)INT64_C(2); t17 = LYR_CHECKED_MUL(t15, t16); room = t17;
 #line _
     goto bb4;
-bb4:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t12 = room;
-#line _
-    t13 = need;
-#line _
-    t14 = (uint8_t)(t12 < t13);
-#line _
-    if (t14) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t15 = room;
-#line _
-    t16 = (int64_t)INT64_C(2);
-#line _
-    t17 = LYR_CHECKED_MUL(t15, t16);
-#line _
-    room = t17;
-#line _
-    goto bb4;
-bb6:;
-#line _
-    t18 = (uint8_t)UINT64_C(0);
-#line _
-    zero = t18;
-#line _
-    t19 = zero;
-#line _
-    t20 = lyr_alloc_array(&lyr_desc_arr_u8, 1); LYR_ARR_DATA(t20, uint8_t)[0] = t19;
-#line _
-    t21 = room;
-#line _
-    t22 = lyr_arr_repeat(&lyr_desc_arr_u8, t20, t21);
-#line _
-    grown = t22;
-#line _
-    t23 = grown;
-#line _
-    t24 = this;
-#line _
-    t25 = t24->bytes;
-#line _
-    t26 = this;
-#line _
-    t27 = t26->count;
-#line _
-    lyr_c_lyr_bytes_copy(t23, t25, t27);
-#line _
-    t28 = this;
-#line _
-    t29 = grown;
-#line _
-    LYR_WRITE_BARRIER(t28, &t28->bytes, t29);
+    bb6:; t18 = (uint8_t)UINT64_C(0); zero = t18;
+    t19 = zero; t20 = lyr_alloc_array(&lyr_desc_arr_u8, 1); LYR_ARR_DATA(t20, uint8_t)[0] = t19; t21 = room; t22 = lyr_arr_repeat(&lyr_desc_arr_u8, t20, t21); grown = t22;
+    t23 = grown; t24 = this; t25 = t24->bytes; t26 = this; t27 = t26->count; lyr_c_lyr_bytes_copy(t23, t25, t27);
+    t28 = this; t29 = grown; LYR_WRITE_BARRIER(t28, &t28->bytes, t29);
 #line _
     return;
 }
@@ -1696,156 +1010,45 @@ bb6:;
 #line _ "stdlib5/std/io.lyr"
 void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_slice_u8 rest = {0}; int64_t answer = 0; LYR_NODEBUG int64_t l4__inline0 = 0;
 #line _
-    lyr_slice_u8 rest = {0};
+    int64_t l5_stream = 0; lyr_slice_u8 from = {0}; LYR_NODEBUG lyr_slice_u8 t0 = {0};
 #line _
-    int64_t answer = 0;
+    LYR_NODEBUG lyr_slice_u8 t1 = {0}; LYR_NODEBUG lyr_slice_u8 t2 = {0}; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG int64_t l4__inline0 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG lyr_slice_u8 t6 = {0};
 #line _
-    int64_t l5_stream = 0;
+    LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG lyr_slice_u8 t8 = {0}; LYR_NODEBUG uint64_t t9 = 0;
 #line _
-    lyr_slice_u8 from = {0};
+    LYR_NODEBUG lyr_slice_u8 t10 = {0}; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t0 = {0};
+    LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG int64_t t15 = 0;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t1 = {0};
+    LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG uint8_t t18 = 0;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t2 = {0};
+    LYR_NODEBUG int64_t t19 = 0; LYR_NODEBUG lyr_slice_u8 t20 = {0}; LYR_NODEBUG int64_t t21 = 0;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG int64_t t23 = 0; LYR_NODEBUG int64_t t24 = 0;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG lyr_slice_u8 t25 = {0}; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    bb0:; t0 = text; t1 = LYR_VIEW_BYTES(t0); rest = t1;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = rest; t3 = lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(t2); t4 = (uint8_t)!t3; if (t4) goto bb2; else goto bb3;
+    bb2:; t5 = l0_stream; t6 = rest;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t6 = {0};
+    l5_stream = t5; from = t6;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
+    t7 = l5_stream; t8 = from; t9 = (uint64_t)(uintptr_t)t8.ptr; t10 = from; t11 = t10.len; t12 = lyr_c_lyr_console_put(t7, t9, t11); l4__inline0 = t12; goto bb4;
 #line _
-    LYR_NODEBUG lyr_slice_u8 t8 = {0};
+    bb3:; return;
 #line _
-    LYR_NODEBUG uint64_t t9 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t10 = {0};
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG int64_t t14 = 0;
-#line _
-    LYR_NODEBUG int64_t t15 = 0;
-#line _
-    LYR_NODEBUG int64_t t16 = 0;
-#line _
-    LYR_NODEBUG int64_t t17 = 0;
-#line _
-    LYR_NODEBUG uint8_t t18 = 0;
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t20 = {0};
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG int64_t t23 = 0;
-#line _
-    LYR_NODEBUG int64_t t24 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t25 = {0};
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = text;
-#line _
-    t1 = LYR_VIEW_BYTES(t0);
-#line _
-    rest = t1;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t2 = rest;
-#line _
-    t3 = lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(t2);
-#line _
-    t4 = (uint8_t)!t3;
-#line _
-    if (t4) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t5 = l0_stream;
-#line _
-    t6 = rest;
-#line _
-    l5_stream = t5;
-#line _
-    from = t6;
-#line _
-    t7 = l5_stream;
-#line _
-    t8 = from;
-#line _
-    t9 = (uint64_t)(uintptr_t)t8.ptr;
-#line _
-    t10 = from;
-#line _
-    t11 = t10.len;
-#line _
-    t12 = lyr_c_lyr_console_put(t7, t9, t11);
-#line _
-    l4__inline0 = t12;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t13 = l4__inline0;
-#line _
-    answer = t13;
-#line _
-    t14 = answer;
-#line _
-    t15 = (int64_t)INT64_C(32);
-#line _
-    t16 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t14, t15);
-#line _
-    t17 = (int64_t)INT64_C(0);
-#line _
-    t18 = (uint8_t)(t16 != t17);
-#line _
-    if (t18) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t19 = l0_stream;
-#line _
-    lyr_std_io_drop(t19);
+    bb4:; t13 = l4__inline0; answer = t13;
+    t14 = answer; t15 = (int64_t)INT64_C(32); t16 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t14, t15); t17 = (int64_t)INT64_C(0); t18 = (uint8_t)(t16 != t17); if (t18) goto bb5; else goto bb6;
+    bb5:; t19 = l0_stream; lyr_std_io_drop(t19);
 #line _
     goto bb6;
-bb6:;
 #line _
-    t20 = rest;
-#line _
-    t21 = answer;
-#line _
-    t22 = (int64_t)INT64_C(4294967295);
-#line _
-    t23 = (int64_t)(t21 & t22);
-#line _
-    t24 = t20.len;
-#line _
-    LYR_CHECK_RANGE(t23, t24, t20.len); t25 = (lyr_slice_u8){ t20.ptr + t23, t24 - t23 };
-#line _
-    rest = t25;
+    bb6:; t20 = rest; t21 = answer; t22 = (int64_t)INT64_C(4294967295); t23 = (int64_t)(t21 & t22); t24 = t20.len; LYR_CHECK_RANGE(t23, t24, t20.len); t25 = (lyr_slice_u8){ t20.ptr + t23, t24 - t23 }; rest = t25;
 #line _
     goto bb1;
 }
@@ -1853,455 +1056,169 @@ bb6:;
 #line _ "stdlib5/std/io.lyr"
 static void lyr_std_io_drop(int64_t stream) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t answer = 0; LYR_NODEBUG uint8_t l2__and0 = 0; LYR_NODEBUG uint8_t l3__and1 = 0;
 #line _
-    int64_t answer = 0;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    LYR_NODEBUG uint8_t l2__and0 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG uint8_t t7 = 0;
 #line _
-    LYR_NODEBUG uint8_t l3__and1 = 0;
+    LYR_NODEBUG uint8_t t8 = 0; LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
-#line _
-    LYR_NODEBUG int64_t t1 = 0;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG int64_t t5 = 0;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-#line _
-    LYR_NODEBUG uint8_t t7 = 0;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
-#line _
-    LYR_NODEBUG int64_t t9 = 0;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0;
 #line _
     LYR_NODEBUG uint8_t t15 = 0;
-bb0:;
 #line _
-    t0 = stream;
-#line _
-    t1 = lyr_std_io_flushed(t0);
-#line _
-    answer = t1;
-#line _
-    t2 = stream;
-#line _
-    t3 = (int64_t)INT64_C(1);
-#line _
-    t4 = (uint8_t)(t2 == t3);
-#line _
-    l3__and1 = t4;
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = answer;
-#line _
-    t6 = (int64_t)INT64_C(0);
-#line _
-    t7 = (uint8_t)(t5 < t6);
-#line _
-    l3__and1 = t7;
-#line _
-    goto bb2;
-bb2:;
-#line _
-    t8 = l3__and1;
-#line _
-    l2__and0 = t8;
-#line _
-    if (t8) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t9 = answer;
-#line _
-    t10 = LYR_CHECKED_SUB((int64_t)0, t9);
-#line _
-    t11 = (int64_t)INT64_C(32);
-#line _
-    t12 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t10, t11);
-#line _
-    t13 = (int64_t)INT64_C(13);
-#line _
-    t14 = (uint8_t)(t12 == t13);
-#line _
-    l2__and0 = t14;
-#line _
-    goto bb4;
-bb4:;
-#line _
-    t15 = l2__and0;
-#line _
-    if (t15) goto bb5; else goto bb6;
-bb5:;
-#line _
-    lyr_c_lyr_console_gone();
+    bb0:; t0 = stream; t1 = lyr_std_io_flushed(t0); answer = t1;
+    t2 = stream; t3 = (int64_t)INT64_C(1); t4 = (uint8_t)(t2 == t3); l3__and1 = t4; if (t4) goto bb1; else goto bb2; bb1:; t5 = answer; t6 = (int64_t)INT64_C(0); t7 = (uint8_t)(t5 < t6); l3__and1 = t7; goto bb2; bb2:; t8 = l3__and1; l2__and0 = t8; if (t8) goto bb3; else goto bb4; bb3:; t9 = answer; t10 = LYR_CHECKED_SUB((int64_t)0, t9); t11 = (int64_t)INT64_C(32); t12 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t10, t11); t13 = (int64_t)INT64_C(13); t14 = (uint8_t)(t12 == t13); l2__and0 = t14; goto bb4; bb4:; t15 = l2__and0; if (t15) goto bb5; else goto bb6;
+    bb5:; lyr_c_lyr_console_gone();
 #line _
     goto bb6;
-bb6:;
 #line _
-    return;
+    bb6:; return;
 }
 
 #line _ "stdlib5/std/io.lyr"
 static int64_t lyr_std_io_flushed(int64_t stream) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t1 = NULL;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG lyr_fn_to_i64 t2 = {0}; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_fn_to_i64 t2 = {0};
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-bb0:;
-#line _
-    t0 = stream;
-#line _
-    t1 = (lyr_ty_0_env_std_io_flushed__86bc19d2 *)lyr_alloc(&lyr_desc_ty_0_env_std_io_flushed__86bc19d2);
-#line _
-    t1->stream = t0;
-#line _
-    t2 = (lyr_fn_to_i64){ lyr_std_io_flushed__lambda13__7eea179a, t1 };
-#line _
-    t3 = lyr_std_io_onPool(t2);
-#line _
-    return t3;
+    bb0:; t0 = stream; t1 = (lyr_ty_0_env_std_io_flushed__86bc19d2 *)lyr_alloc(&lyr_desc_ty_0_env_std_io_flushed__86bc19d2); t1->stream = t0; t2 = (lyr_fn_to_i64){ lyr_std_io_flushed__lambda13__7eea179a, t1 }; t3 = lyr_std_io_onPool(t2); return t3;
 }
 
 #line _ "stdlib5/std/io.lyr"
 static lyr_ty_std_thread_Pool * lyr_std_io_pool(void) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_thread_Pool *p = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL;
 #line _
-    lyr_ty_std_thread_Pool *p = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL;
+    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG lyr_ty_std_thread_Pool *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL; LYR_NODEBUG lyr_ty_std_thread_Pool *t7 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG uint8_t t3 = 0;
-#line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_thread_Pool *t10 = NULL;
-bb0:;
 #line _
-    t0 = lyr_g_std_io_ioPoolGuard;
-#line _
-    lyr_std_task_SpinLock_acquire(t0);
-#line _
-    t1 = lyr_g_std_io_ioPool;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    t3 = (uint8_t)!t2;
-#line _
-    if (t3) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t4 = (int64_t)INT64_C(4);
-#line _
-    t5 = lyr_std_thread_Pool_new(t4);
-#line _
-    t6 = t5;
-#line _
-    lyr_g_std_io_ioPool = t6;
+    bb0:; t0 = lyr_g_std_io_ioPoolGuard; lyr_std_task_SpinLock_acquire(t0);
+    t1 = lyr_g_std_io_ioPool; t2 = (uint8_t)(t1 != NULL); t3 = (uint8_t)!t2; if (t3) goto bb1; else goto bb2;
+    bb1:; t4 = (int64_t)INT64_C(4); t5 = lyr_std_thread_Pool_new(t4); t6 = t5; lyr_g_std_io_ioPool = t6;
 #line _
     goto bb2;
-bb2:;
 #line _
-    t7 = lyr_g_std_io_ioPool;
-#line _
-    t8 = LYR_UNWRAP(t7);
-#line _
-    p = t8;
-#line _
-    t9 = lyr_g_std_io_ioPoolGuard;
-#line _
-    lyr_std_task_SpinLock_release(t9);
-#line _
-    t10 = p;
-#line _
-    return t10;
+    bb2:; t7 = lyr_g_std_io_ioPool; t8 = LYR_UNWRAP(t7); p = t8;
+    t9 = lyr_g_std_io_ioPoolGuard; lyr_std_task_SpinLock_release(t9);
+    t10 = p; return t10;
 }
 
 #line _ "stdlib5/std/io.lyr"
 static int64_t lyr_std_io_onPool(lyr_fn_to_i64 call) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Task_int__80e7f155 *task = NULL; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line _
-    lyr_ty_std_task_Task_int__80e7f155 *task = NULL;
-#line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
-#line _
-    LYR_NODEBUG uint8_t t0 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_fn_to_i64 t2 = {0};
+    LYR_NODEBUG uint8_t t0 = 0; LYR_NODEBUG lyr_ty_std_thread_Pool *t1 = NULL; LYR_NODEBUG lyr_fn_to_i64 t2 = {0};
 #line _
     LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t4 = NULL; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_fn_to_i64 t6 = {0}; LYR_NODEBUG int64_t t7 = 0;
 #line _
-    LYR_NODEBUG lyr_fn_to_i64 t6 = {0};
+    bb0:; t0 = LYR_TASK_SCHEDULER_RUNS(); if (t0) goto bb1; else goto bb2;
+    bb1:; t1 = lyr_std_io_pool(); t2 = call; t3 = lyr_std_thread_Pool_spawn_int__never__f1cbb194(t1, t2); task = t3;
+    t4 = task; t5 = lyr_std_task_Task_int__awaitThrough_329c560e(t4, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
-bb0:;
+    bb2:; t6 = call; t7 = t6.fn(t6.env, NULL); return t7;
 #line _
-    t0 = LYR_TASK_SCHEDULER_RUNS();
-#line _
-    if (t0) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t1 = lyr_std_io_pool();
-#line _
-    t2 = call;
-#line _
-    t3 = lyr_std_thread_Pool_spawn_int__never__f1cbb194(t1, t2);
-#line _
-    task = t3;
-#line _
-    t4 = task;
-#line _
-    t5 = lyr_std_task_Task_int__awaitThrough_329c560e(t4, &lyr_e);
-#line _
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4;
-bb2:;
-#line _
-    t6 = call;
-#line _
-    t7 = t6.fn(t6.env, NULL);
-#line _
-    return t7;
-bb3:;
-#line _
-    lyr_panic_error(lyr_e, lyr_error_message);
-bb4:;
-#line _
-    return t5;
+    bb3:; lyr_panic_error(lyr_e, lyr_error_message); bb4:; return t5;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_sleep(lyr_ty_std_time_Duration d, LyrErr **lyr_err) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = NULL; LYR_NODEBUG int64_t t2 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    bb0:; t0 = lyr_std_task_here(); t1 = &d; t2 = lyr_std_time_Duration_nanos(t1); lyr_std_task_Scheduler_sleep(t0, t2, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = NULL;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-bb0:;
-#line _
-    t0 = lyr_std_task_here();
-#line _
-    t1 = &d;
-#line _
-    t2 = lyr_std_time_Duration_nanos(t1);
-#line _
-    lyr_std_task_Scheduler_sleep(t0, t2, &lyr_e);
-#line _
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line _
-    *lyr_err = lyr_e; return;
-bb2:;
-#line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_yieldNow(LyrErr **lyr_err) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    bb0:; t0 = lyr_std_task_here(); lyr_std_task_Scheduler_yieldNow(t0, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
-bb0:;
-#line _
-    t0 = lyr_std_task_here();
-#line _
-    lyr_std_task_Scheduler_yieldNow(t0, &lyr_e);
-#line _
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line _
-    *lyr_err = lyr_e; return;
-bb2:;
-#line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_spawnDetached(lyr_fn_to_void body) {
 #line _
-    LYR_STACK_CHECK();
-#line _
-    lyr_fn_to_void run = {0};
-#line _
-    lyr_ty_std_task_Scheduler *s = NULL;
+    LYR_STACK_CHECK(); lyr_fn_to_void run = {0}; lyr_ty_std_task_Scheduler *s = NULL;
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error t23_s = {0};
 #line _
-    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void t24_s = {0};
+    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void t24_s = {0}; LYR_NODEBUG lyr_fn_to_void t0 = {0};
 #line _
-    LYR_NODEBUG lyr_fn_to_void t0 = {0};
+    LYR_NODEBUG lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *t1 = NULL; LYR_NODEBUG lyr_fn_to_void t2 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t2 = {0};
+    LYR_NODEBUG lyr_fn_to_void t5 = {0}; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG LyrCoro *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG uint8_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t5 = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG int64_t t6 = 0;
+    LYR_NODEBUG uint8_t t15 = 0; LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    LYR_NODEBUG LyrCoro *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG uint8_t t12 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t15 = 0;
-#line _
-    LYR_NODEBUG int64_t t16 = 0;
-#line _
-    LYR_NODEBUG int64_t t17 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG uint8_t t22 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL; LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG uint8_t t22 = 0;
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error *t23 = &t23_s;
 #line _
     LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t24 = &t24_s;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t25 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL; LYR_NODEBUG uint8_t t28 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t28 = 0;
+    LYR_NODEBUG uint8_t t31 = 0; LYR_NODEBUG uint8_t t32 = 0; LYR_NODEBUG lyr_ty_std_task_Hold *t33 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Hold *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
+    bb0:; t0 = body; t1 = (lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_spawnDetached__fe42ea03); LYR_WRITE_BARRIER_VALUE(t1, &t1->body, t0); t2 = (lyr_fn_to_void){ lyr_std_task_spawnDetached__lambda17__b04d81cb, t1 }; run = t2;
 #line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-bb0:;
-#line _
-    t0 = body;
-#line _
-    t1 = (lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_spawnDetached__fe42ea03);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t1, &t1->body, t0);
-#line _
-    t2 = (lyr_fn_to_void){ lyr_std_task_spawnDetached__lambda17__b04d81cb, t1 };
-#line _
-    run = t2;
-#line _
-    t3 = lyr_std_task_here();
-#line _
-    s = t3;
-#line _
-    t4 = s;
-#line _
-    t5 = run;
-#line _
-    t6 = (int64_t)INT64_C(0);
-#line _
-    t7 = LYR_TASK_START(t5, t6);
-#line _
-    t8 = s;
+    t3 = lyr_std_task_here(); s = t3;
+    t4 = s; t5 = run; t6 = (int64_t)INT64_C(0); t7 = LYR_TASK_START(t5, t6); t8 = s;
 #line _
     t9 = NULL;
-#line _
     t10 = NULL;
 #line _
     t11 = (int64_t)INT64_C(0);
 #line _
     t12 = 0;
-#line _
     t13 = NULL;
-#line _
     t14 = NULL;
 #line _
     t15 = 0;
-#line _
     t16 = (int64_t)INT64_C(0);
-#line _
     t17 = (int64_t)INT64_C(0);
 #line _
     t18 = NULL;
-#line _
     t19 = NULL;
-#line _
     t20 = NULL;
-#line _
     t21 = (int64_t)INT64_C(0);
 #line _
     t22 = 0;
@@ -2311,15 +1228,11 @@ bb0:;
     t24_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){0}; t24 = &t24_s;
 #line _
     t25 = NULL;
-#line _
     t26 = NULL;
-#line _
     t27 = NULL;
 #line _
     t28 = 0;
-#line _
     t29 = NULL;
-#line _
     t30 = NULL;
 #line _
     t31 = 0;
@@ -2327,68 +1240,9 @@ bb0:;
     t32 = 0;
 #line _
     t33 = NULL;
-#line _
     t34 = NULL;
 #line _
-    t35 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->body, t7);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->home, t8);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->next, t9);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->prev, t10);
-#line _
-    t35->state = t11;
-#line _
-    t35->listed = t12;
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->listNext, t13);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->listPrev, t14);
-#line _
-    t35->asleep = t15;
-#line _
-    t35->deadline = t16;
-#line _
-    t35->order = t17;
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->left, t18);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->right, t19);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->up, t20);
-#line _
-    t35->rank = t21;
-#line _
-    t35->cancelled = t22;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t35, &t35->stashed, *t23);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t35, &t35->onPanic, *t24);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->scope, t25);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->nextChild, t26);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->prevChild, t27);
-#line _
-    t35->live = t28;
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->liveNext, t29);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->livePrev, t30);
-#line _
-    t35->stuck = t31;
-#line _
-    t35->awaits = t32;
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->holds, t33);
-#line _
-    LYR_WRITE_BARRIER(t35, &t35->spareHold, t34);
-#line _
-    lyr_std_task_Scheduler_ready(t4, t35);
+    t35 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context); LYR_WRITE_BARRIER(t35, &t35->body, t7); LYR_WRITE_BARRIER(t35, &t35->home, t8); LYR_WRITE_BARRIER(t35, &t35->next, t9); LYR_WRITE_BARRIER(t35, &t35->prev, t10); t35->state = t11; t35->listed = t12; LYR_WRITE_BARRIER(t35, &t35->listNext, t13); LYR_WRITE_BARRIER(t35, &t35->listPrev, t14); t35->asleep = t15; t35->deadline = t16; t35->order = t17; LYR_WRITE_BARRIER(t35, &t35->left, t18); LYR_WRITE_BARRIER(t35, &t35->right, t19); LYR_WRITE_BARRIER(t35, &t35->up, t20); t35->rank = t21; t35->cancelled = t22; LYR_WRITE_BARRIER_VALUE(t35, &t35->stashed, *t23); LYR_WRITE_BARRIER_VALUE(t35, &t35->onPanic, *t24); LYR_WRITE_BARRIER(t35, &t35->scope, t25); LYR_WRITE_BARRIER(t35, &t35->nextChild, t26); LYR_WRITE_BARRIER(t35, &t35->prevChild, t27); t35->live = t28; LYR_WRITE_BARRIER(t35, &t35->liveNext, t29); LYR_WRITE_BARRIER(t35, &t35->livePrev, t30); t35->stuck = t31; t35->awaits = t32; LYR_WRITE_BARRIER(t35, &t35->holds, t33); LYR_WRITE_BARRIER(t35, &t35->spareHold, t34); lyr_std_task_Scheduler_ready(t4, t35);
 #line _
     return;
 }
@@ -2396,56 +1250,20 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_enlist(lyr_ty_std_task_Scheduler *s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *mine = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *mine = NULL;
+    LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Living *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
-bb0:;
-#line _
-    t0 = lyr_c_lyr_task_scheduler();
-#line _
-    t1 = (uint8_t)(t0 != NULL);
-#line _
-    if (t1) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t2 = t0;
-#line _
-    mine = t2;
-#line _
-    goto bb3;
-bb2:;
+    bb0:; t0 = lyr_c_lyr_task_scheduler(); t1 = (uint8_t)(t0 != NULL); if (t1) goto bb1; else goto bb2; bb1:; t2 = t0; mine = t2; goto bb3; bb2:; goto bb4;
+    bb3:; t3 = lyr_g_std_task_living; t4 = mine; lyr_std_task_Living_join(t3, t4);
 #line _
     goto bb4;
-bb3:;
 #line _
-    t3 = lyr_g_std_task_living;
-#line _
-    t4 = mine;
-#line _
-    lyr_std_task_Living_join(t3, t4);
-#line _
-    goto bb4;
-bb4:;
-#line _
-    t5 = lyr_g_std_task_living;
-#line _
-    t6 = s;
-#line _
-    lyr_std_task_Living_join(t5, t6);
+    bb4:; t5 = lyr_g_std_task_living; t6 = s; lyr_std_task_Living_join(t5, t6);
 #line _
     return;
 }
@@ -2453,720 +1271,198 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 lyr_ty_std_task_Scheduler * lyr_std_task_here(void) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Scheduler *l0__coalesce0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *l0__coalesce0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t1 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG LyrStr *t3 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
-bb0:;
 #line _
-    t0 = lyr_c_lyr_task_scheduler();
-#line _
-    t1 = (uint8_t)(t0 != NULL);
-#line _
-    if (t1) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t2 = t0;
-#line _
-    l0__coalesce0 = t2;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t3 = (LyrStr *)&lyr_lit10;
-#line _
-    lyr_c_lyr_panic_message(t3);
-#line _
-    LYR_UNREACHABLE();
-bb3:;
-#line _
-    t4 = l0__coalesce0;
-#line _
-    return t4;
+    bb0:; t0 = lyr_c_lyr_task_scheduler(); t1 = (uint8_t)(t0 != NULL); if (t1) goto bb1; else goto bb2; bb1:; t2 = t0; l0__coalesce0 = t2; goto bb3; bb2:; t3 = (LyrStr *)&lyr_lit10; lyr_c_lyr_panic_message(t3); LYR_UNREACHABLE(); bb3:; t4 = l0__coalesce0; return t4;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static lyr_ty_std_task_Context * lyr_std_task_merge(lyr_ty_std_task_Context *a, lyr_ty_std_task_Context *b) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG uint8_t l2__or0 = 0; LYR_NODEBUG uint8_t l3__and1 = 0;
 #line _
-    LYR_NODEBUG uint8_t l2__or0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG uint8_t l3__and1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t5 = 0; LYR_NODEBUG uint8_t t6 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL; LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG uint8_t t16 = 0;
 #line _
-    LYR_NODEBUG uint8_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG int64_t t19 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL; LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG uint8_t t23 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG int64_t t26 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL; LYR_NODEBUG int64_t t29 = 0; LYR_NODEBUG uint8_t t30 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG uint8_t t31 = 0; LYR_NODEBUG uint8_t t32 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
 #line _
-    LYR_NODEBUG int64_t t12 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL;
 #line _
-    LYR_NODEBUG int64_t t15 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t16 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t43 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t44 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
+    bb0:; t0 = a; t1 = (uint8_t)(t0 != NULL); t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; t3 = b; return t3;
 #line _
-    LYR_NODEBUG int64_t t19 = 0;
+    bb2:; t4 = b; t5 = (uint8_t)(t4 != NULL); t6 = (uint8_t)!t5; if (t6) goto bb3; else goto bb4;
+    bb3:; t7 = a; t8 = t7; t9 = t8; return t9;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
+    bb4:; t10 = b; t11 = t10; t12 = t11->deadline; t13 = a; t14 = t13; t15 = t14->deadline; t16 = (uint8_t)(t12 < t15); l2__or0 = t16; if (t16) goto bb6; else goto bb5; bb5:; t17 = b; t18 = t17; t19 = t18->deadline; t20 = a; t21 = t20; t22 = t21->deadline; t23 = (uint8_t)(t19 == t22); l3__and1 = t23; if (t23) goto bb7; else goto bb8; bb6:; LYR_LOOP_POLL(lyr_poll); t32 = l2__or0; if (t32) goto bb9; else goto bb10; bb7:; t24 = b; t25 = t24; t26 = t25->order; t27 = a; t28 = t27; t29 = t28->order; t30 = (uint8_t)(t26 < t29); l3__and1 = t30; goto bb8; bb8:; t31 = l3__and1; l2__or0 = t31; goto bb6;
+    bb9:; t33 = b; t34 = t33; t35 = a; t36 = t35; t37 = lyr_std_task_meld(t34, t36); t38 = t37; return t38;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG uint8_t t23 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG int64_t t26 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-#line _
-    LYR_NODEBUG int64_t t29 = 0;
-#line _
-    LYR_NODEBUG uint8_t t30 = 0;
-#line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t43 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t44 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = a;
-#line _
-    t1 = (uint8_t)(t0 != NULL);
-#line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = b;
-#line _
-    return t3;
-bb2:;
-#line _
-    t4 = b;
-#line _
-    t5 = (uint8_t)(t4 != NULL);
-#line _
-    t6 = (uint8_t)!t5;
-#line _
-    if (t6) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t7 = a;
-#line _
-    t8 = t7;
-#line _
-    t9 = t8;
-#line _
-    return t9;
-bb4:;
-#line _
-    t10 = b;
-#line _
-    t11 = t10;
-#line _
-    t12 = t11->deadline;
-#line _
-    t13 = a;
-#line _
-    t14 = t13;
-#line _
-    t15 = t14->deadline;
-#line _
-    t16 = (uint8_t)(t12 < t15);
-#line _
-    l2__or0 = t16;
-#line _
-    if (t16) goto bb6; else goto bb5;
-bb5:;
-#line _
-    t17 = b;
-#line _
-    t18 = t17;
-#line _
-    t19 = t18->deadline;
-#line _
-    t20 = a;
-#line _
-    t21 = t20;
-#line _
-    t22 = t21->deadline;
-#line _
-    t23 = (uint8_t)(t19 == t22);
-#line _
-    l3__and1 = t23;
-#line _
-    if (t23) goto bb7; else goto bb8;
-bb6:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t32 = l2__or0;
-#line _
-    if (t32) goto bb9; else goto bb10;
-bb7:;
-#line _
-    t24 = b;
-#line _
-    t25 = t24;
-#line _
-    t26 = t25->order;
-#line _
-    t27 = a;
-#line _
-    t28 = t27;
-#line _
-    t29 = t28->order;
-#line _
-    t30 = (uint8_t)(t26 < t29);
-#line _
-    l3__and1 = t30;
-#line _
-    goto bb8;
-bb8:;
-#line _
-    t31 = l3__and1;
-#line _
-    l2__or0 = t31;
-#line _
-    goto bb6;
-bb9:;
-#line _
-    t33 = b;
-#line _
-    t34 = t33;
-#line _
-    t35 = a;
-#line _
-    t36 = t35;
-#line _
-    t37 = lyr_std_task_meld(t34, t36);
-#line _
-    t38 = t37;
-#line _
-    return t38;
-bb10:;
-#line _
-    t39 = a;
-#line _
-    t40 = t39;
-#line _
-    t41 = b;
-#line _
-    t42 = t41;
-#line _
-    t43 = lyr_std_task_meld(t40, t42);
-#line _
-    t44 = t43;
-#line _
-    return t44;
+    bb10:; t39 = a; t40 = t39; t41 = b; t42 = t41; t43 = lyr_std_task_meld(t40, t42); t44 = t43; return t44;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static lyr_ty_std_task_Context * lyr_std_task_meld(lyr_ty_std_task_Context *top, lyr_ty_std_task_Context *other) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *below = NULL; lyr_ty_std_task_Context *b = NULL; int64_t l = 0;
 #line _
-    lyr_ty_std_task_Context *below = NULL;
+    int64_t r = 0; lyr_ty_std_task_Context *swap = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *b = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    int64_t l = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    int64_t r = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    lyr_ty_std_task_Context *swap = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG int64_t t19 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG int64_t t20 = 0; LYR_NODEBUG uint8_t t21 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL; LYR_NODEBUG int64_t t30 = 0; LYR_NODEBUG int64_t t31 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG int64_t t32 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL; LYR_NODEBUG int64_t t34 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG int64_t t35 = 0; LYR_NODEBUG int64_t t36 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG int64_t t15 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG int64_t t18 = 0;
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
-#line _
-    LYR_NODEBUG int64_t t20 = 0;
-#line _
-    LYR_NODEBUG uint8_t t21 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL;
-#line _
-    LYR_NODEBUG int64_t t30 = 0;
-#line _
-    LYR_NODEBUG int64_t t31 = 0;
-#line _
-    LYR_NODEBUG int64_t t32 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
-#line _
-    LYR_NODEBUG int64_t t34 = 0;
-#line _
-    LYR_NODEBUG int64_t t35 = 0;
-#line _
-    LYR_NODEBUG int64_t t36 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-bb0:;
-#line _
-    t0 = top;
-#line _
-    t1 = t0->right;
-#line _
-    t2 = other;
-#line _
-    t3 = t2;
-#line _
-    t4 = lyr_std_task_merge(t1, t3);
-#line _
-    below = t4;
-#line _
-    t5 = below;
-#line _
-    t6 = (uint8_t)(t5 != NULL);
-#line _
-    if (t6) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t7 = t5;
-#line _
-    b = t7;
-#line _
-    goto bb3;
-bb2:;
+    bb0:; t0 = top; t1 = t0->right; t2 = other; t3 = t2; t4 = lyr_std_task_merge(t1, t3); below = t4;
+    t5 = below; t6 = (uint8_t)(t5 != NULL); if (t6) goto bb1; else goto bb2; bb1:; t7 = t5; b = t7; goto bb3; bb2:; goto bb4;
+    bb3:; t8 = b; t9 = top; t10 = t9; LYR_WRITE_BARRIER(t8, &t8->up, t10);
 #line _
     goto bb4;
-bb3:;
 #line _
-    t8 = b;
-#line _
-    t9 = top;
-#line _
-    t10 = t9;
-#line _
-    LYR_WRITE_BARRIER(t8, &t8->up, t10);
-#line _
-    goto bb4;
-bb4:;
-#line _
-    t11 = top;
-#line _
-    t12 = below;
-#line _
-    LYR_WRITE_BARRIER(t11, &t11->right, t12);
-#line _
-    t13 = top;
-#line _
-    t14 = t13->left;
-#line _
-    t15 = lyr_std_task_rankOf(t14);
-#line _
-    l = t15;
-#line _
-    t16 = top;
-#line _
-    t17 = t16->right;
-#line _
-    t18 = lyr_std_task_rankOf(t17);
-#line _
-    r = t18;
-#line _
-    t19 = l;
-#line _
-    t20 = r;
-#line _
-    t21 = (uint8_t)(t19 < t20);
-#line _
-    if (t21) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t22 = top;
-#line _
-    t23 = t22->left;
-#line _
-    swap = t23;
-#line _
-    t24 = top;
-#line _
-    t25 = top;
-#line _
-    t26 = t25->right;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->left, t26);
-#line _
-    t27 = top;
-#line _
-    t28 = swap;
-#line _
-    LYR_WRITE_BARRIER(t27, &t27->right, t28);
-#line _
-    t29 = top;
-#line _
-    t30 = l;
-#line _
-    t31 = (int64_t)INT64_C(1);
-#line _
-    t32 = LYR_CHECKED_ADD(t30, t31);
-#line _
-    t29->rank = t32;
+    bb4:; t11 = top; t12 = below; LYR_WRITE_BARRIER(t11, &t11->right, t12);
+    t13 = top; t14 = t13->left; t15 = lyr_std_task_rankOf(t14); l = t15;
+    t16 = top; t17 = t16->right; t18 = lyr_std_task_rankOf(t17); r = t18;
+    t19 = l; t20 = r; t21 = (uint8_t)(t19 < t20); if (t21) goto bb5; else goto bb6;
+    bb5:; t22 = top; t23 = t22->left; swap = t23;
+    t24 = top; t25 = top; t26 = t25->right; LYR_WRITE_BARRIER(t24, &t24->left, t26);
+    t27 = top; t28 = swap; LYR_WRITE_BARRIER(t27, &t27->right, t28);
+    t29 = top; t30 = l; t31 = (int64_t)INT64_C(1); t32 = LYR_CHECKED_ADD(t30, t31); t29->rank = t32;
 #line _
     goto bb7;
-bb6:;
 #line _
-    t33 = top;
-#line _
-    t34 = r;
-#line _
-    t35 = (int64_t)INT64_C(1);
-#line _
-    t36 = LYR_CHECKED_ADD(t34, t35);
-#line _
-    t33->rank = t36;
+    bb6:; t33 = top; t34 = r; t35 = (int64_t)INT64_C(1); t36 = LYR_CHECKED_ADD(t34, t35); t33->rank = t36;
 #line _
     goto bb7;
-bb7:;
 #line _
-    t37 = top;
-#line _
-    return t37;
+    bb7:; t37 = top; return t37;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_fixRanks(lyr_ty_std_task_Context *from) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *at = NULL; lyr_ty_std_task_Context *n = NULL; int64_t l = 0;
 #line _
-    lyr_ty_std_task_Context *at = NULL;
+    int64_t r = 0; lyr_ty_std_task_Context *swap = NULL; int64_t rank = 0; LYR_NODEBUG int64_t l7__if0 = 0;
 #line _
-    lyr_ty_std_task_Context *n = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
 #line _
-    int64_t l = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    int64_t r = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
 #line _
-    lyr_ty_std_task_Context *swap = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL; LYR_NODEBUG int64_t t7 = 0;
 #line _
-    int64_t rank = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
 #line _
-    LYR_NODEBUG int64_t l7__if0 = 0;
+    LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t13 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG uint8_t t23 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG int64_t t24 = 0; LYR_NODEBUG int64_t t25 = 0; LYR_NODEBUG int64_t t26 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG int64_t t28 = 0; LYR_NODEBUG int64_t t29 = 0;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL; LYR_NODEBUG int64_t t31 = 0; LYR_NODEBUG uint8_t t32 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL; LYR_NODEBUG int64_t t34 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG uint8_t t13 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG uint8_t t23 = 0;
-#line _
-    LYR_NODEBUG int64_t t24 = 0;
-#line _
-    LYR_NODEBUG int64_t t25 = 0;
-#line _
-    LYR_NODEBUG int64_t t26 = 0;
-#line _
-    LYR_NODEBUG int64_t t27 = 0;
-#line _
-    LYR_NODEBUG int64_t t28 = 0;
-#line _
-    LYR_NODEBUG int64_t t29 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
-#line _
-    LYR_NODEBUG int64_t t31 = 0;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
-#line _
-    LYR_NODEBUG int64_t t34 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = from;
+    bb0:; t0 = from; t1 = t0; at = t1;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = at; t3 = (uint8_t)(t2 != NULL); if (t3) goto bb2; else goto bb3; bb2:; t4 = t2; n = t4; goto bb4;
 #line _
-    t1 = t0;
+    bb3:; return;
 #line _
-    at = t1;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t2 = at;
-#line _
-    t3 = (uint8_t)(t2 != NULL);
-#line _
-    if (t3) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t4 = t2;
-#line _
-    n = t4;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t5 = n;
-#line _
-    t6 = t5->left;
-#line _
-    t7 = lyr_std_task_rankOf(t6);
-#line _
-    l = t7;
-#line _
-    t8 = n;
-#line _
-    t9 = t8->right;
-#line _
-    t10 = lyr_std_task_rankOf(t9);
-#line _
-    r = t10;
-#line _
-    t11 = l;
-#line _
-    t12 = r;
-#line _
-    t13 = (uint8_t)(t11 < t12);
-#line _
-    if (t13) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t14 = n;
-#line _
-    t15 = t14->left;
-#line _
-    swap = t15;
-#line _
-    t16 = n;
-#line _
-    t17 = n;
-#line _
-    t18 = t17->right;
-#line _
-    LYR_WRITE_BARRIER(t16, &t16->left, t18);
-#line _
-    t19 = n;
-#line _
-    t20 = swap;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->right, t20);
+    bb4:; t5 = n; t6 = t5->left; t7 = lyr_std_task_rankOf(t6); l = t7;
+    t8 = n; t9 = t8->right; t10 = lyr_std_task_rankOf(t9); r = t10;
+    t11 = l; t12 = r; t13 = (uint8_t)(t11 < t12); if (t13) goto bb5; else goto bb6;
+    bb5:; t14 = n; t15 = t14->left; swap = t15;
+    t16 = n; t17 = n; t18 = t17->right; LYR_WRITE_BARRIER(t16, &t16->left, t18);
+    t19 = n; t20 = swap; LYR_WRITE_BARRIER(t19, &t19->right, t20);
 #line _
     goto bb6;
-bb6:;
 #line _
-    t21 = l;
+    bb6:; t21 = l; t22 = r; t23 = (uint8_t)(t21 < t22); if (t23) goto bb7; else goto bb8; bb7:; t24 = l; l7__if0 = t24; goto bb9; bb8:; t25 = r; l7__if0 = t25; goto bb9; bb9:; t26 = l7__if0; t27 = (int64_t)INT64_C(1); t28 = LYR_CHECKED_ADD(t26, t27); rank = t28;
+    t29 = rank; t30 = n; t31 = t30->rank; t32 = (uint8_t)(t29 == t31); if (t32) goto bb10; else goto bb11;
+    bb10:; return;
 #line _
-    t22 = r;
-#line _
-    t23 = (uint8_t)(t21 < t22);
-#line _
-    if (t23) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t24 = l;
-#line _
-    l7__if0 = t24;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    t25 = r;
-#line _
-    l7__if0 = t25;
-#line _
-    goto bb9;
-bb9:;
-#line _
-    t26 = l7__if0;
-#line _
-    t27 = (int64_t)INT64_C(1);
-#line _
-    t28 = LYR_CHECKED_ADD(t26, t27);
-#line _
-    rank = t28;
-#line _
-    t29 = rank;
-#line _
-    t30 = n;
-#line _
-    t31 = t30->rank;
-#line _
-    t32 = (uint8_t)(t29 == t31);
-#line _
-    if (t32) goto bb10; else goto bb11;
-bb10:;
-#line _
-    return;
-bb11:;
-#line _
-    t33 = n;
-#line _
-    t34 = rank;
-#line _
-    t33->rank = t34;
-#line _
-    t35 = n;
-#line _
-    t36 = t35->up;
-#line _
-    at = t36;
+    bb11:; t33 = n; t34 = rank; t33->rank = t34;
+    t35 = n; t36 = t35->up; at = t36;
 #line _
     goto bb1;
 }
@@ -3174,356 +1470,146 @@ bb11:;
 #line _ "stdlib5/std/task.lyr"
 static int64_t lyr_std_task_rankOf(lyr_ty_std_task_Context *c) {
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG int64_t t6 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    bb0:; t0 = c; t1 = (uint8_t)(t0 != NULL); t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; t3 = (int64_t)INT64_C(0); return t3;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = (uint8_t)(t0 != NULL);
-#line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = (int64_t)INT64_C(0);
-#line _
-    return t3;
-bb2:;
-#line _
-    t4 = c;
-#line _
-    t5 = t4;
-#line _
-    t6 = t5->rank;
-#line _
-    return t6;
+    bb2:; t4 = c; t5 = t4; t6 = t5->rank; return t6;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_runMain(LyrCoro *l0_main) {
 #line _
-    LYR_STACK_CHECK();
-#line _
-    lyr_ty_std_task_Scheduler *s = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error t51_s = {0};
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *s = NULL; LYR_NODEBUG lyr_opt_iface14_std_core_Error t51_s = {0};
 #line _
     LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void t52_s = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG uint8_t t5 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG int64_t t9 = 0;
 #line _
-    LYR_NODEBUG uint8_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG uint8_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG LyrArr *t17 = NULL; LYR_NODEBUG LyrArr *t18 = NULL; LYR_NODEBUG LyrArr *t19 = NULL;
 #line _
-    LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG LyrArr *t20 = NULL; LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG int64_t t22 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG int64_t t23 = 0; LYR_NODEBUG int64_t t24 = 0; LYR_NODEBUG int64_t t25 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG int64_t t26 = 0; LYR_NODEBUG LyrArr *t27 = NULL; LYR_NODEBUG int64_t t28 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
+    LYR_NODEBUG LyrArr *t29 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t30 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t13 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t31 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t14 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t33 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
+    LYR_NODEBUG LyrCoro *t35 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t17 = NULL;
+    LYR_NODEBUG int64_t t39 = 0; LYR_NODEBUG uint8_t t40 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t18 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL; LYR_NODEBUG uint8_t t43 = 0; LYR_NODEBUG int64_t t44 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t19 = NULL;
+    LYR_NODEBUG int64_t t45 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t20 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t47 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t48 = NULL;
 #line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG int64_t t23 = 0;
-#line _
-    LYR_NODEBUG int64_t t24 = 0;
-#line _
-    LYR_NODEBUG int64_t t25 = 0;
-#line _
-    LYR_NODEBUG int64_t t26 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t27 = NULL;
-#line _
-    LYR_NODEBUG int64_t t28 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t31 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL;
-#line _
-    LYR_NODEBUG LyrCoro *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
-#line _
-    LYR_NODEBUG int64_t t39 = 0;
-#line _
-    LYR_NODEBUG uint8_t t40 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t43 = 0;
-#line _
-    LYR_NODEBUG int64_t t44 = 0;
-#line _
-    LYR_NODEBUG int64_t t45 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t47 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t48 = NULL;
-#line _
-    LYR_NODEBUG int64_t t49 = 0;
-#line _
-    LYR_NODEBUG uint8_t t50 = 0;
+    LYR_NODEBUG int64_t t49 = 0; LYR_NODEBUG uint8_t t50 = 0;
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error *t51 = &t51_s;
 #line _
     LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t52 = &t52_s;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t53 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t53 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t54 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t54 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t55 = NULL; LYR_NODEBUG uint8_t t56 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t55 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t57 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t58 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t56 = 0;
+    LYR_NODEBUG uint8_t t59 = 0; LYR_NODEBUG uint8_t t60 = 0; LYR_NODEBUG lyr_ty_std_task_Hold *t61 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t57 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Hold *t62 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t63 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t58 = NULL;
+    LYR_NODEBUG LyrCoro *t64 = NULL; LYR_NODEBUG uint8_t t65 = 0; LYR_NODEBUG uint8_t t66 = 0;
 #line _
-    LYR_NODEBUG uint8_t t59 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t67 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t68 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t60 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t69 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t61 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t62 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t63 = NULL;
-#line _
-    LYR_NODEBUG LyrCoro *t64 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t65 = 0;
-#line _
-    LYR_NODEBUG uint8_t t66 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t67 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t68 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t69 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = NULL;
-#line _
+    bb0:; t0 = NULL;
     t1 = NULL;
-#line _
     t2 = NULL;
-#line _
     t3 = (int64_t)INT64_C(0);
-#line _
     t4 = NULL;
 #line _
     t5 = 0;
 #line _
-    t6 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t6->held = t5;
-#line _
+    t6 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t6->held = t5;
     t7 = NULL;
-#line _
     t8 = NULL;
-#line _
     t9 = (int64_t)INT64_C(0);
 #line _
     t10 = NULL;
 #line _
     t11 = NULL;
-#line _
     t12 = NULL;
 #line _
     t13 = 0;
 #line _
     t14 = 0;
-#line _
     t15 = NULL;
-#line _
     t16 = NULL;
 #line _
     t17 = NULL;
 #line _
     t18 = lyr_alloc_array(&lyr_desc_arr_opt_ref16_std_task_Context, 0);
-#line _
     t19 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t20 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t21 = (int64_t)INT64_C(0);
-#line _
     t22 = (int64_t)INT64_C(0);
-#line _
     t23 = (int64_t)INT64_C(0);
-#line _
     t24 = (int64_t)INT64_C(0);
-#line _
     t25 = (int64_t)INT64_C(0);
+    t26 = (int64_t)INT64_C(0); t27 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t27, int64_t)[0] = t26; t28 = (int64_t)INT64_C(64); t29 = lyr_arr_repeat(&lyr_desc_arr_i64, t27, t28);
 #line _
-    t26 = (int64_t)INT64_C(0);
-#line _
-    t27 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t27, int64_t)[0] = t26;
-#line _
-    t28 = (int64_t)INT64_C(64);
-#line _
-    t29 = lyr_arr_repeat(&lyr_desc_arr_i64, t27, t28);
-#line _
-    t30 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->first, t0);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->last, t1);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->sleepers, t2);
-#line _
-    t30->fallenAsleep = t3;
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->running, t4);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->inboxLock, t6);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->inboxFirst, t7);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->inboxLast, t8);
-#line _
-    t30->poller = t9;
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->pollerWaiter, t10);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->liveFirst, t11);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->liveLast, t12);
-#line _
-    t30->ending = t13;
-#line _
-    t30->joined = t14;
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->nextLiving, t15);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->prevLiving, t16);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->randomState, t17);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->ioWaiting, t18);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->ioTokens, t19);
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->ioFree, t20);
-#line _
-    t30->ioFreeTop = t21;
-#line _
-    t30->ioMade = t22;
-#line _
-    t30->ioCount = t23;
-#line _
-    t30->ioNext = t24;
-#line _
-    t30->turns = t25;
-#line _
-    LYR_WRITE_BARRIER(t30, &t30->ioFired, t29);
-#line _
-    s = t30;
-#line _
-    t31 = s;
-#line _
-    t32 = t31;
-#line _
-    lyr_c_lyr_task_set_scheduler(t32);
-#line _
-    t33 = s;
-#line _
-    lyr_std_task_Scheduler_started(t33);
-#line _
-    t34 = s;
-#line _
-    t35 = l0_main;
-#line _
-    t36 = s;
+    t30 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler); LYR_WRITE_BARRIER(t30, &t30->first, t0); LYR_WRITE_BARRIER(t30, &t30->last, t1); LYR_WRITE_BARRIER(t30, &t30->sleepers, t2); t30->fallenAsleep = t3; LYR_WRITE_BARRIER(t30, &t30->running, t4); LYR_WRITE_BARRIER(t30, &t30->inboxLock, t6); LYR_WRITE_BARRIER(t30, &t30->inboxFirst, t7); LYR_WRITE_BARRIER(t30, &t30->inboxLast, t8); t30->poller = t9; LYR_WRITE_BARRIER(t30, &t30->pollerWaiter, t10); LYR_WRITE_BARRIER(t30, &t30->liveFirst, t11); LYR_WRITE_BARRIER(t30, &t30->liveLast, t12); t30->ending = t13; t30->joined = t14; LYR_WRITE_BARRIER(t30, &t30->nextLiving, t15); LYR_WRITE_BARRIER(t30, &t30->prevLiving, t16); LYR_WRITE_BARRIER(t30, &t30->randomState, t17); LYR_WRITE_BARRIER(t30, &t30->ioWaiting, t18); LYR_WRITE_BARRIER(t30, &t30->ioTokens, t19); LYR_WRITE_BARRIER(t30, &t30->ioFree, t20); t30->ioFreeTop = t21; t30->ioMade = t22; t30->ioCount = t23; t30->ioNext = t24; t30->turns = t25; LYR_WRITE_BARRIER(t30, &t30->ioFired, t29); s = t30;
+    t31 = s; t32 = t31; lyr_c_lyr_task_set_scheduler(t32);
+    t33 = s; lyr_std_task_Scheduler_started(t33);
+    t34 = s; t35 = l0_main; t36 = s;
 #line _
     t37 = NULL;
-#line _
     t38 = NULL;
 #line _
     t39 = (int64_t)INT64_C(0);
 #line _
     t40 = 0;
-#line _
     t41 = NULL;
-#line _
     t42 = NULL;
 #line _
     t43 = 0;
-#line _
     t44 = (int64_t)INT64_C(0);
-#line _
     t45 = (int64_t)INT64_C(0);
 #line _
     t46 = NULL;
-#line _
     t47 = NULL;
-#line _
     t48 = NULL;
-#line _
     t49 = (int64_t)INT64_C(0);
 #line _
     t50 = 0;
@@ -3533,15 +1619,11 @@ bb0:;
     t52_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){0}; t52 = &t52_s;
 #line _
     t53 = NULL;
-#line _
     t54 = NULL;
-#line _
     t55 = NULL;
 #line _
     t56 = 0;
-#line _
     t57 = NULL;
-#line _
     t58 = NULL;
 #line _
     t59 = 0;
@@ -3549,95 +1631,16 @@ bb0:;
     t60 = 0;
 #line _
     t61 = NULL;
-#line _
     t62 = NULL;
 #line _
-    t63 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->body, t35);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->home, t36);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->next, t37);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->prev, t38);
-#line _
-    t63->state = t39;
-#line _
-    t63->listed = t40;
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->listNext, t41);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->listPrev, t42);
-#line _
-    t63->asleep = t43;
-#line _
-    t63->deadline = t44;
-#line _
-    t63->order = t45;
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->left, t46);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->right, t47);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->up, t48);
-#line _
-    t63->rank = t49;
-#line _
-    t63->cancelled = t50;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t63, &t63->stashed, *t51);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t63, &t63->onPanic, *t52);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->scope, t53);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->nextChild, t54);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->prevChild, t55);
-#line _
-    t63->live = t56;
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->liveNext, t57);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->livePrev, t58);
-#line _
-    t63->stuck = t59;
-#line _
-    t63->awaits = t60;
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->holds, t61);
-#line _
-    LYR_WRITE_BARRIER(t63, &t63->spareHold, t62);
-#line _
-    lyr_std_task_Scheduler_ready(t34, t63);
+    t63 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context); LYR_WRITE_BARRIER(t63, &t63->body, t35); LYR_WRITE_BARRIER(t63, &t63->home, t36); LYR_WRITE_BARRIER(t63, &t63->next, t37); LYR_WRITE_BARRIER(t63, &t63->prev, t38); t63->state = t39; t63->listed = t40; LYR_WRITE_BARRIER(t63, &t63->listNext, t41); LYR_WRITE_BARRIER(t63, &t63->listPrev, t42); t63->asleep = t43; t63->deadline = t44; t63->order = t45; LYR_WRITE_BARRIER(t63, &t63->left, t46); LYR_WRITE_BARRIER(t63, &t63->right, t47); LYR_WRITE_BARRIER(t63, &t63->up, t48); t63->rank = t49; t63->cancelled = t50; LYR_WRITE_BARRIER_VALUE(t63, &t63->stashed, *t51); LYR_WRITE_BARRIER_VALUE(t63, &t63->onPanic, *t52); LYR_WRITE_BARRIER(t63, &t63->scope, t53); LYR_WRITE_BARRIER(t63, &t63->nextChild, t54); LYR_WRITE_BARRIER(t63, &t63->prevChild, t55); t63->live = t56; LYR_WRITE_BARRIER(t63, &t63->liveNext, t57); LYR_WRITE_BARRIER(t63, &t63->livePrev, t58); t63->stuck = t59; t63->awaits = t60; LYR_WRITE_BARRIER(t63, &t63->holds, t61); LYR_WRITE_BARRIER(t63, &t63->spareHold, t62); lyr_std_task_Scheduler_ready(t34, t63);
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t64 = l0_main; t65 = (uint8_t)(lyr_coro_status(t64) == LYR_CORO_DONE); t66 = (uint8_t)!t65; if (t66) goto bb2; else goto bb3;
+    bb2:; t67 = s; lyr_std_task_Scheduler_step(t67);
 #line _
     goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t64 = l0_main;
-#line _
-    t65 = (uint8_t)(lyr_coro_status(t64) == LYR_CORO_DONE);
-#line _
-    t66 = (uint8_t)!t65;
-#line _
-    if (t66) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t67 = s;
-#line _
-    lyr_std_task_Scheduler_step(t67);
-#line _
-    goto bb1;
-bb3:;
-#line _
-    t68 = s;
-#line _
-    lyr_std_task_Scheduler_stopped(t68);
-#line _
-    t69 = NULL;
-#line _
-    lyr_c_lyr_task_set_scheduler(t69);
+    bb3:; t68 = s; lyr_std_task_Scheduler_stopped(t68);
+    t69 = NULL; lyr_c_lyr_task_set_scheduler(t69);
 #line _
     return;
 }
@@ -3646,72 +1649,30 @@ bb3:;
 LyrStr * lyr_std_task_Cancelled_message(lyr_ty_std_task_Cancelled *this) {
 #line _
     LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
 #line _
-    t0 = (LyrStr *)&lyr_lit11;
-#line _
-    return t0;
+    bb0:; t0 = (LyrStr *)&lyr_lit11; return t0;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_LockState_freeAlone(lyr_ty_std_task_LockState *this, lyr_ty_std_task_Scheduler *s, lyr_ty_std_task_PanicInfo *panic) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_LockState *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_LockState *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_LockState *t6 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t10 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = 0;
-#line _
-    t2->alone = t3;
-#line _
-    t4 = this;
-#line _
-    t5 = panic;
-#line _
-    lyr_std_task_LockState_poison(t4, t5);
-#line _
-    t6 = this;
-#line _
-    t7 = t6->waiters;
-#line _
-    t8 = s;
-#line _
-    lyr_std_task_Waiters_wakeAll(t7, t8);
-#line _
-    t9 = this;
-#line _
-    t10 = t9->guard;
-#line _
-    lyr_std_task_SpinLock_release(t10);
+    bb0:; t0 = this; t1 = t0->guard; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = 0; t2->alone = t3;
+    t4 = this; t5 = panic; lyr_std_task_LockState_poison(t4, t5);
+    t6 = this; t7 = t6->waiters; t8 = s; lyr_std_task_Waiters_wakeAll(t7, t8);
+    t9 = this; t10 = t9->guard; lyr_std_task_SpinLock_release(t10);
 #line _
     return;
 }
@@ -3719,116 +1680,33 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_LockState_freeShared(lyr_ty_std_task_LockState *this, lyr_ty_std_task_Scheduler *s, lyr_ty_std_task_PanicInfo *panic) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG uint8_t l3__or0 = 0; LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l3__or0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_LockState *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t8 = NULL; LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG uint8_t t11 = 0; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t12 = NULL; LYR_NODEBUG uint8_t t13 = 0;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
+    LYR_NODEBUG uint8_t t14 = 0; LYR_NODEBUG lyr_ty_std_task_LockState *t15 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t8 = NULL;
-#line _
-    LYR_NODEBUG int64_t t9 = 0;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG uint8_t t11 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t12 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t19 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = t2->readers;
-#line _
-    t4 = (int64_t)INT64_C(1);
-#line _
-    t5 = LYR_CHECKED_SUB(t3, t4);
-#line _
-    t2->readers = t5;
-#line _
-    t6 = this;
-#line _
-    t7 = panic;
-#line _
-    lyr_std_task_LockState_poison(t6, t7);
-#line _
-    t8 = this;
-#line _
-    t9 = t8->readers;
-#line _
-    t10 = (int64_t)INT64_C(0);
-#line _
-    t11 = (uint8_t)(t9 == t10);
-#line _
-    l3__or0 = t11;
-#line _
-    if (t11) goto bb2; else goto bb1;
-bb1:;
-#line _
-    t12 = panic;
-#line _
-    t13 = (uint8_t)(t12 != NULL);
-#line _
-    l3__or0 = t13;
-#line _
-    goto bb2;
-bb2:;
-#line _
-    t14 = l3__or0;
-#line _
-    if (t14) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t15 = this;
-#line _
-    t16 = t15->waiters;
-#line _
-    t17 = s;
-#line _
-    lyr_std_task_Waiters_wakeAll(t16, t17);
+    bb0:; t0 = this; t1 = t0->guard; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = t2->readers; t4 = (int64_t)INT64_C(1); t5 = LYR_CHECKED_SUB(t3, t4); t2->readers = t5;
+    t6 = this; t7 = panic; lyr_std_task_LockState_poison(t6, t7);
+    t8 = this; t9 = t8->readers; t10 = (int64_t)INT64_C(0); t11 = (uint8_t)(t9 == t10); l3__or0 = t11; if (t11) goto bb2; else goto bb1; bb1:; t12 = panic; t13 = (uint8_t)(t12 != NULL); l3__or0 = t13; goto bb2; bb2:; t14 = l3__or0; if (t14) goto bb3; else goto bb4;
+    bb3:; t15 = this; t16 = t15->waiters; t17 = s; lyr_std_task_Waiters_wakeAll(t16, t17);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t18 = this;
-#line _
-    t19 = t18->guard;
-#line _
-    lyr_std_task_SpinLock_release(t19);
+    bb4:; t18 = this; t19 = t18->guard; lyr_std_task_SpinLock_release(t19);
 #line _
     return;
 }
@@ -3836,117 +1714,45 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_LockState_poison(lyr_ty_std_task_LockState *this, lyr_ty_std_task_PanicInfo *panic) {
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t1 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG uint8_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t4 = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_LockState *t4 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_PanicInfo *t5 = NULL;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0->poisoned;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    t3 = (uint8_t)!t2;
-#line _
-    if (t3) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t4 = this;
-#line _
-    t5 = panic;
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->poisoned, t5);
+    bb0:; t0 = this; t1 = t0->poisoned; t2 = (uint8_t)(t1 != NULL); t3 = (uint8_t)!t2; if (t3) goto bb1; else goto bb2;
+    bb1:; t4 = this; t5 = panic; LYR_WRITE_BARRIER(t4, &t4->poisoned, t5);
 #line _
     goto bb2;
-bb2:;
 #line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_TaskScope_cancel(lyr_ty_std_task_TaskScope *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *s = NULL; lyr_ty_std_task_Context *at = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *s = NULL;
+    lyr_ty_std_task_Context *c = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *at = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    bb0:; t0 = lyr_std_task_here(); s = t0;
+    t1 = this; t2 = t1->firstChild; at = t2;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t3 = at; t4 = (uint8_t)(t3 != NULL); if (t4) goto bb2; else goto bb3; bb2:; t5 = t3; c = t5; goto bb4;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    bb3:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = lyr_std_task_here();
-#line _
-    s = t0;
-#line _
-    t1 = this;
-#line _
-    t2 = t1->firstChild;
-#line _
-    at = t2;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t3 = at;
-#line _
-    t4 = (uint8_t)(t3 != NULL);
-#line _
-    if (t4) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t5 = t3;
-#line _
-    c = t5;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t6 = c;
-#line _
-    t7 = t6->nextChild;
-#line _
-    at = t7;
-#line _
-    t8 = s;
-#line _
-    t9 = c;
-#line _
-    lyr_std_task_Scheduler_cancel(t8, t9);
+    bb4:; t6 = c; t7 = t6->nextChild; at = t7;
+    t8 = s; t9 = c; lyr_std_task_Scheduler_cancel(t8, t9);
 #line _
     goto bb1;
 }
@@ -3954,469 +1760,139 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_TaskScope_ended(lyr_ty_std_task_TaskScope *this, lyr_ty_std_task_Context *c, lyr_opt_iface14_std_core_Error failure, lyr_ty_std_task_PanicInfo *crash) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *l4_p = NULL; lyr_ty_std_task_Context *n = NULL;
 #line _
-    lyr_ty_std_task_Context *l4_p = NULL;
+    lyr_ty_std_task_PanicInfo *l6_p = NULL; LYR_NODEBUG uint8_t l7__and0 = 0; LyrIface e = {0};
 #line _
-    lyr_ty_std_task_Context *n = NULL;
+    LYR_NODEBUG uint8_t l9__and1 = 0; LYR_NODEBUG uint8_t l10__and2 = 0;
 #line _
-    lyr_ty_std_task_PanicInfo *l6_p = NULL;
+    LYR_NODEBUG lyr_opt_iface14_std_core_Error t64_s = {0}; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l7__and0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LyrIface e = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l9__and1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l10__and2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error t64_s = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL; LYR_NODEBUG uint8_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_TaskScope *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG int64_t t28 = 0; LYR_NODEBUG int64_t t29 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL; LYR_NODEBUG uint8_t t31 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t32 = NULL; LYR_NODEBUG lyr_ty_std_task_TaskScope *t33 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t34 = NULL; LYR_NODEBUG uint8_t t35 = 0; LYR_NODEBUG uint8_t t36 = 0;
 #line _
-    LYR_NODEBUG uint8_t t12 = 0;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t37 = NULL; LYR_NODEBUG lyr_opt_iface14_std_core_Error *t38 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
+    LYR_NODEBUG uint8_t t39 = 0; LYR_NODEBUG uint8_t t40 = 0; LYR_NODEBUG uint8_t t41 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t42 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t43 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t44 = NULL; LYR_NODEBUG lyr_ty_std_task_TaskScope *t45 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
+    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t46 = NULL; LYR_NODEBUG uint8_t t47 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t17 = NULL;
+    LYR_NODEBUG LyrIface t48 = {0}; LYR_NODEBUG lyr_ty_std_task_TaskScope *t49 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t50 = NULL; LYR_NODEBUG uint8_t t51 = 0; LYR_NODEBUG uint8_t t52 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t53 = NULL; LYR_NODEBUG lyr_opt_iface14_std_core_Error *t54 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
+    LYR_NODEBUG uint8_t t55 = 0; LYR_NODEBUG uint8_t t56 = 0; LYR_NODEBUG uint8_t t57 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
+    LYR_NODEBUG LyrIface t58 = {0}; LYR_NODEBUG uint8_t t59 = 0; LYR_NODEBUG uint8_t t60 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
+    LYR_NODEBUG uint8_t t61 = 0; LYR_NODEBUG lyr_ty_std_task_TaskScope *t62 = NULL; LYR_NODEBUG LyrIface t63 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
+    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t64 = &t64_s; LYR_NODEBUG lyr_ty_std_task_TaskScope *t65 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t66 = NULL; LYR_NODEBUG int64_t t67 = 0; LYR_NODEBUG int64_t t68 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t25 = NULL;
+    LYR_NODEBUG uint8_t t69 = 0; LYR_NODEBUG lyr_ty_std_task_TaskScope *t70 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t26 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t71 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t72 = NULL;
 #line _
-    LYR_NODEBUG int64_t t27 = 0;
+    bb0:; t0 = c; t1 = t0->prevChild; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; l4_p = t3; goto bb3;
 #line _
-    LYR_NODEBUG int64_t t28 = 0;
-#line _
-    LYR_NODEBUG int64_t t29 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t34 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t35 = 0;
-#line _
-    LYR_NODEBUG uint8_t t36 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t38 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t39 = 0;
-#line _
-    LYR_NODEBUG uint8_t t40 = 0;
-#line _
-    LYR_NODEBUG uint8_t t41 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t42 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t43 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t44 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t45 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t46 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t47 = 0;
-#line _
-    LYR_NODEBUG LyrIface t48 = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t49 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t50 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t51 = 0;
-#line _
-    LYR_NODEBUG uint8_t t52 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t53 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t54 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t55 = 0;
-#line _
-    LYR_NODEBUG uint8_t t56 = 0;
-#line _
-    LYR_NODEBUG uint8_t t57 = 0;
-#line _
-    LYR_NODEBUG LyrIface t58 = {0};
-#line _
-    LYR_NODEBUG uint8_t t59 = 0;
-#line _
-    LYR_NODEBUG uint8_t t60 = 0;
-#line _
-    LYR_NODEBUG uint8_t t61 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t62 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t63 = {0};
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t64 = &t64_s;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t65 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t66 = NULL;
-#line _
-    LYR_NODEBUG int64_t t67 = 0;
-#line _
-    LYR_NODEBUG int64_t t68 = 0;
-#line _
-    LYR_NODEBUG uint8_t t69 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t70 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t71 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t72 = NULL;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = t0->prevChild;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    l4_p = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t7 = this;
-#line _
-    t8 = c;
-#line _
-    t9 = t8->nextChild;
-#line _
-    LYR_WRITE_BARRIER(t7, &t7->firstChild, t9);
+    bb2:; t7 = this; t8 = c; t9 = t8->nextChild; LYR_WRITE_BARRIER(t7, &t7->firstChild, t9);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t4 = l4_p;
-#line _
-    t5 = c;
-#line _
-    t6 = t5->nextChild;
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->nextChild, t6);
+    bb3:; t4 = l4_p; t5 = c; t6 = t5->nextChild; LYR_WRITE_BARRIER(t4, &t4->nextChild, t6);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t10 = c;
+    bb4:; t10 = c; t11 = t10->nextChild; t12 = (uint8_t)(t11 != NULL); if (t12) goto bb5; else goto bb6; bb5:; t13 = t11; n = t13; goto bb7;
 #line _
-    t11 = t10->nextChild;
-#line _
-    t12 = (uint8_t)(t11 != NULL);
-#line _
-    if (t12) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t13 = t11;
-#line _
-    n = t13;
-#line _
-    goto bb7;
-bb6:;
-#line _
-    t17 = this;
-#line _
-    t18 = c;
-#line _
-    t19 = t18->prevChild;
-#line _
-    LYR_WRITE_BARRIER(t17, &t17->lastChild, t19);
+    bb6:; t17 = this; t18 = c; t19 = t18->prevChild; LYR_WRITE_BARRIER(t17, &t17->lastChild, t19);
 #line _
     goto bb8;
-bb7:;
-#line _
-    t14 = n;
-#line _
-    t15 = c;
-#line _
-    t16 = t15->prevChild;
-#line _
-    LYR_WRITE_BARRIER(t14, &t14->prevChild, t16);
+    bb7:; t14 = n; t15 = c; t16 = t15->prevChild; LYR_WRITE_BARRIER(t14, &t14->prevChild, t16);
 #line _
     goto bb8;
-bb8:;
 #line _
-    t20 = c;
+    bb8:; t20 = c; t21 = NULL; LYR_WRITE_BARRIER(t20, &t20->prevChild, t21);
+    t22 = c; t23 = NULL; LYR_WRITE_BARRIER(t22, &t22->nextChild, t23);
+    t24 = c; t25 = NULL; LYR_WRITE_BARRIER(t24, &t24->scope, t25);
+    t26 = this; t27 = t26->open; t28 = (int64_t)INT64_C(1); t29 = LYR_CHECKED_SUB(t27, t28); t26->open = t29;
+    t30 = crash; t31 = (uint8_t)(t30 != NULL); if (t31) goto bb9; else goto bb10; bb9:; t32 = t30; l6_p = t32; goto bb11;
 #line _
-    t21 = NULL;
+    bb10:; t46 = &failure; t47 = t46->has; if (t47) goto bb16; else goto bb17;
 #line _
-    LYR_WRITE_BARRIER(t20, &t20->prevChild, t21);
-#line _
-    t22 = c;
-#line _
-    t23 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t22, &t22->nextChild, t23);
-#line _
-    t24 = c;
-#line _
-    t25 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->scope, t25);
-#line _
-    t26 = this;
-#line _
-    t27 = t26->open;
-#line _
-    t28 = (int64_t)INT64_C(1);
-#line _
-    t29 = LYR_CHECKED_SUB(t27, t28);
-#line _
-    t26->open = t29;
-#line _
-    t30 = crash;
-#line _
-    t31 = (uint8_t)(t30 != NULL);
-#line _
-    if (t31) goto bb9; else goto bb10;
-bb9:;
-#line _
-    t32 = t30;
-#line _
-    l6_p = t32;
-#line _
-    goto bb11;
-bb10:;
-#line _
-    t46 = &failure;
-#line _
-    t47 = t46->has;
-#line _
-    if (t47) goto bb16; else goto bb17;
-bb11:;
-#line _
-    t33 = this;
-#line _
-    t34 = t33->crash;
-#line _
-    t35 = (uint8_t)(t34 != NULL);
-#line _
-    t36 = (uint8_t)!t35;
-#line _
-    l7__and0 = t36;
-#line _
-    if (t36) goto bb12; else goto bb13;
-bb12:;
-#line _
-    t37 = this;
-#line _
-    t38 = &t37->failure;
-#line _
-    t39 = t38->has;
-#line _
-    t40 = (uint8_t)!t39;
-#line _
-    l7__and0 = t40;
-#line _
-    goto bb13;
-bb13:;
-#line _
-    t41 = l7__and0;
-#line _
-    if (t41) goto bb14; else goto bb15;
-bb14:;
-#line _
-    t42 = this;
-#line _
-    t43 = l6_p;
-#line _
-    t44 = t43;
-#line _
-    LYR_WRITE_BARRIER(t42, &t42->crash, t44);
-#line _
-    t45 = this;
-#line _
-    lyr_std_task_TaskScope_cancel(t45);
+    bb11:; t33 = this; t34 = t33->crash; t35 = (uint8_t)(t34 != NULL); t36 = (uint8_t)!t35; l7__and0 = t36; if (t36) goto bb12; else goto bb13; bb12:; t37 = this; t38 = &t37->failure; t39 = t38->has; t40 = (uint8_t)!t39; l7__and0 = t40; goto bb13; bb13:; t41 = l7__and0; if (t41) goto bb14; else goto bb15;
+    bb14:; t42 = this; t43 = l6_p; t44 = t43; LYR_WRITE_BARRIER(t42, &t42->crash, t44);
+    t45 = this; lyr_std_task_TaskScope_cancel(t45);
 #line _
     goto bb15;
-bb15:;
 #line _
-    goto bb26;
-bb16:;
+    bb15:; goto bb26;
 #line _
-    t48 = t46->value;
-#line _
-    e = t48;
-#line _
-    goto bb18;
-bb17:;
-#line _
-    goto bb25;
-bb18:;
-#line _
-    t49 = this;
-#line _
-    t50 = t49->crash;
-#line _
-    t51 = (uint8_t)(t50 != NULL);
-#line _
-    t52 = (uint8_t)!t51;
-#line _
-    l10__and2 = t52;
-#line _
-    if (t52) goto bb19; else goto bb20;
-bb19:;
-#line _
-    t53 = this;
-#line _
-    t54 = &t53->failure;
-#line _
-    t55 = t54->has;
-#line _
-    t56 = (uint8_t)!t55;
-#line _
-    l10__and2 = t56;
-#line _
-    goto bb20;
-bb20:;
-#line _
-    t57 = l10__and2;
-#line _
-    l9__and1 = t57;
-#line _
-    if (t57) goto bb21; else goto bb22;
-bb21:;
-#line _
-    t58 = e;
-#line _
-    t59 = ((*(const LyrDesc *const *)t58.vt) == &lyr_desc_ty_std_task_Cancelled);
-#line _
-    t60 = (uint8_t)!t59;
-#line _
-    l9__and1 = t60;
-#line _
-    goto bb22;
-bb22:;
-#line _
-    t61 = l9__and1;
-#line _
-    if (t61) goto bb23; else goto bb24;
-bb23:;
-#line _
-    t62 = this;
-#line _
-    t63 = e;
-#line _
-    t64_s = (lyr_opt_iface14_std_core_Error){ .value = t63, .has = 1 }; t64 = &t64_s;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t62, &t62->failure, *t64);
-#line _
-    t65 = this;
-#line _
-    lyr_std_task_TaskScope_cancel(t65);
+    bb16:; t48 = t46->value; e = t48; goto bb18; bb17:; goto bb25;
+    bb18:; t49 = this; t50 = t49->crash; t51 = (uint8_t)(t50 != NULL); t52 = (uint8_t)!t51; l10__and2 = t52; if (t52) goto bb19; else goto bb20; bb19:; t53 = this; t54 = &t53->failure; t55 = t54->has; t56 = (uint8_t)!t55; l10__and2 = t56; goto bb20; bb20:; t57 = l10__and2; l9__and1 = t57; if (t57) goto bb21; else goto bb22; bb21:; t58 = e; t59 = ((*(const LyrDesc *const *)t58.vt) == &lyr_desc_ty_std_task_Cancelled); t60 = (uint8_t)!t59; l9__and1 = t60; goto bb22; bb22:; t61 = l9__and1; if (t61) goto bb23; else goto bb24;
+    bb23:; t62 = this; t63 = e; t64_s = (lyr_opt_iface14_std_core_Error){ .value = t63, .has = 1 }; t64 = &t64_s; LYR_WRITE_BARRIER_VALUE(t62, &t62->failure, *t64);
+    t65 = this; lyr_std_task_TaskScope_cancel(t65);
 #line _
     goto bb24;
-bb24:;
 #line _
-    goto bb25;
-bb25:;
+    bb24:; goto bb25;
 #line _
-    goto bb26;
-bb26:;
+    bb25:; goto bb26;
 #line _
-    t66 = this;
-#line _
-    t67 = t66->open;
-#line _
-    t68 = (int64_t)INT64_C(0);
-#line _
-    t69 = (uint8_t)(t67 == t68);
-#line _
-    if (t69) goto bb27; else goto bb28;
-bb27:;
-#line _
-    t70 = this;
-#line _
-    t71 = t70->closing;
-#line _
-    t72 = lyr_std_task_here();
-#line _
-    lyr_std_task_Waiters_wakeAll(t71, t72);
+    bb26:; t66 = this; t67 = t66->open; t68 = (int64_t)INT64_C(0); t69 = (uint8_t)(t67 == t68); if (t69) goto bb27; else goto bb28;
+    bb27:; t70 = this; t71 = t70->closing; t72 = lyr_std_task_here(); lyr_std_task_Waiters_wakeAll(t71, t72);
 #line _
     goto bb28;
-bb28:;
 #line _
-    return;
+    bb28:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Context_beginWait(lyr_ty_std_task_Context *this) {
 #line _
-    LYR_STACK_CHECK();
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t1 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG int64_t *t1 = NULL;
 #line _
     LYR_NODEBUG int64_t t2 = 0;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = &t0->state;
-#line _
-    t2 = (int64_t)INT64_C(1);
-#line _
-    LYR_ATOMIC_STORE(t1, t2);
+    bb0:; t0 = this; t1 = &t0->state; t2 = (int64_t)INT64_C(1); LYR_ATOMIC_STORE(t1, t2);
 #line _
     return;
 }
@@ -4424,334 +1900,116 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Context_dropHeld(lyr_ty_std_task_Context *this, lyr_ty_std_task_Scheduler *s, lyr_ty_std_task_PanicInfo *panic) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Hold *hold = NULL; lyr_ty_std_task_LockState *state = NULL;
 #line _
-    lyr_ty_std_task_Hold *hold = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Hold *t1 = NULL;
 #line _
-    lyr_ty_std_task_LockState *state = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Hold *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG lyr_ty_std_task_Hold *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Hold *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Hold *t7 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t8 = NULL; LYR_NODEBUG uint8_t t9 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_LockState *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Hold *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG uint8_t t12 = 0; LYR_NODEBUG lyr_ty_std_task_LockState *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_LockState *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t20 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG uint8_t t9 = 0;
+    bb0:; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t0 = this; t1 = t0->holds; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb2; else goto bb3; bb2:; t3 = t1; hold = t3; goto bb4;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t10 = NULL;
+    bb3:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t11 = NULL;
+    bb4:; t4 = this; t5 = hold; t6 = t5->next; LYR_WRITE_BARRIER(t4, &t4->holds, t6);
+    t7 = hold; t8 = t7->state; t9 = (uint8_t)(t8 != NULL); if (t9) goto bb5; else goto bb6; bb5:; t10 = t8; state = t10; goto bb7; bb6:; goto bb11;
 #line _
-    LYR_NODEBUG uint8_t t12 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_LockState *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t20 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t0 = this;
-#line _
-    t1 = t0->holds;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t3 = t1;
-#line _
-    hold = t3;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t4 = this;
-#line _
-    t5 = hold;
-#line _
-    t6 = t5->next;
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->holds, t6);
-#line _
-    t7 = hold;
-#line _
-    t8 = t7->state;
-#line _
-    t9 = (uint8_t)(t8 != NULL);
-#line _
-    if (t9) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t10 = t8;
-#line _
-    state = t10;
-#line _
-    goto bb7;
-bb6:;
-#line _
-    goto bb11;
-bb7:;
-#line _
-    t11 = hold;
-#line _
-    t12 = t11->alone;
-#line _
-    if (t12) goto bb8; else goto bb9;
-bb8:;
-#line _
-    t13 = state;
-#line _
-    t14 = s;
-#line _
-    t15 = panic;
-#line _
-    t16 = t15;
-#line _
-    lyr_std_task_LockState_freeAlone(t13, t14, t16);
+    bb7:; t11 = hold; t12 = t11->alone; if (t12) goto bb8; else goto bb9;
+    bb8:; t13 = state; t14 = s; t15 = panic; t16 = t15; lyr_std_task_LockState_freeAlone(t13, t14, t16);
 #line _
     goto bb10;
-bb9:;
 #line _
-    t17 = state;
-#line _
-    t18 = s;
-#line _
-    t19 = panic;
-#line _
-    t20 = t19;
-#line _
-    lyr_std_task_LockState_freeShared(t17, t18, t20);
+    bb9:; t17 = state; t18 = s; t19 = panic; t20 = t19; lyr_std_task_LockState_freeShared(t17, t18, t20);
 #line _
     goto bb10;
-bb10:;
 #line _
-    goto bb11;
-bb11:;
+    bb10:; goto bb11;
 #line _
-    goto bb1;
+    bb11:; goto bb1;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static uint8_t lyr_std_task_Context_claim(lyr_ty_std_task_Context *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG int64_t *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG int64_t *t1 = NULL;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = &t0->state;
-#line _
-    t2 = (int64_t)INT64_C(1);
-#line _
-    t3 = (int64_t)INT64_C(2);
-#line _
-    t4 = LYR_ATOMIC_CAS(t1, t2, t3);
-#line _
-    return t4;
+    bb0:; t0 = this; t1 = &t0->state; t2 = (int64_t)INT64_C(1); t3 = (int64_t)INT64_C(2); t4 = LYR_ATOMIC_CAS(t1, t2, t3); return t4;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Context_endWait(lyr_ty_std_task_Context *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG int64_t *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG int64_t *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    LYR_NODEBUG int64_t t2 = 0;
+    bb0:; t0 = this; t1 = &t0->state; t2 = (int64_t)INT64_C(0); LYR_ATOMIC_STORE(t1, t2);
+    t3 = this; t4 = 0; t3->awaits = t4;
+    t5 = this; t6 = t5->stuck; if (t6) goto bb1; else goto bb2;
+    bb1:; lyr_c_lyr_panic_deadlock(); LYR_UNREACHABLE();
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t6 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = &t0->state;
-#line _
-    t2 = (int64_t)INT64_C(0);
-#line _
-    LYR_ATOMIC_STORE(t1, t2);
-#line _
-    t3 = this;
-#line _
-    t4 = 0;
-#line _
-    t3->awaits = t4;
-#line _
-    t5 = this;
-#line _
-    t6 = t5->stuck;
-#line _
-    if (t6) goto bb1; else goto bb2;
-bb1:;
-#line _
-    lyr_c_lyr_panic_deadlock();
-#line _
-    LYR_UNREACHABLE();
-bb2:;
-#line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Waiters_add(lyr_ty_std_task_Waiters *this, lyr_ty_std_task_Context *c) {
 #line _
-    lyr_ty_std_task_Context *tail = NULL;
+    lyr_ty_std_task_Context *tail = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG uint8_t t7 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
     LYR_NODEBUG uint8_t t19 = 0;
-bb0:;
 #line _
-    t0 = c;
+    bb0:; t0 = c; t1 = this; t2 = t1->last; LYR_WRITE_BARRIER(t0, &t0->listPrev, t2);
+    t3 = c; t4 = NULL; LYR_WRITE_BARRIER(t3, &t3->listNext, t4);
+    t5 = this; t6 = t5->last; t7 = (uint8_t)(t6 != NULL); if (t7) goto bb1; else goto bb2; bb1:; t8 = t6; tail = t8; goto bb3;
 #line _
-    t1 = this;
-#line _
-    t2 = t1->last;
-#line _
-    LYR_WRITE_BARRIER(t0, &t0->listPrev, t2);
-#line _
-    t3 = c;
-#line _
-    t4 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t3, &t3->listNext, t4);
-#line _
-    t5 = this;
-#line _
-    t6 = t5->last;
-#line _
-    t7 = (uint8_t)(t6 != NULL);
-#line _
-    if (t7) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t8 = t6;
-#line _
-    tail = t8;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t12 = this;
-#line _
-    t13 = c;
-#line _
-    t14 = t13;
-#line _
-    LYR_WRITE_BARRIER(t12, &t12->first, t14);
+    bb2:; t12 = this; t13 = c; t14 = t13; LYR_WRITE_BARRIER(t12, &t12->first, t14);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t9 = tail;
-#line _
-    t10 = c;
-#line _
-    t11 = t10;
-#line _
-    LYR_WRITE_BARRIER(t9, &t9->listNext, t11);
+    bb3:; t9 = tail; t10 = c; t11 = t10; LYR_WRITE_BARRIER(t9, &t9->listNext, t11);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t15 = this;
-#line _
-    t16 = c;
-#line _
-    t17 = t16;
-#line _
-    LYR_WRITE_BARRIER(t15, &t15->last, t17);
-#line _
-    t18 = c;
-#line _
-    t19 = 1;
-#line _
-    t18->listed = t19;
+    bb4:; t15 = this; t16 = c; t17 = t16; LYR_WRITE_BARRIER(t15, &t15->last, t17);
+    t18 = c; t19 = 1; t18->listed = t19;
 #line _
     return;
 }
@@ -4759,174 +2017,60 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Waiters_remove(lyr_ty_std_task_Waiters *this, lyr_ty_std_task_Context *c) {
 #line _
-    lyr_ty_std_task_Context *p = NULL;
+    lyr_ty_std_task_Context *p = NULL; lyr_ty_std_task_Context *n = NULL;
 #line _
-    lyr_ty_std_task_Context *n = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG uint8_t t7 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t7 = 0;
+    LYR_NODEBUG uint8_t t17 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t22 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t12 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
+    bb0:; t0 = c; t1 = t0->listed; t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
+    bb2:; t3 = c; t4 = 0; t3->listed = t4;
+    t5 = c; t6 = t5->listPrev; t7 = (uint8_t)(t6 != NULL); if (t7) goto bb3; else goto bb4; bb3:; t8 = t6; p = t8; goto bb5;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t17 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = t0->listed;
-#line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    return;
-bb2:;
-#line _
-    t3 = c;
-#line _
-    t4 = 0;
-#line _
-    t3->listed = t4;
-#line _
-    t5 = c;
-#line _
-    t6 = t5->listPrev;
-#line _
-    t7 = (uint8_t)(t6 != NULL);
-#line _
-    if (t7) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t8 = t6;
-#line _
-    p = t8;
-#line _
-    goto bb5;
-bb4:;
-#line _
-    t12 = this;
-#line _
-    t13 = c;
-#line _
-    t14 = t13->listNext;
-#line _
-    LYR_WRITE_BARRIER(t12, &t12->first, t14);
+    bb4:; t12 = this; t13 = c; t14 = t13->listNext; LYR_WRITE_BARRIER(t12, &t12->first, t14);
 #line _
     goto bb6;
-bb5:;
-#line _
-    t9 = p;
-#line _
-    t10 = c;
-#line _
-    t11 = t10->listNext;
-#line _
-    LYR_WRITE_BARRIER(t9, &t9->listNext, t11);
+    bb5:; t9 = p; t10 = c; t11 = t10->listNext; LYR_WRITE_BARRIER(t9, &t9->listNext, t11);
 #line _
     goto bb6;
-bb6:;
 #line _
-    t15 = c;
+    bb6:; t15 = c; t16 = t15->listNext; t17 = (uint8_t)(t16 != NULL); if (t17) goto bb7; else goto bb8; bb7:; t18 = t16; n = t18; goto bb9;
 #line _
-    t16 = t15->listNext;
-#line _
-    t17 = (uint8_t)(t16 != NULL);
-#line _
-    if (t17) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t18 = t16;
-#line _
-    n = t18;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    t22 = this;
-#line _
-    t23 = c;
-#line _
-    t24 = t23->listPrev;
-#line _
-    LYR_WRITE_BARRIER(t22, &t22->last, t24);
+    bb8:; t22 = this; t23 = c; t24 = t23->listPrev; LYR_WRITE_BARRIER(t22, &t22->last, t24);
 #line _
     goto bb10;
-bb9:;
-#line _
-    t19 = n;
-#line _
-    t20 = c;
-#line _
-    t21 = t20->listPrev;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->listPrev, t21);
+    bb9:; t19 = n; t20 = c; t21 = t20->listPrev; LYR_WRITE_BARRIER(t19, &t19->listPrev, t21);
 #line _
     goto bb10;
-bb10:;
 #line _
-    t25 = c;
-#line _
-    t26 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t25, &t25->listPrev, t26);
-#line _
-    t27 = c;
-#line _
-    t28 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t27, &t27->listNext, t28);
+    bb10:; t25 = c; t26 = NULL; LYR_WRITE_BARRIER(t25, &t25->listPrev, t26);
+    t27 = c; t28 = NULL; LYR_WRITE_BARRIER(t27, &t27->listNext, t28);
 #line _
     return;
 }
@@ -4934,64 +2078,24 @@ bb10:;
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Waiters_wakeAll(lyr_ty_std_task_Waiters *this, lyr_ty_std_task_Scheduler *s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *c = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
+    bb0:; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t0 = this; t1 = t0->first; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb2; else goto bb3; bb2:; t3 = t1; c = t3; goto bb4;
 #line _
-    t0 = this;
+    bb3:; return;
 #line _
-    t1 = t0->first;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t3 = t1;
-#line _
-    c = t3;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t4 = this;
-#line _
-    t5 = c;
-#line _
-    lyr_std_task_Waiters_remove(t4, t5);
-#line _
-    t6 = s;
-#line _
-    t7 = c;
-#line _
-    t8 = lyr_std_task_Scheduler_wakeUp(t6, t7);
+    bb4:; t4 = this; t5 = c; lyr_std_task_Waiters_remove(t4, t5);
+    t6 = s; t7 = c; t8 = lyr_std_task_Scheduler_wakeUp(t6, t7);
 #line _
     goto bb1;
 }
@@ -4999,68 +2103,28 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_SpinLock_acquire(lyr_ty_std_task_SpinLock *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL; LYR_NODEBUG uint8_t *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t1 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG uint8_t t3 = 0;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG uint8_t t5 = 0;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
+#line _
+    bb0:; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t0 = this; t1 = &t0->held; t2 = 0; t3 = 1; t4 = LYR_ATOMIC_CAS(t1, t2, t3); t5 = (uint8_t)!t4; if (t5) goto bb2; else goto bb3;
+    bb2:; lyr_c_lyr_task_spin();
 #line _
     goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t0 = this;
-#line _
-    t1 = &t0->held;
-#line _
-    t2 = 0;
-#line _
-    t3 = 1;
-#line _
-    t4 = LYR_ATOMIC_CAS(t1, t2, t3);
-#line _
-    t5 = (uint8_t)!t4;
-#line _
-    if (t5) goto bb2; else goto bb3;
-bb2:;
-#line _
-    lyr_c_lyr_task_spin();
-#line _
-    goto bb1;
-bb3:;
-#line _
-    return;
+    bb3:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_SpinLock_release(lyr_ty_std_task_SpinLock *this) {
 #line _
-    LYR_STACK_CHECK();
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t1 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_SpinLock *t0 = NULL; LYR_NODEBUG uint8_t *t1 = NULL;
 #line _
     LYR_NODEBUG uint8_t t2 = 0;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = &t0->held;
-#line _
-    t2 = 0;
-#line _
-    LYR_ATOMIC_STORE(t1, t2);
+    bb0:; t0 = this; t1 = &t0->held; t2 = 0; LYR_ATOMIC_STORE(t1, t2);
 #line _
     return;
 }
@@ -5068,38 +2132,17 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_started(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_SpinLock *t5 = NULL;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = lyr_c_lyr_task_poller();
-#line _
-    t2->poller = t3;
-#line _
-    t4 = this;
-#line _
-    t5 = t4->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t5);
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = lyr_c_lyr_task_poller(); t2->poller = t3;
+    t4 = this; t5 = t4->inboxLock; lyr_std_task_SpinLock_release(t5);
 #line _
     return;
 }
@@ -5107,123 +2150,45 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_pollerWoke(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *w = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *w = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->pollerWaiter;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    w = t3;
-#line _
-    goto bb3;
-bb2:;
+    bb0:; t0 = this; t1 = t0->pollerWaiter; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; w = t3; goto bb3; bb2:; goto bb4;
+    bb3:; t4 = this; t5 = NULL; LYR_WRITE_BARRIER(t4, &t4->pollerWaiter, t5);
+    t6 = this; t7 = w; t8 = lyr_std_task_Scheduler_wakeUp(t6, t7);
 #line _
     goto bb4;
-bb3:;
 #line _
-    t4 = this;
-#line _
-    t5 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->pollerWaiter, t5);
-#line _
-    t6 = this;
-#line _
-    t7 = w;
-#line _
-    t8 = lyr_std_task_Scheduler_wakeUp(t6, t7);
-#line _
-    goto bb4;
-bb4:;
-#line _
-    return;
+    bb4:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_nudge(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG uint8_t t5 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL; LYR_NODEBUG int64_t t7 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
-#line _
-    LYR_NODEBUG int64_t t7 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = t2->poller;
-#line _
-    t4 = (int64_t)INT64_C(0);
-#line _
-    t5 = (uint8_t)(t3 != t4);
-#line _
-    if (t5) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t6 = this;
-#line _
-    t7 = t6->poller;
-#line _
-    lyr_c_lyr_task_wake(t7);
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = t2->poller; t4 = (int64_t)INT64_C(0); t5 = (uint8_t)(t3 != t4); if (t5) goto bb1; else goto bb2;
+    bb1:; t6 = this; t7 = t6->poller; lyr_c_lyr_task_wake(t7);
 #line _
     goto bb2;
-bb2:;
 #line _
-    t8 = this;
-#line _
-    t9 = t8->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t9);
+    bb2:; t8 = this; t9 = t8->inboxLock; lyr_std_task_SpinLock_release(t9);
 #line _
     return;
 }
@@ -5231,38 +2196,17 @@ bb2:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_stopped(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_SpinLock *t5 = NULL;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = (int64_t)INT64_C(0);
-#line _
-    t2->poller = t3;
-#line _
-    t4 = this;
-#line _
-    t5 = t4->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t5);
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = (int64_t)INT64_C(0); t2->poller = t3;
+    t4 = this; t5 = t4->inboxLock; lyr_std_task_SpinLock_release(t5);
 #line _
     return;
 }
@@ -5270,100 +2214,36 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_ready(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    lyr_ty_std_task_Context *tail = NULL;
+    lyr_ty_std_task_Context *tail = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    bb0:; t0 = c; t1 = NULL; LYR_WRITE_BARRIER(t0, &t0->next, t1);
+    t2 = c; t3 = NULL; LYR_WRITE_BARRIER(t2, &t2->prev, t3);
+    t4 = this; t5 = t4->last; t6 = (uint8_t)(t5 != NULL); if (t6) goto bb1; else goto bb2; bb1:; t7 = t5; tail = t7; goto bb3;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t0, &t0->next, t1);
-#line _
-    t2 = c;
-#line _
-    t3 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t2, &t2->prev, t3);
-#line _
-    t4 = this;
-#line _
-    t5 = t4->last;
-#line _
-    t6 = (uint8_t)(t5 != NULL);
-#line _
-    if (t6) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t7 = t5;
-#line _
-    tail = t7;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t11 = this;
-#line _
-    t12 = c;
-#line _
-    t13 = t12;
-#line _
-    LYR_WRITE_BARRIER(t11, &t11->first, t13);
+    bb2:; t11 = this; t12 = c; t13 = t12; LYR_WRITE_BARRIER(t11, &t11->first, t13);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t8 = tail;
-#line _
-    t9 = c;
-#line _
-    t10 = t9;
-#line _
-    LYR_WRITE_BARRIER(t8, &t8->next, t10);
+    bb3:; t8 = tail; t9 = c; t10 = t9; LYR_WRITE_BARRIER(t8, &t8->next, t10);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t14 = this;
-#line _
-    t15 = c;
-#line _
-    t16 = t15;
-#line _
-    LYR_WRITE_BARRIER(t14, &t14->last, t16);
+    bb4:; t14 = this; t15 = c; t16 = t15; LYR_WRITE_BARRIER(t14, &t14->last, t16);
 #line _
     return;
 }
@@ -5371,1054 +2251,317 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 static lyr_ty_std_task_Context * lyr_std_task_Scheduler_takeReady(lyr_ty_std_task_Scheduler *this) {
 #line _
-    lyr_ty_std_task_Context *head = NULL;
+    lyr_ty_std_task_Context *head = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG uint8_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    bb0:; t0 = this; t1 = t0->first; head = t1;
+    t2 = head; t3 = (uint8_t)(t2 != NULL); t4 = (uint8_t)!t3; if (t4) goto bb1; else goto bb2;
+    bb1:; t5 = NULL; return t5;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->first;
-#line _
-    head = t1;
-#line _
-    t2 = head;
-#line _
-    t3 = (uint8_t)(t2 != NULL);
-#line _
-    t4 = (uint8_t)!t3;
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = NULL;
-#line _
-    return t5;
-bb2:;
-#line _
-    t6 = this;
-#line _
-    t7 = head;
-#line _
-    t8 = t7;
-#line _
-    t9 = t8->next;
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->first, t9);
-#line _
-    t10 = head;
-#line _
-    t11 = t10;
-#line _
-    t12 = t11->next;
-#line _
-    t13 = (uint8_t)(t12 != NULL);
-#line _
-    t14 = (uint8_t)!t13;
-#line _
-    if (t14) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t15 = this;
-#line _
-    t16 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t15, &t15->last, t16);
+    bb2:; t6 = this; t7 = head; t8 = t7; t9 = t8->next; LYR_WRITE_BARRIER(t6, &t6->first, t9);
+    t10 = head; t11 = t10; t12 = t11->next; t13 = (uint8_t)(t12 != NULL); t14 = (uint8_t)!t13; if (t14) goto bb3; else goto bb4;
+    bb3:; t15 = this; t16 = NULL; LYR_WRITE_BARRIER(t15, &t15->last, t16);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t17 = head;
-#line _
-    t18 = t17;
-#line _
-    t19 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t18, &t18->next, t19);
-#line _
-    t20 = head;
-#line _
-    t21 = t20;
-#line _
-    t22 = t21;
-#line _
-    return t22;
+    bb4:; t17 = head; t18 = t17; t19 = NULL; LYR_WRITE_BARRIER(t18, &t18->next, t19);
+    t20 = head; t21 = t20; t22 = t21; return t22;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_sleep(lyr_ty_std_task_Scheduler *this, int64_t nanos, LyrErr **lyr_err) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *c = NULL; LYR_NODEBUG lyr_ty_std_task_Context *l3__coalesce0 = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *l3__coalesce0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG LyrStr *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG uint8_t *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0; LYR_NODEBUG lyr_ty_std_task_Cancelled *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG LyrIface t10 = {0}; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t4 = NULL;
+    LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
 #line _
-    LYR_NODEBUG uint8_t *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL; LYR_NODEBUG uint8_t *t21 = NULL; LYR_NODEBUG uint8_t t22 = 0;
 #line _
-    LYR_NODEBUG uint8_t t8 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t9 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t10 = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG int64_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t21 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t22 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t23 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t24 = {0};
+    LYR_NODEBUG lyr_ty_std_task_Cancelled *t23 = NULL; LYR_NODEBUG LyrIface t24 = {0};
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = this;
+    bb0:; t0 = this; t1 = t0->running; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; l3__coalesce0 = t3; goto bb3; bb2:; t4 = (LyrStr *)&lyr_lit12; lyr_c_lyr_panic_message(t4); LYR_UNREACHABLE(); bb3:; t5 = l3__coalesce0; c = t5;
+    t6 = c; t7 = &t6->cancelled; t8 = LYR_ATOMIC_LOAD(t7); if (t8) goto bb4; else goto bb5;
+    bb4:; t9 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t10 = (LyrIface){ t9, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t10); goto bb6;
 #line _
-    t1 = t0->running;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    l3__coalesce0 = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t4 = (LyrStr *)&lyr_lit12;
-#line _
-    lyr_c_lyr_panic_message(t4);
-#line _
-    LYR_UNREACHABLE();
-bb3:;
-#line _
-    t5 = l3__coalesce0;
-#line _
-    c = t5;
-#line _
-    t6 = c;
-#line _
-    t7 = &t6->cancelled;
-#line _
-    t8 = LYR_ATOMIC_LOAD(t7);
-#line _
-    if (t8) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t9 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line _
-    t10 = (LyrIface){ t9, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line _
-    lyr_e = lyr_err_new(t10); goto bb6;
-bb5:;
-#line _
-    t11 = c;
-#line _
-    lyr_std_task_Context_beginWait(t11);
-#line _
-    t12 = this;
-#line _
-    t13 = c;
-#line _
-    t14 = nanos;
-#line _
-    lyr_std_task_Scheduler_fallAsleep(t12, t13, t14);
-#line _
-    t15 = this;
-#line _
-    t16 = c;
-#line _
-    lyr_std_task_Scheduler_wakeIfCancelled(t15, t16);
-#line _
+    bb5:; t11 = c; lyr_std_task_Context_beginWait(t11);
+    t12 = this; t13 = c; t14 = nanos; lyr_std_task_Scheduler_fallAsleep(t12, t13, t14);
+    t15 = this; t16 = c; lyr_std_task_Scheduler_wakeIfCancelled(t15, t16);
     lyr_c_lyr_coro_park();
+    t17 = c; lyr_std_task_Context_endWait(t17);
+    t18 = this; t19 = c; lyr_std_task_Scheduler_unsleep(t18, t19);
+    t20 = c; t21 = &t20->cancelled; t22 = LYR_ATOMIC_LOAD(t21); if (t22) goto bb7; else goto bb8;
 #line _
-    t17 = c;
+    bb6:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
 #line _
-    lyr_std_task_Context_endWait(t17);
+    bb7:; t23 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t24 = (LyrIface){ t23, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t24); goto bb6;
 #line _
-    t18 = this;
-#line _
-    t19 = c;
-#line _
-    lyr_std_task_Scheduler_unsleep(t18, t19);
-#line _
-    t20 = c;
-#line _
-    t21 = &t20->cancelled;
-#line _
-    t22 = LYR_ATOMIC_LOAD(t21);
-#line _
-    if (t22) goto bb7; else goto bb8;
-bb6:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    *lyr_err = lyr_e; return;
-bb7:;
-#line _
-    t23 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line _
-    t24 = (LyrIface){ t23, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line _
-    lyr_e = lyr_err_new(t24); goto bb6;
-bb8:;
-#line _
-    return;
+    bb8:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_takeFired(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t n = 0; LYR_NODEBUG int64_t l2__inline0 = 0; lyr_slice_i64 into = {0}; int64_t i = 0;
 #line _
-    int64_t n = 0;
+    int64_t token = 0; int64_t slot = 0; LYR_NODEBUG uint8_t l7__and1 = 0; lyr_ty_std_task_Context *c = NULL;
 #line _
-    LYR_NODEBUG int64_t l2__inline0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG LyrArr *t1 = NULL; LYR_NODEBUG int64_t t2 = 0;
 #line _
-    lyr_slice_i64 into = {0};
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_slice_i64 t4 = {0}; LYR_NODEBUG lyr_slice_i64 t5 = {0};
 #line _
-    int64_t i = 0;
+    LYR_NODEBUG uint64_t t6 = 0; LYR_NODEBUG lyr_slice_i64 t7 = {0}; LYR_NODEBUG int64_t t8 = 0;
 #line _
-    int64_t token = 0;
+    LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    int64_t slot = 0;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0;
 #line _
-    LYR_NODEBUG uint8_t l7__and1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL; LYR_NODEBUG LyrArr *t16 = NULL; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG int64_t t19 = 0; LYR_NODEBUG int64_t t20 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t1 = NULL;
+    LYR_NODEBUG LyrArr *t24 = NULL; LYR_NODEBUG int64_t t25 = 0; LYR_NODEBUG uint8_t t26 = 0;
 #line _
-    LYR_NODEBUG int64_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t27 = NULL; LYR_NODEBUG LyrArr *t28 = NULL; LYR_NODEBUG int64_t t29 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG int64_t t30 = 0; LYR_NODEBUG int64_t t31 = 0; LYR_NODEBUG uint8_t t32 = 0;
 #line _
-    LYR_NODEBUG lyr_slice_i64 t4 = {0};
+    LYR_NODEBUG uint8_t t33 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL; LYR_NODEBUG LyrArr *t35 = NULL;
 #line _
-    LYR_NODEBUG lyr_slice_i64 t5 = {0};
+    LYR_NODEBUG int64_t t36 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL; LYR_NODEBUG uint8_t t38 = 0;
 #line _
-    LYR_NODEBUG uint64_t t6 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t40 = NULL;
 #line _
-    LYR_NODEBUG lyr_slice_i64 t7 = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL; LYR_NODEBUG uint8_t t42 = 0; LYR_NODEBUG int64_t t43 = 0;
 #line _
-    LYR_NODEBUG int64_t t8 = 0;
+    LYR_NODEBUG int64_t t44 = 0; LYR_NODEBUG int64_t t45 = 0; LYR_NODEBUG int64_t t46 = 0;
 #line _
-    LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t47 = NULL; LYR_NODEBUG LyrArr *t48 = NULL; LYR_NODEBUG int64_t t49 = 0;
 #line _
-    LYR_NODEBUG int64_t t10 = 0;
+    LYR_NODEBUG uint8_t t50 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t16 = NULL;
-#line _
-    LYR_NODEBUG int64_t t17 = 0;
-#line _
-    LYR_NODEBUG int64_t t18 = 0;
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
-#line _
-    LYR_NODEBUG int64_t t20 = 0;
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t24 = NULL;
-#line _
-    LYR_NODEBUG int64_t t25 = 0;
-#line _
-    LYR_NODEBUG uint8_t t26 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t27 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t28 = NULL;
-#line _
-    LYR_NODEBUG int64_t t29 = 0;
-#line _
-    LYR_NODEBUG int64_t t30 = 0;
-#line _
-    LYR_NODEBUG int64_t t31 = 0;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG uint8_t t33 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t35 = NULL;
-#line _
-    LYR_NODEBUG int64_t t36 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t38 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t40 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t42 = 0;
-#line _
-    LYR_NODEBUG int64_t t43 = 0;
-#line _
-    LYR_NODEBUG int64_t t44 = 0;
-#line _
-    LYR_NODEBUG int64_t t45 = 0;
-#line _
-    LYR_NODEBUG int64_t t46 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t47 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t48 = NULL;
-#line _
-    LYR_NODEBUG int64_t t49 = 0;
-#line _
-    LYR_NODEBUG uint8_t t50 = 0;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t0 = this;
-#line _
-    t1 = t0->ioFired;
-#line _
-    t2 = (int64_t)INT64_C(0);
-#line _
-    t3 = t1->len;
-#line _
-    LYR_CHECK_RANGE(t2, t3, t1->len); t4 = (lyr_slice_i64){ LYR_ARR_DATA(t1, int64_t) + t2, t3 - t2 };
+    bb0:; goto bb1;
+    bb1:; LYR_LOOP_POLL(lyr_poll); t0 = this; t1 = t0->ioFired; t2 = (int64_t)INT64_C(0); t3 = t1->len; LYR_CHECK_RANGE(t2, t3, t1->len); t4 = (lyr_slice_i64){ LYR_ARR_DATA(t1, int64_t) + t2, t3 - t2 };
 #line _
     into = t4;
 #line _
-    t5 = into;
+    t5 = into; t6 = (uint64_t)(uintptr_t)t5.ptr; t7 = into; t8 = t7.len; t9 = lyr_c_lyr_task_take(t6, t8); l2__inline0 = t9; goto bb2; bb2:; t10 = l2__inline0; n = t10;
+    t11 = (int64_t)INT64_C(0); i = t11;
+    goto bb3; bb3:; LYR_LOOP_POLL(lyr_poll); t12 = i; t13 = n; t14 = (uint8_t)(t12 < t13); if (t14) goto bb4; else goto bb5;
+    bb4:; t15 = this; t16 = t15->ioFired; t17 = i; LYR_CHECK_INDEX(t17, t16->len); t18 = LYR_ARR_DATA(t16, int64_t)[t17]; token = t18;
+    t19 = token; t20 = (int64_t)INT64_C(16777215); t21 = (int64_t)(t19 & t20); slot = t21;
+    t22 = slot; t23 = this; t24 = t23->ioTokens; t25 = t24->len; t26 = (uint8_t)(t22 < t25); l7__and1 = t26; if (t26) goto bb6; else goto bb7;
 #line _
-    t6 = (uint64_t)(uintptr_t)t5.ptr;
+    bb5:; t46 = n; t47 = this; t48 = t47->ioFired; t49 = t48->len; t50 = (uint8_t)(t46 < t49); if (t50) goto bb14; else goto bb15;
 #line _
-    t7 = into;
+    bb6:; t27 = this; t28 = t27->ioTokens; t29 = slot; LYR_CHECK_INDEX(t29, t28->len); t30 = LYR_ARR_DATA(t28, int64_t)[t29]; t31 = token; t32 = (uint8_t)(t30 == t31); l7__and1 = t32; goto bb7; bb7:; t33 = l7__and1; if (t33) goto bb8; else goto bb9;
+    bb8:; t34 = this; t35 = t34->ioWaiting; t36 = slot; LYR_CHECK_INDEX(t36, t35->len); t37 = LYR_ARR_DATA(t35, lyr_ty_std_task_Context *)[t36]; t38 = (uint8_t)(t37 != NULL); if (t38) goto bb10; else goto bb11;
 #line _
-    t8 = t7.len;
-#line _
-    t9 = lyr_c_lyr_task_take(t6, t8);
-#line _
-    l2__inline0 = t9;
-#line _
-    goto bb2;
-bb2:;
-#line _
-    t10 = l2__inline0;
-#line _
-    n = t10;
-#line _
-    t11 = (int64_t)INT64_C(0);
-#line _
-    i = t11;
+    bb9:; LYR_LOOP_POLL(lyr_poll); t43 = i; t44 = (int64_t)INT64_C(1); t45 = LYR_CHECKED_ADD(t43, t44); i = t45;
 #line _
     goto bb3;
-bb3:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t12 = i;
-#line _
-    t13 = n;
-#line _
-    t14 = (uint8_t)(t12 < t13);
-#line _
-    if (t14) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t15 = this;
-#line _
-    t16 = t15->ioFired;
-#line _
-    t17 = i;
-#line _
-    LYR_CHECK_INDEX(t17, t16->len); t18 = LYR_ARR_DATA(t16, int64_t)[t17];
-#line _
-    token = t18;
-#line _
-    t19 = token;
-#line _
-    t20 = (int64_t)INT64_C(16777215);
-#line _
-    t21 = (int64_t)(t19 & t20);
-#line _
-    slot = t21;
-#line _
-    t22 = slot;
-#line _
-    t23 = this;
-#line _
-    t24 = t23->ioTokens;
-#line _
-    t25 = t24->len;
-#line _
-    t26 = (uint8_t)(t22 < t25);
-#line _
-    l7__and1 = t26;
-#line _
-    if (t26) goto bb6; else goto bb7;
-bb5:;
-#line _
-    t46 = n;
-#line _
-    t47 = this;
-#line _
-    t48 = t47->ioFired;
-#line _
-    t49 = t48->len;
-#line _
-    t50 = (uint8_t)(t46 < t49);
-#line _
-    if (t50) goto bb14; else goto bb15;
-bb6:;
-#line _
-    t27 = this;
-#line _
-    t28 = t27->ioTokens;
-#line _
-    t29 = slot;
-#line _
-    LYR_CHECK_INDEX(t29, t28->len); t30 = LYR_ARR_DATA(t28, int64_t)[t29];
-#line _
-    t31 = token;
-#line _
-    t32 = (uint8_t)(t30 == t31);
-#line _
-    l7__and1 = t32;
-#line _
-    goto bb7;
-bb7:;
-#line _
-    t33 = l7__and1;
-#line _
-    if (t33) goto bb8; else goto bb9;
-bb8:;
-#line _
-    t34 = this;
-#line _
-    t35 = t34->ioWaiting;
-#line _
-    t36 = slot;
-#line _
-    LYR_CHECK_INDEX(t36, t35->len); t37 = LYR_ARR_DATA(t35, lyr_ty_std_task_Context *)[t36];
-#line _
-    t38 = (uint8_t)(t37 != NULL);
-#line _
-    if (t38) goto bb10; else goto bb11;
-bb9:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t43 = i;
-#line _
-    t44 = (int64_t)INT64_C(1);
-#line _
-    t45 = LYR_CHECKED_ADD(t43, t44);
-#line _
-    i = t45;
-#line _
-    goto bb3;
-bb10:;
-#line _
-    t39 = t37;
-#line _
-    c = t39;
-#line _
-    goto bb12;
-bb11:;
+    bb10:; t39 = t37; c = t39; goto bb12; bb11:; goto bb13;
+    bb12:; t40 = this; t41 = c; t42 = lyr_std_task_Scheduler_wakeUp(t40, t41);
 #line _
     goto bb13;
-bb12:;
 #line _
-    t40 = this;
+    bb13:; goto bb9;
 #line _
-    t41 = c;
+    bb14:; return;
 #line _
-    t42 = lyr_std_task_Scheduler_wakeUp(t40, t41);
-#line _
-    goto bb13;
-bb13:;
-#line _
-    goto bb9;
-bb14:;
-#line _
-    return;
-bb15:;
-#line _
-    goto bb1;
+    bb15:; goto bb1;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_fallAsleep(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c, int64_t nanos) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t now = 0; LYR_NODEBUG int64_t l4__if0 = 0; lyr_ty_std_task_Context *root = NULL;
 #line _
-    int64_t now = 0;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG int64_t t2 = 0;
 #line _
-    LYR_NODEBUG int64_t l4__if0 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    lyr_ty_std_task_Context *root = NULL;
+    LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL; LYR_NODEBUG int64_t t14 = 0;
 #line _
-    LYR_NODEBUG int64_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL; LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG uint8_t t20 = 0;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t27 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
 #line _
-    LYR_NODEBUG int64_t t8 = 0;
+    LYR_NODEBUG uint8_t t29 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t31 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t32 = NULL;
 #line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL;
-#line _
-    LYR_NODEBUG int64_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG int64_t t16 = 0;
-#line _
-    LYR_NODEBUG int64_t t17 = 0;
-#line _
-    LYR_NODEBUG int64_t t18 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t20 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t29 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t31 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t32 = NULL;
-bb0:;
-#line _
-    t0 = lyr_c_lyr_clock_monotonic_ns();
-#line _
-    now = t0;
-#line _
-    t1 = c;
-#line _
-    t2 = nanos;
-#line _
-    t3 = (int64_t)INT64_C(9223372036854775807);
-#line _
-    t4 = now;
-#line _
-    t5 = LYR_CHECKED_SUB(t3, t4);
-#line _
-    t6 = (uint8_t)(t2 > t5);
-#line _
-    if (t6) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t7 = (int64_t)INT64_C(9223372036854775807);
-#line _
-    l4__if0 = t7;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t8 = now;
-#line _
-    t9 = nanos;
-#line _
-    t10 = LYR_CHECKED_ADD(t8, t9);
-#line _
-    l4__if0 = t10;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t11 = l4__if0;
-#line _
-    t1->deadline = t11;
-#line _
-    t12 = c;
-#line _
-    t13 = this;
-#line _
-    t14 = t13->fallenAsleep;
-#line _
-    t12->order = t14;
-#line _
-    t15 = this;
-#line _
-    t16 = t15->fallenAsleep;
-#line _
-    t17 = (int64_t)INT64_C(1);
-#line _
-    t18 = LYR_CHECKED_ADD(t16, t17);
-#line _
-    t15->fallenAsleep = t18;
-#line _
-    t19 = c;
-#line _
-    t20 = 1;
-#line _
-    t19->asleep = t20;
-#line _
-    t21 = this;
-#line _
-    t22 = this;
-#line _
-    t23 = t22->sleepers;
-#line _
-    t24 = c;
-#line _
-    t25 = t24;
-#line _
-    t26 = lyr_std_task_merge(t23, t25);
-#line _
-    LYR_WRITE_BARRIER(t21, &t21->sleepers, t26);
-#line _
-    t27 = this;
-#line _
-    t28 = t27->sleepers;
-#line _
-    t29 = (uint8_t)(t28 != NULL);
-#line _
-    if (t29) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t30 = t28;
-#line _
-    root = t30;
-#line _
-    goto bb6;
-bb5:;
+    bb0:; t0 = lyr_c_lyr_clock_monotonic_ns(); now = t0;
+    t1 = c; t2 = nanos; t3 = (int64_t)INT64_C(9223372036854775807); t4 = now; t5 = LYR_CHECKED_SUB(t3, t4); t6 = (uint8_t)(t2 > t5); if (t6) goto bb1; else goto bb2; bb1:; t7 = (int64_t)INT64_C(9223372036854775807); l4__if0 = t7; goto bb3; bb2:; t8 = now; t9 = nanos; t10 = LYR_CHECKED_ADD(t8, t9); l4__if0 = t10; goto bb3; bb3:; t11 = l4__if0; t1->deadline = t11;
+    t12 = c; t13 = this; t14 = t13->fallenAsleep; t12->order = t14;
+    t15 = this; t16 = t15->fallenAsleep; t17 = (int64_t)INT64_C(1); t18 = LYR_CHECKED_ADD(t16, t17); t15->fallenAsleep = t18;
+    t19 = c; t20 = 1; t19->asleep = t20;
+    t21 = this; t22 = this; t23 = t22->sleepers; t24 = c; t25 = t24; t26 = lyr_std_task_merge(t23, t25); LYR_WRITE_BARRIER(t21, &t21->sleepers, t26);
+    t27 = this; t28 = t27->sleepers; t29 = (uint8_t)(t28 != NULL); if (t29) goto bb4; else goto bb5; bb4:; t30 = t28; root = t30; goto bb6; bb5:; goto bb7;
+    bb6:; t31 = root; t32 = NULL; LYR_WRITE_BARRIER(t31, &t31->up, t32);
 #line _
     goto bb7;
-bb6:;
 #line _
-    t31 = root;
-#line _
-    t32 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t31, &t31->up, t32);
-#line _
-    goto bb7;
-bb7:;
-#line _
-    return;
+    bb7:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_wakeIfCancelled(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG uint8_t t5 = 0;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = &t0->cancelled;
-#line _
-    t2 = LYR_ATOMIC_LOAD(t1);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = this;
-#line _
-    t4 = c;
-#line _
-    t5 = lyr_std_task_Scheduler_wakeUp(t3, t4);
+    bb0:; t0 = c; t1 = &t0->cancelled; t2 = LYR_ATOMIC_LOAD(t1); if (t2) goto bb1; else goto bb2;
+    bb1:; t3 = this; t4 = c; t5 = lyr_std_task_Scheduler_wakeUp(t3, t4);
 #line _
     goto bb2;
-bb2:;
 #line _
-    return;
+    bb2:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 uint8_t lyr_std_task_Scheduler_wakeUp(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    bb0:; t0 = c; t1 = lyr_std_task_Context_claim(t0); t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; t3 = 0; return t3;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t6 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = lyr_std_task_Context_claim(t0);
-#line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = 0;
-#line _
-    return t3;
-bb2:;
-#line _
-    t4 = this;
-#line _
-    t5 = c;
-#line _
-    lyr_std_task_Scheduler_post(t4, t5);
-#line _
-    t6 = 1;
-#line _
-    return t6;
+    bb2:; t4 = this; t5 = c; lyr_std_task_Scheduler_post(t4, t5);
+    t6 = 1; return t6;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Scheduler_post(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *home = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *home = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = t0->home;
-#line _
-    home = t1;
-#line _
-    t2 = home;
-#line _
-    t3 = this;
-#line _
-    t4 = (uint8_t)(t2 == t3);
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = home;
-#line _
-    t6 = c;
-#line _
-    lyr_std_task_Scheduler_ready(t5, t6);
+    bb0:; t0 = c; t1 = t0->home; home = t1;
+    t2 = home; t3 = this; t4 = (uint8_t)(t2 == t3); if (t4) goto bb1; else goto bb2;
+    bb1:; t5 = home; t6 = c; lyr_std_task_Scheduler_ready(t5, t6);
 #line _
     goto bb3;
-bb2:;
 #line _
-    t7 = home;
-#line _
-    t8 = c;
-#line _
-    lyr_std_task_Scheduler_handOver(t7, t8);
+    bb2:; t7 = home; t8 = c; lyr_std_task_Scheduler_handOver(t7, t8);
 #line _
     goto bb3;
-bb3:;
 #line _
-    return;
+    bb3:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_handOver(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *tail = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *tail = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL; LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG int64_t t19 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG uint8_t t20 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL; LYR_NODEBUG int64_t t22 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = c; t3 = NULL; LYR_WRITE_BARRIER(t2, &t2->next, t3);
+    t4 = this; t5 = t4->inboxLast; t6 = (uint8_t)(t5 != NULL); if (t6) goto bb1; else goto bb2; bb1:; t7 = t5; tail = t7; goto bb3;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
-#line _
-    LYR_NODEBUG int64_t t18 = 0;
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
-#line _
-    LYR_NODEBUG uint8_t t20 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t24 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = c;
-#line _
-    t3 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t2, &t2->next, t3);
-#line _
-    t4 = this;
-#line _
-    t5 = t4->inboxLast;
-#line _
-    t6 = (uint8_t)(t5 != NULL);
-#line _
-    if (t6) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t7 = t5;
-#line _
-    tail = t7;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t11 = this;
-#line _
-    t12 = c;
-#line _
-    t13 = t12;
-#line _
-    LYR_WRITE_BARRIER(t11, &t11->inboxFirst, t13);
+    bb2:; t11 = this; t12 = c; t13 = t12; LYR_WRITE_BARRIER(t11, &t11->inboxFirst, t13);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t8 = tail;
-#line _
-    t9 = c;
-#line _
-    t10 = t9;
-#line _
-    LYR_WRITE_BARRIER(t8, &t8->next, t10);
+    bb3:; t8 = tail; t9 = c; t10 = t9; LYR_WRITE_BARRIER(t8, &t8->next, t10);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t14 = this;
-#line _
-    t15 = c;
-#line _
-    t16 = t15;
-#line _
-    LYR_WRITE_BARRIER(t14, &t14->inboxLast, t16);
-#line _
-    t17 = this;
-#line _
-    t18 = t17->poller;
-#line _
-    t19 = (int64_t)INT64_C(0);
-#line _
-    t20 = (uint8_t)(t18 != t19);
-#line _
-    if (t20) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t21 = this;
-#line _
-    t22 = t21->poller;
-#line _
-    lyr_c_lyr_task_wake(t22);
+    bb4:; t14 = this; t15 = c; t16 = t15; LYR_WRITE_BARRIER(t14, &t14->inboxLast, t16);
+    t17 = this; t18 = t17->poller; t19 = (int64_t)INT64_C(0); t20 = (uint8_t)(t18 != t19); if (t20) goto bb5; else goto bb6;
+    bb5:; t21 = this; t22 = t21->poller; lyr_c_lyr_task_wake(t22);
 #line _
     goto bb6;
-bb6:;
 #line _
-    t23 = this;
-#line _
-    t24 = t23->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t24);
+    bb6:; t23 = this; t24 = t23->inboxLock; lyr_std_task_SpinLock_release(t24);
 #line _
     return;
 }
@@ -6426,110 +2569,37 @@ bb6:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_takeInbox(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *at = NULL; lyr_ty_std_task_Context *c = NULL;
 #line _
-    lyr_ty_std_task_Context *at = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG uint8_t t11 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = t2->inboxFirst; at = t3;
+    t4 = this; t5 = NULL; LYR_WRITE_BARRIER(t4, &t4->inboxFirst, t5);
+    t6 = this; t7 = NULL; LYR_WRITE_BARRIER(t6, &t6->inboxLast, t7);
+    t8 = this; t9 = t8->inboxLock; lyr_std_task_SpinLock_release(t9);
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t10 = at; t11 = (uint8_t)(t10 != NULL); if (t11) goto bb2; else goto bb3; bb2:; t12 = t10; c = t12; goto bb4;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
+    bb3:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t11 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = t2->inboxFirst;
-#line _
-    at = t3;
-#line _
-    t4 = this;
-#line _
-    t5 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->inboxFirst, t5);
-#line _
-    t6 = this;
-#line _
-    t7 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->inboxLast, t7);
-#line _
-    t8 = this;
-#line _
-    t9 = t8->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t9);
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t10 = at;
-#line _
-    t11 = (uint8_t)(t10 != NULL);
-#line _
-    if (t11) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t12 = t10;
-#line _
-    c = t12;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t13 = c;
-#line _
-    t14 = t13->next;
-#line _
-    at = t14;
-#line _
-    t15 = this;
-#line _
-    t16 = c;
-#line _
-    lyr_std_task_Scheduler_ready(t15, t16);
+    bb4:; t13 = c; t14 = t13->next; at = t14;
+    t15 = this; t16 = c; lyr_std_task_Scheduler_ready(t15, t16);
 #line _
     goto bb1;
 }
@@ -6537,157 +2607,52 @@ bb4:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_yieldNow(lyr_ty_std_task_Scheduler *this, LyrErr **lyr_err) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *c = NULL; LYR_NODEBUG lyr_ty_std_task_Context *l2__coalesce0 = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *l2__coalesce0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG LyrStr *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG uint8_t *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0; LYR_NODEBUG lyr_ty_std_task_Cancelled *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG LyrIface t10 = {0}; LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t4 = NULL;
+    LYR_NODEBUG uint8_t *t14 = NULL; LYR_NODEBUG uint8_t t15 = 0; LYR_NODEBUG lyr_ty_std_task_Cancelled *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG LyrIface t17 = {0}; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    bb0:; t0 = this; t1 = t0->running; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; l2__coalesce0 = t3; goto bb3; bb2:; t4 = (LyrStr *)&lyr_lit13; lyr_c_lyr_panic_message(t4); LYR_UNREACHABLE(); bb3:; t5 = l2__coalesce0; c = t5;
+    t6 = c; t7 = &t6->cancelled; t8 = LYR_ATOMIC_LOAD(t7); if (t8) goto bb4; else goto bb5;
+    bb4:; t9 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t10 = (LyrIface){ t9, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t10); goto bb6;
 #line _
-    LYR_NODEBUG uint8_t *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t9 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t10 = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t14 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t15 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t16 = NULL;
-#line _
-    LYR_NODEBUG LyrIface t17 = {0};
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->running;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    l2__coalesce0 = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t4 = (LyrStr *)&lyr_lit13;
-#line _
-    lyr_c_lyr_panic_message(t4);
-#line _
-    LYR_UNREACHABLE();
-bb3:;
-#line _
-    t5 = l2__coalesce0;
-#line _
-    c = t5;
-#line _
-    t6 = c;
-#line _
-    t7 = &t6->cancelled;
-#line _
-    t8 = LYR_ATOMIC_LOAD(t7);
-#line _
-    if (t8) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t9 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line _
-    t10 = (LyrIface){ t9, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line _
-    lyr_e = lyr_err_new(t10); goto bb6;
-bb5:;
-#line _
-    t11 = this;
-#line _
-    t12 = c;
-#line _
-    lyr_std_task_Scheduler_ready(t11, t12);
-#line _
+    bb5:; t11 = this; t12 = c; lyr_std_task_Scheduler_ready(t11, t12);
     lyr_c_lyr_coro_park();
+    t13 = c; t14 = &t13->cancelled; t15 = LYR_ATOMIC_LOAD(t14); if (t15) goto bb7; else goto bb8;
 #line _
-    t13 = c;
+    bb6:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
 #line _
-    t14 = &t13->cancelled;
+    bb7:; t16 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t17 = (LyrIface){ t16, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t17); goto bb6;
 #line _
-    t15 = LYR_ATOMIC_LOAD(t14);
-#line _
-    if (t15) goto bb7; else goto bb8;
-bb6:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    *lyr_err = lyr_e; return;
-bb7:;
-#line _
-    t16 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line _
-    t17 = (LyrIface){ t16, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line _
-    lyr_e = lyr_err_new(t17); goto bb6;
-bb8:;
-#line _
-    return;
+    bb8:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_cancel(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG uint8_t t5 = 0;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = &t0->cancelled;
-#line _
-    t2 = 1;
-#line _
-    LYR_ATOMIC_STORE(t1, t2);
-#line _
-    t3 = this;
-#line _
-    t4 = c;
-#line _
-    t5 = lyr_std_task_Scheduler_wakeUp(t3, t4);
+    bb0:; t0 = c; t1 = &t0->cancelled; t2 = 1; LYR_ATOMIC_STORE(t1, t2);
+    t3 = this; t4 = c; t5 = lyr_std_task_Scheduler_wakeUp(t3, t4);
 #line _
     return;
 }
@@ -6695,86 +2660,29 @@ bb0:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_wakeSleepers(lyr_ty_std_task_Scheduler *this, int64_t now) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *top = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *top = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG uint8_t t7 = 0;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG uint8_t t12 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    bb0:; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t0 = this; t1 = t0->sleepers; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb2; else goto bb3; bb2:; t3 = t1; top = t3; goto bb4;
 #line _
-    LYR_NODEBUG int64_t t6 = 0;
+    bb3:; return;
 #line _
-    LYR_NODEBUG uint8_t t7 = 0;
+    bb4:; t4 = top; t5 = t4->deadline; t6 = now; t7 = (uint8_t)(t5 > t6); if (t7) goto bb5; else goto bb6;
+    bb5:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t12 = 0;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t0 = this;
-#line _
-    t1 = t0->sleepers;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t3 = t1;
-#line _
-    top = t3;
-#line _
-    goto bb4;
-bb3:;
-#line _
-    return;
-bb4:;
-#line _
-    t4 = top;
-#line _
-    t5 = t4->deadline;
-#line _
-    t6 = now;
-#line _
-    t7 = (uint8_t)(t5 > t6);
-#line _
-    if (t7) goto bb5; else goto bb6;
-bb5:;
-#line _
-    return;
-bb6:;
-#line _
-    t8 = this;
-#line _
-    t9 = top;
-#line _
-    lyr_std_task_Scheduler_unsleep(t8, t9);
-#line _
-    t10 = this;
-#line _
-    t11 = top;
-#line _
-    t12 = lyr_std_task_Scheduler_wakeUp(t10, t11);
+    bb6:; t8 = this; t9 = top; lyr_std_task_Scheduler_unsleep(t8, t9);
+    t10 = this; t11 = top; t12 = lyr_std_task_Scheduler_wakeUp(t10, t11);
 #line _
     goto bb1;
 }
@@ -6782,277 +2690,92 @@ bb6:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_unsleep(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *merged = NULL; lyr_ty_std_task_Context *parent = NULL;
 #line _
-    lyr_ty_std_task_Context *merged = NULL;
+    lyr_ty_std_task_Context *m = NULL; lyr_ty_std_task_Context *p = NULL; lyr_ty_std_task_Context *l = NULL;
 #line _
-    lyr_ty_std_task_Context *parent = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    lyr_ty_std_task_Context *m = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    lyr_ty_std_task_Context *p = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    lyr_ty_std_task_Context *l = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG uint8_t t11 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG uint8_t t16 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG uint8_t t20 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL; LYR_NODEBUG uint8_t t24 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t11 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t31 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t16 = 0;
+    LYR_NODEBUG int64_t t41 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL; LYR_NODEBUG uint8_t t43 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
+    bb0:; t0 = c; t1 = t0->asleep; t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; return;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t20 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t24 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t31 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t39 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL;
-#line _
-    LYR_NODEBUG int64_t t41 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t43 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = t0->asleep;
-#line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    return;
-bb2:;
-#line _
-    t3 = c;
-#line _
-    t4 = t3->left;
-#line _
-    t5 = c;
-#line _
-    t6 = t5->right;
-#line _
-    t7 = lyr_std_task_merge(t4, t6);
-#line _
-    merged = t7;
-#line _
-    t8 = c;
-#line _
-    t9 = t8->up;
-#line _
-    parent = t9;
-#line _
-    t10 = merged;
-#line _
-    t11 = (uint8_t)(t10 != NULL);
-#line _
-    if (t11) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t12 = t10;
-#line _
-    m = t12;
-#line _
-    goto bb5;
-bb4:;
+    bb2:; t3 = c; t4 = t3->left; t5 = c; t6 = t5->right; t7 = lyr_std_task_merge(t4, t6); merged = t7;
+    t8 = c; t9 = t8->up; parent = t9;
+    t10 = merged; t11 = (uint8_t)(t10 != NULL); if (t11) goto bb3; else goto bb4; bb3:; t12 = t10; m = t12; goto bb5; bb4:; goto bb6;
+    bb5:; t13 = m; t14 = parent; LYR_WRITE_BARRIER(t13, &t13->up, t14);
 #line _
     goto bb6;
-bb5:;
 #line _
-    t13 = m;
+    bb6:; t15 = parent; t16 = (uint8_t)(t15 != NULL); if (t16) goto bb7; else goto bb8; bb7:; t17 = t15; p = t17; goto bb9;
 #line _
-    t14 = parent;
-#line _
-    LYR_WRITE_BARRIER(t13, &t13->up, t14);
-#line _
-    goto bb6;
-bb6:;
-#line _
-    t15 = parent;
-#line _
-    t16 = (uint8_t)(t15 != NULL);
-#line _
-    if (t16) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t17 = t15;
-#line _
-    p = t17;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    t32 = this;
-#line _
-    t33 = merged;
-#line _
-    LYR_WRITE_BARRIER(t32, &t32->sleepers, t33);
+    bb8:; t32 = this; t33 = merged; LYR_WRITE_BARRIER(t32, &t32->sleepers, t33);
 #line _
     goto bb17;
-bb9:;
+    bb9:; t18 = p; t19 = t18->left; t20 = (uint8_t)(t19 != NULL); if (t20) goto bb10; else goto bb11; bb10:; t21 = t19; l = t21; goto bb12;
 #line _
-    t18 = p;
-#line _
-    t19 = t18->left;
-#line _
-    t20 = (uint8_t)(t19 != NULL);
-#line _
-    if (t20) goto bb10; else goto bb11;
-bb10:;
-#line _
-    t21 = t19;
-#line _
-    l = t21;
-#line _
-    goto bb12;
-bb11:;
-#line _
-    t29 = p;
-#line _
-    t30 = merged;
-#line _
-    LYR_WRITE_BARRIER(t29, &t29->right, t30);
+    bb11:; t29 = p; t30 = merged; LYR_WRITE_BARRIER(t29, &t29->right, t30);
 #line _
     goto bb16;
-bb12:;
-#line _
-    t22 = l;
-#line _
-    t23 = c;
-#line _
-    t24 = (uint8_t)(t22 == t23);
-#line _
-    if (t24) goto bb13; else goto bb14;
-bb13:;
-#line _
-    t25 = p;
-#line _
-    t26 = merged;
-#line _
-    LYR_WRITE_BARRIER(t25, &t25->left, t26);
+    bb12:; t22 = l; t23 = c; t24 = (uint8_t)(t22 == t23); if (t24) goto bb13; else goto bb14;
+    bb13:; t25 = p; t26 = merged; LYR_WRITE_BARRIER(t25, &t25->left, t26);
 #line _
     goto bb15;
-bb14:;
 #line _
-    t27 = p;
-#line _
-    t28 = merged;
-#line _
-    LYR_WRITE_BARRIER(t27, &t27->right, t28);
+    bb14:; t27 = p; t28 = merged; LYR_WRITE_BARRIER(t27, &t27->right, t28);
 #line _
     goto bb15;
-bb15:;
 #line _
-    goto bb16;
-bb16:;
+    bb15:; goto bb16;
 #line _
-    t31 = p;
-#line _
-    lyr_std_task_fixRanks(t31);
+    bb16:; t31 = p; lyr_std_task_fixRanks(t31);
 #line _
     goto bb17;
-bb17:;
 #line _
-    t34 = c;
-#line _
-    t35 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t34, &t34->left, t35);
-#line _
-    t36 = c;
-#line _
-    t37 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->right, t37);
-#line _
-    t38 = c;
-#line _
-    t39 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t38, &t38->up, t39);
-#line _
-    t40 = c;
-#line _
-    t41 = (int64_t)INT64_C(0);
-#line _
-    t40->rank = t41;
-#line _
-    t42 = c;
-#line _
-    t43 = 0;
-#line _
-    t42->asleep = t43;
+    bb17:; t34 = c; t35 = NULL; LYR_WRITE_BARRIER(t34, &t34->left, t35);
+    t36 = c; t37 = NULL; LYR_WRITE_BARRIER(t36, &t36->right, t37);
+    t38 = c; t39 = NULL; LYR_WRITE_BARRIER(t38, &t38->up, t39);
+    t40 = c; t41 = (int64_t)INT64_C(0); t40->rank = t41;
+    t42 = c; t43 = 0; t42->asleep = t43;
 #line _
     return;
 }
@@ -7060,681 +2783,197 @@ bb17:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_panicked(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_PanicInfo *info = NULL; LYR_NODEBUG LyrStr *l3__coalesce0 = NULL;
 #line _
-    lyr_ty_std_task_PanicInfo *info = NULL;
+    LYR_NODEBUG LyrStr *l4__coalesce1 = NULL; LYR_NODEBUG LyrStr *l5__coalesce2 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *l3__coalesce0 = NULL;
+    lyr_fn_ref18_std_task_PanicInfo_to_void handler = {0}; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *l4__coalesce1 = NULL;
+    LYR_NODEBUG LyrCoro *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG LyrStr *l5__coalesce2 = NULL;
+    LYR_NODEBUG LyrStr *t4 = NULL; LYR_NODEBUG LyrStr *t5 = NULL; LYR_NODEBUG LyrStr *t6 = NULL;
 #line _
-    lyr_fn_ref18_std_task_PanicInfo_to_void handler = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL; LYR_NODEBUG LyrCoro *t8 = NULL; LYR_NODEBUG LyrStr *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG uint8_t t10 = 0; LYR_NODEBUG LyrStr *t11 = NULL; LYR_NODEBUG LyrStr *t12 = NULL;
 #line _
-    LYR_NODEBUG LyrCoro *t1 = NULL;
+    LYR_NODEBUG LyrStr *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL; LYR_NODEBUG LyrCoro *t15 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t2 = NULL;
+    LYR_NODEBUG LyrStr *t16 = NULL; LYR_NODEBUG uint8_t t17 = 0; LYR_NODEBUG LyrStr *t18 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG LyrStr *t19 = NULL; LYR_NODEBUG LyrStr *t20 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t5 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
-#line _
-    LYR_NODEBUG LyrCoro *t8 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t9 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t10 = 0;
-#line _
-    LYR_NODEBUG LyrStr *t11 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t12 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
-#line _
-    LYR_NODEBUG LyrCoro *t15 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t16 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t17 = 0;
-#line _
-    LYR_NODEBUG LyrStr *t18 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t19 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t24 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t24 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t26 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t27 = 0;
+    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t26 = NULL; LYR_NODEBUG uint8_t t27 = 0;
 #line _
     LYR_NODEBUG lyr_fn_ref18_std_task_PanicInfo_to_void t28 = {0};
 #line _
-    LYR_NODEBUG lyr_fn_ref18_std_task_PanicInfo_to_void t29 = {0};
+    LYR_NODEBUG lyr_fn_ref18_std_task_PanicInfo_to_void t29 = {0}; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t31 = NULL; LYR_NODEBUG LyrStr *t32 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t31 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t33 = NULL; LYR_NODEBUG LyrStr *t34 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t32 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t35 = NULL; LYR_NODEBUG LyrStr *t36 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t33 = NULL;
+    bb0:; t0 = c; t1 = t0->body; t2 = lyr_c_lyr_task_panic_code(t1); t3 = (uint8_t)(t2 != NULL); if (t3) goto bb1; else goto bb2; bb1:; t4 = t2; l3__coalesce0 = t4; goto bb3; bb2:; t5 = (LyrStr *)&lyr_lit0; l3__coalesce0 = t5; goto bb3; bb3:; t6 = l3__coalesce0;
+    t7 = c; t8 = t7->body; t9 = lyr_c_lyr_task_panic_message(t8); t10 = (uint8_t)(t9 != NULL); if (t10) goto bb4; else goto bb5; bb4:; t11 = t9; l4__coalesce1 = t11; goto bb6; bb5:; t12 = (LyrStr *)&lyr_lit0; l4__coalesce1 = t12; goto bb6; bb6:; t13 = l4__coalesce1;
+    t14 = c; t15 = t14->body; t16 = lyr_c_lyr_task_panic_trace(t15); t17 = (uint8_t)(t16 != NULL); if (t17) goto bb7; else goto bb8; bb7:; t18 = t16; l5__coalesce2 = t18; goto bb9; bb8:; t19 = (LyrStr *)&lyr_lit0; l5__coalesce2 = t19; goto bb9; bb9:; t20 = l5__coalesce2;
 #line _
-    LYR_NODEBUG LyrStr *t34 = NULL;
+    t21 = (lyr_ty_std_task_PanicInfo *)lyr_alloc(&lyr_desc_ty_std_task_PanicInfo); LYR_WRITE_BARRIER(t21, &t21->code, t6); LYR_WRITE_BARRIER(t21, &t21->message, t13); LYR_WRITE_BARRIER(t21, &t21->trace, t20); info = t21;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t35 = NULL;
+    t22 = c; t23 = this; t24 = info; lyr_std_task_Context_dropHeld(t22, t23, t24);
+    t25 = c; t26 = &t25->onPanic; t27 = t26->has; if (t27) goto bb10; else goto bb11; bb10:; t28 = t26->value; handler = t28; goto bb12;
 #line _
-    LYR_NODEBUG LyrStr *t36 = NULL;
-bb0:;
+    bb11:; t31 = info; t32 = t31->code; t33 = info; t34 = t33->message; t35 = info; t36 = t35->trace; lyr_c_lyr_task_repanic(t32, t34, t36); LYR_UNREACHABLE();
 #line _
-    t0 = c;
-#line _
-    t1 = t0->body;
-#line _
-    t2 = lyr_c_lyr_task_panic_code(t1);
-#line _
-    t3 = (uint8_t)(t2 != NULL);
-#line _
-    if (t3) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t4 = t2;
-#line _
-    l3__coalesce0 = t4;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t5 = (LyrStr *)&lyr_lit0;
-#line _
-    l3__coalesce0 = t5;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t6 = l3__coalesce0;
-#line _
-    t7 = c;
-#line _
-    t8 = t7->body;
-#line _
-    t9 = lyr_c_lyr_task_panic_message(t8);
-#line _
-    t10 = (uint8_t)(t9 != NULL);
-#line _
-    if (t10) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t11 = t9;
-#line _
-    l4__coalesce1 = t11;
-#line _
-    goto bb6;
-bb5:;
-#line _
-    t12 = (LyrStr *)&lyr_lit0;
-#line _
-    l4__coalesce1 = t12;
-#line _
-    goto bb6;
-bb6:;
-#line _
-    t13 = l4__coalesce1;
-#line _
-    t14 = c;
-#line _
-    t15 = t14->body;
-#line _
-    t16 = lyr_c_lyr_task_panic_trace(t15);
-#line _
-    t17 = (uint8_t)(t16 != NULL);
-#line _
-    if (t17) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t18 = t16;
-#line _
-    l5__coalesce2 = t18;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    t19 = (LyrStr *)&lyr_lit0;
-#line _
-    l5__coalesce2 = t19;
-#line _
-    goto bb9;
-bb9:;
-#line _
-    t20 = l5__coalesce2;
-#line _
-    t21 = (lyr_ty_std_task_PanicInfo *)lyr_alloc(&lyr_desc_ty_std_task_PanicInfo);
-#line _
-    LYR_WRITE_BARRIER(t21, &t21->code, t6);
-#line _
-    LYR_WRITE_BARRIER(t21, &t21->message, t13);
-#line _
-    LYR_WRITE_BARRIER(t21, &t21->trace, t20);
-#line _
-    info = t21;
-#line _
-    t22 = c;
-#line _
-    t23 = this;
-#line _
-    t24 = info;
-#line _
-    lyr_std_task_Context_dropHeld(t22, t23, t24);
-#line _
-    t25 = c;
-#line _
-    t26 = &t25->onPanic;
-#line _
-    t27 = t26->has;
-#line _
-    if (t27) goto bb10; else goto bb11;
-bb10:;
-#line _
-    t28 = t26->value;
-#line _
-    handler = t28;
-#line _
-    goto bb12;
-bb11:;
-#line _
-    t31 = info;
-#line _
-    t32 = t31->code;
-#line _
-    t33 = info;
-#line _
-    t34 = t33->message;
-#line _
-    t35 = info;
-#line _
-    t36 = t35->trace;
-#line _
-    lyr_c_lyr_task_repanic(t32, t34, t36);
-#line _
-    LYR_UNREACHABLE();
-bb12:;
-#line _
-    t29 = handler;
-#line _
-    t30 = info;
-#line _
-    t29.fn(t29.env, t30, NULL);
+    bb12:; t29 = handler; t30 = info; t29.fn(t29.env, t30, NULL);
 #line _
     goto bb13;
-bb13:;
 #line _
-    return;
+    bb13:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_step(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *c = NULL; int64_t state = 0; lyr_ty_std_task_Context *top = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    int64_t left = 0; LYR_NODEBUG int64_t l5__if0 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    int64_t state = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    lyr_ty_std_task_Context *top = NULL;
+    LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    int64_t left = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL; LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG int64_t t8 = 0;
 #line _
-    LYR_NODEBUG int64_t l5__if0 = 0;
+    LYR_NODEBUG uint8_t t9 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL;
+    LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG uint8_t t19 = 0; LYR_NODEBUG int64_t t20 = 0;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG uint8_t t21 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t24 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
+    LYR_NODEBUG uint8_t t27 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL; LYR_NODEBUG uint8_t t30 = 0; LYR_NODEBUG uint8_t t31 = 0;
 #line _
-    LYR_NODEBUG int64_t t8 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t9 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
 #line _
-    LYR_NODEBUG int64_t t11 = 0;
+    LYR_NODEBUG LyrCoro *t38 = NULL; LYR_NODEBUG int64_t t39 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t40 = NULL;
 #line _
-    LYR_NODEBUG int64_t t12 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL; LYR_NODEBUG int64_t t42 = 0; LYR_NODEBUG int64_t t43 = 0;
 #line _
-    LYR_NODEBUG int64_t t13 = 0;
+    LYR_NODEBUG uint8_t t44 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t45 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL; LYR_NODEBUG int64_t t47 = 0; LYR_NODEBUG int64_t t48 = 0;
 #line _
-    LYR_NODEBUG int64_t t15 = 0;
+    LYR_NODEBUG uint8_t t49 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t50 = NULL;
 #line _
-    LYR_NODEBUG int64_t t16 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t52 = NULL;
 #line _
-    LYR_NODEBUG int64_t t17 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t53 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t54 = NULL;
 #line _
-    LYR_NODEBUG int64_t t18 = 0;
+    LYR_NODEBUG uint8_t t55 = 0; LYR_NODEBUG uint8_t t56 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t57 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t19 = 0;
+    LYR_NODEBUG uint8_t t58 = 0; LYR_NODEBUG int64_t t59 = 0; LYR_NODEBUG uint8_t t60 = 0;
 #line _
-    LYR_NODEBUG int64_t t20 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t61 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t62 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t21 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t63 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t64 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
+    LYR_NODEBUG int64_t t65 = 0; LYR_NODEBUG int64_t t66 = 0; LYR_NODEBUG int64_t t67 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
+    LYR_NODEBUG int64_t t68 = 0; LYR_NODEBUG int64_t t69 = 0; LYR_NODEBUG uint8_t t70 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t24 = NULL;
+    LYR_NODEBUG int64_t t71 = 0; LYR_NODEBUG int64_t t72 = 0; LYR_NODEBUG int64_t t73 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t25 = NULL;
+    LYR_NODEBUG uint8_t t74 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t75 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t76 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG uint8_t t27 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t28 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t30 = 0;
-#line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG LyrCoro *t38 = NULL;
-#line _
-    LYR_NODEBUG int64_t t39 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t40 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t41 = NULL;
-#line _
-    LYR_NODEBUG int64_t t42 = 0;
-#line _
-    LYR_NODEBUG int64_t t43 = 0;
-#line _
-    LYR_NODEBUG uint8_t t44 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t45 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
-#line _
-    LYR_NODEBUG int64_t t47 = 0;
-#line _
-    LYR_NODEBUG int64_t t48 = 0;
-#line _
-    LYR_NODEBUG uint8_t t49 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t50 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t52 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t53 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t54 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t55 = 0;
-#line _
-    LYR_NODEBUG uint8_t t56 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t57 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t58 = 0;
-#line _
-    LYR_NODEBUG int64_t t59 = 0;
-#line _
-    LYR_NODEBUG uint8_t t60 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t61 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t62 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t63 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t64 = NULL;
-#line _
-    LYR_NODEBUG int64_t t65 = 0;
-#line _
-    LYR_NODEBUG int64_t t66 = 0;
-#line _
-    LYR_NODEBUG int64_t t67 = 0;
-#line _
-    LYR_NODEBUG int64_t t68 = 0;
-#line _
-    LYR_NODEBUG int64_t t69 = 0;
-#line _
-    LYR_NODEBUG uint8_t t70 = 0;
-#line _
-    LYR_NODEBUG int64_t t71 = 0;
-#line _
-    LYR_NODEBUG int64_t t72 = 0;
-#line _
-    LYR_NODEBUG int64_t t73 = 0;
-#line _
-    LYR_NODEBUG uint8_t t74 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t75 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t76 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    lyr_c_lyr_ffi_drain();
-#line _
-    t0 = this;
-#line _
-    lyr_std_task_Scheduler_takeInbox(t0);
-#line _
-    t1 = this;
-#line _
-    t2 = t1->sleepers;
-#line _
-    t3 = (uint8_t)(t2 != NULL);
-#line _
-    if (t3) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t4 = this;
-#line _
-    t5 = lyr_c_lyr_clock_monotonic_ns();
-#line _
-    lyr_std_task_Scheduler_wakeSleepers(t4, t5);
+    bb0:; lyr_c_lyr_ffi_drain();
+    t0 = this; lyr_std_task_Scheduler_takeInbox(t0);
+    t1 = this; t2 = t1->sleepers; t3 = (uint8_t)(t2 != NULL); if (t3) goto bb1; else goto bb2;
+    bb1:; t4 = this; t5 = lyr_c_lyr_clock_monotonic_ns(); lyr_std_task_Scheduler_wakeSleepers(t4, t5);
 #line _
     goto bb2;
-bb2:;
 #line _
-    t6 = this;
+    bb2:; t6 = this; t7 = t6->ioCount; t8 = (int64_t)INT64_C(0); t9 = (uint8_t)(t7 > t8); if (t9) goto bb3; else goto bb4;
 #line _
-    t7 = t6->ioCount;
+    bb3:; t10 = this; t11 = t10->turns; t12 = (int64_t)INT64_C(1); t13 = LYR_CHECKED_ADD(t11, t12); t10->turns = t13;
+    t14 = this; t15 = t14->turns; t16 = (int64_t)INT64_C(61); t17 = LYR_CHECKED_REM(t15, t16); t18 = (int64_t)INT64_C(0); t19 = (uint8_t)(t17 == t18); if (t19) goto bb5; else goto bb6;
 #line _
-    t8 = (int64_t)INT64_C(0);
+    bb4:; LYR_LOOP_POLL(lyr_poll); t25 = this; t26 = lyr_std_task_Scheduler_takeReady(t25); t27 = (uint8_t)(t26 != NULL); if (t27) goto bb9; else goto bb10;
 #line _
-    t9 = (uint8_t)(t7 > t8);
+    bb5:; t20 = (int64_t)INT64_C(0); t21 = lyr_c_lyr_task_wait(t20); if (t21) goto bb7; else goto bb8;
 #line _
-    if (t9) goto bb3; else goto bb4;
-bb3:;
+    bb6:; LYR_LOOP_POLL(lyr_poll); goto bb4;
 #line _
-    t10 = this;
-#line _
-    t11 = t10->turns;
-#line _
-    t12 = (int64_t)INT64_C(1);
-#line _
-    t13 = LYR_CHECKED_ADD(t11, t12);
-#line _
-    t10->turns = t13;
-#line _
-    t14 = this;
-#line _
-    t15 = t14->turns;
-#line _
-    t16 = (int64_t)INT64_C(61);
-#line _
-    t17 = LYR_CHECKED_REM(t15, t16);
-#line _
-    t18 = (int64_t)INT64_C(0);
-#line _
-    t19 = (uint8_t)(t17 == t18);
-#line _
-    if (t19) goto bb5; else goto bb6;
-bb4:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t25 = this;
-#line _
-    t26 = lyr_std_task_Scheduler_takeReady(t25);
-#line _
-    t27 = (uint8_t)(t26 != NULL);
-#line _
-    if (t27) goto bb9; else goto bb10;
-bb5:;
-#line _
-    t20 = (int64_t)INT64_C(0);
-#line _
-    t21 = lyr_c_lyr_task_wait(t20);
-#line _
-    if (t21) goto bb7; else goto bb8;
-bb6:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    goto bb4;
-bb7:;
-#line _
-    t22 = this;
-#line _
-    lyr_std_task_Scheduler_pollerWoke(t22);
+    bb7:; t22 = this; lyr_std_task_Scheduler_pollerWoke(t22);
 #line _
     goto bb8;
-bb8:;
 #line _
-    t23 = this;
+    bb8:; t23 = this; lyr_std_task_Scheduler_takeFired(t23);
 #line _
-    lyr_std_task_Scheduler_takeFired(t23);
-#line _
-    t24 = this;
-#line _
-    lyr_std_task_Scheduler_takeInbox(t24);
+    t24 = this; lyr_std_task_Scheduler_takeInbox(t24);
 #line _
     goto bb6;
-bb9:;
 #line _
-    t28 = t26;
-#line _
-    c = t28;
-#line _
-    goto bb11;
-bb10:;
-#line _
-    goto bb18;
-bb11:;
-#line _
-    t29 = c;
-#line _
-    t30 = t29->live;
-#line _
-    t31 = (uint8_t)!t30;
-#line _
-    if (t31) goto bb12; else goto bb13;
-bb12:;
-#line _
-    t32 = this;
-#line _
-    t33 = c;
-#line _
-    lyr_std_task_Scheduler_admit(t32, t33);
+    bb9:; t28 = t26; c = t28; goto bb11; bb10:; goto bb18;
+    bb11:; t29 = c; t30 = t29->live; t31 = (uint8_t)!t30; if (t31) goto bb12; else goto bb13;
+    bb12:; t32 = this; t33 = c; lyr_std_task_Scheduler_admit(t32, t33);
 #line _
     goto bb13;
-bb13:;
 #line _
-    t34 = this;
-#line _
-    t35 = c;
-#line _
-    t36 = t35;
-#line _
-    LYR_WRITE_BARRIER(t34, &t34->running, t36);
-#line _
-    t37 = c;
-#line _
-    t38 = t37->body;
-#line _
-    t39 = lyr_c_lyr_task_resume(t38);
-#line _
-    state = t39;
-#line _
-    t40 = this;
-#line _
-    t41 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t40, &t40->running, t41);
-#line _
-    t42 = state;
-#line _
-    t43 = (int64_t)INT64_C(0);
-#line _
-    t44 = (uint8_t)(t42 != t43);
-#line _
-    if (t44) goto bb14; else goto bb15;
-bb14:;
-#line _
-    t45 = this;
-#line _
-    t46 = c;
-#line _
-    lyr_std_task_Scheduler_dismiss(t45, t46);
+    bb13:; t34 = this; t35 = c; t36 = t35; LYR_WRITE_BARRIER(t34, &t34->running, t36);
+    t37 = c; t38 = t37->body; t39 = lyr_c_lyr_task_resume(t38); state = t39;
+    t40 = this; t41 = NULL; LYR_WRITE_BARRIER(t40, &t40->running, t41);
+    t42 = state; t43 = (int64_t)INT64_C(0); t44 = (uint8_t)(t42 != t43); if (t44) goto bb14; else goto bb15;
+    bb14:; t45 = this; t46 = c; lyr_std_task_Scheduler_dismiss(t45, t46);
 #line _
     goto bb15;
-bb15:;
 #line _
-    t47 = state;
-#line _
-    t48 = (int64_t)INT64_C(2);
-#line _
-    t49 = (uint8_t)(t47 == t48);
-#line _
-    if (t49) goto bb16; else goto bb17;
-bb16:;
-#line _
-    t50 = this;
-#line _
-    t51 = c;
-#line _
-    lyr_std_task_Scheduler_panicked(t50, t51);
+    bb15:; t47 = state; t48 = (int64_t)INT64_C(2); t49 = (uint8_t)(t47 == t48); if (t49) goto bb16; else goto bb17;
+    bb16:; t50 = this; t51 = c; lyr_std_task_Scheduler_panicked(t50, t51);
 #line _
     goto bb17;
-bb17:;
 #line _
+    bb17:; return;
+#line _
+    bb18:; t52 = this; t53 = t52->sleepers; top = t53;
+    t54 = top; t55 = (uint8_t)(t54 != NULL); t56 = (uint8_t)!t55; if (t56) goto bb19; else goto bb20;
+    bb19:; t57 = this; t58 = lyr_std_task_Scheduler_deadlock(t57); if (t58) goto bb21; else goto bb22;
+#line _
+    bb20:; t63 = top; t64 = t63; t65 = t64->deadline; t66 = lyr_c_lyr_clock_monotonic_ns(); t67 = LYR_CHECKED_SUB(t65, t66); left = t67;
+    t68 = left; t69 = (int64_t)INT64_C(0); t70 = (uint8_t)(t68 > t69); if (t70) goto bb23; else goto bb24;
+#line _
+    bb21:; return;
+#line _
+    bb22:; t59 = (int64_t)INT64_C(-1); t60 = lyr_c_lyr_task_wait(t59);
+    t61 = this; lyr_std_task_Scheduler_pollerWoke(t61);
+    t62 = this; lyr_std_task_Scheduler_takeFired(t62);
     return;
-bb18:;
 #line _
-    t52 = this;
-#line _
-    t53 = t52->sleepers;
-#line _
-    top = t53;
-#line _
-    t54 = top;
-#line _
-    t55 = (uint8_t)(t54 != NULL);
-#line _
-    t56 = (uint8_t)!t55;
-#line _
-    if (t56) goto bb19; else goto bb20;
-bb19:;
-#line _
-    t57 = this;
-#line _
-    t58 = lyr_std_task_Scheduler_deadlock(t57);
-#line _
-    if (t58) goto bb21; else goto bb22;
-bb20:;
-#line _
-    t63 = top;
-#line _
-    t64 = t63;
-#line _
-    t65 = t64->deadline;
-#line _
-    t66 = lyr_c_lyr_clock_monotonic_ns();
-#line _
-    t67 = LYR_CHECKED_SUB(t65, t66);
-#line _
-    left = t67;
-#line _
-    t68 = left;
-#line _
-    t69 = (int64_t)INT64_C(0);
-#line _
-    t70 = (uint8_t)(t68 > t69);
-#line _
-    if (t70) goto bb23; else goto bb24;
-bb21:;
-#line _
-    return;
-bb22:;
-#line _
-    t59 = (int64_t)INT64_C(-1);
-#line _
-    t60 = lyr_c_lyr_task_wait(t59);
-#line _
-    t61 = this;
-#line _
-    lyr_std_task_Scheduler_pollerWoke(t61);
-#line _
-    t62 = this;
-#line _
-    lyr_std_task_Scheduler_takeFired(t62);
-#line _
-    return;
-bb23:;
-#line _
-    t71 = left;
-#line _
-    l5__if0 = t71;
-#line _
-    goto bb25;
-bb24:;
-#line _
-    t72 = (int64_t)INT64_C(0);
-#line _
-    l5__if0 = t72;
-#line _
-    goto bb25;
-bb25:;
-#line _
-    t73 = l5__if0;
-#line _
-    t74 = lyr_c_lyr_task_wait(t73);
-#line _
-    t75 = this;
-#line _
-    lyr_std_task_Scheduler_pollerWoke(t75);
-#line _
-    t76 = this;
-#line _
-    lyr_std_task_Scheduler_takeFired(t76);
+    bb23:; t71 = left; l5__if0 = t71; goto bb25; bb24:; t72 = (int64_t)INT64_C(0); l5__if0 = t72; goto bb25; bb25:; t73 = l5__if0; t74 = lyr_c_lyr_task_wait(t73);
+    t75 = this; lyr_std_task_Scheduler_pollerWoke(t75);
+    t76 = this; lyr_std_task_Scheduler_takeFired(t76);
 #line _
     return;
 }
@@ -7742,301 +2981,105 @@ bb25:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_admit(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *tail = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
 #line _
-    lyr_ty_std_task_Context *tail = NULL;
+    LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
+    LYR_NODEBUG uint8_t t9 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t9 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t21 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t23 = NULL;
+    LYR_NODEBUG uint8_t t21 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL; LYR_NODEBUG uint8_t *t23 = NULL;
 #line _
     LYR_NODEBUG uint8_t t24 = 0;
-bb0:;
 #line _
-    t0 = c;
+    bb0:; t0 = c; t1 = 1; t0->live = t1;
+    t2 = c; t3 = this; t4 = t3->liveLast; LYR_WRITE_BARRIER(t2, &t2->livePrev, t4);
+    t5 = c; t6 = NULL; LYR_WRITE_BARRIER(t5, &t5->liveNext, t6);
+    t7 = this; t8 = t7->liveLast; t9 = (uint8_t)(t8 != NULL); if (t9) goto bb1; else goto bb2; bb1:; t10 = t8; tail = t10; goto bb3;
 #line _
-    t1 = 1;
-#line _
-    t0->live = t1;
-#line _
-    t2 = c;
-#line _
-    t3 = this;
-#line _
-    t4 = t3->liveLast;
-#line _
-    LYR_WRITE_BARRIER(t2, &t2->livePrev, t4);
-#line _
-    t5 = c;
-#line _
-    t6 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t5, &t5->liveNext, t6);
-#line _
-    t7 = this;
-#line _
-    t8 = t7->liveLast;
-#line _
-    t9 = (uint8_t)(t8 != NULL);
-#line _
-    if (t9) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t10 = t8;
-#line _
-    tail = t10;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t14 = this;
-#line _
-    t15 = c;
-#line _
-    t16 = t15;
-#line _
-    LYR_WRITE_BARRIER(t14, &t14->liveFirst, t16);
+    bb2:; t14 = this; t15 = c; t16 = t15; LYR_WRITE_BARRIER(t14, &t14->liveFirst, t16);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t11 = tail;
-#line _
-    t12 = c;
-#line _
-    t13 = t12;
-#line _
-    LYR_WRITE_BARRIER(t11, &t11->liveNext, t13);
+    bb3:; t11 = tail; t12 = c; t13 = t12; LYR_WRITE_BARRIER(t11, &t11->liveNext, t13);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t17 = this;
-#line _
-    t18 = c;
-#line _
-    t19 = t18;
-#line _
-    LYR_WRITE_BARRIER(t17, &t17->liveLast, t19);
-#line _
-    t20 = this;
-#line _
-    t21 = t20->ending;
-#line _
-    if (t21) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t22 = c;
-#line _
-    t23 = &t22->cancelled;
-#line _
-    t24 = 1;
-#line _
-    LYR_ATOMIC_STORE(t23, t24);
+    bb4:; t17 = this; t18 = c; t19 = t18; LYR_WRITE_BARRIER(t17, &t17->liveLast, t19);
+    t20 = this; t21 = t20->ending; if (t21) goto bb5; else goto bb6;
+    bb5:; t22 = c; t23 = &t22->cancelled; t24 = 1; LYR_ATOMIC_STORE(t23, t24);
 #line _
     goto bb6;
-bb6:;
 #line _
-    return;
+    bb6:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_dismiss(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    lyr_ty_std_task_Context *p = NULL;
+    lyr_ty_std_task_Context *p = NULL; lyr_ty_std_task_Context *n = NULL;
 #line _
-    lyr_ty_std_task_Context *n = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG uint8_t t14 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
+    bb0:; t0 = c; t1 = 0; t0->live = t1;
+    t2 = c; t3 = t2->livePrev; t4 = (uint8_t)(t3 != NULL); if (t4) goto bb1; else goto bb2; bb1:; t5 = t3; p = t5; goto bb3;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = 0;
-#line _
-    t0->live = t1;
-#line _
-    t2 = c;
-#line _
-    t3 = t2->livePrev;
-#line _
-    t4 = (uint8_t)(t3 != NULL);
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = t3;
-#line _
-    p = t5;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t9 = this;
-#line _
-    t10 = c;
-#line _
-    t11 = t10->liveNext;
-#line _
-    LYR_WRITE_BARRIER(t9, &t9->liveFirst, t11);
+    bb2:; t9 = this; t10 = c; t11 = t10->liveNext; LYR_WRITE_BARRIER(t9, &t9->liveFirst, t11);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t6 = p;
-#line _
-    t7 = c;
-#line _
-    t8 = t7->liveNext;
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->liveNext, t8);
+    bb3:; t6 = p; t7 = c; t8 = t7->liveNext; LYR_WRITE_BARRIER(t6, &t6->liveNext, t8);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t12 = c;
+    bb4:; t12 = c; t13 = t12->liveNext; t14 = (uint8_t)(t13 != NULL); if (t14) goto bb5; else goto bb6; bb5:; t15 = t13; n = t15; goto bb7;
 #line _
-    t13 = t12->liveNext;
-#line _
-    t14 = (uint8_t)(t13 != NULL);
-#line _
-    if (t14) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t15 = t13;
-#line _
-    n = t15;
-#line _
-    goto bb7;
-bb6:;
-#line _
-    t19 = this;
-#line _
-    t20 = c;
-#line _
-    t21 = t20->livePrev;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->liveLast, t21);
+    bb6:; t19 = this; t20 = c; t21 = t20->livePrev; LYR_WRITE_BARRIER(t19, &t19->liveLast, t21);
 #line _
     goto bb8;
-bb7:;
-#line _
-    t16 = n;
-#line _
-    t17 = c;
-#line _
-    t18 = t17->livePrev;
-#line _
-    LYR_WRITE_BARRIER(t16, &t16->livePrev, t18);
+    bb7:; t16 = n; t17 = c; t18 = t17->livePrev; LYR_WRITE_BARRIER(t16, &t16->livePrev, t18);
 #line _
     goto bb8;
-bb8:;
 #line _
-    t22 = c;
-#line _
-    t23 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t22, &t22->livePrev, t23);
-#line _
-    t24 = c;
-#line _
-    t25 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->liveNext, t25);
+    bb8:; t22 = c; t23 = NULL; LYR_WRITE_BARRIER(t22, &t22->livePrev, t23);
+    t24 = c; t25 = NULL; LYR_WRITE_BARRIER(t24, &t24->liveNext, t25);
 #line _
     return;
 }
@@ -8044,371 +3087,111 @@ bb8:;
 #line _ "stdlib5/std/task.lyr"
 static uint8_t lyr_std_task_Scheduler_pending(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); uint8_t some = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    uint8_t some = 0;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL;
 #line _
     LYR_NODEBUG uint8_t t7 = 0;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0->inboxLock;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = t2->inboxFirst;
-#line _
-    t4 = (uint8_t)(t3 != NULL);
-#line _
-    some = t4;
-#line _
-    t5 = this;
-#line _
-    t6 = t5->inboxLock;
-#line _
-    lyr_std_task_SpinLock_release(t6);
-#line _
-    t7 = some;
-#line _
-    return t7;
+    bb0:; t0 = this; t1 = t0->inboxLock; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = t2->inboxFirst; t4 = (uint8_t)(t3 != NULL); some = t4;
+    t5 = this; t6 = t5->inboxLock; lyr_std_task_SpinLock_release(t6);
+    t7 = some; return t7;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static uint8_t lyr_std_task_Scheduler_deadlock(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG uint8_t l1__or0 = 0; LYR_NODEBUG uint8_t l2__or1 = 0;
 #line _
-    LYR_NODEBUG uint8_t l1__or0 = 0;
+    LYR_NODEBUG uint8_t l3__or2 = 0; LYR_NODEBUG uint8_t l4__or3 = 0; lyr_ty_std_task_Context *at = NULL;
 #line _
-    LYR_NODEBUG uint8_t l2__or1 = 0;
+    lyr_ty_std_task_Context *l6_c = NULL; LYR_NODEBUG uint8_t l7__and4 = 0; lyr_ty_std_task_Context *l8_c = NULL;
 #line _
-    LYR_NODEBUG uint8_t l3__or2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l4__or3 = 0;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    lyr_ty_std_task_Context *at = NULL;
+    LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG uint8_t t7 = 0; LYR_NODEBUG uint8_t t8 = 0;
 #line _
-    lyr_ty_std_task_Context *l6_c = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l7__and4 = 0;
+    LYR_NODEBUG uint8_t t11 = 0; LYR_NODEBUG uint8_t t12 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL;
 #line _
-    lyr_ty_std_task_Context *l8_c = NULL;
+    LYR_NODEBUG uint8_t t14 = 0; LYR_NODEBUG uint8_t t15 = 0; LYR_NODEBUG int64_t t16 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG uint8_t t18 = 0; LYR_NODEBUG uint8_t t19 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG uint8_t t20 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG uint8_t t24 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL; LYR_NODEBUG uint8_t t27 = 0; LYR_NODEBUG uint8_t t28 = 0;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t29 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    LYR_NODEBUG int64_t t6 = 0;
+    LYR_NODEBUG uint8_t t31 = 0; LYR_NODEBUG uint8_t t32 = 0; LYR_NODEBUG uint8_t t33 = 0;
 #line _
-    LYR_NODEBUG uint8_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t8 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL; LYR_NODEBUG uint8_t t39 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t41 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t11 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL; LYR_NODEBUG uint8_t t43 = 0; LYR_NODEBUG uint8_t t44 = 0;
 #line _
-    LYR_NODEBUG uint8_t t12 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t45 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL;
+    LYR_NODEBUG uint8_t t47 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG uint8_t t14 = 0;
+    bb0:; t0 = this; t1 = t0->liveFirst; t2 = (uint8_t)(t1 != NULL); t3 = (uint8_t)!t2; l4__or3 = t3; if (t3) goto bb2; else goto bb1;
+    bb1:; t4 = this; t5 = t4->ioCount; t6 = (int64_t)INT64_C(0); t7 = (uint8_t)(t5 > t6); l4__or3 = t7; goto bb2;
 #line _
-    LYR_NODEBUG uint8_t t15 = 0;
+    bb2:; t8 = l4__or3; l3__or2 = t8; if (t8) goto bb4; else goto bb3;
 #line _
-    LYR_NODEBUG int64_t t16 = 0;
+    bb3:; t9 = lyr_g_std_task_living; t10 = this; t11 = lyr_std_task_Living_others(t9, t10); l3__or2 = t11; goto bb4;
 #line _
-    LYR_NODEBUG int64_t t17 = 0;
+    bb4:; t12 = l3__or2; l2__or1 = t12; if (t12) goto bb6; else goto bb5;
 #line _
-    LYR_NODEBUG uint8_t t18 = 0;
+    bb5:; t13 = this; t14 = lyr_std_task_Scheduler_pending(t13); l2__or1 = t14; goto bb6;
 #line _
-    LYR_NODEBUG uint8_t t19 = 0;
+    bb6:; t15 = l2__or1; l1__or0 = t15; if (t15) goto bb8; else goto bb7;
 #line _
-    LYR_NODEBUG uint8_t t20 = 0;
+    bb7:; t16 = lyr_c_lyr_ffi_callbacks_alive(); t17 = (int64_t)INT64_C(0); t18 = (uint8_t)(t16 > t17); l1__or0 = t18; goto bb8;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
+    bb8:; t19 = l1__or0; if (t19) goto bb9; else goto bb10;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t22 = NULL;
+    bb9:; t20 = 0; return t20;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t23 = NULL;
+    bb10:; t21 = this; t22 = t21->liveFirst; at = t22;
+    goto bb11; bb11:; LYR_LOOP_POLL(lyr_poll); t23 = at; t24 = (uint8_t)(t23 != NULL); if (t24) goto bb12; else goto bb13; bb12:; t25 = t23; l6_c = t25; goto bb14;
 #line _
-    LYR_NODEBUG uint8_t t24 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t27 = 0;
-#line _
-    LYR_NODEBUG uint8_t t28 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG uint8_t t33 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t38 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t39 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t40 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t41 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t43 = 0;
-#line _
-    LYR_NODEBUG uint8_t t44 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t45 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t47 = 0;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->liveFirst;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    t3 = (uint8_t)!t2;
-#line _
-    l4__or3 = t3;
-#line _
-    if (t3) goto bb2; else goto bb1;
-bb1:;
-#line _
-    t4 = this;
-#line _
-    t5 = t4->ioCount;
-#line _
-    t6 = (int64_t)INT64_C(0);
-#line _
-    t7 = (uint8_t)(t5 > t6);
-#line _
-    l4__or3 = t7;
-#line _
-    goto bb2;
-bb2:;
-#line _
-    t8 = l4__or3;
-#line _
-    l3__or2 = t8;
-#line _
-    if (t8) goto bb4; else goto bb3;
-bb3:;
-#line _
-    t9 = lyr_g_std_task_living;
-#line _
-    t10 = this;
-#line _
-    t11 = lyr_std_task_Living_others(t9, t10);
-#line _
-    l3__or2 = t11;
-#line _
-    goto bb4;
-bb4:;
-#line _
-    t12 = l3__or2;
-#line _
-    l2__or1 = t12;
-#line _
-    if (t12) goto bb6; else goto bb5;
-bb5:;
-#line _
-    t13 = this;
-#line _
-    t14 = lyr_std_task_Scheduler_pending(t13);
-#line _
-    l2__or1 = t14;
-#line _
-    goto bb6;
-bb6:;
-#line _
-    t15 = l2__or1;
-#line _
-    l1__or0 = t15;
-#line _
-    if (t15) goto bb8; else goto bb7;
-bb7:;
-#line _
-    t16 = lyr_c_lyr_ffi_callbacks_alive();
-#line _
-    t17 = (int64_t)INT64_C(0);
-#line _
-    t18 = (uint8_t)(t16 > t17);
-#line _
-    l1__or0 = t18;
-#line _
-    goto bb8;
-bb8:;
-#line _
-    t19 = l1__or0;
-#line _
-    if (t19) goto bb9; else goto bb10;
-bb9:;
-#line _
-    t20 = 0;
-#line _
-    return t20;
-bb10:;
-#line _
-    t21 = this;
-#line _
-    t22 = t21->liveFirst;
-#line _
-    at = t22;
-#line _
-    goto bb11;
-bb11:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t23 = at;
-#line _
-    t24 = (uint8_t)(t23 != NULL);
-#line _
-    if (t24) goto bb12; else goto bb13;
-bb12:;
-#line _
-    t25 = t23;
-#line _
-    l6_c = t25;
-#line _
-    goto bb14;
-bb13:;
-#line _
-    t36 = this;
-#line _
-    t37 = t36->liveFirst;
-#line _
-    at = t37;
-#line _
+    bb13:; t36 = this; t37 = t36->liveFirst; at = t37;
     goto bb19;
-bb14:;
 #line _
-    t26 = l6_c;
+    bb14:; t26 = l6_c; t27 = t26->awaits; t28 = (uint8_t)!t27; l7__and4 = t28; if (t28) goto bb15; else goto bb16; bb15:; t29 = this; t30 = l6_c; t31 = lyr_std_task_Scheduler_wakeStuck(t29, t30); l7__and4 = t31; goto bb16; bb16:; t32 = l7__and4; if (t32) goto bb17; else goto bb18;
+    bb17:; t33 = 1; return t33;
 #line _
-    t27 = t26->awaits;
-#line _
-    t28 = (uint8_t)!t27;
-#line _
-    l7__and4 = t28;
-#line _
-    if (t28) goto bb15; else goto bb16;
-bb15:;
-#line _
-    t29 = this;
-#line _
-    t30 = l6_c;
-#line _
-    t31 = lyr_std_task_Scheduler_wakeStuck(t29, t30);
-#line _
-    l7__and4 = t31;
-#line _
-    goto bb16;
-bb16:;
-#line _
-    t32 = l7__and4;
-#line _
-    if (t32) goto bb17; else goto bb18;
-bb17:;
-#line _
-    t33 = 1;
-#line _
-    return t33;
-bb18:;
-#line _
-    t34 = l6_c;
-#line _
-    t35 = t34->liveNext;
-#line _
-    at = t35;
+    bb18:; t34 = l6_c; t35 = t34->liveNext; at = t35;
 #line _
     goto bb11;
-bb19:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t38 = at;
+    bb19:; LYR_LOOP_POLL(lyr_poll); t38 = at; t39 = (uint8_t)(t38 != NULL); if (t39) goto bb20; else goto bb21; bb20:; t40 = t38; l8_c = t40; goto bb22;
 #line _
-    t39 = (uint8_t)(t38 != NULL);
+    bb21:; t47 = 0; return t47;
 #line _
-    if (t39) goto bb20; else goto bb21;
-bb20:;
+    bb22:; t41 = this; t42 = l8_c; t43 = lyr_std_task_Scheduler_wakeStuck(t41, t42); if (t43) goto bb23; else goto bb24;
+    bb23:; t44 = 1; return t44;
 #line _
-    t40 = t38;
-#line _
-    l8_c = t40;
-#line _
-    goto bb22;
-bb21:;
-#line _
-    t47 = 0;
-#line _
-    return t47;
-bb22:;
-#line _
-    t41 = this;
-#line _
-    t42 = l8_c;
-#line _
-    t43 = lyr_std_task_Scheduler_wakeStuck(t41, t42);
-#line _
-    if (t43) goto bb23; else goto bb24;
-bb23:;
-#line _
-    t44 = 1;
-#line _
-    return t44;
-bb24:;
-#line _
-    t45 = l8_c;
-#line _
-    t46 = t45->liveNext;
-#line _
-    at = t46;
+    bb24:; t45 = l8_c; t46 = t45->liveNext; at = t46;
 #line _
     goto bb19;
 }
@@ -8416,367 +3199,116 @@ bb24:;
 #line _ "stdlib5/std/task.lyr"
 static uint8_t lyr_std_task_Scheduler_wakeStuck(lyr_ty_std_task_Scheduler *this, lyr_ty_std_task_Context *c) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG uint8_t t5 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG uint8_t t7 = 0; LYR_NODEBUG uint8_t t8 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    bb0:; t0 = c; t1 = 1; t0->stuck = t1;
+    t2 = this; t3 = c; t4 = lyr_std_task_Scheduler_wakeUp(t2, t3); if (t4) goto bb1; else goto bb2;
+    bb1:; t5 = 1; return t5;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t7 = 0;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
-bb0:;
-#line _
-    t0 = c;
-#line _
-    t1 = 1;
-#line _
-    t0->stuck = t1;
-#line _
-    t2 = this;
-#line _
-    t3 = c;
-#line _
-    t4 = lyr_std_task_Scheduler_wakeUp(t2, t3);
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = 1;
-#line _
-    return t5;
-bb2:;
-#line _
-    t6 = c;
-#line _
-    t7 = 0;
-#line _
-    t6->stuck = t7;
-#line _
-    t8 = 0;
-#line _
-    return t8;
+    bb2:; t6 = c; t7 = 0; t6->stuck = t7;
+    t8 = 0; return t8;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Scheduler_wind(lyr_ty_std_task_Scheduler *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *at = NULL; lyr_ty_std_task_Context *c = NULL;
 #line _
-    lyr_ty_std_task_Context *at = NULL;
+    LYR_NODEBUG uint8_t l3__or0 = 0; LYR_NODEBUG uint8_t l4__or1 = 0;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG uint8_t l3__or0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t l4__or1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL; LYR_NODEBUG uint8_t t5 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG uint8_t t13 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t5 = 0;
+    LYR_NODEBUG uint8_t t16 = 0; LYR_NODEBUG uint8_t t17 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t13 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t15 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t16 = 0;
-#line _
-    LYR_NODEBUG uint8_t t17 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t19 = 0;
-#line _
-    LYR_NODEBUG uint8_t t20 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
+    LYR_NODEBUG uint8_t t19 = 0; LYR_NODEBUG uint8_t t20 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = this;
+    bb0:; t0 = this; t1 = 1; t0->ending = t1;
+    t2 = this; t3 = t2->liveFirst; at = t3;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t4 = at; t5 = (uint8_t)(t4 != NULL); if (t5) goto bb2; else goto bb3; bb2:; t6 = t4; c = t6; goto bb4;
 #line _
-    t1 = 1;
+    bb3:; goto bb5;
 #line _
-    t0->ending = t1;
-#line _
-    t2 = this;
-#line _
-    t3 = t2->liveFirst;
-#line _
-    at = t3;
+    bb4:; t7 = c; t8 = t7->liveNext; at = t8;
+    t9 = this; t10 = c; lyr_std_task_Scheduler_cancel(t9, t10);
 #line _
     goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t4 = at;
-#line _
-    t5 = (uint8_t)(t4 != NULL);
-#line _
-    if (t5) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t6 = t4;
-#line _
-    c = t6;
-#line _
-    goto bb4;
-bb3:;
+    bb5:; LYR_LOOP_POLL(lyr_poll); t11 = this; t12 = t11->liveFirst; t13 = (uint8_t)(t12 != NULL); l4__or1 = t13; if (t13) goto bb7; else goto bb6; bb6:; t14 = this; t15 = t14->first; t16 = (uint8_t)(t15 != NULL); l4__or1 = t16; goto bb7; bb7:; t17 = l4__or1; l3__or0 = t17; if (t17) goto bb9; else goto bb8; bb8:; t18 = this; t19 = lyr_std_task_Scheduler_pending(t18); l3__or0 = t19; goto bb9; bb9:; t20 = l3__or0; if (t20) goto bb10; else goto bb11;
+    bb10:; t21 = this; lyr_std_task_Scheduler_step(t21);
 #line _
     goto bb5;
-bb4:;
 #line _
-    t7 = c;
-#line _
-    t8 = t7->liveNext;
-#line _
-    at = t8;
-#line _
-    t9 = this;
-#line _
-    t10 = c;
-#line _
-    lyr_std_task_Scheduler_cancel(t9, t10);
-#line _
-    goto bb1;
-bb5:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t11 = this;
-#line _
-    t12 = t11->liveFirst;
-#line _
-    t13 = (uint8_t)(t12 != NULL);
-#line _
-    l4__or1 = t13;
-#line _
-    if (t13) goto bb7; else goto bb6;
-bb6:;
-#line _
-    t14 = this;
-#line _
-    t15 = t14->first;
-#line _
-    t16 = (uint8_t)(t15 != NULL);
-#line _
-    l4__or1 = t16;
-#line _
-    goto bb7;
-bb7:;
-#line _
-    t17 = l4__or1;
-#line _
-    l3__or0 = t17;
-#line _
-    if (t17) goto bb9; else goto bb8;
-bb8:;
-#line _
-    t18 = this;
-#line _
-    t19 = lyr_std_task_Scheduler_pending(t18);
-#line _
-    l3__or0 = t19;
-#line _
-    goto bb9;
-bb9:;
-#line _
-    t20 = l3__or0;
-#line _
-    if (t20) goto bb10; else goto bb11;
-bb10:;
-#line _
-    t21 = this;
-#line _
-    lyr_std_task_Scheduler_step(t21);
-#line _
-    goto bb5;
-bb11:;
-#line _
-    return;
+    bb11:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Living_join(lyr_ty_std_task_Living *this, lyr_ty_std_task_Scheduler *s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *head = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *head = NULL;
+    LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG lyr_ty_std_task_Living *t2 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG uint8_t t5 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t11 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t5 = 0;
+    LYR_NODEBUG uint8_t t13 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL; LYR_NODEBUG lyr_ty_std_task_Living *t18 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t21 = NULL; LYR_NODEBUG int64_t *t22 = NULL; LYR_NODEBUG int64_t t23 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t13 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t21 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t22 = NULL;
-#line _
-    LYR_NODEBUG int64_t t23 = 0;
-#line _
-    LYR_NODEBUG int64_t t24 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t25 = NULL;
+    LYR_NODEBUG int64_t t24 = 0; LYR_NODEBUG lyr_ty_std_task_Living *t25 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_SpinLock *t26 = NULL;
-bb0:;
 #line _
-    t0 = s;
+    bb0:; t0 = s; t1 = t0->joined; if (t1) goto bb1; else goto bb2;
+    bb1:; return;
 #line _
-    t1 = t0->joined;
-#line _
-    if (t1) goto bb1; else goto bb2;
-bb1:;
-#line _
-    return;
-bb2:;
-#line _
-    t2 = this;
-#line _
-    t3 = t2->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t3);
-#line _
-    t4 = s;
-#line _
-    t5 = 1;
-#line _
-    t4->joined = t5;
-#line _
-    t6 = s;
-#line _
-    t7 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->prevLiving, t7);
-#line _
-    t8 = s;
-#line _
-    t9 = this;
-#line _
-    t10 = t9->first;
-#line _
-    LYR_WRITE_BARRIER(t8, &t8->nextLiving, t10);
-#line _
-    t11 = this;
-#line _
-    t12 = t11->first;
-#line _
-    t13 = (uint8_t)(t12 != NULL);
-#line _
-    if (t13) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t14 = t12;
-#line _
-    head = t14;
-#line _
-    goto bb5;
-bb4:;
+    bb2:; t2 = this; t3 = t2->guard; lyr_std_task_SpinLock_acquire(t3);
+    t4 = s; t5 = 1; t4->joined = t5;
+    t6 = s; t7 = NULL; LYR_WRITE_BARRIER(t6, &t6->prevLiving, t7);
+    t8 = s; t9 = this; t10 = t9->first; LYR_WRITE_BARRIER(t8, &t8->nextLiving, t10);
+    t11 = this; t12 = t11->first; t13 = (uint8_t)(t12 != NULL); if (t13) goto bb3; else goto bb4; bb3:; t14 = t12; head = t14; goto bb5; bb4:; goto bb6;
+    bb5:; t15 = head; t16 = s; t17 = t16; LYR_WRITE_BARRIER(t15, &t15->prevLiving, t17);
 #line _
     goto bb6;
-bb5:;
 #line _
-    t15 = head;
-#line _
-    t16 = s;
-#line _
-    t17 = t16;
-#line _
-    LYR_WRITE_BARRIER(t15, &t15->prevLiving, t17);
-#line _
-    goto bb6;
-bb6:;
-#line _
-    t18 = this;
-#line _
-    t19 = s;
-#line _
-    t20 = t19;
-#line _
-    LYR_WRITE_BARRIER(t18, &t18->first, t20);
-#line _
-    t21 = this;
-#line _
-    t22 = &t21->count;
-#line _
-    t23 = (int64_t)INT64_C(1);
-#line _
-    t24 = LYR_ATOMIC_FETCH_ADD(t22, t23);
-#line _
-    t25 = this;
-#line _
-    t26 = t25->guard;
-#line _
-    lyr_std_task_SpinLock_release(t26);
+    bb6:; t18 = this; t19 = s; t20 = t19; LYR_WRITE_BARRIER(t18, &t18->first, t20);
+    t21 = this; t22 = &t21->count; t23 = (int64_t)INT64_C(1); t24 = LYR_ATOMIC_FETCH_ADD(t22, t23);
+    t25 = this; t26 = t25->guard; lyr_std_task_SpinLock_release(t26);
 #line _
     return;
 }
@@ -8784,238 +3316,76 @@ bb6:;
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_Living_leave(lyr_ty_std_task_Living *this, lyr_ty_std_task_Scheduler *s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *p = NULL; lyr_ty_std_task_Scheduler *n = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *p = NULL;
+    lyr_ty_std_task_Scheduler *at = NULL; lyr_ty_std_task_Scheduler *other = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *n = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *at = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *other = NULL;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL; LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t4 = 0;
+    LYR_NODEBUG uint8_t t14 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t9 = NULL;
+    LYR_NODEBUG uint8_t t24 = 0; LYR_NODEBUG lyr_ty_std_task_Living *t25 = NULL; LYR_NODEBUG int64_t *t26 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t10 = NULL;
+    LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG int64_t t28 = 0; LYR_NODEBUG lyr_ty_std_task_Living *t29 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t11 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t30 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t31 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t12 = NULL;
+    LYR_NODEBUG uint8_t t32 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t33 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t13 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t35 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t14 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL; LYR_NODEBUG lyr_ty_std_task_Living *t37 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t15 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t38 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
+    bb0:; t0 = this; t1 = t0->guard; lyr_std_task_SpinLock_acquire(t1);
+    t2 = s; t3 = t2->prevLiving; t4 = (uint8_t)(t3 != NULL); if (t4) goto bb1; else goto bb2; bb1:; t5 = t3; p = t5; goto bb3;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t24 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t25 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t26 = NULL;
-#line _
-    LYR_NODEBUG int64_t t27 = 0;
-#line _
-    LYR_NODEBUG int64_t t28 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t31 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t32 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t33 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t38 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = s;
-#line _
-    t3 = t2->prevLiving;
-#line _
-    t4 = (uint8_t)(t3 != NULL);
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = t3;
-#line _
-    p = t5;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t9 = this;
-#line _
-    t10 = s;
-#line _
-    t11 = t10->nextLiving;
-#line _
-    LYR_WRITE_BARRIER(t9, &t9->first, t11);
+    bb2:; t9 = this; t10 = s; t11 = t10->nextLiving; LYR_WRITE_BARRIER(t9, &t9->first, t11);
 #line _
     goto bb4;
-bb3:;
-#line _
-    t6 = p;
-#line _
-    t7 = s;
-#line _
-    t8 = t7->nextLiving;
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->nextLiving, t8);
+    bb3:; t6 = p; t7 = s; t8 = t7->nextLiving; LYR_WRITE_BARRIER(t6, &t6->nextLiving, t8);
 #line _
     goto bb4;
-bb4:;
 #line _
-    t12 = s;
-#line _
-    t13 = t12->nextLiving;
-#line _
-    t14 = (uint8_t)(t13 != NULL);
-#line _
-    if (t14) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t15 = t13;
-#line _
-    n = t15;
-#line _
-    goto bb7;
-bb6:;
+    bb4:; t12 = s; t13 = t12->nextLiving; t14 = (uint8_t)(t13 != NULL); if (t14) goto bb5; else goto bb6; bb5:; t15 = t13; n = t15; goto bb7; bb6:; goto bb8;
+    bb7:; t16 = n; t17 = s; t18 = t17->prevLiving; LYR_WRITE_BARRIER(t16, &t16->prevLiving, t18);
 #line _
     goto bb8;
-bb7:;
 #line _
-    t16 = n;
+    bb8:; t19 = s; t20 = NULL; LYR_WRITE_BARRIER(t19, &t19->prevLiving, t20);
+    t21 = s; t22 = NULL; LYR_WRITE_BARRIER(t21, &t21->nextLiving, t22);
+    t23 = s; t24 = 0; t23->joined = t24;
+    t25 = this; t26 = &t25->count; t27 = (int64_t)INT64_C(-1); t28 = LYR_ATOMIC_FETCH_ADD(t26, t27);
+    t29 = this; t30 = t29->first; at = t30;
+    goto bb9; bb9:; LYR_LOOP_POLL(lyr_poll); t31 = at; t32 = (uint8_t)(t31 != NULL); if (t32) goto bb10; else goto bb11; bb10:; t33 = t31; other = t33; goto bb12;
 #line _
-    t17 = s;
-#line _
-    t18 = t17->prevLiving;
-#line _
-    LYR_WRITE_BARRIER(t16, &t16->prevLiving, t18);
-#line _
-    goto bb8;
-bb8:;
-#line _
-    t19 = s;
-#line _
-    t20 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->prevLiving, t20);
-#line _
-    t21 = s;
-#line _
-    t22 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t21, &t21->nextLiving, t22);
-#line _
-    t23 = s;
-#line _
-    t24 = 0;
-#line _
-    t23->joined = t24;
-#line _
-    t25 = this;
-#line _
-    t26 = &t25->count;
-#line _
-    t27 = (int64_t)INT64_C(-1);
-#line _
-    t28 = LYR_ATOMIC_FETCH_ADD(t26, t27);
-#line _
-    t29 = this;
-#line _
-    t30 = t29->first;
-#line _
-    at = t30;
-#line _
-    goto bb9;
-bb9:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t31 = at;
-#line _
-    t32 = (uint8_t)(t31 != NULL);
-#line _
-    if (t32) goto bb10; else goto bb11;
-bb10:;
-#line _
-    t33 = t31;
-#line _
-    other = t33;
-#line _
-    goto bb12;
-bb11:;
-#line _
-    t37 = this;
-#line _
-    t38 = t37->guard;
-#line _
-    lyr_std_task_SpinLock_release(t38);
+    bb11:; t37 = this; t38 = t37->guard; lyr_std_task_SpinLock_release(t38);
 #line _
     return;
-bb12:;
 #line _
-    t34 = other;
-#line _
-    lyr_std_task_Scheduler_nudge(t34);
-#line _
-    t35 = other;
-#line _
-    t36 = t35->nextLiving;
-#line _
-    at = t36;
+    bb12:; t34 = other; lyr_std_task_Scheduler_nudge(t34);
+    t35 = other; t36 = t35->nextLiving; at = t36;
 #line _
     goto bb9;
 }
@@ -9023,934 +3393,304 @@ bb12:;
 #line _ "stdlib5/std/task.lyr"
 static uint8_t lyr_std_task_Living_others(lyr_ty_std_task_Living *this, lyr_ty_std_task_Scheduler *s) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t l2__if0 = 0; LYR_NODEBUG lyr_ty_std_task_Living *t0 = NULL;
 #line _
-    LYR_NODEBUG int64_t l2__if0 = 0;
+    LYR_NODEBUG int64_t *t1 = NULL; LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t0 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t1 = NULL;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG int64_t t5 = 0;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-#line _
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG int64_t t7 = 0;
 #line _
     LYR_NODEBUG uint8_t t8 = 0;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = &t0->count;
-#line _
-    t2 = LYR_ATOMIC_LOAD(t1);
-#line _
-    t3 = s;
-#line _
-    t4 = t3->joined;
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = (int64_t)INT64_C(1);
-#line _
-    l2__if0 = t5;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t6 = (int64_t)INT64_C(0);
-#line _
-    l2__if0 = t6;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t7 = l2__if0;
-#line _
-    t8 = (uint8_t)(t2 > t7);
-#line _
-    return t8;
+    bb0:; t0 = this; t1 = &t0->count; t2 = LYR_ATOMIC_LOAD(t1); t3 = s; t4 = t3->joined; if (t4) goto bb1; else goto bb2; bb1:; t5 = (int64_t)INT64_C(1); l2__if0 = t5; goto bb3; bb2:; t6 = (int64_t)INT64_C(0); l2__if0 = t6; goto bb3; bb3:; t7 = l2__if0; t8 = (uint8_t)(t2 > t7); return t8;
 }
 
 #line _ "stdlib5/std/time.lyr"
 static lyr_ty_std_time_Duration lyr_std_time_Duration_ofNanos(int64_t n) {
 #line _
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0}; LYR_NODEBUG int64_t t0 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-bb0:;
 #line _
-    t0 = n;
-#line _
-    t1_s = (lyr_ty_std_time_Duration){0}; t1 = &t1_s;
-#line _
-    t1->ns = t0;
-#line _
-    return *t1;
+    bb0:; t0 = n; t1_s = (lyr_ty_std_time_Duration){0}; t1 = &t1_s; t1->ns = t0; return *t1;
 }
 
 #line _ "stdlib5/std/time.lyr"
 static lyr_ty_std_time_Duration lyr_std_time_Duration_ofMillis(int64_t n) {
 #line _
-    LYR_NODEBUG lyr_ty_std_time_Duration t3_s = {0};
+    LYR_NODEBUG lyr_ty_std_time_Duration t3_s = {0}; LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t3 = &t3_s;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_time_Duration *t3 = &t3_s;
-bb0:;
-#line _
-    t0 = n;
-#line _
-    t1 = (int64_t)INT64_C(1000000);
-#line _
-    t2 = LYR_CHECKED_MUL(t0, t1);
-#line _
-    t3_s = (lyr_ty_std_time_Duration){0}; t3 = &t3_s;
-#line _
-    t3->ns = t2;
-#line _
-    return *t3;
+    bb0:; t0 = n; t1 = (int64_t)INT64_C(1000000); t2 = LYR_CHECKED_MUL(t0, t1); t3_s = (lyr_ty_std_time_Duration){0}; t3 = &t3_s; t3->ns = t2; return *t3;
 }
 
 #line _ "stdlib5/std/time.lyr"
 static lyr_ty_std_time_Duration lyr_std_time_Duration_ofSecs(int64_t n) {
 #line _
-    LYR_NODEBUG lyr_ty_std_time_Duration t3_s = {0};
+    LYR_NODEBUG lyr_ty_std_time_Duration t3_s = {0}; LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t3 = &t3_s;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_time_Duration *t3 = &t3_s;
-bb0:;
-#line _
-    t0 = n;
-#line _
-    t1 = (int64_t)INT64_C(1000000000);
-#line _
-    t2 = LYR_CHECKED_MUL(t0, t1);
-#line _
-    t3_s = (lyr_ty_std_time_Duration){0}; t3 = &t3_s;
-#line _
-    t3->ns = t2;
-#line _
-    return *t3;
+    bb0:; t0 = n; t1 = (int64_t)INT64_C(1000000000); t2 = LYR_CHECKED_MUL(t0, t1); t3_s = (lyr_ty_std_time_Duration){0}; t3 = &t3_s; t3->ns = t2; return *t3;
 }
 
 #line _ "stdlib5/std/time.lyr"
 static int64_t lyr_std_time_Duration_nanos(lyr_ty_std_time_Duration *this) {
 #line _
-    LYR_NODEBUG lyr_ty_std_time_Duration *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_time_Duration *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->ns;
-#line _
-    return t1;
+    bb0:; t0 = this; t1 = t0->ns; return t1;
 }
 
 #line _ "stdlib5/std/thread.lyr"
 static lyr_ty_std_thread_Pool * lyr_std_thread_Pool_new(int64_t threads) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); int64_t n = 0; LYR_NODEBUG int64_t l2__if0 = 0; lyr_ty_std_thread_Worker *head = NULL;
 #line _
-    int64_t n = 0;
+    LYR_NODEBUG int64_t l4__range1 = 0; LYR_NODEBUG int64_t l5__last2 = 0; int64_t l6__ = 0;
 #line _
-    LYR_NODEBUG int64_t l2__if0 = 0;
+    lyr_ty_std_thread_Worker *w = NULL; LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    lyr_ty_std_thread_Worker *head = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    LYR_NODEBUG int64_t l4__range1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
 #line _
-    LYR_NODEBUG int64_t l5__last2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL; LYR_NODEBUG int64_t t9 = 0;
 #line _
-    int64_t l6__ = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL; LYR_NODEBUG uint8_t t11 = 0;
 #line _
-    lyr_ty_std_thread_Worker *w = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL; LYR_NODEBUG int64_t t15 = 0;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL; LYR_NODEBUG uint8_t t19 = 0; LYR_NODEBUG uint8_t t20 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
+    LYR_NODEBUG LyrArr *t23 = NULL; LYR_NODEBUG LyrArr *t24 = NULL; LYR_NODEBUG LyrArr *t25 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    LYR_NODEBUG LyrArr *t26 = NULL; LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG int64_t t28 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
+    LYR_NODEBUG int64_t t29 = 0; LYR_NODEBUG int64_t t30 = 0; LYR_NODEBUG int64_t t31 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t7 = NULL;
+    LYR_NODEBUG int64_t t32 = 0; LYR_NODEBUG LyrArr *t33 = NULL; LYR_NODEBUG int64_t t34 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t8 = NULL;
+    LYR_NODEBUG LyrArr *t35 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL; LYR_NODEBUG int64_t t37 = 0;
 #line _
-    LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG uint8_t t38 = 0; LYR_NODEBUG int64_t t39 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t40 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t41 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t11 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t42 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t43 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t12 = NULL;
+    LYR_NODEBUG int64_t t44 = 0; LYR_NODEBUG int64_t t45 = 0; LYR_NODEBUG int64_t t46 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t13 = NULL;
+    LYR_NODEBUG int64_t t47 = 0; LYR_NODEBUG uint8_t t48 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t49 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t50 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL;
 #line _
-    LYR_NODEBUG int64_t t15 = 0;
+    LYR_NODEBUG int64_t t52 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t53 = NULL; LYR_NODEBUG uint8_t t54 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t55 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t56 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t17 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t57 = NULL; LYR_NODEBUG int64_t t58 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t18 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t59 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t60 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t19 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t61 = NULL; LYR_NODEBUG uint8_t t62 = 0; LYR_NODEBUG uint8_t t63 = 0;
 #line _
-    LYR_NODEBUG uint8_t t20 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t64 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t65 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t21 = NULL;
+    LYR_NODEBUG LyrArr *t66 = NULL; LYR_NODEBUG LyrArr *t67 = NULL; LYR_NODEBUG LyrArr *t68 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t22 = NULL;
+    LYR_NODEBUG LyrArr *t69 = NULL; LYR_NODEBUG int64_t t70 = 0; LYR_NODEBUG int64_t t71 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t23 = NULL;
+    LYR_NODEBUG int64_t t72 = 0; LYR_NODEBUG int64_t t73 = 0; LYR_NODEBUG int64_t t74 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t24 = NULL;
+    LYR_NODEBUG int64_t t75 = 0; LYR_NODEBUG LyrArr *t76 = NULL; LYR_NODEBUG int64_t t77 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t25 = NULL;
+    LYR_NODEBUG LyrArr *t78 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t79 = NULL;
 #line _
-    LYR_NODEBUG LyrArr *t26 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t80 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t81 = NULL;
 #line _
-    LYR_NODEBUG int64_t t27 = 0;
+    LYR_NODEBUG int64_t t82 = 0; LYR_NODEBUG uint8_t t83 = 0; LYR_NODEBUG int64_t t84 = 0;
 #line _
-    LYR_NODEBUG int64_t t28 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t85 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t86 = NULL;
 #line _
-    LYR_NODEBUG int64_t t29 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t87 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t88 = NULL;
 #line _
-    LYR_NODEBUG int64_t t30 = 0;
+    LYR_NODEBUG int64_t t89 = 0; LYR_NODEBUG int64_t t90 = 0; LYR_NODEBUG int64_t t91 = 0;
 #line _
-    LYR_NODEBUG int64_t t31 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t92 = NULL; LYR_NODEBUG int64_t t93 = 0; LYR_NODEBUG uint8_t t94 = 0;
 #line _
-    LYR_NODEBUG int64_t t32 = 0;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t95 = NULL; LYR_NODEBUG int64_t t96 = 0; LYR_NODEBUG uint8_t t97 = 0;
 #line _
-    LYR_NODEBUG LyrArr *t33 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t98 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG int64_t t34 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t36 = NULL;
-#line _
-    LYR_NODEBUG int64_t t37 = 0;
-#line _
-    LYR_NODEBUG uint8_t t38 = 0;
-#line _
-    LYR_NODEBUG int64_t t39 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t40 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t41 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t42 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t43 = NULL;
-#line _
-    LYR_NODEBUG int64_t t44 = 0;
-#line _
-    LYR_NODEBUG int64_t t45 = 0;
-#line _
-    LYR_NODEBUG int64_t t46 = 0;
-#line _
-    LYR_NODEBUG int64_t t47 = 0;
-#line _
-    LYR_NODEBUG uint8_t t48 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t49 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t50 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL;
-#line _
-    LYR_NODEBUG int64_t t52 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t53 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t54 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t55 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t56 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t57 = NULL;
-#line _
-    LYR_NODEBUG int64_t t58 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t59 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t60 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t61 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t62 = 0;
-#line _
-    LYR_NODEBUG uint8_t t63 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t64 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t65 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t66 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t67 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t68 = NULL;
-#line _
-    LYR_NODEBUG LyrArr *t69 = NULL;
-#line _
-    LYR_NODEBUG int64_t t70 = 0;
-#line _
-    LYR_NODEBUG int64_t t71 = 0;
-#line _
-    LYR_NODEBUG int64_t t72 = 0;
-#line _
-    LYR_NODEBUG int64_t t73 = 0;
-#line _
-    LYR_NODEBUG int64_t t74 = 0;
-#line _
-    LYR_NODEBUG int64_t t75 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t76 = NULL;
-#line _
-    LYR_NODEBUG int64_t t77 = 0;
-#line _
-    LYR_NODEBUG LyrArr *t78 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t79 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t80 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t81 = NULL;
-#line _
-    LYR_NODEBUG int64_t t82 = 0;
-#line _
-    LYR_NODEBUG uint8_t t83 = 0;
-#line _
-    LYR_NODEBUG int64_t t84 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t85 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t86 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t87 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t88 = NULL;
-#line _
-    LYR_NODEBUG int64_t t89 = 0;
-#line _
-    LYR_NODEBUG int64_t t90 = 0;
-#line _
-    LYR_NODEBUG int64_t t91 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t92 = NULL;
-#line _
-    LYR_NODEBUG int64_t t93 = 0;
-#line _
-    LYR_NODEBUG uint8_t t94 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t95 = NULL;
-#line _
-    LYR_NODEBUG int64_t t96 = 0;
-#line _
-    LYR_NODEBUG uint8_t t97 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t98 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = threads;
-#line _
-    t1 = (int64_t)INT64_C(0);
-#line _
-    t2 = (uint8_t)(t0 > t1);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = threads;
-#line _
-    l2__if0 = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t4 = (int64_t)INT64_C(1);
-#line _
-    l2__if0 = t4;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t5 = l2__if0;
-#line _
-    n = t5;
+    bb0:; t0 = threads; t1 = (int64_t)INT64_C(0); t2 = (uint8_t)(t0 > t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = threads; l2__if0 = t3; goto bb3; bb2:; t4 = (int64_t)INT64_C(1); l2__if0 = t4; goto bb3; bb3:; t5 = l2__if0; n = t5;
 #line _ "stdlib5/std/task.lyr"
     t6 = NULL;
-#line _
     t7 = NULL;
-#line _
     t8 = NULL;
-#line _
     t9 = (int64_t)INT64_C(0);
-#line _
     t10 = NULL;
 #line _
     t11 = 0;
 #line _
-    t12 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t12->held = t11;
-#line _
+    t12 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t12->held = t11;
     t13 = NULL;
-#line _
     t14 = NULL;
-#line _
     t15 = (int64_t)INT64_C(0);
 #line _
     t16 = NULL;
 #line _
     t17 = NULL;
-#line _
     t18 = NULL;
 #line _
     t19 = 0;
 #line _
     t20 = 0;
-#line _
     t21 = NULL;
-#line _
     t22 = NULL;
 #line _
     t23 = NULL;
 #line _
     t24 = lyr_alloc_array(&lyr_desc_arr_opt_ref16_std_task_Context, 0);
-#line _
     t25 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t26 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t27 = (int64_t)INT64_C(0);
-#line _
     t28 = (int64_t)INT64_C(0);
-#line _
     t29 = (int64_t)INT64_C(0);
-#line _
     t30 = (int64_t)INT64_C(0);
-#line _
     t31 = (int64_t)INT64_C(0);
-#line _
-    t32 = (int64_t)INT64_C(0);
-#line _
-    t33 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t33, int64_t)[0] = t32;
-#line _
-    t34 = (int64_t)INT64_C(64);
-#line _
-    t35 = lyr_arr_repeat(&lyr_desc_arr_i64, t33, t34);
+    t32 = (int64_t)INT64_C(0); t33 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t33, int64_t)[0] = t32; t34 = (int64_t)INT64_C(64); t35 = lyr_arr_repeat(&lyr_desc_arr_i64, t33, t34);
 #line _ "stdlib5/std/thread.lyr"
-    t36 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->first, t6);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->last, t7);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->sleepers, t8);
-#line _
-    t36->fallenAsleep = t9;
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->running, t10);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->inboxLock, t12);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->inboxFirst, t13);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->inboxLast, t14);
-#line _
-    t36->poller = t15;
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->pollerWaiter, t16);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->liveFirst, t17);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->liveLast, t18);
-#line _
-    t36->ending = t19;
-#line _
-    t36->joined = t20;
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->nextLiving, t21);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->prevLiving, t22);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->randomState, t23);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->ioWaiting, t24);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->ioTokens, t25);
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->ioFree, t26);
-#line _
-    t36->ioFreeTop = t27;
-#line _
-    t36->ioMade = t28;
-#line _
-    t36->ioCount = t29;
-#line _
-    t36->ioNext = t30;
-#line _
-    t36->turns = t31;
-#line _
-    LYR_WRITE_BARRIER(t36, &t36->ioFired, t35);
+    t36 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler); LYR_WRITE_BARRIER(t36, &t36->first, t6); LYR_WRITE_BARRIER(t36, &t36->last, t7); LYR_WRITE_BARRIER(t36, &t36->sleepers, t8); t36->fallenAsleep = t9; LYR_WRITE_BARRIER(t36, &t36->running, t10); LYR_WRITE_BARRIER(t36, &t36->inboxLock, t12); LYR_WRITE_BARRIER(t36, &t36->inboxFirst, t13); LYR_WRITE_BARRIER(t36, &t36->inboxLast, t14); t36->poller = t15; LYR_WRITE_BARRIER(t36, &t36->pollerWaiter, t16); LYR_WRITE_BARRIER(t36, &t36->liveFirst, t17); LYR_WRITE_BARRIER(t36, &t36->liveLast, t18); t36->ending = t19; t36->joined = t20; LYR_WRITE_BARRIER(t36, &t36->nextLiving, t21); LYR_WRITE_BARRIER(t36, &t36->prevLiving, t22); LYR_WRITE_BARRIER(t36, &t36->randomState, t23); LYR_WRITE_BARRIER(t36, &t36->ioWaiting, t24); LYR_WRITE_BARRIER(t36, &t36->ioTokens, t25); LYR_WRITE_BARRIER(t36, &t36->ioFree, t26); t36->ioFreeTop = t27; t36->ioMade = t28; t36->ioCount = t29; t36->ioNext = t30; t36->turns = t31; LYR_WRITE_BARRIER(t36, &t36->ioFired, t35);
 #line _
     t37 = (int64_t)INT64_C(0);
-#line _
     t38 = 0;
 #line _ "stdlib5/std/task.lyr"
     t39 = (int64_t)INT64_C(0);
 #line _ "stdlib5/std/thread.lyr"
     t40 = lyr_std_task_Channel_void__new_a3483870(t39);
-#line _
     t41 = NULL;
 #line _
-    t42 = (lyr_ty_std_thread_Worker *)lyr_alloc(&lyr_desc_ty_std_thread_Worker);
-#line _
-    LYR_WRITE_BARRIER(t42, &t42->scheduler, t36);
-#line _
-    t42->active = t37;
-#line _
-    t42->closing = t38;
-#line _
-    LYR_WRITE_BARRIER(t42, &t42->finished, t40);
-#line _
-    LYR_WRITE_BARRIER(t42, &t42->next, t41);
-#line _
-    head = t42;
-#line _
-    t43 = head;
-#line _
-    lyr_std_thread_Worker_start(t43);
-#line _
-    t44 = (int64_t)INT64_C(1);
-#line _
-    t45 = n;
-#line _
-    l4__range1 = t44;
-#line _
-    l5__last2 = t45;
-#line _
-    goto bb4;
-bb4:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t46 = l4__range1;
-#line _
-    t47 = l5__last2;
-#line _
-    t48 = (uint8_t)(t46 < t47);
-#line _
-    if (t48) goto bb5; else goto bb7;
-bb5:;
-#line _
-    l6__ = t46;
+    t42 = (lyr_ty_std_thread_Worker *)lyr_alloc(&lyr_desc_ty_std_thread_Worker); LYR_WRITE_BARRIER(t42, &t42->scheduler, t36); t42->active = t37; t42->closing = t38; LYR_WRITE_BARRIER(t42, &t42->finished, t40); LYR_WRITE_BARRIER(t42, &t42->next, t41); head = t42;
+    t43 = head; lyr_std_thread_Worker_start(t43);
+    t44 = (int64_t)INT64_C(1); t45 = n; l4__range1 = t44; l5__last2 = t45; goto bb4; bb4:; LYR_LOOP_POLL(lyr_poll); t46 = l4__range1; t47 = l5__last2; t48 = (uint8_t)(t46 < t47); if (t48) goto bb5; else goto bb7; bb5:; l6__ = t46;
 #line _ "stdlib5/std/task.lyr"
     t49 = NULL;
-#line _
     t50 = NULL;
-#line _
     t51 = NULL;
-#line _
     t52 = (int64_t)INT64_C(0);
-#line _
     t53 = NULL;
 #line _
     t54 = 0;
 #line _
-    t55 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t55->held = t54;
-#line _
+    t55 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t55->held = t54;
     t56 = NULL;
-#line _
     t57 = NULL;
-#line _
     t58 = (int64_t)INT64_C(0);
 #line _
     t59 = NULL;
 #line _
     t60 = NULL;
-#line _
     t61 = NULL;
 #line _
     t62 = 0;
 #line _
     t63 = 0;
-#line _
     t64 = NULL;
-#line _
     t65 = NULL;
 #line _
     t66 = NULL;
 #line _
     t67 = lyr_alloc_array(&lyr_desc_arr_opt_ref16_std_task_Context, 0);
-#line _
     t68 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t69 = lyr_alloc_array(&lyr_desc_arr_i64, 0);
-#line _
     t70 = (int64_t)INT64_C(0);
-#line _
     t71 = (int64_t)INT64_C(0);
-#line _
     t72 = (int64_t)INT64_C(0);
-#line _
     t73 = (int64_t)INT64_C(0);
-#line _
     t74 = (int64_t)INT64_C(0);
-#line _
-    t75 = (int64_t)INT64_C(0);
-#line _
-    t76 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t76, int64_t)[0] = t75;
-#line _
-    t77 = (int64_t)INT64_C(64);
-#line _
-    t78 = lyr_arr_repeat(&lyr_desc_arr_i64, t76, t77);
+    t75 = (int64_t)INT64_C(0); t76 = lyr_alloc_array(&lyr_desc_arr_i64, 1); LYR_ARR_DATA(t76, int64_t)[0] = t75; t77 = (int64_t)INT64_C(64); t78 = lyr_arr_repeat(&lyr_desc_arr_i64, t76, t77);
 #line _ "stdlib5/std/thread.lyr"
-    t79 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->first, t49);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->last, t50);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->sleepers, t51);
-#line _
-    t79->fallenAsleep = t52;
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->running, t53);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->inboxLock, t55);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->inboxFirst, t56);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->inboxLast, t57);
-#line _
-    t79->poller = t58;
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->pollerWaiter, t59);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->liveFirst, t60);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->liveLast, t61);
-#line _
-    t79->ending = t62;
-#line _
-    t79->joined = t63;
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->nextLiving, t64);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->prevLiving, t65);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->randomState, t66);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->ioWaiting, t67);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->ioTokens, t68);
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->ioFree, t69);
-#line _
-    t79->ioFreeTop = t70;
-#line _
-    t79->ioMade = t71;
-#line _
-    t79->ioCount = t72;
-#line _
-    t79->ioNext = t73;
-#line _
-    t79->turns = t74;
-#line _
-    LYR_WRITE_BARRIER(t79, &t79->ioFired, t78);
-#line _
-    t80 = head;
-#line _
-    t81 = t80;
+    t79 = (lyr_ty_std_task_Scheduler *)lyr_alloc(&lyr_desc_ty_std_task_Scheduler); LYR_WRITE_BARRIER(t79, &t79->first, t49); LYR_WRITE_BARRIER(t79, &t79->last, t50); LYR_WRITE_BARRIER(t79, &t79->sleepers, t51); t79->fallenAsleep = t52; LYR_WRITE_BARRIER(t79, &t79->running, t53); LYR_WRITE_BARRIER(t79, &t79->inboxLock, t55); LYR_WRITE_BARRIER(t79, &t79->inboxFirst, t56); LYR_WRITE_BARRIER(t79, &t79->inboxLast, t57); t79->poller = t58; LYR_WRITE_BARRIER(t79, &t79->pollerWaiter, t59); LYR_WRITE_BARRIER(t79, &t79->liveFirst, t60); LYR_WRITE_BARRIER(t79, &t79->liveLast, t61); t79->ending = t62; t79->joined = t63; LYR_WRITE_BARRIER(t79, &t79->nextLiving, t64); LYR_WRITE_BARRIER(t79, &t79->prevLiving, t65); LYR_WRITE_BARRIER(t79, &t79->randomState, t66); LYR_WRITE_BARRIER(t79, &t79->ioWaiting, t67); LYR_WRITE_BARRIER(t79, &t79->ioTokens, t68); LYR_WRITE_BARRIER(t79, &t79->ioFree, t69); t79->ioFreeTop = t70; t79->ioMade = t71; t79->ioCount = t72; t79->ioNext = t73; t79->turns = t74; LYR_WRITE_BARRIER(t79, &t79->ioFired, t78); t80 = head; t81 = t80;
 #line _
     t82 = (int64_t)INT64_C(0);
-#line _
     t83 = 0;
 #line _ "stdlib5/std/task.lyr"
     t84 = (int64_t)INT64_C(0);
 #line _ "stdlib5/std/thread.lyr"
     t85 = lyr_std_task_Channel_void__new_a3483870(t84);
 #line _
-    t86 = (lyr_ty_std_thread_Worker *)lyr_alloc(&lyr_desc_ty_std_thread_Worker);
+    t86 = (lyr_ty_std_thread_Worker *)lyr_alloc(&lyr_desc_ty_std_thread_Worker); LYR_WRITE_BARRIER(t86, &t86->scheduler, t79); t86->active = t82; t86->closing = t83; LYR_WRITE_BARRIER(t86, &t86->finished, t85); LYR_WRITE_BARRIER(t86, &t86->next, t81); w = t86;
+    t87 = w; lyr_std_thread_Worker_start(t87);
+    t88 = w; head = t88;
 #line _
-    LYR_WRITE_BARRIER(t86, &t86->scheduler, t79);
+    goto bb6; bb6:; t89 = l4__range1; t90 = (int64_t)INT64_C(1); t91 = LYR_WRAP_ADD(int64_t, uint64_t, t89, t90); l4__range1 = t91; goto bb4;
 #line _
-    t86->active = t82;
-#line _
-    t86->closing = t83;
-#line _
-    LYR_WRITE_BARRIER(t86, &t86->finished, t85);
-#line _
-    LYR_WRITE_BARRIER(t86, &t86->next, t81);
-#line _
-    w = t86;
-#line _
-    t87 = w;
-#line _
-    lyr_std_thread_Worker_start(t87);
-#line _
-    t88 = w;
-#line _
-    head = t88;
-#line _
-    goto bb6;
-bb6:;
-#line _
-    t89 = l4__range1;
-#line _
-    t90 = (int64_t)INT64_C(1);
-#line _
-    t91 = LYR_WRAP_ADD(int64_t, uint64_t, t89, t90);
-#line _
-    l4__range1 = t91;
-#line _
-    goto bb4;
-bb7:;
-#line _
-    t92 = head;
-#line _
-    t93 = n;
+    bb7:; t92 = head; t93 = n;
 #line _ "stdlib5/std/task.lyr"
     t94 = 0;
 #line _ "stdlib5/std/thread.lyr"
-    t95 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t95->held = t94;
-#line _
+    t95 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t95->held = t94;
     t96 = (int64_t)INT64_C(0);
-#line _
     t97 = 0;
 #line _
-    t98 = (lyr_ty_std_thread_Pool *)lyr_alloc(&lyr_desc_ty_std_thread_Pool);
-#line _
-    LYR_WRITE_BARRIER(t98, &t98->workers, t92);
-#line _
-    t98->size = t93;
-#line _
-    LYR_WRITE_BARRIER(t98, &t98->guard, t95);
-#line _
-    t98->picks = t96;
-#line _
-    t98->closed = t97;
-#line _
-    return t98;
+    t98 = (lyr_ty_std_thread_Pool *)lyr_alloc(&lyr_desc_ty_std_thread_Pool); LYR_WRITE_BARRIER(t98, &t98->workers, t92); t98->size = t93; LYR_WRITE_BARRIER(t98, &t98->guard, t95); t98->picks = t96; t98->closed = t97; return t98;
 }
 
 #line _ "stdlib5/std/thread.lyr"
 lyr_ty_std_thread_Worker * lyr_std_thread_Pool_pick(lyr_ty_std_thread_Pool *this) {
 #line _
-    int64_t k = 0;
+    int64_t k = 0; lyr_ty_std_thread_Worker *at = NULL; lyr_ty_std_thread_Worker *w = NULL;
 #line _
-    lyr_ty_std_thread_Worker *at = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    lyr_ty_std_thread_Worker *w = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t2 = NULL; LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t5 = NULL; LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t2 = NULL;
+    LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG uint8_t t12 = 0; LYR_NODEBUG int64_t t13 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG lyr_ty_std_thread_Pool *t15 = NULL;
 #line _
-    LYR_NODEBUG int64_t t4 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t16 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t18 = NULL; LYR_NODEBUG uint8_t t19 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t20 = NULL; LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG int64_t t22 = 0;
 #line _
-    LYR_NODEBUG int64_t t7 = 0;
+    LYR_NODEBUG uint8_t t23 = 0; LYR_NODEBUG lyr_ty_std_thread_Worker *t24 = NULL; LYR_NODEBUG int64_t t25 = 0;
 #line _
-    LYR_NODEBUG int64_t t8 = 0;
+    LYR_NODEBUG int64_t t26 = 0; LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG lyr_ty_std_thread_Worker *t28 = NULL;
 #line _
-    LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t29 = NULL; LYR_NODEBUG lyr_ty_std_thread_Pool *t30 = NULL;
 #line _
-    LYR_NODEBUG int64_t t10 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t31 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG uint8_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG int64_t t14 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t17 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t18 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t19 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t20 = NULL;
-#line _
-    LYR_NODEBUG int64_t t21 = 0;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
-#line _
-    LYR_NODEBUG uint8_t t23 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t24 = NULL;
-#line _
-    LYR_NODEBUG int64_t t25 = 0;
-#line _
-    LYR_NODEBUG int64_t t26 = 0;
-#line _
-    LYR_NODEBUG int64_t t27 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t28 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t31 = NULL;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->picks;
-#line _
-    t2 = this;
-#line _
-    t3 = t2->size;
-#line _
-    t4 = LYR_CHECKED_REM(t1, t3);
-#line _
-    k = t4;
-#line _
-    t5 = this;
-#line _
-    t6 = this;
-#line _
-    t7 = t6->picks;
-#line _
-    t8 = (int64_t)INT64_C(1);
-#line _
-    t9 = LYR_WRAP_ADD(int64_t, uint64_t, t7, t8);
-#line _
-    t5->picks = t9;
-#line _
-    t10 = k;
-#line _
-    t11 = (int64_t)INT64_C(0);
-#line _
-    t12 = (uint8_t)(t10 < t11);
-#line _
-    if (t12) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t13 = k;
-#line _
-    t14 = LYR_CHECKED_SUB((int64_t)0, t13);
-#line _
-    k = t14;
+    bb0:; t0 = this; t1 = t0->picks; t2 = this; t3 = t2->size; t4 = LYR_CHECKED_REM(t1, t3); k = t4;
+    t5 = this; t6 = this; t7 = t6->picks; t8 = (int64_t)INT64_C(1); t9 = LYR_WRAP_ADD(int64_t, uint64_t, t7, t8); t5->picks = t9;
+    t10 = k; t11 = (int64_t)INT64_C(0); t12 = (uint8_t)(t10 < t11); if (t12) goto bb1; else goto bb2;
+    bb1:; t13 = k; t14 = LYR_CHECKED_SUB((int64_t)0, t13); k = t14;
 #line _
     goto bb2;
-bb2:;
 #line _
-    t15 = this;
+    bb2:; t15 = this; t16 = t15->workers; t17 = t16; at = t17;
+    goto bb3; bb3:; LYR_LOOP_POLL(lyr_poll); t18 = at; t19 = (uint8_t)(t18 != NULL); if (t19) goto bb4; else goto bb5; bb4:; t20 = t18; w = t20; goto bb6;
 #line _
-    t16 = t15->workers;
+    bb5:; t30 = this; t31 = t30->workers; return t31;
 #line _
-    t17 = t16;
+    bb6:; t21 = k; t22 = (int64_t)INT64_C(0); t23 = (uint8_t)(t21 == t22); if (t23) goto bb7; else goto bb8;
+    bb7:; t24 = w; return t24;
 #line _
-    at = t17;
-#line _
-    goto bb3;
-bb3:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t18 = at;
-#line _
-    t19 = (uint8_t)(t18 != NULL);
-#line _
-    if (t19) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t20 = t18;
-#line _
-    w = t20;
-#line _
-    goto bb6;
-bb5:;
-#line _
-    t30 = this;
-#line _
-    t31 = t30->workers;
-#line _
-    return t31;
-bb6:;
-#line _
-    t21 = k;
-#line _
-    t22 = (int64_t)INT64_C(0);
-#line _
-    t23 = (uint8_t)(t21 == t22);
-#line _
-    if (t23) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t24 = w;
-#line _
-    return t24;
-bb8:;
-#line _
-    t25 = k;
-#line _
-    t26 = (int64_t)INT64_C(1);
-#line _
-    t27 = LYR_CHECKED_SUB(t25, t26);
-#line _
-    k = t27;
-#line _
-    t28 = w;
-#line _
-    t29 = t28->next;
-#line _
-    at = t29;
+    bb8:; t25 = k; t26 = (int64_t)INT64_C(1); t27 = LYR_CHECKED_SUB(t25, t26); k = t27;
+    t28 = w; t29 = t28->next; at = t29;
 #line _
     goto bb3;
 }
@@ -9958,56 +3698,20 @@ bb8:;
 #line _ "stdlib5/std/thread.lyr"
 static void lyr_std_thread_Worker_start(lyr_ty_std_thread_Worker *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *s = NULL; lyr_ty_std_thread_Worker *w = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *s = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL;
 #line _
-    lyr_ty_std_thread_Worker *w = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t2 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL;
+    LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t6 = NULL; LYR_NODEBUG lyr_fn_to_void t7 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t2 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_fn_to_void t7 = {0};
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->scheduler;
-#line _
-    s = t1;
-#line _
-    t2 = this;
-#line _
-    w = t2;
-#line _
-    t3 = s;
-#line _
-    lyr_std_task_enlist(t3);
-#line _
-    t4 = s;
-#line _
-    t5 = w;
-#line _
-    t6 = (lyr_ty_0_env_std_thread_Worker_start__fbc11599 *)lyr_alloc(&lyr_desc_ty_0_env_std_thread_Worker_start__fbc11599);
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->s, t4);
-#line _
-    LYR_WRITE_BARRIER(t6, &t6->w, t5);
-#line _
-    t7 = (lyr_fn_to_void){ lyr_std_thread_Worker_start__lambda21__6a1aefd0, t6 };
-#line _
-    LYR_THREAD_START(t7);
+    bb0:; t0 = this; t1 = t0->scheduler; s = t1;
+    t2 = this; w = t2;
+    t3 = s; lyr_std_task_enlist(t3);
+    t4 = s; t5 = w; t6 = (lyr_ty_0_env_std_thread_Worker_start__fbc11599 *)lyr_alloc(&lyr_desc_ty_0_env_std_thread_Worker_start__fbc11599); LYR_WRITE_BARRIER(t6, &t6->s, t4); LYR_WRITE_BARRIER(t6, &t6->w, t5); t7 = (lyr_fn_to_void){ lyr_std_thread_Worker_start__lambda21__6a1aefd0, t6 }; LYR_THREAD_START(t7);
 #line _
     return;
 }
@@ -10015,424 +3719,131 @@ bb0:;
 #line 26 "programs/tasks.lyr"
 static void lyr_app_main_numbers__body__12de241d(LyrErr **lyr_err) {
 #line 26
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t5_s = {0};
 #line 26
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG lyr_ty_std_task_Cancelled *t2 = NULL;
 #line 26
-    LYR_NODEBUG lyr_ty_std_time_Duration t5_s = {0};
+    LYR_NODEBUG LyrIface t3 = {0}; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t5 = &t5_s;
 #line 26
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG uint8_t t7 = 0; LYR_NODEBUG lyr_ty_std_task_Cancelled *t8 = NULL;
 #line 26
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG LyrIface t9 = {0}; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line 26
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t2 = NULL;
+    bb0:; t0 = (int64_t)INT64_C(1); lyr_coro_yield_value(&t0); t1 = (uint8_t)lyr_coro_closing(); if (t1) goto bb1; else goto bb2; bb1:; t2 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t3 = (LyrIface){ t2, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t3); goto bb3;
+    bb2:; t4 = (int64_t)INT64_C(200); t5_s = lyr_std_time_Duration_ofMillis(t4); t5 = &t5_s; lyr_std_task_sleep(*t5, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4;
 #line 26
-    LYR_NODEBUG LyrIface t3 = {0};
-#line 26
-    LYR_NODEBUG int64_t t4 = 0;
-#line 26
-    LYR_NODEBUG lyr_ty_std_time_Duration *t5 = &t5_s;
-#line 26
-    LYR_NODEBUG int64_t t6 = 0;
-#line 26
-    LYR_NODEBUG uint8_t t7 = 0;
-#line 26
-    LYR_NODEBUG lyr_ty_std_task_Cancelled *t8 = NULL;
-#line 26
-    LYR_NODEBUG LyrIface t9 = {0};
-#line 26
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line 26
-    t0 = (int64_t)INT64_C(1);
-#line 26
-    lyr_coro_yield_value(&t0);
-#line 26
-    t1 = (uint8_t)lyr_coro_closing();
-#line 26
-    if (t1) goto bb1; else goto bb2;
-bb1:;
-#line 26
-    t2 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line 26
-    t3 = (LyrIface){ t2, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line 26
-    lyr_e = lyr_err_new(t3); goto bb3;
-bb2:;
-#line 27
-    t4 = (int64_t)INT64_C(200);
-#line 27
-    t5_s = lyr_std_time_Duration_ofMillis(t4); t5 = &t5_s;
-#line 27
-    lyr_std_task_sleep(*t5, &lyr_e);
-#line 27
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4;
-bb3:; LYR_LOOP_POLL(lyr_poll);
-#line 26
-    *lyr_err = lyr_e; return;
-bb4:;
+    bb3:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
 #line 28
-    t6 = (int64_t)INT64_C(2);
-#line 28
-    lyr_coro_yield_value(&t6);
-#line 28
-    t7 = (uint8_t)lyr_coro_closing();
-#line 28
-    if (t7) goto bb5; else goto bb6;
-bb5:;
-#line 28
-    t8 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled);
-#line 28
-    t9 = (LyrIface){ t8, &lyr_vt_14_std_core_Error_18_std_task_Cancelled };
-#line 28
-    lyr_e = lyr_err_new(t9); goto bb3;
-bb6:;
+    bb4:; t6 = (int64_t)INT64_C(2); lyr_coro_yield_value(&t6); t7 = (uint8_t)lyr_coro_closing(); if (t7) goto bb5; else goto bb6; bb5:; t8 = (lyr_ty_std_task_Cancelled *)lyr_alloc(&lyr_desc_ty_std_task_Cancelled); t9 = (LyrIface){ t8, &lyr_vt_14_std_core_Error_18_std_task_Cancelled }; lyr_e = lyr_err_new(t9); goto bb3;
 #line 25
-    return;
+    bb6:; return;
 }
 
 #line 32 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda0__06393d45(LyrErr **lyr_err) {
 #line 32
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *t0 = NULL;
 #line 32
-    LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
-#line 32
-    t0 = (LyrStr *)&lyr_lit14;
-#line 32
-    lyr_app_main_note(t0);
-#line 32
-    return;
+    bb0:; t0 = (LyrStr *)&lyr_lit14; lyr_app_main_note(t0); return;
 }
 
 #line 33 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda1__0436fb88(LyrErr **lyr_err) {
 #line 33
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *t0 = NULL;
 #line 33
-    LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
-#line 33
-    t0 = (LyrStr *)&lyr_lit15;
-#line 33
-    lyr_app_main_note(t0);
-#line 33
-    return;
+    bb0:; t0 = (LyrStr *)&lyr_lit15; lyr_app_main_note(t0); return;
 }
 
 #line 34 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda2__0634c017(LyrErr **lyr_err) {
 #line 34
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *t0 = NULL;
 #line 34
-    LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
-#line 34
-    t0 = (LyrStr *)&lyr_lit16;
-#line 34
-    lyr_app_main_note(t0);
-#line 34
-    return;
+    bb0:; t0 = (LyrStr *)&lyr_lit16; lyr_app_main_note(t0); return;
 }
 
 #line 40 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda3__04327e5a(LyrErr **lyr_err) {
 #line 40
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t l0__range0 = 0; LYR_NODEBUG int64_t l1__last1 = 0; int64_t i = 0;
 #line 40
-    LYR_NODEBUG int64_t l0__range0 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l3__fstring = NULL; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line 40
-    LYR_NODEBUG int64_t l1__last1 = 0;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG int64_t t3 = 0;
 #line 40
-    int64_t i = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
 #line 40
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l3__fstring = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL; LYR_NODEBUG LyrStr *t8 = NULL; LYR_NODEBUG int64_t t9 = 0;
 #line 40
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_slice_u8 t10 = {0}; LYR_NODEBUG int64_t t11 = 0;
 #line 40
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t12 = NULL; LYR_NODEBUG int64_t t13 = 0;
 #line 40
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t14 = NULL; LYR_NODEBUG LyrStr *t15 = NULL;
 #line 40
-    LYR_NODEBUG int64_t t2 = 0;
-#line 40
-    LYR_NODEBUG int64_t t3 = 0;
-#line 40
-    LYR_NODEBUG uint8_t t4 = 0;
-#line 40
-    LYR_NODEBUG int64_t t5 = 0;
-#line 40
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
-#line 40
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL;
-#line 40
-    LYR_NODEBUG LyrStr *t8 = NULL;
-#line 40
-    LYR_NODEBUG int64_t t9 = 0;
-#line 40
-    LYR_NODEBUG lyr_slice_u8 t10 = {0};
-#line 40
-    LYR_NODEBUG int64_t t11 = 0;
-#line 40
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t12 = NULL;
-#line 40
-    LYR_NODEBUG int64_t t13 = 0;
-#line 40
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t14 = NULL;
-#line 40
-    LYR_NODEBUG LyrStr *t15 = NULL;
-#line 40
-    LYR_NODEBUG int64_t t16 = 0;
-#line 40
-    LYR_NODEBUG int64_t t17 = 0;
-#line 40
-    LYR_NODEBUG int64_t t18 = 0;
+    LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG int64_t t18 = 0;
 #line 40
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line 40
-    t0 = (int64_t)INT64_C(1);
+    bb0:; t0 = (int64_t)INT64_C(1); t1 = (int64_t)INT64_C(4); l0__range0 = t0; l1__last1 = t1; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = l0__range0; t3 = l1__last1; t4 = (uint8_t)(t2 < t3); if (t4) goto bb2; else goto bb4; bb2:; i = t2;
+    t5 = (int64_t)INT64_C(21); t6 = lyr_std_core_fstringStart(t5); l3__fstring = t6; t7 = l3__fstring; t8 = (LyrStr *)&lyr_lit14; t9 = t8->len; t11 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t11, t9, t8->len); t10 = (lyr_slice_u8){ (uint8_t *)t8->bytes + t11, t9 - t11 }; lyr_std_core_fstringText(t7, t10); t12 = l3__fstring; t13 = i; lyr_std_core_fstringInt(t12, t13); t14 = l3__fstring; t15 = lyr_std_core_fstringEnd(t14); lyr_app_main_note(t15);
+    lyr_std_task_yieldNow(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb5; goto bb6;
 #line 40
-    t1 = (int64_t)INT64_C(4);
-#line 40
-    l0__range0 = t0;
-#line 40
-    l1__last1 = t1;
-#line 40
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line 40
-    t2 = l0__range0;
-#line 40
-    t3 = l1__last1;
-#line 40
-    t4 = (uint8_t)(t2 < t3);
-#line 40
-    if (t4) goto bb2; else goto bb4;
-bb2:;
-#line 40
-    i = t2;
-#line 41
-    t5 = (int64_t)INT64_C(21);
-#line 41
-    t6 = lyr_std_core_fstringStart(t5);
-#line 41
-    l3__fstring = t6;
-#line 41
-    t7 = l3__fstring;
-#line 41
-    t8 = (LyrStr *)&lyr_lit14;
-#line 41
-    t9 = t8->len;
-#line 41
-    t11 = (int64_t)INT64_C(0);
-#line 41
-    LYR_CHECK_RANGE(t11, t9, t8->len); t10 = (lyr_slice_u8){ (uint8_t *)t8->bytes + t11, t9 - t11 };
-#line 41
-    lyr_std_core_fstringText(t7, t10);
-#line 41
-    t12 = l3__fstring;
-#line 41
-    t13 = i;
-#line 41
-    lyr_std_core_fstringInt(t12, t13);
-#line 41
-    t14 = l3__fstring;
-#line 41
-    t15 = lyr_std_core_fstringEnd(t14);
-#line 41
-    lyr_app_main_note(t15);
-#line 42
-    lyr_std_task_yieldNow(&lyr_e);
-#line 42
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb5; goto bb6;
-bb3:; LYR_LOOP_POLL(lyr_poll);
-#line 40
-    t16 = l0__range0;
-#line 40
-    t17 = (int64_t)INT64_C(1);
-#line 40
-    t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17);
-#line 40
-    l0__range0 = t18;
-#line 40
-    goto bb1;
-bb4:;
+    bb3:; LYR_LOOP_POLL(lyr_poll); t16 = l0__range0; t17 = (int64_t)INT64_C(1); t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17); l0__range0 = t18; goto bb1;
 #line 39
-    return;
-bb5:;
+    bb4:; return;
 #line 42
-    *lyr_err = lyr_e; return;
-bb6:;
+    bb5:; *lyr_err = lyr_e; return;
 #line 40
-    goto bb3;
+    bb6:; goto bb3;
 }
 
 #line 46 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda4__0643caa1(LyrErr **lyr_err) {
 #line 46
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t l0__range0 = 0; LYR_NODEBUG int64_t l1__last1 = 0; int64_t i = 0;
 #line 46
-    LYR_NODEBUG int64_t l0__range0 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l3__fstring = NULL; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line 46
-    LYR_NODEBUG int64_t l1__last1 = 0;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG int64_t t3 = 0;
 #line 46
-    int64_t i = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
 #line 46
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *l3__fstring = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL; LYR_NODEBUG LyrStr *t8 = NULL; LYR_NODEBUG int64_t t9 = 0;
 #line 46
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_slice_u8 t10 = {0}; LYR_NODEBUG int64_t t11 = 0;
 #line 46
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t12 = NULL; LYR_NODEBUG int64_t t13 = 0;
 #line 46
-    LYR_NODEBUG int64_t t1 = 0;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t14 = NULL; LYR_NODEBUG LyrStr *t15 = NULL;
 #line 46
-    LYR_NODEBUG int64_t t2 = 0;
-#line 46
-    LYR_NODEBUG int64_t t3 = 0;
-#line 46
-    LYR_NODEBUG uint8_t t4 = 0;
-#line 46
-    LYR_NODEBUG int64_t t5 = 0;
-#line 46
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t6 = NULL;
-#line 46
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t7 = NULL;
-#line 46
-    LYR_NODEBUG LyrStr *t8 = NULL;
-#line 46
-    LYR_NODEBUG int64_t t9 = 0;
-#line 46
-    LYR_NODEBUG lyr_slice_u8 t10 = {0};
-#line 46
-    LYR_NODEBUG int64_t t11 = 0;
-#line 46
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t12 = NULL;
-#line 46
-    LYR_NODEBUG int64_t t13 = 0;
-#line 46
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t14 = NULL;
-#line 46
-    LYR_NODEBUG LyrStr *t15 = NULL;
-#line 46
-    LYR_NODEBUG int64_t t16 = 0;
-#line 46
-    LYR_NODEBUG int64_t t17 = 0;
-#line 46
-    LYR_NODEBUG int64_t t18 = 0;
+    LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG int64_t t18 = 0;
 #line 46
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line 46
-    t0 = (int64_t)INT64_C(1);
+    bb0:; t0 = (int64_t)INT64_C(1); t1 = (int64_t)INT64_C(4); l0__range0 = t0; l1__last1 = t1; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = l0__range0; t3 = l1__last1; t4 = (uint8_t)(t2 < t3); if (t4) goto bb2; else goto bb4; bb2:; i = t2;
+    t5 = (int64_t)INT64_C(21); t6 = lyr_std_core_fstringStart(t5); l3__fstring = t6; t7 = l3__fstring; t8 = (LyrStr *)&lyr_lit15; t9 = t8->len; t11 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t11, t9, t8->len); t10 = (lyr_slice_u8){ (uint8_t *)t8->bytes + t11, t9 - t11 }; lyr_std_core_fstringText(t7, t10); t12 = l3__fstring; t13 = i; lyr_std_core_fstringInt(t12, t13); t14 = l3__fstring; t15 = lyr_std_core_fstringEnd(t14); lyr_app_main_note(t15);
+    lyr_std_task_yieldNow(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb5; goto bb6;
 #line 46
-    t1 = (int64_t)INT64_C(4);
-#line 46
-    l0__range0 = t0;
-#line 46
-    l1__last1 = t1;
-#line 46
-    goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
-#line 46
-    t2 = l0__range0;
-#line 46
-    t3 = l1__last1;
-#line 46
-    t4 = (uint8_t)(t2 < t3);
-#line 46
-    if (t4) goto bb2; else goto bb4;
-bb2:;
-#line 46
-    i = t2;
-#line 47
-    t5 = (int64_t)INT64_C(21);
-#line 47
-    t6 = lyr_std_core_fstringStart(t5);
-#line 47
-    l3__fstring = t6;
-#line 47
-    t7 = l3__fstring;
-#line 47
-    t8 = (LyrStr *)&lyr_lit15;
-#line 47
-    t9 = t8->len;
-#line 47
-    t11 = (int64_t)INT64_C(0);
-#line 47
-    LYR_CHECK_RANGE(t11, t9, t8->len); t10 = (lyr_slice_u8){ (uint8_t *)t8->bytes + t11, t9 - t11 };
-#line 47
-    lyr_std_core_fstringText(t7, t10);
-#line 47
-    t12 = l3__fstring;
-#line 47
-    t13 = i;
-#line 47
-    lyr_std_core_fstringInt(t12, t13);
-#line 47
-    t14 = l3__fstring;
-#line 47
-    t15 = lyr_std_core_fstringEnd(t14);
-#line 47
-    lyr_app_main_note(t15);
-#line 48
-    lyr_std_task_yieldNow(&lyr_e);
-#line 48
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb5; goto bb6;
-bb3:; LYR_LOOP_POLL(lyr_poll);
-#line 46
-    t16 = l0__range0;
-#line 46
-    t17 = (int64_t)INT64_C(1);
-#line 46
-    t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17);
-#line 46
-    l0__range0 = t18;
-#line 46
-    goto bb1;
-bb4:;
+    bb3:; LYR_LOOP_POLL(lyr_poll); t16 = l0__range0; t17 = (int64_t)INT64_C(1); t18 = LYR_WRAP_ADD(int64_t, uint64_t, t16, t17); l0__range0 = t18; goto bb1;
 #line 45
-    return;
-bb5:;
+    bb4:; return;
 #line 48
-    *lyr_err = lyr_e; return;
-bb6:;
+    bb5:; *lyr_err = lyr_e; return;
 #line 46
-    goto bb3;
+    bb6:; goto bb3;
 }
 
 #line 55 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda5__8440bf64(LyrErr **lyr_err) {
 #line 55
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
 #line 55
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 55
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line 55
-    LYR_NODEBUG int64_t t0 = 0;
-#line 55
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-#line 55
-    LYR_NODEBUG LyrStr *t2 = NULL;
-bb0:;
-#line 55
-    t0 = (int64_t)INT64_C(120);
-#line 55
-    t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s;
-#line 55
-    lyr_std_task_sleep(*t1, &lyr_e);
-#line 55
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line 55
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 56
-    t2 = (LyrStr *)&lyr_lit17;
-#line 56
-    lyr_app_main_note(t2);
+    bb0:; t0 = (int64_t)INT64_C(120); t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s; lyr_std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb2:; t2 = (LyrStr *)&lyr_lit17; lyr_app_main_note(t2);
 #line 54
     return;
 }
@@ -10440,34 +3851,12 @@ bb2:;
 #line 59 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda6__863e83f3(LyrErr **lyr_err) {
 #line 59
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
 #line 59
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 59
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line 59
-    LYR_NODEBUG int64_t t0 = 0;
-#line 59
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-#line 59
-    LYR_NODEBUG LyrStr *t2 = NULL;
-bb0:;
-#line 59
-    t0 = (int64_t)INT64_C(20);
-#line 59
-    t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s;
-#line 59
-    lyr_std_task_sleep(*t1, &lyr_e);
-#line 59
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line 59
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 60
-    t2 = (LyrStr *)&lyr_lit18;
-#line 60
-    lyr_app_main_note(t2);
+    bb0:; t0 = (int64_t)INT64_C(20); t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s; lyr_std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb2:; t2 = (LyrStr *)&lyr_lit18; lyr_app_main_note(t2);
 #line 58
     return;
 }
@@ -10475,34 +3864,12 @@ bb2:;
 #line 63 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda7__843c4236(LyrErr **lyr_err) {
 #line 63
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
 #line 63
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 63
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line 63
-    LYR_NODEBUG int64_t t0 = 0;
-#line 63
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-#line 63
-    LYR_NODEBUG LyrStr *t2 = NULL;
-bb0:;
-#line 63
-    t0 = (int64_t)INT64_C(70);
-#line 63
-    t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s;
-#line 63
-    lyr_std_task_sleep(*t1, &lyr_e);
-#line 63
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line 63
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 64
-    t2 = (LyrStr *)&lyr_lit19;
-#line 64
-    lyr_app_main_note(t2);
+    bb0:; t0 = (int64_t)INT64_C(70); t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s; lyr_std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb2:; t2 = (LyrStr *)&lyr_lit19; lyr_app_main_note(t2);
 #line 62
     return;
 }
@@ -10510,49 +3877,20 @@ bb2:;
 #line 69 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda8__864d8e7d(LyrErr **lyr_err) {
 #line 69
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrStr *t0 = NULL;
 #line 69
-    LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
-#line 69
-    t0 = (LyrStr *)&lyr_lit20;
-#line 69
-    lyr_app_main_note(t0);
-#line 69
-    return;
+    bb0:; t0 = (LyrStr *)&lyr_lit20; lyr_app_main_note(t0); return;
 }
 
 #line 75 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda9__044a8340(LyrErr **lyr_err) {
 #line 75
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
 #line 75
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 75
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line 75
-    LYR_NODEBUG int64_t t0 = 0;
-#line 75
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-#line 75
-    LYR_NODEBUG LyrStr *t2 = NULL;
-bb0:;
-#line 75
-    t0 = (int64_t)INT64_C(10);
-#line 75
-    t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s;
-#line 75
-    lyr_std_task_sleep(*t1, &lyr_e);
-#line 75
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line 75
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 76
-    t2 = (LyrStr *)&lyr_lit21;
-#line 76
-    lyr_app_main_note(t2);
+    bb0:; t0 = (int64_t)INT64_C(10); t1_s = lyr_std_time_Duration_ofMillis(t0); t1 = &t1_s; lyr_std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb2:; t2 = (LyrStr *)&lyr_lit21; lyr_app_main_note(t2);
 #line 74
     return;
 }
@@ -10560,34 +3898,12 @@ bb2:;
 #line 86 "programs/tasks.lyr"
 static void lyr_app_main_main__lambda10__d888f8d4(LyrErr **lyr_err) {
 #line 86
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG LyrErr *lyr_e = NULL; LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
 #line 86
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 86
-    LYR_NODEBUG lyr_ty_std_time_Duration t1_s = {0};
-#line 86
-    LYR_NODEBUG int64_t t0 = 0;
-#line 86
-    LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s;
-#line 86
-    LYR_NODEBUG LyrStr *t2 = NULL;
-bb0:;
-#line 86
-    t0 = (int64_t)INT64_C(30);
-#line 86
-    t1_s = lyr_std_time_Duration_ofSecs(t0); t1 = &t1_s;
-#line 86
-    lyr_std_task_sleep(*t1, &lyr_e);
-#line 86
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line 86
-    *lyr_err = lyr_e; return;
-bb2:;
-#line 87
-    t2 = (LyrStr *)&lyr_lit22;
-#line 87
-    lyr_std_io_println_string__d598c8ee(t2);
+    bb0:; t0 = (int64_t)INT64_C(30); t1_s = lyr_std_time_Duration_ofSecs(t0); t1 = &t1_s; lyr_std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb2:; t2 = (LyrStr *)&lyr_lit22; lyr_std_io_println_string__d598c8ee(t2);
 #line 85
     return;
 }
@@ -10599,22 +3915,11 @@ static int64_t lyr_std_io_flushed__lambda13__7eea179a(void *lyr_env, LyrErr **ly
 #line _
     lyr_ty_0_env_std_io_flushed__86bc19d2 *l0__env_ = (lyr_ty_0_env_std_io_flushed__86bc19d2 *)lyr_env;
 #line _
-    (void)lyr_err;
-#line _
-    LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t0 = NULL;
-#line _
-    LYR_NODEBUG int64_t t1 = 0;
+    (void)lyr_err; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
     LYR_NODEBUG int64_t t2 = 0;
-bb0:;
 #line _
-    t0 = l0__env_;
-#line _
-    t1 = t0->stream;
-#line _
-    t2 = lyr_c_lyr_console_flush(t1);
-#line _
-    return t2;
+    bb0:; t0 = l0__env_; t1 = t0->stream; t2 = lyr_c_lyr_console_flush(t1); return t2;
 }
 
 #line _ "stdlib5/std/task.lyr"
@@ -10624,50 +3929,25 @@ static void lyr_std_task_spawnDetached__lambda17__b04d81cb(void *lyr_env, LyrErr
 #line _
     lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *l0__env_ = (lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *)lyr_env;
 #line _
-    (void)lyr_err;
+    (void)lyr_err; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *t0 = NULL; LYR_NODEBUG lyr_fn_to_void t1 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_0_env_std_task_spawnDetached__fe42ea03 *t0 = NULL;
+    LYR_NODEBUG LyrIface t2 = {0}; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t1 = {0};
+    bb0:; t0 = l0__env_; t1 = t0->body; t1.fn(t1.env, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
 #line _
-    LYR_NODEBUG LyrIface t2 = {0};
+    bb1:; t2 = lyr_e->value;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
-bb0:;
+    t3 = ((*(const LyrDesc *const *)t2.vt) == &lyr_desc_ty_std_task_Cancelled); if (t3) goto bb3; else goto bb4;
 #line _
-    t0 = l0__env_;
+    bb2:; goto bb6;
 #line _
-    t1 = t0->body;
+    bb3:; lyr_e = NULL;
 #line _
-    t1.fn(t1.env, &lyr_e);
+    goto bb6; bb4:; goto bb5; bb5:; LYR_UNREACHABLE();
 #line _
-    if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
-bb1:;
-#line _
-    t2 = lyr_e->value;
-#line _
-    t3 = ((*(const LyrDesc *const *)t2.vt) == &lyr_desc_ty_std_task_Cancelled);
-#line _
-    if (t3) goto bb3; else goto bb4;
-bb2:;
-#line _
-    goto bb6;
-bb3:;
-#line _
-    lyr_e = NULL;
-#line _
-    goto bb6;
-bb4:;
-#line _
-    goto bb5;
-bb5:;
-#line _
-    LYR_UNREACHABLE();
-bb6:;
-#line _
-    return;
+    bb6:; return;
 }
 
 #line _ "stdlib5/std/thread.lyr"
@@ -10677,15 +3957,11 @@ static void lyr_std_thread_Worker_start__lambda21__6a1aefd0(void *lyr_env, LyrEr
 #line _
     lyr_ty_0_env_std_thread_Worker_start__fbc11599 *l0__env_ = (lyr_ty_0_env_std_thread_Worker_start__fbc11599 *)lyr_env;
 #line _
-    (void)lyr_err;
-#line _
-    LYR_NODEBUG uint8_t l1__and0 = 0;
+    (void)lyr_err; LYR_NODEBUG uint8_t l1__and0 = 0;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t3 = NULL;
 #line _
@@ -10693,29 +3969,15 @@ static void lyr_std_thread_Worker_start__lambda21__6a1aefd0(void *lyr_env, LyrEr
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t6 = NULL;
-#line _
-    LYR_NODEBUG uint8_t *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t6 = NULL; LYR_NODEBUG uint8_t *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t9 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t10 = NULL; LYR_NODEBUG int64_t *t11 = NULL; LYR_NODEBUG int64_t t12 = 0;
 #line _
-    LYR_NODEBUG int64_t *t11 = NULL;
+    LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG uint8_t t14 = 0; LYR_NODEBUG uint8_t t15 = 0;
 #line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG int64_t t13 = 0;
-#line _
-    LYR_NODEBUG uint8_t t14 = 0;
-#line _
-    LYR_NODEBUG uint8_t t15 = 0;
-#line _
-    LYR_NODEBUG uint8_t t16 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t17 = NULL;
+    LYR_NODEBUG uint8_t t16 = 0; LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t17 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Scheduler *t18 = NULL;
 #line _
@@ -10725,119 +3987,30 @@ static void lyr_std_thread_Worker_start__lambda21__6a1aefd0(void *lyr_env, LyrEr
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t23 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t23 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t26 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t25 = NULL; LYR_NODEBUG lyr_ty_std_task_Living *t26 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Worker_start__fbc11599 *t27 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t28 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t29 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t28 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t29 = NULL;
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = l0__env_;
-#line _
-    t1 = t0->s;
-#line _
-    t2 = t1;
-#line _
-    lyr_c_lyr_task_set_scheduler(t2);
-#line _
-    t3 = l0__env_;
-#line _
-    t4 = t3->s;
-#line _
-    lyr_std_task_Scheduler_started(t4);
+    bb0:; t0 = l0__env_; t1 = t0->s; t2 = t1; lyr_c_lyr_task_set_scheduler(t2);
+    t3 = l0__env_; t4 = t3->s; lyr_std_task_Scheduler_started(t4);
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t5 = l0__env_; t6 = t5->w; t7 = &t6->closing; t8 = LYR_ATOMIC_LOAD(t7); l1__and0 = t8; if (t8) goto bb2; else goto bb3; bb2:; t9 = l0__env_; t10 = t9->w; t11 = &t10->active; t12 = LYR_ATOMIC_LOAD(t11); t13 = (int64_t)INT64_C(0); t14 = (uint8_t)(t12 == t13); l1__and0 = t14; goto bb3; bb3:; t15 = l1__and0; t16 = (uint8_t)!t15; if (t16) goto bb4; else goto bb5;
+    bb4:; t17 = l0__env_; t18 = t17->s; lyr_std_task_Scheduler_step(t18);
 #line _
     goto bb1;
-bb1:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t5 = l0__env_;
-#line _
-    t6 = t5->w;
-#line _
-    t7 = &t6->closing;
-#line _
-    t8 = LYR_ATOMIC_LOAD(t7);
-#line _
-    l1__and0 = t8;
-#line _
-    if (t8) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t9 = l0__env_;
-#line _
-    t10 = t9->w;
-#line _
-    t11 = &t10->active;
-#line _
-    t12 = LYR_ATOMIC_LOAD(t11);
-#line _
-    t13 = (int64_t)INT64_C(0);
-#line _
-    t14 = (uint8_t)(t12 == t13);
-#line _
-    l1__and0 = t14;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t15 = l1__and0;
-#line _
-    t16 = (uint8_t)!t15;
-#line _
-    if (t16) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t17 = l0__env_;
-#line _
-    t18 = t17->s;
-#line _
-    lyr_std_task_Scheduler_step(t18);
-#line _
-    goto bb1;
-bb5:;
-#line _
-    t19 = l0__env_;
-#line _
-    t20 = t19->s;
-#line _
-    lyr_std_task_Scheduler_wind(t20);
-#line _
-    t21 = l0__env_;
-#line _
-    t22 = t21->w;
-#line _
-    t23 = t22->finished;
-#line _
-    lyr_std_task_Channel_void__close_8df29e02(t23);
-#line _
-    t24 = l0__env_;
-#line _
-    t25 = t24->s;
-#line _
-    lyr_std_task_Scheduler_stopped(t25);
-#line _
-    t26 = lyr_g_std_task_living;
-#line _
-    t27 = l0__env_;
-#line _
-    t28 = t27->s;
-#line _
-    lyr_std_task_Living_leave(t26, t28);
-#line _
-    t29 = NULL;
-#line _
-    lyr_c_lyr_task_set_scheduler(t29);
+    bb5:; t19 = l0__env_; t20 = t19->s; lyr_std_task_Scheduler_wind(t20);
+    t21 = l0__env_; t22 = t21->w; t23 = t22->finished; lyr_std_task_Channel_void__close_8df29e02(t23);
+    t24 = l0__env_; t25 = t24->s; lyr_std_task_Scheduler_stopped(t25);
+    t26 = lyr_g_std_task_living; t27 = l0__env_; t28 = t27->s; lyr_std_task_Living_leave(t26, t28);
+    t29 = NULL; lyr_c_lyr_task_set_scheduler(t29);
 #line _
     return;
 }
@@ -10845,66 +4018,33 @@ bb5:;
 #line _ "stdlib5/std/task.lyr"
 void lyr__globals__9ee5f9b5(void) {
 #line _
-    LYR_NODEBUG uint8_t t0 = 0;
+    LYR_NODEBUG uint8_t t0 = 0; LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Living *t4 = NULL; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL; LYR_NODEBUG uint8_t t7 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Living *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t8 = NULL; LYR_NODEBUG LyrStr *t9 = NULL;
 #line _
-    LYR_NODEBUG int64_t t5 = 0;
+    bb0:; t0 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t6 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t7 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t8 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t9 = NULL;
-bb0:;
-#line _
-    t0 = 0;
-#line _
-    t1 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t1->held = t0;
-#line _
+    t1 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t1->held = t0;
     t2 = NULL;
-#line _
     t3 = (int64_t)INT64_C(0);
 #line _
-    t4 = (lyr_ty_std_task_Living *)lyr_alloc(&lyr_desc_ty_std_task_Living);
+    t4 = (lyr_ty_std_task_Living *)lyr_alloc(&lyr_desc_ty_std_task_Living); LYR_WRITE_BARRIER(t4, &t4->guard, t1); LYR_WRITE_BARRIER(t4, &t4->first, t2); t4->count = t3; lyr_g_std_task_living = t4;
 #line _
-    LYR_WRITE_BARRIER(t4, &t4->guard, t1);
-#line _
-    LYR_WRITE_BARRIER(t4, &t4->first, t2);
-#line _
-    t4->count = t3;
-#line _
-    lyr_g_std_task_living = t4;
-#line _
-    t5 = (int64_t)INT64_C(0);
-#line _
-    lyr_g_std_task_channelIds = t5;
+    t5 = (int64_t)INT64_C(0); lyr_g_std_task_channelIds = t5;
 #line _ "stdlib5/std/io.lyr"
-    t6 = NULL;
-#line _
-    lyr_g_std_io_ioPool = t6;
+    t6 = NULL; lyr_g_std_io_ioPool = t6;
 #line _ "stdlib5/std/task.lyr"
     t7 = 0;
 #line _ "stdlib5/std/io.lyr"
-    t8 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t8->held = t7;
-#line _
-    lyr_g_std_io_ioPoolGuard = t8;
+    t8 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t8->held = t7; lyr_g_std_io_ioPoolGuard = t8;
 #line 14 "programs/tasks.lyr"
-    t9 = (LyrStr *)&lyr_lit0;
-#line 14
-    lyr_g_app_main_log = t9;
+    t9 = (LyrStr *)&lyr_lit0; lyr_g_app_main_log = t9;
     return;
 }
 
@@ -10912,22 +4052,16 @@ bb0:;
 LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this) {
 #line _
     LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    return t0;
+    bb0:; t0 = this; return t0;
 }
 
 #line 3 "<synthesized Debug for std.task.Cancelled>"
 LyrStr * lyr_std_task__extend__Cancelled_debug_2f8c997b(lyr_ty_std_task_Cancelled *this) {
 #line 3
     LYR_NODEBUG LyrStr *t0 = NULL;
-bb0:;
 #line 3
-    t0 = (LyrStr *)&lyr_lit23;
-#line 3
-    return t0;
+    bb0:; t0 = (LyrStr *)&lyr_lit23; return t0;
 }
 
 
@@ -10952,24 +4086,11 @@ uint8_t lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(lyr_slice_u8 this);
 #line _ "stdlib5/std/core.lyr"
 uint8_t lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(lyr_slice_u8 this) {
 #line _
-    LYR_NODEBUG lyr_slice_u8 t0 = {0};
-#line _
-    LYR_NODEBUG int64_t t1 = 0;
-#line _
-    LYR_NODEBUG int64_t t2 = 0;
+    LYR_NODEBUG lyr_slice_u8 t0 = {0}; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line _
     LYR_NODEBUG uint8_t t3 = 0;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = t0.len;
-#line _
-    t2 = (int64_t)INT64_C(0);
-#line _
-    t3 = (uint8_t)(t1 == t2);
-#line _
-    return t3;
+    bb0:; t0 = this; t1 = t0.len; t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); return t3;
 }
 
 
@@ -10995,56 +4116,16 @@ LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this);
 #line _ "stdlib5/std/io.lyr"
 void lyr_std_io_println_string__d598c8ee(LyrStr *v) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_slice_u8 t4 = {0}; LYR_NODEBUG int64_t t5 = 0;
 #line _
-    LYR_NODEBUG LyrStr *t1 = NULL;
+    LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG LyrStr *t7 = NULL; LYR_NODEBUG int64_t t8 = 0;
 #line _
-    LYR_NODEBUG LyrStr *t2 = NULL;
+    LYR_NODEBUG lyr_slice_u8 t9 = {0}; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t4 = {0};
-#line _
-    LYR_NODEBUG int64_t t5 = 0;
-#line _
-    LYR_NODEBUG int64_t t6 = 0;
-#line _
-    LYR_NODEBUG LyrStr *t7 = NULL;
-#line _
-    LYR_NODEBUG int64_t t8 = 0;
-#line _
-    LYR_NODEBUG lyr_slice_u8 t9 = {0};
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-bb0:;
-#line _
-    t0 = (int64_t)INT64_C(1);
-#line _
-    t1 = v;
-#line _
-    t2 = lyr_std_core__extend__string_show_1c50ef57(t1);
-#line _
-    t3 = t2->len;
-#line _
-    t5 = (int64_t)INT64_C(0);
-#line _
-    LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 };
-#line _
-    lyr_std_io_put(t0, t4);
-#line _
-    t6 = (int64_t)INT64_C(1);
-#line _
-    t7 = (LyrStr *)&lyr_lit0;
-#line _
-    t8 = t7->len;
-#line _
-    t10 = (int64_t)INT64_C(0);
-#line _
-    LYR_CHECK_RANGE(t10, t8, t7->len); t9 = (lyr_slice_u8){ (uint8_t *)t7->bytes + t10, t8 - t10 };
-#line _
-    lyr_std_io_put(t6, t9);
+    bb0:; t0 = (int64_t)INT64_C(1); t1 = v; t2 = lyr_std_core__extend__string_show_1c50ef57(t1); t3 = t2->len; t5 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 }; lyr_std_io_put(t0, t4);
+    t6 = (int64_t)INT64_C(1); t7 = (LyrStr *)&lyr_lit0; t8 = t7->len; t10 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t10, t8, t7->len); t9 = (lyr_slice_u8){ (uint8_t *)t7->bytes + t10, t8 - t10 }; lyr_std_io_put(t6, t9);
 #line _
     return;
 }
@@ -11361,37 +4442,15 @@ void lyr_std_task_Channel_void__close_8df29e02(lyr_ty_std_task_Channel_void__be2
 #line _ "stdlib5/std/task.lyr"
 lyr_ty_std_task_Channel_void__be27c1cc * lyr_std_task_Channel_void__new_a3483870(int64_t capacity) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t l1__if0 = 0; LYR_NODEBUG lyr_opt_fn_to_void t23_s = {0};
 #line _
-    LYR_NODEBUG int64_t l1__if0 = 0;
+    LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void t23_s = {0};
+    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG int64_t *t6 = NULL;
 #line _
-    LYR_NODEBUG int64_t t0 = 0;
+    LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    LYR_NODEBUG int64_t t1 = 0;
-#line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
-#line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG int64_t t5 = 0;
-#line _
-    LYR_NODEBUG int64_t *t6 = NULL;
-#line _
-    LYR_NODEBUG int64_t t7 = 0;
-#line _
-    LYR_NODEBUG int64_t t8 = 0;
-#line _
-    LYR_NODEBUG int64_t t9 = 0;
-#line _
-    LYR_NODEBUG int64_t t10 = 0;
-#line _
-    LYR_NODEBUG uint8_t t11 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t12 = NULL;
+    LYR_NODEBUG uint8_t t11 = 0; LYR_NODEBUG lyr_ty_std_task_SpinLock *t12 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t13 = NULL;
 #line _
@@ -11403,350 +4462,126 @@ lyr_ty_std_task_Channel_void__be27c1cc * lyr_std_task_Channel_void__new_a3483870
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t18 = NULL;
-#line _
-    LYR_NODEBUG int64_t t19 = 0;
+    LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t18 = NULL; LYR_NODEBUG int64_t t19 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Item_void__9fb99b22 *t20 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Item_void__9fb99b22 *t21 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Item_void__9fb99b22 *t21 = NULL; LYR_NODEBUG uint8_t t22 = 0;
 #line _
-    LYR_NODEBUG uint8_t t22 = 0;
+    LYR_NODEBUG lyr_opt_fn_to_void *t23 = &t23_s; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t24 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t23 = &t23_s;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t24 = NULL;
-bb0:;
-#line _
-    t0 = capacity;
-#line _
-    t1 = (int64_t)INT64_C(0);
-#line _
-    t2 = (uint8_t)(t0 > t1);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = capacity;
-#line _
-    l1__if0 = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t4 = (int64_t)INT64_C(0);
-#line _
-    l1__if0 = t4;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t5 = l1__if0;
-#line _
-    t6 = &lyr_g_std_task_channelIds;
-#line _
-    t7 = (int64_t)INT64_C(1);
-#line _
-    t8 = LYR_ATOMIC_FETCH_ADD(t6, t7);
-#line _
-    t9 = (int64_t)INT64_C(1);
-#line _
-    t10 = LYR_WRAP_ADD(int64_t, uint64_t, t8, t9);
+    bb0:; t0 = capacity; t1 = (int64_t)INT64_C(0); t2 = (uint8_t)(t0 > t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = capacity; l1__if0 = t3; goto bb3; bb2:; t4 = (int64_t)INT64_C(0); l1__if0 = t4; goto bb3; bb3:; t5 = l1__if0;
+    t6 = &lyr_g_std_task_channelIds; t7 = (int64_t)INT64_C(1); t8 = LYR_ATOMIC_FETCH_ADD(t6, t7); t9 = (int64_t)INT64_C(1); t10 = LYR_WRAP_ADD(int64_t, uint64_t, t8, t9);
 #line _
     t11 = 0;
 #line _
-    t12 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
-#line _
-    t12->held = t11;
+    t12 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t12->held = t11;
 #line _
     t13 = NULL;
-#line _
     t14 = NULL;
 #line _
-    t15 = (lyr_ty_std_task_WaitQueue_void__203987a7 *)lyr_alloc(&lyr_desc_ty_std_task_WaitQueue_void__203987a7);
-#line _
-    LYR_WRITE_BARRIER(t15, &t15->first, t13);
-#line _
-    LYR_WRITE_BARRIER(t15, &t15->last, t14);
+    t15 = (lyr_ty_std_task_WaitQueue_void__203987a7 *)lyr_alloc(&lyr_desc_ty_std_task_WaitQueue_void__203987a7); LYR_WRITE_BARRIER(t15, &t15->first, t13); LYR_WRITE_BARRIER(t15, &t15->last, t14);
 #line _
     t16 = NULL;
-#line _
     t17 = NULL;
 #line _
-    t18 = (lyr_ty_std_task_WaitQueue_void__203987a7 *)lyr_alloc(&lyr_desc_ty_std_task_WaitQueue_void__203987a7);
-#line _
-    LYR_WRITE_BARRIER(t18, &t18->first, t16);
-#line _
-    LYR_WRITE_BARRIER(t18, &t18->last, t17);
+    t18 = (lyr_ty_std_task_WaitQueue_void__203987a7 *)lyr_alloc(&lyr_desc_ty_std_task_WaitQueue_void__203987a7); LYR_WRITE_BARRIER(t18, &t18->first, t16); LYR_WRITE_BARRIER(t18, &t18->last, t17);
 #line _
     t19 = (int64_t)INT64_C(0);
-#line _
     t20 = NULL;
-#line _
     t21 = NULL;
-#line _
     t22 = 0;
 #line _
     t23_s = (lyr_opt_fn_to_void){0}; t23 = &t23_s;
 #line _
-    t24 = (lyr_ty_std_task_Channel_void__be27c1cc *)lyr_alloc(&lyr_desc_ty_std_task_Channel_void__be27c1cc);
-#line _
-    t24->capacity = t5;
-#line _
-    t24->id = t10;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->guard, t12);
-#line _
-    t24->buffered = t19;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->first, t20);
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->last, t21);
-#line _
-    t24->closed = t22;
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->senders, t15);
-#line _
-    LYR_WRITE_BARRIER(t24, &t24->receivers, t18);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t24, &t24->closer, *t23);
-#line _
-    return t24;
+    t24 = (lyr_ty_std_task_Channel_void__be27c1cc *)lyr_alloc(&lyr_desc_ty_std_task_Channel_void__be27c1cc); t24->capacity = t5; t24->id = t10; LYR_WRITE_BARRIER(t24, &t24->guard, t12); t24->buffered = t19; LYR_WRITE_BARRIER(t24, &t24->first, t20); LYR_WRITE_BARRIER(t24, &t24->last, t21); t24->closed = t22; LYR_WRITE_BARRIER(t24, &t24->senders, t15); LYR_WRITE_BARRIER(t24, &t24->receivers, t18); LYR_WRITE_BARRIER_VALUE(t24, &t24->closer, *t23); return t24;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Channel_void__close_8df29e02(lyr_ty_std_task_Channel_void__be27c1cc *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Scheduler *s = NULL; lyr_ty_std_task_Waiting_void__01584d38 *r = NULL;
 #line _
-    lyr_ty_std_task_Scheduler *s = NULL;
+    lyr_ty_std_task_Waiting_void__01584d38 *w = NULL; lyr_opt_fn_to_void closer = {0}; lyr_fn_to_void f = {0};
 #line _
-    lyr_ty_std_task_Waiting_void__01584d38 *r = NULL;
+    LYR_NODEBUG lyr_opt_fn_to_void t30_s = {0}; LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
 #line _
-    lyr_ty_std_task_Waiting_void__01584d38 *w = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t2 = NULL;
 #line _
-    lyr_opt_fn_to_void closer = {0};
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t3 = NULL; LYR_NODEBUG uint8_t t4 = 0;
 #line _
-    lyr_fn_to_void f = {0};
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void t30_s = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t2 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t9 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t11 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t12 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t11 = NULL; LYR_NODEBUG uint8_t t12 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t13 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t15 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t17 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t18 = NULL;
+    LYR_NODEBUG uint8_t t17 = 0; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t18 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t20 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t21 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t20 = NULL; LYR_NODEBUG uint8_t t21 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t22 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t24 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
+    LYR_NODEBUG uint8_t t26 = 0; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t27 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t26 = 0;
+    LYR_NODEBUG lyr_opt_fn_to_void *t28 = NULL; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t29 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t27 = NULL;
+    LYR_NODEBUG lyr_opt_fn_to_void *t30 = &t30_s; LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t31 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t28 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t32 = NULL; LYR_NODEBUG lyr_opt_fn_to_void *t33 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t30 = &t30_s;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Channel_void__be27c1cc *t31 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t33 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t34 = 0;
-#line _
-    LYR_NODEBUG lyr_fn_to_void t35 = {0};
-#line _
-    LYR_NODEBUG lyr_fn_to_void t36 = {0};
+    LYR_NODEBUG uint8_t t34 = 0; LYR_NODEBUG lyr_fn_to_void t35 = {0}; LYR_NODEBUG lyr_fn_to_void t36 = {0};
 #line _
     LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
 #line _
-    t0 = lyr_std_task_here();
-#line _
-    s = t0;
-#line _
-    t1 = this;
-#line _
-    t2 = t1->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t2);
-#line _
-    t3 = this;
-#line _
-    t4 = t3->closed;
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = this;
-#line _
-    t6 = t5->guard;
-#line _
-    lyr_std_task_SpinLock_release(t6);
-#line _
+    bb0:; t0 = lyr_std_task_here(); s = t0;
+    t1 = this; t2 = t1->guard; lyr_std_task_SpinLock_acquire(t2);
+    t3 = this; t4 = t3->closed; if (t4) goto bb1; else goto bb2;
+    bb1:; t5 = this; t6 = t5->guard; lyr_std_task_SpinLock_release(t6);
     return;
-bb2:;
 #line _
-    t7 = this;
+    bb2:; t7 = this; t8 = 1; t7->closed = t8;
+    goto bb3; bb3:; LYR_LOOP_POLL(lyr_poll); t9 = this; t10 = t9->receivers; t11 = lyr_std_task_WaitQueue_void__take_ff6ae908(t10); t12 = (uint8_t)(t11 != NULL); if (t12) goto bb4; else goto bb5; bb4:; t13 = t11; r = t13; goto bb6;
 #line _
-    t8 = 1;
+    bb5:; goto bb7;
 #line _
-    t7->closed = t8;
+    bb6:; t14 = s; t15 = r; t16 = t15->context; t17 = lyr_std_task_Scheduler_wakeUp(t14, t16);
 #line _
     goto bb3;
-bb3:; LYR_LOOP_POLL(lyr_poll);
 #line _
-    t9 = this;
+    bb7:; LYR_LOOP_POLL(lyr_poll); t18 = this; t19 = t18->senders; t20 = lyr_std_task_WaitQueue_void__take_ff6ae908(t19); t21 = (uint8_t)(t20 != NULL); if (t21) goto bb8; else goto bb9; bb8:; t22 = t20; w = t22; goto bb10;
 #line _
-    t10 = t9->receivers;
+    bb9:; t27 = this; t28 = &t27->closer; closer = *t28;
+    t29 = this; t30_s = (lyr_opt_fn_to_void){0}; t30 = &t30_s; LYR_WRITE_BARRIER_VALUE(t29, &t29->closer, *t30);
+    t31 = this; t32 = t31->guard; lyr_std_task_SpinLock_release(t32);
+    t33 = &closer; t34 = t33->has; if (t34) goto bb11; else goto bb12;
 #line _
-    t11 = lyr_std_task_WaitQueue_void__take_ff6ae908(t10);
-#line _
-    t12 = (uint8_t)(t11 != NULL);
-#line _
-    if (t12) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t13 = t11;
-#line _
-    r = t13;
-#line _
-    goto bb6;
-bb5:;
+    bb10:; t23 = s; t24 = w; t25 = t24->context; t26 = lyr_std_task_Scheduler_wakeUp(t23, t25);
 #line _
     goto bb7;
-bb6:;
 #line _
-    t14 = s;
-#line _
-    t15 = r;
-#line _
-    t16 = t15->context;
-#line _
-    t17 = lyr_std_task_Scheduler_wakeUp(t14, t16);
-#line _
-    goto bb3;
-bb7:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t18 = this;
-#line _
-    t19 = t18->senders;
-#line _
-    t20 = lyr_std_task_WaitQueue_void__take_ff6ae908(t19);
-#line _
-    t21 = (uint8_t)(t20 != NULL);
-#line _
-    if (t21) goto bb8; else goto bb9;
-bb8:;
-#line _
-    t22 = t20;
-#line _
-    w = t22;
-#line _
-    goto bb10;
-bb9:;
-#line _
-    t27 = this;
-#line _
-    t28 = &t27->closer;
-#line _
-    closer = *t28;
-#line _
-    t29 = this;
-#line _
-    t30_s = (lyr_opt_fn_to_void){0}; t30 = &t30_s;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t29, &t29->closer, *t30);
-#line _
-    t31 = this;
-#line _
-    t32 = t31->guard;
-#line _
-    lyr_std_task_SpinLock_release(t32);
-#line _
-    t33 = &closer;
-#line _
-    t34 = t33->has;
-#line _
-    if (t34) goto bb11; else goto bb12;
-bb10:;
-#line _
-    t23 = s;
-#line _
-    t24 = w;
-#line _
-    t25 = t24->context;
-#line _
-    t26 = lyr_std_task_Scheduler_wakeUp(t23, t25);
-#line _
-    goto bb7;
-bb11:;
-#line _
-    t35 = t33->value;
-#line _
-    f = t35;
-#line _
-    goto bb13;
-bb12:;
+    bb11:; t35 = t33->value; f = t35; goto bb13; bb12:; goto bb14;
+    bb13:; t36 = f; t36.fn(t36.env, NULL);
 #line _
     goto bb14;
-bb13:;
 #line _
-    t36 = f;
-#line _
-    t36.fn(t36.env, NULL);
-#line _
-    goto bb14;
-bb14:;
-#line _
-    return;
+    bb14:; return;
 }
 
 
@@ -12023,438 +4858,125 @@ void lyr_std_task_Task_int__panicked_ba7ea2a8(lyr_ty_std_task_Task_int__80e7f155
 #line _ "stdlib5/std/task.lyr"
 int64_t lyr_std_task_Task_int__awaitThrough_329c560e(lyr_ty_std_task_Task_int__80e7f155 *this, LyrErr **lyr_err) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *me = NULL; LYR_NODEBUG lyr_ty_std_task_Context *l2__coalesce0 = NULL;
 #line _
-    lyr_ty_std_task_Context *me = NULL;
+    lyr_ty_std_task_PanicInfo *p = NULL; LyrIface e = {0}; LYR_NODEBUG LyrErr *lyr_e = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *l2__coalesce0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
 #line _
-    lyr_ty_std_task_PanicInfo *p = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG LyrStr *t4 = NULL;
 #line _
-    LyrIface e = {0};
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t6 = NULL;
 #line _
-    LYR_NODEBUG LyrErr *lyr_e = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t0 = NULL;
+    LYR_NODEBUG uint8_t t9 = 0; LYR_NODEBUG uint8_t t10 = 0; LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL; LYR_NODEBUG uint8_t t13 = 0;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t14 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t17 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t18 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t20 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t6 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Waiters *t23 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t7 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t8 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t26 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t27 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t9 = 0;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t28 = NULL; LYR_NODEBUG uint8_t t29 = 0;
 #line _
-    LYR_NODEBUG uint8_t t10 = 0;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t31 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t11 = NULL;
+    LYR_NODEBUG LyrStr *t32 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t33 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t12 = NULL;
+    LYR_NODEBUG LyrStr *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t35 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t13 = 0;
+    LYR_NODEBUG LyrStr *t36 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t37 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t14 = NULL;
+    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t38 = NULL; LYR_NODEBUG uint8_t t39 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t15 = NULL;
+    LYR_NODEBUG LyrIface t40 = {0}; LYR_NODEBUG LyrIface t41 = {0};
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t16 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t42 = NULL; LYR_NODEBUG lyr_opt_i64 *t43 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t17 = NULL;
+    LYR_NODEBUG int64_t t44 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t18 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t26 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t27 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t28 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t29 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t30 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t31 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t32 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t33 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t35 = NULL;
-#line _
-    LYR_NODEBUG LyrStr *t36 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t37 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t38 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t39 = 0;
-#line _
-    LYR_NODEBUG LyrIface t40 = {0};
-#line _
-    LYR_NODEBUG LyrIface t41 = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t42 = NULL;
-#line _
-    LYR_NODEBUG lyr_opt_i64 *t43 = NULL;
-#line _
-    LYR_NODEBUG int64_t t44 = 0;
-#line _
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-bb0:;
-#line _
-    t0 = lyr_std_task_here();
-#line _
-    t1 = t0->running;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    l2__coalesce0 = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t4 = (LyrStr *)&lyr_lit0;
-#line _
-    lyr_c_lyr_panic_message(t4);
-#line _
-    LYR_UNREACHABLE();
-bb3:;
-#line _
-    t5 = l2__coalesce0;
-#line _
-    me = t5;
-#line _
-    t6 = this;
-#line _
-    t7 = t6->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t7);
-#line _
-    goto bb4;
-bb4:; LYR_LOOP_POLL(lyr_poll);
-#line _
-    t8 = this;
-#line _
-    t9 = t8->done;
-#line _
-    t10 = (uint8_t)!t9;
-#line _
-    if (t10) goto bb5; else goto bb6;
-bb5:;
-#line _
-    t11 = me;
-#line _
-    lyr_std_task_Context_beginWait(t11);
-#line _
-    t12 = me;
-#line _
-    t13 = 1;
-#line _
-    t12->awaits = t13;
-#line _
-    t14 = this;
-#line _
-    t15 = t14->waiters;
-#line _
-    t16 = me;
-#line _
-    lyr_std_task_Waiters_add(t15, t16);
-#line _
-    t17 = this;
-#line _
-    t18 = t17->guard;
-#line _
-    lyr_std_task_SpinLock_release(t18);
-#line _
+    bb0:; t0 = lyr_std_task_here(); t1 = t0->running; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; l2__coalesce0 = t3; goto bb3; bb2:; t4 = (LyrStr *)&lyr_lit0; lyr_c_lyr_panic_message(t4); LYR_UNREACHABLE(); bb3:; t5 = l2__coalesce0; me = t5;
+    t6 = this; t7 = t6->guard; lyr_std_task_SpinLock_acquire(t7);
+    goto bb4; bb4:; LYR_LOOP_POLL(lyr_poll); t8 = this; t9 = t8->done; t10 = (uint8_t)!t9; if (t10) goto bb5; else goto bb6;
+    bb5:; t11 = me; lyr_std_task_Context_beginWait(t11);
+    t12 = me; t13 = 1; t12->awaits = t13;
+    t14 = this; t15 = t14->waiters; t16 = me; lyr_std_task_Waiters_add(t15, t16);
+    t17 = this; t18 = t17->guard; lyr_std_task_SpinLock_release(t18);
     lyr_c_lyr_coro_park();
-#line _
-    t19 = me;
-#line _
-    lyr_std_task_Context_endWait(t19);
-#line _
-    t20 = this;
-#line _
-    t21 = t20->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t21);
-#line _
-    t22 = this;
-#line _
-    t23 = t22->waiters;
-#line _
-    t24 = me;
-#line _
-    lyr_std_task_Waiters_remove(t23, t24);
+    t19 = me; lyr_std_task_Context_endWait(t19);
+    t20 = this; t21 = t20->guard; lyr_std_task_SpinLock_acquire(t21);
+    t22 = this; t23 = t22->waiters; t24 = me; lyr_std_task_Waiters_remove(t23, t24);
 #line _
     goto bb4;
-bb6:;
 #line _
-    t25 = this;
+    bb6:; t25 = this; t26 = t25->guard; lyr_std_task_SpinLock_release(t26);
+    t27 = this; t28 = t27->crash; t29 = (uint8_t)(t28 != NULL); if (t29) goto bb7; else goto bb8; bb7:; t30 = t28; p = t30; goto bb9; bb8:; goto bb10;
+    bb9:; t31 = p; t32 = t31->code; t33 = p; t34 = t33->message; t35 = p; t36 = t35->trace; lyr_c_lyr_task_repanic(t32, t34, t36); LYR_UNREACHABLE();
 #line _
-    t26 = t25->guard;
+    bb10:; t37 = this; t38 = &t37->failure; t39 = t38->has; if (t39) goto bb11; else goto bb12; bb11:; t40 = t38->value; e = t40; goto bb13; bb12:; goto bb15;
+    bb13:; t41 = e; lyr_e = lyr_err_new(t41); goto bb14; bb14:; *lyr_err = lyr_e; return 0;
 #line _
-    lyr_std_task_SpinLock_release(t26);
-#line _
-    t27 = this;
-#line _
-    t28 = t27->crash;
-#line _
-    t29 = (uint8_t)(t28 != NULL);
-#line _
-    if (t29) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t30 = t28;
-#line _
-    p = t30;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    goto bb10;
-bb9:;
-#line _
-    t31 = p;
-#line _
-    t32 = t31->code;
-#line _
-    t33 = p;
-#line _
-    t34 = t33->message;
-#line _
-    t35 = p;
-#line _
-    t36 = t35->trace;
-#line _
-    lyr_c_lyr_task_repanic(t32, t34, t36);
-#line _
-    LYR_UNREACHABLE();
-bb10:;
-#line _
-    t37 = this;
-#line _
-    t38 = &t37->failure;
-#line _
-    t39 = t38->has;
-#line _
-    if (t39) goto bb11; else goto bb12;
-bb11:;
-#line _
-    t40 = t38->value;
-#line _
-    e = t40;
-#line _
-    goto bb13;
-bb12:;
-#line _
-    goto bb15;
-bb13:;
-#line _
-    t41 = e;
-#line _
-    lyr_e = lyr_err_new(t41); goto bb14;
-bb14:;
-#line _
-    *lyr_err = lyr_e; return 0;
-bb15:;
-#line _
-    t42 = this;
-#line _
-    t43 = &t42->value;
-#line _
-    if (LYR_UNLIKELY(!t43->has)) lyr_panic_null(); t44 = t43->value;
-#line _
-    return t44;
+    bb15:; t42 = this; t43 = &t42->value; if (LYR_UNLIKELY(!t43->has)) lyr_panic_null(); t44 = t43->value; return t44;
 }
 
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Task_int__finish_1db712ce(lyr_ty_std_task_Task_int__80e7f155 *this) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Context *c = NULL; lyr_ty_std_task_TaskScope *scope = NULL;
 #line _
-    lyr_ty_std_task_Context *c = NULL;
+    lyr_ty_std_task_Scheduler *s = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t0 = NULL;
 #line _
-    lyr_ty_std_task_TaskScope *scope = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL; LYR_NODEBUG uint8_t t2 = 0;
 #line _
-    lyr_ty_std_task_Scheduler *s = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t5 = NULL; LYR_NODEBUG uint8_t t6 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t7 = NULL; LYR_NODEBUG lyr_ty_std_task_TaskScope *t8 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t3 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t5 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t6 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t10 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t10 = NULL;
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t12 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t12 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t13 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t14 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t16 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t15 = NULL;
+    LYR_NODEBUG uint8_t t18 = 0; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t16 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t21 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t17 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t22 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t18 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t25 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t19 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t20 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t21 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t22 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t25 = NULL;
-bb0:;
-#line _
-    t0 = this;
-#line _
-    t1 = t0->context;
-#line _
-    t2 = (uint8_t)(t1 != NULL);
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t3 = t1;
-#line _
-    c = t3;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    goto bb8;
-bb3:;
-#line _
-    t4 = c;
-#line _
-    t5 = t4->scope;
-#line _
-    t6 = (uint8_t)(t5 != NULL);
-#line _
-    if (t6) goto bb4; else goto bb5;
-bb4:;
-#line _
-    t7 = t5;
-#line _
-    scope = t7;
-#line _
-    goto bb6;
-bb5:;
+    bb0:; t0 = this; t1 = t0->context; t2 = (uint8_t)(t1 != NULL); if (t2) goto bb1; else goto bb2; bb1:; t3 = t1; c = t3; goto bb3; bb2:; goto bb8;
+    bb3:; t4 = c; t5 = t4->scope; t6 = (uint8_t)(t5 != NULL); if (t6) goto bb4; else goto bb5; bb4:; t7 = t5; scope = t7; goto bb6; bb5:; goto bb7;
+    bb6:; t8 = scope; t9 = c; t10 = this; t11 = &t10->failure; t12 = this; t13 = t12->crash; lyr_std_task_TaskScope_ended(t8, t9, *t11, t13);
 #line _
     goto bb7;
-bb6:;
 #line _
-    t8 = scope;
+    bb7:; goto bb8;
 #line _
-    t9 = c;
-#line _
-    t10 = this;
-#line _
-    t11 = &t10->failure;
-#line _
-    t12 = this;
-#line _
-    t13 = t12->crash;
-#line _
-    lyr_std_task_TaskScope_ended(t8, t9, *t11, t13);
-#line _
-    goto bb7;
-bb7:;
-#line _
-    goto bb8;
-bb8:;
-#line _
-    t14 = lyr_std_task_here();
-#line _
-    s = t14;
-#line _
-    t15 = this;
-#line _
-    t16 = t15->guard;
-#line _
-    lyr_std_task_SpinLock_acquire(t16);
-#line _
-    t17 = this;
-#line _
-    t18 = 1;
-#line _
-    t17->done = t18;
-#line _
-    t19 = this;
-#line _
-    t20 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->context, t20);
-#line _
-    t21 = this;
-#line _
-    t22 = t21->waiters;
-#line _
-    t23 = s;
-#line _
-    lyr_std_task_Waiters_wakeAll(t22, t23);
-#line _
-    t24 = this;
-#line _
-    t25 = t24->guard;
-#line _
-    lyr_std_task_SpinLock_release(t25);
+    bb8:; t14 = lyr_std_task_here(); s = t14;
+    t15 = this; t16 = t15->guard; lyr_std_task_SpinLock_acquire(t16);
+    t17 = this; t18 = 1; t17->done = t18;
+    t19 = this; t20 = NULL; LYR_WRITE_BARRIER(t19, &t19->context, t20);
+    t21 = this; t22 = t21->waiters; t23 = s; lyr_std_task_Waiters_wakeAll(t22, t23);
+    t24 = this; t25 = t24->guard; lyr_std_task_SpinLock_release(t25);
 #line _
     return;
 }
@@ -12462,28 +4984,14 @@ bb8:;
 #line _ "stdlib5/std/task.lyr"
 void lyr_std_task_Task_int__panicked_ba7ea2a8(lyr_ty_std_task_Task_int__80e7f155 *this, lyr_ty_std_task_PanicInfo *info) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t0 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t2 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t3 = NULL;
-bb0:;
 #line _
-    t0 = this;
-#line _
-    t1 = info;
-#line _
-    t2 = t1;
-#line _
-    LYR_WRITE_BARRIER(t0, &t0->crash, t2);
-#line _
-    t3 = this;
-#line _
-    lyr_std_task_Task_int__finish_1db712ce(t3);
+    bb0:; t0 = this; t1 = info; t2 = t1; LYR_WRITE_BARRIER(t0, &t0->crash, t2);
+    t3 = this; lyr_std_task_Task_int__finish_1db712ce(t3);
 #line _
     return;
 }
@@ -12753,25 +5261,15 @@ lyr_ty_std_task_Waiting_void__01584d38 * lyr_std_task_WaitQueue_void__take_ff6ae
 #line _ "stdlib5/std/task.lyr"
 static void lyr_std_task_WaitQueue_void__remove_00bbabf7(lyr_ty_std_task_WaitQueue_void__203987a7 *this, lyr_ty_std_task_Waiting_void__01584d38 *w) {
 #line _
-    lyr_ty_std_task_Waiting_void__01584d38 *p = NULL;
+    lyr_ty_std_task_Waiting_void__01584d38 *p = NULL; lyr_ty_std_task_Waiting_void__01584d38 *n = NULL;
 #line _
-    lyr_ty_std_task_Waiting_void__01584d38 *n = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t0 = NULL; LYR_NODEBUG uint8_t t1 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t0 = NULL;
+    LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t3 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t1 = 0;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t5 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t2 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t3 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t6 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t7 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t6 = NULL; LYR_NODEBUG uint8_t t7 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t8 = NULL;
 #line _
@@ -12789,9 +5287,7 @@ static void lyr_std_task_WaitQueue_void__remove_00bbabf7(lyr_ty_std_task_WaitQue
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t15 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t16 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t17 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t16 = NULL; LYR_NODEBUG uint8_t t17 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t18 = NULL;
 #line _
@@ -12814,113 +5310,31 @@ static void lyr_std_task_WaitQueue_void__remove_00bbabf7(lyr_ty_std_task_WaitQue
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t27 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t28 = NULL;
-bb0:;
 #line _
-    t0 = w;
+    bb0:; t0 = w; t1 = t0->queued; t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
+    bb1:; return;
 #line _
-    t1 = t0->queued;
+    bb2:; t3 = w; t4 = 0; t3->queued = t4;
+    t5 = w; t6 = t5->prev; t7 = (uint8_t)(t6 != NULL); if (t7) goto bb3; else goto bb4; bb3:; t8 = t6; p = t8; goto bb5;
 #line _
-    t2 = (uint8_t)!t1;
-#line _
-    if (t2) goto bb1; else goto bb2;
-bb1:;
-#line _
-    return;
-bb2:;
-#line _
-    t3 = w;
-#line _
-    t4 = 0;
-#line _
-    t3->queued = t4;
-#line _
-    t5 = w;
-#line _
-    t6 = t5->prev;
-#line _
-    t7 = (uint8_t)(t6 != NULL);
-#line _
-    if (t7) goto bb3; else goto bb4;
-bb3:;
-#line _
-    t8 = t6;
-#line _
-    p = t8;
-#line _
-    goto bb5;
-bb4:;
-#line _
-    t12 = this;
-#line _
-    t13 = w;
-#line _
-    t14 = t13->next;
-#line _
-    LYR_WRITE_BARRIER(t12, &t12->first, t14);
+    bb4:; t12 = this; t13 = w; t14 = t13->next; LYR_WRITE_BARRIER(t12, &t12->first, t14);
 #line _
     goto bb6;
-bb5:;
-#line _
-    t9 = p;
-#line _
-    t10 = w;
-#line _
-    t11 = t10->next;
-#line _
-    LYR_WRITE_BARRIER(t9, &t9->next, t11);
+    bb5:; t9 = p; t10 = w; t11 = t10->next; LYR_WRITE_BARRIER(t9, &t9->next, t11);
 #line _
     goto bb6;
-bb6:;
 #line _
-    t15 = w;
+    bb6:; t15 = w; t16 = t15->next; t17 = (uint8_t)(t16 != NULL); if (t17) goto bb7; else goto bb8; bb7:; t18 = t16; n = t18; goto bb9;
 #line _
-    t16 = t15->next;
-#line _
-    t17 = (uint8_t)(t16 != NULL);
-#line _
-    if (t17) goto bb7; else goto bb8;
-bb7:;
-#line _
-    t18 = t16;
-#line _
-    n = t18;
-#line _
-    goto bb9;
-bb8:;
-#line _
-    t22 = this;
-#line _
-    t23 = w;
-#line _
-    t24 = t23->prev;
-#line _
-    LYR_WRITE_BARRIER(t22, &t22->last, t24);
+    bb8:; t22 = this; t23 = w; t24 = t23->prev; LYR_WRITE_BARRIER(t22, &t22->last, t24);
 #line _
     goto bb10;
-bb9:;
-#line _
-    t19 = n;
-#line _
-    t20 = w;
-#line _
-    t21 = t20->prev;
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->prev, t21);
+    bb9:; t19 = n; t20 = w; t21 = t20->prev; LYR_WRITE_BARRIER(t19, &t19->prev, t21);
 #line _
     goto bb10;
-bb10:;
 #line _
-    t25 = w;
-#line _
-    t26 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t25, &t25->prev, t26);
-#line _
-    t27 = w;
-#line _
-    t28 = NULL;
-#line _
-    LYR_WRITE_BARRIER(t27, &t27->next, t28);
+    bb10:; t25 = w; t26 = NULL; LYR_WRITE_BARRIER(t25, &t25->prev, t26);
+    t27 = w; t28 = NULL; LYR_WRITE_BARRIER(t27, &t27->next, t28);
 #line _
     return;
 }
@@ -12928,21 +5342,15 @@ bb10:;
 #line _ "stdlib5/std/task.lyr"
 lyr_ty_std_task_Waiting_void__01584d38 * lyr_std_task_WaitQueue_void__take_ff6ae908(lyr_ty_std_task_WaitQueue_void__203987a7 *this) {
 #line _
-    LYR_STACK_CHECK();
-#line _
-    lyr_ty_std_task_Waiting_void__01584d38 *w = NULL;
+    LYR_STACK_CHECK(); lyr_ty_std_task_Waiting_void__01584d38 *w = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t0 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
-#line _
-    LYR_NODEBUG uint8_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t5 = NULL;
+    LYR_NODEBUG uint8_t t4 = 0; LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t5 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_WaitQueue_void__203987a7 *t6 = NULL;
 #line _
@@ -12955,43 +5363,13 @@ lyr_ty_std_task_Waiting_void__01584d38 * lyr_std_task_WaitQueue_void__take_ff6ae
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t10 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Waiting_void__01584d38 *t11 = NULL;
-bb0:;
 #line _
-    t0 = this;
+    bb0:; t0 = this; t1 = t0->first; w = t1;
+    t2 = w; t3 = (uint8_t)(t2 != NULL); t4 = (uint8_t)!t3; if (t4) goto bb1; else goto bb2;
+    bb1:; t5 = NULL; return t5;
 #line _
-    t1 = t0->first;
-#line _
-    w = t1;
-#line _
-    t2 = w;
-#line _
-    t3 = (uint8_t)(t2 != NULL);
-#line _
-    t4 = (uint8_t)!t3;
-#line _
-    if (t4) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t5 = NULL;
-#line _
-    return t5;
-bb2:;
-#line _
-    t6 = this;
-#line _
-    t7 = w;
-#line _
-    t8 = t7;
-#line _
-    lyr_std_task_WaitQueue_void__remove_00bbabf7(t6, t8);
-#line _
-    t9 = w;
-#line _
-    t10 = t9;
-#line _
-    t11 = t10;
-#line _
-    return t11;
+    bb2:; t6 = this; t7 = w; t8 = t7; lyr_std_task_WaitQueue_void__remove_00bbabf7(t6, t8);
+    t9 = w; t10 = t9; t11 = t10; return t11;
 }
 
 
@@ -13283,129 +5661,63 @@ void lyr_std_task_Task_int__panicked_ba7ea2a8(lyr_ty_std_task_Task_int__80e7f155
 #line _ "stdlib5/std/task.lyr"
 lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(lyr_ty_std_task_Scheduler *s, lyr_fn_to_i64 body, lyr_opt_fn_to_void ended, int64_t stackBytes) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_task_Task_int__80e7f155 *task = NULL; lyr_fn_to_void run = {0};
 #line _
-    lyr_ty_std_task_Task_int__80e7f155 *task = NULL;
-#line _
-    lyr_fn_to_void run = {0};
-#line _
-    lyr_ty_std_task_Context *c = NULL;
-#line _
-    LYR_NODEBUG int64_t l7__if0 = 0;
-#line _
-    LYR_NODEBUG lyr_opt_i64 t1_s = {0};
+    lyr_ty_std_task_Context *c = NULL; LYR_NODEBUG int64_t l7__if0 = 0; LYR_NODEBUG lyr_opt_i64 t1_s = {0};
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error t2_s = {0};
 #line _
-    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void t40_s = {0};
+    LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void t40_s = {0}; LYR_NODEBUG uint8_t t0 = 0;
 #line _
-    LYR_NODEBUG uint8_t t0 = 0;
+    LYR_NODEBUG lyr_opt_i64 *t1 = &t1_s; LYR_NODEBUG lyr_opt_iface14_std_core_Error *t2 = &t2_s;
 #line _
-    LYR_NODEBUG lyr_opt_i64 *t1 = &t1_s;
+    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t3 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_iface14_std_core_Error *t2 = &t2_s;
+    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t3 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Waiters *t7 = NULL; LYR_NODEBUG uint8_t t8 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t10 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t5 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Waiters *t7 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t8 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t9 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t10 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t11 = NULL;
-#line _
-    LYR_NODEBUG lyr_fn_to_i64 t12 = {0};
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t11 = NULL; LYR_NODEBUG lyr_fn_to_i64 t12 = {0};
 #line _
     LYR_NODEBUG lyr_opt_fn_to_void *t13 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t15 = {0};
+    LYR_NODEBUG lyr_fn_to_void t15 = {0}; LYR_NODEBUG lyr_fn_to_void t16 = {0}; LYR_NODEBUG int64_t t17 = 0;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t16 = {0};
+    LYR_NODEBUG int64_t t18 = 0; LYR_NODEBUG uint8_t t19 = 0; LYR_NODEBUG int64_t t20 = 0;
 #line _
-    LYR_NODEBUG int64_t t17 = 0;
+    LYR_NODEBUG int64_t t21 = 0; LYR_NODEBUG int64_t t22 = 0; LYR_NODEBUG LyrCoro *t23 = NULL;
 #line _
-    LYR_NODEBUG int64_t t18 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Scheduler *t24 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t19 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL; LYR_NODEBUG int64_t t27 = 0; LYR_NODEBUG uint8_t t28 = 0;
 #line _
-    LYR_NODEBUG int64_t t20 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
 #line _
-    LYR_NODEBUG int64_t t21 = 0;
+    LYR_NODEBUG uint8_t t31 = 0; LYR_NODEBUG int64_t t32 = 0; LYR_NODEBUG int64_t t33 = 0;
 #line _
-    LYR_NODEBUG int64_t t22 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
 #line _
-    LYR_NODEBUG LyrCoro *t23 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t24 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t25 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t26 = NULL;
-#line _
-    LYR_NODEBUG int64_t t27 = 0;
-#line _
-    LYR_NODEBUG uint8_t t28 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t29 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t30 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t31 = 0;
-#line _
-    LYR_NODEBUG int64_t t32 = 0;
-#line _
-    LYR_NODEBUG int64_t t33 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t34 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t35 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL;
-#line _
-    LYR_NODEBUG int64_t t37 = 0;
-#line _
-    LYR_NODEBUG uint8_t t38 = 0;
+    LYR_NODEBUG lyr_ty_std_task_Context *t36 = NULL; LYR_NODEBUG int64_t t37 = 0; LYR_NODEBUG uint8_t t38 = 0;
 #line _
     LYR_NODEBUG lyr_opt_iface14_std_core_Error *t39 = &t2_s;
 #line _
     LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t40 = &t40_s;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_TaskScope *t41 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_TaskScope *t41 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t42 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t43 = NULL; LYR_NODEBUG uint8_t t44 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t43 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t45 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t44 = 0;
+    LYR_NODEBUG uint8_t t47 = 0; LYR_NODEBUG uint8_t t48 = 0; LYR_NODEBUG lyr_ty_std_task_Hold *t49 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t45 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Hold *t50 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t46 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t47 = 0;
-#line _
-    LYR_NODEBUG uint8_t t48 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t49 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Hold *t50 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t51 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t52 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t53 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t52 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t53 = NULL;
 #line _
     LYR_NODEBUG lyr_opt_fn_to_void *t54 = NULL;
 #line _
@@ -13415,23 +5727,14 @@ lyr_ty_std_task_Task_int__80e7f155 * lyr_std_task_launchOn_int__never__edb6a202(
 #line _
     LYR_NODEBUG lyr_opt_fn_ref18_std_task_PanicInfo_to_void *t57 = &t40_s;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t58 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t58 = NULL; LYR_NODEBUG lyr_ty_std_task_Context *t59 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t59 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t60 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t61 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t60 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Context *t62 = NULL; LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t63 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t61 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Context *t62 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t63 = NULL;
-bb0:;
-#line _
-    t0 = 0;
-#line _
+    bb0:; t0 = 0;
     t1_s = (lyr_opt_i64){0}; t1 = &t1_s;
-#line _
     t2_s = (lyr_opt_iface14_std_core_Error){0}; t2 = &t2_s;
 #line _
     t3 = NULL;
@@ -13439,112 +5742,35 @@ bb0:;
     t4 = NULL;
 #line _
     t5 = NULL;
-#line _
     t6 = NULL;
 #line _
-    t7 = (lyr_ty_std_task_Waiters *)lyr_alloc(&lyr_desc_ty_std_task_Waiters);
-#line _
-    LYR_WRITE_BARRIER(t7, &t7->first, t5);
-#line _
-    LYR_WRITE_BARRIER(t7, &t7->last, t6);
+    t7 = (lyr_ty_std_task_Waiters *)lyr_alloc(&lyr_desc_ty_std_task_Waiters); LYR_WRITE_BARRIER(t7, &t7->first, t5); LYR_WRITE_BARRIER(t7, &t7->last, t6);
 #line _
     t8 = 0;
 #line _
-    t9 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock);
+    t9 = (lyr_ty_std_task_SpinLock *)lyr_alloc(&lyr_desc_ty_std_task_SpinLock); t9->held = t8;
 #line _
-    t9->held = t8;
+    t10 = (lyr_ty_std_task_Task_int__80e7f155 *)lyr_alloc(&lyr_desc_ty_std_task_Task_int__80e7f155); t10->done = t0; t10->value = *t1; LYR_WRITE_BARRIER_VALUE(t10, &t10->failure, *t2); LYR_WRITE_BARRIER(t10, &t10->crash, t3); LYR_WRITE_BARRIER(t10, &t10->context, t4); LYR_WRITE_BARRIER(t10, &t10->waiters, t7); LYR_WRITE_BARRIER(t10, &t10->guard, t9); task = t10;
+    t11 = task; t12 = body; t13 = &ended; t14 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd); LYR_WRITE_BARRIER(t14, &t14->task, t11); LYR_WRITE_BARRIER_VALUE(t14, &t14->body, t12); LYR_WRITE_BARRIER_VALUE(t14, &t14->ended, *t13); t15 = (lyr_fn_to_void){ lyr_std_task_launchOn_int__never___lambda24__676fb221, t14 }; run = t15;
 #line _
-    t10 = (lyr_ty_std_task_Task_int__80e7f155 *)lyr_alloc(&lyr_desc_ty_std_task_Task_int__80e7f155);
-#line _
-    t10->done = t0;
-#line _
-    t10->value = *t1;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t10, &t10->failure, *t2);
-#line _
-    LYR_WRITE_BARRIER(t10, &t10->crash, t3);
-#line _
-    LYR_WRITE_BARRIER(t10, &t10->context, t4);
-#line _
-    LYR_WRITE_BARRIER(t10, &t10->waiters, t7);
-#line _
-    LYR_WRITE_BARRIER(t10, &t10->guard, t9);
-#line _
-    task = t10;
-#line _
-    t11 = task;
-#line _
-    t12 = body;
-#line _
-    t13 = &ended;
-#line _
-    t14 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd);
-#line _
-    LYR_WRITE_BARRIER(t14, &t14->task, t11);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t14, &t14->body, t12);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t14, &t14->ended, *t13);
-#line _
-    t15 = (lyr_fn_to_void){ lyr_std_task_launchOn_int__never___lambda24__676fb221, t14 };
-#line _
-    run = t15;
-#line _
-    t16 = run;
-#line _
-    t17 = stackBytes;
-#line _
-    t18 = (int64_t)INT64_C(0);
-#line _
-    t19 = (uint8_t)(t17 > t18);
-#line _
-    if (t19) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t20 = stackBytes;
-#line _
-    l7__if0 = t20;
-#line _
-    goto bb3;
-bb2:;
-#line _
-    t21 = (int64_t)INT64_C(0);
-#line _
-    l7__if0 = t21;
-#line _
-    goto bb3;
-bb3:;
-#line _
-    t22 = l7__if0;
-#line _
-    t23 = LYR_TASK_START(t16, t22);
-#line _
-    t24 = s;
+    t16 = run; t17 = stackBytes; t18 = (int64_t)INT64_C(0); t19 = (uint8_t)(t17 > t18); if (t19) goto bb1; else goto bb2; bb1:; t20 = stackBytes; l7__if0 = t20; goto bb3; bb2:; t21 = (int64_t)INT64_C(0); l7__if0 = t21; goto bb3; bb3:; t22 = l7__if0; t23 = LYR_TASK_START(t16, t22); t24 = s;
 #line _
     t25 = NULL;
-#line _
     t26 = NULL;
 #line _
     t27 = (int64_t)INT64_C(0);
 #line _
     t28 = 0;
-#line _
     t29 = NULL;
-#line _
     t30 = NULL;
 #line _
     t31 = 0;
-#line _
     t32 = (int64_t)INT64_C(0);
-#line _
     t33 = (int64_t)INT64_C(0);
 #line _
     t34 = NULL;
-#line _
     t35 = NULL;
-#line _
     t36 = NULL;
-#line _
     t37 = (int64_t)INT64_C(0);
 #line _
     t38 = 0;
@@ -13554,15 +5780,11 @@ bb3:;
     t40_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){0}; t40 = &t40_s;
 #line _
     t41 = NULL;
-#line _
     t42 = NULL;
-#line _
     t43 = NULL;
 #line _
     t44 = 0;
-#line _
     t45 = NULL;
-#line _
     t46 = NULL;
 #line _
     t47 = 0;
@@ -13570,104 +5792,14 @@ bb3:;
     t48 = 0;
 #line _
     t49 = NULL;
-#line _
     t50 = NULL;
 #line _
-    t51 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context);
+    t51 = (lyr_ty_std_task_Context *)lyr_alloc(&lyr_desc_ty_std_task_Context); LYR_WRITE_BARRIER(t51, &t51->body, t23); LYR_WRITE_BARRIER(t51, &t51->home, t24); LYR_WRITE_BARRIER(t51, &t51->next, t25); LYR_WRITE_BARRIER(t51, &t51->prev, t26); t51->state = t27; t51->listed = t28; LYR_WRITE_BARRIER(t51, &t51->listNext, t29); LYR_WRITE_BARRIER(t51, &t51->listPrev, t30); t51->asleep = t31; t51->deadline = t32; t51->order = t33; LYR_WRITE_BARRIER(t51, &t51->left, t34); LYR_WRITE_BARRIER(t51, &t51->right, t35); LYR_WRITE_BARRIER(t51, &t51->up, t36); t51->rank = t37; t51->cancelled = t38; LYR_WRITE_BARRIER_VALUE(t51, &t51->stashed, *t39); LYR_WRITE_BARRIER_VALUE(t51, &t51->onPanic, *t40); LYR_WRITE_BARRIER(t51, &t51->scope, t41); LYR_WRITE_BARRIER(t51, &t51->nextChild, t42); LYR_WRITE_BARRIER(t51, &t51->prevChild, t43); t51->live = t44; LYR_WRITE_BARRIER(t51, &t51->liveNext, t45); LYR_WRITE_BARRIER(t51, &t51->livePrev, t46); t51->stuck = t47; t51->awaits = t48; LYR_WRITE_BARRIER(t51, &t51->holds, t49); LYR_WRITE_BARRIER(t51, &t51->spareHold, t50); c = t51;
+    t52 = c; t53 = task; t54 = &ended; t55 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2); LYR_WRITE_BARRIER(t55, &t55->task, t53); LYR_WRITE_BARRIER_VALUE(t55, &t55->ended, *t54); t56 = (lyr_fn_ref18_std_task_PanicInfo_to_void){ lyr_std_task_launchOn_int__never___lambda25__e56ca6e4, t55 }; t40_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){ .value = t56, .has = 1 }; t57 = &t40_s; LYR_WRITE_BARRIER_VALUE(t52, &t52->onPanic, *t57);
 #line _
-    LYR_WRITE_BARRIER(t51, &t51->body, t23);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->home, t24);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->next, t25);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->prev, t26);
-#line _
-    t51->state = t27;
-#line _
-    t51->listed = t28;
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->listNext, t29);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->listPrev, t30);
-#line _
-    t51->asleep = t31;
-#line _
-    t51->deadline = t32;
-#line _
-    t51->order = t33;
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->left, t34);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->right, t35);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->up, t36);
-#line _
-    t51->rank = t37;
-#line _
-    t51->cancelled = t38;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t51, &t51->stashed, *t39);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t51, &t51->onPanic, *t40);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->scope, t41);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->nextChild, t42);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->prevChild, t43);
-#line _
-    t51->live = t44;
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->liveNext, t45);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->livePrev, t46);
-#line _
-    t51->stuck = t47;
-#line _
-    t51->awaits = t48;
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->holds, t49);
-#line _
-    LYR_WRITE_BARRIER(t51, &t51->spareHold, t50);
-#line _
-    c = t51;
-#line _
-    t52 = c;
-#line _
-    t53 = task;
-#line _
-    t54 = &ended;
-#line _
-    t55 = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *)lyr_alloc(&lyr_desc_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2);
-#line _
-    LYR_WRITE_BARRIER(t55, &t55->task, t53);
-#line _
-    LYR_WRITE_BARRIER_VALUE(t55, &t55->ended, *t54);
-#line _
-    t56 = (lyr_fn_ref18_std_task_PanicInfo_to_void){ lyr_std_task_launchOn_int__never___lambda25__e56ca6e4, t55 };
-#line _
-    t40_s = (lyr_opt_fn_ref18_std_task_PanicInfo_to_void){ .value = t56, .has = 1 }; t57 = &t40_s;
-#line _
-    LYR_WRITE_BARRIER_VALUE(t52, &t52->onPanic, *t57);
-#line _
-    t58 = task;
-#line _
-    t59 = c;
-#line _
-    t60 = t59;
-#line _
-    LYR_WRITE_BARRIER(t58, &t58->context, t60);
-#line _
-    t61 = lyr_std_task_here();
-#line _
-    t62 = c;
-#line _
-    lyr_std_task_Scheduler_post(t61, t62);
-#line _
-    t63 = task;
-#line _
-    return t63;
+    t58 = task; t59 = c; t60 = t59; LYR_WRITE_BARRIER(t58, &t58->context, t60);
+    t61 = lyr_std_task_here(); t62 = c; lyr_std_task_Scheduler_post(t61, t62);
+    t63 = task; return t63;
 }
 
 #line _ "stdlib5/std/task.lyr"
@@ -13677,23 +5809,15 @@ static void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env,
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *l0__env_ = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *)lyr_env;
 #line _
-    (void)lyr_err;
-#line _
-    lyr_fn_to_void f = {0};
-#line _
-    LYR_NODEBUG lyr_opt_i64 t5_s = {0};
+    (void)lyr_err; lyr_fn_to_void f = {0}; LYR_NODEBUG lyr_opt_i64 t5_s = {0};
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t0 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t2 = NULL;
+    LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t2 = NULL; LYR_NODEBUG lyr_fn_to_i64 t3 = {0};
 #line _
-    LYR_NODEBUG lyr_fn_to_i64 t3 = {0};
-#line _
-    LYR_NODEBUG int64_t t4 = 0;
-#line _
-    LYR_NODEBUG lyr_opt_i64 *t5 = &t5_s;
+    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG lyr_opt_i64 *t5 = &t5_s;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t6 = NULL;
 #line _
@@ -13701,65 +5825,21 @@ static void lyr_std_task_launchOn_int__never___lambda24__676fb221(void *lyr_env,
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd *t8 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t9 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t10 = 0;
-#line _
-    LYR_NODEBUG lyr_fn_to_void t11 = {0};
+    LYR_NODEBUG lyr_opt_fn_to_void *t9 = NULL; LYR_NODEBUG uint8_t t10 = 0; LYR_NODEBUG lyr_fn_to_void t11 = {0};
 #line _
     LYR_NODEBUG lyr_fn_to_void t12 = {0};
-bb0:;
 #line _
-    t0 = l0__env_;
-#line _
-    t1 = t0->task;
-#line _
-    t2 = l0__env_;
-#line _
-    t3 = t2->body;
-#line _
-    t4 = t3.fn(t3.env, NULL);
-#line _
-    t5_s = (lyr_opt_i64){ .value = t4, .has = 1 }; t5 = &t5_s;
-#line _
-    t1->value = *t5;
+    bb0:; t0 = l0__env_; t1 = t0->task; t2 = l0__env_; t3 = t2->body; t4 = t3.fn(t3.env, NULL); t5_s = (lyr_opt_i64){ .value = t4, .has = 1 }; t5 = &t5_s; t1->value = *t5;
 #line _
     goto bb1;
-bb1:;
 #line _
-    t6 = l0__env_;
-#line _
-    t7 = t6->task;
-#line _
-    lyr_std_task_Task_int__finish_1db712ce(t7);
-#line _
-    t8 = l0__env_;
-#line _
-    t9 = &t8->ended;
-#line _
-    t10 = t9->has;
-#line _
-    if (t10) goto bb2; else goto bb3;
-bb2:;
-#line _
-    t11 = t9->value;
-#line _
-    f = t11;
-#line _
-    goto bb4;
-bb3:;
+    bb1:; t6 = l0__env_; t7 = t6->task; lyr_std_task_Task_int__finish_1db712ce(t7);
+    t8 = l0__env_; t9 = &t8->ended; t10 = t9->has; if (t10) goto bb2; else goto bb3; bb2:; t11 = t9->value; f = t11; goto bb4; bb3:; goto bb5;
+    bb4:; t12 = f; t12.fn(t12.env, NULL);
 #line _
     goto bb5;
-bb4:;
 #line _
-    t12 = f;
-#line _
-    t12.fn(t12.env, NULL);
-#line _
-    goto bb5;
-bb5:;
-#line _
-    return;
+    bb5:; return;
 }
 
 #line _ "stdlib5/std/task.lyr"
@@ -13769,62 +5849,25 @@ static void lyr_std_task_launchOn_int__never___lambda25__e56ca6e4(void *lyr_env,
 #line _
     lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *l0__env_ = (lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *)lyr_env;
 #line _
-    (void)lyr_err;
-#line _
-    lyr_fn_to_void f = {0};
+    (void)lyr_err; lyr_fn_to_void f = {0};
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t1 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_PanicInfo *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t1 = NULL; LYR_NODEBUG lyr_ty_std_task_PanicInfo *t2 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_task_launchOn_int__never___ff75c2fd_2 *t3 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t4 = NULL;
-#line _
-    LYR_NODEBUG uint8_t t5 = 0;
-#line _
-    LYR_NODEBUG lyr_fn_to_void t6 = {0};
+    LYR_NODEBUG lyr_opt_fn_to_void *t4 = NULL; LYR_NODEBUG uint8_t t5 = 0; LYR_NODEBUG lyr_fn_to_void t6 = {0};
 #line _
     LYR_NODEBUG lyr_fn_to_void t7 = {0};
-bb0:;
 #line _
-    t0 = l0__env_;
-#line _
-    t1 = t0->task;
-#line _
-    t2 = info;
-#line _
-    lyr_std_task_Task_int__panicked_ba7ea2a8(t1, t2);
-#line _
-    t3 = l0__env_;
-#line _
-    t4 = &t3->ended;
-#line _
-    t5 = t4->has;
-#line _
-    if (t5) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t6 = t4->value;
-#line _
-    f = t6;
-#line _
-    goto bb3;
-bb2:;
+    bb0:; t0 = l0__env_; t1 = t0->task; t2 = info; lyr_std_task_Task_int__panicked_ba7ea2a8(t1, t2);
+    t3 = l0__env_; t4 = &t3->ended; t5 = t4->has; if (t5) goto bb1; else goto bb2; bb1:; t6 = t4->value; f = t6; goto bb3; bb2:; goto bb4;
+    bb3:; t7 = f; t7.fn(t7.env, NULL);
 #line _
     goto bb4;
-bb3:;
 #line _
-    t7 = f;
-#line _
-    t7.fn(t7.env, NULL);
-#line _
-    goto bb4;
-bb4:;
-#line _
-    return;
+    bb4:; return;
 }
 
 
@@ -14203,128 +6246,46 @@ static void lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451(void *lyr_
 #line _ "stdlib5/std/thread.lyr"
 lyr_ty_std_task_Task_int__80e7f155 * lyr_std_thread_Pool_spawn_int__never__f1cbb194(lyr_ty_std_thread_Pool *this, lyr_fn_to_i64 body) {
 #line _
-    LYR_STACK_CHECK();
+    LYR_STACK_CHECK(); lyr_ty_std_thread_Worker *w = NULL; LYR_NODEBUG lyr_opt_fn_to_void t21_s = {0};
 #line _
-    lyr_ty_std_thread_Worker *w = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t0 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
 #line _
-    LYR_NODEBUG lyr_opt_fn_to_void t21_s = {0};
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t0 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t4 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t5 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t1 = NULL;
+    LYR_NODEBUG LyrStr *t6 = NULL; LYR_NODEBUG lyr_ty_std_thread_Pool *t7 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t2 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t8 = NULL; LYR_NODEBUG lyr_ty_std_thread_Worker *t9 = NULL;
 #line _
-    LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG int64_t *t10 = NULL; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t4 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t13 = NULL; LYR_NODEBUG lyr_ty_std_task_SpinLock *t14 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t5 = NULL;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t15 = NULL; LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
 #line _
-    LYR_NODEBUG LyrStr *t6 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t7 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t8 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t9 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t10 = NULL;
-#line _
-    LYR_NODEBUG int64_t t11 = 0;
-#line _
-    LYR_NODEBUG int64_t t12 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Pool *t13 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_SpinLock *t14 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t15 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_task_Scheduler *t16 = NULL;
-#line _
-    LYR_NODEBUG lyr_fn_to_i64 t17 = {0};
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t18 = NULL;
+    LYR_NODEBUG lyr_fn_to_i64 t17 = {0}; LYR_NODEBUG lyr_ty_std_thread_Worker *t18 = NULL;
 #line _
     LYR_NODEBUG lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *t19 = NULL;
 #line _
-    LYR_NODEBUG lyr_fn_to_void t20 = {0};
-#line _
-    LYR_NODEBUG lyr_opt_fn_to_void *t21 = &t21_s;
-#line _
-    LYR_NODEBUG int64_t t22 = 0;
+    LYR_NODEBUG lyr_fn_to_void t20 = {0}; LYR_NODEBUG lyr_opt_fn_to_void *t21 = &t21_s; LYR_NODEBUG int64_t t22 = 0;
 #line _
     LYR_NODEBUG lyr_ty_std_task_Task_int__80e7f155 *t23 = NULL;
-bb0:;
 #line _
-    t0 = this;
+    bb0:; t0 = this; t1 = t0->guard; lyr_std_task_SpinLock_acquire(t1);
+    t2 = this; t3 = t2->closed; if (t3) goto bb1; else goto bb2;
+    bb1:; t4 = this; t5 = t4->guard; lyr_std_task_SpinLock_release(t5);
+    t6 = (LyrStr *)&lyr_lit0; lyr_c_lyr_panic_message(t6); LYR_UNREACHABLE();
 #line _
-    t1 = t0->guard;
+    bb2:; t7 = this; t8 = lyr_std_thread_Pool_pick(t7); w = t8;
+    t9 = w; t10 = &t9->active; t11 = (int64_t)INT64_C(1); t12 = LYR_ATOMIC_FETCH_ADD(t10, t11);
+    t13 = this; t14 = t13->guard; lyr_std_task_SpinLock_release(t14);
 #line _
-    lyr_std_task_SpinLock_acquire(t1);
-#line _
-    t2 = this;
-#line _
-    t3 = t2->closed;
-#line _
-    if (t3) goto bb1; else goto bb2;
-bb1:;
-#line _
-    t4 = this;
-#line _
-    t5 = t4->guard;
-#line _
-    lyr_std_task_SpinLock_release(t5);
-#line _
-    t6 = (LyrStr *)&lyr_lit0;
-#line _
-    lyr_c_lyr_panic_message(t6);
-#line _
-    LYR_UNREACHABLE();
-bb2:;
-#line _
-    t7 = this;
-#line _
-    t8 = lyr_std_thread_Pool_pick(t7);
-#line _
-    w = t8;
-#line _
-    t9 = w;
-#line _
-    t10 = &t9->active;
-#line _
-    t11 = (int64_t)INT64_C(1);
-#line _
-    t12 = LYR_ATOMIC_FETCH_ADD(t10, t11);
-#line _
-    t13 = this;
-#line _
-    t14 = t13->guard;
-#line _
-    lyr_std_task_SpinLock_release(t14);
-#line _
-    t15 = w;
-#line _
-    t16 = t15->scheduler;
-#line _
-    t17 = body;
-#line _
-    t18 = w;
-#line _
-    t19 = (lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *)lyr_alloc(&lyr_desc_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07);
-#line _
-    LYR_WRITE_BARRIER(t19, &t19->w, t18);
-#line _
-    t20 = (lyr_fn_to_void){ lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451, t19 };
-#line _
-    t21_s = (lyr_opt_fn_to_void){ .value = t20, .has = 1 }; t21 = &t21_s;
+    t15 = w; t16 = t15->scheduler; t17 = body; t18 = w; t19 = (lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *)lyr_alloc(&lyr_desc_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07); LYR_WRITE_BARRIER(t19, &t19->w, t18); t20 = (lyr_fn_to_void){ lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451, t19 }; t21_s = (lyr_opt_fn_to_void){ .value = t20, .has = 1 }; t21 = &t21_s;
 #line _ "stdlib5/std/task.lyr"
     t22 = (int64_t)INT64_C(0);
 #line _ "stdlib5/std/thread.lyr"
-    t23 = lyr_std_task_launchOn_int__never__edb6a202(t16, t17, *t21, t22);
-#line _
-    return t23;
+    t23 = lyr_std_task_launchOn_int__never__edb6a202(t16, t17, *t21, t22); return t23;
 }
 
 #line _ "stdlib5/std/thread.lyr"
@@ -14334,28 +6295,13 @@ static void lyr_std_thread_Pool_spawn_int__never___lambda22__15ce7451(void *lyr_
 #line _
     lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *l0__env_ = (lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *)lyr_env;
 #line _
-    (void)lyr_err;
+    (void)lyr_err; LYR_NODEBUG lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_0_env_std_thread_Pool_spawn_int__never___27fd8d07 *t0 = NULL;
-#line _
-    LYR_NODEBUG lyr_ty_std_thread_Worker *t1 = NULL;
-#line _
-    LYR_NODEBUG int64_t *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0;
+    LYR_NODEBUG lyr_ty_std_thread_Worker *t1 = NULL; LYR_NODEBUG int64_t *t2 = NULL; LYR_NODEBUG int64_t t3 = 0;
 #line _
     LYR_NODEBUG int64_t t4 = 0;
-bb0:;
 #line _
-    t0 = l0__env_;
-#line _
-    t1 = t0->w;
-#line _
-    t2 = &t1->active;
-#line _
-    t3 = (int64_t)INT64_C(-1);
-#line _
-    t4 = LYR_ATOMIC_FETCH_ADD(t2, t3);
+    bb0:; t0 = l0__env_; t1 = t0->w; t2 = &t1->active; t3 = (int64_t)INT64_C(-1); t4 = LYR_ATOMIC_FETCH_ADD(t2, t3);
 #line _
     return;
 }

@@ -99,11 +99,15 @@ public partial class FormatterProofTests
     [GeneratedRegex(@"^#line .*$\n?", RegexOptions.Multiline)]
     private static partial Regex LineDirective();
 
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
     /// <summary>The C without what only says where the source wrote a thing: the <c>#line</c>
-    /// directives, and the directories the two sides were built from.</summary>
+    /// directives, the line breaks (statements of one source line share a line of C), and the
+    /// directories the two sides were built from.</summary>
     internal static string Normalized(string c, params string[] places)
     {
-        var text = LineDirective().Replace(c.Replace("\r\n", "\n"), "");
+        var text = Whitespace().Replace(LineDirective().Replace(c.Replace("\r\n", "\n"), ""), " ");
         foreach (var place in places)
             text = text.Replace(place.TrimEnd('/', '\\'), "<place>");
         return text;

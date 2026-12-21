@@ -73,11 +73,11 @@ public class CNameTests
         Assert.Contains("    int64_t x;\n    int64_t y;\n", c);
         Assert.Contains("    int64_t f_errno;\n    int64_t f_size_t;\n    int64_t f_MAX;\n    int64_t f_f_x;\n    int64_t f_fmod;\n", c);
         Assert.Contains("    LyrObj header;\n    int64_t f_header;\n    int64_t value;\n", c);
-        Assert.Matches(@"\n    lyr_ty_app_main_Point p = ", c);
-        Assert.Matches(@"\n    int64_t total = 0;", c);
-        Assert.Matches(@"\n    int64_t l\d+_errno = 0;", c);
-        Assert.Matches(@"\n    int64_t l\d+_t3 = 0;", c);
-        Assert.Equal(2, Regex.Matches(c, @"\n    int64_t l\d+_s = 0;").Count);
+        Assert.Matches(@"[\n;] +lyr_ty_app_main_Point p = ", c);
+        Assert.Matches(@"[\n;] +int64_t total = 0;", c);
+        Assert.Matches(@"[\n;] +int64_t l\d+_errno = 0;", c);
+        Assert.Matches(@"[\n;] +int64_t l\d+_t3 = 0;", c);
+        Assert.Equal(2, Regex.Matches(c, @"(?<=[\n;] +)int64_t l\d+_s = 0;").Count);
 
         var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", program));
         var (exit, _, error) = Run("run", "-C", root);
