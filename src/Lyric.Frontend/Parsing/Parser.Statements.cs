@@ -249,10 +249,18 @@ public sealed partial class Parser
     {
         if (_buffer.Check(TokenKind.LBrace)) return ParseBlock();
         var at = _buffer.Current.Span;
-        _de.Report("LYR-PAR0017", Severity.Error, at,
-            $"the body of '{keyword}' is a block — write '{keyword} {(keyword is "do" or "else" ? "" : "(…) ")}{{ … }}', braces even around one statement");
+        var before = _de.Count;
         var single = ParseStmt();
-        return new Block([single], Span.Union(at, single.Span));
+        var whole = Span.Union(at, single.Span);
+        // The fix wraps what was read: offered only where reading it said nothing more, so the
+        // braces are the whole repair and the statement is then the one that was written.
+        DiagnosticNote[] notes = _de.Count == before
+            ? [DiagnosticNote.Suggest("write it in braces", new Replacement(whole, $"{{ {_sm.Slice(whole).ToString()} }}", Applicability.Safe))]
+            : [];
+        _de.Report(new Diagnostic("LYR-PAR0017", Severity.Error, at,
+            $"the body of '{keyword}' is a block — write '{keyword} {(keyword is "do" or "else" ? "" : "(…) ")}{{ … }}', braces even around one statement",
+            notes));
+        return new Block([single], whole);
     }
 
     /// <summary>A block; with <paramref name="valueBlock"/> one in value position — a match arm,
@@ -715,13 +723,14 @@ public sealed partial class Parser
         string? name = text == "_" ? null : text; // '_' binds nothing
         TypeNode? type = null;
         TypeNode[] set = [];
+        var colonAt = _buffer.Current.Span;
         if (_buffer.Match(TokenKind.Colon))
         {
             type = ParseType();
             // 'catch (e: A, B)' meant the set form: said so, and read as it.
             if (_buffer.Check(TokenKind.Comma))
             {
-                set = ParseCaughtList(type, colon: true);
+                set = ParseCaughtList(type, colon: true, colonAt);
                 type = null;
             }
         }
@@ -747,7 +756,7 @@ public sealed partial class Parser
         if (!_buffer.Check(TokenKind.LBracket))
         {
             var first = ParseType();
-            return _buffer.Check(TokenKind.Comma) ? ParseCaughtList(first, colon: false) : [first];
+            return _buffer.Check(TokenKind.Comma) ? ParseCaughtList(first, colon: false, default) : [first];
         }
         var open = _buffer.Advance();
         var listed = new List<TypeNode>();
@@ -765,14 +774,18 @@ public sealed partial class Parser
 
     /// <summary>Several caught types without the brackets: the list rule's error, with the form to
     /// write, parsed as the set they meant.</summary>
-    private TypeNode[] ParseCaughtList(TypeNode first, bool colon)
+    private TypeNode[] ParseCaughtList(TypeNode first, bool colon, Span colonAt)
     {
         var types = new List<TypeNode> { first };
         while (_buffer.Match(TokenKind.Comma)) types.Add(ParseType());
         var written = string.Join(", ", types.Select(t => _sm.Slice(t.Span).ToString()));
-        _de.Report("LYR-PAR0049", Severity.Error, Span.Union(first.Span, types[^1].Span), colon
+        var all = Span.Union(first.Span, types[^1].Span);
+        _de.Report(new Diagnostic("LYR-PAR0049", Severity.Error, all, colon
             ? $"several caught types are the set form — write 'in [{written}]'"
-            : $"several caught types are a list — write 'in [{written}]'");
+            : $"several caught types are a list — write 'in [{written}]'",
+            [DiagnosticNote.Suggest("write the list", colon
+                ? new Replacement(Span.Union(colonAt, all), $" in [{written}]", Applicability.Safe)
+                : new Replacement(all, $"[{written}]", Applicability.Safe))]));
         return types.ToArray();
     }
 
