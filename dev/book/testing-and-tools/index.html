@@ -337,7 +337,22 @@ local <code>let</code>) keep what the program does, and say why when they do not
 </ul>
 </li>
 <li><code>lyric dap</code> runs the Debug Adapter Protocol server backed by <code>lldb-dap</code>, supporting source-level
-breakpoints, stepping, and variable inspection.</li>
+breakpoints, stepping, and variable inspection. The program is built in the debug profile first, a
+panic stops the program where it happens, and frames and values are shown as Lyric writes them.
+<ul>
+<li><p><strong>Which <code>lldb-dap</code>:</strong> the one <code>LYRIC_LLDB_DAP</code> names; else, on Windows, the lldb below; else the one on your <code>PATH</code> (Xcode's on macOS).</p>
+</li>
+<li><p><strong>On Windows</strong> the debugger is installed once, on your say-so, and shared by every Lyric version that uses it. Nothing downloads it for you: <code>lyric dap</code> has no console to ask on, so without it your editor shows the message below.</p>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install lldb</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>It fetches one archive (182 MB, checked against a size and a SHA-256 the toolchain carries) from the release page of llvm-mingw (github.com/mstorsjo/llvm-mingw) — it is that project's build, not a Lyric one —
+keeps the files <code>lldb-dap</code> needs and the Python library of its display scripts (about 180 MB installed), with the licence texts of LLVM,
+Python and winpthreads, in <code>lldb/&lt;version&gt;/</code> under <code>~/.lyric</code>. <code>lyric toolchain list</code> shows it, <code>lyric toolchain remove lldb &lt;version&gt;</code>
+removes it, and <code>lyric doctor</code> says whether it is there. <code>LYRIC_LLDB_MIRROR</code> names another server for the archive.</p>
+</li>
+<li><p><strong>No debugger found:</strong> the editor is told <code>no lldb is installed: 'lyric toolchain install lldb' installs…</code> as an error with the id 4101, so an editor that knows the id can offer to run it.</p>
+</li>
+</ul>
+</li>
 </ul>
 <p>Next, learn how to read compiler diagnostics, query any error code, and troubleshoot common failures:
 <a href="../../book/diagnostics/">What the compiler tells you</a>.</p>
