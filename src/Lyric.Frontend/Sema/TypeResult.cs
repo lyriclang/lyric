@@ -12,15 +12,46 @@ public sealed class TypeResult
 {
     private readonly TypeResult? _parent;
 
+    /// <summary>The module whose check is writing now; the checker sets it where it sets its current module
+    ///. <c>null</c> outside any module's check.</summary>
+    public ModuleSymbol? Writing { get; set; }
+
+    /// <summary>Which module's check wrote each entry of the program's tables.</summary>
+    public ResultOrigins Origins { get; } = new();
+
+    /// <summary>For every program table that records its origins: how many entries it holds and the origin of each.
+    /// The two must agree; a writer that made an entry without noting it shows as a difference.</summary>
+    public IReadOnlyDictionary<string, (int Entries, IReadOnlyList<string> Origins)> OriginReport()
+    {
+        var sizes = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["ComptimeSites"] = ComptimeSites.Count,
+            ["Exports"] = Exports.Count,
+            ["CHeaderTypes"] = CHeaderTypes.Count,
+            ["ReparsedRoots"] = ReparsedRoots.Count,
+            ["_assocAnswers"] = _assocAnswers.Values.Sum(by => by.Values.Sum(list => list.Count)),
+            ["_blockAnswers"] = _blockAnswers.Count,
+            ["_conformanceImpls"] = _conformanceImpls.Values.Sum(list => list.Count),
+            ["_blockConformances"] = _blockConformances.Count,
+            ["_witnessArguments"] = _witnessArguments.Count,
+            ["_expansions"] = _expansions.Count,
+        };
+        foreach (var (table, size) in Origins.Declared) sizes[table] = size;
+        return sizes.ToDictionary(e => e.Key, e => (e.Value, Origins.Of(e.Key)), StringComparer.Ordinal);
+    }
+
     public TypeResult(TypeResult? parent = null)
     {
         _parent = parent;
+        ComptimeSites = new SiteList(this);
+        Exports = new OriginList<CExport>(this, "Exports");
+        CHeaderTypes = new OriginList<string>(this, "CHeaderTypes");
+        ReparsedRoots = new OriginList<Node>(this, "ReparsedRoots");
         if (parent is not null)
         {
-            foreach (var site in parent.ComptimeSites)
-                ComptimeSites.Add(site);
-            Exports.AddRange(parent.Exports);
-            CHeaderTypes.AddRange(parent.CHeaderTypes);
+            ComptimeSites.AddFrom(parent.ComptimeSites, parent.Origins);
+            Exports.AddFrom(parent.Exports, parent.Origins);
+            CHeaderTypes.AddFrom(parent.CHeaderTypes, parent.Origins);
             foreach (var q in parent.Quotes)
             {
                 Quotes.Add(q);
@@ -63,15 +94,15 @@ public sealed class TypeResult
     /// <c>&lt;comptime:i&gt;</c> in the first lowering and reads value <c>i</c> in the second,
     /// and both runs check the same sources in the same order.
     /// </summary>
-    public SiteList ComptimeSites { get; } = new();
+    public SiteList ComptimeSites { get; }
 
     /// <summary>The program's exports (<c>@Export</c>) in the order the checker met them: each
     /// function with its C symbol and its declaration as the library's header writes it.</summary>
-    public List<CExport> Exports { get; } = [];
+    public OriginList<CExport> Exports { get; }
 
     /// <summary>The definitions of the <c>@Layout</c> types the exports' declarations name, each
     /// after the types its own fields name.</summary>
-    public List<string> CHeaderTypes { get; } = [];
+    public OriginList<string> CHeaderTypes { get; }
 
     /// <summary>The quotes of the program, in the order the checker met them, each
     /// with the module it stands in: the lowering numbers them for the interpreter, which builds
@@ -301,6 +332,7 @@ public sealed class TypeResult
         if (!byConformer.TryGetValue(conformer, out var list))
             byConformer[conformer] = list = new List<(LyrType, LyrType, ExtensionBlock?)>();
         list.Add((instance, answer, block));
+        Origins.Note("_assocAnswers", Writing);
     }
 
     public LyrType? AssociatedAnswer(AssociatedTypeSymbol member, TypeSymbol conformer, LyrType? instance, bool exact = false) =>
@@ -337,8 +369,11 @@ public sealed class TypeResult
         return _parent?.BuiltinAssociatedAnswer(member, name, instance, visible ?? BlockInWorld);
     }
 
-    public void RecordBlockAnswer(AssociatedTypeSymbol member, ExtensionBlock block, LyrType answer) =>
+    public void RecordBlockAnswer(AssociatedTypeSymbol member, ExtensionBlock block, LyrType answer)
+    {
         _blockAnswers.Add((member, block, answer));
+        Origins.NoteBlock("_blockAnswers", Writing, block);
+    }
 
     /// <summary>Whether a block that an earlier check recorded — in a parent — is in the world of this
     /// one. A package's last check recorded the blocks of every module of the package; a query that
@@ -378,7 +413,9 @@ public sealed class TypeResult
 
     public void RecordBlockConformance(LyrType instance, TypeSymbol iface, ExtensionBlock block)
     {
-        if (!BlockConformanceRecorded(instance, iface, block)) _blockConformances.Add((instance, iface, block));
+        if (BlockConformanceRecorded(instance, iface, block)) return;
+        _blockConformances.Add((instance, iface, block));
+        Origins.NoteBlock("_blockConformances", Writing, block);
     }
 
     public bool BlockConformanceRecorded(LyrType instance, TypeSymbol iface, ExtensionBlock block) =>
@@ -416,7 +453,10 @@ public sealed class TypeResult
     public void RecordWitnessArguments(FunctionSymbol witness, LyrType instance, LyrType[] arguments)
     {
         if (!_witnessArguments.Any(w => ReferenceEquals(w.Witness, witness) && LyrType.Equal(w.Instance, instance)))
+        {
             _witnessArguments.Add((witness, instance, arguments));
+            Origins.Note("_witnessArguments", Writing);
+        }
     }
 
     /// <summary>The witness's type arguments for the interface instance; for the interface alone,
@@ -437,7 +477,10 @@ public sealed class TypeResult
             _conformanceImpls[key] = entries = new List<(LyrType, LyrType?, FunctionSymbol)>();
         if (!entries.Any(e => LyrType.Equal(e.Instance, instance)
                 && (self is null ? e.Self is null : e.Self is not null && LyrType.Equal(e.Self, self))))
+        {
             entries.Add((instance, self, impl));
+            Origins.Note("_conformanceImpls", Writing);
+        }
     }
 
     /// <summary><c>:: [Walker by legs]</c>: the field a type delegates an interface's
@@ -962,8 +1005,11 @@ public sealed class TypeResult
     /// its conformance block's parameters, which the lowering binds to the instance's arguments.</summary>
     public LyrType? ExpansionSelfOf(FunctionDecl @default, TypeSymbol conformer) =>
         _expansions.TryGetValue((@default, conformer), out var found) ? found.Self : _parent?.ExpansionSelfOf(@default, conformer);
-    internal void SetExpansion(FunctionDecl @default, TypeSymbol conformer, FunctionDecl expansion, LyrType self) =>
-        _expansions[(@default, conformer)] = (expansion, self);
+    internal void SetExpansion(FunctionDecl @default, TypeSymbol conformer, FunctionDecl expansion, LyrType self)
+    {
+        if (_expansions.TryAdd((@default, conformer), (expansion, self))) Origins.Note("_expansions", Writing);
+        else _expansions[(@default, conformer)] = (expansion, self);   // rewritten: the first writer stays the origin
+    }
 
     // ------------------------------------------------------------------ variants and initializers over infos
     private readonly Dictionary<LocalSymbol, MetaVariant> _knownVariants = new(ReferenceEqualityComparer.Instance);
@@ -1043,7 +1089,7 @@ public sealed class TypeResult
     /// <summary>What was parsed again — a round's body, a default set in place —: nodes of their
     /// own over text the walkers read once, at the declaration. What they say of it, the written
     /// nodes said.</summary>
-    public List<Node> ReparsedRoots { get; } = [];
+    public OriginList<Node> ReparsedRoots { get; }
 
     /// <summary>Reparsed roots from this compilation and any cached parent.</summary>
     public IEnumerable<Node> AllReparsedRoots =>
@@ -1060,6 +1106,9 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
 {
     private readonly List<ComptimeExpr> _sites = [];
     private readonly Dictionary<ComptimeExpr, int> _index = new(ReferenceEqualityComparer.Instance);
+    private readonly TypeResult _owner;
+
+    internal SiteList(TypeResult owner) => _owner = owner;
 
     public int Count => _sites.Count;
 
@@ -1067,7 +1116,23 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
 
     public void Add(ComptimeExpr site)
     {
-        if (_index.TryAdd(site, _sites.Count)) _sites.Add(site);
+        if (_index.TryAdd(site, _sites.Count))
+        {
+            _sites.Add(site);
+            _owner.Origins.Note("ComptimeSites", _owner.Writing);
+        }
+    }
+
+    /// <summary>The parent's sites in its order, with the origins it recorded.</summary>
+    internal void AddFrom(SiteList parent, ResultOrigins parentOrigins)
+    {
+        var origins = parentOrigins.Of("ComptimeSites");
+        for (var i = 0; i < parent.Count; i++)
+            if (_index.TryAdd(parent[i], _sites.Count))
+            {
+                _sites.Add(parent[i]);
+                _owner.Origins.Note("ComptimeSites", i < origins.Count ? origins[i] : ResultOrigins.None);
+            }
     }
 
     public bool Contains(ComptimeExpr site) => _index.ContainsKey(site);
