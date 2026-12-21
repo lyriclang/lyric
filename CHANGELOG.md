@@ -46,6 +46,8 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
   toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
   answered with why (the exit of lldb-dap) and the session is ended.
+- **Two builds in one process no longer share their status and C-build state** (lyric#801, lyric#876): the status lines' writer, times and counters, and `-v`, `-j` and `--no-cache`, belong to the build's own flow of execution instead of static fields. The summary of a build could throw `Collection was modified` (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (`u0.c`) said its `Compiled` line into the verbose build of `DriverTests`, and one build's `--no-cache` made a concurrent build compile everything again.
+
 - **`lyric toolchain remove` of a version that still runs:** on Windows the command ended in an internal error
   (`LYR-ICE0001`) and left the directory half deleted when a process of that version ran — a language server an editor
   had started before `lyric toolchain update`, for one. It now asks first, before anything is touched, which process holds
