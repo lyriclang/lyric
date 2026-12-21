@@ -67,11 +67,11 @@ public class ModuleContainersTests
         Assert.False(de.HasErrors, string.Join("; ", de.Diagnostics));
 
         var byFile = comp.Modules.ToDictionary(m => comp.AstOf(m).Span.File, m => m.FullName);
-        var containers = result.Containers().ToArray();
+        var containers = ResultContainers.Of(result).ToArray();
         Assert.Equal(comp.Modules.Select(m => m.FullName), containers.Where(c => c.Module.Length > 0).Select(c => c.Module));
-        foreach (var (module, types, refs, typeArguments) in containers)
-            Assert.All(types.Concat(refs).Concat(typeArguments), node => Assert.Equal(module, byFile[node.Span.File]));
-        Assert.Equal(result.AllTypes.Count(), containers.Sum(c => c.Types.Count));
-        Assert.Equal(result.AllReferences.Count(), containers.Sum(c => c.Refs.Count));
+        foreach (var (module, entries) in containers)
+            Assert.All(entries, entry => Assert.Equal(module, byFile[entry.Node.Span.File]));
+        Assert.Equal(result.AllTypes.Count(), containers.Sum(c => c.Entries.Count(e => e.Table == "Types")));
+        Assert.Equal(result.AllReferences.Count(), containers.Sum(c => c.Entries.Count(e => e.Table == "Refs")));
     }
 }

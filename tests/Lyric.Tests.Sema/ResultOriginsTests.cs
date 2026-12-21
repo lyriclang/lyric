@@ -196,12 +196,13 @@ public class ResultOriginsTests
             if (total > 0) report.Add($"{row.Name}: {total} [{string.Join(", ", buckets.OrderByDescending(b => b.Value).Take(5).Select(b => $"{b.Key}x{b.Value}"))}]");
         }
         // the tables kept by module: each entry lies in the container of its owner, the asker for a body parsed again
-        foreach (var (module, typed, referred, instantiated) in types.Containers())
-            foreach (var node in typed.Concat(referred).Concat(instantiated))
+        foreach (var (module, entries) in ResultContainers.Of(types))
+            foreach (var (table, node) in entries)
             {
-                var owner = made.TryGetValue(node, out var asked) ? asked : FileOwner(sm, files, node, out _);
-                Assert.Equal(owner, module);
-                if (made.ContainsKey(node) && FileOwner(sm, files, node, out _) != owner) moved.Add($"_containers: {owner}");
+                var file = FileOwner(sm, files, node, out _);
+                var owner = made.TryGetValue(node, out var asked) ? asked : file;
+                Assert.True(owner == module, $"{table}: a node of {owner} is in the container of {module}");
+                if (made.ContainsKey(node) && file != owner) moved.Add($"_containers: {owner}");
             }
         Assert.True(!report.Any(r => r.Contains("(other file)") || r.Contains("(no file)")), string.Join("\n", report));
         // What was known from the code and this counts: the nodes of an expansion are in the declaring module's file and

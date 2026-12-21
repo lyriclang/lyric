@@ -91,11 +91,6 @@ public sealed class TypeResult
     /// <summary>How many nodes are placed by the module that asked and not by their file; the map is gone with the result.</summary>
     public int ReparsedNodes => _modules.ReparsedNodes;
 
-    /// <summary>Per container, the nodes its tables hold, in the order of the walk (the module's name, empty for none).</summary>
-    public IEnumerable<(string Module, IReadOnlyList<Node> Types, IReadOnlyList<Node> Refs, IReadOnlyList<Node> TypeArguments)> Containers() =>
-        _modules.InOrder().Select(t => (t.Module?.FullName ?? "", (IReadOnlyList<Node>)[.. t.Types.Keys],
-            (IReadOnlyList<Node>)[.. t.Refs.Keys], (IReadOnlyList<Node>)[.. t.TypeArguments.Keys]));
-
     /// <summary>The type of each module <c>let</c> and <c>static let</c>. The TypeChecker fills it,
     /// the lowering reads it: a global has no expression its type could hang on.</summary>
     private readonly Dictionary<GlobalSymbol, LyrType> _globals =
@@ -566,15 +561,7 @@ public sealed class TypeResult
         return _parent?.ConformanceImpl(implementer, iface, member, instance, self);
     }
 
-    /// <summary>The pulls — a <c>resume</c> or a <c>next()</c> — whose coroutine may throw.
-    ///
-    /// <para>Recorded by the checker because it is the pass that knows the receiver's TYPE, and
-    /// read by the exception analysis, which is the pass that knows what handles it. The throw
-    /// site of a coroutine is the pull, never the call: a call builds a suspended frame and runs
-    /// nothing.</para></summary>
-    private readonly Dictionary<Node, LyrType[]> _throwingPulls = new(ReferenceEqualityComparer.Instance);
-
-    public void MarkThrowingPull(Node pull, LyrType[] thrown) => _throwingPulls[pull] = thrown;
+    public void MarkThrowingPull(Node pull, LyrType[] thrown) => _modules.Of(pull).ThrowingPulls[pull] = thrown;
 
     /// <summary>The yields of coroutine bodies: where <c>close()</c> finds the coroutine
     /// suspended, such a yield throws <c>Cancelled</c>. Recorded by the checker, which knows whose
@@ -603,7 +590,7 @@ public sealed class TypeResult
     public bool IsGeneratorLambda(LambdaExpr lambda) => _generatorLambdas.Contains(lambda) || (_parent?.IsGeneratorLambda(lambda) ?? false);
 
     public LyrType[]? ThrownByPull(Node pull) =>
-        _throwingPulls.TryGetValue(pull, out var t) ? t : _parent?.ThrownByPull(pull);
+        _modules.Of(pull).ThrowingPulls.TryGetValue(pull, out var t) ? t : _parent?.ThrownByPull(pull);
 
     /// <summary>The members a clause's binding answers of its record, <c>e.suppressed()</c> and
     /// <c>e.backtrace()</c>: the member, and the binding whose record the
@@ -617,19 +604,13 @@ public sealed class TypeResult
 
     // --- errors ---------------------------------------------------------
 
-    private readonly Dictionary<Node, LyrType[]> _declaredThrows = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<CallExpr, LyrType[]> _callThrows = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<CatchClause, LyrType> _catchTypes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<CatchClause, LyrType[]> _catchSets = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<TypePattern, LyrType> _typesTested = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>The thrown set a function declares, resolved — the bare <c>throws</c> as
     /// <c>Error</c>; empty when it throws nothing. What its BODY may throw: for a coroutine
     /// function that is what its pulls throw, not its call.</summary>
-    public void RecordDeclaredThrows(FunctionDecl fn, LyrType[] set) => _declaredThrows[fn] = set;
+    public void RecordDeclaredThrows(FunctionDecl fn, LyrType[] set) => _modules.Of(fn).DeclaredThrows[fn] = set;
 
     public LyrType[] DeclaredThrows(FunctionDecl fn) =>
-        _declaredThrows.GetValueOrDefault(fn) ?? _parent?.DeclaredThrows(fn) ?? [];
+        _modules.Of(fn).DeclaredThrows.GetValueOrDefault(fn) ?? _parent?.DeclaredThrows(fn) ?? [];
 
     /// <summary>The program's <c>main</c> throws <paramref name="thrown"/> although it does not
     /// say so (<c>Cancelled</c>, which it covers itself): from here on its set holds
@@ -637,47 +618,45 @@ public sealed class TypeResult
     public void RecordEntryThrows(FunctionDecl main, LyrType thrown)
     {
         var declared = DeclaredThrows(main);
-        if (!declared.Any(t => LyrType.Equal(t, thrown))) _declaredThrows[main] = [.. declared, thrown];
-        _throwsAtCall.Add(main);
+        if (!declared.Any(t => LyrType.Equal(t, thrown))) _modules.Of(main).DeclaredThrows[main] = [.. declared, thrown];
+        _modules.Of(main).ThrowsAtCall.Add(main);
     }
 
-    private readonly HashSet<FunctionDecl> _throwsAtCall = new(ReferenceEqualityComparer.Instance);
-
-    public void RecordThrowsAtCall(FunctionDecl fn) => _throwsAtCall.Add(fn);
+    public void RecordThrowsAtCall(FunctionDecl fn) => _modules.Of(fn).ThrowsAtCall.Add(fn);
 
     /// <summary>Whether a CALL of the function may throw: its set is non-empty and it is no
     /// coroutine function, whose clause belongs to its pulls. What a back end gives the caller's
     /// error slot.</summary>
-    public bool ThrowsAtCall(FunctionDecl fn) => _throwsAtCall.Contains(fn) || (_parent?.ThrowsAtCall(fn) ?? false);
+    public bool ThrowsAtCall(FunctionDecl fn) => _modules.Of(fn).ThrowsAtCall.Contains(fn) || (_parent?.ThrowsAtCall(fn) ?? false);
 
     /// <summary>What a call may throw, in its instance's terms — the checker's settled callee,
     /// overloads and generic substitution done. Recorded for throwing calls only.</summary>
-    public void RecordCallThrows(CallExpr call, LyrType[] set) => _callThrows[call] = set;
+    public void RecordCallThrows(CallExpr call, LyrType[] set) => _modules.Of(call).CallThrows[call] = set;
 
     public LyrType[] CallThrows(CallExpr call) =>
-        _callThrows.GetValueOrDefault(call) ?? _parent?.CallThrows(call) ?? [];
+        _modules.Of(call).CallThrows.GetValueOrDefault(call) ?? _parent?.CallThrows(call) ?? [];
 
     /// <summary>The type a typed <c>catch</c> clause names, resolved.</summary>
-    public void RecordCatchType(CatchClause clause, LyrType type) => _catchTypes[clause] = type;
+    public void RecordCatchType(CatchClause clause, LyrType type) => _modules.Of(clause).CatchTypes[clause] = type;
 
     public LyrType? CatchType(CatchClause clause) =>
-        _catchTypes.GetValueOrDefault(clause) ?? _parent?.CatchType(clause);
+        _modules.Of(clause).CatchTypes.GetValueOrDefault(clause) ?? _parent?.CatchType(clause);
 
     /// <summary>
     /// The set a catch binding carries: the types of a set clause, or
     /// what reaches a clause without a type. A rethrow of the binding throws exactly it, a match
     /// over the binding is exhaustive without a default; stored, the binding is an <c>Error</c>.
     /// </summary>
-    public void RecordCatchSet(CatchClause clause, LyrType[] set) => _catchSets[clause] = set;
+    public void RecordCatchSet(CatchClause clause, LyrType[] set) => _modules.Of(clause).CatchSets[clause] = set;
 
     public LyrType[]? CatchSet(CatchClause clause) =>
-        _catchSets.GetValueOrDefault(clause) ?? _parent?.CatchSet(clause);
+        _modules.Of(clause).CatchSets.GetValueOrDefault(clause) ?? _parent?.CatchSet(clause);
 
     /// <summary>The type a type pattern tests, resolved — named or not.</summary>
-    public void RecordTypeTested(TypePattern pattern, LyrType type) => _typesTested[pattern] = type;
+    public void RecordTypeTested(TypePattern pattern, LyrType type) => _modules.Of(pattern).TypesTested[pattern] = type;
 
     public LyrType? TypeTested(TypePattern pattern) =>
-        _typesTested.GetValueOrDefault(pattern) ?? _parent?.TypeTested(pattern);
+        _modules.Of(pattern).TypesTested.GetValueOrDefault(pattern) ?? _parent?.TypeTested(pattern);
 
     private readonly Dictionary<TypeSetPattern, LyrType[]> _typeSets = new(ReferenceEqualityComparer.Instance);
 

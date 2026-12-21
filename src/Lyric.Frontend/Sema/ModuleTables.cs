@@ -14,6 +14,19 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     public readonly Dictionary<Expr, LyrType> Types = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<Node, Symbol> Refs = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<Node, LyrType[]> TypeArguments = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<Node, LyrType[]> DeclaredThrows = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CallExpr, LyrType[]> CallThrows = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CatchClause, LyrType> CatchTypes = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<CatchClause, LyrType[]> CatchSets = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<TypePattern, LyrType> TypesTested = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<FunctionDecl> ThrowsAtCall = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The pulls — a <c>resume</c> or a <c>next()</c> — whose coroutine may throw.
+    ///
+    /// <para>Recorded by the checker because it is the pass that knows the receiver's TYPE, and
+    /// read by the exception analysis, which is the pass that knows what handles it. The throw
+    /// site of a coroutine is the pull, never the call: a call builds a suspended frame and runs
+    /// nothing.</para></summary>
+    public readonly Dictionary<Node, LyrType[]> ThrowingPulls = new(ReferenceEqualityComparer.Instance);
 }
 
 /// <summary>Finds the container of a node. A node belongs to the module whose file it stands in — a file made for a
