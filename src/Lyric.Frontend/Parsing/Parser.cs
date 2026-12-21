@@ -761,8 +761,9 @@ public sealed partial class Parser
                 var digits = _buffer.Advance();
                 var span = Span.Union(cur.Span, digits.Span);
                 var written = "0." + _sm.Slice(digits.Span).ToString();
-                _de.Report("LYR-LEX0016", Severity.Error, span,
-                    $"a float literal has digits on both sides of its '.': write '{written}'");
+                _de.Report(new Diagnostic("LYR-LEX0016", Severity.Error, span,
+                    $"a float literal has digits on both sides of its '.': write '{written}'",
+                    [DiagnosticNote.Suggest($"write '{written}'", new Replacement(new Span(cur.Span.File, cur.Span.Start, cur.Span.Start), "0", Applicability.Safe))]));
                 var (value, suffix) = LiteralDecoder.DecodeFloat(written, span, _de);
                 return new FloatLiteralExpr(value, suffix, span);
             }

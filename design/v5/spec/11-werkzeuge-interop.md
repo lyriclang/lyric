@@ -497,6 +497,16 @@ im obersten Modul 9,0 s. Die Uhr jeder Zeile ist 5.2; verfolgt wird in den Issue
 
 **Bereich 11 ist damit vollständig entschieden** (W1–W9, 2026-09-29). Es bleibt 12 (Migration).
 
+## Review 2026-12-20 (2) — SIMD: Basis-Befehlssatz und Profilfeld (Lyric 5.3)
+
+Aus der Runde „SIMD“ (Maintainer, 2026-12-20; Kennungen **SM1–SM19**, V*n* der Runde = SM*n*;
+`std.simd` in 10, Typregeln in 03, Laufzeit in 01, Attribute in 09). Hier steht, was Profil und
+Werkzeuge angeht.
+
+| # | Entscheidung | Begründung | Verworfen oder offen | Betrifft |
+|---|---|---|---|---|
+| SM16 | **`targetCpu` ist ein Feld des Profils** (P3), mit dem Feldflag nach der Regel dort (Schreibweise offen). Die Vorgabe ist `x86-64`; sie wird `x86-64-v2`, **erst wenn** eine Messung an den eigenen Benchmarks einen Gewinn zeigt (01 SM16, 10 Befund 3). Jede Änderung der Vorgabe steht im Changelog; **`lyric doctor` (W20) nennt die Stufe** und, ob die CPU des Wirts sie hat. Das Feld steht neben `fastMath`, nicht in den freien `cFlags`: E6 (`defines`, keine freien `cFlags`) verbietet `-march=native`, weil es P6 und die Cross-Builds bricht, und ein benannter Wert des Profils tut das nicht | Kein Absturz auf alten CPUs ohne belegten Nutzen | **Offen**: der Name der Stufen (`zig` kennt `x86_64_v2` mit Unterstrich, nicht `x86-64-v2`); ob `native` erlaubt ist (E6 sagt nein für den Build des Pakets, ein Wert des Profils wäre ein Bruch von P6); AArch64 (`-mcpu`), nach 5.3 | P3, P6, E6, W20; 09 SM11 (die Fassungen: je Fassung eine C-Einheit mit dem Zielmerkmal im Schlüssel, 01 R1, W22) |
+
 ## Bare-Metal (Tür) — skizziert 2026-11-18
 
 Mikrocontroller und Code ohne Betriebssystem (lyric#733). **Uhr: nach 5.0**, ausgelöst durch ein echtes

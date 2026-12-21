@@ -1586,7 +1586,7 @@ bb5:;
 #line 95
     t13 = l2__each0;
 #line 95
-    LYR_CHECK_INDEX(t10, t13->len); t14 = LYR_ARR_DATA(t13, int64_t)[t10];
+    t14 = LYR_ARR_DATA(t13, int64_t)[t10];
 #line 95
     x = t14;
 #line 95
@@ -1605,7 +1605,7 @@ bb6:;
 #line 95
     t20 = (int64_t)INT64_C(1);
 #line 95
-    t19 = LYR_CHECKED_ADD(t18, t20);
+    t19 = LYR_WRAP_ADD(int64_t, uint64_t, t18, t20);
 #line 95
     l5__index3 = t19;
 #line 95

@@ -189,7 +189,7 @@ bb2:;
 #line 21
     t9 = i;
 #line 21
-    LYR_CHECK_INDEX(t9, t8->len); t10 = LYR_ARR_DATA(t8, int64_t)[t9];
+    t10 = LYR_ARR_DATA(t8, int64_t)[t9];
 #line 21
     t11 = LYR_CHECKED_ADD(t7, t10);
 #line 21
@@ -202,7 +202,7 @@ bb3:;
 #line 21
     t13 = (int64_t)INT64_C(1);
 #line 21
-    t14 = LYR_CHECKED_ADD(t12, t13);
+    t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13);
 #line 21
     l2__range0 = t14;
 #line 21

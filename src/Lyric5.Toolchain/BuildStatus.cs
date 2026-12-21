@@ -13,31 +13,83 @@ namespace Lyric5.Toolchain;
 /// </summary>
 public static class BuildStatus
 {
+    /// <summary>
+    /// What belongs to one command's build: the status lines' settings and counters, the times, and
+    /// the C build's own (<c>-v</c> echo, <c>-j</c>, <c>--no-cache</c>). It follows the command's
+    /// flow of execution (an <see cref="AsyncLocal{T}"/>, so the workers it starts see it) and not the
+    /// process: two builds in one process — the tests run several — no longer write into each other's
+    /// lines or lists, and one's <c>--no-cache</c> or <c>-v</c> does not reach the other.
+    /// </summary>
+    public sealed class Session
+    {
+        internal readonly object Gate = new();
+        internal readonly List<(string Word, TimeSpan Time)> Times = [];
+        internal Step? Open;
+        internal bool Drawn;
+        internal int Warnings, Units, Cached;
+        internal readonly List<(string Phase, TimeSpan Time)> ProfilePhases = [];
+        internal readonly Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules = new(StringComparer.Ordinal);
+        internal int ModulesChecked;
+        internal TextWriter? Writer;
+        internal bool Color, Live, Verbose, Timings;
+        internal string? ToolchainReason;
+
+        /// <summary>See <see cref="CBuild.Echo"/>.</summary>
+        public TextWriter? Echo { get; set; }
+
+        /// <summary>See <see cref="CBuild.Jobs"/>.</summary>
+        public int? Jobs { get; set; }
+
+        /// <summary>See <see cref="CBuild.Fresh"/>.</summary>
+        public bool Fresh { get; set; }
+    }
+
+    private static readonly AsyncLocal<Session?> Flow = new();
+
+    /// <summary>What no command has opened: nothing is said, nothing set on it is kept. A reader
+    /// outside any command (a test compiling C units on its own thread) gets this.</summary>
+    private static readonly Session Detached = new();
+
+    /// <summary>The session of the command this flow of execution runs, <see cref="Detached"/> where none.</summary>
+    public static Session Current => Flow.Value ?? Detached;
+
+    /// <summary>Starts the session of a command, in the flow that will run it; <see cref="Reset"/> ends
+    /// it. Called by the driver first, so everything it starts sees the same session.</summary>
+    public static Session OpenSession() => Flow.Value = new Session();
+
+    /// <summary>The session a setter writes to: the command's, or — outside one — a session of its own
+    /// for this flow, so a setter never changes <see cref="Detached"/>.</summary>
+    internal static Session OwnSession => Own;
+
+    private static Session Own => Flow.Value ?? OpenSession();
+
     /// <summary>Where the lines go; <c>null</c>: nowhere.</summary>
-    public static TextWriter? Writer { get; set; }
+    public static TextWriter? Writer { get => Current.Writer; set => Own.Writer = value; }
 
     /// <summary>Whether the word is drawn in colour, as the diagnostics are.</summary>
-    public static bool Color { get; set; }
+    public static bool Color { get => Current.Color; set => Own.Color = value; }
 
     /// <summary>Whether a line is drawn over: a terminal, and no <c>-v</c> whose commands would land
     /// in the middle of it.</summary>
-    public static bool Live { get; set; }
+    public static bool Live { get => Current.Live; set => Own.Live = value; }
 
     /// <summary><c>-v</c>: each package and each C unit gets a line of its own.</summary>
-    public static bool Verbose { get; set; }
+    public static bool Verbose { get => Current.Verbose; set => Own.Verbose = value; }
 
     /// <summary><c>--timings</c>: the command ends with the time of each phase and of each module
     /// (<see cref="WriteTimings"/>), whether or not the status lines are said.</summary>
-    public static bool Timings { get; set; }
+    public static bool Timings { get => Current.Timings; set => Own.Timings = value; }
 
-    private static readonly object Gate = new();
-    private static readonly List<(string Word, TimeSpan Time)> Times = [];
-    private static Step? _open;
-    private static bool _drawn;
-    private static int _warnings, _units, _cached;
-    private static readonly List<(string Phase, TimeSpan Time)> ProfilePhases = [];
-    private static readonly Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules = new(StringComparer.Ordinal);
-    private static int _modulesChecked;
+    private static object Gate => Current.Gate;
+    private static List<(string Word, TimeSpan Time)> Times => Current.Times;
+    private static Step? _open { get => Current.Open; set => Own.Open = value; }
+    private static bool _drawn { get => Current.Drawn; set => Own.Drawn = value; }
+    private static int _warnings { get => Current.Warnings; set => Own.Warnings = value; }
+    private static int _units { get => Current.Units; set => Own.Units = value; }
+    private static int _cached { get => Current.Cached; set => Own.Cached = value; }
+    private static List<(string Phase, TimeSpan Time)> ProfilePhases => Current.ProfilePhases;
+    private static Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules => Current.ProfileModules;
+    private static int _modulesChecked { get => Current.ModulesChecked; set => Own.ModulesChecked = value; }
 
     /// <summary>One step: <c>   Compiling app v0.1.0 (src/main.lyr)</c>.</summary>
     public static void Say(string word, string what)
@@ -60,7 +112,7 @@ public static class BuildStatus
     /// <summary>Why this toolchain runs the command, where a setting chose it over the default
     /// (<c>lyric.toml</c>, <c>--toolchain</c>, <c>LYRIC_TOOLCHAIN</c>, the pin file); set by the
     /// driver from what the toolchain that handed the command on said.</summary>
-    public static string? ToolchainReason { get; set; }
+    public static string? ToolchainReason { get => Current.ToolchainReason; set => Own.ToolchainReason = value; }
 
     /// <summary>The toolchain, the target and — where a build uses one — the C compiler: one line
     /// of them, and under <c>-v</c> a line each (Toolchain, Compiler with its path and where it came
@@ -166,11 +218,17 @@ public static class BuildStatus
     public static void Summary()
     {
         var parts = new List<string>();
-        if (_warnings > 0) parts.Add(_warnings == 1 ? "1 warning" : $"{_warnings} warnings");
-        if (_cached > 0) parts.Add($"{_cached} of {_units} C units from the cache");
+        int warnings, cached, units;
+        lock (Gate) (warnings, cached, units) = (_warnings, _cached, _units);
+        if (warnings > 0) parts.Add(warnings == 1 ? "1 warning" : $"{warnings} warnings");
+        if (cached > 0) parts.Add($"{cached} of {units} C units from the cache");
         if (parts.Count > 0) Say("Summary", string.Join("; ", parts));
-        if (Live || Times.Count == 0) return;
-        var times = Times.GroupBy(t => t.Word, StringComparer.Ordinal)
+        if (Live) return;
+        // a worker may still end a step: the list is read as it stands under the lock, not enumerated while it grows
+        List<(string Word, TimeSpan Time)> taken;
+        lock (Gate) taken = [.. Times];
+        if (taken.Count == 0) return;
+        var times = taken.GroupBy(t => t.Word, StringComparer.Ordinal)
             .Select(g => $"{g.Key.ToLowerInvariant()} {Seconds(g.Aggregate(TimeSpan.Zero, (sum, t) => sum + t.Time))}");
         Say("Timings", string.Join(", ", times));
     }
@@ -268,18 +326,14 @@ public static class BuildStatus
             _modulesChecked = 0;
             _warnings = _units = _cached = 0;
         }
-        Writer = null;
-        ToolchainReason = null;
-        Color = false;
-        Live = false;
-        Verbose = false;
-        Timings = false;
+        Flow.Value = null;
     }
 
     /// <summary>A step begun by <see cref="Begin"/>; disposing it ends the step.</summary>
     public sealed class Step : IDisposable
     {
         private readonly long _started = Stopwatch.GetTimestamp();
+        private readonly Session _owner = Current;
         private bool _ended;
 
         internal Step(string word, string what)
@@ -298,12 +352,12 @@ public static class BuildStatus
             if (_ended) return;
             _ended = true;
             var time = Stopwatch.GetElapsedTime(_started);
-            lock (Gate) Times.Add((Word, time));
-            if (Writer is not { } writer) return;
-            lock (Gate)
+            lock (_owner.Gate) _owner.Times.Add((Word, time));
+            if (_owner.Writer is not { } writer) return;
+            lock (_owner.Gate)
             {
-                if (!ReferenceEquals(_open, this)) return;
-                _open = null;
+                if (!ReferenceEquals(_owner.Open, this)) return;
+                _owner.Open = null;
                 writer.WriteLine($"\r{BuildStatus.Word(Word)} {What} {Seconds(time)}\u001b[K");
             }
         }
