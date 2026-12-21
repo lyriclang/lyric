@@ -110,6 +110,10 @@
 <h2 id="unreleased">Unreleased<a class="heading-anchor" href="#unreleased" aria-label="Link to this section">#</a></h2>
 <h3 id="changed">Changed<a class="heading-anchor" href="#changed" aria-label="Link to this section">#</a></h3>
 <ul>
+<li><strong>The generated C names a source line only where the line changes:</strong> the <code>#line</code> directive stood before every statement,
+and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
+The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and
+the C compiler reads less of it.</li>
 <li><strong>A function no other unit names is <code>static</code> in the generated C:</strong> the C compiler may drop what it inlined, and the
 binary carries fewer symbols. What the entry, the initializer, an interface table, an export or another C unit
 reaches by name keeps its external linkage. A debugger and a panic's trace name the functions as before.</li>
