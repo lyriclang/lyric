@@ -558,6 +558,7 @@ public sealed partial class TypeChecker
         {
             if (!_result.IsMetaDefault(member) || _result.ExpansionOf(member, conformer) is not null) continue;
             if (iface.SelfParam is not { } selfParam || Reparsed(member) is not { } fresh) continue;
+            if (conformer.Home is { } taker) _result.RegisterReparsed(fresh, taker);
             var saved = (_currentModule, _selfAs, _metaIface);
             // The family's defaults ask with the conformer's module: a conformer's
             // internal and private fields compare, hash and clone as its pub ones do. What is
@@ -572,20 +573,35 @@ public sealed partial class TypeChecker
             using (_de.Within(new DiagnosticNote(at, $"'{member.Name}' of '{iface.Name}' set in place for '{conformer.Name}', which takes it"), family ? written : null,
                        family ? d => d with { Message = $"'{ifaceName}' is not synthesized for '{conformerName}': {d.Message} — write the member" } : null))
                 CheckFunction(fresh, iface.Members, self);
-            (_currentModule, _selfAs, _metaIface) = saved;
             _familyExpanding = null;
+            // the expansion is the conformer's, whichever module's names its check saw
+            _currentModule = conformer.Home;
             _result.SetExpansion(member, conformer, fresh, self);
             _result.ReparsedRoots.Add(fresh);
+            (_currentModule, _selfAs, _metaIface) = saved;
         }
     }
 
     /// <summary>The comptime loop at <paramref name="loop"/>'s place in its function parsed again.</summary>
-    private ForInStmt? ReparsedLoop(ForInStmt loop) =>
-        _outerFunction is { } outer && Reparsed(outer) is { } fresh
-            ? Descendants(fresh).OfType<ForInStmt>().FirstOrDefault(f => f.Comptime && f.Span == loop.Span)
-            : null;
+    private ForInStmt? ReparsedLoop(ForInStmt loop)
+    {
+        if (_outerFunction is not { } outer || Reparsed(outer) is not { } fresh) return null;
+        var found = Descendants(fresh).OfType<ForInStmt>().FirstOrDefault(f => f.Comptime && f.Span == loop.Span);
+        if (found is not null) TakeReparsed(found, outer);
+        return found;
+    }
 
-    /// <summary>A function parsed again from its text: nodes of its own, the same spans.</summary>
+    /// <summary>Says whose <paramref name="root"/> is, a part of <paramref name="original"/> parsed again that is about to be
+    /// checked: of a function already parsed again for another module, that one's, else the module being checked. Only what is
+    /// written about is registered — of a round, the loop and not the function around it.</summary>
+    private void TakeReparsed(Node root, FunctionDecl original)
+    {
+        if ((original.Body is { } body ? _result.ReparsedModuleOf(body) : null) is { } asker) _result.RegisterReparsed(root, asker);
+        else if (_currentModule is { } current) _result.RegisterReparsed(root, current);
+    }
+
+    /// <summary>A function parsed again from its text: nodes of its own, the same spans. Who checks a part of it registers
+    /// that part first (<see cref="TakeReparsed"/>).</summary>
     private FunctionDecl? Reparsed(FunctionDecl original)
     {
         var file = original.Span.File;
@@ -989,6 +1005,7 @@ public sealed partial class TypeChecker
             {
                 if (_outerFunction is null || Reparsed(_outerFunction) is not { } outer) break;
                 if (Descendants(outer).OfType<StructInitRound>().FirstOrDefault(r => r.Span == round.Span) is not { } fresh) break;
+                TakeReparsed(fresh, _outerFunction);
                 var roundScope = new SymbolTable(scope);
                 var variable = new LocalSymbol(fresh.Variable, element, false, fresh);
                 roundScope.TryDeclare(variable);
@@ -1135,6 +1152,7 @@ public sealed partial class TypeChecker
             {
                 if (_outerFunction is null || Reparsed(_outerFunction) is not { } outer) break;
                 if (Descendants(outer).OfType<StructInitRound>().FirstOrDefault(r => r.Span == round.Span) is not { } fresh) break;
+                TakeReparsed(fresh, _outerFunction);
                 var roundScope = new SymbolTable(scope);
                 var variable = new LocalSymbol(fresh.Variable, element, false, fresh);
                 roundScope.TryDeclare(variable);

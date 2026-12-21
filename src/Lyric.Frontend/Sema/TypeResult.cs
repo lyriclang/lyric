@@ -75,8 +75,26 @@ public sealed class TypeResult
     /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
     public MarkerExpectation? Expectation { get; internal set; }
 
-    private readonly Dictionary<Expr, LyrType> _types = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Node, Symbol> _refs = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The expression types, references and type arguments, a container a module.</summary>
+    private readonly ModuleIndex _modules = new();
+
+    /// <summary>Says whose modules the containers are: before the first write.</summary>
+    internal void UseModules(Compilation compilation) => _modules.Use(compilation);
+
+    /// <summary>Says that a body parsed again is <paramref name="owner"/>'s, whatever file its text stands in. Before
+    /// anything is written about it.</summary>
+    internal void RegisterReparsed(Node root, ModuleSymbol owner) => _modules.Reparsed(root, owner);
+
+    /// <summary>The module a registered node was parsed again for; <c>null</c> for a node its file places.</summary>
+    internal ModuleSymbol? ReparsedModuleOf(Node node) => _modules.ReparsedModuleOf(node);
+
+    /// <summary>How many nodes are placed by the module that asked and not by their file; the map is gone with the result.</summary>
+    public int ReparsedNodes => _modules.ReparsedNodes;
+
+    /// <summary>Per container, the nodes its tables hold, in the order of the walk (the module's name, empty for none).</summary>
+    public IEnumerable<(string Module, IReadOnlyList<Node> Types, IReadOnlyList<Node> Refs, IReadOnlyList<Node> TypeArguments)> Containers() =>
+        _modules.InOrder().Select(t => (t.Module?.FullName ?? "", (IReadOnlyList<Node>)[.. t.Types.Keys],
+            (IReadOnlyList<Node>)[.. t.Refs.Keys], (IReadOnlyList<Node>)[.. t.TypeArguments.Keys]));
 
     /// <summary>The type of each module <c>let</c> and <c>static let</c>. The TypeChecker fills it,
     /// the lowering reads it: a global has no expression its type could hang on.</summary>
@@ -86,7 +104,7 @@ public sealed class TypeResult
     public void BindGlobal(GlobalSymbol symbol, LyrType type) => _globals[symbol] = type;
     private readonly HashSet<Node> _exhaustiveMatches = new(ReferenceEqualityComparer.Instance);
 
-    public void SetType(Expr expr, LyrType type) => _types[expr] = type;
+    public void SetType(Expr expr, LyrType type) => _modules.Of(expr).Types[expr] = type;
 
     /// <summary>
     /// Every <c>comptime</c> expression the checker accepted, in the order it met them. The
@@ -129,20 +147,22 @@ public sealed class TypeResult
     /// <see cref="ErrorType"/> invariant; without an enumeration it could only be checked where
     /// someone already looks.</summary>
     public IEnumerable<KeyValuePair<Expr, LyrType>> AllTypes =>
-        _parent is null ? _types : _types.Concat(_parent.AllTypes);
+        _parent is null ? OwnTypes : OwnTypes.Concat(_parent.AllTypes);
+
+    private IEnumerable<KeyValuePair<Expr, LyrType>> OwnTypes => _modules.InOrder().SelectMany(t => t.Types);
     public LyrType TypeOf(Expr expr) =>
-        _types.TryGetValue(expr, out var t) ? t : _parent?.TypeOf(expr) ?? LyrType.Error;
+        _modules.Of(expr).Types.TryGetValue(expr, out var t) ? t : _parent?.TypeOf(expr) ?? LyrType.Error;
 
     /// <summary>Did the checker give this expression the error type? Unlike <see cref="TypeOf"/>,
     /// not for a node it gives no type of its own, such as the range in <c>xs[1..]</c>.</summary>
     public bool IsRefused(Expr expr) =>
-        _types.TryGetValue(expr, out var t) ? t.IsError : (_parent?.IsRefused(expr) ?? false);
+        _modules.Of(expr).Types.TryGetValue(expr, out var t) ? t.IsError : (_parent?.IsRefused(expr) ?? false);
 
     /// <summary>Every type an expression of the program has: what a value of an interface can hold.</summary>
     public IEnumerable<LyrType> ExpressionTypes =>
-        _parent is null ? _types.Values : _types.Values.Concat(_parent.ExpressionTypes);
+        _parent is null ? OwnTypes.Select(t => t.Value) : OwnTypes.Select(t => t.Value).Concat(_parent.ExpressionTypes);
 
-    public void BindRef(Node node, Symbol symbol) => _refs[node] = symbol;
+    public void BindRef(Node node, Symbol symbol) => _modules.Of(node).Refs[node] = symbol;
 
     private readonly Dictionary<ImportDecl, List<ImportBindingSymbol>> _localImportBindings = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ImportDecl, List<ModuleSymbol>> _localImportModules = new(ReferenceEqualityComparer.Instance);
@@ -689,10 +709,10 @@ public sealed class TypeResult
         _shorthands.GetValueOrDefault(call) ?? _parent?.ShorthandOf(call);
 
     public Symbol? RefOf(Node node) =>
-        _refs.TryGetValue(node, out var s) ? s : _parent?.RefOf(node);
+        _modules.Of(node).Refs.TryGetValue(node, out var s) ? s : _parent?.RefOf(node);
 
     /// <summary>References bound in this compilation alone (excluding any cached parent).</summary>
-    public IEnumerable<KeyValuePair<Node, Symbol>> OwnReferences => _refs;
+    public IEnumerable<KeyValuePair<Node, Symbol>> OwnReferences => _modules.InOrder().SelectMany(t => t.Refs);
 
     /// <summary>
     /// Every node bound to a symbol, uses and declarations alike.
@@ -704,7 +724,7 @@ public sealed class TypeResult
     /// knows where it was declared.</para>
     /// </summary>
     public IEnumerable<KeyValuePair<Node, Symbol>> AllReferences =>
-        _parent is null ? _refs : _refs.Concat(_parent.AllReferences);
+        _parent is null ? OwnReferences : OwnReferences.Concat(_parent.AllReferences);
 
     /// <summary>The type of a module <c>let</c> or <c>static let</c>. Separate from
     /// <see cref="TypeOf"/>, because a global is not an expression: its type hangs on the symbol,
@@ -846,11 +866,8 @@ public sealed class TypeResult
     /// <para>The order is that of the generics declaration, not that of the arguments: it is what
     /// identifies an instance.</para>
     /// </summary>
-    private readonly Dictionary<Node, LyrType[]> _typeArguments =
-        new(ReferenceEqualityComparer.Instance);
-
     public void SetTypeArguments(Node call, LyrType[] arguments) =>
-        _typeArguments[call] = arguments;
+        _modules.Of(call).TypeArguments[call] = arguments;
 
     /// <summary>The arguments of a call that names some of them, in PARAMETER order: the
     /// entry of a parameter the call leaves to its default is <c>null</c>; what overflows into a
@@ -865,7 +882,7 @@ public sealed class TypeResult
 
     /// <summary>The type arguments of a call; empty when the callee is not generic.</summary>
     public LyrType[] TypeArgumentsOf(Node call) =>
-        _typeArguments.TryGetValue(call, out var args) ? args : _parent?.TypeArgumentsOf(call) ?? [];
+        _modules.Of(call).TypeArguments.TryGetValue(call, out var args) ? args : _parent?.TypeArgumentsOf(call) ?? [];
 
     /// <summary>Does this symbol live in a cell rather than in a frame slot? The lowering asks at
     /// EVERY access site, outside the closure too, because both sides have to see the same

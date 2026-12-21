@@ -383,6 +383,17 @@ public sealed partial class TypeChecker
                 return;
             }
 
+            // A generic type that conforms under a bound ('extend<T :: [Equatable]> Handle<T>', which
+            // ':: [Equatable]' on it writes): the argument that fails the bound is what is missing.
+            if (_equatable is { } wanted && UnmetBound(l, wanted) is { } unmet)
+            {
+                _de.Report("LYR-SEM0059", Severity.Error, b.Span,
+                    $"'{op}' is not defined for '{TypeFacts.Display(l)}' — its equality needs '{TypeFacts.Display(unmet.Argument)}' "
+                    + $"to be '{unmet.Bound.Name}', and it is not",
+                    DiagnosticNote.Help($"declare '{TypeFacts.Display(unmet.Argument)}' with ':: [{unmet.Bound.Name}]'"));
+                return;
+            }
+
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op}' is not defined for '{TypeFacts.Display(l)}' — equality comes from "
                 + $"'Equatable': declare the type with ':: [Equatable]' "
@@ -392,6 +403,33 @@ public sealed partial class TypeChecker
 
         _de.Report("LYR-SEM0059", Severity.Error, b.Span,
             $"'{op}' is not defined for '{TypeFacts.Display(l)}'");
+    }
+
+    /// <summary>
+    /// The first argument of a generic instance that a block conforming its type to
+    /// <paramref name="iface"/> asks to conform to it as well, and does not — <c>Tex</c> for
+    /// <c>Handle&lt;Tex&gt;</c> under <c>extend&lt;T :: [Equatable]&gt; Handle&lt;T&gt; :: [Equatable]</c>.
+    /// <c>null</c> where no such block fails on a bound of that interface.
+    /// </summary>
+    private (LyrType Argument, TypeSymbol Bound)? UnmetBound(LyrType receiver, TypeSymbol iface)
+    {
+        if (receiver is not GenericInstance instance) return null;
+        foreach (var block in _comp.Extensions.Blocks)
+        {
+            if (!ReferenceEquals(block.Target, instance.Definition) || !CouldGive(block, iface)) continue;
+            var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            if (!TypeFacts.Match(BlockTargetType(block), receiver, map)) continue;
+            foreach (var g in block.Generics)
+            {
+                if (!map.TryGetValue(g, out var bound)) continue;
+                foreach (var c in g.Constraints)
+                {
+                    if (ConstraintInterface(c) is not { } named || !ReferenceEquals(named, iface)) continue;
+                    if (!Satisfies(bound, named, Substitute(ResolveType(c, block.MethodScope), map))) return (bound, named);
+                }
+            }
+        }
+        return null;
     }
 
     /// <summary>

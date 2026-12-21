@@ -359,16 +359,36 @@ are not changed: their origin is the file of the key, which the test below check
    question later (`SatisfiesAt`, `FunctionLowerer.cs:2081, 7004`), when nothing is current at all. The registry's blocks carry their module, so
    `NoteBlock` takes the block's module and counts the entry as a fallback (`ResultOrigins.FallbacksOf`). **An origin by the writer is not always
    available; for block-carrying entries the block's module is the second source, and it is the one to remove by.**
-2. *Expansions are filed in one module and made by another.* A default method of `std.core` walked over the fields of a `std.math` type is parsed again
-   into a tree whose nodes are in `std.core`'s file (the default's) and is checked while `std.math` is. 921 node-keyed entries are of that kind
-   (`_types` 525, `_refs` 232, `_typeArguments` 56, `_metaFrom` 36, `_metaSites` 36, `_metaRounds` 18, `_decidedIfs` 18), and so does
-   `ReparsedRoots` (18 of its 143). Their origin must be the asker, found by the root they hang from (`_reparsedOwners` and `ReparsedRoots`), not by file: filed by file they would
-   be dropped with `std.core` and left stale for `std.math`. The test pins the set of tables with such entries; a table that starts to hold them fails it.
+2. *Expansions are filed in one module and made by another.* A default that walks the fields of `Self` is parsed again for each conformer; its
+   nodes stand in the file of the default's module and belong to the conformer's. Their owner is the asker, found by the root they hang from
+   (`ReparsedRoots`), not by file: filed by file they would be dropped with the default's module and left stale for the conformer's.
+   *Correction (F2 step 2):* the first version of this item said that 921 node-keyed entries over the standard library were made by `std.math`
+   for defaults of `std.core`. That was wrong: all 18 expansions of that program are of types of `std.core`; `std.math` was only the module that happened
+   to be current when the origin was noted (`ExpandMetaDefaults` had restored it). The origin is now the conformer's, set where the expansion is recorded.
+   The crossing is real where the conformer is in another module than the default, and the test now has such a program.
 3. *Only these tables.* No other Module table of `TypeResult` has an entry whose file and asker differ; this was the question the F1 proposal
    (item 3) could only suspect.
 
 **What it did not change.** The C and the diagnostics of the three measurement packages are byte-identical before and after (the table is in the report of the PR). The
 conformance suite, run against the working tree, debug profile, with the pin at the merge of lyric-spec#458, is in the report too.
+
+## F2 step 2a: the expression types, references and type arguments, a container a module
+
+`TypeResult` keeps `_types`, `_refs` and `_typeArguments` in one `ModuleTables` per module; `ModuleIndex` finds the container of a node. The public face of `TypeResult`
+is unchanged, so lowering, analyzers and the editor do not change. All three tables are keyed by nodes (there are no keys without a node here; `_globals`
+(keyed by a symbol, whose declaration is a node) and `_quoteModule` (keyed by a `QuoteExpr`, a node) are moved in the second part and go by that node).
+
+*Routing.* A body parsed again belongs to the module that asked: the conformer's for an expansion, the module being checked for a round (that of the reparsed outer body
+where there is one). Where that is another module than the file's, its nodes are registered when the body is parsed (`TypeChecker.Reparsed`), before anything is written
+about them; otherwise the file leads there and nothing is kept (registering every reparsed node made 358,942 entries on the large package). Every other node
+goes by its file, a synthesized file followed to the file it was made from, the answer remembered per file. Nothing is registered after a write, so a node never
+changes container. A node of no module (no file) is in the container of no module.
+
+*Order.* A walk over a whole table (`AllTypes`, `ExpressionTypes`, `OwnReferences`, `AllReferences`) takes the containers in the compilation's module order and each in
+the order of writing (`ModuleContainersTests`).
+
+*The map of reparsed nodes* lives and dies with the `TypeResult`; a result is written by one check and a language server builds a new one for the next, with the old one as
+a parent that is read only. Nothing grows across runs.
 
 ## What the earlier work already does
 

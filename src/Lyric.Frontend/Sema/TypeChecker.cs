@@ -165,6 +165,7 @@ public sealed partial class TypeChecker
         _result.ResolveBlockAnswer = BlockAnswerFor;
         _result.BlockInWorld = BlockInWorld;
         _result.SourceText = comp.TextOf;
+        _result.UseModules(comp);
         _result.ConformanceBlock = ConformanceBlockFor;
         _result.BlockBinding = BlockBindingFor;
         _result.BlanketBlockFor = BlanketBlockOf;
@@ -490,7 +491,7 @@ public sealed partial class TypeChecker
             {
                 _inGlobalInitializer = true;
                 var quiet = _de.ErrorCount;
-                var initT = CheckExpr(g.Binding.Initializer, module.Members);
+                var initT = CheckExpr(g.Binding.Initializer, module.Members, declared);
                 quiet = _de.ErrorCount - quiet;
                 _inGlobalInitializer = false;
                 if (declared is not null) { CheckAssignable(g.Binding.Initializer, initT, declared, g.Span); type = declared; }

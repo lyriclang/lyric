@@ -55,8 +55,18 @@ public class ResultOriginsTests
         var sm = new SourceManager();
         var de = new DiagnosticEngine(sm);
         var comp = new Compilation(sm, de) { ModuleLoader = StdlibLoader.ForRoot(Path.Combine(RepoRoot(), "stdlib5"), sm, de) };
+        // a default that walks the fields of Self, taken by a type of another module: parsed again for it, its nodes
+        // stand in this module's file and are the other module's
+        comp.AddModule(new Parser(sm, sm.AddVirtual("shapes.lyr", """
+            import std.meta { fields };
+            pub interface Countable {
+                fn count(): int { var n = 0; comptime for (f in fields<Self>()) { let _ = this.[f]; n += 1; } return n; }
+            }
+            """), de).ParseModule(), "shapes");
         comp.AddModule(new Parser(sm, sm.AddVirtual("main.lyr", """
             import std.meta { fields };
+            import shapes;
+            struct Two :: shapes.Countable { a: int, b: int }
             struct Box :: Debug { x: int, y: string }
             struct Pair<T> :: [Debug] { a: T, b: T }
             @Layout(C) pub struct Pt { pub x: int32, pub y: int32 }
@@ -185,11 +195,20 @@ public class ResultOriginsTests
             }
             if (total > 0) report.Add($"{row.Name}: {total} [{string.Join(", ", buckets.OrderByDescending(b => b.Value).Take(5).Select(b => $"{b.Key}x{b.Value}"))}]");
         }
+        // the tables kept by module: each entry lies in the container of its owner, the asker for a body parsed again
+        foreach (var (module, typed, referred, instantiated) in types.Containers())
+            foreach (var node in typed.Concat(referred).Concat(instantiated))
+            {
+                var owner = made.TryGetValue(node, out var asked) ? asked : FileOwner(sm, files, node, out _);
+                Assert.Equal(owner, module);
+                if (made.ContainsKey(node) && FileOwner(sm, files, node, out _) != owner) moved.Add($"_containers: {owner}");
+            }
         Assert.True(!report.Any(r => r.Contains("(other file)") || r.Contains("(no file)")), string.Join("\n", report));
         // What was known from the code and this counts: the nodes of an expansion are in the declaring module's file and
         // belong to the asker. Only these tables hold such nodes; a table that starts to must be looked at.
         Assert.NotEmpty(moved);
-        Assert.Subset(new HashSet<string> { "_types", "_refs", "_typeArguments", "_metaFrom", "_metaSites", "_metaRounds", "_decidedIfs" },
+        Assert.Contains("_containers: main", moved);
+        Assert.Subset(new HashSet<string> { "_containers", "_metaFrom", "_metaSites", "_metaRounds", "_decidedIfs" },
             moved.Select(m => m[..m.IndexOf(':')]).ToHashSet());
     }
 }
