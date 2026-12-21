@@ -16,12 +16,12 @@ struct lyr_ty_app_main_Segment {
 };
 
 /* prototypes */
-lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx);
+static lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx);
 LYR_NOINLINE int64_t lyr_app_main_main(void);
 void lyr__globals__9ee5f9b5(void);
 
 #line 7 "programs/structs.lyr"
-lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx) {
+static lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx) {
 #line 7
     lyr_ty_app_main_Point q = {0};
 #line 7
