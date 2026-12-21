@@ -22,7 +22,7 @@ public enum TableClass
     Constant,
 }
 
-/// <param name="Owner"><c>TypeChecker</c> or <c>TypeResult</c>.</param>
+/// <param name="Owner">The class holding the field.</param>
 /// <param name="Name">The field's name; an auto-property's, without its backing field's decoration.</param>
 /// <param name="CrossModule">Whether a module's check writes into an entry about another module
 /// (the evidence is in <c>docs/internals/checker-tables.md</c>).</param>
@@ -93,8 +93,8 @@ public static class CheckerTables
         new("TypeChecker", "JoinRoots", TableClass.Cache, false, "global mutable CACHE/side table (weak, keyed by symbol identity, so entries are per compilation and die with …"),
         new("TypeChecker", "EmptySubst", TableClass.Constant, false, "must stay empty; mutable type, so a latent hazard if any callee mutated a passed map (none …"),
         new("TypeChecker", "CompilerInstructions", TableClass.Constant, false, "constant."),
-        new("TypeResult", "_types", TableClass.Module, false, "every key is an expression node, written while that node is checked, and the entry stays attached to the …"),
-        new("TypeResult", "_refs", TableClass.Module, true, "key node is in the module being checked"),
+        new("ModuleTables", "Types", TableClass.Module, false, "every key is an expression node, written while that node is checked; in the container of the node's module."),
+        new("ModuleTables", "Refs", TableClass.Module, true, "key node is in the module being checked, or the module that asked for a body parsed again; in that module's container."),
         new("TypeResult", "_globals", TableClass.Module, false, "key symbol declared in the module being processed, written only in that module's …"),
         new("TypeResult", "_exhaustiveMatches", TableClass.Module, false, "current-node write."),
         new("TypeResult", "ComptimeSites", TableClass.Program, false, "the order across the whole program is the identity"),
@@ -147,7 +147,7 @@ public static class CheckerTables
         new("TypeResult", "_indexed", TableClass.Module, false, "a."),
         new("TypeResult", "_rangesThroughViews", TableClass.Module, false, "a."),
         new("TypeResult", "_literalsInto", TableClass.Module, false, "a."),
-        new("TypeResult", "_typeArguments", TableClass.Module, false, "key is the call node in the checked module; callee generic function may be in module B but nothing is …"),
+        new("ModuleTables", "TypeArguments", TableClass.Module, false, "key is a call node; in the container of its module."),
         new("TypeResult", "_arranged", TableClass.Module, false, "a."),
         new("TypeResult", "_inlineLambdas", TableClass.Module, false, "a."),
         new("TypeResult", "_metaFrom", TableClass.Module, false, "for source-written queries the value equals the module containing the …"),
@@ -198,5 +198,9 @@ public static class CheckerTables
         new("SymbolTable", "_byName", TableClass.Module, false, "the names one module declares or imports; imports copy a reference into the importer's own table, they never write the target's."),
         new("SymbolTable", "_ordered", TableClass.Module, false, "declaration order of the same table."),
         new("SymbolTable", "_overloads", TableClass.Module, false, "overload groups of the same table."),
+        new("ModuleIndex", "_byModule", TableClass.Cache, false, "the containers by module; made on first use."),
+        new("ModuleIndex", "_byFile", TableClass.Cache, false, "the container of each file, filled on first use."),
+        new("ModuleIndex", "_fileHasReparsed", TableClass.Cache, false, "which files hold nodes of the map below."),
+        new("ModuleIndex", "_reparsed", TableClass.Module, false, "the nodes of bodies parsed again, each under the module that asked; registered at the parse, gone with the result."),
     ];
 }
