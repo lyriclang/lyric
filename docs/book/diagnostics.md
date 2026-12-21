@@ -25,8 +25,11 @@ error[LYR-SEM0001]: cannot assign 'int' to 'float'
   |               -----   ^^^^^^^^^
   |               |
   |               expected 'float' here
+help: cast explicitly with 'as float'
+ --> src/main.lyr:3:23
   |
-  = help: cast explicitly with 'as float'
+3 |     let half: float = (count / 2) as float;
+  |                       ~~~~~~~~~~~~~~~~~~~~
 ```
 
 Every diagnostic has the same parts:
@@ -77,8 +80,11 @@ lyric explain LYR-RT0004
 ### `lyric fix` and `lyric check`
 
 `lyric fix` applies safe automated edits (removing unused imports, replacing `var` with `let` when
-never reassigned, dropping redundant `try` marks, rewriting deprecated symbols, writing braces round the body of an `if` or a loop, the `0` of `1.` and `.5`, the brackets of `throws [A, B]`, `while (true)` as `loop`) and leaves anything
-ambiguous for you to review:
+never reassigned, dropping redundant `try` marks, rewriting deprecated symbols, writing braces round the body of an `if` or a loop, the `0` of `1.` and `.5`, the brackets of `throws [A, B]`, `while (true)` as `loop`, the `&` of a lambda parameter that is handed a place) and leaves anything
+ambiguous for you to review. The editor also offers, for you to confirm, the conversions a message names
+(`.toString()`, `.toArray()`, `as T`, the `...` of a spread, `this.` before a member).
+
+To see and apply them from the command line:
 
 ```sh
 lyric check

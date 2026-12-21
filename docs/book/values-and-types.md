@@ -448,8 +448,11 @@ error[LYR-SEM0001]: cannot assign 'int' to 'float'
   |               -----   ^^^^^^^^^
   |               |
   |               expected 'float' here
+help: cast explicitly with 'as float'
+ --> src/main.lyr:3:23
   |
-  = help: cast explicitly with 'as float'
+3 |     let half: float = (count / 2) as float;
+  |                       ~~~~~~~~~~~~~~~~~~~~
 ```
 
 Use `as` when you want a direct cast (knowing floats truncate toward zero and narrowing integers keep low bits), `T.exact(v)` when you want `null` on out-of-range values, `T.clamping(v)` to clamp to `T.min`..`T.max`, and `try? T.parse(s)` when reading text that might be malformed:

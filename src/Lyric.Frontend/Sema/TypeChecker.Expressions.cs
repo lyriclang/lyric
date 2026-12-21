@@ -433,7 +433,12 @@ public sealed partial class TypeChecker
             : called ? $"call it as 'this.{name}(…)'"
             : member is FieldSymbol ? $"write 'this.{name}'"
             : $"as a value it is 'this.{name}'";
-        return Report(id.Span, "LYR-SEM0055", $"'{name}' is {what} of {owner} and needs a receiver — {how}");
+        // where there is a 'this', writing it is the whole repair; a name that was meant for something else
+        // (a local mistyped) is why a reader confirms it
+        DiagnosticNote? receiver = _currentThis is not null && (called || member is FieldSymbol) && id.Span.File.IsValid
+            ? DiagnosticNote.Suggest($"write 'this.{name}'", new Replacement(new Span(id.Span.File, id.Span.Start, id.Span.Start), "this.", Applicability.NeedsReview))
+            : null;
+        return Report(id.Span, "LYR-SEM0055", $"'{name}' is {what} of {owner} and needs a receiver — {how}", receiver);
     }
 
     /// <summary>The type a method found bare belongs to, as a diagnostic names it — the type

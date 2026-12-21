@@ -86,6 +86,13 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 - **Quick fixes for two lints** (lyric#791): `while (true)` (`LYR-SEM0219`) is offered as `loop` — safe, so `lyric fix`
   and `source.fixAll` apply it; a condition that assigns (`LYR-SEM0202`) is offered both ways out, `==` and the
   double parentheses that say the assignment is meant, each for a reader to choose.
+- **Quick fixes for conversions and receivers the checker names in words** (lyric#791): where the message names the
+  repair, the editor offers it, for a reader to confirm — `.toString()` for a `StringView` where a `string` stands,
+  `.toArray()` for a view or an inline array where an array stands (and before a member only a view has, `LYR-SEM0115`),
+  `as T` between numbers, `...` behind an array handed on as the rest, `this.` before a field or method named without
+  its receiver (`LYR-SEM0055`, only where there is a `this`). `&` before the parameter of a lambda that is handed a
+  place (`LYR-SEM0157`) is safe and applied by `lyric fix`. An expression that is no name, member, call or literal
+  is put in parentheses first, so the suffix binds to all of it.
 - **`--timings` on `check`, `build` and `test`:** after everything the command says, the time of each phase of the
   front end once — `read`, `parse`, `load` (the imported modules' files read and parsed), `resolve`, `macros`, `check`,
   `comptime`, `lower`, `verify` — and for a build `emit`, `cc` and `link`; the number of modules the checker walked
