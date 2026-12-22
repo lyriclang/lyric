@@ -67,6 +67,8 @@ public static class CheckerTables
         new("TypeChecker", "_exportSymbols", TableClass.Program, false, "whole-program uniqueness of C symbols across modules; entries of a cached module are not loaded (only …"),
         new("TypeChecker", "_headerTypes", TableClass.Cache, false, "the types written for the exports of one module; cleared at the next exporting module. They may live in other modules than the exporting …"),
         new("TypeChecker", "_headerTypesDone", TableClass.Cache, false, "with _headerTypes: which layout structs the shared C header already …"),
+        new("TypeChecker", "_scope", TableClass.Cache, false, "the modules this run checks, given at the start of the run and never written; null means every module not cached."),
+        new("TypeChecker", "_scopeFiles", TableClass.Cache, false, "the files of those modules, built on first use."),
         new("TypeChecker", "_delegatedCloseables", TableClass.Cache, false, "a work list filled and drained (Clear) inside the one program-wide BindAssociatedTypes() call; empty between …"),
         new("TypeChecker", "_boundChecks", TableClass.Cache, false, "transient phase queue, drained and cleared in the same method that fills …"),
         new("TypeChecker", "_worldBlocks", TableClass.Cache, false, "pure cache of _comp.Extensions.Blocks, rebuilt on count change (note: invalidated only by count, not …"),

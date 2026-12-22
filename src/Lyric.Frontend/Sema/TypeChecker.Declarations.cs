@@ -313,7 +313,7 @@ public sealed partial class TypeChecker
         var all = _comp.Extensions.Blocks;
         for (var i = _comp.CachedExtensionCount; i < all.Count; i++)
         {
-            if (all[i].Target is not { } target) continue;
+            if (!ChecksBlock(i, all[i]) || all[i].Target is not { } target) continue;
             foreach (var sb in all[i].Decl.Statics)
             {
                 // The type's own member of the name, a method of another block, or a constant an
@@ -376,7 +376,7 @@ public sealed partial class TypeChecker
         // one stands back — std's containers write theirs under a constraint.
         var cachedCount = _comp.CachedExtensionCount;
         if (_debug is { } debug)
-            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null).ToArray())
+            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null && Checks(b.Module)).ToArray())
                 if (_comp.Extensions.Blocks.Any(other => !other.IsImplicit && ReferenceEquals(other.Target, block.Target)
                         && other.Decl.Interfaces.Any(node => ReferenceEquals(Conformance.InterfaceOf(node, _binding), debug))))
                     _comp.Extensions.Withdraw(block);
@@ -385,7 +385,7 @@ public sealed partial class TypeChecker
         do
         {
             withdrew = false;
-            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null).ToArray())
+            foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null && Checks(b.Module)).ToArray())
             {
                 _currentModule = block.Module;
                 int errors;
@@ -429,6 +429,7 @@ public sealed partial class TypeChecker
         for (var i = _comp.CachedExtensionCount; i < blocks.Count; i++)
         {
             var block = blocks[i];
+            if (!ChecksBlock(i, block)) continue;
             _currentModule = block.Module;
             CheckConformanceWords(block);
             CheckBlockParameters(block);
@@ -578,7 +579,7 @@ public sealed partial class TypeChecker
         }
         foreach (var module in _comp.Modules)
         {
-            var isCached = _comp.IsCached(module);
+            var isCached = !Checks(module);
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts && DeclaredInModule(ts, module))
@@ -594,7 +595,7 @@ public sealed partial class TypeChecker
             var block = blocks[i];
             // A view's block is a shape's, compared below with the others.
             if (block.Target is not { } target || block.Decl.Interfaces.Length == 0 || IsShapeBlock(block)) continue;
-            var isCached = i < _comp.CachedExtensionCount;
+            var isCached = !ChecksBlock(i, block);
             _currentModule = block.Module;
             site++;
             var instance = block.Decl.Target is NamedType { TypeArguments.Length: > 0 } ? BlockTargetType(block) : SelfType(target);
@@ -614,7 +615,7 @@ public sealed partial class TypeChecker
         {
             var block = blocks[i];
             if (block.Decl.Interfaces.Length == 0 || !(block.IsBlanketTarget || IsShapeBlock(block))) continue;
-            var isCached = i < _comp.CachedExtensionCount;
+            var isCached = !ChecksBlock(i, block);
             _currentModule = block.Module;
             var target = BlockTargetType(block);
             var chain = new List<(TypeSymbol Iface, Span At)>();
@@ -1005,7 +1006,7 @@ public sealed partial class TypeChecker
     {
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (!Checks(module)) continue;
             _currentModule = module;
             foreach (var symbol in module.Members.Symbols)
                 if (symbol is TypeSymbol { Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct or TypeSymbolKind.Enum } ts

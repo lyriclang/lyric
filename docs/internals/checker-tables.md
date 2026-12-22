@@ -420,6 +420,23 @@ name. The order of first appearance is what it was. `_headerTypes` in the checke
 - The checker's own program tables (`_inheritedDefaults`, `_askedInterfaces`, `_exportSymbols`) live as long as one check. A recheck of one
   module has to fill `_exportSymbols` from `Exports`, or two modules could export one C symbol.
 
+## F2 step 4a: a checker given a set of modules
+
+`TypeChecker` takes an optional set of modules (`scope`); without one it checks every module that is not cached, as before. With one, the
+program-wide passes of `Check` visit only what lies in the set: the globals and declarations of each module, the bounds and answers of
+associated types (of types and of blocks), the conformance words of blocks, the method and static sets, the body checks of blocks, the
+inline functions and the flow analysis. A block is checked when it is not cached and its module is in the set.
+
+*What a pass reads of the rest.* The coherence pass compares a block of the set with every other block, and reports only where one of
+the two is in the set, as it already did for a cached block: a module out of the set counts as one already answered. The inline check builds
+its call graph from every module's inline functions, since a cycle may run through a module out of the set, and says what it finds only
+in files of the set.
+
+*What is not scoped, and why.* The asked conformances read every expression type of the result against the interfaces asked, a program
+table of the checker; they are filled from the result in 4b. The probe of implicit blocks and the expansion of inherited defaults are
+filtered by the module of the block and of the conformer. The flow analysis and the first loop of the inline check read the result's
+references: in a fresh result a module out of the set has none, so a test of them needs a result that is carried on (4b).
+
 ## What the earlier work already does
 
 `PackageSeed` (the editor's answer for one module of a package) attaches the checked closure of a module's imports to a new

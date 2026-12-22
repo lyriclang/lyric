@@ -145,6 +145,25 @@ public sealed partial class TypeChecker
     private readonly CancellationToken _cancellation;
     private int _cancelPoll;
 
+    /// <summary>The modules this run checks; <c>null</c> for every module not cached. The program-wide passes visit what lies in
+    /// these modules and read the rest as they read a cached module: as answers already given.</summary>
+    private readonly IReadOnlySet<ModuleSymbol>? _scope;
+
+    private bool Checks(ModuleSymbol module) => !_comp.IsCached(module) && (_scope is null || _scope.Contains(module));
+
+    /// <summary>Whether this run checks the block at <paramref name="index"/> of the registry: its module is checked and it is not a cached one.</summary>
+    private bool ChecksBlock(int index, ExtensionBlock block) => index >= _comp.CachedExtensionCount && Checks(block.Module);
+
+    private HashSet<FileId>? _scopeFiles;
+
+    /// <summary>Whether a position lies in a file of a module this run checks.</summary>
+    private bool ChecksFile(FileId file)
+    {
+        if (_scope is null) return true;
+        _scopeFiles ??= [.. _scope.Select(m => _comp.AstOf(m).Span.File)];
+        return _scopeFiles.Contains(file);
+    }
+
     private void PollCancel()
     {
         if ((++_cancelPoll & 0x7F) == 0)
@@ -153,8 +172,9 @@ public sealed partial class TypeChecker
 
     public TypeChecker(Compilation comp, BindingResult binding, DiagnosticEngine de,
         CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null,
-        string? queryMarker = null)
+        string? queryMarker = null, IReadOnlySet<ModuleSymbol>? scope = null)
     {
+        _scope = scope;
         _marker = queryMarker;
         _cancellation = cancellation;
         _comp = comp;
@@ -362,12 +382,12 @@ public sealed partial class TypeChecker
     {
         var errorsAtStart = _de.ErrorCount;
         var initOrder = _comp.InitializationOrder().ToList();
-        var userModuleCount = initOrder.Count(m => !_comp.IsCached(m));
+        var userModuleCount = initOrder.Count(Checks);
 
         // DEPENDENCY order, not discovery order: a module's globals are computed after those of
         // everything it imports, so an initializer may read across an import it declared itself.
         foreach (var module in initOrder)
-            if (!_comp.IsCached(module))
+            if (Checks(module))
             {
                 var globalsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 ComputeGlobals(module);
@@ -389,7 +409,7 @@ public sealed partial class TypeChecker
         var checkedModules = 0;
         foreach (var module in initOrder)
         {
-            if (_comp.IsCached(module)) continue;
+            if (!Checks(module)) continue;
             checkedModules++;
             if (userModuleCount > 0)
                 _progress?.UpdateDetail($"modules {checkedModules}/{userModuleCount}");
@@ -414,7 +434,7 @@ public sealed partial class TypeChecker
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
         _currentModule = null;
         DeclareProgramTables();
-        new FlowAnalyzer(_comp, _result, _de).Run(); // definite assignment
+        new FlowAnalyzer(_comp, _result, _de, _scope).Run(); // definite assignment
         return _result;
     }
 
