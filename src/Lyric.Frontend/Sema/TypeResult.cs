@@ -21,6 +21,10 @@ public sealed class TypeResult
     /// is the pass first and the module's place in the order second.</summary>
     internal int Phase { get; set; }
 
+    /// <summary>How often a module was taken out of a list where the entries one (asker, pass) had made did not stand together:
+    /// the places a recheck puts them back to hold only when they do, so a recheck is proved only where this is <c>0</c>.</summary>
+    public int SeatBreaks { get; internal set; }
+
     /// <summary>Which module's check wrote each entry of the program's tables.</summary>
     public ResultOrigins Origins { get; } = new();
 
@@ -1116,14 +1120,27 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         _askers.Clear();
         _index.Clear();
         var seats = new Dictionary<(string, int), int>();
+        var kept = new int[sites.Length + 1];
+        var span = new Dictionary<(string, int), (int First, int Last, int Count)>();
         for (var i = 0; i < sites.Length; i++)
         {
+            kept[i] = _sites.Count;
             var (first, phase) = (askers[i].First, askers[i].Phase);
-            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((first, phase), _sites.Count); continue; }
+            if (askers[i].Remove(module) | declaredThere(sites[i]))
+            {
+                seats.TryAdd((first, phase), _sites.Count);
+                span[(first, phase)] = span.TryGetValue((first, phase), out var s) ? (s.First, i, s.Count + 1) : (i, i, 1);
+                continue;
+            }
             _index[sites[i]] = _sites.Count;
             _sites.Add(sites[i]);
             _askers.Add(askers[i]);
         }
+        kept[sites.Length] = _sites.Count;
+        foreach (var s in span.Values) if (s.Last - s.First + 1 != s.Count) _owner.SeatBreaks++;
+        // seats of an earlier removal that was not made good yet move to where their place is now
+        if (_seats is not null)
+            foreach (var (key, at) in _seats) seats.TryAdd(key, kept[Math.Min(at, sites.Length)]);
         if (seats.Count > 0) _seats = seats;
     }
 

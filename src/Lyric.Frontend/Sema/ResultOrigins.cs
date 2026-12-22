@@ -145,14 +145,28 @@ public sealed class OriginList<T> : List<T>
         _askers.Clear();
         _keys?.Clear();
         var seats = new Dictionary<(string, int), int>();
+        var kept = new int[items.Length + 1];
+        var span = new Dictionary<(string, int), (int First, int Last, int Count)>();
         for (var i = 0; i < items.Length; i++)
         {
+            kept[i] = Count;
             var (first, phase) = (askers[i].First, askers[i].Phase);
-            if (askers[i].Remove(module) | declaredThere(items[i])) { seats.TryAdd((first, phase), Count); continue; }
+            if (askers[i].Remove(module) | declaredThere(items[i]))
+            {
+                seats.TryAdd((first, phase), Count);
+                span[(first, phase)] = span.TryGetValue((first, phase), out var s) ? (s.First, i, s.Count + 1) : (i, i, 1);
+                continue;
+            }
             if (keys is not null && keys.TryGetValue(i, out var key)) _keys![key] = Count;
             base.Add(items[i]);
             _askers.Add(askers[i]);
         }
+        kept[items.Length] = Count;
+        // the seats hold only where what a (first asker, phase) took out stood together
+        foreach (var s in span.Values) if (s.Last - s.First + 1 != s.Count) _owner.SeatBreaks++;
+        // seats of an earlier removal that was not made good yet move to where their place is now
+        if (_seats is not null)
+            foreach (var (key, at) in _seats) seats.TryAdd(key, kept[Math.Min(at, items.Length)]);
         if (seats.Count > 0) _seats = seats;
     }
 

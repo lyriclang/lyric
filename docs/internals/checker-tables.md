@@ -463,6 +463,22 @@ inherited default (the conformer's, whichever module's names its check sees) and
 the type). Both write under the module they are about now. The asked conformances ask the types of the modules of the run against every
 interface asked, and the types of the others against the interfaces a module of the run asked.
 
+*The seats hold only if the entries stand together.* The invariant: in a fresh check the entries of one (first asker, pass) of a list stand
+side by side. Then the module's entries taken out leave one gap, and the seat puts what the module writes again into that gap. In the pass
+over the declarations that is so because the modules are checked one after the other. In the passes over the whole program (the
+associated types and the probe, the extension blocks, the method and static sets, the asked conformances) it holds because they walk a list
+that is grouped by module: the registry of extension blocks is filled module by module in the order of the modules, the explicit blocks and
+the ones the compiler writes for a struct's header together (the resolver declares both while it declares the module). The only blocks that
+come apart are the ones for inline arrays: they are written for `std.core` after all modules, so `std.core`'s own entries would stand in two
+places. `std.core` is the loaded library and is never taken out; should a caller do it, the counter below says so.
+`OriginList.RemoveFrom` and `SiteList.RemoveFrom` check the invariant: if the entries a (first asker, pass) took out do not stand side by
+side (something that stays lies between the first and the last, or there is a gap), `TypeResult.SeatBreaks` counts up. The proof tests
+require it to be `0`, so a violation is shown at once and not first as a difference in the C. Two modules taken out one after the other
+keep their seats: the seat of the first is moved by what the second takes out.
+The proof has no program in which a module's blocks are apart (one with two `extend` blocks and a block of another module between them
+cannot be written: the resolver registers a module's blocks together); `apart` holds a module with an explicit block and one for a header
+conformance, with a second module's blocks after them, and `Two_modules_taken_out_together…` takes two modules out at once.
+
 *What `RemoveFrom` takes.* What no module but this one asked for. An entry that only names a declaration of the module and that another
 module asked for stays: the module's own recheck cannot make it again, and for a module that is checked again with the same
 declarations it is still right. `RemoveFrom(module, withWhatNamesIt: true)` takes those too, for a module whose declarations are made again;

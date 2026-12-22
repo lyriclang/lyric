@@ -83,12 +83,21 @@ public class CheckAgainTests
         ["pin"] = "import app.shows { Show };\npub struct Pin { pub w: int }\nextend Pin :: [Show] { fn code(): int { return this.w; } }\n",
     }, "import app.probe { isShow };\nimport app.cell { Cell };\nimport app.pin { Pin };\nfn main(): int { if (isShow(Cell { v = 1 }) && isShow(Pin { w = 2 })) { return 1; } return 0; }\n");
 
-    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking, Asked];
+    // blocks of one module that the registry holds apart: its own extend block first, then (after the blocks the other modules wrote) the
+    // one the compiler writes for the conformance of a struct's header
+    private static readonly Program Apart = new("apart", new()
+    {
+        ["shows"] = "pub interface Show { fn code(): int; }\n",
+        ["ma"] = "import app.shows { Show };\npub struct Plain { pub v: int }\nextend Plain :: [Show] { fn code(): int { return this.v; } }\npub struct Pt :: [Equatable] { pub x: int, pub y: int }\n",
+        ["mb"] = "import app.shows { Show };\npub struct Other { pub w: int }\nextend Other :: [Show] { fn code(): int { return this.w; } }\npub struct Pr :: [Equatable] { pub a: int }\n",
+    }, "import app.ma { Plain, Pt };\nimport app.mb { Other, Pr };\nfn main(): int { let p = Pt { x = 1, y = 2 }; let q = Pr { a = 1 }; if (p == p && q == q) { return Plain { v = 1 }.code() + Other { w = 2 }.code(); } return 0; }\n");
+
+    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking, Asked, Apart];
 
     public static IEnumerable<object[]> Cases() =>
         Programs.SelectMany(p => p.Modules.Keys.Append("main").Select(m => new object[] { p.Name, m }));
 
-    private sealed record Made(string C, string[] Lists);
+    private sealed record Made(string C, string[] Lists, int SeatBreaks);
 
     private static string[] ListsOf(TypeResult types) =>
     [
@@ -100,25 +109,27 @@ public class CheckAgainTests
         string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
 
-    private static Made Compile(Program program, string? again)
+    private static Made Compile(Program program, params string[] again)
     {
         var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "again-" + program.Name);
         Directory.CreateDirectory(dir);
         foreach (var (name, text) in program.Modules) File.WriteAllText(Path.Combine(dir, name + ".lyr"), text);
         string[]? lists = null;
+        var seatBreaks = 0;
         var options = new CompilerOptions
         {
             StdlibRoot = TestCompiler.Stdlib,
             PackageRoots = new Dictionary<string, string> { ["app"] = dir },
             CheckAgain = (comp, binding, de, types) =>
             {
-                if (again is not null)
+                if (again.Length > 0)
                 {
-                    var module = comp.Modules.Single(m => m.FullName == "app." + again);
-                    types.RemoveFrom(module);
-                    types = new TypeChecker(comp, binding, de, scope: new HashSet<ModuleSymbol> { module }, continuing: types).Check();
+                    var modules = again.Select(a => comp.Modules.Single(m => m.FullName == "app." + a)).ToArray();
+                    foreach (var module in modules) types.RemoveFrom(module);
+                    types = new TypeChecker(comp, binding, de, scope: modules.ToHashSet(), continuing: types).Check();
                 }
                 lists = ListsOf(types);
+                seatBreaks = types.SeatBreaks;
                 return types;
             },
         };
@@ -126,7 +137,7 @@ public class CheckAgainTests
         var rendered = new StringWriter();
         result.Diagnostics.RenderText(rendered);
         Assert.True(result.Ok && result.Ir is not null, rendered.ToString());
-        return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, TestCompiler.Stdlib)), lists!);
+        return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, TestCompiler.Stdlib)), lists!, seatBreaks);
     }
 
     [Theory]
@@ -134,8 +145,27 @@ public class CheckAgainTests
     public void A_module_taken_out_and_checked_again_leaves_the_program_as_it_was(string name, string module)
     {
         var program = Programs.Single(p => p.Name == name);
-        var whole = Compile(program, null);
+        var whole = Compile(program);
         var again = Compile(program, module);
+        Same(whole, again);
+    }
+
+    // two modules at once: both are taken out, and one checker checks them together
+    public static IEnumerable<object[]> Pairs() =>
+        Programs.SelectMany(p => p.Modules.Keys.SelectMany((a, i) => p.Modules.Keys.Skip(i + 1).Select(b => new object[] { p.Name, a, b })));
+
+    [Theory]
+    [MemberData(nameof(Pairs))]
+    public void Two_modules_taken_out_together_and_checked_again_leave_the_program_as_it_was(string name, string a, string b)
+    {
+        var program = Programs.Single(p => p.Name == name);
+        Same(Compile(program), Compile(program, a, b));
+    }
+
+    private static void Same(Made whole, Made again)
+    {
+        // the places a recheck puts entries back to hold where what one module wrote stood together in the list
+        Assert.Equal(0, again.SeatBreaks);
         Assert.Equal(whole.C, again.C);
         for (var i = 0; i < whole.Lists.Length; i++)
             Assert.Equal(whole.Lists[i].Split('|'), again.Lists[i].Split('|'));

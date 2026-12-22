@@ -205,4 +205,25 @@ public class RemoveModuleTests
         Assert.DoesNotContain(comp.Extensions.Blocks, b => ReferenceEquals(b.Module, baseModule));
         Assert.Equal(others, comp.Extensions.Blocks.Count);
     }
+
+    [Fact]
+    public void A_module_whose_entries_of_one_pass_do_not_stand_together_is_counted()
+    {
+        var (types, comp) = Program();
+        var (first, second) = (Of(comp, "first"), Of(comp, "second"));
+        // first, second, first: taken out, first's two would come back side by side
+        types.Writing = first; types.CHeaderTypes.Add("a");
+        types.Writing = second; types.CHeaderTypes.Add("b");
+        types.Writing = first; types.CHeaderTypes.Add("c");
+        types.Writing = null;
+        var before = types.SeatBreaks;
+        types.RemoveFrom(first);
+        Assert.Equal(before + 1, types.SeatBreaks);
+        // what stands together does not count
+        types.Writing = second; types.CHeaderTypes.Add("d");
+        types.Writing = null;
+        before = types.SeatBreaks;
+        types.RemoveFrom(second);
+        Assert.Equal(before, types.SeatBreaks);
+    }
 }

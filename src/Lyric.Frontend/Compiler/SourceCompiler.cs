@@ -878,7 +878,8 @@ public sealed record CompilerOptions
     public PackageSeed? PackageSeed { get; init; }
 
     /// <summary>Given what the check made: the result the compiler goes on with. A caller that takes modules out of the result and
-    /// checks them again returns the result it ends with; the proof that a module can be checked alone is such a caller.</summary>
+    /// checks them again returns the result it ends with; the proof that a module can be checked alone is such a caller.
+    /// No tool of the compiler sets it (not the command line, not the language server): only tests do.</summary>
     public Func<Compilation, BindingResult, DiagnosticEngine, TypeResult, TypeResult>? CheckAgain { get; init; }
 
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
