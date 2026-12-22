@@ -250,6 +250,15 @@ public sealed class TypeResult
     public IEnumerable<LyrType> ExpressionTypes =>
         _parent is null ? OwnTypes.Select(t => t.Value) : OwnTypes.Select(t => t.Value).Concat(_parent.ExpressionTypes);
 
+    /// <summary>The types of the expressions of the modules in <paramref name="scope"/>; of every module for <c>null</c>.</summary>
+    internal IEnumerable<LyrType> ExpressionTypesIn(IReadOnlySet<ModuleSymbol>? scope) =>
+        scope is null ? ExpressionTypes : _modules.InOrder().Where(t => t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Types.Values);
+
+    /// <summary>The types of the expressions of the modules that are not in <paramref name="scope"/>, those of the parent included.</summary>
+    internal IEnumerable<LyrType> ExpressionTypesOutside(IReadOnlySet<ModuleSymbol> scope) =>
+        _modules.InOrder().Where(t => t.Module is not { } m || !scope.Contains(m)).SelectMany(t => t.Types.Values)
+            .Concat(_parent?.ExpressionTypes ?? []);
+
     public void BindRef(Node node, Symbol symbol) => _modules.Of(node).Refs[node] = symbol;
 
     public void RecordLocalImportBinding(ImportDecl import, ImportBindingSymbol binding)

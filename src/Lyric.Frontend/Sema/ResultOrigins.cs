@@ -62,6 +62,8 @@ internal sealed class Askers
 
     internal string First => _modules[0];
 
+    internal bool AnyOf(IReadOnlySet<string> modules) => _modules.Exists(modules.Contains);
+
     internal void Add(ModuleSymbol? module)
     {
         if (module is not null && !_modules.Contains(module.FullName)) _modules.Add(module.FullName);
@@ -128,6 +130,9 @@ public sealed class OriginList<T> : List<T>
     }
 
     internal IEnumerable<string> FirstAskers => _askers.Select(a => a.First);
+
+    /// <summary>The elements one of the modules asked for.</summary>
+    internal IEnumerable<T> AskedBy(IReadOnlySet<string> modules) => this.Where((_, i) => _askers[i].AnyOf(modules));
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
     /// for; the rest keeps its order.</summary>

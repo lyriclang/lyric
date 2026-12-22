@@ -74,7 +74,16 @@ public class CheckAgainTests
         ["rec2"] = "import app.counts { Count };\npub struct Rec2 :: [Count] { pub a: int }\n",
     }, "import app.counts { total };\nimport app.rec { Rec };\nimport app.rec2 { Rec2 };\nfn main(): int { return total(Rec { a = 1, b = 2 }) + total(Rec2 { a = 1 }); }\n");
 
-    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking];
+    // an interface a type test asks about in one module, and the types of two others that conform to it
+    private static readonly Program Asked = new("asked", new()
+    {
+        ["shows"] = "pub interface Show { fn code(): int; }\n",
+        ["probe"] = "import std.core { Any };\nimport app.shows { Show };\npub fn isShow(a: Any): bool { return a is Show; }\n",
+        ["cell"] = "import app.shows { Show };\npub struct Cell { pub v: int }\nextend Cell :: [Show] { fn code(): int { return this.v; } }\n",
+        ["pin"] = "import app.shows { Show };\npub struct Pin { pub w: int }\nextend Pin :: [Show] { fn code(): int { return this.w; } }\n",
+    }, "import app.probe { isShow };\nimport app.cell { Cell };\nimport app.pin { Pin };\nfn main(): int { if (isShow(Cell { v = 1 }) && isShow(Pin { w = 2 })) { return 1; } return 0; }\n");
+
+    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking, Asked];
 
     public static IEnumerable<object[]> Cases() =>
         Programs.SelectMany(p => p.Modules.Keys.Append("main").Select(m => new object[] { p.Name, m }));
