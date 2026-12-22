@@ -47,7 +47,7 @@ public class PackageProofTests
         var (dir, bin) = package.Contains('|') ? (package[..package.IndexOf('|')], package[(package.IndexOf('|') + 1)..]) : (package, null);
         if (!File.Exists(Path.Combine(dir, "lyric.toml"))) return Project.ForFile(Path.Combine(dir, bin + ".lyr"), offline: true);
         var programs = Project.ProgramsOf(dir, offline: true)!;
-        return bin is null ? programs[0] : programs.Single(p => p.Name == bin || p.Module.EndsWith("." + bin));
+        return bin is null ? programs[0] : programs.OrderBy(p => p.Name == bin ? 0 : 1).First(p => p.Name == bin || p.Module.EndsWith("." + bin));
     }
 
     private static string[] ListsOf(TypeResult types, DiagnosticEngine de) =>
@@ -60,11 +60,11 @@ public class PackageProofTests
         string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
 
-    /// <summary>The modules of the package that are worth taking out, by what they are in the program: the first that nobody imports,
+    /// <summary>The modules of the package that are worth taking out, by what they are in the program: the first that nobody imports (the program's own entry is none of them),
     /// the one most imported, the first with an <c>extend</c> block.</summary>
-    private static string[] Chosen(Compilation comp)
+    private static string[] Chosen(Compilation comp, string entry)
     {
-        var own = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.EndsWith(".main")).ToArray();
+        var own = comp.Modules.Where(m => !comp.IsCached(m) && m.FullName != entry).ToArray();
         var packageOwn = own.Where(m => !m.FullName.StartsWith("std.")).ToArray();
         if (packageOwn.Length >= 3) own = packageOwn;
         var imported = own.ToDictionary(m => m.FullName, _ => 0);
@@ -87,7 +87,7 @@ public class PackageProofTests
         {
             CheckAgain = (comp, binding, de, types) =>
             {
-                modules = Chosen(comp);
+                modules = Chosen(comp, project.Module);
                 if (again.Length > 0)
                 {
                     var set = again.Select(a => comp.Modules.Single(m => m.FullName == a)).ToArray();

@@ -489,6 +489,25 @@ functions comes from the module's syntax tree, and the walk goes over those bodi
 module (a meta default's expansion, `RegisterReparsed`). A module is one file, so the file decides which module a report belongs to
 (`ChecksFile`). Should parsed-again bodies ever be walked there, the check has to ask the container of the node instead of its file.
 
+*A default is set in place again with the module that writes it.* An expansion (a default of an interface set in place for a
+conformer) is made from the default's text, and what it wrote about the nodes it made (the rewrite of an initializer over infos, the member
+of a field read) lies in the container of the module the default is written in, because those nodes have no place of their own. So
+`RemoveFrom` takes the expansions of the defaults the module writes, whoever asked for them, with their sites and parsed-again roots
+(the ones that lie inside the default); the checker that goes on sets the default in place again for every conformer, because its module is
+in the set (`ExpandMetaDefaults`). Before this, a recheck of such a module left the old expansions with their types gone, and the lowering
+met an initializer without a type. The program that showed it is `building` in the proof test; the proof at whole packages found it first.
+
+*Diagnostics have a home.* `DiagnosticEngine` keeps with each diagnostic the module whose check said it (the checker names it: the
+module being written, `TypeResult.Writing`; the flow analysis and the program-wide passes name the module of the place they report
+at). `TakeBack(module)` takes back what the module's check said, and what no module's check said (the parser's, the resolver's) and what
+other modules said stays. A caller that takes a module out of a result takes its diagnostics back with it; the checker that goes on says them
+again, and what comes out is what the whole check said (`DiagnosticHomeTests`, and the same comparison in the proof tests).
+
+*The proof at whole packages* (`PackageProofTests`): the program of the standard library, the `jsonserver` example, and the packages that
+`LYRIC_PROOF_PACKAGES` names (`dir|program`, separated by `;`; the large package is run so and is not named anywhere). From each compile the
+test takes the first module nobody imports, the one most imported, and the first with an `extend` block, and checks each taken out and
+checked again, and the first two together: same C, same lists, same table sizes, same diagnostics, and `SeatBreaks` is `0`.
+
 *Not shown.* A new interface asked in a module that is checked again, against the types of the other modules, is the second call of the asked
 conformances; an unchanged recheck cannot reach it (the entries are the other modules' own), an edit does.
 
