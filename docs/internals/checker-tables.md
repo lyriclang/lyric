@@ -468,6 +468,11 @@ module asked for stays: the module's own recheck cannot make it again, and for a
 declarations it is still right. `RemoveFrom(module, withWhatNamesIt: true)` takes those too, for a module whose declarations are made again;
 the modules that asked for them are then to be checked again with it (which modules those are is F3's to say).
 
+*Inline reports.* SEM0181, SEM0182 and SEM0184 are made only at original nodes of a module's own declarations (the list of inline
+functions comes from the module's syntax tree, and the walk goes over those bodies), never at a node that was parsed again for another
+module (a meta default's expansion, `RegisterReparsed`). A module is one file, so the file decides which module a report belongs to
+(`ChecksFile`). Should parsed-again bodies ever be walked there, the check has to ask the container of the node instead of its file.
+
 *Not shown.* A new interface asked in a module that is checked again, against the types of the other modules, is the second call of the asked
 conformances; an unchanged recheck cannot reach it (the entries are the other modules' own), an edit does.
 
