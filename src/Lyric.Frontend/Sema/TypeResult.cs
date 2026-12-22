@@ -70,12 +70,14 @@ public sealed class TypeResult
     /// asked for too stays, with one asker less. What the parent holds is not touched, and neither is the compilation:
     /// its blocks go by <see cref="ExtensionRegistry.RemoveFrom"/>.
     /// </summary>
-    public void RemoveFrom(ModuleSymbol module)
+    public void RemoveFrom(ModuleSymbol module, bool withWhatNamesIt = false)
     {
         var name = module.FullName;
         bool Declared(Symbol symbol) => ReferenceEquals(_modules.Of(symbol).Module, module);
         bool Written(Node node) => ReferenceEquals(_modules.Of(node).Module, module);
         bool Block(ExtensionBlock block) => ReferenceEquals(block.Module, module);
+        // with the flag set, an entry another module asked for goes too where it names a declaration of the module
+        bool Named(bool names) => withWhatNamesIt && names;
 
         // every question of where something is declared is asked before the module's container goes
         ComptimeSites.RemoveFrom(name, Written);
@@ -91,29 +93,29 @@ public sealed class TypeResult
         {
             foreach (var (conformer, list) in byConformer.ToArray())
             {
-                list.RemoveAll(e => e.By.Remove(name) | Declared(conformer) | (e.Block is not null && Block(e.Block)));
+                list.RemoveAll(e => e.By.Remove(name) | Named(Declared(conformer) | (e.Block is not null && Block(e.Block))));
                 if (list.Count == 0) byConformer.Remove(conformer);
             }
-            if (Declared(member) || byConformer.Count == 0) _assocAnswers.Remove(member);
+            if (Named(Declared(member)) || byConformer.Count == 0) _assocAnswers.Remove(member);
         }
-        _blockAnswers.RemoveAll(e => e.By.Remove(name) | Declared(e.Member) | Block(e.Block));
-        _blockConformances.RemoveAll(e => e.By.Remove(name) | Declared(e.Iface) | Block(e.Block));
-        _witnessArguments.RemoveAll(e => e.By.Remove(name) | Declared(e.Witness));
+        _blockAnswers.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Member) | Block(e.Block)));
+        _blockConformances.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Iface) | Block(e.Block)));
+        _witnessArguments.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Witness)));
         foreach (var (key, list) in _conformanceImpls.ToArray())
         {
-            list.RemoveAll(e => e.By.Remove(name) | Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl));
+            list.RemoveAll(e => e.By.Remove(name) | Named(Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl)));
             if (list.Count == 0) _conformanceImpls.Remove(key);
         }
         var withdrawn = new List<Span>();
         foreach (var (key, value) in _expansions.ToArray())
-            if (value.By.Remove(name) | Declared(key.Conformer) | Written(key.Default))
+            if (value.By.Remove(name) | Named(Declared(key.Conformer) | Written(key.Default)))
             {
                 _expansions.Remove(key);
-                if (Written(key.Default)) withdrawn.Add(key.Default.Span);
+                if (Named(Written(key.Default))) withdrawn.Add(key.Default.Span);
             }
 
-        // the roots last but one: whose a reparsed node is, is said by the map the container leaves with
-        // and what a round of such an expansion parsed again: its roots lie inside the default, in the interface's file
+        // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
+        // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
         ReparsedRoots.RemoveFrom(name, n => Written(n) || withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End));
         _modules.Remove(module);
     }
@@ -250,14 +252,15 @@ public sealed class TypeResult
     public IEnumerable<LyrType> ExpressionTypes =>
         _parent is null ? OwnTypes.Select(t => t.Value) : OwnTypes.Select(t => t.Value).Concat(_parent.ExpressionTypes);
 
-    /// <summary>The types of the expressions of the modules in <paramref name="scope"/>; of every module for <c>null</c>.</summary>
-    internal IEnumerable<LyrType> ExpressionTypesIn(IReadOnlySet<ModuleSymbol>? scope) =>
-        scope is null ? ExpressionTypes : _modules.InOrder().Where(t => t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Types.Values);
+    /// <summary>The types of the expressions of the modules in <paramref name="scope"/>, each with its module; of every module for <c>null</c>.</summary>
+    internal IEnumerable<(ModuleSymbol? Module, LyrType Type)> ExpressionTypesIn(IReadOnlySet<ModuleSymbol>? scope) =>
+        _modules.InOrder().Where(t => scope is null || t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Types.Values.Select(v => (t.Module, v)))
+            .Concat(scope is null ? _parent?.ExpressionTypes.Select(v => ((ModuleSymbol?)null, v)) ?? [] : []);
 
     /// <summary>The types of the expressions of the modules that are not in <paramref name="scope"/>, those of the parent included.</summary>
-    internal IEnumerable<LyrType> ExpressionTypesOutside(IReadOnlySet<ModuleSymbol> scope) =>
-        _modules.InOrder().Where(t => t.Module is not { } m || !scope.Contains(m)).SelectMany(t => t.Types.Values)
-            .Concat(_parent?.ExpressionTypes ?? []);
+    internal IEnumerable<(ModuleSymbol? Module, LyrType Type)> ExpressionTypesOutside(IReadOnlySet<ModuleSymbol> scope) =>
+        _modules.InOrder().Where(t => t.Module is not { } m || !scope.Contains(m)).SelectMany(t => t.Types.Values.Select(v => (t.Module, v)))
+            .Concat(_parent?.ExpressionTypes.Select(v => ((ModuleSymbol?)null, v)) ?? []);
 
     public void BindRef(Node node, Symbol symbol) => _modules.Of(node).Refs[node] = symbol;
 

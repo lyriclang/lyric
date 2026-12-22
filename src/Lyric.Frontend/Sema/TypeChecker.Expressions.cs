@@ -618,12 +618,12 @@ public sealed partial class TypeChecker
             AskConformances(_result.ExpressionTypesOutside(_scope), _result.AskedInterfaces.AskedBy(_scope.Select(m => m.FullName).ToHashSet(StringComparer.Ordinal)).ToArray());
     }
 
-    private void AskConformances(IEnumerable<LyrType> types, IReadOnlyList<LyrType> asked)
+    private void AskConformances(IEnumerable<(ModuleSymbol? Module, LyrType Type)> types, IReadOnlyList<LyrType> asked)
     {
         if (asked.Count == 0) return;
         var byName = new Dictionary<string, List<LyrType>>(StringComparer.Ordinal);
-        var held = new List<LyrType>();
-        foreach (var type in types)
+        var held = new List<(ModuleSymbol? Module, LyrType Type)>();
+        foreach (var (module, type) in types)
         {
             if (!(TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Class or TypeSymbolKind.Enum }
                   || BoxesAsBuiltin(type))
@@ -632,13 +632,18 @@ public sealed partial class TypeChecker
             if (!byName.TryGetValue(shown, out var same)) byName[shown] = same = new List<LyrType>();
             if (same.Any(known => LyrType.Equal(known, type))) continue;
             same.Add(type);
-            held.Add(type);
+            held.Add((module, type));
         }
+        // each answer is the asker's whose expression has the type: the module a recheck of it asks again
         using (_de.Mute())
             foreach (var ask in asked)
                 if (TypeFacts.SymbolOf(ask) is { } iface)
-                    foreach (var type in held)
+                    foreach (var (module, type) in held)
+                    {
+                        _result.Writing = module;
                         Satisfies(type, iface, ask);
+                    }
+        _result.Writing = null;
     }
 
     /// <summary>What a value behind an interface can be: a struct, a class, an enum, a built-in
