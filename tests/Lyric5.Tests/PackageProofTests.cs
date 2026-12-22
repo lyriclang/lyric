@@ -1,0 +1,132 @@
+using Lyric.AST;
+using Lyric.Compiler;
+using Lyric.Core;
+using Lyric.Resolver;
+using Lyric.Sema;
+using Lyric5.Build;
+using Lyric5.Compiler;
+
+namespace Lyric5.Tests;
+
+/// <summary>
+/// A module taken out of a checked package and checked again leaves the package as it was — the proof of
+/// <see cref="CheckAgainTests"/> at whole packages, for a module at the edge (nobody imports it), one that many import, and one with an
+/// <c>extend</c> block, and for two taken out together. Verified in the C, the ordered lists, the table sizes, what was said,
+/// and the places a recheck puts entries back to (<see cref="TypeResult.SeatBreaks"/> is <c>0</c>).
+/// <c>LYRIC_PROOF_PACKAGES</c> adds packages: directories (and a program's name after a <c>|</c>) separated by <c>;</c>.
+/// </summary>
+public class PackageProofTests
+{
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
+
+    /// <summary>The program of the standard library: every module of it, for what the package imports.</summary>
+    private static string StdPackage()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "proof-std");
+        Directory.CreateDirectory(dir);
+        var modules = Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "stdlib5"), "*.lyr", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal);
+        File.WriteAllText(Path.Combine(dir, "main.lyr"), string.Concat(modules.Select(m => $"import std.{m};\n")) + "fn main(): void { }\n");
+        return dir + "|main";
+    }
+
+    public static IEnumerable<object[]> Packages()
+    {
+        yield return [Path.Combine(RepoRoot(), "examples", "jsonserver")];
+        yield return ["std"];
+        foreach (var package in (Environment.GetEnvironmentVariable("LYRIC_PROOF_PACKAGES") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+            yield return [package];
+    }
+
+    private sealed record Made(string C, string[] Lists, int SeatBreaks, string[] Modules);
+
+    private static Project Open(string package)
+    {
+        if (package == "std") package = StdPackage();
+        var (dir, bin) = package.Contains('|') ? (package[..package.IndexOf('|')], package[(package.IndexOf('|') + 1)..]) : (package, null);
+        if (!File.Exists(Path.Combine(dir, "lyric.toml"))) return Project.ForFile(Path.Combine(dir, bin + ".lyr"), offline: true);
+        var programs = Project.ProgramsOf(dir, offline: true)!;
+        return bin is null ? programs[0] : programs.Single(p => p.Name == bin || p.Module.EndsWith("." + bin));
+    }
+
+    private static string[] ListsOf(TypeResult types, DiagnosticEngine de) =>
+    [
+        string.Join("|", types.ComptimeSites.Select(s => $"{s.Span.File.Value}:{s.Span.Start}")),
+        string.Join("|", types.Exports.Select(e => e.Symbol)),
+        string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
+        string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
+        string.Join("|", de.SortedSnapshot().Select(d => $"{d.Code}@{d.Span.File.Value}:{d.Span.Start}")),
+        string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
+    ];
+
+    /// <summary>The modules of the package that are worth taking out, by what they are in the program: the first that nobody imports,
+    /// the one most imported, the first with an <c>extend</c> block.</summary>
+    private static string[] Chosen(Compilation comp)
+    {
+        var own = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.EndsWith(".main")).ToArray();
+        var packageOwn = own.Where(m => !m.FullName.StartsWith("std.")).ToArray();
+        if (packageOwn.Length >= 3) own = packageOwn;
+        var imported = own.ToDictionary(m => m.FullName, _ => 0);
+        foreach (var m in comp.Modules)
+            foreach (var path in Compilation.AllImports(comp.AstOf(m)).Select(i => string.Join('.', i.Path)).Distinct())
+                if (imported.ContainsKey(path) && path != m.FullName) imported[path]++;
+        var leaf = own.Where(m => imported[m.FullName] == 0).Select(m => m.FullName).Order(StringComparer.Ordinal).FirstOrDefault();
+        var many = own.OrderByDescending(m => imported[m.FullName]).ThenBy(m => m.FullName, StringComparer.Ordinal).First().FullName;
+        var extending = own.Where(m => m.FullName != leaf && m.FullName != many && comp.AstOf(m).Declarations.OfType<ExtendDecl>().Any())
+            .Select(m => m.FullName).Order(StringComparer.Ordinal).FirstOrDefault();
+        return new[] { leaf, many, extending }.Where(n => n is not null).Select(n => n!).Distinct().ToArray();
+    }
+
+    private static Made Compile(string package, params string[] again)
+    {
+        var project = Open(package);
+        string[]? lists = null, modules = null;
+        var seatBreaks = 0;
+        var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+        {
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                modules = Chosen(comp);
+                if (again.Length > 0)
+                {
+                    var set = again.Select(a => comp.Modules.Single(m => m.FullName == a)).ToArray();
+                    foreach (var module in set) { types.RemoveFrom(module); de.TakeBack(module.FullName); }
+                    types = new TypeChecker(comp, binding, de, scope: set.ToHashSet(), continuing: types).Check();
+                }
+                lists = ListsOf(types, de);
+                seatBreaks = types.SeatBreaks;
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ir is not null, $"taken out and checked again: [{string.Join(", ", again)}]\n" + rendered);
+        return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, options.StdlibRoot!)), lists!, seatBreaks, modules!);
+    }
+
+    private static void Same(Made whole, Made again, string what)
+    {
+        Assert.True(again.SeatBreaks == 0, $"{what}: entries do not stand together ({again.SeatBreaks})");
+        Assert.True(whole.C == again.C, $"{what}: the C differs");
+        for (var i = 0; i < whole.Lists.Length; i++)
+        {
+            if (whole.Lists[i] == again.Lists[i]) continue;
+            var (w, a) = (whole.Lists[i].Split('|'), again.Lists[i].Split('|'));
+            var at = Enumerable.Range(0, Math.Min(w.Length, a.Length)).FirstOrDefault(k => w[k] != a[k], Math.Min(w.Length, a.Length));
+            string Near(string[] l) => string.Join(" | ", l.Skip(Math.Max(0, at - 1)).Take(4));
+            Assert.Fail($"{what}: list {i} differs ({w.Length} against {a.Length} entries) from entry {at}:\n whole: {Near(w)}\n again: {Near(a)}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void Modules_of_a_package_taken_out_and_checked_again_leave_it_as_it_was(string package)
+    {
+        var whole = Compile(package);
+        Assert.NotEmpty(whole.Modules);
+        foreach (var module in whole.Modules) Same(whole, Compile(package, module), module);
+        if (whole.Modules.Length >= 2) Same(whole, Compile(package, whole.Modules[0], whole.Modules[1]), string.Join("+", whole.Modules.Take(2)));
+    }
+}

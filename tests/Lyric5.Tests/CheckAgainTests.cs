@@ -93,7 +93,14 @@ public class CheckAgainTests
         ["mb"] = "import app.shows { Show };\npub struct Other { pub w: int }\nextend Other :: [Show] { fn code(): int { return this.w; } }\npub struct Pr :: [Equatable] { pub a: int }\n",
     }, "import app.ma { Plain, Pt };\nimport app.mb { Other, Pr };\nfn main(): int { let p = Pt { x = 1, y = 2 }; let q = Pr { a = 1 }; if (p == p && q == q) { return Plain { v = 1 }.code() + Other { w = 2 }.code(); } return 0; }\n");
 
-    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking, Asked, Apart];
+    // a default that builds the conformer (a struct literal of its fields) and sees the conformer's module
+    private static readonly Program Building = new("building", new()
+    {
+        ["makes"] = "import std.meta { fields };\n@SeesConformer\npub interface Make { static fn make(): Self { return Self { comptime for (f in fields<Self>()) [f] = 1, }; } }\n",
+        ["recs"] = "import app.makes { Make };\npub struct Rec :: [Make] { pub a: int, pub b: int }\n",
+    }, "import app.makes { Make };\nimport app.recs { Rec };\nfn main(): int { let r = Rec.make(); return r.a + r.b; }\n");
+
+    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking, Asked, Apart, Building];
 
     public static IEnumerable<object[]> Cases() =>
         Programs.SelectMany(p => p.Modules.Keys.Append("main").Select(m => new object[] { p.Name, m }));

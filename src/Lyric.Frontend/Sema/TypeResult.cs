@@ -83,8 +83,20 @@ public sealed class TypeResult
         // with the flag set, an entry another module asked for goes too where it names a declaration of the module
         bool Named(bool names) => withWhatNamesIt && names;
 
+        // a default written in the module is set in place from its text again when the module is checked again, for every conformer:
+        // what the expansion wrote about the nodes it made (the rewrites of its initializers, the members of its field reads) lies in the
+        // module's container, which goes
+        var withdrawn = new List<Span>();
+        foreach (var (key, value) in _expansions.ToArray())
+            if (value.By.Remove(name) | Written(key.Default) | Named(Declared(key.Conformer)))
+            {
+                _expansions.Remove(key);
+                if (Written(key.Default)) withdrawn.Add(key.Default.Span);
+            }
+
+        bool InWithdrawn(Node n) => withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End);
         // every question of where something is declared is asked before the module's container goes
-        ComptimeSites.RemoveFrom(name, Written);
+        ComptimeSites.RemoveFrom(name, site => Written(site) || InWithdrawn(site));
         Exports.RemoveFrom(name, e => Written(e.Function));
         CHeaderTypes.RemoveFrom(name, _ => false);
         ExportSymbols.RemoveFrom(name, _ => false);
@@ -110,17 +122,9 @@ public sealed class TypeResult
             list.RemoveAll(e => e.By.Remove(name) | Named(Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl)));
             if (list.Count == 0) _conformanceImpls.Remove(key);
         }
-        var withdrawn = new List<Span>();
-        foreach (var (key, value) in _expansions.ToArray())
-            if (value.By.Remove(name) | Named(Declared(key.Conformer) | Written(key.Default)))
-            {
-                _expansions.Remove(key);
-                if (Named(Written(key.Default))) withdrawn.Add(key.Default.Span);
-            }
-
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
         // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
-        ReparsedRoots.RemoveFrom(name, n => Written(n) || withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End));
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n));
         _modules.Remove(module);
     }
 
