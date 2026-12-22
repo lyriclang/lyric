@@ -437,6 +437,40 @@ table of the checker; they are filled from the result in 4b. The probe of implic
 filtered by the module of the block and of the conformer. The flow analysis and the first loop of the inline check read the result's
 references: in a fresh result a module out of the set has none, so a test of them needs a result that is carried on (4b).
 
+## F2 step 4b: a checker that goes on with a result
+
+`TypeChecker` takes `continuing`, a result that has had modules taken out (`RemoveFrom`); with `scope` the modules to check again it
+checks those, writes into the same result and leaves the rest of it as it is. The proof is `CheckAgainTests`: for each module of nine small
+programs (an `extend` block in a module that owns neither the type nor the interface, a generic instanced in two modules, two modules that
+export over one header type, a default of an interface taken in another module, a default that walks the conformer's fields, `comptime`
+sites, derived conformances, a type test asking about an interface, and a module that only imports) the program is checked, the module is
+taken out, checked again, and the program is lowered to C. The C is the C of the whole check byte for byte; so are the four ordered lists
+and the size of every program table at the end of the check (the lowering asks again what it needs, so the C alone cannot say that a table
+lost an entry).
+
+*What a result now holds that the checker used to.* Three tables of the checker were program tables in all but place: the defaults a
+conformer takes (`InheritedDefaults`), the interfaces a type test asks about (`AskedInterfaces`) and the C symbols the exports claimed
+(`ExportSymbols`). They are lists of the result with askers; the checker's dictionary of symbols is built from the last one when it goes on.
+
+*Order.* A list that is the program's order (`ComptimeSites`, `Exports`, `CHeaderTypes`, `ReparsedRoots`, and the three above) keeps, for each entry, the
+pass of the check that made it (`Phase`). Taking a module out leaves a seat for each (asker, pass) at the place its first entry had; the entries
+the module makes when it is checked again go back to those seats, and `Settle` lets the seats go when the run is over. Nothing is sorted: the
+list is what a fresh check makes because every entry is put where that check put it. A module that had entries in two passes
+(a `comptime` global in the first, a `comptime` in a body in the third) has a seat in each.
+
+*Who asked.* Two passes wrote entries under whichever module the checker had last, which a recheck cannot take back: the expansion of an
+inherited default (the conformer's, whichever module's names its check sees) and the asked conformances (the module whose expression has
+the type). Both write under the module they are about now. The asked conformances ask the types of the modules of the run against every
+interface asked, and the types of the others against the interfaces a module of the run asked.
+
+*What `RemoveFrom` takes.* What no module but this one asked for. An entry that only names a declaration of the module and that another
+module asked for stays: the module's own recheck cannot make it again, and for a module that is checked again with the same
+declarations it is still right. `RemoveFrom(module, withWhatNamesIt: true)` takes those too, for a module whose declarations are made again;
+the modules that asked for them are then to be checked again with it (which modules those are is F3's to say).
+
+*Not shown.* A new interface asked in a module that is checked again, against the types of the other modules, is the second call of the asked
+conformances; an unchanged recheck cannot reach it (the entries are the other modules' own), an edit does.
+
 ## What the earlier work already does
 
 `PackageSeed` (the editor's answer for one module of a package) attaches the checked closure of a module's imports to a new
