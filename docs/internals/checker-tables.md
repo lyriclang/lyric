@@ -394,6 +394,32 @@ the order of writing (`ModuleContainersTests`).
 *The map of reparsed nodes* lives and dies with the `TypeResult`; a result is written by one check and a language server builds a new one for the next, with the old one as
 a parent that is read only. Nothing grows across runs.
 
+## F2 step 3: the program's tables give a module's entries back
+
+`TypeResult.RemoveFrom(module)` takes a module out of a result so that it can be checked again: its container, its nodes in the map of
+reparsed bodies, and of the program's tables the entries described below. `ExtensionRegistry.RemoveFrom(module)` does the same for the
+blocks. Nothing in the compiler calls either yet; the recheck after a change will.
+
+*Askers.* Each entry of a program table of the result carries the modules that asked for it, the one that made it first. Entries recorded
+once however often they are asked for (block conformances, witness arguments, conformance implementations, expansions, the header's
+types) gain an asker each time another module asks. An entry goes when no asker is left, or when it names a declaration of the removed
+module (a symbol, a block or a node of it), whoever else asked. The lowering asks with no module current and adds no asker.
+
+*The header's types* are now written by every exporting module and kept once, by name, so that each is an asker of the ones its exports
+name. The order of first appearance is what it was. `_headerTypes` in the checker is therefore a cache of one module.
+
+*What stays for the recheck to decide.*
+
+- The order of `ComptimeSites`, `Exports`, `CHeaderTypes` and `ReparsedRoots` after a recheck: what stays keeps its order, what the
+  rechecked module makes again is appended. A fresh check would have it in the module's place. The proposal below keeps the lists per
+  module; that is to be done with the recheck, where the equality with a fresh check is tested.
+- `_blockConformances` stays a table of the program and is not moved to the caches: the lowering reads it, and could not rebuild it
+  without the checker.
+- A module that only imports the removed one can hold types that name its declarations (a `List` of one of them). Which modules are
+  removed together is the recheck's question; it removes the importers whose answer may change.
+- The checker's own program tables (`_inheritedDefaults`, `_askedInterfaces`, `_exportSymbols`) live as long as one check. A recheck of one
+  module has to fill `_exportSymbols` from `Exports`, or two modules could export one C symbol.
+
 ## What the earlier work already does
 
 `PackageSeed` (the editor's answer for one module of a package) attaches the checked closure of a module's imports to a new

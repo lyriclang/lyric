@@ -180,6 +180,15 @@ internal sealed class ModuleIndex
     /// and dies with the result.</summary>
     public int ReparsedNodes => _reparsed.Count;
 
+    /// <summary>Forgets a module's container, and the parsed-again nodes that led into it.</summary>
+    public void Remove(ModuleSymbol module)
+    {
+        if (!_byModule.Remove(module, out var tables)) return;
+        foreach (var (node, at) in _reparsed.ToArray())
+            if (ReferenceEquals(at, tables)) _reparsed.Remove(node);
+        Array.Clear(_byFile);
+    }
+
     public ModuleTables Of(Node node)
     {
         var file = node.Span.File;
