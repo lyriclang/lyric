@@ -1,3 +1,4 @@
+using Lyric.Core;
 using Lyric.AST;
 using Lyric.Resolver;
 
@@ -29,6 +30,9 @@ public sealed class TypeResult
             ["Exports"] = Exports.Count,
             ["CHeaderTypes"] = CHeaderTypes.Count,
             ["ReparsedRoots"] = ReparsedRoots.Count,
+            ["_inheritedDefaults"] = InheritedDefaults.Count,
+            ["_askedInterfaces"] = AskedInterfaces.Count,
+            ["_exportSymbols"] = ExportSymbols.Count,
             ["_assocAnswers"] = _assocAnswers.Values.Sum(by => by.Values.Sum(list => list.Count)),
             ["_blockAnswers"] = _blockAnswers.Count,
             ["_conformanceImpls"] = _conformanceImpls.Values.Sum(list => list.Count),
@@ -42,6 +46,9 @@ public sealed class TypeResult
             ["Exports"] = Exports.FirstAskers,
             ["CHeaderTypes"] = CHeaderTypes.FirstAskers,
             ["ReparsedRoots"] = ReparsedRoots.FirstAskers,
+            ["_inheritedDefaults"] = InheritedDefaults.FirstAskers,
+            ["_askedInterfaces"] = AskedInterfaces.FirstAskers,
+            ["_exportSymbols"] = ExportSymbols.FirstAskers,
             ["_assocAnswers"] = _assocAnswers.Values.SelectMany(by => by.Values).SelectMany(list => list).Select(e => e.By.First),
             ["_blockAnswers"] = _blockAnswers.Select(e => e.By.First),
             ["_conformanceImpls"] = _conformanceImpls.Values.SelectMany(list => list).Select(e => e.By.First),
@@ -70,6 +77,10 @@ public sealed class TypeResult
         ComptimeSites.RemoveFrom(name, Written);
         Exports.RemoveFrom(name, e => Written(e.Function));
         CHeaderTypes.RemoveFrom(name, _ => false);
+        ExportSymbols.RemoveFrom(name, _ => false);
+        AskedInterfaces.RemoveFrom(name, _ => false);
+        // a default of an interface of this module stays for the conformers of other modules: it is theirs to ask for again
+        InheritedDefaults.RemoveFrom(name, e => Declared(e.Conformer));
         Quotes.RemoveAll(Written);
 
         foreach (var (member, byConformer) in _assocAnswers.ToArray())
@@ -105,6 +116,9 @@ public sealed class TypeResult
         Exports = new OriginList<CExport>(this);
         CHeaderTypes = new OriginList<string>(this);
         ReparsedRoots = new OriginList<Node>(this);
+        InheritedDefaults = new OriginList<InheritedDefault>(this);
+        AskedInterfaces = new OriginList<LyrType>(this);
+        ExportSymbols = new OriginList<ExportClaim>(this);
         if (parent is not null)
         {
             ComptimeSites.AddFrom(parent.ComptimeSites);
@@ -168,6 +182,15 @@ public sealed class TypeResult
     /// <summary>The definitions of the <c>@Layout</c> types the exports' declarations name, each
     /// after the types its own fields name.</summary>
     public OriginList<string> CHeaderTypes { get; }
+
+    /// <summary>Every default a conformer takes from an interface, with the conformer as 'Self'.</summary>
+    internal OriginList<InheritedDefault> InheritedDefaults { get; }
+
+    /// <summary>The interfaces a type test or a type pattern asks about (05 §9 rules 2, 5), each once.</summary>
+    internal OriginList<LyrType> AskedInterfaces { get; }
+
+    /// <summary>The C symbols the exports claimed, each with where.</summary>
+    internal OriginList<ExportClaim> ExportSymbols { get; }
 
     /// <summary>The quotes of the program, in the order the checker met them, each
     /// with the module it stands in: the lowering numbers them for the interpreter, which builds
@@ -1088,4 +1111,8 @@ public enum CallerPlace
 /// <summary>A function C calls (<c>@Export</c>): its declaration, the symbol C calls it by, and
 /// that symbol's declaration in C — <c>int64_t geo_add(int64_t a, int64_t b)</c>, or with
 /// <c>LyrStatus</c> where it throws.</summary>
+internal readonly record struct InheritedDefault(TypeSymbol Iface, FunctionDecl Member, TypeSymbol Conformer, LyrType Self, Span At);
+
+internal readonly record struct ExportClaim(string Symbol, Span At);
+
 public sealed record CExport(FunctionDecl Function, string Symbol, string Declaration);

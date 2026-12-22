@@ -601,9 +601,6 @@ public sealed partial class TypeChecker
         return LyrType.Bool;
     }
 
-    /// <summary>The interfaces a type test or a type pattern asks about (05 §9 rules 2, 5).</summary>
-    private readonly List<LyrType> _askedInterfaces = new();
-
     /// <summary>
     /// For each interface a type test asks about, the conformances a blanket's or a shape's block
     /// gives it, recorded for every type an expression of the program has (05 §9 rule 2): a value
@@ -612,7 +609,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void RecordAskedConformances()
     {
-        if (_askedInterfaces.Count == 0) return;
+        if (_result.AskedInterfaces.Count == 0) return;
         var byName = new Dictionary<string, List<LyrType>>(StringComparer.Ordinal);
         var held = new List<LyrType>();
         foreach (var type in _result.ExpressionTypes)
@@ -627,7 +624,7 @@ public sealed partial class TypeChecker
             held.Add(type);
         }
         using (_de.Mute())
-            foreach (var asked in _askedInterfaces)
+            foreach (var asked in _result.AskedInterfaces.ToArray())
                 if (TypeFacts.SymbolOf(asked) is { } iface)
                     foreach (var type in held)
                         Satisfies(type, iface, asked);
@@ -639,9 +636,8 @@ public sealed partial class TypeChecker
     {
         // an interface asked about: the conformances blocks give it are recorded for every type a
         // value of the program has (RecordAskedConformances)
-        if (TypeFacts.KindOf(target) == TypeSymbolKind.Interface
-            && !_askedInterfaces.Any(known => LyrType.Equal(known, target)))
-            { _askedInterfaces.Add(target); _result.Origins.Note("_askedInterfaces", _currentModule); }
+        if (TypeFacts.KindOf(target) == TypeSymbolKind.Interface)
+            _result.AskedInterfaces.AddDistinct(known => LyrType.Equal(known, target), target);
         switch (target)
         {
             case TypeParamType tp:

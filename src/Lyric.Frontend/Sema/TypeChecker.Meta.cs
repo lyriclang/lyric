@@ -323,9 +323,6 @@ public sealed partial class TypeChecker
     /// <summary>The type a round's variable holds a field of.</summary>
     private readonly Dictionary<LocalSymbol, LyrType> _roundOwner = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Every default a conformer takes from an interface, with the conformer as 'Self'.</summary>
-    private readonly List<(TypeSymbol Iface, FunctionDecl Member, TypeSymbol Conformer, LyrType Self, Span At)> _inheritedDefaults = [];
-
     /// <summary>A file's tokens, lexed once for every part of it parsed again.</summary>
     private readonly Dictionary<FileId, List<Token>> _tokens = new();
 
@@ -554,10 +551,10 @@ public sealed partial class TypeChecker
     /// </summary>
     private void ExpandMetaDefaults()
     {
-        foreach (var (iface, member, conformer, self, entry) in _inheritedDefaults)
+        foreach (var (iface, member, conformer, self, entry) in _result.InheritedDefaults.ToArray())
         {
             if (!_result.IsMetaDefault(member) || _result.ExpansionOf(member, conformer) is not null) continue;
-            if (_scope is not null && conformer.Home is { } taking && !_scope.Contains(taking)) continue;
+            if (_scope is not null && !(conformer.Home is { } taking && _scope.Contains(taking)) && !(iface.Home is { } owning && _scope.Contains(owning))) continue;
             if (iface.SelfParam is not { } selfParam || Reparsed(member) is not { } fresh) continue;
             if (conformer.Home is { } taker) _result.RegisterReparsed(fresh, taker);
             var saved = (_currentModule, _selfAs, _metaIface);

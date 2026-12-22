@@ -172,7 +172,8 @@ public sealed partial class TypeChecker
 
     public TypeChecker(Compilation comp, BindingResult binding, DiagnosticEngine de,
         CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null,
-        string? queryMarker = null, IReadOnlySet<ModuleSymbol>? scope = null)
+        string? queryMarker = null, IReadOnlySet<ModuleSymbol>? scope = null,
+        TypeResult? continuing = null)
     {
         _scope = scope;
         _marker = queryMarker;
@@ -181,7 +182,9 @@ public sealed partial class TypeChecker
         _binding = binding;
         _de = de;
         _progress = progress;
-        _result = new TypeResult(cachedTypes);
+        _result = continuing ?? new TypeResult(cachedTypes);
+        if (continuing is not null)
+            foreach (var claim in continuing.ExportSymbols) _exportSymbols.TryAdd(claim.Symbol, claim.At);
         _result.ResolveBlockAnswer = BlockAnswerFor;
         _result.BlockInWorld = BlockInWorld;
         _result.SourceText = comp.TextOf;
@@ -433,17 +436,8 @@ public sealed partial class TypeChecker
         RecordAskedConformances();
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
         _currentModule = null;
-        DeclareProgramTables();
         new FlowAnalyzer(_comp, _result, _de, _scope).Run(); // definite assignment
         return _result;
-    }
-
-    /// <summary>The sizes of the program tables the checker itself keeps, for the test that sums their origins.</summary>
-    private void DeclareProgramTables()
-    {
-        _result.Origins.Declare("_inheritedDefaults", _inheritedDefaults.Count);
-        _result.Origins.Declare("_askedInterfaces", _askedInterfaces.Count);
-        _result.Origins.Declare("_exportSymbols", _exportSymbols.Count);
     }
 
     // --- declarations ---

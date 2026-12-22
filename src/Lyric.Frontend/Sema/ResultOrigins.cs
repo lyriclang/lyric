@@ -97,6 +97,15 @@ public sealed class OriginList<T> : List<T>
         Add(item);
     }
 
+    /// <summary>Adds an element the program holds once, known by <paramref name="known"/>: a module that asks for it again becomes
+    /// one more asker of the element that is there.</summary>
+    internal void AddDistinct(Func<T, bool> known, T item)
+    {
+        for (var i = 0; i < Count; i++)
+            if (known(this[i])) { _askers[i].Add(_owner.Writing); return; }
+        Add(item);
+    }
+
     internal IEnumerable<string> FirstAskers => _askers.Select(a => a.First);
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked

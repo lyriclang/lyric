@@ -485,7 +485,7 @@ public sealed partial class TypeChecker
                             _de.Report("LYR-SEM0020", Severity.Error, NodeSpan(node),
                                 $"'{name}' does not implement abstract method '{im.Name}' of interface '{iface.Name}'{implied}",
                                 new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"));
-                        else { _inheritedDefaults.Add((iface, im, implementer, self ?? SelfType(implementer), NodeSpan(node))); _result.Origins.Note("_inheritedDefaults", _currentModule); }
+                        else _result.InheritedDefaults.Add(new InheritedDefault(iface, im, implementer, self ?? SelfType(implementer), NodeSpan(node)));
                         continue; // a default method is inherited
                     }
                     var at = self ?? SelfType(implementer);
