@@ -142,8 +142,8 @@ public sealed class OriginList<T> : List<T>
         var seats = new Dictionary<(string, int), int>();
         for (var i = 0; i < items.Length; i++)
         {
-            var phase = askers[i].Phase;
-            if (askers[i].Remove(module) | declaredThere(items[i])) { seats.TryAdd((module, phase), Count); continue; }
+            var (first, phase) = (askers[i].First, askers[i].Phase);
+            if (askers[i].Remove(module) | declaredThere(items[i])) { seats.TryAdd((first, phase), Count); continue; }
             if (keys is not null && keys.TryGetValue(i, out var key)) _keys![key] = Count;
             base.Add(items[i]);
             _askers.Add(askers[i]);

@@ -104,12 +104,17 @@ public sealed class TypeResult
             list.RemoveAll(e => e.By.Remove(name) | Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl));
             if (list.Count == 0) _conformanceImpls.Remove(key);
         }
+        var withdrawn = new List<Span>();
         foreach (var (key, value) in _expansions.ToArray())
             if (value.By.Remove(name) | Declared(key.Conformer) | Written(key.Default))
+            {
                 _expansions.Remove(key);
+                if (Written(key.Default)) withdrawn.Add(key.Default.Span);
+            }
 
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with
-        ReparsedRoots.RemoveFrom(name, Written);
+        // and what a round of such an expansion parsed again: its roots lie inside the default, in the interface's file
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End));
         _modules.Remove(module);
     }
 
@@ -1101,7 +1106,8 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         var seats = new Dictionary<(string, int), int>();
         for (var i = 0; i < sites.Length; i++)
         {
-            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((module, askers[i].Phase), _sites.Count); continue; }
+            var (first, phase) = (askers[i].First, askers[i].Phase);
+            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((first, phase), _sites.Count); continue; }
             _index[sites[i]] = _sites.Count;
             _sites.Add(sites[i]);
             _askers.Add(askers[i]);

@@ -59,7 +59,22 @@ public class CheckAgainTests
         ["only"] = "import app.a { a };\n",
     }, "import app.a { a };\nimport app.only;\nfn main(): int { return a(); }\n");
 
-    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports];
+    // conformances the compiler writes for a type, in two modules, and a comparison across them
+    private static readonly Program Derived = new("derived", new()
+    {
+        ["pts"] = "pub struct Pt :: [Equatable] { pub x: int, pub y: int }\n",
+        ["rows"] = "import app.pts { Pt };\npub struct Row :: [Equatable] { pub at: Pt, pub w: int }\npub fn same(a: Row, b: Row): bool { return a == b; }\n",
+    }, "import app.pts { Pt };\nimport app.rows { Row, same };\nfn main(): int { let r = Row { at = Pt { x = 1, y = 2 }, w = 3 }; if (same(r, r)) { return 1; } return 0; }\n");
+
+    // a default that walks the fields of the conformer, which lies in another module than the interface
+    private static readonly Program Walking = new("walking", new()
+    {
+        ["counts"] = "import std.meta { fields };\npub interface Count { fn count(): int { var n = 0; comptime for (f in fields<Self>()) { if (this.[f] == this.[f]) { n = n + 1; } } return n; } }\npub fn total(c: Count): int { return c.count(); }\n",
+        ["rec"] = "import app.counts { Count };\npub struct Rec :: [Count] { pub a: int, pub b: int }\n",
+        ["rec2"] = "import app.counts { Count };\npub struct Rec2 :: [Count] { pub a: int }\n",
+    }, "import app.counts { total };\nimport app.rec { Rec };\nimport app.rec2 { Rec2 };\nfn main(): int { return total(Rec { a = 1, b = 2 }) + total(Rec2 { a = 1 }); }\n");
+
+    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports, Derived, Walking];
 
     public static IEnumerable<object[]> Cases() =>
         Programs.SelectMany(p => p.Modules.Keys.Append("main").Select(m => new object[] { p.Name, m }));
@@ -111,6 +126,7 @@ public class CheckAgainTests
         var whole = Compile(program, null);
         var again = Compile(program, module);
         Assert.Equal(whole.C, again.C);
-        Assert.Equal(whole.Lists, again.Lists);
+        for (var i = 0; i < whole.Lists.Length; i++)
+            Assert.Equal(whole.Lists[i].Split('|'), again.Lists[i].Split('|'));
     }
 }

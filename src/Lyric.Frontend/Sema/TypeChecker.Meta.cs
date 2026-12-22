@@ -564,6 +564,7 @@ public sealed partial class TypeChecker
             var family = IsFamily(iface);
             _familyExpanding = family ? iface.Name : null;
             (_currentModule, _selfAs, _metaIface) = (SeesConformer(iface) ? conformer.Home : iface.Home, (selfParam, self), null);
+            _result.Writing = conformer.Home; // what the expansion writes is the conformer's, whichever module's names its check saw
             var at = conformer.Declaration is INamedDecl named ? named.NameSpan : conformer.Declaration?.Span ?? member.Span;
             var ifaceName = iface.Name;
             var conformerName = conformer.Name;

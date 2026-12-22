@@ -32,4 +32,24 @@ internal static class ResultContainers
             yield return (module?.FullName ?? "", entries);
         }
     }
+
+    /// <summary>Every entry of every table of every container, as the table, the key and the value the table holds for it (null for a set),
+    /// to say whether a later check wrote the entry again.</summary>
+    public static IEnumerable<(string Module, string Table, object Key, object? Value)> Held(TypeResult result)
+    {
+        var index = typeof(TypeResult).GetField("_modules", Any)!.GetValue(result)!;
+        var containers = (IEnumerable)index.GetType().GetMethod("InOrder", Any)!.Invoke(index, null)!;
+        foreach (var container in containers)
+        {
+            var module = (ModuleSymbol?)container.GetType().GetProperty("Module", Any)!.GetValue(container);
+            foreach (var table in container.GetType().GetFields(Any).Where(f => !f.Name.StartsWith('<')))
+                foreach (var entry in (IEnumerable)table.GetValue(container)!)
+                {
+                    var pair = entry!.GetType() is { IsGenericType: true } t && t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>);
+                    yield return (module?.FullName ?? "", table.Name,
+                        pair ? entry.GetType().GetProperty("Key")!.GetValue(entry)! : entry,
+                        pair ? entry.GetType().GetProperty("Value")!.GetValue(entry) : null);
+                }
+        }
+    }
 }
