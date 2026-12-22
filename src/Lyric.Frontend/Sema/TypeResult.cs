@@ -17,6 +17,10 @@ public sealed class TypeResult
     ///. <c>null</c> outside any module's check.</summary>
     public ModuleSymbol? Writing { get; set; }
 
+    /// <summary>The pass of the check that is writing now, counted from the first: where in a program-wide list a module's entry stands
+    /// is the pass first and the module's place in the order second.</summary>
+    internal int Phase { get; set; }
+
     /// <summary>Which module's check wrote each entry of the program's tables.</summary>
     public ResultOrigins Origins { get; } = new();
 
@@ -107,6 +111,18 @@ public sealed class TypeResult
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with
         ReparsedRoots.RemoveFrom(name, Written);
         _modules.Remove(module);
+    }
+
+    /// <summary>The module taken out has been checked again: the lists that kept its places let them go.</summary>
+    internal void Settle()
+    {
+        ComptimeSites.Settle();
+        Exports.Settle();
+        CHeaderTypes.Settle();
+        ReparsedRoots.Settle();
+        InheritedDefaults.Settle();
+        AskedInterfaces.Settle();
+        ExportSymbols.Settle();
     }
 
     public TypeResult(TypeResult? parent = null)
@@ -1051,14 +1067,27 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
 
     public ComptimeExpr this[int index] => _sites[index];
 
+    // where the sites of a module that was taken out stood: they come back there when it is checked again
+    private Dictionary<(string, int), int>? _seats;
+
     public void Add(ComptimeExpr site)
     {
-        if (_index.TryAdd(site, _sites.Count))
+        if (_index.ContainsKey(site)) return;
+        var asker = _owner.Writing?.FullName ?? ResultOrigins.None;
+        var at = _sites.Count;
+        if (_seats is not null && _seats.TryGetValue((asker, _owner.Phase), out var seat))
         {
-            _sites.Add(site);
-            _askers.Add(new Askers(_owner.Writing?.FullName ?? ResultOrigins.None));
+            at = seat;
+            foreach (var other in _seats.Keys.ToArray()) if (_seats[other] >= at) _seats[other]++;
+            foreach (var key in _index.Keys.ToArray()) if (_index[key] >= at) _index[key]++;
         }
+        _index[site] = at;
+        _sites.Insert(at, site);
+        _askers.Insert(at, new Askers(asker, _owner.Phase));
     }
+
+    /// <summary>The module is checked again: its sites have come back.</summary>
+    internal void Settle() => _seats = null;
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
     /// for; the rest keeps its order, and is numbered again.</summary>
@@ -1069,13 +1098,15 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         _sites.Clear();
         _askers.Clear();
         _index.Clear();
+        var seats = new Dictionary<(string, int), int>();
         for (var i = 0; i < sites.Length; i++)
         {
-            if (askers[i].Remove(module) | declaredThere(sites[i])) continue;
+            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((module, askers[i].Phase), _sites.Count); continue; }
             _index[sites[i]] = _sites.Count;
             _sites.Add(sites[i]);
             _askers.Add(askers[i]);
         }
+        if (seats.Count > 0) _seats = seats;
     }
 
     /// <summary>The parent's sites in its order, with the askers it recorded.</summary>

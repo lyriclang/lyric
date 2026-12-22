@@ -236,6 +236,7 @@ public static class SourceCompiler
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
             cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report,
             queryMarker: options.IdeQuery ? options.QueryMarker : null);
+        if (options.CheckAgain is { } again) types = again(compilation, binding, diagnostics, types);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
@@ -875,6 +876,10 @@ public sealed record CompilerOptions
     /// <see cref="CompileResult.Seed"/> of <see cref="SourceCompiler.CheckProject"/>. Read by an
     /// <see cref="IdeQuery"/> only: the modules the queried module imports are taken from it.</summary>
     public PackageSeed? PackageSeed { get; init; }
+
+    /// <summary>Given what the check made: the result the compiler goes on with. A caller that takes modules out of the result and
+    /// checks them again returns the result it ends with; the proof that a module can be checked alone is such a caller.</summary>
+    public Func<Compilation, BindingResult, DiagnosticEngine, TypeResult, TypeResult>? CheckAgain { get; init; }
 
     /// <summary>An editor's cap on the budget of each <c>comptime</c> site, below the program's own
     /// (<see cref="ComptimeBudget"/>): a site of the program that runs out of it stays without a

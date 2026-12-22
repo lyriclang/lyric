@@ -1,0 +1,116 @@
+using Lyric.AST;
+using Lyric.Compiler;
+using Lyric.Resolver;
+using Lyric.Sema;
+using Lyric5.Compiler;
+
+namespace Lyric5.Tests;
+
+/// <summary>
+/// A module can be taken out of a checked program and checked again: the program that comes out is the one a check of the whole
+/// makes — the same C, byte for byte, and the program's ordered lists in the same order — whichever module it was.
+/// </summary>
+public class CheckAgainTests
+{
+    private sealed record Program(string Name, Dictionary<string, string> Modules, string Main);
+
+    // an extend block in a module that owns neither the type nor the interface
+    private static readonly Program Foreign = new("foreign", new()
+    {
+        ["shapes"] = "pub struct Sq { pub side: int }\n",
+        ["areas"] = "pub interface Area { fn area(): int; }\npub fn total(a: Area): int { return a.area() + 1; }\n",
+        ["ext"] = "import app.shapes { Sq };\nimport app.areas { Area };\nextend Sq :: [Area] { fn area(): int { return this.side * this.side; } }\n",
+    }, "import app.shapes { Sq };\nimport app.areas { total };\nimport app.ext;\nfn main(): int { return total(Sq { side = 3 }); }\n");
+
+    // a generic type instanced in two modules, once the same and once not
+    private static readonly Program Generic = new("generic", new()
+    {
+        ["pairs"] = "pub struct Pair<T> { pub a: T, pub b: T }\npub fn first<T>(p: Pair<T>): T { return p.a; }\npub fn count<T>(p: Pair<T>): int { return 2; }\n",
+        ["one"] = "import app.pairs { Pair, first };\npub fn one(): int { return first(Pair<int> { a = 1, b = 2 }); }\n",
+        ["two"] = "import app.pairs { Pair, first, count };\npub fn two(): int { return first(Pair<int> { a = 3, b = 4 }) + count(Pair<bool> { a = true, b = false }); }\n",
+    }, "import app.one { one };\nimport app.two { two };\nfn main(): int { return one() + two(); }\n");
+
+    // two modules that export, over a type both write into the header
+    private static readonly Program Exporting = new("exporting", new()
+    {
+        ["ctypes"] = "@Layout(C) pub struct Pt { pub x: int32, pub y: int32 }\n",
+        ["ea"] = "import app.ctypes { Pt };\n@Export pub fn aNorm(p: Pt): int32 { return p.x + p.y; }\n",
+        ["eb"] = "import app.ctypes { Pt };\n@Export pub fn bNorm(p: Pt): int32 { return p.x - p.y; }\n",
+    }, "import app.ea;\nimport app.eb;\nfn main(): int { return 0; }\n");
+
+    // a default of an interface, taken by a conformer of another module
+    private static readonly Program Default = new("default", new()
+    {
+        ["iface"] = "pub interface Twice { fn one(): int; fn two(): int { return this.one() + this.one(); } }\npub fn useTwice(t: Twice): int { return t.two(); }\n",
+        ["conf"] = "import app.iface { Twice };\npub struct Cell { pub v: int }\nextend Cell :: [Twice] { fn one(): int { return this.v; } }\n",
+    }, "import app.iface { useTwice };\nimport app.conf { Cell };\nfn main(): int { return useTwice(Cell { v = 2 }); }\n");
+
+    // a comptime site in a module, one in another, and a binding read across
+    private static readonly Program Comptime = new("comptime", new()
+    {
+        ["k"] = "pub let base: int = comptime (1 + 2);\npub fn four(): int { return comptime 4; }\n",
+        ["use"] = "import app.k { base, four };\npub fn five(): int { return base + four() + comptime 5; }\n",
+    }, "import app.use { five };\nfn main(): int { return five(); }\n");
+
+    // a module that imports and nothing else
+    private static readonly Program Imports = new("imports", new()
+    {
+        ["a"] = "pub fn a(): int { return 1; }\n",
+        ["only"] = "import app.a { a };\n",
+    }, "import app.a { a };\nimport app.only;\nfn main(): int { return a(); }\n");
+
+    private static readonly Program[] Programs = [Foreign, Generic, Exporting, Default, Comptime, Imports];
+
+    public static IEnumerable<object[]> Cases() =>
+        Programs.SelectMany(p => p.Modules.Keys.Append("main").Select(m => new object[] { p.Name, m }));
+
+    private sealed record Made(string C, string[] Lists);
+
+    private static string[] ListsOf(TypeResult types) =>
+    [
+        string.Join("|", types.ComptimeSites.Select(s => $"{s.Span.File.Value}:{s.Span.Start}")),
+        string.Join("|", types.Exports.Select(e => e.Symbol)),
+        string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
+        string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
+    ];
+
+    private static Made Compile(Program program, string? again)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "again-" + program.Name);
+        Directory.CreateDirectory(dir);
+        foreach (var (name, text) in program.Modules) File.WriteAllText(Path.Combine(dir, name + ".lyr"), text);
+        string[]? lists = null;
+        var options = new CompilerOptions
+        {
+            StdlibRoot = TestCompiler.Stdlib,
+            PackageRoots = new Dictionary<string, string> { ["app"] = dir },
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                if (again is not null)
+                {
+                    var module = comp.Modules.Single(m => m.FullName == "app." + again);
+                    types.RemoveFrom(module);
+                    types = new TypeChecker(comp, binding, de, scope: new HashSet<ModuleSymbol> { module }, continuing: types).Check();
+                }
+                lists = ListsOf(types);
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromBuffer("main.lyr", program.Main, TestCompiler.Module), options);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ok && result.Ir is not null, rendered.ToString());
+        return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, TestCompiler.Stdlib)), lists!);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void A_module_taken_out_and_checked_again_leaves_the_program_as_it_was(string name, string module)
+    {
+        var program = Programs.Single(p => p.Name == name);
+        var whole = Compile(program, null);
+        var again = Compile(program, module);
+        Assert.Equal(whole.C, again.C);
+        Assert.Equal(whole.Lists, again.Lists);
+    }
+}
