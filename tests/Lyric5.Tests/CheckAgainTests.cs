@@ -96,6 +96,8 @@ public class CheckAgainTests
         string.Join("|", types.Exports.Select(e => e.Symbol)),
         string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
         string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
+        // how much each program table holds, once the check is over: the lowering asks again what it needs, so the C cannot say
+        string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
 
     private static Made Compile(Program program, string? again)
