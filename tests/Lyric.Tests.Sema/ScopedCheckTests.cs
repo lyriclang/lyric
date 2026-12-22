@@ -19,7 +19,7 @@ public class ScopedCheckTests
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
 
     /// <summary>The module of each pass, and the code that pass gives it.</summary>
-    private static readonly (string Pass, string Source, string Code)[] Cases =
+    internal static readonly (string Pass, string Source, string Code)[] Cases =
     [
         ("body", "fn f(): int { return \"s\"; }", "LYR-SEM0001"),
         ("bounds", "struct Sth { x: int }\ninterface Bad { type A :: [Sth]; }", "LYR-SEM0078"),
@@ -36,7 +36,7 @@ public class ScopedCheckTests
 
     public static IEnumerable<object[]> Passes => Cases.Select(c => new object[] { c.Pass });
 
-    private static (Compilation Comp, DiagnosticEngine De, Dictionary<string, ModuleSymbol> Modules) Program()
+    internal static (Compilation Comp, DiagnosticEngine De, Dictionary<string, ModuleSymbol> Modules) Program()
     {
         var sm = new SourceManager();
         var de = new DiagnosticEngine(sm);

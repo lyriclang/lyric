@@ -8,6 +8,25 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     private readonly SourceManager _sourceManager = sourceManager ?? throw new ArgumentNullException(nameof(sourceManager));
     
     private readonly List<Diagnostic> _diagnostics = new();
+    // the home of each diagnostic, in step with the list: the module whose check said it, or none
+    private readonly List<string?> _homes = new();
+
+    /// <summary>Names the module whose check is reporting now (the checker sets it); a diagnostic is kept with its home, so that a module
+    /// checked again can take back what it said (<see cref="TakeBack"/>).</summary>
+    public Func<string?>? HomeOf { get; set; }
+
+    /// <summary>Takes back what the check of <paramref name="module"/> said; what no module's check said (the parser's, the resolver's)
+    /// and what other modules' checks said stays. Says how many.</summary>
+    public int TakeBack(string module)
+    {
+        var taken = 0;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_homes[i] == module) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); taken++; }
+        return taken;
+    }
+
+    /// <summary>The module whose check said the diagnostic at <paramref name="index"/>, <c>null</c> where no module's did.</summary>
+    public string? HomeAt(int index) => _homes[index];
     
     public int Count => Diagnostics.Count;
     public int ErrorCount => Diagnostics.Count(d => d.Severity == Severity.Error);
@@ -88,6 +107,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         // twice checks the written node twice, and its one mistake is one.
         if (_diagnostics.Any(d => Same(d, diagnostic))) return;
         _diagnostics.Add(diagnostic);
+        _homes.Add(HomeOf?.Invoke());
     }
 
     private static bool Same(Diagnostic a, Diagnostic b) => a.Equals(b);
@@ -149,8 +169,11 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
 
     /// <summary>Takes back the warnings, notes and hints <paramref name="allowed"/> says yes to
     /// (<c>@Allow</c>, <c>[lints] allow</c>); an error stays.</summary>
-    public void Suppress(Func<Diagnostic, bool> allowed) =>
-        _diagnostics.RemoveAll(d => d.Severity != Severity.Error && allowed(d));
+    public void Suppress(Func<Diagnostic, bool> allowed)
+    {
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_diagnostics[i].Severity != Severity.Error && allowed(_diagnostics[i])) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); }
+    }
 
     /// <summary>Puts each warning, note and hint through <paramref name="revise"/> (spec 16 §5: a
     /// lint's level): <c>null</c> takes it back, another diagnostic stands in its place — a denied
@@ -161,7 +184,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         {
             if (_diagnostics[i].Severity == Severity.Error) continue;
             if (revise(_diagnostics[i]) is { } kept) _diagnostics[i] = kept;
-            else _diagnostics.RemoveAt(i);
+            else { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); }
         }
     }
 

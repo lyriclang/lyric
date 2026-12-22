@@ -1,3 +1,4 @@
+using Lyric.Core;
 using Lyric.AST;
 using Lyric.Compiler;
 using Lyric.Resolver;
@@ -99,12 +100,14 @@ public class CheckAgainTests
 
     private sealed record Made(string C, string[] Lists, int SeatBreaks);
 
-    private static string[] ListsOf(TypeResult types) =>
+    private static string[] ListsOf(TypeResult types, DiagnosticEngine de) =>
     [
         string.Join("|", types.ComptimeSites.Select(s => $"{s.Span.File.Value}:{s.Span.Start}")),
         string.Join("|", types.Exports.Select(e => e.Symbol)),
         string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
         string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
+        // what was said, the same engine's, in the order the renderer gives it
+        string.Join("|", de.SortedSnapshot().Select(d => $"{d.Code}@{d.Span.File.Value}:{d.Span.Start}")),
         // how much each program table holds, once the check is over: the lowering asks again what it needs, so the C cannot say
         string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
@@ -125,10 +128,10 @@ public class CheckAgainTests
                 if (again.Length > 0)
                 {
                     var modules = again.Select(a => comp.Modules.Single(m => m.FullName == "app." + a)).ToArray();
-                    foreach (var module in modules) types.RemoveFrom(module);
+                    foreach (var module in modules) { types.RemoveFrom(module); de.TakeBack(module.FullName); }
                     types = new TypeChecker(comp, binding, de, scope: modules.ToHashSet(), continuing: types).Check();
                 }
-                lists = ListsOf(types);
+                lists = ListsOf(types, de);
                 seatBreaks = types.SeatBreaks;
                 return types;
             },

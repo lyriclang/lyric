@@ -358,6 +358,9 @@ public sealed partial class TypeChecker
     {
         var previousTypes = t_activeTypes;
         t_activeTypes = _result;
+        // what is said while a module is being checked is that module's: a recheck of it takes it back
+        var previousHome = _de.HomeOf;
+        _de.HomeOf = () => _result.Writing?.FullName;
         try
         {
             return CheckInner();
@@ -377,6 +380,7 @@ public sealed partial class TypeChecker
         finally
         {
             t_activeTypes = previousTypes;
+            _de.HomeOf = previousHome;
             CompilerPosition.End();
         }
     }

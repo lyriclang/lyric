@@ -60,9 +60,11 @@ internal sealed class FlowAnalyzer
         foreach (var module in _comp.Modules)
         {
             if (_comp.IsCached(module) || _scope is not null && !_scope.Contains(module)) continue;
+            _types.Writing = module; // what is said of the module's functions is the module's
             foreach (var decl in _comp.AstOf(module).Declarations)
                 AnalyzeDecl(decl);
         }
+        _types.Writing = null;
     }
 
     private void AnalyzeDecl(Decl decl)

@@ -1672,6 +1672,15 @@ public sealed partial class TypeChecker
     /// <summary>Every callee a call names: an 'inline fn' is called, never a value.</summary>
     private readonly HashSet<Expr> _callees = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Says something at a place of a module's own file, whichever pass says it: it is that module's.</summary>
+    private void SayAt(Span at, Action say)
+    {
+        var saved = _result.Writing;
+        _result.Writing = _comp.Modules.FirstOrDefault(m => _comp.AstOf(m).Span.File == at.File) ?? saved;
+        try { say(); }
+        finally { _result.Writing = saved; }
+    }
+
     /// <summary>
     /// What an <c>inline fn</c> asks, once every body is checked:
     /// <list type="bullet">
@@ -1687,8 +1696,8 @@ public sealed partial class TypeChecker
         foreach (var (node, symbol) in _result.OwnReferencesIn(_scope))
             if (symbol is FunctionSymbol { Declaration: FunctionDecl { IsInline: true } } called && node is Expr used
                 && !_callees.Contains(used))
-                _de.Report("LYR-SEM0183", Severity.Error, used.Span,
-                    $"'{called.Name}' is an inline function: it is called, and set in place there — it is no value");
+                SayAt(used.Span, () => _de.Report("LYR-SEM0183", Severity.Error, used.Span,
+                    $"'{called.Name}' is an inline function: it is called, and set in place there — it is no value"));
         var inlines = new List<FunctionDecl>();
         foreach (var module in _comp.Modules)
         {
@@ -1717,7 +1726,7 @@ public sealed partial class TypeChecker
                         : CoroutineShape.YieldsIn(fn.Body) ? "its body yields: a coroutine's body runs where it is pulled, not where it is called"
                         : null;
                     if (why is null) inlines.Add(fn);
-                    else if (ChecksFile(fn.NameSpan.File)) _de.Report("LYR-SEM0184", Severity.Error, fn.NameSpan, $"'{fn.Name}' cannot be inline — {why}");
+                    else if (ChecksFile(fn.NameSpan.File)) SayAt(fn.NameSpan, () => _de.Report("LYR-SEM0184", Severity.Error, fn.NameSpan, $"'{fn.Name}' cannot be inline — {why}"));
                 }
             }
         }
@@ -1739,8 +1748,8 @@ public sealed partial class TypeChecker
                     && ChecksFile(id.Span.File)
                     && !(parent is CallExpr c && ReferenceEquals(c.Callee, id))
                     && !(parent is CallExpr passed && InlineOf(TargetSymbol(passed.Callee)) is not null))
-                    _de.Report("LYR-SEM0181", Severity.Error, id.Span,
-                        $"'{id.Name}' is set in place at every call of '{fn.Name}' — it is called here, not kept, returned or captured");
+                    SayAt(id.Span, () => _de.Report("LYR-SEM0181", Severity.Error, id.Span,
+                        $"'{id.Name}' is set in place at every call of '{fn.Name}' — it is called here, not kept, returned or captured"));
                 foreach (var child in AstChildren.Of(node)) Walk(child, node);
             }
             Walk(fn.Body!, fn);
@@ -1755,8 +1764,8 @@ public sealed partial class TypeChecker
             {
                 if (state.GetValueOrDefault(to) == 1)
                 {
-                    if (ChecksFile(at.Span.File)) _de.Report("LYR-SEM0182", Severity.Error, at.Span,
-                        $"'{to.Name}' is an inline function this call reaches again — it would be set in place without end");
+                    if (ChecksFile(at.Span.File)) SayAt(at.Span, () => _de.Report("LYR-SEM0182", Severity.Error, at.Span,
+                        $"'{to.Name}' is an inline function this call reaches again — it would be set in place without end"));
                 }
                 else if (state.GetValueOrDefault(to) == 0) Visit(to);
             }
