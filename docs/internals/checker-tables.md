@@ -502,6 +502,11 @@ module being written, `TypeResult.Writing`; the flow analysis and the program-wi
 at). `TakeBack(module)` takes back what the module's check said, and what no module's check said (the parser's, the resolver's) and what
 other modules said stays. A caller that takes a module out of a result takes its diagnostics back with it; the checker that goes on says them
 again, and what comes out is what the whole check said (`DiagnosticHomeTests`, and the same comparison in the proof tests).
+A diagnostic that two modules say at one place with one text is kept once (`Report` drops an equal one) and has both modules as homes,
+so it goes only when neither says it any more; one said outside any module's check has no home to lose and stays. The order of the list
+is not the order of the output: every render goes through `SortedSnapshot`, a total order (file, span, code, severity, message), so a
+diagnostic made again by a recheck, which stands last in the list, is printed where the whole check printed it. The proof compares the
+sorted lists. (An editor reading the list itself should sort too.)
 
 *The proof at whole packages* (`PackageProofTests`): the program of the standard library, the `jsonserver` example, and the packages that
 `LYRIC_PROOF_PACKAGES` names (`dir|program`, separated by `;`; the large package is run so and is not named anywhere). From each compile the
