@@ -601,9 +601,6 @@ public sealed partial class TypeChecker
         return LyrType.Bool;
     }
 
-    /// <summary>The interfaces a type test or a type pattern asks about (05 §9 rules 2, 5).</summary>
-    private readonly List<LyrType> _askedInterfaces = new();
-
     /// <summary>
     /// For each interface a type test asks about, the conformances a blanket's or a shape's block
     /// gives it, recorded for every type an expression of the program has (05 §9 rule 2): a value
@@ -612,10 +609,21 @@ public sealed partial class TypeChecker
     /// </summary>
     private void RecordAskedConformances()
     {
-        if (_askedInterfaces.Count == 0) return;
+        if (_result.AskedInterfaces.Count == 0) return;
+        var asked = _result.AskedInterfaces.ToArray();
+        // the types of the modules this run checks against every interface asked; the types of the others only against the
+        // interfaces a module of this run asked, since what they were asked of the rest is answered already
+        AskConformances(_result.ExpressionTypesIn(_scope), asked);
+        if (_scope is not null)
+            AskConformances(_result.ExpressionTypesOutside(_scope), _result.AskedInterfaces.AskedBy(_scope.Select(m => m.FullName).ToHashSet(StringComparer.Ordinal)).ToArray());
+    }
+
+    private void AskConformances(IEnumerable<(ModuleSymbol? Module, LyrType Type)> types, IReadOnlyList<LyrType> asked)
+    {
+        if (asked.Count == 0) return;
         var byName = new Dictionary<string, List<LyrType>>(StringComparer.Ordinal);
-        var held = new List<LyrType>();
-        foreach (var type in _result.ExpressionTypes)
+        var held = new List<(ModuleSymbol? Module, LyrType Type)>();
+        foreach (var (module, type) in types)
         {
             if (!(TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Class or TypeSymbolKind.Enum }
                   || BoxesAsBuiltin(type))
@@ -624,13 +632,18 @@ public sealed partial class TypeChecker
             if (!byName.TryGetValue(shown, out var same)) byName[shown] = same = new List<LyrType>();
             if (same.Any(known => LyrType.Equal(known, type))) continue;
             same.Add(type);
-            held.Add(type);
+            held.Add((module, type));
         }
+        // each answer is the asker's whose expression has the type: the module a recheck of it asks again
         using (_de.Mute())
-            foreach (var asked in _askedInterfaces)
-                if (TypeFacts.SymbolOf(asked) is { } iface)
-                    foreach (var type in held)
-                        Satisfies(type, iface, asked);
+            foreach (var ask in asked)
+                if (TypeFacts.SymbolOf(ask) is { } iface)
+                    foreach (var (module, type) in held)
+                    {
+                        _result.Writing = module;
+                        Satisfies(type, iface, ask);
+                    }
+        _result.Writing = null;
     }
 
     /// <summary>What a value behind an interface can be: a struct, a class, an enum, a built-in
@@ -639,9 +652,8 @@ public sealed partial class TypeChecker
     {
         // an interface asked about: the conformances blocks give it are recorded for every type a
         // value of the program has (RecordAskedConformances)
-        if (TypeFacts.KindOf(target) == TypeSymbolKind.Interface
-            && !_askedInterfaces.Any(known => LyrType.Equal(known, target)))
-            { _askedInterfaces.Add(target); _result.Origins.Note("_askedInterfaces", _currentModule); }
+        if (TypeFacts.KindOf(target) == TypeSymbolKind.Interface)
+            _result.AskedInterfaces.AddDistinct(known => LyrType.Equal(known, target), target);
         switch (target)
         {
             case TypeParamType tp:

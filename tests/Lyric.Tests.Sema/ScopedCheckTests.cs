@@ -10,7 +10,8 @@ namespace Lyric.Tests.Sema;
 /// with a module that makes it say something: it says it when the module is in the set, and not when only another is.
 /// Five passes read tables a fresh result holds nothing of another module in: the flow analysis, the first loop of the inline check
 /// (the references of the result), the expansion of inherited defaults, the probe of implicit blocks, and the asked conformances.
-/// They are shown with a result that is carried on, once the checker can be given one.
+/// A result that is carried on holds the other modules' tables, so every pass is shown a second time: the whole program is checked, the
+/// modules of the set are taken out of the result, and the checker that goes on says (to an engine of its own) only what lies in them.
 /// </summary>
 public class ScopedCheckTests
 {
@@ -46,11 +47,19 @@ public class ScopedCheckTests
         return (comp, de, comp.Modules.ToDictionary(m => m.FullName));
     }
 
-    private static List<(string Module, string Code)> Said(string[]? scope)
+    private static List<(string Module, string Code)> Said(string[]? scope, bool carriedOn = false)
     {
         var (comp, de, modules) = Program();
         IReadOnlySet<ModuleSymbol>? set = scope is null ? null : scope.Select(n => modules[n]).ToHashSet();
-        new TypeChecker(comp, comp.Resolve(), de, scope: set).Check();
+        var binding = comp.Resolve();
+        if (carriedOn)
+        {
+            var whole = new TypeChecker(comp, binding, de).Check();
+            foreach (var module in set!) whole.RemoveFrom(module);
+            de = new DiagnosticEngine(comp.Sources);
+            new TypeChecker(comp, binding, de, scope: set, continuing: whole).Check();
+        }
+        else new TypeChecker(comp, binding, de, scope: set).Check();
         var byFile = modules.Values.ToDictionary(m => comp.AstOf(m).Span.File, m => m.FullName);
         return de.Diagnostics.Where(d => d.Severity == Severity.Error && byFile.ContainsKey(d.Span.File))
             .Select(d => (byFile[d.Span.File], d.Code)).ToList();
@@ -78,5 +87,48 @@ public class ScopedCheckTests
     public void A_module_that_says_nothing_leaves_every_pass_silent()
     {
         Assert.Empty(Said(["main"]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Passes))]
+    public void A_pass_of_a_result_carried_on_says_what_it_finds_in_a_module_of_the_set_and_in_no_other(string pass)
+    {
+        var code = Cases.Single(c => c.Pass == pass).Code;
+        var said = Said([pass], carriedOn: true);
+        Assert.Contains((pass, code), said);
+        Assert.DoesNotContain(said, s => s.Module != pass);
+    }
+
+    [Fact]
+    public void A_module_that_says_nothing_leaves_every_pass_of_a_result_carried_on_silent()
+    {
+        Assert.Empty(Said(["main"], carriedOn: true));
+    }
+
+    /// <summary>What no pass of the set may touch: of every module out of the set, each entry of each table is still the one it was
+    /// — the same key, and a value that is the same object — after the checker that goes on has finished.</summary>
+    [Theory]
+    [MemberData(nameof(Passes))]
+    public void A_checker_that_goes_on_does_not_write_again_what_lies_outside_its_set(string pass)
+    {
+        var (comp, de, modules) = Program();
+        var binding = comp.Resolve();
+        var whole = new TypeChecker(comp, binding, de).Check();
+        var set = new HashSet<ModuleSymbol> { modules[pass] };
+        foreach (var module in set) whole.RemoveFrom(module);
+        var before = ResultContainers.Held(whole).Where(e => e.Module != pass).ToList();
+        new TypeChecker(comp, binding, new DiagnosticEngine(comp.Sources), scope: set, continuing: whole).Check();
+        var after = ResultContainers.Held(whole).Where(e => e.Module != pass).ToList();
+
+        Assert.NotEmpty(before);
+        Assert.Equal(before.Count, after.Count);
+        // nodes are records, equal where their text is: the entries are compared one by one, in the order the tables keep
+        for (var i = 0; i < before.Count; i++)
+        {
+            var (module, table, key, value) = before[i];
+            Assert.True(after[i].Module == module && after[i].Table == table && ReferenceEquals(after[i].Key, key), $"{module}.{table} lost an entry");
+            Assert.True(value is null || (value.GetType().IsValueType ? Equals(value, after[i].Value) : ReferenceEquals(value, after[i].Value)),
+                $"{module}.{table}: an entry outside the set was written again");
+        }
     }
 }

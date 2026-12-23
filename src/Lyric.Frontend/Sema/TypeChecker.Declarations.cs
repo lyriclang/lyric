@@ -749,7 +749,7 @@ public sealed partial class TypeChecker
                                 $"the block on '{name}' does not implement abstract method '{im.Name}' of interface '{iface.Name}'{implied}",
                                 new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"));
                         else if (self is { } shapeType && TypeFacts.SymbolOf(shapeType) is { } shape)
-                            { _inheritedDefaults.Add((iface, im, shape, shapeType, NodeSpan(node))); _result.Origins.Note("_inheritedDefaults", _currentModule); }
+                            _result.InheritedDefaults.Add(new InheritedDefault(iface, im, shape, shapeType, NodeSpan(node)));
                         continue;
                     }
                     var want = (FnType)ApplyAnswers(Substitute(FnTypeOf(FnSym(iface, im.Name)!), WithSelf(subst, iface, self)),

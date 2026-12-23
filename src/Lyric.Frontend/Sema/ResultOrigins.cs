@@ -54,10 +54,15 @@ internal sealed class Askers
 {
     private readonly List<string> _modules;
 
-    internal Askers(string first) => _modules = [first];
-    internal Askers(Askers other) => _modules = [.. other._modules];
+    internal Askers(string first, int phase = 0) => (_modules, Phase) = ([first], phase);
+    internal Askers(Askers other) => (_modules, Phase) = ([.. other._modules], other.Phase);
+
+    /// <summary>The pass of the check that made the entry (<see cref="TypeResult.Phase"/>).</summary>
+    internal int Phase { get; }
 
     internal string First => _modules[0];
+
+    internal bool AnyOf(IReadOnlySet<string> modules) => _modules.Exists(modules.Contains);
 
     internal void Add(ModuleSymbol? module)
     {
@@ -81,11 +86,30 @@ public sealed class OriginList<T> : List<T>
 
     internal OriginList(TypeResult owner) => _owner = owner;
 
-    public new void Add(T item)
+    // where the entries of a module that was taken out stood: the module's entries come back there when it is checked again
+    private Dictionary<(string, int), int>? _seats;
+
+    public new void Add(T item) => Put(item);
+
+    /// <summary>Puts an element where the asking module's seat is, else at the end; says where.</summary>
+    private int Put(T item)
     {
-        base.Add(item);
-        _askers.Add(new Askers(_owner.Writing?.FullName ?? ResultOrigins.None));
+        var asker = _owner.Writing?.FullName ?? ResultOrigins.None;
+        var at = Count;
+        if (_seats is not null && _seats.TryGetValue((asker, _owner.Phase), out var seat))
+        {
+            at = seat;
+            foreach (var other in _seats.Keys.ToArray()) if (_seats[other] >= at) _seats[other]++;
+            if (_keys is not null)
+                foreach (var key in _keys.Keys.ToArray()) if (_keys[key] >= at) _keys[key]++;
+        }
+        base.Insert(at, item);
+        _askers.Insert(at, new Askers(asker, _owner.Phase));
+        return at;
     }
+
+    /// <summary>The module is checked again: its entries have come back, and a later check of it is a first one.</summary>
+    internal void Settle() => _seats = null;
 
     /// <summary>Adds an element the program holds once: a later module that asks for the same
     /// <paramref name="key"/> becomes one more asker of the first one's element.</summary>
@@ -93,11 +117,22 @@ public sealed class OriginList<T> : List<T>
     {
         _keys ??= new Dictionary<string, int>(StringComparer.Ordinal);
         if (_keys.TryGetValue(key, out var at)) { _askers[at].Add(_owner.Writing); return; }
-        _keys[key] = Count;
+        _keys[key] = Put(item);
+    }
+
+    /// <summary>Adds an element the program holds once, known by <paramref name="known"/>: a module that asks for it again becomes
+    /// one more asker of the element that is there.</summary>
+    internal void AddDistinct(Func<T, bool> known, T item)
+    {
+        for (var i = 0; i < Count; i++)
+            if (known(this[i])) { _askers[i].Add(_owner.Writing); return; }
         Add(item);
     }
 
     internal IEnumerable<string> FirstAskers => _askers.Select(a => a.First);
+
+    /// <summary>The elements one of the modules asked for.</summary>
+    internal IEnumerable<T> AskedBy(IReadOnlySet<string> modules) => this.Where((_, i) => _askers[i].AnyOf(modules));
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
     /// for; the rest keeps its order.</summary>
@@ -109,13 +144,16 @@ public sealed class OriginList<T> : List<T>
         base.Clear();
         _askers.Clear();
         _keys?.Clear();
+        var seats = new Dictionary<(string, int), int>();
         for (var i = 0; i < items.Length; i++)
         {
-            if (askers[i].Remove(module) | declaredThere(items[i])) continue;
+            var (first, phase) = (askers[i].First, askers[i].Phase);
+            if (askers[i].Remove(module) | declaredThere(items[i])) { seats.TryAdd((first, phase), Count); continue; }
             if (keys is not null && keys.TryGetValue(i, out var key)) _keys![key] = Count;
             base.Add(items[i]);
             _askers.Add(askers[i]);
         }
+        if (seats.Count > 0) _seats = seats;
     }
 
     /// <summary>The elements of the parent's list, with the askers the parent recorded.</summary>

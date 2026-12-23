@@ -172,7 +172,8 @@ public sealed partial class TypeChecker
 
     public TypeChecker(Compilation comp, BindingResult binding, DiagnosticEngine de,
         CancellationToken cancellation = default, TypeResult? cachedTypes = null, ICompilerProgress? progress = null,
-        string? queryMarker = null, IReadOnlySet<ModuleSymbol>? scope = null)
+        string? queryMarker = null, IReadOnlySet<ModuleSymbol>? scope = null,
+        TypeResult? continuing = null)
     {
         _scope = scope;
         _marker = queryMarker;
@@ -181,7 +182,9 @@ public sealed partial class TypeChecker
         _binding = binding;
         _de = de;
         _progress = progress;
-        _result = new TypeResult(cachedTypes);
+        _result = continuing ?? new TypeResult(cachedTypes);
+        if (continuing is not null)
+            foreach (var claim in continuing.ExportSymbols) _exportSymbols.TryAdd(claim.Symbol, claim.At);
         _result.ResolveBlockAnswer = BlockAnswerFor;
         _result.BlockInWorld = BlockInWorld;
         _result.SourceText = comp.TextOf;
@@ -384,6 +387,9 @@ public sealed partial class TypeChecker
         var initOrder = _comp.InitializationOrder().ToList();
         var userModuleCount = initOrder.Count(Checks);
 
+        // The program's lists keep the pass an entry was made in: a module checked again puts its entries back where its pass had them.
+        _result.Phase = 0;
+
         // DEPENDENCY order, not discovery order: a module's globals are computed after those of
         // everything it imports, so an initializer may read across an import it declared itself.
         foreach (var module in initOrder)
@@ -397,6 +403,7 @@ public sealed partial class TypeChecker
         // The associated types first: every conformance's answers are read before any
         // signature that names 'T.Item' is substituted — a body may be checked before the type
         // it instantiates is declared.
+        _result.Phase = 1;
         BindAssociatedTypes();
         ProbeImplicitBlocks();
 
@@ -406,6 +413,7 @@ public sealed partial class TypeChecker
         // constant — is settled when its own declaration is checked, so checking a use first
         // asked a question nobody had answered yet, and '@Saved' without arguments failed across
         // a module line while the same code in one file compiled.
+        _result.Phase = 2;
         var checkedModules = 0;
         foreach (var module in initOrder)
         {
@@ -424,26 +432,24 @@ public sealed partial class TypeChecker
             _progress?.ModuleDone(Phase.Check, module.FullName, System.Diagnostics.Stopwatch.GetElapsedTime(moduleStarted));
         }
         _progress?.UpdateDetail("types");
+        _result.Phase = 3;
         CheckExtensionBlocks(); // extend bodies, conformance
+        _result.Phase = 4;
         CheckMethodSets();      // one name, one function per type
         CheckStaticSets();      // one constant of a name per type (05 §6)
+        _result.Phase = 5;
         ExpandMetaDefaults();
+        _result.Phase = 6;
         foreach (var asked in _metaAttributeCalls) CheckFieldAttributeQuery(asked);
         CheckInlineFunctions();
+        _result.Phase = 7;
         RecordAskedConformances();
+        _result.Phase = 8;
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
         _currentModule = null;
-        DeclareProgramTables();
         new FlowAnalyzer(_comp, _result, _de, _scope).Run(); // definite assignment
+        _result.Settle();
         return _result;
-    }
-
-    /// <summary>The sizes of the program tables the checker itself keeps, for the test that sums their origins.</summary>
-    private void DeclareProgramTables()
-    {
-        _result.Origins.Declare("_inheritedDefaults", _inheritedDefaults.Count);
-        _result.Origins.Declare("_askedInterfaces", _askedInterfaces.Count);
-        _result.Origins.Declare("_exportSymbols", _exportSymbols.Count);
     }
 
     // --- declarations ---

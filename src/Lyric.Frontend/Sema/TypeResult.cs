@@ -1,3 +1,4 @@
+using Lyric.Core;
 using Lyric.AST;
 using Lyric.Resolver;
 
@@ -16,6 +17,10 @@ public sealed class TypeResult
     ///. <c>null</c> outside any module's check.</summary>
     public ModuleSymbol? Writing { get; set; }
 
+    /// <summary>The pass of the check that is writing now, counted from the first: where in a program-wide list a module's entry stands
+    /// is the pass first and the module's place in the order second.</summary>
+    internal int Phase { get; set; }
+
     /// <summary>Which module's check wrote each entry of the program's tables.</summary>
     public ResultOrigins Origins { get; } = new();
 
@@ -29,6 +34,9 @@ public sealed class TypeResult
             ["Exports"] = Exports.Count,
             ["CHeaderTypes"] = CHeaderTypes.Count,
             ["ReparsedRoots"] = ReparsedRoots.Count,
+            ["_inheritedDefaults"] = InheritedDefaults.Count,
+            ["_askedInterfaces"] = AskedInterfaces.Count,
+            ["_exportSymbols"] = ExportSymbols.Count,
             ["_assocAnswers"] = _assocAnswers.Values.Sum(by => by.Values.Sum(list => list.Count)),
             ["_blockAnswers"] = _blockAnswers.Count,
             ["_conformanceImpls"] = _conformanceImpls.Values.Sum(list => list.Count),
@@ -42,6 +50,9 @@ public sealed class TypeResult
             ["Exports"] = Exports.FirstAskers,
             ["CHeaderTypes"] = CHeaderTypes.FirstAskers,
             ["ReparsedRoots"] = ReparsedRoots.FirstAskers,
+            ["_inheritedDefaults"] = InheritedDefaults.FirstAskers,
+            ["_askedInterfaces"] = AskedInterfaces.FirstAskers,
+            ["_exportSymbols"] = ExportSymbols.FirstAskers,
             ["_assocAnswers"] = _assocAnswers.Values.SelectMany(by => by.Values).SelectMany(list => list).Select(e => e.By.First),
             ["_blockAnswers"] = _blockAnswers.Select(e => e.By.First),
             ["_conformanceImpls"] = _conformanceImpls.Values.SelectMany(list => list).Select(e => e.By.First),
@@ -59,43 +70,66 @@ public sealed class TypeResult
     /// asked for too stays, with one asker less. What the parent holds is not touched, and neither is the compilation:
     /// its blocks go by <see cref="ExtensionRegistry.RemoveFrom"/>.
     /// </summary>
-    public void RemoveFrom(ModuleSymbol module)
+    public void RemoveFrom(ModuleSymbol module, bool withWhatNamesIt = false)
     {
         var name = module.FullName;
         bool Declared(Symbol symbol) => ReferenceEquals(_modules.Of(symbol).Module, module);
         bool Written(Node node) => ReferenceEquals(_modules.Of(node).Module, module);
         bool Block(ExtensionBlock block) => ReferenceEquals(block.Module, module);
+        // with the flag set, an entry another module asked for goes too where it names a declaration of the module
+        bool Named(bool names) => withWhatNamesIt && names;
 
         // every question of where something is declared is asked before the module's container goes
         ComptimeSites.RemoveFrom(name, Written);
         Exports.RemoveFrom(name, e => Written(e.Function));
         CHeaderTypes.RemoveFrom(name, _ => false);
+        ExportSymbols.RemoveFrom(name, _ => false);
+        AskedInterfaces.RemoveFrom(name, _ => false);
+        // a default of an interface of this module stays for the conformers of other modules: it is theirs to ask for again
+        InheritedDefaults.RemoveFrom(name, e => Declared(e.Conformer));
         Quotes.RemoveAll(Written);
 
         foreach (var (member, byConformer) in _assocAnswers.ToArray())
         {
             foreach (var (conformer, list) in byConformer.ToArray())
             {
-                list.RemoveAll(e => e.By.Remove(name) | Declared(conformer) | (e.Block is not null && Block(e.Block)));
+                list.RemoveAll(e => e.By.Remove(name) | Named(Declared(conformer) | (e.Block is not null && Block(e.Block))));
                 if (list.Count == 0) byConformer.Remove(conformer);
             }
-            if (Declared(member) || byConformer.Count == 0) _assocAnswers.Remove(member);
+            if (Named(Declared(member)) || byConformer.Count == 0) _assocAnswers.Remove(member);
         }
-        _blockAnswers.RemoveAll(e => e.By.Remove(name) | Declared(e.Member) | Block(e.Block));
-        _blockConformances.RemoveAll(e => e.By.Remove(name) | Declared(e.Iface) | Block(e.Block));
-        _witnessArguments.RemoveAll(e => e.By.Remove(name) | Declared(e.Witness));
+        _blockAnswers.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Member) | Block(e.Block)));
+        _blockConformances.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Iface) | Block(e.Block)));
+        _witnessArguments.RemoveAll(e => e.By.Remove(name) | Named(Declared(e.Witness)));
         foreach (var (key, list) in _conformanceImpls.ToArray())
         {
-            list.RemoveAll(e => e.By.Remove(name) | Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl));
+            list.RemoveAll(e => e.By.Remove(name) | Named(Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl)));
             if (list.Count == 0) _conformanceImpls.Remove(key);
         }
+        var withdrawn = new List<Span>();
         foreach (var (key, value) in _expansions.ToArray())
-            if (value.By.Remove(name) | Declared(key.Conformer) | Written(key.Default))
+            if (value.By.Remove(name) | Named(Declared(key.Conformer) | Written(key.Default)))
+            {
                 _expansions.Remove(key);
+                if (Named(Written(key.Default))) withdrawn.Add(key.Default.Span);
+            }
 
-        // the roots last but one: whose a reparsed node is, is said by the map the container leaves with
-        ReparsedRoots.RemoveFrom(name, Written);
+        // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
+        // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End));
         _modules.Remove(module);
+    }
+
+    /// <summary>The module taken out has been checked again: the lists that kept its places let them go.</summary>
+    internal void Settle()
+    {
+        ComptimeSites.Settle();
+        Exports.Settle();
+        CHeaderTypes.Settle();
+        ReparsedRoots.Settle();
+        InheritedDefaults.Settle();
+        AskedInterfaces.Settle();
+        ExportSymbols.Settle();
     }
 
     public TypeResult(TypeResult? parent = null)
@@ -105,6 +139,9 @@ public sealed class TypeResult
         Exports = new OriginList<CExport>(this);
         CHeaderTypes = new OriginList<string>(this);
         ReparsedRoots = new OriginList<Node>(this);
+        InheritedDefaults = new OriginList<InheritedDefault>(this);
+        AskedInterfaces = new OriginList<LyrType>(this);
+        ExportSymbols = new OriginList<ExportClaim>(this);
         if (parent is not null)
         {
             ComptimeSites.AddFrom(parent.ComptimeSites);
@@ -169,6 +206,15 @@ public sealed class TypeResult
     /// after the types its own fields name.</summary>
     public OriginList<string> CHeaderTypes { get; }
 
+    /// <summary>Every default a conformer takes from an interface, with the conformer as 'Self'.</summary>
+    internal OriginList<InheritedDefault> InheritedDefaults { get; }
+
+    /// <summary>The interfaces a type test or a type pattern asks about (05 §9 rules 2, 5), each once.</summary>
+    internal OriginList<LyrType> AskedInterfaces { get; }
+
+    /// <summary>The C symbols the exports claimed, each with where.</summary>
+    internal OriginList<ExportClaim> ExportSymbols { get; }
+
     /// <summary>The quotes of the program, in the order the checker met them, each
     /// with the module it stands in: the lowering numbers them for the interpreter, which builds
     /// the tree, and a free name of the content is that module's.</summary>
@@ -205,6 +251,16 @@ public sealed class TypeResult
     /// <summary>Every type an expression of the program has: what a value of an interface can hold.</summary>
     public IEnumerable<LyrType> ExpressionTypes =>
         _parent is null ? OwnTypes.Select(t => t.Value) : OwnTypes.Select(t => t.Value).Concat(_parent.ExpressionTypes);
+
+    /// <summary>The types of the expressions of the modules in <paramref name="scope"/>, each with its module; of every module for <c>null</c>.</summary>
+    internal IEnumerable<(ModuleSymbol? Module, LyrType Type)> ExpressionTypesIn(IReadOnlySet<ModuleSymbol>? scope) =>
+        _modules.InOrder().Where(t => scope is null || t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Types.Values.Select(v => (t.Module, v)))
+            .Concat(scope is null ? _parent?.ExpressionTypes.Select(v => ((ModuleSymbol?)null, v)) ?? [] : []);
+
+    /// <summary>The types of the expressions of the modules that are not in <paramref name="scope"/>, those of the parent included.</summary>
+    internal IEnumerable<(ModuleSymbol? Module, LyrType Type)> ExpressionTypesOutside(IReadOnlySet<ModuleSymbol> scope) =>
+        _modules.InOrder().Where(t => t.Module is not { } m || !scope.Contains(m)).SelectMany(t => t.Types.Values.Select(v => (t.Module, v)))
+            .Concat(_parent?.ExpressionTypes.Select(v => ((ModuleSymbol?)null, v)) ?? []);
 
     public void BindRef(Node node, Symbol symbol) => _modules.Of(node).Refs[node] = symbol;
 
@@ -1028,14 +1084,27 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
 
     public ComptimeExpr this[int index] => _sites[index];
 
+    // where the sites of a module that was taken out stood: they come back there when it is checked again
+    private Dictionary<(string, int), int>? _seats;
+
     public void Add(ComptimeExpr site)
     {
-        if (_index.TryAdd(site, _sites.Count))
+        if (_index.ContainsKey(site)) return;
+        var asker = _owner.Writing?.FullName ?? ResultOrigins.None;
+        var at = _sites.Count;
+        if (_seats is not null && _seats.TryGetValue((asker, _owner.Phase), out var seat))
         {
-            _sites.Add(site);
-            _askers.Add(new Askers(_owner.Writing?.FullName ?? ResultOrigins.None));
+            at = seat;
+            foreach (var other in _seats.Keys.ToArray()) if (_seats[other] >= at) _seats[other]++;
+            foreach (var key in _index.Keys.ToArray()) if (_index[key] >= at) _index[key]++;
         }
+        _index[site] = at;
+        _sites.Insert(at, site);
+        _askers.Insert(at, new Askers(asker, _owner.Phase));
     }
+
+    /// <summary>The module is checked again: its sites have come back.</summary>
+    internal void Settle() => _seats = null;
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
     /// for; the rest keeps its order, and is numbered again.</summary>
@@ -1046,13 +1115,16 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         _sites.Clear();
         _askers.Clear();
         _index.Clear();
+        var seats = new Dictionary<(string, int), int>();
         for (var i = 0; i < sites.Length; i++)
         {
-            if (askers[i].Remove(module) | declaredThere(sites[i])) continue;
+            var (first, phase) = (askers[i].First, askers[i].Phase);
+            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((first, phase), _sites.Count); continue; }
             _index[sites[i]] = _sites.Count;
             _sites.Add(sites[i]);
             _askers.Add(askers[i]);
         }
+        if (seats.Count > 0) _seats = seats;
     }
 
     /// <summary>The parent's sites in its order, with the askers it recorded.</summary>
@@ -1088,4 +1160,8 @@ public enum CallerPlace
 /// <summary>A function C calls (<c>@Export</c>): its declaration, the symbol C calls it by, and
 /// that symbol's declaration in C — <c>int64_t geo_add(int64_t a, int64_t b)</c>, or with
 /// <c>LyrStatus</c> where it throws.</summary>
+internal readonly record struct InheritedDefault(TypeSymbol Iface, FunctionDecl Member, TypeSymbol Conformer, LyrType Self, Span At);
+
+internal readonly record struct ExportClaim(string Symbol, Span At);
+
 public sealed record CExport(FunctionDecl Function, string Symbol, string Declaration);
