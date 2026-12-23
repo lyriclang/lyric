@@ -98,7 +98,7 @@ public static class IncrementalCheck
 
         // the passes that read the whole program, for the modules that were checked again
         Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, checkedModules.Select(m => m.FullName).ToHashSet(), hadErrors);
-        return new(types, checkedModules.Count, total, null);
+        return new(types, checkedModules.Count, total, null, said);
     }
 
     private static bool InBodies(Module parsed, IReadOnlyList<Diagnostic> said)

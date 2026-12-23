@@ -51,7 +51,19 @@ public static class CompletionProvider
 
         var file = result.EntryFile;
         if (!file.IsValid) return null;
+        return AtModelCore(model, file, text, offset, options, snippetSupport, index);
+    }
 
+    /// <summary>The completions at <paramref name="offset"/> of <paramref name="text"/> from a model that was made of the text with the
+    /// marker at the offset: what <see cref="At"/> does after it has compiled. A caller that has the model already (the check of the
+    /// last edit) takes it from here.</summary>
+    public static IReadOnlyList<CompletionItem>? AtModel(SemanticModel model, FileId file, string text, int offset, CompilerOptions options,
+        bool snippetSupport = false, WorkspaceSymbolIndex? index = null)
+        => Sanitize(AtModelCore(model, file, text, offset, options, snippetSupport, index));
+
+    private static IReadOnlyList<CompletionItem>? AtModelCore(SemanticModel model, FileId file, string text, int offset, CompilerOptions options,
+        bool snippetSupport, WorkspaceSymbolIndex? index)
+    {
         var nodes = NodeFinder.PathAt(model.Entry, file, offset);
         var from = EnclosingModule(model, file);
 
