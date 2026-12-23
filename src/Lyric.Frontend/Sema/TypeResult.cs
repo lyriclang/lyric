@@ -21,6 +21,10 @@ public sealed class TypeResult
     /// is the pass first and the module's place in the order second.</summary>
     internal int Phase { get; set; }
 
+    /// <summary>How often a module was taken out of a list where the entries one (asker, pass) had made did not stand together:
+    /// the places a recheck puts them back to hold only when they do, so a recheck is proved only where this is <c>0</c>.</summary>
+    public int SeatBreaks { get; internal set; }
+
     /// <summary>Which module's check wrote each entry of the program's tables.</summary>
     public ResultOrigins Origins { get; } = new();
 
@@ -79,8 +83,20 @@ public sealed class TypeResult
         // with the flag set, an entry another module asked for goes too where it names a declaration of the module
         bool Named(bool names) => withWhatNamesIt && names;
 
+        // a default written in the module is set in place from its text again when the module is checked again, for every conformer:
+        // what the expansion wrote about the nodes it made (the rewrites of its initializers, the members of its field reads) lies in the
+        // module's container, which goes
+        var withdrawn = new List<Span>();
+        foreach (var (key, value) in _expansions.ToArray())
+            if (value.By.Remove(name) | Written(key.Default) | Named(Declared(key.Conformer)))
+            {
+                _expansions.Remove(key);
+                if (Written(key.Default)) withdrawn.Add(key.Default.Span);
+            }
+
+        bool InWithdrawn(Node n) => withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End);
         // every question of where something is declared is asked before the module's container goes
-        ComptimeSites.RemoveFrom(name, Written);
+        ComptimeSites.RemoveFrom(name, site => Written(site) || InWithdrawn(site));
         Exports.RemoveFrom(name, e => Written(e.Function));
         CHeaderTypes.RemoveFrom(name, _ => false);
         ExportSymbols.RemoveFrom(name, _ => false);
@@ -106,17 +122,9 @@ public sealed class TypeResult
             list.RemoveAll(e => e.By.Remove(name) | Named(Declared(key.Item1) | Declared(key.Item2) | Declared(e.Impl)));
             if (list.Count == 0) _conformanceImpls.Remove(key);
         }
-        var withdrawn = new List<Span>();
-        foreach (var (key, value) in _expansions.ToArray())
-            if (value.By.Remove(name) | Named(Declared(key.Conformer) | Written(key.Default)))
-            {
-                _expansions.Remove(key);
-                if (Named(Written(key.Default))) withdrawn.Add(key.Default.Span);
-            }
-
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
         // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
-        ReparsedRoots.RemoveFrom(name, n => Written(n) || withdrawn.Exists(d => d.File == n.Span.File && d.Start <= n.Span.Start && n.Span.End <= d.End));
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n));
         _modules.Remove(module);
     }
 
@@ -1116,14 +1124,27 @@ public sealed class SiteList : IReadOnlyList<ComptimeExpr>
         _askers.Clear();
         _index.Clear();
         var seats = new Dictionary<(string, int), int>();
+        var kept = new int[sites.Length + 1];
+        var span = new Dictionary<(string, int), (int First, int Last, int Count)>();
         for (var i = 0; i < sites.Length; i++)
         {
+            kept[i] = _sites.Count;
             var (first, phase) = (askers[i].First, askers[i].Phase);
-            if (askers[i].Remove(module) | declaredThere(sites[i])) { seats.TryAdd((first, phase), _sites.Count); continue; }
+            if (askers[i].Remove(module) | declaredThere(sites[i]))
+            {
+                seats.TryAdd((first, phase), _sites.Count);
+                span[(first, phase)] = span.TryGetValue((first, phase), out var s) ? (s.First, i, s.Count + 1) : (i, i, 1);
+                continue;
+            }
             _index[sites[i]] = _sites.Count;
             _sites.Add(sites[i]);
             _askers.Add(askers[i]);
         }
+        kept[sites.Length] = _sites.Count;
+        foreach (var s in span.Values) if (s.Last - s.First + 1 != s.Count) _owner.SeatBreaks++;
+        // seats of an earlier removal that was not made good yet move to where their place is now
+        if (_seats is not null)
+            foreach (var (key, at) in _seats) seats.TryAdd(key, kept[Math.Min(at, sites.Length)]);
         if (seats.Count > 0) _seats = seats;
     }
 

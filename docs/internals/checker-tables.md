@@ -463,6 +463,22 @@ inherited default (the conformer's, whichever module's names its check sees) and
 the type). Both write under the module they are about now. The asked conformances ask the types of the modules of the run against every
 interface asked, and the types of the others against the interfaces a module of the run asked.
 
+*The seats hold only if the entries stand together.* The invariant: in a fresh check the entries of one (first asker, pass) of a list stand
+side by side. Then the module's entries taken out leave one gap, and the seat puts what the module writes again into that gap. In the pass
+over the declarations that is so because the modules are checked one after the other. In the passes over the whole program (the
+associated types and the probe, the extension blocks, the method and static sets, the asked conformances) it holds because they walk a list
+that is grouped by module: the registry of extension blocks is filled module by module in the order of the modules, the explicit blocks and
+the ones the compiler writes for a struct's header together (the resolver declares both while it declares the module). The only blocks that
+come apart are the ones for inline arrays: they are written for `std.core` after all modules, so `std.core`'s own entries would stand in two
+places. `std.core` is the loaded library and is never taken out; should a caller do it, the counter below says so.
+`OriginList.RemoveFrom` and `SiteList.RemoveFrom` check the invariant: if the entries a (first asker, pass) took out do not stand side by
+side (something that stays lies between the first and the last, or there is a gap), `TypeResult.SeatBreaks` counts up. The proof tests
+require it to be `0`, so a violation is shown at once and not first as a difference in the C. Two modules taken out one after the other
+keep their seats: the seat of the first is moved by what the second takes out.
+The proof has no program in which a module's blocks are apart (one with two `extend` blocks and a block of another module between them
+cannot be written: the resolver registers a module's blocks together); `apart` holds a module with an explicit block and one for a header
+conformance, with a second module's blocks after them, and `Two_modules_taken_out_together…` takes two modules out at once.
+
 *What `RemoveFrom` takes.* What no module but this one asked for. An entry that only names a declaration of the module and that another
 module asked for stays: the module's own recheck cannot make it again, and for a module that is checked again with the same
 declarations it is still right. `RemoveFrom(module, withWhatNamesIt: true)` takes those too, for a module whose declarations are made again;
@@ -472,6 +488,25 @@ the modules that asked for them are then to be checked again with it (which modu
 functions comes from the module's syntax tree, and the walk goes over those bodies), never at a node that was parsed again for another
 module (a meta default's expansion, `RegisterReparsed`). A module is one file, so the file decides which module a report belongs to
 (`ChecksFile`). Should parsed-again bodies ever be walked there, the check has to ask the container of the node instead of its file.
+
+*A default is set in place again with the module that writes it.* An expansion (a default of an interface set in place for a
+conformer) is made from the default's text, and what it wrote about the nodes it made (the rewrite of an initializer over infos, the member
+of a field read) lies in the container of the module the default is written in, because those nodes have no place of their own. So
+`RemoveFrom` takes the expansions of the defaults the module writes, whoever asked for them, with their sites and parsed-again roots
+(the ones that lie inside the default); the checker that goes on sets the default in place again for every conformer, because its module is
+in the set (`ExpandMetaDefaults`). Before this, a recheck of such a module left the old expansions with their types gone, and the lowering
+met an initializer without a type. The program that showed it is `building` in the proof test; the proof at whole packages found it first.
+
+*Diagnostics have a home.* `DiagnosticEngine` keeps with each diagnostic the module whose check said it (the checker names it: the
+module being written, `TypeResult.Writing`; the flow analysis and the program-wide passes name the module of the place they report
+at). `TakeBack(module)` takes back what the module's check said, and what no module's check said (the parser's, the resolver's) and what
+other modules said stays. A caller that takes a module out of a result takes its diagnostics back with it; the checker that goes on says them
+again, and what comes out is what the whole check said (`DiagnosticHomeTests`, and the same comparison in the proof tests).
+
+*The proof at whole packages* (`PackageProofTests`): the program of the standard library, the `jsonserver` example, and the packages that
+`LYRIC_PROOF_PACKAGES` names (`dir|program`, separated by `;`; the large package is run so and is not named anywhere). From each compile the
+test takes the first module nobody imports, the one most imported, and the first with an `extend` block, and checks each taken out and
+checked again, and the first two together: same C, same lists, same table sizes, same diagnostics, and `SeatBreaks` is `0`.
 
 *Not shown.* A new interface asked in a module that is checked again, against the types of the other modules, is the second call of the asked
 conformances; an unchanged recheck cannot reach it (the entries are the other modules' own), an edit does.

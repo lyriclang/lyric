@@ -325,9 +325,13 @@ public sealed partial class TypeChecker
                         && all[j].MethodScope.LookupLocal(name) is { } clash && (clash is not GlobalSymbol || j < i))
                         other = clash.Declaration?.Span ?? default;
                 if (other is { } where)
+                {
+                    _result.Writing = all[i].Module; // said in the block's module
                     _de.Report("LYR-SEM0121", Severity.Error, sb.Span,
                         $"'{name}' is a member of '{target.Name}' already, and a type holds one member of a name — rename the constant",
                         new DiagnosticNote(where, $"'{name}' is declared here"));
+                    _result.Writing = null;
+                }
             }
         }
     }
