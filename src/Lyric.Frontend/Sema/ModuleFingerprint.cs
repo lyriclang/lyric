@@ -34,7 +34,10 @@ public enum FingerprintFactors
     /// and the defaults of an interface that write <c>comptime</c> code (each conformer expands its own copy). A module that declares a macro is
     /// hashed whole, since the interpreter that runs the macro reads what the macro calls and the module's globals.</summary>
     Bodies = 1 << 9,
-    All = (1 << 10) - 1,
+    /// <summary>For a module with a macro: the whole tree of every module it reaches through its references, the standard library apart.
+    /// The interpreter that runs the macro runs what the macro calls, in whatever module.</summary>
+    MacroClosure = 1 << 10,
+    All = (1 << 11) - 1,
 }
 
 /// <summary>
@@ -101,6 +104,19 @@ public static class ModuleFingerprint
         return Hash(toolchain + "\n" + string.Join("\n", lines));
     }
 
+    // the modules a module's references reach, over and over, but the standard library: it cannot change in the course of a run
+    private static IEnumerable<ModuleSymbol> Reached(ModuleSymbol module, TypeResult types)
+    {
+        var seen = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module };
+        var work = new Stack<ModuleSymbol>();
+        work.Push(module);
+        var found = new List<ModuleSymbol>();
+        while (work.Count > 0)
+            foreach (var next in types.ReferencedModules(work.Pop()))
+                if (!next.FullName.StartsWith("std.", StringComparison.Ordinal) && seen.Add(next)) { found.Add(next); work.Push(next); }
+        return found.OrderBy(m => m.FullName, StringComparer.Ordinal);
+    }
+
     private static Writer Write(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain, FingerprintFactors factors)
     {
         var w = new Writer(module, binding, types, factors);
@@ -112,7 +128,12 @@ public static class ModuleFingerprint
                 foreach (var a in ast.Attributes) w.Attribute(a);
             foreach (var decl in ast.Declarations) w.Declaration(decl, "");
             if ((factors & FingerprintFactors.Bodies) != 0 && ast.Declarations.OfType<FunctionDecl>().Any(f => f.IsMacro))
+            {
                 w.Line("whole " + w.Whole(ast));
+                if ((factors & FingerprintFactors.MacroClosure) != 0)
+                    foreach (var reached in Reached(module, types))
+                        w.Line("reached " + reached.FullName + " " + (reached.Declaration is { } tree ? w.Whole(tree) : ""));
+            }
         }
         return w;
     }
@@ -235,7 +256,7 @@ public static class ModuleFingerprint
 
         private void Static(StaticBindingDecl st, string at)
         {
-            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}");
+            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}{Folded(st)}");
             if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
         }
 
@@ -287,6 +308,9 @@ public static class ModuleFingerprint
             foreach (var a in i.Types) Associated(a, at + "  ");
             foreach (var st in i.Statics) Static(st, at + "  ");
         }
+
+        // the value of a 'static let' is folded where it is read, and read by the check of the constants that name it: it is part of the interface
+        private string Folded(StaticBindingDecl st) => st.Binding.Initializer is { } init ? " = " + Structure(init) : "";
 
         private void Associated(AssociatedTypeDecl a, string at)
         {

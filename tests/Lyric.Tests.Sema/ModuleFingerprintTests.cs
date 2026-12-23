@@ -84,6 +84,7 @@ public class ModuleFingerprintTests
         ("a block added", "pub let k", "extend P { fn tri(): int { return 3; } }\npub let k", FingerprintFactors.Extensions),
         ("a conformance block added", "pub let k", "extend P :: [I] { fn m(): int { return 1; } }\npub let k", FingerprintFactors.Extensions),
         ("a block without 'pub' too", "pub extend P {", "extend P {", FingerprintFactors.Extensions | FingerprintFactors.Visibility),
+        ("the value of a static let, which is folded where it is read", "pub let k", "extend P { static let two: int = 2; }\npub let k", FingerprintFactors.Extensions),
         ("the body of an inline function", "return v + v;", "return v * 2;", FingerprintFactors.Bodies),
         ("the body of a default that writes comptime code", "n += 1;", "n += 2;", FingerprintFactors.Bodies),
     ];
@@ -321,5 +322,32 @@ public class ModuleFingerprintTests
         Assert.NotEqual(RegistryOf(baseline), RegistryOf(withBlock));    // a block in a module that does not import 'b'
         Assert.Equal(Of(baseline, "a"), Of(withBlock, "a"));              // ... which the fingerprint of 'a' does not see: the registry's is the one that does
         Assert.Equal(RegistryOf(baseline), RegistryOf(Program(a, c, ("b", b("return 1;")))));       // in no order
+    }
+
+    [Fact]
+    public void A_module_with_a_macro_depends_on_the_whole_of_what_the_macro_calls()
+    {
+        const string macro = "import std.syntax { Expr };\nimport app.helper { f };\npub macro twice(e: Expr): Expr { let n = f(); return quote { #{e} + #{e} }; }\n";
+        const string user = "import app.mac { twice };\npub fn u(): int { return twice!(1); }\n";
+        (string Mac, string User) Fps(string deepBody, FingerprintFactors factors = FingerprintFactors.All)
+        {
+            var r = Program(("deep", "pub fn g(): int { " + deepBody + " }\n"), ("helper", "import app.deep { g };\npub fn f(): int { return g(); }\n"), ("mac", macro), ("use", user));
+            return (ModuleFingerprint.Of(r.Comp.Modules.Single(m => m.FullName == "app.mac"), r.Binding, r.Types, "t", factors),
+                    ModuleFingerprint.Of(r.Comp.Modules.Single(m => m.FullName == "app.use"), r.Binding, r.Types, "t", factors));
+        }
+        var (macA, useA) = Fps("return 1;");
+        var (macB, useB) = Fps("return 2;");
+        Assert.NotEqual(macA, macB);                 // a body two modules away, called by the macro
+        Assert.Equal(useA, useB);                    // the user of the macro does not carry it: its own dependencies do (the macro module's)
+        // the control: without the factor the macro module does not see it, and the test above would be red
+        var rest = FingerprintFactors.All & ~FingerprintFactors.MacroClosure;
+        Assert.Equal(Fps("return 1;", rest).Mac, Fps("return 2;", rest).Mac);
+    }
+
+    [Fact]
+    public void The_value_of_a_static_let_is_part_of_the_interface()
+    {
+        string Fp(int value) => Of(Program(("a", "pub struct P { pub x: int }\nextend P { static let two: int = " + value + "; }\n")), "a");
+        Assert.NotEqual(Fp(2), Fp(3));        // folded where it is read, and read by the check of the constants that name it
     }
 }

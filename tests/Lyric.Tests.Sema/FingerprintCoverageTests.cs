@@ -81,7 +81,7 @@ public class FingerprintCoverageTests
         ["ExternSpec.SymbolSpan"] = "a position",
         ["NamedType.QuotedFrom"] = "set only in what a quote writes, which is the build's stage and not the module's interface",
         ["Module.Header"] = "the module's name is the module's own, written as its full name at the head",
-        ["BindingStmt.Initializer"] = "the value is not the interface; the type of a binding with none written is the one the checker found, and that is written",
+        ["BindingStmt.Initializer"] = "the value of a module let is not the interface (the type of one with none written is the one the checker found, and that is written); the value of a static let is written where Static says it",
         ["BindingStmt.Cleanup"] = "a local statement, never a declaration of a module",
         ["BindingStmt.LocalFunction"] = "a local statement, never a declaration of a module",
         ["ExternBlock.Members"] = "the same functions are declarations of the module and are written one by one",
