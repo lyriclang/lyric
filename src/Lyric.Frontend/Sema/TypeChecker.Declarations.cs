@@ -385,7 +385,7 @@ public sealed partial class TypeChecker
                         && other.Decl.Interfaces.Any(node => ReferenceEquals(Conformance.InterfaceOf(node, _binding), debug))))
                     _comp.Extensions.Withdraw(block);
 
-        bool withdrew;
+        bool withdrew, any = false;
         do
         {
             withdrew = false;
@@ -400,10 +400,23 @@ public sealed partial class TypeChecker
                 }
                 if (errors == 0) continue;
                 _comp.Extensions.Withdraw(block);
-                withdrew = true;
+                withdrew = any = true;
             }
         } while (withdrew);
         _currentModule = null;
+        if (any) DropConformancesWithoutTheirBlock();
+    }
+
+    /// <summary>
+    /// A conformance proven while a block still stood keeps its record when the block is taken
+    /// back, and the lowering builds a row for every record: a <c>?List&lt;?Work&gt;</c> field
+    /// checked before <c>Work</c>'s own block left a <c>debug</c> to build that calls none. So every
+    /// record is asked again, of the whole program, against the blocks that are left.
+    /// </summary>
+    private void DropConformancesWithoutTheirBlock()
+    {
+        using var muted = _de.Mute();
+        _result.KeepBlockConformances((instance, block) => BlockSubstitution(block, instance, open: true) is not null);
     }
 
     /// <summary>The body check of a block's methods: the outer scope is the block's method scope,

@@ -47,6 +47,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **A field that holds a list of a type without `Debug` compiles again:** a class with `var items: ?List<?Work>`,
+  where `Work` has a field of function type (and so no `debug()`), ended in `LYR-ICE0002` (`call to 'debug' on
+  '?Work'`), or in `LYR-ICE0001` with the IR verifier on. It happened when the holder was checked before `Work`:
+  declared above it, or `Work` coming from another module. The program never has to ask for a debug text.
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer

@@ -512,6 +512,17 @@ public sealed class TypeResult
         _blockConformances.Add((instance, iface, block, Origins.NoteBlock("_blockConformances", Writing, block)));
     }
 
+    /// <summary>Drops the recorded conformances that <paramref name="holds"/> no longer answers yes to.</summary>
+    public void KeepBlockConformances(Func<LyrType, ExtensionBlock, bool> holds)
+    {
+        // Asking may record more, at the end: the answers are collected first and taken out from the
+        // end, so that the places asked about stand.
+        var fallen = new List<int>();
+        for (int i = 0, count = _blockConformances.Count; i < count; i++)
+            if (!holds(_blockConformances[i].Instance, _blockConformances[i].Block)) fallen.Add(i);
+        for (var i = fallen.Count - 1; i >= 0; i--) _blockConformances.RemoveAt(fallen[i]);
+    }
+
     public bool BlockConformanceRecorded(LyrType instance, TypeSymbol iface, ExtensionBlock block) =>
         _blockConformances.Any(e => ReferenceEquals(e.Block, block) && ReferenceEquals(e.Iface, iface) && LyrType.Equal(e.Instance, instance))
         || (_parent?.BlockConformanceRecorded(instance, iface, block) ?? false);
