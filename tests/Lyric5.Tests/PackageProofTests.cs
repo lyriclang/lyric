@@ -59,7 +59,9 @@ public class PackageProofTests
         string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
         string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
         string.Join("|", de.SortedSnapshot().Select(d => $"{d.Code}@{d.Span.File.Value}:{d.Span.Start}")),
-        string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
+        // the registry of block conformances is demand-driven: the passes after the check ask it questions in the order of the modules, so a program
+        // checked in another order, or in part, has other entries in it that nothing reads (the lowering asks again); its size is not compared
+        string.Join("|", types.OriginReport().Where(e => e.Key != "_blockConformances").OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
 
     /// <summary>The modules of the package that are worth taking out, by what they are in the program: the first that nobody imports (the program's own entry is none of them),
@@ -159,16 +161,24 @@ public class PackageProofTests
                 replaced++;
                 Console.WriteLine($"{module}: checked {nChecked} of {nTotal}");
                 Assert.True(nChecked <= nTotal / 2, $"{module}: {nChecked} of {nTotal}");
-                Same(whole, edited, module + (top ? " (edited at the top)" : " (edited at the end)"));
+                Same(whole, edited, module + (top ? " (edited at the top)" : " (edited at the end)"), lines: !top);
             }
         }
         Assert.True(replaced > 0, "at least one of the chosen modules could be replaced in place");
     }
 
-    private static void Same(Made whole, Made again, string what)
+    // text added above the code moves the lines the C says it comes from: for such an edit the numbers of the #line marks are left out of the comparison
+    private static string NoLines(string c) => System.Text.RegularExpressions.Regex.Replace(c, @"#line \d+", "#line");
+
+    private static void Same(Made whole, Made again, string what, bool lines = true)
     {
         Assert.True(again.SeatBreaks == 0, $"{what}: entries do not stand together ({again.SeatBreaks})");
-        Assert.True(whole.C == again.C, $"{what}: the C differs");
+        if ((lines ? whole.C != again.C : NoLines(whole.C) != NoLines(again.C)) && Environment.GetEnvironmentVariable("LYRIC_COST_OUT") is { } dump)
+        {
+            File.WriteAllText(Path.Combine(dump, "whole.c"), whole.C);
+            File.WriteAllText(Path.Combine(dump, "again.c"), again.C);
+        }
+        Assert.True(lines ? whole.C == again.C : NoLines(whole.C) == NoLines(again.C), $"{what}: the C differs");
         for (var i = 0; i < whole.Lists.Length; i++)
         {
             if (whole.Lists[i] == again.Lists[i]) continue;

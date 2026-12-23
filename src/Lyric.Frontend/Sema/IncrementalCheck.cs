@@ -43,13 +43,14 @@ public static class IncrementalCheck
         // the text of the file is the new one from here on, whatever comes of it
         compilation.Sources.Update(file, newText);
         var reader = new DiagnosticEngine(compilation.Sources);
-        var parsed = new Parser(compilation.Sources, file, reader).ParseModule();
+        var read = ParsedModule.Parse(compilation.Sources, file, reader);
+        var parsed = read.Ast;
         var said = reader.Diagnostics.ToArray();
         IncrementalResult Broken(string why) => new(types, 0, total, why, said);
         // a text the reader has a say on is taken in place when what it says lies in function bodies and the declarations are the same text:
         // the way a text is while it is typed in
         if (said.Length > 0 && !InBodies(parsed, said)) return Broken("the new text has messages of the reader outside the bodies of functions");
-        if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return said.Length > 0 ? Broken(refused) : Fallback(refused);
+        if (compilation.TryReplaceBodies(module, parsed, binding, types, read.Documentation) is { } refused) return said.Length > 0 ? Broken(refused) : Fallback(refused);
         // what the reader said of the old text is gone; the declarations it could not read are the new text's
         diagnostics.TakeBackReader(file);
         diagnostics.ReplaceUnparsed(file, reader.UnparsedSpans);
