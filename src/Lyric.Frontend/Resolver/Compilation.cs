@@ -674,7 +674,7 @@ public sealed class Compilation
         if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
         // what the reader and the resolver said of the module (no check said it, so no check says it again) stands at places of the old text
         for (var i = 0; i < _de.Count; i++)
-            if (_de.HomeAt(i) is null && (_de.Diagnostics[i].Span.File == old.Span.File
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && (_de.Diagnostics[i].Span.File == old.Span.File
                     || (_de.Diagnostics[i].Labels ?? []).Any(l => l.Span.File == old.Span.File)))
                 return "the module has a message of the reader or the resolver";
         // other modules hold what a use of such a function expanded, made of the nodes of its body: those nodes must stay

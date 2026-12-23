@@ -346,28 +346,49 @@ public class ReplaceBodiesTests
     }
 
     [Fact]
-    public void The_syntax_errors_of_the_text_as_it_is_now_come_out_at_every_step_whole_then_broken_then_broken_otherwise_then_whole()
+    public void Syntax_errors_in_bodies_are_taken_in_place_and_say_what_a_fresh_check_says_at_every_step()
     {
         var b = Build(Chain);
         string[] texts =
         [
             Chain[0].Text.Replace("return a;", "return a + 1;"),
-            Chain[0].Text + "pub fn (\n",
-            Chain[0].Text + "pub fn g(: int { return 1 }\n",
+            Chain[0].Text.Replace("return a;", "return a +;"),
+            Chain[0].Text.Replace("return a;", "return (a;"),
+            Chain[0].Text.Replace("return a;", "return a."),
             Chain[0].Text.Replace("return a;", "return a * 2;"),
         ];
         foreach (var text in texts)
         {
             var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), text, "t");
+            Assert.True(r.Done, r.Fallback);
+            Assert.Equal(1, r.Checked);
+            b.Types = r.Types;
+            var fresh = Build(Chain.Select(c => c.Name == "lib" ? (c.Name, text) : c).ToArray());
+            Assert.True(Said(fresh) == Said(b), text + "\nFRESH:\n" + Said(fresh) + "\nCARRIED:\n" + Said(b));
+        }
+    }
+
+    [Fact]
+    public void A_syntax_error_outside_the_bodies_is_a_fallback_with_what_the_reader_says_and_the_text_after_it_is_taken_again()
+    {
+        var b = Build(Chain);
+        string[] texts =
+        [
+            Chain[0].Text + "pub fn (\n",
+            Chain[0].Text.Replace("return a;", "return a; }"),
+            Chain[0].Text.Replace("return a;", "return a * 2;"),
+        ];
+        var expected = new[] { true, true, false };
+        for (var i = 0; i < texts.Length; i++)
+        {
+            var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), texts[i], "t");
             var sm = new SourceManager();
             var fresh = new DiagnosticEngine(sm);
-            new Parser(sm, sm.AddVirtual("lib.lyr", text), fresh).ParseModule();
+            new Parser(sm, sm.AddVirtual("lib.lyr", texts[i]), fresh).ParseModule();
             Assert.Equal(fresh.Diagnostics.Select(d => (d.Code, d.Message)), r.ReaderMessages.Select(d => (d.Code, d.Message)));
-            Assert.Equal(fresh.Count == 0, r.Done);
-            b.Types = r.Types;
+            Assert.Equal(expected[i], !r.Done);
+            if (r.Done) b.Types = r.Types;
         }
-        // after the last, whole, step the program says what the check of that text says
-        var freshProgram = Build(Chain.Select(c => c.Name == "lib" ? (c.Name, texts[^1]) : c).ToArray());
-        Assert.Equal(Said(freshProgram), Said(b));
+        Assert.Equal(Said(Build(Chain.Select(c => c.Name == "lib" ? (c.Name, texts[^1]) : c).ToArray())), Said(b));
     }
 }

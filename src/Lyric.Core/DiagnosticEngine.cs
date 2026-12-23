@@ -168,6 +168,28 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     /// now on only lexer and parser findings are said inside it.</summary>
     public void MarkUnparsed(Span declaration) => _unparsed.Add(declaration);
 
+    /// <summary>The declarations the parser could not read whole, in all files.</summary>
+    public IReadOnlyList<Span> UnparsedSpans => _unparsed;
+
+    /// <summary>The declarations of <paramref name="file"/> the parser could not read are now <paramref name="spans"/>: the file was read again.</summary>
+    public void ReplaceUnparsed(FileId file, IEnumerable<Span> spans)
+    {
+        _unparsed.RemoveAll(u => u.File == file);
+        _unparsed.AddRange(spans.Where(s => s.File == file));
+    }
+
+    /// <summary>Takes back what the reader said of <paramref name="file"/> (lexer and parser findings), whoever kept it. Says how many went.</summary>
+    public int TakeBackReader(FileId file)
+    {
+        var taken = 0;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_diagnostics[i].Span.File == file && IsReaderCode(_diagnostics[i].Code)) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); taken++; }
+        return taken;
+    }
+
+    public static bool IsReaderCode(string code) =>
+        code.StartsWith("LYR-PAR", StringComparison.Ordinal) || code.StartsWith("LYR-LEX", StringComparison.Ordinal);
+
     /// <summary>Whether <paramref name="span"/> lies in a declaration the parser could not read.</summary>
     public bool IsUnparsed(Span span) =>
         _unparsed.Any(u => u.File == span.File && span.Start >= u.Start && span.Start < Math.Max(u.End, u.Start + 1));

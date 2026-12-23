@@ -36,6 +36,7 @@ public static class IncrementalCheck
         IncrementalResult Fallback(string why) => new(types, 0, total, why);
 
         var file = compilation.AstOf(module).Span.File;
+        var hadErrors = diagnostics.HasErrors;
         var before = Print(module, types);
         var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain);
 
@@ -43,12 +44,18 @@ public static class IncrementalCheck
         compilation.Sources.Update(file, newText);
         var reader = new DiagnosticEngine(compilation.Sources);
         var parsed = new Parser(compilation.Sources, file, reader).ParseModule();
-        if (reader.Count > 0) return new(types, 0, total, "the new text has messages of the reader", reader.Diagnostics.ToArray());
-        if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return Fallback(refused);
+        var said = reader.Diagnostics.ToArray();
+        IncrementalResult Broken(string why) => new(types, 0, total, why, said);
+        // a text the reader has a say on is taken in place when what it says lies in function bodies and the declarations are the same text:
+        // the way a text is while it is typed in
+        if (said.Length > 0 && !InBodies(parsed, said)) return Broken("the new text has messages of the reader outside the bodies of functions");
+        if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return said.Length > 0 ? Broken(refused) : Fallback(refused);
+        // what the reader said of the old text is gone; the declarations it could not read are the new text's
+        diagnostics.TakeBackReader(file);
+        diagnostics.ReplaceUnparsed(file, reader.UnparsedSpans);
 
         var checkedModules = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
         TypeChecker? lastChecker = null;
-        var hadErrors = diagnostics.HasErrors;
         var names = compilation.Modules.ToDictionary(m => m.FullName);
         TypeResult Check(IEnumerable<ModuleSymbol> set)
         {
@@ -62,6 +69,11 @@ public static class IncrementalCheck
         var first = new List<ModuleSymbol> { module };
         foreach (var home in diagnostics.HomesPointingInto(file)) first.Add(names[home]);
         types = Check(first);
+        // what the reader says now is said under the module, so that the next edit takes it back
+        var reporting = diagnostics.HomeFor;
+        diagnostics.HomeFor = _ => module.FullName;
+        foreach (var d in said) diagnostics.Report(d);
+        diagnostics.HomeFor = reporting;
 
         var changed = new Queue<ModuleSymbol>();
         if (Print(module, types) != before) changed.Enqueue(module);
@@ -87,6 +99,21 @@ public static class IncrementalCheck
         // the passes that read the whole program, for the modules that were checked again
         Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, checkedModules.Select(m => m.FullName).ToHashSet(), hadErrors);
         return new(types, checkedModules.Count, total, null);
+    }
+
+    private static bool InBodies(Module parsed, IReadOnlyList<Diagnostic> said)
+    {
+        var bodies = new List<Span>();
+        var stack = new Stack<Node>();
+        stack.Push(parsed);
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            if (n is FunctionDecl { Body: { } body }) bodies.Add(body.Span);
+            foreach (var c in NodeText.Children(n)) stack.Push(c);
+        }
+        return said.All(d => bodies.Any(b => d.Span.Start >= b.Start && d.Span.End <= b.End)
+                             && (d.Labels ?? []).All(l => l.Span.File != d.Span.File || bodies.Any(b => l.Span.Start >= b.Start && l.Span.End <= b.End)));
     }
 
     private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
