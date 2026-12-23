@@ -15,7 +15,7 @@ namespace Lyric.Tests.Sema;
 /// </summary>
 public class ScopedCheckTests
 {
-    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
+    internal static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
 
     /// <summary>The module of each pass, and the code that pass gives it.</summary>
