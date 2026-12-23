@@ -643,7 +643,7 @@ drei Revisionen, jede mit Evaluation), auch wenn `const` selbst Surface ohne Bru
 
 **Entschieden (2026-12-23).** Die Zahlenkonstanten in den Interfaces der Standardbibliothek (`Num`,
 `Integer`, `Float`, `Digest`) werden **`const`**. In einer **fremden Konformanz zählt ein `static
-let` weiter** als Erfüllung, mit einem **Hinweis** an der Stelle (Quickfix `static let` → `const`);
+let` weiter** als Erfüllung, mit einer **Warnung** an der Stelle (Gruppe `deprecated`, wie `deprecated-edition`; Quickfix `static let` → `const`; „Hinweis“ ist keine Stufe der Diagnosen);
 **ab der Edition `"5.4"` ist es ein Fehler** (07 V9; die Edition selbst kommt mit dem Neuaufriss ins
 Design und steht hier nur als Verweis). Das ist der Weg B, mit der Edition statt der nächsten Major
 als Ende. In 5.3 bricht damit keine fremde Konformanz; die Klasse Major trifft erst den Fehler, und
@@ -665,7 +665,7 @@ und Wertparameter“ (03 KW1–KW11, 08 KW16–KW17).
 | SM6 | **Die Sicht `lanes`** über `T[]` und `Slice` (der Name des Typs der Sicht ist offen): jede Operation liefert sofort ein **neues Array**; dazu die Formen `+= -= *= /=` in-place. Ungleiche Längen brechen zur Laufzeit ab. Die Prüfung aus 03 SM5 gilt je Operation; das Zielarray kann bei einem Überlauf schon beschrieben sein. Der Ausdruck `xs.lanes * 2.0 + zs.lanes` legt also ein Zwischenarray an | Einfach; wer es vermeiden will, schreibt die Schleife über `Vec` | NumPy |
 | SM8 | **Laden und Speichern sind immer unausgerichtet**; strengere Ausrichtung über `@Align` (09, offen). `load`, `store`, `gather`, `scatter` prüfen die Grenzen; die Formen mit `Unchecked` stehen in `unsafe` (11 X4). `loadPartial` liefert Vektor und Maske für den Rest am Ende | Folgt aus SM1 (kostenlose Umdeutung, 03 SM7); Linie wie das geplante `std.raw`. Der erste Slice misst, ob die unausgerichtete Form etwas kostet | — |
 | SM9 | **Maskenvergleiche sind Methoden** (`eq ne lt le gt ge`); `==` bleibt `bool` | `==` kommt aus `Equatable` und liefert `bool` (04 D6). Uhr: nach dem ersten SIMD-Slice wird an echtem Code geprüft, ob Vergleichsoperatoren lohnen | — |
-| SM15 | **Native Breite über eine Funktion und einen gewöhnlichen Wertparameter**: `simd.nativeLanes<T>()` ist eine Funktion, die je Fassung (09 SM11) den Wert ihres Befehlssatzes gibt, außerhalb einer Fassung den der Basis. Aufgerufen wird sie in einer `const` der Funktion (`const lanes = simd.nativeLanes<float32>();`), die als Wertargument dient (03, Entscheidung 2026-12-23). Kein zweiter Vektortyp, keine generische `const` | Kein Mechanismus neben Wertparametern und Fassungen; `const` mit Typparameter sieht 03 KW1 nicht vor | nicht Highways Tags |
+| SM15 | **Native Breite über eine Funktion und einen gewöhnlichen Wertparameter**: `simd.nativeLanes<T>()` ist eine Funktion, die je Fassung (09 SM11) den Wert ihres Befehlssatzes gibt, außerhalb einer Fassung den der Basis. Aufgerufen wird sie in einer `const` der Funktion (`const lanes = simd.nativeLanes<float32>();`), die als Wertargument dient (03, Entscheidung 2026-12-23). Kein zweiter Vektortyp, keine generische `const`. *Entschieden 2026-12-23 (O15): den Wert beantwortet der Compiler selbst, je Fassung, denn der Interpreter kennt den Befehlssatz nicht; eine Fassung zählt für `const` wie eine Instanz (09 KW21)* | Kein Mechanismus neben Wertparametern und Fassungen; `const` mit Typparameter sieht 03 KW1 nicht vor | nicht Highways Tags |
 | SM18 | **Roher Zugriff in `std.simd.x86`**, erzeugt aus einer eingecheckten Befehlsliste, mit den Namen von Intel (`mm256_sad_epu8`); der Namens-Lint (N1) überspringt das Modul. Dieselben `Vec` und `Mask` wie die portable API. Nicht `unsafe`, solange kein Zeiger im Spiel ist; der Aufruf verlangt den Befehlssatz (09 SM12). Umfang: bis AVX2 vollständig, AVX-512 mit dem AVX-512-Slice. Später `std.simd.arm` | Handbuch, Anleitungen und C-Code passen ohne Nachschlagen | Rust `core::arch` |
 | SM19 | **Namen der portablen API**: Maske `any all none count first`, verknüpft mit `& \| ^ !`; Auswahl `mask.select(a, b)`; Anlegen `splat from load iota`; Reduktionen `sum product min max`, bei Ganzzahlen `and or xor` (Reihenfolge der Gleitkomma-Reduktionen: 01 SM10); Umordnen `shuffle reverse rotate interleave split concat`; Umwandeln `cast<U>()` (Werte) und `bitCast<U>()` (Bits) | Der erste Slice soll nicht raten | — |
 
@@ -717,8 +717,7 @@ der Reihenfolge** — skalar, als `min()`/`max()` an Iteratoren und auf `Vec` (d
 Reduktionen, 01 SM10). Rechenfehler bleiben sichtbar (Go). Die Regel „wie die skalaren“ in 01 SM10
 bleibt damit gültig; es ändert sich die skalare: `min(1.0, nan)` ist künftig `nan`, wie schon
 `min(nan, 1.0)`. Die Doku der skalaren („when they are unordered“) wird angepasst; die Testfälle
-aus diesem Befund prüfen die neue Regel (Befund 3). Die Nullen mit Vorzeichen nennt die Entscheidung
-nicht.
+aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (2026-12-23, O16):** `min(-0.0, 0.0)` ist `-0.0`, `max(-0.0, 0.0)` ist `0.0`, in jeder Reihenfolge (IEEE 754-2019 `minimum`/`maximum`, Go). Mit `fastMath` im Profil gelten weder diese Regel noch die NaN-Regel. Andere `Ordered`-Typen bleiben wie heute. Das ist eine Verhaltensänderung und steht im Changelog.
 
 **Befund (2): wie `sqrt`, `abs`, `fma`, `floor`, `ceil`, `round`, `trunc` heute gesenkt werden.**
 
@@ -726,7 +725,7 @@ nicht.
 |---|---|---|---|
 | `sqrt`, `floor`, `ceil`, `round`, `trunc` | `asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x)` über `extern "C" fn libmSqrt(x: float): float = "sqrt";` (Zeilen 116–139, 256–260); ein `float32` rechnet in `float` und rundet einmal | `CEmitter.AppendForeignImports` (`src/Lyric5.Compiler/CEmitter.cs:978–990`) schreibt `extern double lyr_c_sqrt(double) __asm__(LYR_C_SYMBOL("sqrt"));` und ruft `lyr_c_sqrt(…)`: ein Aufruf eines Symbols mit Namensetikett, kein `sqrt` aus `math.h` und kein `__builtin_sqrt` | `Natives.cs:363–388`: `Math.Floor`, `Math.Ceiling`, `Math.Truncate`, `Math.Sqrt`, ein eigenes `C:round` |
 | `abs` | Lyric: `if (x < T.zero) { return -x; } return if (x == T.zero) T.zero else x;` für jedes `Signed` (Zeile 229); `abs(-0.0)` ist `0.0`, `abs(nan)` ist `nan` | gewöhnlicher Vergleich und Negation, kein `fabs` | — |
-| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
+| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23; sie rundet immer nur einmal, auch ohne Hardware-Befehl (dann langsam, die Doku nennt es), mit einer eigenen Fassung für `float32`, O17); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
 | `min`, `max` | siehe Befund (1) | `if` auf zwei Vergleichen | — |
 
 Vorversuch (nur Verhältnisse, siehe oben): in dieser Form erreicht `-fno-math-errno` den Gewinn

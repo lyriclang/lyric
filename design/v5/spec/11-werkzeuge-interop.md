@@ -228,7 +228,7 @@ Maintainer: viele sinnvolle Warnungen (in 4.x erst vergessen, dann dünn) und ei
 | **correctness** (warn) | `assignment-in-condition` (Y), `self-assignment` (`x = x`, `x = x++`, D), `comparison-always` (`uint >= 0`), `float-equality` (allow), `prelude-shadowing` (I8), `shadowed-local` (allow), `module-shadowing` (07 K4), `int-literal-adapts` (allow). Fehler bleiben Fehler (Konstantenüberlauf, `!` auf Nicht-Optional, fehlendes `try`) — kein zweiter Fehlerkanal |
 | **resources** (warn) | `closeable-never-closed` (R3), `unused-task` (`Task<T>` verworfen — `spawnDetached` sagt es) |
 | **concurrency** (warn) | `global-var-without-sync` (Modul-`var` in einem Programm mit Threads, 06) |
-| **deprecation** (warn) | `deprecated` (A11; abgelaufenes `until` = Fehler), `deprecated-edition` (Bereich 12) |
+| **deprecation** (warn) | `deprecated` (A11; abgelaufenes `until` = Fehler), `deprecated-edition` (Bereich 12; Warnung der Gruppe `deprecated`, kein bloßer „Hinweis“, 2026-12-23, O13) |
 | **style** (warn) | `naming` (N1), `reserved-device-name` (07 M8 — deny), `redundant-clone`, `needless-return` (allow), `loop-instead-of-while-true` (allow) |
 | **perf** (allow, außer *) | `string-concat-in-loop`* (warn → `StringBuilder`), `large-value-copy` (Struct > 64 B als Wert; 02: 16-B-Richtlinie bleibt Doku), `boxed-interface-in-hot-loop` |
 | **docs** (allow) | `missing-docs` (`pub` ohne `///`; Bibliotheken setzen `deny`), `broken-doc-link` (warn) |
@@ -514,7 +514,7 @@ eine neue ablöst.
 
 | # | Regel | Begründung | Vorbild |
 |---|---|---|---|
-| AK1 | **Eine abgelöste Komponente bleibt wählbar, bis der nächste Major sie entfernt.** Löst eine neue Komponente eine alte als Vorgabe ab (der Fall: Immix statt Boehm, `gc = "boehm"`, 01 L1), bleibt die alte über ihr Profilfeld oder ihren Schalter wählbar. **Zwei Minor-Versionen nach dem Wechsel** meldet der Compiler bei der Wahl der alten eine Warnung; **mit dem nächsten Major entfällt die Wahl** | Innerhalb von 5.x bricht nichts, und es gibt einen Zeitpunkt zum Aufräumen | — |
+| AK1 | **Eine abgelöste Komponente bleibt wählbar, bis der nächste Major sie entfernt.** Löst eine neue Komponente eine alte als Vorgabe ab (der Fall: Immix statt Boehm, `gc = "boehm"`, 01 L1), bleibt die alte über ihr Profilfeld oder ihren Schalter wählbar. **Zwei Minor-Versionen nach dem Wechsel** meldet der Compiler bei der Wahl der alten eine Warnung (für `gc = "boehm"` ab 5.2, 2026-12-23, O18; der Wechsel war 5.0); **mit dem nächsten Major entfällt die Wahl** | Innerhalb von 5.x bricht nichts, und es gibt einen Zeitpunkt zum Aufräumen | — |
 
 ## Bare-Metal (Tür) — skizziert 2026-11-18
 

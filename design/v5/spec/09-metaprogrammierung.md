@@ -185,7 +185,7 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@NonExhaustive` | Enum/`sealed`-Interface: `match` außerhalb des Pakets braucht `_` — die Regel, die 4.x versprach und nie prüfte |
 | `@callerExpr(param)`, `@callerLine`, `@callerFile` | Quelltext/Position des Arguments als Parameterdefault (A8 Sprosse 3) |
 | `@When(cond)` | Bedingungskompilierung (A6) |
-| `@Multiversion { … }`, `@TargetFeature { … }` | Fassungen je Befehlssatz und eine Funktion für einen Befehlssatz (SM11, SM12; Runde 2026-12-20) |
+| `@Multiversion { … }`, `@TargetFeature { … }` | Fassungen je Befehlssatz und eine Funktion für einen Befehlssatz (SM11, SM12; Runde 2026-12-20). `simd.nativeLanes<T>()` beantwortet der Compiler selbst, je Fassung; eine Fassung zählt für `const` wie eine Instanz (10 SM15, 2026-12-23) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -285,11 +285,10 @@ Runde hatte „naheliegend: ja, wie `comptime if`“ notiert; das Design stützt
 Entschieden ist damit: je Instanz (KW21 setzt es für `comptime assert` schon so); nennt der
 Initialisierer **keinen** Typ- oder Wertparameter, ist er je Instanz gleich und wird einmal gerechnet
 und geteilt — eine Panik wird dann einmal gemeldet, nicht je Instanz, sonst ist es eine Optimierung
-ohne sichtbare Wirkung. **Weiter offen** ist die Folge für 03 KW9: nennt der Initialisierer einen
+ohne sichtbare Wirkung. **Entschieden 2026-12-23 (O19)** ist die Folge für 03 KW9: nennt der Initialisierer einen
 **Wertparameter** (`const n = N * 2;`), rechnet die Normalform ihn mit (`T[n]` gleicht `T[N + N]`);
 nennt er eine Funktion (`const n = f(N);`), ist der Wert im generischen Rumpf unbekannt, und `n` ist
-ein Baustein, der nur sich selbst gleicht. Das nennt die Entscheidung nicht; es ist vor dem Bau zu
-bestätigen.
+ein Baustein, der nur sich selbst gleicht; es gibt keinen Beweiser.
 
 ## Runde 2026-12-20 (2) — SIMD: `@Multiversion` und `@TargetFeature` (Lyric 5.3)
 
