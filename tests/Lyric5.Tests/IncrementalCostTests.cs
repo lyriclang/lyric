@@ -116,4 +116,48 @@ public class IncrementalCostTests
         }
         Console.WriteLine(report.ToString());
     }
+
+    /// <summary>Which messages stand in a module's file without a home, by code: what keeps the module from being taken in place.</summary>
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void Messages_without_a_home_by_code(string package)
+    {
+        var project = PackageProofTests.OpenForTests(package);
+        var report = new StringBuilder();
+        var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+        {
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                var byCode = new SortedDictionary<string, (int Messages, HashSet<string> Modules)>(StringComparer.Ordinal);
+                var withoutHome = 0;
+                foreach (var m in comp.Modules.Where(m => !comp.IsCached(m)))
+                {
+                    var file = comp.AstOf(m).Span.File;
+                    for (var i = 0; i < de.Count; i++)
+                    {
+                        if (de.HomeAt(i) is not null) continue;
+                        var d = de.Diagnostics[i];
+                        if (d.Span.File != file && !(d.Labels ?? []).Any(l => l.Span.File == file)) continue;
+                        withoutHome++;
+                        var key = d.Code + " " + d.Severity;
+                        var (n, mods) = byCode.GetValueOrDefault(key, (0, new HashSet<string>()));
+                        mods.Add(m.FullName);
+                        byCode[key] = (n + 1, mods);
+                    }
+                }
+                report.AppendLine($"messages {de.Count}, without a home in an own file: {withoutHome}");
+                foreach (var (code, (n, mods)) in byCode.OrderByDescending(e => e.Value.Modules.Count))
+                    report.AppendLine($"  {code}: {n} messages in {mods.Count} modules");
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+        Assert.True(result.Ir is not null);
+        Console.WriteLine(report.ToString());
+        if (Environment.GetEnvironmentVariable("LYRIC_COST_OUT") is { Length: > 0 } dir)
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "homeless_" + Path.GetFileName(package.TrimEnd('/', '\\')).Replace('|', '_') + ".txt"), report.ToString());
+        }
+    }
 }

@@ -43,39 +43,39 @@ public class ReplaceBodiesTests
             b.Comp.AddModule(new Parser(b.Sm, file, b.De).ParseModule(), "app." + name);
         }
         b.Binding = b.Comp.Resolve();
-        b.Types = new TypeChecker(b.Comp, b.Binding, b.De).Check();
+        b.Types = Semantics.Analyze(b.Comp, b.Binding, b.De);
         return b;
     }
 
-    private static string Said(Built b)
-    {
-        var w = new StringWriter();
-        b.De.RenderText(w, RenderStyle.Plain);
-        return w.ToString();
-    }
+    // what the program says, with where and what it points at: not through the renderer, which says a message once only
+    private static string Said(Built b) => string.Join("\n", b.De.SortedSnapshot().Select(d =>
+        $"{d.Severity}[{d.Code}] {b.Sm.GetPath(d.Span.File)}:{b.Sm.LocateStart(d.Span).Line}:{b.Sm.LocateStart(d.Span).Column} {d.Message}"
+        + string.Concat((d.Labels ?? []).Select(l => $" ::: {b.Sm.GetPath(l.Span.File)}:{b.Sm.LocateStart(l.Span).Line} {l.Label}"))
+        + string.Concat((d.Notes ?? []).Select(n => " ## " + n.Message))));
 
     private static (string? Refused, int Rechecked) Edit(Built b, string module, string text, bool pointers = true)
     {
         var m = b.Module(module);
         var file = b.Files[module];
+        if (pointers)
+        {
+            var done = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, m, text, "t");
+            if (done.Done) { Assert.Empty(b.Comp.StaleSymbols(m)); b.Types = done.Types; }
+            return (done.Fallback, done.Checked);
+        }
+        // the control: the module alone, without what points into it
         b.Sm.Update(file, text);
         var scratch = new DiagnosticEngine(b.Sm);
         var parsed = new Parser(b.Sm, file, scratch).ParseModule();
         Assert.Equal(0, scratch.Count);
         var refused = b.Comp.TryReplaceBodies(m, parsed, b.Binding, b.Types);
-        if (refused is not null)
-        {
-            for (var id = 1; id <= b.Sm.FileCount; id++)
-                if (b.Sm.OriginOf(new FileId(id)) is { } made && made.At.File == file) refused += $" [{b.Sm.GetPath(new FileId(id))}]";
-            return (refused, 0);
-        }
-        Assert.Empty(b.Comp.StaleSymbols(m));
-        // M, and the modules that said something pointing into its lines
+        if (refused is not null) return (refused, 0);
         var again = new HashSet<ModuleSymbol> { m };
-        if (pointers) foreach (var home in b.De.HomesPointingInto(file)) again.Add(b.Comp.Modules.Single(x => x.FullName == home));
-        foreach (var module2 in again) { b.Types.RemoveFrom(module2); b.De.TakeBack(module2.FullName); }
-        b.Types = new TypeChecker(b.Comp, b.Binding, b.De, scope: again, continuing: b.Types).Check();
-        return (null, again.Count);
+        b.Types.RemoveFrom(m); b.De.TakeBack(m.FullName);
+        var checker = new TypeChecker(b.Comp, b.Binding, b.De, scope: again, continuing: b.Types);
+        b.Types = checker.Check();
+        Semantics.AfterTheCheckAgain(b.Comp, b.Binding, b.De, b.Types, checker, new HashSet<string> { m.FullName }, hadErrors: false);
+        return (null, 1);
     }
 
     private static string[] Sizes(Built b) => b.Types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}").ToArray();
@@ -95,6 +95,40 @@ public class ReplaceBodiesTests
     }
 
     private static (string, string)[] With(string module, string text) => Program.Select(p => p.Name == module ? (p.Name, text) : p).ToArray();
+
+    [Fact]
+    public void Warnings_and_rules_of_the_edited_module_come_and_go_with_the_edit_and_those_of_the_others_stay()
+    {
+        var unused = Program[0].Text.Replace("return a;", "let unused = 1;\n    return a;");
+        var b = Build(Program);
+        var other = Said(b);
+        var (refused, count) = Edit(b, "lib", unused);
+        Assert.True(refused is null, refused);
+        Assert.Equal(1, count);
+        var fresh = Build(With("lib", unused));
+        Assert.Equal(Said(fresh), Said(b));
+        Assert.NotEqual(other, Said(b));              // the edit did say something new
+        var (back, _) = Edit(b, "lib", Program[0].Text);
+        Assert.Null(back);
+        Assert.Equal(other, Said(b));
+    }
+
+[Fact]
+    public void An_edit_that_gives_the_program_an_error_and_one_that_takes_it_away_have_the_warnings_of_every_module_go_and_come()
+    {
+        var b = Build(Program);
+        var clean = Said(b);
+        Assert.Contains("Warning", clean);            // undocumented pub names, in every module
+        var wrong = Program[0].Text.Replace("return a;", "return \"s\";");
+        var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), wrong, "t");
+        Assert.True(r.Done, r.Fallback);
+        b.Types = r.Types;
+        Assert.Equal(Said(Build(With("lib", wrong))), Said(b));
+        Assert.DoesNotContain("Warning", Said(b));
+        var healed = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), Program[0].Text, "t");
+        Assert.True(healed.Done, healed.Fallback);
+        Assert.Equal(clean, Said(b));
+    }
 
     [Fact]
     public void A_body_is_edited_and_nothing_else_is_checked_but_the_module()

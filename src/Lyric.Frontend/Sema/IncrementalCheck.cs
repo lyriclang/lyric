@@ -47,12 +47,15 @@ public static class IncrementalCheck
         if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return Fallback(refused);
 
         var checkedModules = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
+        TypeChecker? lastChecker = null;
+        var hadErrors = diagnostics.HasErrors;
         var names = compilation.Modules.ToDictionary(m => m.FullName);
         TypeResult Check(IEnumerable<ModuleSymbol> set)
         {
             var scope = new HashSet<ModuleSymbol>(set, ReferenceEqualityComparer.Instance);
             foreach (var one in scope) { checkedModules.Add(one); types.RemoveFrom(one); diagnostics.TakeBack(one.FullName); }
-            return new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types).Check();
+            lastChecker = new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types);
+            return lastChecker.Check();
         }
 
         // what said something that points into the module says it again: its lines may have moved
@@ -80,6 +83,9 @@ public static class IncrementalCheck
             foreach (var m in dependents)
                 if (Print(m, types) != prints[m]) changed.Enqueue(m);
         }
+
+        // the passes that read the whole program, for the modules that were checked again
+        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, checkedModules.Select(m => m.FullName).ToHashSet(), hadErrors);
         return new(types, checkedModules.Count, total, null);
     }
 

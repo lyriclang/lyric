@@ -11,11 +11,32 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     // the homes of each diagnostic, in step with the list: the modules whose check said it (a diagnostic two modules say, at one place with
     // one text, is kept once and has both); <see cref="NoHome"/> where something said it outside any module's check
     private readonly List<List<string>> _homes = new();
+    private readonly List<string?> _layers = new();
     private const string NoHome = "";
 
     /// <summary>Names the module whose check is reporting now (the checker sets it); a diagnostic is kept with its home, so that a module
     /// checked again can take back what it said (<see cref="TakeBack"/>).</summary>
     public Func<string?>? HomeOf { get; set; }
+
+    /// <summary>The module a diagnostic belongs to where no check is running: the passes that read the whole program after the check
+    /// (the rules, the thrown types, the warnings) say what they say about a place, and the place is a module's.</summary>
+    /// <summary>What the next reports belong to, as a pass of its own (the warnings): a pass that is run or left out as a whole can take
+    /// back all it said (<see cref="TakeBackLayer"/>).</summary>
+    public string? Layer { get; set; }
+
+    /// <summary>Takes back everything said under <paramref name="layer"/>, whichever module said it. Says how many went.</summary>
+    public int TakeBackLayer(string layer)
+    {
+        var taken = 0;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_layers[i] == layer) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); taken++; }
+        return taken;
+    }
+
+    public Func<Span, string?>? HomeFor { get; set; }
+
+    /// <summary>When set, only what a module it accepts says is kept: a pass that reads the whole program is run again for a few modules.</summary>
+    public Func<string, bool>? HomeFilter { get; set; }
 
     /// <summary>Takes back what the check of <paramref name="module"/> said: a diagnostic goes when no other module's check said it too
     /// and nothing outside a module's check did (the parser's, the resolver's); what other modules' checks said stays. Says how many went.</summary>
@@ -23,7 +44,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     {
         var taken = 0;
         for (var i = _diagnostics.Count - 1; i >= 0; i--)
-            if (_homes[i].Remove(module) && _homes[i].Count == 0) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); taken++; }
+            if (_homes[i].Remove(module) && _homes[i].Count == 0) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); taken++; }
         return taken;
     }
 
@@ -126,7 +147,8 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         // The same thing said twice at one place is said once: a macro that splices an argument
         // twice checks the written node twice, and its one mistake is one.
         // (and the module that says it now is one more that does)
-        var home = HomeOf?.Invoke() ?? NoHome;
+        var home = HomeOf?.Invoke() ?? HomeFor?.Invoke(diagnostic.Span) ?? NoHome;
+        if (HomeFilter is { } accepts && (home == NoHome || !accepts(home))) return;
         var said = _diagnostics.FindIndex(d => Same(d, diagnostic));
         if (said >= 0)
         {
@@ -135,6 +157,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         }
         _diagnostics.Add(diagnostic);
         _homes.Add([home]);
+        _layers.Add(Layer);
     }
 
     private static bool Same(Diagnostic a, Diagnostic b) => a.Equals(b);
@@ -199,7 +222,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     public void Suppress(Func<Diagnostic, bool> allowed)
     {
         for (var i = _diagnostics.Count - 1; i >= 0; i--)
-            if (_diagnostics[i].Severity != Severity.Error && allowed(_diagnostics[i])) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); }
+            if (_diagnostics[i].Severity != Severity.Error && allowed(_diagnostics[i])) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); }
     }
 
     /// <summary>Puts each warning, note and hint through <paramref name="revise"/> (spec 16 §5: a
@@ -211,7 +234,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         {
             if (_diagnostics[i].Severity == Severity.Error) continue;
             if (revise(_diagnostics[i]) is { } kept) _diagnostics[i] = kept;
-            else { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); }
+            else { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); }
         }
     }
 
