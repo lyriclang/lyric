@@ -318,7 +318,7 @@ Typkonstruktor — `fn(?&int)`, `(&int)[]` und `List<&int>` sind nicht schreibba
 | | Entscheidung |
 |---|---|
 | Phantom-Parameter | **erlaubt, ohne Warnung** — typisierte Handles (`Id<User>`); Rust verbietet es nur wegen Varianzinferenz |
-| `<T :: [int]>`, `<T :: [Plain]>` | **Fehler**: ein Constraint nennt ein Interface |
+| `<T :: [int]>`, `<T :: [Meters]>` (ein Struct) | **Fehler**: ein Constraint nennt ein Interface. *(Das Beispiel hieß bis 2026-12-23 `<T :: [Plain]>`; `Plain` ist seit ZS22 ein Merkmal und gültig als Constraint.)* |
 | doppelter Constraint | Fehler |
 | **Default-Typargumente** | ja — `interface Add<Rhs = Self>`, `class Map<K, V, H = DefaultHasher>` (Rust, C++) |
 | partielle Listen | über `_` (T8) |
