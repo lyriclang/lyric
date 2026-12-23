@@ -109,4 +109,34 @@ public sealed class CarriedModelTests
         Assert.Equal(today.Markdown, carried.Markdown);
         Console.WriteLine($"hover below a broken line: today {todayTook.TotalMilliseconds:F0} ms; carried: edit {took.TotalMilliseconds:F0} ms + question {asked.TotalMilliseconds:F0} ms");
     }
+
+    [Fact]
+    public void A_stray_brace_outside_a_body_is_said_at_once_and_the_rest_is_what_the_last_healthy_check_knew()
+    {
+        // case (b): the declarations differ, so there is no swap; the reader's messages come out of the edit alone and the model stays
+        var path = Path_();
+        var seed = Single.Check(path, Healthy);
+        Assert.NotNull(seed.Model);
+        var compilation = seed.Model.Compilation;
+        var entry = compilation.Entry!;
+        var broken = Healthy.Replace("fn f(a: int, b: int): int { return a + b; }\n", "fn f(a: int, b: int): int { return a + b; }\n}\n");
+        var clock = Stopwatch.StartNew();
+        var r = IncrementalCheck.Apply(compilation, seed.Model.Binding, seed.Diagnostics, seed.Model.Types, entry, broken, "t");
+        var took = clock.Elapsed;
+        Assert.False(r.Done);
+        Assert.NotNull(r.Fallback);
+        Assert.NotEmpty(r.ReaderMessages);
+
+        // hover on the name of 'f', above the break: what the model of the last healthy text says is what the whole check of the broken text says
+        var offset = Healthy.IndexOf("fn f(", StringComparison.Ordinal) + 3;
+        var file = DiagnosticMapper.FindFile(seed.Sources, path);
+        var carried = HoverProvider.At(seed.Model, seed.Model.Entry, file, offset);
+        var whole = Single.Check(path, broken);
+        Assert.NotNull(whole.Model);
+        var today = HoverProvider.At(whole.Model, whole.Model.Entry, DiagnosticMapper.FindFile(whole.Sources, path), offset);
+        Assert.NotNull(carried);
+        Assert.NotNull(today);
+        Assert.Equal(today.Markdown, carried.Markdown);
+        Console.WriteLine($"a stray brace: the reader's messages in {took.TotalMilliseconds:F0} ms");
+    }
 }
