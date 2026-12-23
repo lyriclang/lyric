@@ -186,6 +186,10 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@callerExpr(param)`, `@callerLine`, `@callerFile` | Quelltext/Position des Arguments als Parameterdefault (A8 Sprosse 3) |
 | `@When(cond)` | Bedingungskompilierung (A6) |
 | `@Multiversion { … }`, `@TargetFeature { … }` | Fassungen je Befehlssatz und eine Funktion für einen Befehlssatz (SM11, SM12; Runde 2026-12-20). `simd.nativeLanes<T>()` beantwortet der Compiler selbst, je Fassung; eine Fassung zählt für `const` wie eine Instanz (10 SM15, 2026-12-23) |
+| `@NoGc` | Funktion (und Interface-Member): sie und alles Aufgerufene berühren den GC-Heap nicht; öffentlich ausgeschrieben, im Paket abgeleitet (01 ZS32; seit 2026-12-23, 5.4) |
+| `@Interrupt("TIM2")` | Funktion ohne Parameter, ohne Wurf, ohne Warten und `@NoGc`; trägt sie in die Vektortabelle des Chips ein (10 ZS35; 5.5) |
+| `@Panic` | genau eine Funktion im Programm, nie in einer Bibliothek: `@NoGc`, wirft nicht, kehrt nie zurück; ersetzt die Vorgabe des Schalters `panic` (01 ZS36; 5.5) |
+| `@Packed`, `@Align(n)` | am Struct: ohne Lücken bzw. auf `n` Byte ausgerichtet; ein gepacktes Feld ist lesbar und schreibbar, nicht ausleihbar (11 ZS29; 5.3) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -303,12 +307,26 @@ Liste A11.
 | SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
 
 **Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
-Vertrag: SM11, SM12). **Offen**: `@Align` (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
-keinem Bereich als Art-2-Attribut vereinbart — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
+keinem Bereich als Art-2-Attribut vereinbart (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
 je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
 `reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
 hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
 gibt es keine einzelne Erlaubnis, nur alles zusammen (`float_control(precise, off)`).
+
+
+## Review 2026-12-23 — Attribute des Neuaufrisses und der Wegfall von `@Layout(C)` am Struct
+
+Aus dem Neuaufriss von Speicher, Zeigern und Bare Metal (Maintainer, 2026-12-23; Kennungen ZS, siehe
+03). Fünf Attribute kommen in die Liste A11 (Art 2, vom Compiler an der Identität erkannt, A3); ihr
+Vertrag steht in der Zeile der Liste und in den genannten Bereichen. `@Layout(C)` entfällt am Struct
+(11 ZS28); am Enum bleibt die Angabe des Ganzzahltyps (`@Layout(uint8)`). Eine Tür bleibt zu: ein
+eigenes Attribut für die Aufrufkonvention gibt es nicht, die Sprache kennt nur `"C"` (11 ZS31).
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS29 | **`@Packed` und `@Align(n)` stehen am Struct**; gepackte Felder und einzelne Bits sind lesbar und schreibbar, nicht ausleihbar (kein `&h.size`, keine Sicht, kein Zeiger-Argument ohne `unsafe`) | Ein gepacktes Feld liegt an einer ungeraden Adresse; ein Ort darauf wäre ein falsch ausgerichteter Zeiger | Wörter vor `struct` (Attribute sind die Form für Compiler-Anweisungen, A1) | 5.3 |
+| ZS32 (Attribut) | **`@NoGc`**: der Vertrag steht in 01 ZS32; am Interface gilt er für alle Implementierungen; der Compiler leitet ihn im Paket ab und meldet bei einem Widerspruch die Aufrufkette | Bei Aufrufen über ein Interface kennt der Aufrufer die Implementierung nicht | Eine Ableitung über Interface-Grenzen (zu teuer für eine Zusage) | 5.4 |
 
 ---
 
