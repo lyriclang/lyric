@@ -221,7 +221,7 @@ Because `null` is only allowed in an optional type `?T`, patterns and dedicated 
 | Construct | Meaning |
 |---|---|
 | `match (opt) { null => ..., v => ... }` | Exhaustive split; `v` is narrowed to `T` |
-| `opt?.member()` | Calls `member()` if non-null, otherwise evaluates to `null` |
+| `opt?.member()` | Calls `member()` if non-null, otherwise evaluates to `null`; a method that returns nothing is simply called or not |
 | `opt ?? fallback` | Evaluates to inner `T` if non-null, otherwise `fallback` |
 | `opt!` | Unwraps `T` or **panics** (`LYR-RT0005`) if `null` |
 

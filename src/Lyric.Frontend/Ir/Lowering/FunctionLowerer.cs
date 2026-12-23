@@ -4860,8 +4860,11 @@ internal sealed class FunctionLowerer
                 _chainResults.Remove(expr);
             }
 
-            if (produced is not { } value)
-                throw NotSupported("'?.' with a call that returns nothing", expr.Span);
+            // A call that gives no value: of a 'never' method it ends the path, of a method that
+            // returns nothing it gives 'void's one value (03 §3.3, §9.1) — the '?void' then says
+            // whether there was a receiver.
+            if (produced is null && SubstituteType(signature.Return) is NeverType) Diverge(expr);
+            var value = produced ?? EmitConst(new BoolConst(false), TypeTable.Unit, expr.Span);
 
             // When the METHOD itself already yields an optional ('fn empty(): ?int'), its result is already
             // the result type: the sema collapsed '??int' to '?int'. Wrapping a second time would create a
