@@ -233,4 +233,81 @@ public class ReplaceBodiesTests
         Assert.Equal(Said(Build(chain.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray())), Said(carried));
         Assert.Equal(Sizes(Build(chain.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray())), Sizes(carried));
     }
+
+    // Body edits of a module with the same declarations: what could a body change that another module's check reads? A type written nowhere
+    // (a function without a return type, a let without one), a thrown set written nowhere.
+    public static IEnumerable<object[]> Derived() =>
+    [
+        ["pub fn r() { return 1; }\n", "pub fn r() { return \"s\"; }\n"],
+        ["pub fn r(): int { return 1; }\npub fn t() throws Error { try r(); }\n", "pub fn t() throws Error { }\npub fn r(): int { return 2; }\n"],
+        ["pub let k: int = 1;\npub fn f(): int { return k; }\n", "pub let k: int = 1;\npub fn f(): int { return k + 1; }\n"],
+        ["pub fn f(): int { let x = 1; return x; }\n", "pub fn f(): int { let x = 1.5; return 2; }\n"],
+        ["pub fn f(): int { return 1; }\nfn g() { f(); }\n", "pub fn f(): int { return 1; }\nfn g() { f(); f(); }\n"],
+    ];
+
+    [Theory]
+    [MemberData(nameof(Derived))]
+    public void A_body_edit_that_leaves_the_declarations_leaves_the_fingerprint_as_it_was(string before, string after)
+    {
+        string Print(string text)
+        {
+            var b = Build([("lib", text), ("use", "pub fn u(): int { return 1; }\n"), ("other", "pub fn o(): int { return 2; }\n")]);
+            var m = b.Module("lib");
+            return ModuleFingerprint.Of(m, b.Binding, b.Types, "t");
+        }
+        var (a, c) = (Print(before), Print(after));
+        string Skeleton(string t)
+        {
+            var sm = new SourceManager();
+            return NodeText.Skeleton(new Parser(sm, sm.AddVirtual("x", t), new DiagnosticEngine(sm)).ParseModule());
+        }
+        if (Skeleton(before) != Skeleton(after)) return;   // the edit changes a declaration: not the case this is about
+        Assert.Equal(a, c);
+    }
+
+    private static readonly (string Name, string Text)[] Chain =
+    [
+        ("lib", "pub fn f(a: int): int {\n    return a;\n}\n"),
+        ("mid", "import app.lib { f };\npub fn m(): int { return f(1); }\n"),
+        ("top", "import app.mid { m };\npub fn t(): int { return m(); }\n"),
+        ("side", "pub fn s(): int { return 2; }\n"),
+        ("side2", "pub fn s2(): int { return 3; }\n"),
+        ("side3", "pub fn s3(): int { return 4; }\n"),
+    ];
+
+    [Fact]
+    public void An_edit_of_a_body_checks_one_module_of_the_program_and_says_what_the_check_of_the_whole_says()
+    {
+        var edited = Chain[0].Text.Replace("return a;", "return a + 1;");
+        var b = Build(Chain);
+        var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), edited, "t");
+        Assert.True(r.Done, r.Fallback);
+        Assert.Equal(1, r.Checked);
+        Assert.Equal(b.Comp.Modules.Count, r.Total);
+        var fresh = Build(Chain.Select(c => c.Name == "lib" ? (c.Name, edited) : c).ToArray());
+        Assert.Equal(Said(fresh), Said(b));
+    }
+
+    [Fact]
+    public void A_changed_interface_has_the_modules_that_depend_on_it_checked_and_no_others()
+    {
+        var edited = Chain[0].Text.Replace("return a;", "return a + 1;");
+        var b = Build(Chain);
+        // the fingerprint of the module says the interface changed, as a derived type would
+        var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), edited, "t",
+            (m, t) => m.FullName == "app.lib" ? Said(b).Length + "|" + b.Sm.GetText(b.Files["lib"]) : "same");
+        Assert.True(r.Done, r.Fallback);
+        Assert.Equal(2, r.Checked);   // lib and mid: mid names lib's f; top names mid
+    }
+
+    [Fact]
+    public void A_changed_declaration_is_a_fallback_with_its_reason_and_so_is_a_text_the_reader_has_a_say_on()
+    {
+        var b = Build(Chain);
+        var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), Chain[0].Text.Replace("a: int", "a: bool"), "t");
+        Assert.False(r.Done);
+        Assert.Equal(0, r.Checked);
+        var c = Build(Chain);
+        Assert.Contains("reader", IncrementalCheck.Apply(c.Comp, c.Binding, c.De, c.Types, c.Module("lib"), Chain[0].Text + "pub fn (", "t").Fallback);
+    }
 }

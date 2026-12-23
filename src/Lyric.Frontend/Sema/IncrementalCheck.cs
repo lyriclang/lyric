@@ -1,0 +1,85 @@
+using Lyric.AST;
+using Lyric.Core;
+using Lyric.Parsing;
+using Lyric.Resolver;
+
+namespace Lyric.Sema;
+
+/// <summary>What <see cref="IncrementalCheck.Apply"/> did: the results to go on with, how many modules it checked of how many there are,
+/// and, when it could not do it, why — the caller then checks the whole program.</summary>
+public sealed record IncrementalResult(TypeResult Types, int Checked, int Total, string? Fallback)
+{
+    public bool Done => Fallback is null;
+}
+
+/// <summary>
+/// The check of an edited program that goes on from the check of the one before it: the edited module is given its new tree (it keeps its
+/// symbols, <see cref="Compilation.TryReplaceBodies"/>) and checked alone, with the modules whose messages point into it. When its
+/// fingerprint is what it was, nothing another module reads has changed and that is all. When it is not, the modules that depend on it are
+/// checked as well — over and over, while a module they check changes its fingerprint — and the whole program is checked again
+/// when the registry of extension blocks changed or more than half of the modules are in the set.
+/// </summary>
+public static class IncrementalCheck
+{
+    /// <param name="newText">The text of the edited module's file.</param>
+    /// <param name="toolchain">What the fingerprints are salted with (any one string, the same for the run).</param>
+    public static IncrementalResult Apply(Compilation compilation, BindingResult binding, DiagnosticEngine diagnostics, TypeResult types,
+        ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null)
+    {
+        // a test says what a changed interface does by saying what the fingerprint is
+        string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
+        var total = compilation.Modules.Count;
+        IncrementalResult Fallback(string why) => new(types, 0, total, why);
+
+        var file = compilation.AstOf(module).Span.File;
+        var before = Print(module, types);
+        var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain);
+
+        // the text of the file is the new one from here on, whatever comes of it
+        compilation.Sources.Update(file, newText);
+        var reader = new DiagnosticEngine(compilation.Sources);
+        var parsed = new Parser(compilation.Sources, file, reader).ParseModule();
+        if (reader.Count > 0) return Fallback("the new text has messages of the reader");
+        if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return Fallback(refused);
+
+        var checkedModules = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);
+        var names = compilation.Modules.ToDictionary(m => m.FullName);
+        TypeResult Check(IEnumerable<ModuleSymbol> set)
+        {
+            var scope = new HashSet<ModuleSymbol>(set, ReferenceEqualityComparer.Instance);
+            foreach (var one in scope) { checkedModules.Add(one); types.RemoveFrom(one); diagnostics.TakeBack(one.FullName); }
+            return new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types).Check();
+        }
+
+        // what said something that points into the module says it again: its lines may have moved
+        var first = new List<ModuleSymbol> { module };
+        foreach (var home in diagnostics.HomesPointingInto(file)) first.Add(names[home]);
+        types = Check(first);
+
+        var changed = new Queue<ModuleSymbol>();
+        if (Print(module, types) != before) changed.Enqueue(module);
+        if (ModuleFingerprint.Registry(compilation, binding, types, toolchain) != registryBefore)
+            return new(types, checkedModules.Count, total, "the extension blocks of the program changed");
+
+        // the dependents of the modules whose interface changed; theirs are checked in turn
+        var reverse = changed.Count > 0 ? ReverseDependencies(compilation, binding, types, toolchain) : null;
+        while (changed.Count > 0)
+        {
+            var from = changed.Dequeue();
+            var dependents = compilation.Modules.Where(m => !ReferenceEquals(m, from) && reverse![m.FullName].Contains(from.FullName)
+                                                            && !checkedModules.Contains(m)).ToList();
+            if (dependents.Count == 0) continue;
+            if (checkedModules.Count + dependents.Count > total / 2)
+                return new(types, checkedModules.Count, total, "more than half of the modules depend on what changed");
+            var prints = dependents.ToDictionary(m => m, m => Print(m, types), ReferenceEqualityComparer.Instance);
+            types = Check(dependents);
+            foreach (var m in dependents)
+                if (Print(m, types) != prints[m]) changed.Enqueue(m);
+        }
+        return new(types, checkedModules.Count, total, null);
+    }
+
+    private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
+        TypeResult types, string toolchain) =>
+        compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types));
+}
