@@ -507,6 +507,15 @@ Werkzeuge angeht.
 |---|---|---|---|---|
 | SM16 | **`targetCpu` ist ein Feld des Profils** (P3), mit dem Feldflag nach der Regel dort (Schreibweise offen). Die Vorgabe ist `x86-64`; sie wird `x86-64-v2`, **erst wenn** eine Messung an den eigenen Benchmarks einen Gewinn zeigt (01 SM16, 10 Befund 3). Jede Änderung der Vorgabe steht im Changelog; **`lyric doctor` (W20) nennt die Stufe** und, ob die CPU des Wirts sie hat. Das Feld steht neben `fastMath`, nicht in den freien `cFlags`: E6 (`defines`, keine freien `cFlags`) verbietet `-march=native`, weil es P6 und die Cross-Builds bricht, und ein benannter Wert des Profils tut das nicht | Kein Absturz auf alten CPUs ohne belegten Nutzen | **Offen**: der Name der Stufen (`zig` kennt `x86_64_v2` mit Unterstrich, nicht `x86-64-v2`); ob `native` erlaubt ist (E6 sagt nein für den Build des Pakets, ein Wert des Profils wäre ein Bruch von P6); AArch64 (`-mcpu`), nach 5.3 | P3, P6, E6, W20; 09 SM11 (die Fassungen: je Fassung eine C-Einheit mit dem Zielmerkmal im Schlüssel, 01 R1, W22) |
 
+## Review 2026-12-23 — abgelöste Komponenten
+
+Aus der Durchsicht der offenen Punkte (Maintainer, 2026-12-23). Eine Regel für alle Komponenten, die
+eine neue ablöst.
+
+| # | Regel | Begründung | Vorbild |
+|---|---|---|---|
+| AK1 | **Eine abgelöste Komponente bleibt wählbar, bis der nächste Major sie entfernt.** Löst eine neue Komponente eine alte als Vorgabe ab (der Fall: Immix statt Boehm, `gc = "boehm"`, 01 L1), bleibt die alte über ihr Profilfeld oder ihren Schalter wählbar. **Zwei Minor-Versionen nach dem Wechsel** meldet der Compiler bei der Wahl der alten eine Warnung; **mit dem nächsten Major entfällt die Wahl** | Innerhalb von 5.x bricht nichts, und es gibt einen Zeitpunkt zum Aufräumen | — |
+
 ## Bare-Metal (Tür) — skizziert 2026-11-18
 
 Mikrocontroller und Code ohne Betriebssystem (lyric#733). **Uhr: nach 5.0**, ausgelöst durch ein echtes

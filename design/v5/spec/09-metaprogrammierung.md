@@ -266,9 +266,9 @@ nach 10 B3 eine Funktion, die das C beantwortet (der Interpreter kennt das Layou
 Stelle. Eine `const n = sizeOf<T>();` träfe dasselbe; KW19 verlangt dafür einen Übersetzungsfehler
 an der `const`-Zeile, nicht einen ICE.
 
-**Offen: `const` in einem Block einer generischen Funktion.** Ob sie je Instanz neu gerechnet wird,
-ist in der Runde als „naheliegend: ja, wie `comptime if`“ notiert, aber nicht entschieden. Was das
-Design heute sagt:
+**`const` in einem Block einer generischen Funktion: entschieden (2026-12-23).** Sie gilt **je
+Instanz**; nennt der Initialisierer weder Typ- noch Wertparameter, wird sie **einmal** gerechnet. Die
+Runde hatte „naheliegend: ja, wie `comptime if`“ notiert; das Design stützte das schon so:
 
 - Ein generischer Rumpf wird **einmal** geprüft (03, Kopf; T19) und je Instanz gesenkt.
 - `comptime if` prüft **beide** Zweige einmal im generischen Rumpf (A4 Q2) und **emittiert einen**
@@ -282,14 +282,14 @@ Design heute sagt:
   `probe<int8>()` und `P` für `probe<P>()` — ein `comptime`-Ausdruck, der `T` nennt, ist je Instanz
   gerechnet; `comptime if (isStruct<T>())` wählt je Instanz den Zweig.
 
-Danach ist „ja, je Instanz“ die Lesart, die jede vorhandene Regel stützt, und KW21 setzt sie für
-`comptime assert` schon. Zu entscheiden bleibt, was sich ergibt, wenn der Initialisierer **keinen**
-Typ- oder Wertparameter nennt: je Instanz gleich, also einmal gerechnet und geteilt (eine Panik
-dann einmal gemeldet, nicht je Instanz) — das ist eine Optimierung ohne sichtbare Wirkung außer der
-Anzahl der Meldungen. Und eine Folge für 03 KW9: nennt der Initialisierer einen **Wertparameter**
-(`const n = N * 2;`), rechnet die Normalform ihn mit (`T[n]` gleicht `T[N + N]`); nennt er eine
-Funktion (`const n = f(N);`), ist der Wert im generischen Rumpf unbekannt, und `n` ist ein Baustein,
-der nur sich selbst gleicht. Beides ist vor dem Bau zu bestätigen.
+Entschieden ist damit: je Instanz (KW21 setzt es für `comptime assert` schon so); nennt der
+Initialisierer **keinen** Typ- oder Wertparameter, ist er je Instanz gleich und wird einmal gerechnet
+und geteilt — eine Panik wird dann einmal gemeldet, nicht je Instanz, sonst ist es eine Optimierung
+ohne sichtbare Wirkung. **Weiter offen** ist die Folge für 03 KW9: nennt der Initialisierer einen
+**Wertparameter** (`const n = N * 2;`), rechnet die Normalform ihn mit (`T[n]` gleicht `T[N + N]`);
+nennt er eine Funktion (`const n = f(N);`), ist der Wert im generischen Rumpf unbekannt, und `n` ist
+ein Baustein, der nur sich selbst gleicht. Das nennt die Entscheidung nicht; es ist vor dem Bau zu
+bestätigen.
 
 ## Runde 2026-12-20 (2) — SIMD: `@Multiversion` und `@TargetFeature` (Lyric 5.3)
 

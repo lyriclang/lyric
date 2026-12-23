@@ -540,13 +540,14 @@ erzeugt.
 | Ein allgemeiner Gleichungslöser für Längen und für die Ableitung | ein Beweiser; KW7 und KW9 sind bewusst Arithmetik |
 | Bereiche in der Signatur (`const N: int in 1..=64`) | deckt keine Zweierpotenz; Bedingungen stehen in `comptime assert` (08 KW16) |
 
-**Offen** (vor dem Bau zu klären; Befunde in 10, „Nachtrag 2026-12-20“, und 07, 09 am Ende):
+**Entschieden 2026-12-23** (Durchsicht der offenen Punkte; die Befunde stehen in 10, „Nachtrag 2026-12-20“, 07 und 09):
 
-- Welche `static let` der Standardbibliothek werden `const`, und was geschieht mit einer fremden
-  Konformanz (10).
-- Was von 07 M8a-3 für ein `static let` im generischen Typ bleibt (07).
-- Ob eine `const` in einem Block einer generischen Funktion je Instanz neu gerechnet wird, und was
-  die Normalform dann mit ihr tut (09).
+- Die Zahlenkonstanten in den Interfaces der Standardbibliothek werden `const`; ein `static let` in
+  einer fremden Konformanz zählt weiter mit Hinweis und ist ab der Edition `"5.4"` ein Fehler (10).
+- Die Sonderregel von 07 M8a-3 für ein `static let` im generischen Typ entfällt (07).
+- Eine `const` in einem Block einer generischen Funktion gilt je Instanz, ohne Typ- und
+  Wertparameter im Initialisierer einmal (09). Was die Normalform mit einem Initialisierer tut, der
+  eine Funktion nennt, ist dort noch zu bestätigen.
 
 ## Runde 2026-12-20 (2) — SIMD: die Typregeln (Lyric 5.3)
 
@@ -576,15 +577,21 @@ Verhältnisse gelten, die Prozessläufe streuten bis rund 1,5-fach.
 | Stille Umdeutung zwischen `T[N]` und `Vec` | `a + b` hinge am Zieltyp (SM7) |
 | Ausdrücke auf der Sicht, die erst bei der Zuweisung rechnen | ein eigener Mechanismus; Tür (10 SM6) |
 
-**Offen (Befund).** SM15 nennt `simd.nativeLanes<T>` eine `const` und der Beispielcode der Runde
-schreibt `clampScale<simd.nativeLanes<float32>>(…)`. Das ist eine `const` **mit Typparameter**.
-Die Runde „Konstanten“ kennt `const` nur ohne Parameter (KW1) und nennt als Wertargument nur ein
-Literal, einen `const`-Namen, einen Wertparameter und Rechnen daraus (KW6); `nativeLanes<float32>`
-ist keins davon, und das `>>` am Ende stößt sich mit dem Schließen der Typargumente (KW6, Spec 02
-§6.3). Zu entscheiden vor dem Bau von S7: eine generische `const` zulassen (dann eine Zeile in KW1
-und KW6), oder die Breite über einen `const`-Zwischennamen (`const w = simd.nativeLanes<float32>;`,
-dann nennt der Beispielcode ihn). Dazu: der Wert der `const` hängt von der Fassung ab (09 SM11), er
-gehört deshalb als ausgerechneter Wert in den Instanzschlüssel jeder Instanz, die ihn nennt (KW11).
+**Entschieden (2026-12-23): die native Breite ist eine Funktion, keine generische `const`.**
+`simd.nativeLanes<T>()` ist eine gewöhnliche Funktion (10 SM15). Wer die Breite als Wertargument
+braucht, bindet sie in der Funktion an eine `const` (08 KW15) und nennt diese:
+
+```
+fn run(xs: float32[]) {
+    const lanes = simd.nativeLanes<float32>();
+    clampScale<lanes>(xs);
+}
+```
+
+KW1 (`const` nur ohne Parameter) und KW6 (Wertargument: Literal, `const`-Name, Wertparameter,
+Rechnen daraus) bleiben, wie sie sind; das `>>` am Ende des Beispiels der Runde entfällt. Die `const`
+rechnet nach 09 KW19 zur Übersetzungszeit; ihr Wert hängt von der Fassung ab (09 SM11) und gehört
+als ausgerechneter Wert in den Instanzschlüssel jeder Instanz, die sie nennt (KW11).
 
 ---
 
