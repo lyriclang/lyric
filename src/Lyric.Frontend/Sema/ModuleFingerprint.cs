@@ -50,7 +50,36 @@ public static class ModuleFingerprint
 
     /// <summary>The text the fingerprint hashes, one line a fact: for a test that wants to say what differs.</summary>
     public static string Text(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain,
-        FingerprintFactors factors = FingerprintFactors.All)
+        FingerprintFactors factors = FingerprintFactors.All) =>
+        Write(module, binding, types, toolchain, factors).ToString();
+
+    /// <summary>The modules whose names the fingerprint's text carries — the declaring modules of the types the module's
+    /// declarations name. The text names them and no more: a change inside one of them does not change this module's fingerprint.</summary>
+    public static IReadOnlyCollection<string> Mentions(ModuleSymbol module, BindingResult binding, TypeResult types) =>
+        Write(module, binding, types, "", FingerprintFactors.All).Named.Where(n => n != module.FullName).Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>What the check of a module depends on: the modules its references are bound in, those of the types of every
+    /// expression it typed, and, over and over, those the fingerprints of these name (a private field of a type of one of them
+    /// has a type of another, and its fields decide what the first holds). The module itself is not in it.</summary>
+    public static IReadOnlyCollection<string> Dependencies(ModuleSymbol module, Compilation compilation, BindingResult binding, TypeResult types)
+    {
+        var byName = compilation.Modules.ToDictionary(m => m.FullName);
+        var seen = new HashSet<string>();
+        var work = new Stack<string>();
+        void Add(string? name)
+        {
+            if (name is null || name == module.FullName || !byName.ContainsKey(name) || !seen.Add(name)) return;
+            work.Push(name);
+        }
+        foreach (var m in types.ReferencedModules(module)) Add(m.FullName);
+        foreach (var t in types.ExpressionTypesOf(module))
+            TypeFacts.Display(t, symbol => { Add(symbol.Home?.FullName); return symbol.Name; });
+        while (work.Count > 0)
+            foreach (var n in Mentions(byName[work.Pop()], binding, types)) Add(n);
+        return seen.Order(StringComparer.Ordinal).ToList();
+    }
+
+    private static Writer Write(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain, FingerprintFactors factors)
     {
         var w = new Writer(module, binding, types, factors);
         w.Line("toolchain " + toolchain);
@@ -61,7 +90,7 @@ public static class ModuleFingerprint
                 foreach (var a in ast.Attributes) w.Attribute(a);
             foreach (var decl in ast.Declarations) w.Declaration(decl, "");
         }
-        return w.ToString();
+        return w;
     }
 
     private static string Hash(string text) =>
@@ -84,6 +113,9 @@ public static class ModuleFingerprint
         }
 
         public override string ToString() => _sb.ToString();
+
+        /// <summary>The modules the text names, by full name.</summary>
+        public HashSet<string> Named { get; } = [];
 
         public void Line(string text) => _sb.Append(text).Append('\n');
 
@@ -260,14 +292,19 @@ public static class ModuleFingerprint
         }
 
         // a symbol by its module and its name; a type parameter by its name, an import by what it brings
-        private static string Qualified(Symbol symbol) => symbol switch
+        private string Qualified(Symbol symbol)
         {
-            ImportBindingSymbol { Target: { } t } => Qualified(t),
-            GenericParamSymbol g => "'" + g.Name,
-            TypeSymbol { Home: { } home } t => home.FullName + "." + t.Name,
-            ModuleSymbol m => m.FullName,
-            _ => symbol.Home is { } h ? h.FullName + "." + symbol.Name : symbol.Name,
-        };
+            switch (symbol)
+            {
+                case ImportBindingSymbol { Target: { } t }: return Qualified(t);
+                case GenericParamSymbol g: return "'" + g.Name;
+                case ModuleSymbol m: Named.Add(m.FullName); return m.FullName;
+                default:
+                    if (symbol.Home is not { } h) return symbol.Name;
+                    Named.Add(h.FullName);
+                    return h.FullName + "." + symbol.Name;
+            }
+        }
 
         private string Qualified(TypeSymbol symbol) => Qualified((Symbol)symbol);
 

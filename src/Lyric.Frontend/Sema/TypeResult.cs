@@ -760,6 +760,10 @@ public sealed class TypeResult
         _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Refs.Values)
             .Select(DeclaringModule).OfType<ModuleSymbol>().Where(m => !ReferenceEquals(m, module)).Distinct().ToList();
 
+    /// <summary>The type of every expression the check of <paramref name="module"/> typed.</summary>
+    public IEnumerable<LyrType> ExpressionTypesOf(ModuleSymbol module) =>
+        _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Types.Values);
+
     // an import binding is its importer's own symbol: what it stands for is declared where its target is
     private static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
     {

@@ -200,4 +200,46 @@ public class ModuleFingerprintTests
         Assert.Equal(first, Run());
         Assert.Equal(first.Length, first.Select(l => l.Split(' ')[1]).Distinct().Count());
     }
+
+    private static (Compilation Comp, BindingResult Binding, TypeResult Types, string[] UseSaid) ThreeModules(string x)
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de) { ModuleLoader = StdlibLoader.ForRoot(Path.Combine(ScopedCheckTests.RepoRoot(), "stdlib5"), sm, de) };
+        FileId Add(string name, string text)
+        {
+            var file = sm.AddVirtual(name + ".lyr", text);
+            comp.AddModule(new Parser(sm, file, de).ParseModule(), "app." + name);
+            return file;
+        }
+        Add("x", x);
+        Add("far", "import app.x { S };\npub struct T { private s: S }\n");
+        var use = Add("use", "import app.far { T };\npub fn u(t: T): int { let both = [t] * 2; return both.len(); }\n");
+        var binding = comp.Resolve();
+        var types = new TypeChecker(comp, binding, de).Check();
+        return (comp, binding, types, de.SortedSnapshot().Where(d => d.Span.File == use).Select(d => d.Code).ToArray());
+    }
+
+    [Fact]
+    public void A_change_two_modules_away_changes_the_importers_verdict_and_not_the_fingerprint_between()
+    {
+        // 'use' imports 'far', which holds a private field of a type of 'x'. Whether a copy of 'far.T' holds an object
+        // depends on 'x.S', and the fingerprint of 'far' names that type and no more.
+        var quiet = ThreeModules("pub struct S { pub a: int[] }\n");
+        var loud = ThreeModules("pub struct S { pub a: int[], pub b: int }\n");
+        string Far((Compilation Comp, BindingResult Binding, TypeResult Types, string[] UseSaid) r) =>
+            ModuleFingerprint.Of(r.Comp.Modules.Single(m => m.FullName == "app.far"), r.Binding, r.Types, "t");
+        Assert.Equal(Far(quiet), Far(loud));                  // the fingerprint of the middle one does not move
+        // the verdict of the importer does move when x.S changes in a way that matters to it: a field that is no object makes
+        // the copy cheap, one that is makes it a clone the check asks about
+        var plain = ThreeModules("pub struct S { pub a: int }\n");
+        Assert.NotEqual(quiet.UseSaid, plain.UseSaid);
+        Assert.Equal(ModuleFingerprint.Of(plain.Comp.Modules.Single(m => m.FullName == "app.far"), plain.Binding, plain.Types, "t"), Far(quiet));
+
+        // so the dependencies of 'use' have to reach 'x': the reference set alone stops at 'far'
+        var use = quiet.Comp.Modules.Single(m => m.FullName == "app.use");
+        Assert.DoesNotContain("app.x", quiet.Types.ReferencedModules(use).Select(m => m.FullName));
+        Assert.Contains("app.x", ModuleFingerprint.Dependencies(use, quiet.Comp, quiet.Binding, quiet.Types));
+        Assert.Equal(["app.x"], ModuleFingerprint.Mentions(quiet.Comp.Modules.Single(m => m.FullName == "app.far"), quiet.Binding, quiet.Types));
+    }
 }

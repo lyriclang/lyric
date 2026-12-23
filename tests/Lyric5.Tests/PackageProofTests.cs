@@ -41,6 +41,8 @@ public class PackageProofTests
 
     private sealed record Made(string C, string[] Lists, int SeatBreaks, string[] Modules);
 
+    internal static Project OpenForTests(string package) => Open(package);
+
     private static Project Open(string package)
     {
         if (package == "std") package = StdPackage();
