@@ -47,6 +47,15 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **A program built with zig runs on every machine of its target:** `lyric build` named no CPU to zig for the
+  machine it ran on — also where `--target` named that machine's own target —, so the program used every
+  instruction of the builder's processor (AVX, AVX2, BMI) and ended on an older one with an illegal instruction.
+  Programs are now built for the target's baseline CPU in every profile, and so is the runtime where the toolchain
+  compiles it itself. **Rebuild what you ship.** On a recent processor the measured benchmarks changed by less
+  than a tenth either way; two that allocate much got faster. **C of your own that uses vector extensions no longer
+  compiles without asking for them**: give the function `__attribute__((target("avx2")))`, or a build script's
+  library `.flags("-mavx2")`. gcc and clang built for the baseline already.
+
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
