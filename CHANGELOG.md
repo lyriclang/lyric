@@ -14,6 +14,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Changed
 
+- **On Windows `Zone.local()` is the system's zone, not UTC:** where `TZ` is not set, it takes the offsets and the days
+  the clocks change from the system, so `Instant.now().toDateTime(Zone.local())` shows the wall clock. The zone is named
+  `Local` and holds this year's rule; a date of a year with other rules can be off by the difference. A `TZ` that names
+  a zone of the database still cannot be read there (Windows has none) and now gives the system's zone instead of UTC. A
+  program that counted on UTC takes `Zone.utc`.
 - **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,
   and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
   The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and
