@@ -477,7 +477,7 @@ require it to be `0`, so a violation is shown at once and not first as a differe
 keep their seats: the seat of the first is moved by what the second takes out.
 The proof has no program in which a module's blocks are apart (one with two `extend` blocks and a block of another module between them
 cannot be written: the resolver registers a module's blocks together); `apart` holds a module with an explicit block and one for a header
-conformance, with a second module's blocks after them, and `Two_modules_taken_out_together…` takes two modules out at once.
+conformance, with a second module's blocks after them, and `Two_modules_taken_out_togetherâ€¦` takes two modules out at once.
 
 *What `RemoveFrom` takes.* What no module but this one asked for. An entry that only names a declaration of the module and that another
 module asked for stays: the module's own recheck cannot make it again, and for a module that is checked again with the same

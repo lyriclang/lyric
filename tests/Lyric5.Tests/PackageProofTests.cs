@@ -9,7 +9,7 @@ using Lyric5.Compiler;
 namespace Lyric5.Tests;
 
 /// <summary>
-/// A module taken out of a checked package and checked again leaves the package as it was — the proof of
+/// A module taken out of a checked package and checked again leaves the package as it was â€” the proof of
 /// <see cref="CheckAgainTests"/> at whole packages, for a module at the edge (nobody imports it), one that many import, and one with an
 /// <c>extend</c> block, and for two taken out together. Verified in the C, the ordered lists, the table sizes, what was said,
 /// and the places a recheck puts entries back to (<see cref="TypeResult.SeatBreaks"/> is <c>0</c>).

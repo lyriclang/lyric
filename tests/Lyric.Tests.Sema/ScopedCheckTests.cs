@@ -106,7 +106,7 @@ public class ScopedCheckTests
     }
 
     /// <summary>What no pass of the set may touch: of every module out of the set, each entry of each table is still the one it was
-    /// — the same key, and a value that is the same object — after the checker that goes on has finished.</summary>
+    /// â€” the same key, and a value that is the same object â€” after the checker that goes on has finished.</summary>
     [Theory]
     [MemberData(nameof(Passes))]
     public void A_checker_that_goes_on_does_not_write_again_what_lies_outside_its_set(string pass)
