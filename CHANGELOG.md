@@ -47,6 +47,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **A generic function no longer stores objects in C memory:** `alloc<T>`, `Ptr.of`, `read` and `write` were held to
+  what C holds only where the type was written out. With `T = Node` through a generic function the program compiled,
+  the collector freed the object behind the pointer and the program read whatever took its place. It is now
+  `LYR-SEM0099` at the call that asks for the instance. A program that did this, on purpose or not, no longer compiles.
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
