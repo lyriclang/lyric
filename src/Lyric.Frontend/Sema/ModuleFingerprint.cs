@@ -142,19 +142,23 @@ public static class ModuleFingerprint
                 case FunctionDecl fn when Seen(fn.Visibility) && Has(FingerprintFactors.Functions):
                     Function(fn, at);
                     break;
-                case StructDecl s when Seen(s.Visibility):
+                // a private TYPE is written too: a visible type names it, and what it holds decides what the visible type holds
+                case StructDecl s:
                     Aggregate("struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
                     break;
-                case ClassDecl c when Seen(c.Visibility):
+                case ClassDecl c:
                     Aggregate("class", c.Visibility, c.Name, c.Generics, c.Interfaces, c.Delegates, c.Members, c.Attributes, at);
                     break;
-                case EnumDecl e when Seen(e.Visibility):
+                case EnumDecl e:
                     Enum(e, at);
                     break;
-                case InterfaceDecl i when Seen(i.Visibility):
+                case InterfaceDecl i:
                     Interface(i, at);
                     break;
-                case TypeAliasDecl a when Seen(a.Visibility) && Has(FingerprintFactors.Bindings):
+                case ExtendDecl x when Seen(x.Visibility):
+                    Extend(x, at);
+                    break;
+                case TypeAliasDecl a when Has(FingerprintFactors.Bindings):
                     Line($"{at}{Vis(a.Visibility)}{(a.IsOpaque ? "opaque " : "")}type {a.Name}{GenericsText(a.Generics)} = {Type(a.Aliased)}");
                     Attributes(a.Attributes, at + "  ");
                     break;
@@ -169,8 +173,9 @@ public static class ModuleFingerprint
         {
             var flags = (fn.IsMut ? "mut " : "") + (fn.IsStatic ? "static " : "") + (fn.IsInline ? "inline " : "") + (fn.IsMacro ? "macro " : "");
             var ps = string.Join(", ", fn.Parameters.Select(p =>
-                (p.IsParams ? "params " : "") + p.Name + ": " + Type(p.Type) + (p.Default is { } d ? " = " + Structure(d) : "")));
-            var extern_ = fn.Extern is { } x ? $" extern \"{x.Abi}\"{(x.Symbol is { } s ? " = " + s : "")}{(fn.CVariadic is not null ? " ..." : "")}" : "";
+                (p.IsParams ? "params " : "") + (p.IsEllipsis ? "ellipsis " : "") + (p.IsPlace ? "&" : "") + string.Concat(p.Attributes.Select(a => AttributeText(a) + " "))
+                + p.Name + ": " + Type(p.Type) + (p.Default is { } d ? " = " + Structure(d) : "")));
+            var extern_ = fn.Extern is { } x ? $" extern \"{x.Abi}\"{(x.Symbol is { } s ? " = " + s : "")}{(x.Block is { } eb ? " block " + eb.Visibility : "")}{(fn.CVariadic is not null ? " ..." : "")}" : "";
             Line($"{at}{Vis(fn.Visibility)}{flags}fn {fn.Name}{GenericsText(fn.Generics)}({ps}): {(fn.ReturnType is { } r ? Type(r) : "void")}"
                  + (fn.ReturnGrouped ? " grouped" : "") + (fn.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "")
                  + extern_ + (fn.Body is null ? " abstract" : ""));
@@ -195,7 +200,7 @@ public static class ModuleFingerprint
                         Function(fn, at + "  ");
                         break;
                     case StaticBindingDecl sb when Seen(sb.Visibility) && Has(FingerprintFactors.Bindings):
-                        Line($"{at}  {Vis(sb.Visibility)}static let {sb.Name}: {BindingType(sb.Binding)}");
+                        Static(sb, at + "  ");
                         break;
                     case AssociatedTypeDecl a when Has(FingerprintFactors.Interfaces):
                         Associated(a, at + "  ");
@@ -203,20 +208,44 @@ public static class ModuleFingerprint
                 }
         }
 
+        // what an extend block adds to its type: the importer sees its methods, its constants, its associated types and the interfaces it gives
+        private void Extend(ExtendDecl x, string at)
+        {
+            Line($"{at}{Vis(x.Visibility)}extend{GenericsText(x.Generics)} {Type(x.Target)}{Interfaces(x.Interfaces)}");
+            if (Has(FingerprintFactors.Generics)) Attributes(x.Attributes, at + "  ");
+            if (Has(FingerprintFactors.Functions))
+                foreach (var m in x.Methods.Where(m => Seen(m.Visibility))) Function(m, at + "  ");
+            if (Has(FingerprintFactors.Interfaces))
+                foreach (var a in x.Types) Associated(a, at + "  ");
+            if (Has(FingerprintFactors.Bindings))
+                foreach (var st in x.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
+        }
+
+        private void Static(StaticBindingDecl st, string at)
+        {
+            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}");
+            if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
+        }
+
         private void Enum(EnumDecl e, string at)
         {
             Line($"{at}{Vis(e.Visibility)}enum {e.Name}{GenericsText(e.Generics)}{Interfaces(e.Interfaces)}");
             if (Has(FingerprintFactors.Variants))
                 foreach (var v in e.Variants)
+                {
                     Line($"{at}  variant {v.Name}"
                          + (v.TupleFields is { } tf ? "(" + string.Join(", ", tf.Select(Type)) + ")" : "")
-                         + (v.StructFields is { } sf ? " {" + string.Join(", ", sf.Select(f => f.Name + ": " + Type(f.Type))) + "}" : ""));
+                         + (v.StructFields is { } sf ? " {" + string.Join(", ", sf.Select(f => string.Concat(f.Attributes.Select(a => AttributeText(a) + " ")) + (f.IsVar ? "var " : "") + f.Name + ": " + Type(f.Type)
+                             + (f.Default is { } fd ? " = " + Structure(fd) : ""))) + "}" : "")
+                         + (v.Value is { } value ? " = " + Structure(value) : ""));
+                    if (Has(FingerprintFactors.Generics)) Attributes(v.Attributes, at + "    ");
+                }
             if (Has(FingerprintFactors.Functions))
                 foreach (var m in e.Methods.Where(m => Seen(m.Visibility))) Function(m, at + "  ");
             if (Has(FingerprintFactors.Interfaces))
                 foreach (var a in e.Types) Associated(a, at + "  ");
             if (Has(FingerprintFactors.Bindings))
-                foreach (var st in e.Statics.Where(st => Seen(st.Visibility))) Line($"{at}  {Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}");
+                foreach (var st in e.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
             if (Has(FingerprintFactors.Generics)) Attributes(e.Attributes, at + "  ");
         }
 
@@ -229,26 +258,31 @@ public static class ModuleFingerprint
             // a default's body is not part of what an importer checks against; whether there is one is
             foreach (var fn in i.Members.Where(m => !m.IsPrivateHelper)) Function(fn, at + "  member ");
             foreach (var a in i.Types) Associated(a, at + "  ");
-            foreach (var st in i.Statics) Line($"{at}  static let {st.Name}: {BindingType(st.Binding)}");
+            foreach (var st in i.Statics) Static(st, at + "  ");
         }
 
-        private void Associated(AssociatedTypeDecl a, string at) =>
+        private void Associated(AssociatedTypeDecl a, string at)
+        {
             Line($"{at}type {a.Name}" + (a.Bounds.Length > 0 ? " :: " + string.Join(" & ", a.Bounds.Select(Type)) : "") + (a.Type is { } t ? " = " + Type(t) : ""));
+            if (Has(FingerprintFactors.Generics)) Attributes(a.Attributes, at + "  ");
+        }
 
         private string Interfaces(TypeNode[] interfaces) =>
             Has(FingerprintFactors.Interfaces) && interfaces.Length > 0 ? " :: " + string.Join(" & ", interfaces.Select(Type)) : "";
 
         private string GenericsText(GenericParam[] generics) =>
             !Has(FingerprintFactors.Generics) || generics.Length == 0 ? ""
-            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : ""))) + ">";
+            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
 
         private void Attributes(AttributeNode[] attributes, string at)
         {
             foreach (var a in attributes) Attribute(a, at);
         }
 
-        public void Attribute(AttributeNode a, string at = "") =>
-            Line($"{at}@{string.Join('.', a.Path)}" + string.Join("", a.Fields.Select(f => " " + Structure(f))) + (a.Positional is { } p ? " (" + Structure(p) + ")" : ""));
+        public void Attribute(AttributeNode a, string at = "") => Line(at + AttributeText(a));
+
+        private string AttributeText(AttributeNode a) =>
+            $"@{string.Join('.', a.Path)}" + string.Join("", a.Fields.Select(f => " " + Structure(f))) + (a.Positional is { } p ? " (" + Structure(p) + ")" : "");
 
         private string Clause(ImportClause? clause) => clause switch
         {
@@ -273,7 +307,7 @@ public static class ModuleFingerprint
             ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
             ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",
             TupleType n => "(" + string.Join(", ", n.Elements.Select((e, i) => (n.Labels?[i] is { } l ? l + ": " : "") + Type(e))) + ")",
-            FunctionType n => "fn(" + string.Join(", ", n.Parameters.Select(Type)) + ") -> " + Type(n.ReturnType)
+            FunctionType n => (n.Abi is { } abi ? $"extern \"{abi}\" " : "") + "fn(" + string.Join(", ", n.Parameters.Select((p, i) => (i < n.Places.Length && n.Places[i] ? "&" : "") + Type(p))) + ") -> " + Type(n.ReturnType)
                               + (n.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "") + (n.ReturnGrouped ? " grouped" : ""),
             FieldTypeByInfo n => Type(n.Owner) + "." + n.Info,
             _ => Structure(node),

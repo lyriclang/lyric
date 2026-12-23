@@ -21,6 +21,16 @@ public class ModuleFingerprintTests
         pub let k: int = 1;
         pub type Al = int;
         private fn hidden(): int { return 1; }
+        pub fn run(cb: fn(int) -> int): int { return 1; }
+        pub fn note(v: int, @callerExpr(v) written: string = ""): int { return 1; }
+        pub interface Cmp<Rhs = Self> { fn cmp(o: Rhs): int; }
+        pub enum Mode { Read = 4, Write }
+        pub enum Shape { Rect { w: int, h: int } }
+        private struct Inner { x: int }
+        pub struct Holder { private i: Inner }
+        private type Hid = int;
+        pub extend P { fn twice(): int { return 2; } }
+        pub struct Sb { static let one: int = 1; }
         """;
 
     private const string Use = """
@@ -54,6 +64,20 @@ public class ModuleFingerprintTests
         ("a visibility", "pub fn g()", "internal fn g()", FingerprintFactors.Visibility),
         ("a type parameter", "pub struct P {", "pub struct P<T> {", FingerprintFactors.Generics),
         ("what is passed on", "pub let k", "pub import std.core;\npub let k", FingerprintFactors.Reexports),
+        ("a parameter taken as a place", "fn f(a: int, b: P)", "fn f(&a: int, b: P)", FingerprintFactors.Functions),
+        ("an attribute of a parameter", "@callerExpr(v) written", "written", FingerprintFactors.Functions),
+        ("a place in a function type", "cb: fn(int) -> int", "cb: fn(&int) -> int", FingerprintFactors.Functions),
+        ("the ABI of a function type", "cb: fn(int) -> int", "cb: extern \"C\" fn(int) -> int", FingerprintFactors.Functions),
+        ("the default of a type parameter", "Rhs = Self", "Rhs = int", FingerprintFactors.Generics),
+        ("a type parameter's default taken away", "Rhs = Self", "Rhs", FingerprintFactors.Generics),
+        ("the value of a variant", "Read = 4", "Read = 5", FingerprintFactors.Variants),
+        ("an attribute of a variant", "Read = 4, Write", "Read = 4, @Deprecated Write", FingerprintFactors.Generics),
+        ("a variable field of a struct variant", "Rect { w: int, h: int }", "Rect { var w: int, h: int }", FingerprintFactors.Variants),
+        ("the default of a field of a struct variant", "Rect { w: int, h: int }", "Rect { w: int, h: int = 2 }", FingerprintFactors.Variants),
+        ("a private type a visible one holds", "private struct Inner { x: int }", "private struct Inner { x: string }", FingerprintFactors.Fields),
+        ("a private alias", "private type Hid = int;", "private type Hid = bool;", FingerprintFactors.Bindings),
+        ("a method an extend block adds", "fn twice(): int", "fn twice(): bool", FingerprintFactors.Functions),
+        ("an attribute of a static let", "static let one: int = 1;", "@Deprecated static let one: int = 1;", FingerprintFactors.Generics),
     ];
 
     /// <summary>What an importer cannot see.</summary>
