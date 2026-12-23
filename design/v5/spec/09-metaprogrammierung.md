@@ -325,8 +325,8 @@ eigenes Attribut für die Aufrufkonvention gibt es nicht, die Sprache kennt nur 
 
 | # | Regel | Begründung | Verworfen | Ab |
 |---|---|---|---|---|
-| ZS29 | **`@Packed` und `@Align(n)` stehen am Struct**; gepackte Felder und einzelne Bits sind lesbar und schreibbar, nicht ausleihbar (kein `&h.size`, keine Sicht, kein Zeiger-Argument ohne `unsafe`) | Ein gepacktes Feld liegt an einer ungeraden Adresse; ein Ort darauf wäre ein falsch ausgerichteter Zeiger | Wörter vor `struct` (Attribute sind die Form für Compiler-Anweisungen, A1) | 5.3 |
-| ZS32 (Attribut) | **`@NoGc`**: der Vertrag steht in 01 ZS32; am Interface gilt er für alle Implementierungen; der Compiler leitet ihn im Paket ab und meldet bei einem Widerspruch die Aufrufkette | Bei Aufrufen über ein Interface kennt der Aufrufer die Implementierung nicht | Eine Ableitung über Interface-Grenzen (zu teuer für eine Zusage) | 5.4 |
+| ZS29 | **`@Packed` und `@Align(n)` stehen am Struct**; gepackte Felder und einzelne Bits sind lesbar und schreibbar, nicht ausleihbar (kein `&h.size`, keine Sicht, kein Zeiger-Argument ohne `unsafe`) | Ein Mechanismus für C, Dateiformate und Register; C legt die Lage der Bits nicht fest | — | 5.3 |
+| ZS32 (Attribut) | **`@NoGc`**: der Vertrag steht in 01 ZS32; am Interface gilt er für alle Implementierungen; der Compiler leitet ihn im Paket ab und meldet bei einem Widerspruch die Aufrufkette | Bei Aufrufen über ein Interface kennt der Aufrufer die Implementierung nicht; das Versprechen muss dort stehen, wo der Aufruf geprüft wird | — | 5.4 |
 
 ---
 

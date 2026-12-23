@@ -428,8 +428,8 @@ Ein Wort bleibt als Name erlaubt, wo es kein Wort ist.
 | ZS43 (Grammatik) | **`bits Control: uint32 { ready: bool at 0, mode: uint8 at 1..=3, speed: ?Speed at 4..=5, }`** — Typ wie im Struct, die Stelle nach `at`, Bereiche in der Schreibweise der Sprache (`1..=3` schließt das Ende ein) (Bedeutung 11 ZS29) | Liest sich wie ein Struct; Felder können `bool` oder Enum sein | `mode: 1..=3` nach dem Doppelpunkt (der Bereich `1..3` hieße in Lyric Bits 1 und 2); Attribute an einem Struct | 5.3 |
 | ZS30 (Grammatik) | **`union Number { i: int64, f: float64, bytes: uint8[8], }`** (Bedeutung 11 ZS30); `union` ist nur am Anfang einer Deklaration ein Wort | Größe und Ausrichtung stimmen von selbst | — | 5.3 |
 | ZS42 (Grammatik) | **`type Sqlite;`** im `extern "C"`-Block (Bedeutung 03 ZS10) | siehe 03 | siehe 03 | 5.3 |
-| ZS44 (Grammatik) | **Kontext im Callback-Typ:** `extern "C" fn(userdata *mut void, *void, *void) -> int32` — das Wort vor dem Typ des einen Parameters, der den Kontext trägt (Bedeutung 11 ZS44) | Dieselbe Stelle wie `&` und `keep` im Funktionstyp; das Feld heißt in `std.ffi` schon `userdata` | Ein Attribut `@Userdata`; eine Zahl am Callback (`Callback<F, 1>`) | 5.3 |
-| ZS29 (Grammatik) | **`@Packed struct …`** und **`@Align(16) struct …`** als Attribute am Struct (Bedeutung 11 ZS29, Vertrag 09) | Attribute sind die Form für Compiler-Anweisungen (09 A1) | Wörter vor `struct` | 5.3 |
+| ZS44 (Grammatik) | **Kontext im Callback-Typ:** `extern "C" fn(userdata *mut void, *void, *void) -> int32` — das Wort vor dem Typ des einen Parameters, der den Kontext trägt (Bedeutung 11 ZS44) | Dieselbe Stelle wie `&` und `keep` im Funktionstyp; das Feld heißt in `std.ffi` schon `userdata` | Ein Attribut `@Userdata` (Swift `@closureContext`); die Stelle als Zahl am Callback (`Callback<F, 1>`) | 5.3 |
+| ZS29 (Grammatik) | **`@Packed struct …`** und **`@Align(16) struct …`** als Attribute am Struct (Bedeutung 11 ZS29, Vertrag 09) | Attribute sind die Form für Compiler-Anweisungen (09 A1) | — | 5.3 |
 
 ---
 
