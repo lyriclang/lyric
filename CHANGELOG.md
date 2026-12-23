@@ -47,6 +47,12 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **`std.compress` no longer writes wrong data for input that hardly compresses:** at levels 1 to 9, a block stored
+  uncompressed that was not the first of its stream was copied from a shifted place in the window — by one byte, or by
+  the length of the match that ended the block. The stream was valid and decompressed to other bytes, with no error
+  (raw DEFLATE has no checksum; zlib and gzip readers report the mismatch). **Data compressed this way is damaged and
+  has to be compressed again from its source.**
+
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
