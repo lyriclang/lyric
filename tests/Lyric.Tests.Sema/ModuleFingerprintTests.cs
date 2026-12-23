@@ -29,8 +29,11 @@ public class ModuleFingerprintTests
         private struct Inner { x: int }
         pub struct Holder { private i: Inner }
         private type Hid = int;
-        pub extend P { fn twice(): int { return 2; } }
         pub struct Sb { static let one: int = 1; }
+        pub extend P { pub fn dbl(): int { return this.x * 2; } }
+        pub inline fn twice(v: int): int { return v + v; }
+        pub interface J { fn w(): int { return 1; } }
+        pub interface Meta { fn count(): int { var n = 0; comptime for (f in fields<Self>()) { let _ = this.[f]; n += 1; } return n; } }
         """;
 
     private const string Use = """
@@ -76,14 +79,21 @@ public class ModuleFingerprintTests
         ("the default of a field of a struct variant", "Rect { w: int, h: int }", "Rect { w: int, h: int = 2 }", FingerprintFactors.Variants),
         ("a private type a visible one holds", "private struct Inner { x: int }", "private struct Inner { x: string }", FingerprintFactors.Fields),
         ("a private alias", "private type Hid = int;", "private type Hid = bool;", FingerprintFactors.Bindings),
-        ("a method an extend block adds", "fn twice(): int", "fn twice(): bool", FingerprintFactors.Functions),
         ("an attribute of a static let", "static let one: int = 1;", "@Deprecated static let one: int = 1;", FingerprintFactors.Generics),
+        ("a method of a block", "pub fn dbl(): int", "pub fn dbl(): bool", FingerprintFactors.Extensions),
+        ("a block added", "pub let k", "extend P { fn tri(): int { return 3; } }\npub let k", FingerprintFactors.Extensions),
+        ("a conformance block added", "pub let k", "extend P :: [I] { fn m(): int { return 1; } }\npub let k", FingerprintFactors.Extensions),
+        ("a block without 'pub' too", "pub extend P {", "extend P {", FingerprintFactors.Extensions | FingerprintFactors.Visibility),
+        ("the body of an inline function", "return v + v;", "return v * 2;", FingerprintFactors.Bodies),
+        ("the body of a default that writes comptime code", "n += 1;", "n += 2;", FingerprintFactors.Bodies),
     ];
 
     /// <summary>What an importer cannot see.</summary>
     public static readonly (string Name, string From, string To)[] Unseen =
     [
         ("a body", "return a; }", "return a + 1; }"),
+        ("the body of a method of a block", "this.x * 2", "this.x * 3"),
+        ("the body of an ordinary default", "fn w(): int { return 1; }", "fn w(): int { return 2; }"),
         ("a comment", "pub fn g()", "// about g\npub fn g()"),
         ("layout", "pub fn g(): int { return 1; }", "pub  fn  g( ) : int\n{\n    return 1;\n}"),
         ("a private function", "private fn hidden(): int { return 1; }", "private fn hidden(x: bool): int { return 2; }"),
@@ -265,5 +275,51 @@ public class ModuleFingerprintTests
         Assert.DoesNotContain("app.x", quiet.Types.ReferencedModules(use).Select(m => m.FullName));
         Assert.Contains("app.x", ModuleFingerprint.Dependencies(use, quiet.Comp, quiet.Binding, quiet.Types));
         Assert.Equal(["app.x"], ModuleFingerprint.Mentions(quiet.Comp.Modules.Single(m => m.FullName == "app.far"), quiet.Binding, quiet.Types));
+    }
+
+    private static (Compilation Comp, BindingResult Binding, TypeResult Types) Program(params (string Name, string Text)[] modules)
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de) { ModuleLoader = StdlibLoader.ForRoot(Path.Combine(ScopedCheckTests.RepoRoot(), "stdlib5"), sm, de) };
+        foreach (var (name, text) in modules)
+            comp.AddModule(new Parser(sm, sm.AddVirtual(name + ".lyr", text), de).ParseModule(), "app." + name);
+        var binding = comp.Resolve();
+        return (comp, binding, new TypeChecker(comp, binding, de).Check());
+    }
+
+    private static string Of((Compilation Comp, BindingResult Binding, TypeResult Types) r, string module) =>
+        ModuleFingerprint.Of(r.Comp.Modules.Single(m => m.FullName == "app." + module), r.Binding, r.Types, "t");
+
+    private static string RegistryOf((Compilation Comp, BindingResult Binding, TypeResult Types) r) =>
+        ModuleFingerprint.Registry(r.Comp, r.Binding, r.Types, "t");
+
+    [Fact]
+    public void The_value_of_a_let_is_read_by_the_check_only_through_a_macro_of_its_module()
+    {
+        // the check reads no value of a let: the evaluation of 'comptime' runs when the program is lowered. A macro is run when its importer is read,
+        // by the interpreter, which fills the globals of the macro's module and runs what the macro calls: a module with a macro is hashed whole
+        const string macro = "import std.syntax { Expr };\npub macro twice(e: Expr): Expr { return quote { #{e} + #{e} }; }\n";
+        string Fp(string text) => Of(Program(("m", text)), "m");
+        Assert.NotEqual(Fp(macro + "let seed: int = 1;\npub fn helper(): int { return seed; }\n"), Fp(macro + "let seed: int = 2;\npub fn helper(): int { return seed; }\n"));
+        Assert.NotEqual(Fp(macro + "pub fn helper(): int { return 1; }\n"), Fp(macro + "pub fn helper(): int { return 2; }\n"));
+        Assert.Equal(Fp("let seed: int = 1;\npub fn helper(): int { return seed; }\n"), Fp("let seed: int = 2;\npub fn helper(): int { return seed; }\n"));
+        Assert.Equal(Fp("pub let seed: int = 1;\n"), Fp("pub let seed: int = 2;\n"));       // even a pub let: the check does not read it
+        Assert.Equal(Fp(macro + "// c\nlet seed: int = 1;\n"), Fp(macro + "let   seed : int =  1 ;\n"));     // layout and comments are not text of the tree
+    }
+
+    [Fact]
+    public void The_registry_changes_with_a_block_wherever_it_stands_and_not_with_a_body()
+    {
+        var a = ("a", "pub struct P { pub x: int }\n");
+        var c = ("c", "pub fn c(): int { return 1; }\n");
+        string b(string text) => "import app.a { P };\nextend P { fn t(): int { " + text + " } }\n";
+        var baseline = Program(a, ("b", b("return 1;")), c);
+        Assert.Equal(RegistryOf(baseline), RegistryOf(Program(a, ("b", b("return 2;")), c)));          // a body
+        Assert.NotEqual(RegistryOf(baseline), RegistryOf(Program(a, ("b", b("return 1;").Replace("fn t(): int", "fn t(): bool")), c)));
+        var withBlock = Program(a, ("b", b("return 1;")), ("c", "import app.a { P };\nextend P { fn u(): int { return 1; } }\n"));
+        Assert.NotEqual(RegistryOf(baseline), RegistryOf(withBlock));    // a block in a module that does not import 'b'
+        Assert.Equal(Of(baseline, "a"), Of(withBlock, "a"));              // ... which the fingerprint of 'a' does not see: the registry's is the one that does
+        Assert.Equal(RegistryOf(baseline), RegistryOf(Program(a, c, ("b", b("return 1;")))));       // in no order
     }
 }

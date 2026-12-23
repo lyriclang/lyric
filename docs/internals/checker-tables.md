@@ -612,6 +612,24 @@ value on has not: it names nothing of the type. Whether that is enough (the chec
 a symbol, as `==` on a value of that type does) is the open question F4 has to answer before it trusts the set; the safe form is the set plus
 the modules of the types of every expression the module checked.
 
+### What F3b adds: what acts without an import
+
+- **Every `extend` and conformance block**, whatever its visibility word, with its target, interfaces, generics, associated types, every
+  method's signature (private ones too: their names meet those of other blocks) and statics. **`ModuleFingerprint.Registry`** hashes the blocks
+  of the whole registry, in no order, from the blocks themselves; the inline-array blocks that `T[n]` makes in the core module are in it, so the
+  lengths in use are. A module that adds, takes out or changes a block changes the registry's fingerprint and not the fingerprint of a module
+  that does not import it: F4's rule "the set of blocks changes, check everything" reads the registry, not the module (`ModuleFingerprintTests`).
+- **Bodies the check of another module reads:** an `inline` function (set in place at the caller), a `macro` (run by the interpreter when its importer is
+  read), an interface default that writes `comptime` code or that the checker found to build `Self` (each conformer expands its copy). An ordinary
+  default's body and a method's body are not in.
+- **The value of a `let`** is read by no check: the interpreter runs `comptime` sites when the program is lowered (`SourceCompiler`), and the check
+  only reads types. So the value of a `let`, `pub` or not, is in the build fingerprint (F3c), not here. The one reader inside a check is a macro:
+  the interpreter fills the globals of the macro's module and runs what the macro calls, so **a module that declares a macro is hashed whole**
+  (its whole tree without positions, bodies and globals' values included). What a macro calls in *another* module is not followed: F4 has the
+  set of dependencies for that (a macro module depends on what its body references).
+- The structure of a body or an initializer is written by reflection over the node records (everything but the spans), so that a new kind of node
+  cannot be one the fingerprint forgets.
+
 ## Appendix: the evidence, table by table
 
 As produced by the readers of the code: where the table is declared, key and value, writers, readers, and the reasoning. The cross-module lines are collected above.
