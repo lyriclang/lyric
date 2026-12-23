@@ -584,12 +584,12 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | B7 | **`comptime Regex.new(…)` prüft zur Übersetzungszeit** — Tür nach 5.0, wie die Spec es schon sagt (S8) | S8 |
 | B8 | **`list[a..b]` gibt keinen `Slice<T>`** (C3): `list.asSlice()[a..b]` sagt, dass der View am Puffer der Liste hängt. Tür nach 5.0 | C3 |
 
-## Nachtrag 2026-12-20 — Zahlenkonstanten in Interfaces: offen vor dem Bau von `const`
+## Nachtrag 2026-12-20 — Zahlenkonstanten in Interfaces: entschieden 2026-12-23
 
 Die Runde „Konstanten und Wertparameter“ (03 KW1–KW11) hat entschieden, dass die Zahlenkonstanten
-in Interfaces (`Integer.min`, `Float.epsilon`, `Digest.size`) `const` werden. Offen ist, was das
-einer fremden Konformanz tut und welche Übergangsregel es braucht. Das ist ein Befund, keine
-Entscheidung; die Zählung steht auf `stdlib5/` des Stands 5.1.1.
+in Interfaces (`Integer.min`, `Float.epsilon`, `Digest.size`) `const` werden. Offen war, was das
+einer fremden Konformanz tut und welche Übergangsregel es braucht; die Entscheidung vom 2026-12-23
+steht unter „Wege“. Die Zählung steht auf `stdlib5/` des Stands 5.1.1.
 
 **Welche `static let` in Interfaces es gibt.**
 
@@ -632,7 +632,7 @@ gesetzt) — das ist die Art Wert, für die 03 KW4 `static let` behält.
 **Einordnung nach CONTRIBUTING.** Ein Bruch einer fremden Konformanz ist ein **Major** (mindestens
 drei Revisionen, jede mit Evaluation), auch wenn `const` selbst Surface ohne Bruch ist.
 
-**Wege** (nicht entschieden):
+**Wege** (Stand vor der Entscheidung; sie steht unter der Tabelle):
 
 | Weg | Wirkung | Preis |
 |---|---|---|
@@ -640,6 +640,14 @@ drei Revisionen, jede mit Evaluation), auch wenn `const` selbst Surface ohne Bru
 | B. Übergang: ein `static let` mit einem Initialisierer, den der Interpreter rechnet, erfüllt das `const`-Mitglied mit einer Warnung, bis zur nächsten Major | Kein Bruch in 5.3 | Der Compiler muss einen `static let` zur Übersetzungszeit lesen — gegen 03 KW2 („hängt an der Deklaration, nicht am Initialisierer“) — und zwei Regeln bleiben nebeneinander |
 | C. Nur wo die Länge gebraucht wird: `Digest.size`/`blockSize` und `Integer.bitWidth` werden `const`, `min`/`max`/`epsilon`/`zero`/`one` bleiben `static let` | Kleinster Bruch (ein Interface für die Hälfte der Fälle) | Zwei Arten Konstante im selben Typ; `T[int8.max]` bleibt unschreibbar |
 | D. Die Interfaces bleiben bei `static let`; `const` gibt es in Typen und auf Modulebene, nicht in Interface-Anforderungen | Kein Bruch | Wertparameter ohne Interface-Anbindung: `uint8[D.size]` bleibt unmöglich; K5 der Runde (`const size: int;` im Interface) fällt |
+
+**Entschieden (2026-12-23).** Die Zahlenkonstanten in den Interfaces der Standardbibliothek (`Num`,
+`Integer`, `Float`, `Digest`) werden **`const`**. In einer **fremden Konformanz zählt ein `static
+let` weiter** als Erfüllung, mit einem **Hinweis** an der Stelle (Quickfix `static let` → `const`);
+**ab der Edition `"5.4"` ist es ein Fehler** (07 V9; die Edition selbst kommt mit dem Neuaufriss ins
+Design und steht hier nur als Verweis). Das ist der Weg B, mit der Edition statt der nächsten Major
+als Ende. In 5.3 bricht damit keine fremde Konformanz; die Klasse Major trifft erst den Fehler, und
+der kommt mit einer Edition, in der Pakete beider Editionen sich mischen.
 
 ## Nachtrag 2026-12-20 (2) — `std.simd` (Lyric 5.3)
 
@@ -657,7 +665,7 @@ und Wertparameter“ (03 KW1–KW11, 08 KW16–KW17).
 | SM6 | **Die Sicht `lanes`** über `T[]` und `Slice` (der Name des Typs der Sicht ist offen): jede Operation liefert sofort ein **neues Array**; dazu die Formen `+= -= *= /=` in-place. Ungleiche Längen brechen zur Laufzeit ab. Die Prüfung aus 03 SM5 gilt je Operation; das Zielarray kann bei einem Überlauf schon beschrieben sein. Der Ausdruck `xs.lanes * 2.0 + zs.lanes` legt also ein Zwischenarray an | Einfach; wer es vermeiden will, schreibt die Schleife über `Vec` | NumPy |
 | SM8 | **Laden und Speichern sind immer unausgerichtet**; strengere Ausrichtung über `@Align` (09, offen). `load`, `store`, `gather`, `scatter` prüfen die Grenzen; die Formen mit `Unchecked` stehen in `unsafe` (11 X4). `loadPartial` liefert Vektor und Maske für den Rest am Ende | Folgt aus SM1 (kostenlose Umdeutung, 03 SM7); Linie wie das geplante `std.raw`. Der erste Slice misst, ob die unausgerichtete Form etwas kostet | — |
 | SM9 | **Maskenvergleiche sind Methoden** (`eq ne lt le gt ge`); `==` bleibt `bool` | `==` kommt aus `Equatable` und liefert `bool` (04 D6). Uhr: nach dem ersten SIMD-Slice wird an echtem Code geprüft, ob Vergleichsoperatoren lohnen | — |
-| SM15 | **Native Breite über einen gewöhnlichen Wertparameter**: `simd.nativeLanes<T>` ist eine `const` (03 KW1), die je Fassung (09 SM11) den Wert ihres Befehlssatzes hat, außerhalb einer Fassung den der Basis. Kein zweiter Vektortyp. Zur Schreibweise siehe den Befund in 03 | Kein Mechanismus neben Wertparametern und Fassungen | nicht Highways Tags |
+| SM15 | **Native Breite über eine Funktion und einen gewöhnlichen Wertparameter**: `simd.nativeLanes<T>()` ist eine Funktion, die je Fassung (09 SM11) den Wert ihres Befehlssatzes gibt, außerhalb einer Fassung den der Basis. Aufgerufen wird sie in einer `const` der Funktion (`const lanes = simd.nativeLanes<float32>();`), die als Wertargument dient (03, Entscheidung 2026-12-23). Kein zweiter Vektortyp, keine generische `const` | Kein Mechanismus neben Wertparametern und Fassungen; `const` mit Typparameter sieht 03 KW1 nicht vor | nicht Highways Tags |
 | SM18 | **Roher Zugriff in `std.simd.x86`**, erzeugt aus einer eingecheckten Befehlsliste, mit den Namen von Intel (`mm256_sad_epu8`); der Namens-Lint (N1) überspringt das Modul. Dieselben `Vec` und `Mask` wie die portable API. Nicht `unsafe`, solange kein Zeiger im Spiel ist; der Aufruf verlangt den Befehlssatz (09 SM12). Umfang: bis AVX2 vollständig, AVX-512 mit dem AVX-512-Slice. Später `std.simd.arm` | Handbuch, Anleitungen und C-Code passen ohne Nachschlagen | Rust `core::arch` |
 | SM19 | **Namen der portablen API**: Maske `any all none count first`, verknüpft mit `& \| ^ !`; Auswahl `mask.select(a, b)`; Anlegen `splat from load iota`; Reduktionen `sum product min max`, bei Ganzzahlen `and or xor` (Reihenfolge der Gleitkomma-Reduktionen: 01 SM10); Umordnen `shuffle reverse rotate interleave split concat`; Umwandeln `cast<U>()` (Werte) und `bitCast<U>()` (Bits) | Der erste Slice soll nicht raten | — |
 
@@ -669,6 +677,7 @@ und Wertparameter“ (03 KW1–KW11, 08 KW16–KW17).
 | `Mask<N>` ohne Elementtyp | Umwandeln vor jedem Gebrauch auf AVX2 |
 | `Vec` auf Registerbreite ausgerichtet | bräche die kostenlose Umdeutung (03 SM7) |
 | Ein eigener Vektortyp ohne Länge für die native Breite | ein Mechanismus neben Wertparametern (SM15) |
+| `nativeLanes<T>` als `const` mit Typparameter | 03 KW1 kennt `const` nur ohne Parameter; das `>>` am Ende stößt sich mit dem Schließen der Typargumente (03 KW6) |
 | Eigene Namen für Plattformbefehle | Handbuch und C-Code passten nicht mehr (SM18) |
 
 **Türen, mit Uhr.**
@@ -703,9 +712,13 @@ skalaren“; das heißt: das Ergebnis hängt von der Reihenfolge der Operanden a
 x86-Befehle `minps`/`maxps` geben bei NaN den zweiten Operanden zurück (`minps(x, y)` ist `x < y ? x : y`),
 `min(a, b)` ist hier `b < a ? b : a`, also `minps(b, a)`: die Übereinstimmung geht mit vertauschten
 Operanden, auch bei den Nullen. Das ist hergeleitet, nicht gemessen; es gehört in den Bitgleichheits-Test
-von SM17. Offen ist, **ob das die gewollte Regel ist** oder ob SM10 sie ändert (eine Entscheidung des
-Maintainers, kein Teil dieses Textes). Die Doku der skalaren sagt es schon; ob ein Lint oder ein
-Hinweis an `std.math.min` für Gleitkomma-Aufrufer wünschenswert wäre, ebenfalls.
+von SM17. **Entschieden (2026-12-23): `min` und `max` geben NaN, sobald ein Argument NaN ist, unabhängig von
+der Reihenfolge** — skalar, als `min()`/`max()` an Iteratoren und auf `Vec` (die Methoden und die
+Reduktionen, 01 SM10). Rechenfehler bleiben sichtbar (Go). Die Regel „wie die skalaren“ in 01 SM10
+bleibt damit gültig; es ändert sich die skalare: `min(1.0, nan)` ist künftig `nan`, wie schon
+`min(nan, 1.0)`. Die Doku der skalaren („when they are unordered“) wird angepasst; die Testfälle
+aus diesem Befund prüfen die neue Regel (Befund 3). Die Nullen mit Vorzeichen nennt die Entscheidung
+nicht.
 
 **Befund (2): wie `sqrt`, `abs`, `fma`, `floor`, `ceil`, `round`, `trunc` heute gesenkt werden.**
 
@@ -713,7 +726,7 @@ Hinweis an `std.math.min` für Gleitkomma-Aufrufer wünschenswert wäre, ebenfal
 |---|---|---|---|
 | `sqrt`, `floor`, `ceil`, `round`, `trunc` | `asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x)` über `extern "C" fn libmSqrt(x: float): float = "sqrt";` (Zeilen 116–139, 256–260); ein `float32` rechnet in `float` und rundet einmal | `CEmitter.AppendForeignImports` (`src/Lyric5.Compiler/CEmitter.cs:978–990`) schreibt `extern double lyr_c_sqrt(double) __asm__(LYR_C_SYMBOL("sqrt"));` und ruft `lyr_c_sqrt(…)`: ein Aufruf eines Symbols mit Namensetikett, kein `sqrt` aus `math.h` und kein `__builtin_sqrt` | `Natives.cs:363–388`: `Math.Floor`, `Math.Ceiling`, `Math.Truncate`, `Math.Sqrt`, ein eigenes `C:round` |
 | `abs` | Lyric: `if (x < T.zero) { return -x; } return if (x == T.zero) T.zero else x;` für jedes `Signed` (Zeile 229); `abs(-0.0)` ist `0.0`, `abs(nan)` ist `nan` | gewöhnlicher Vergleich und Negation, kein `fabs` | — |
-| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
+| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
 | `min`, `max` | siehe Befund (1) | `if` auf zwei Vergleichen | — |
 
 Vorversuch (nur Verhältnisse, siehe oben): in dieser Form erreicht `-fno-math-errno` den Gewinn
@@ -730,7 +743,7 @@ die Zuordnung zu den Slices der Bau-Liste ist die dieses Textes und kein Beschlu
 |---|---|---|---|
 | 1 | Kostet die unausgerichtete Form auf den Zielen etwas (SM8)? | S1 (die Zielmessung für x86-64 bei S3) | Schleife über `load`/`store` an ausgerichteten und versetzten Adressen, 3 Ziele, mit Kontrolllauf |
 | 2 | Bringt `x86-64-v2` an den eigenen Benchmarks etwas (SM16)? | S3, vor dem Wechsel der Vorgabe | `bench/` mit `targetCpu` gegen Basis; das Ergebnis entscheidet, ob die Vorgabe wechselt. **Vorversuch:** `popcount` rund 1,6-fach, Zeichen zählen rund 1,6-fach, `sqrt` nichts |
-| 3 | Wie verhalten sich die skalaren `min`/`max` bei NaN (SM10)? | beantwortet (Befund 1); offen bleibt die Entscheidung und der Test | Testfälle aus Befund 1 in S1 |
+| 3 | Wie verhalten sich die skalaren `min`/`max` bei NaN (SM10)? | beantwortet (Befund 1) und entschieden (2026-12-23); offen bleibt der Test | Testfälle aus Befund 1 nach der neuen Regel in S1 |
 | 4 | Bleiben die neun Funktionen aus SM17 bitgleich zur heutigen Senkung? | S1 | Ein Test je Funktion: Eingaben aus Randfällen (NaN, ±0, ±∞, Subnormale, Halbwerte bei `round`) gegen die heutige Senkung, skalar und je Lane; für `fma` ohne heutige Senkung gegen die exakte Rechnung |
 | 5 | Die Zahlen aus den Vorversuchen (3,4-fach; 4–11 %) stammen aus einem Bericht und sind nicht unabhängig nachgestellt | S1 für die Prüfkosten (SM5); S4 für den ABI-Bruch (SM14) | eigener Lauf auf Linux, macOS und Windows, mit den drei Fassungen aus dem Bericht und je einem Kontrolllauf |
 
