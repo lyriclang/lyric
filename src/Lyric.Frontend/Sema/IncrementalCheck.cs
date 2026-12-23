@@ -7,8 +7,12 @@ namespace Lyric.Sema;
 
 /// <summary>What <see cref="IncrementalCheck.Apply"/> did: the results to go on with, how many modules it checked of how many there are,
 /// and, when it could not do it, why — the caller then checks the whole program.</summary>
-public sealed record IncrementalResult(TypeResult Types, int Checked, int Total, string? Fallback)
+public sealed record IncrementalResult(TypeResult Types, int Checked, int Total, string? Fallback, IReadOnlyList<Diagnostic>? Reader = null)
 {
+    /// <summary>What the reader says of the new text of the edited file: the syntax errors of the text as it is now, whatever the check
+    /// has said before. Empty when the text reads whole.</summary>
+    public IReadOnlyList<Diagnostic> ReaderMessages => Reader ?? [];
+
     public bool Done => Fallback is null;
 }
 
@@ -39,7 +43,7 @@ public static class IncrementalCheck
         compilation.Sources.Update(file, newText);
         var reader = new DiagnosticEngine(compilation.Sources);
         var parsed = new Parser(compilation.Sources, file, reader).ParseModule();
-        if (reader.Count > 0) return Fallback("the new text has messages of the reader");
+        if (reader.Count > 0) return new(types, 0, total, "the new text has messages of the reader", reader.Diagnostics.ToArray());
         if (compilation.TryReplaceBodies(module, parsed, binding, types) is { } refused) return Fallback(refused);
 
         var checkedModules = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance);

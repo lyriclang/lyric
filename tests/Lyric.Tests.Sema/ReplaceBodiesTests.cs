@@ -310,4 +310,30 @@ public class ReplaceBodiesTests
         var c = Build(Chain);
         Assert.Contains("reader", IncrementalCheck.Apply(c.Comp, c.Binding, c.De, c.Types, c.Module("lib"), Chain[0].Text + "pub fn (", "t").Fallback);
     }
+
+    [Fact]
+    public void The_syntax_errors_of_the_text_as_it_is_now_come_out_at_every_step_whole_then_broken_then_broken_otherwise_then_whole()
+    {
+        var b = Build(Chain);
+        string[] texts =
+        [
+            Chain[0].Text.Replace("return a;", "return a + 1;"),
+            Chain[0].Text + "pub fn (\n",
+            Chain[0].Text + "pub fn g(: int { return 1 }\n",
+            Chain[0].Text.Replace("return a;", "return a * 2;"),
+        ];
+        foreach (var text in texts)
+        {
+            var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), text, "t");
+            var sm = new SourceManager();
+            var fresh = new DiagnosticEngine(sm);
+            new Parser(sm, sm.AddVirtual("lib.lyr", text), fresh).ParseModule();
+            Assert.Equal(fresh.Diagnostics.Select(d => (d.Code, d.Message)), r.ReaderMessages.Select(d => (d.Code, d.Message)));
+            Assert.Equal(fresh.Count == 0, r.Done);
+            b.Types = r.Types;
+        }
+        // after the last, whole, step the program says what the check of that text says
+        var freshProgram = Build(Chain.Select(c => c.Name == "lib" ? (c.Name, texts[^1]) : c).ToArray());
+        Assert.Equal(Said(freshProgram), Said(b));
+    }
 }
