@@ -208,7 +208,7 @@ public static class ModuleFingerprint
                     Extend(x, at);
                     break;
                 case GlobalBindingDecl g when Seen(g.Visibility) && Has(FingerprintFactors.Bindings):
-                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g.Binding)}");
+                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g, g.Binding)}");
                     Attributes(g.Attributes, at + "  ");
                     break;
             }
@@ -256,7 +256,7 @@ public static class ModuleFingerprint
 
         private void Static(StaticBindingDecl st, string at)
         {
-            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}{Folded(st)}");
+            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st, st.Binding)}{Folded(st)}");
             if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
         }
 
@@ -343,12 +343,12 @@ public static class ModuleFingerprint
             _ => " " + Structure(clause),
         };
 
-        // the type of a binding: the one written, else the one the checker found
-        private string BindingType(BindingStmt binding)
+        // the type of a binding: the one written, else the one the checker found for THIS declaration (a module let, or a static let of a
+        // type, an enum, an interface or an extend block: found by the declaration, never by a name another binding of the module may share)
+        private string BindingType(Decl owner, BindingStmt binding)
         {
             if (binding.Type is { } written) return Type(written);
-            if (_module.Members.Lookup(binding.Name) is GlobalSymbol g) return TypeFacts.Display(_types.TypeOfGlobal(g), Qualified);
-            return "?";
+            return _types.TypeOfDeclaredBinding(owner) is { } found ? TypeFacts.Display(found, Qualified) : "unchecked";
         }
 
         private string Type(TypeNode node) => node switch

@@ -794,6 +794,15 @@ public sealed class TypeResult
     public LyrType TypeOfGlobal(GlobalSymbol symbol) =>
         _modules.Of(symbol).Globals.TryGetValue(symbol, out var t) ? t : _parent?.TypeOfGlobal(symbol) ?? LyrType.Error;
 
+    /// <summary>The type the checker found for a binding declaration: a module <c>let</c>, or the <c>static let</c> of a struct, class, enum,
+    /// interface or extend block; <c>null</c> where none was bound (a declaration that was not checked). Found by the declaration itself.</summary>
+    public LyrType? TypeOfDeclaredBinding(Node declaration)
+    {
+        foreach (var (symbol, type) in _modules.Of(declaration).Globals)
+            if (ReferenceEquals(symbol.Declaration, declaration)) return type;
+        return _parent?.TypeOfDeclaredBinding(declaration);
+    }
+
     // Exhaustiveness: matches proven by the TypeChecker. Flow and definite-assignment analysis read
     // this without needing type knowledge of their own.
     public void MarkMatchExhaustive(Node match) => _modules.Of(match).ExhaustiveMatches.Add(match);

@@ -30,7 +30,10 @@ public class ModuleFingerprintTests
         pub struct Holder { private i: Inner }
         private type Hid = int;
         pub struct Sb { static let one: int = 1; }
-        pub extend P { pub fn dbl(): int { return this.x * 2; } }
+        pub extend P { pub fn dbl(): int { return this.x * 2; } static let two = helper(); }
+        private fn helper(): int { return 1; }
+        pub struct Sh { static let one = helper(); }
+        pub let one: bool = true;
         pub inline fn twice(v: int): int { return v + v; }
         pub interface J { fn w(): int { return 1; } }
         pub interface Meta { fn count(): int { var n = 0; comptime for (f in fields<Self>()) { let _ = this.[f]; n += 1; } return n; } }
@@ -79,6 +82,7 @@ public class ModuleFingerprintTests
         ("the default of a field of a struct variant", "Rect { w: int, h: int }", "Rect { w: int, h: int = 2 }", FingerprintFactors.Variants),
         ("a private type a visible one holds", "private struct Inner { x: int }", "private struct Inner { x: string }", FingerprintFactors.Fields),
         ("a private alias", "private type Hid = int;", "private type Hid = bool;", FingerprintFactors.Bindings),
+        ("the type a static let of a struct finds, from a private function", "private fn helper(): int", "private fn helper(): string", FingerprintFactors.Bindings | FingerprintFactors.Extensions),
         ("an attribute of a static let", "static let one: int = 1;", "@Deprecated static let one: int = 1;", FingerprintFactors.Generics),
         ("a method of a block", "pub fn dbl(): int", "pub fn dbl(): bool", FingerprintFactors.Extensions),
         ("a block added", "pub let k", "extend P { fn tri(): int { return 3; } }\npub let k", FingerprintFactors.Extensions),
@@ -172,6 +176,23 @@ public class ModuleFingerprintTests
             if (!mutated.UseSaid.SequenceEqual(original.UseSaid)) Assert.NotEqual(original.Fingerprint, mutated.Fingerprint);
         }
         Assert.True(noticed >= 5, "the importer notices some of the changes: " + noticed);
+    }
+
+    [Fact]
+    public void A_static_let_without_a_written_type_has_the_type_the_checker_found_for_it()
+    {
+        var text = Check(Lib).Text;
+        // the struct's and the extend block's constants, of the type 'helper' answers; not the module's 'one', which is a bool
+        Assert.Contains("static let one: int", text);
+        Assert.Contains("static let two: int", text);
+        Assert.Contains("let one: bool", text);
+        var changed = Check(Lib.Replace("private fn helper(): int { return 1; }", "private fn helper(): string { return \"\"; }")).Text;
+        Assert.Contains("static let one: string", changed);
+        Assert.Contains("static let two: string", changed);
+        Assert.Contains("let one: bool", changed);
+        // a type that could not be found is never left as a question mark
+        Assert.DoesNotContain(": ?", text);
+        Assert.DoesNotContain("unchecked", text);
     }
 
     [Fact]
