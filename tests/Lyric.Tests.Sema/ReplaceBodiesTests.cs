@@ -1,0 +1,236 @@
+using Lyric.Core;
+using Lyric.Core.Rendering;
+using Lyric.Parsing;
+using Lyric.Resolver;
+using Lyric.Sema;
+
+namespace Lyric.Tests.Sema;
+
+/// <summary>
+/// A module whose edit changed no declaration is given its new tree and keeps every symbol (<see cref="Compilation.TryReplaceBodies"/>); the
+/// check of it alone, carried on from the check of the whole, says what a fresh check of the edited program says — in the same words and at the
+/// same places. What it cannot do it refuses, and says why.
+/// </summary>
+public class ReplaceBodiesTests
+{
+    private static readonly (string Name, string Text)[] Program =
+    [
+        ("lib", "pub struct P { pub x: int }\npub fn f(a: int): int {\n    return a;\n}\npub fn g(p: P): int { return p.x; }\nfn local(): int { return 1; }\n"),
+        ("use", "import app.lib { P, f, g };\npub fn u(): int {\n    let p = P { x = 1 };\n    return f(1) + g(p);\n}\n"),
+        ("other", "pub fn o(): int { return 2; }\n"),
+    ];
+
+    private sealed class Built
+    {
+        public SourceManager Sm = null!;
+        public DiagnosticEngine De = null!;
+        public Compilation Comp = null!;
+        public BindingResult Binding = null!;
+        public TypeResult Types = null!;
+        public Dictionary<string, FileId> Files = [];
+        public ModuleSymbol Module(string name) => Comp.Modules.Single(m => m.FullName == "app." + name);
+    }
+
+    private static Built Build((string Name, string Text)[] modules)
+    {
+        var b = new Built { Sm = new SourceManager() };
+        b.De = new DiagnosticEngine(b.Sm);
+        b.Comp = new Compilation(b.Sm, b.De) { ModuleLoader = StdlibLoader.ForRoot(Path.Combine(ScopedCheckTests.RepoRoot(), "stdlib5"), b.Sm, b.De) };
+        foreach (var (name, text) in modules)
+        {
+            var file = b.Sm.AddVirtual(name + ".lyr", text);
+            b.Files[name] = file;
+            b.Comp.AddModule(new Parser(b.Sm, file, b.De).ParseModule(), "app." + name);
+        }
+        b.Binding = b.Comp.Resolve();
+        b.Types = new TypeChecker(b.Comp, b.Binding, b.De).Check();
+        return b;
+    }
+
+    private static string Said(Built b)
+    {
+        var w = new StringWriter();
+        b.De.RenderText(w, RenderStyle.Plain);
+        return w.ToString();
+    }
+
+    private static (string? Refused, int Rechecked) Edit(Built b, string module, string text, bool pointers = true)
+    {
+        var m = b.Module(module);
+        var file = b.Files[module];
+        b.Sm.Update(file, text);
+        var scratch = new DiagnosticEngine(b.Sm);
+        var parsed = new Parser(b.Sm, file, scratch).ParseModule();
+        Assert.Equal(0, scratch.Count);
+        var refused = b.Comp.TryReplaceBodies(m, parsed, b.Binding, b.Types);
+        if (refused is not null)
+        {
+            for (var id = 1; id <= b.Sm.FileCount; id++)
+                if (b.Sm.OriginOf(new FileId(id)) is { } made && made.At.File == file) refused += $" [{b.Sm.GetPath(new FileId(id))}]";
+            return (refused, 0);
+        }
+        Assert.Empty(b.Comp.StaleSymbols(m));
+        // M, and the modules that said something pointing into its lines
+        var again = new HashSet<ModuleSymbol> { m };
+        if (pointers) foreach (var home in b.De.HomesPointingInto(file)) again.Add(b.Comp.Modules.Single(x => x.FullName == home));
+        foreach (var module2 in again) { b.Types.RemoveFrom(module2); b.De.TakeBack(module2.FullName); }
+        b.Types = new TypeChecker(b.Comp, b.Binding, b.De, scope: again, continuing: b.Types).Check();
+        return (null, again.Count);
+    }
+
+    private static string[] Sizes(Built b) => b.Types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}").ToArray();
+
+    private static (string[] Programs, string Why)? Dummy => null;
+
+    private static void Equal((string Name, string Text)[] edited, string module, string text, bool expectRefusal = false)
+    {
+        var carried = Build(Program);
+        var (refused, count) = Edit(carried, module, text);
+        if (expectRefusal) { Assert.NotNull(refused); return; }
+        Assert.True(refused is null, "refused: " + refused);
+        var fresh = Build(edited);
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Equal(Sizes(fresh), Sizes(carried));
+        Assert.True(count >= 1);
+    }
+
+    private static (string, string)[] With(string module, string text) => Program.Select(p => p.Name == module ? (p.Name, text) : p).ToArray();
+
+    [Fact]
+    public void A_body_is_edited_and_nothing_else_is_checked_but_the_module()
+    {
+        var text = Program[0].Text.Replace("return a;", "return a + 1;");
+        var carried = Build(Program);
+        var (refused, count) = Edit(carried, "lib", text);
+        Assert.True(refused is null, refused);
+        Assert.Equal(1, count);
+        Assert.Equal(Said(Build(With("lib", text))), Said(carried));
+    }
+
+    [Fact]
+    public void An_edit_that_makes_a_body_wrong_says_so_as_a_fresh_check_does_and_goes_again_when_it_is_right()
+    {
+        var wrong = Program[0].Text.Replace("return a;", "return \"s\";");
+        Equal(With("lib", wrong), "lib", wrong);
+        var carried = Build(Program);
+        Edit(carried, "lib", wrong);
+        Assert.Contains("LYR-SEM", Said(carried));
+        var (refused, _) = Edit(carried, "lib", Program[0].Text);
+        Assert.Null(refused);
+        Assert.Equal(Said(Build(Program)), Said(carried));
+    }
+
+    [Fact]
+    public void A_line_added_above_moves_every_declaration_and_what_points_at_them_is_said_again()
+    {
+        // 'use' calls f("s") and the error points at the parameter of f, in lib: the lines of lib move, and so must the pointer
+        var use = Program[1].Text.Replace("f(1)", "f(\"s\")");
+        var programs = With("use", use);
+        var shifted = "\n\n// a new first line\n" + Program[0].Text.Replace("return a;", "return a;  ");
+        var carried = Build(programs);
+        var hadPointer = carried.De.HomesPointingInto(carried.Files["lib"]).Count;
+        var (refused, count) = Edit(carried, "lib", shifted);
+        Assert.Null(refused);
+        var fresh = Build(programs.Select(p => p.Item1 == "lib" ? (p.Item1, shifted) : p).ToArray());
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.True(hadPointer > 0, "the program has a message that points into lib");
+        Assert.True(count > 1, "what pointed into lib was checked again");
+    }
+
+    [Fact]
+    public void A_changed_declaration_is_refused_and_so_is_a_private_one_that_moves_nothing_it_must_not()
+    {
+        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text.Replace("pub fn f(a: int)", "pub fn f(a: bool)")).Refused);
+        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text + "fn extra(): int { return 3; }\n").Refused);
+        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text.Replace("pub x: int", "pub x: bool")).Refused);
+    }
+
+    [Fact]
+    public void Without_it_the_symbols_stand_for_nodes_that_are_gone()
+    {
+        // the control of the test above: a module given its tree and nothing else leaves stale symbols, and the scan sees them
+        var b = Build(Program);
+        var m = b.Module("lib");
+        b.Sm.Update(b.Files["lib"], Program[0].Text.Replace("return a;", "return a + 1;"));
+        var parsed = new Parser(b.Sm, b.Files["lib"], new DiagnosticEngine(b.Sm)).ParseModule();
+        b.Comp.ReplaceAst(m, parsed);
+        Assert.NotEmpty(b.Comp.StaleSymbols(m));
+    }
+
+    [Fact]
+    public void A_name_a_user_has_not_got_yet_and_gets_and_loses_again_is_what_a_fresh_check_says_each_time()
+    {
+        // 'use' names 'late', which lib does not declare: the declaration change is refused, and the carrying on is the full check
+        var user = "import app.lib { late };\npub fn u(): int { return late(); }\n";
+        var withUser = With("use", user);
+        var withLate = withUser.Select(p => p.Item1 == "lib" ? (p.Item1, p.Item2 + "pub fn late(): int { return 1; }\n") : p).ToArray();
+        var b = Build(withUser);
+        Assert.NotNull(Edit(b, "lib", withLate.Single(p => p.Item1 == "lib").Item2).Refused);       // a declaration came: not an edit of bodies
+        // a body edit meanwhile leaves the user's error as it was
+        var (refused, _) = Edit(b, "lib", Program[0].Text.Replace("return a;", "return a * 2;"));
+        Assert.Null(refused);
+        Assert.Equal(Said(Build(withUser.Select(p => p.Item1 == "lib" ? (p.Item1, Program[0].Text.Replace("return a;", "return a * 2;")) : p).ToArray())), Said(b));
+    }
+
+    [Fact]
+    public void Without_checking_again_what_points_into_the_module_the_message_points_to_the_old_lines()
+    {
+        // the control of the position test
+        var use = Program[1].Text.Replace("f(1)", "f(\"s\")");
+        var programs = With("use", use);
+        var shifted = "\n\n// a new first line\n" + Program[0].Text;
+        var carried = Build(programs);
+        Assert.Null(Edit(carried, "lib", shifted, pointers: false).Refused);
+        var fresh = Build(programs.Select(p => p.Item1 == "lib" ? (p.Item1, shifted) : p).ToArray());
+        Assert.NotEqual(Said(fresh), Said(carried));
+    }
+
+    [Fact]
+    public void A_module_with_a_message_of_the_resolver_is_refused()
+    {
+        var bad = new[]
+        {
+            ("lib", Program[0].Text),
+            ("use", "import app.lib { nothere };\npub fn u(): int { return 1; }\n"),
+            ("other", "pub fn o(): int { return 2; }\n"),
+        };
+        var b = Build(bad);
+        Assert.Contains("nothere", Said(Build(bad)));
+        Assert.NotNull(Edit(b, "use", bad[1].Item2.Replace("return 1;", "return 3;")).Refused);
+    }
+
+    [Fact]
+    public void A_cycle_of_two_modules_is_edited_as_any_other()
+    {
+        var cyc = new[]
+        {
+            ("lib", "import app.use { u };\npub fn f(): int { return 1; }\npub fn h(): int { return u(); }\n"),
+            ("use", "import app.lib { f };\npub fn u(): int { return f(); }\n"),
+            ("other", "pub fn o(): int { return 2; }\n"),
+        };
+        var edited = cyc[0].Item2.Replace("return 1;", "return 3;");
+        var carried = Build(cyc);
+        var (refused, _) = Edit(carried, "lib", edited);
+        Assert.True(refused is null, refused);
+        var fresh = Build(cyc.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray());
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Equal(Sizes(fresh), Sizes(carried));
+    }
+
+    [Fact]
+    public void A_re_export_is_left_as_it_was_by_an_edit_of_a_body_in_the_module_it_passes_on()
+    {
+        var chain = new[]
+        {
+            ("lib", Program[0].Text),
+            ("use", "pub import app.lib { f };\n"),
+            ("other", "import app.use { f };\npub fn o(): int { return f(1); }\n"),
+        };
+        var edited = chain[0].Item2.Replace("return a;", "return a - 1;");
+        var carried = Build(chain);
+        var (refused, count) = Edit(carried, "lib", edited);
+        Assert.True(refused is null, refused);
+        Assert.Equal(Said(Build(chain.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray())), Said(carried));
+        Assert.Equal(Sizes(Build(chain.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray())), Sizes(carried));
+    }
+}

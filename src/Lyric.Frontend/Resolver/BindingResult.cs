@@ -64,6 +64,14 @@ public sealed class BindingResult
     public void RecordSynthesizedInterface(FileId file, TypeNode node) =>
         _synthesizedInterfaces.Add((file, node));
 
+    /// <summary>Says of the nodes recorded in <paramref name="file"/> that the nodes of <paramref name="now"/> stand in their place.</summary>
+    internal void Retarget(FileId file, IReadOnlyDictionary<Node, Node> now)
+    {
+        for (var i = 0; i < _synthesizedInterfaces.Count; i++)
+            if (_synthesizedInterfaces[i].File == file && now.TryGetValue(_synthesizedInterfaces[i].Node, out var node) && node is TypeNode t)
+                _synthesizedInterfaces[i] = (file, t);
+    }
+
     /// <summary>All synthesized conformance type nodes written in <paramref name="file"/>.</summary>
     public IEnumerable<TypeNode> SynthesizedInterfacesIn(FileId file)
     {

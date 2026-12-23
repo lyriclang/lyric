@@ -30,6 +30,21 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     /// <summary>The first module whose check said the diagnostic at <paramref name="index"/>, <c>null</c> where no module's did.</summary>
     public string? HomeAt(int index) => _homes[index].FirstOrDefault(h => h != NoHome);
 
+    /// <summary>The modules whose checks said something that points into <paramref name="file"/> from another file — a label, a note —
+    /// and so says what stood there: a module that was edited moves its lines, and what points at them has to be said again.</summary>
+    public IReadOnlyCollection<string> HomesPointingInto(FileId file)
+    {
+        var homes = new SortedSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < _diagnostics.Count; i++)
+        {
+            var d = _diagnostics[i];
+            if (d.Span.File == file) continue;
+            var points = (d.Labels ?? []).Any(l => l.Span.File == file) || (d.Notes ?? []).Any(n => n.Location.File == file);
+            if (points) foreach (var h in _homes[i]) if (h != NoHome) homes.Add(h);
+        }
+        return homes;
+    }
+
     /// <summary>Every module whose check said the diagnostic at <paramref name="index"/>.</summary>
     public IReadOnlyList<string> HomesAt(int index) => _homes[index].Where(h => h != NoHome).ToList();
     

@@ -85,6 +85,25 @@ public sealed class SourceManager
         return new FileId(_files.Count);
     }
 
+    /// <summary>Gives a file new text under the same id: what a module is read from again when it is edited. Spans of the old text mean
+    /// nothing in it any more.</summary>
+    public void Update(FileId id, string text)
+    {
+        if (!id.IsValid || id.Value > _files.Count) throw new ArgumentException($"no file with id:{id.Value}", nameof(id));
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < text.Length; i++)
+            if (text[i] == '\n') starts.Add(i + 1);
+        var old = _files[id.Value - 1];
+        _files[id.Value - 1] = new FileEntry { Path = old.Path, Text = text, LineStarts = starts.ToArray(), Origin = old.Origin };
+    }
+
+    /// <summary>Says where a synthesized file was written for, when that place moved.</summary>
+    public void MoveOrigin(FileId id, Span at)
+    {
+        var entry = _files[id.Value - 1];
+        if (entry.Origin is { } origin) _files[id.Value - 1] = entry with { Origin = origin with { At = at } };
+    }
+
     public string GetText(FileId id)
     {
         if (!id.IsValid) throw new ArgumentException($"invalid file id:{id.Value}", nameof(id));

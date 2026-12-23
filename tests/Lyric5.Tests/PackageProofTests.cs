@@ -108,6 +108,63 @@ public class PackageProofTests
         return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, options.StdlibRoot!)), lists!, seatBreaks, modules!);
     }
 
+    /// <summary>The package with one module read again from edited text: the module's file given a last line, which no declaration of the module
+    /// notices; the module is given its new tree, and checked alone with whatever pointed into it.</summary>
+    private static (Made Made, string? Refused) CompileEdited(string package, string module, bool top)
+    {
+        var project = Open(package);
+        string[]? lists = null, modules = null;
+        string? refused = null;
+        var seatBreaks = 0;
+        var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+        {
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                modules = Chosen(comp, project.Module);
+                var m = comp.Modules.Single(x => x.FullName == module);
+                var file = comp.AstOf(m).Span.File;
+                comp.Sources.Update(file, top ? "\n\n// edited\n" + comp.Sources.GetText(file) : comp.Sources.GetText(file) + "\n// edited\n");
+                var scratch = new DiagnosticEngine(comp.Sources);
+                var parsed = new Lyric.Parsing.Parser(comp.Sources, file, scratch).ParseModule();
+                Assert.Equal(0, scratch.Count);
+                refused = comp.TryReplaceBodies(m, parsed, binding, types);
+                if (refused is not null) { lists = ListsOf(types, de); return types; }
+                Assert.Empty(comp.StaleSymbols(m));
+                var again = new HashSet<ModuleSymbol> { m };
+                foreach (var home in de.HomesPointingInto(file)) again.Add(comp.Modules.Single(x => x.FullName == home));
+                foreach (var one in again) { types.RemoveFrom(one); de.TakeBack(one.FullName); }
+                types = new TypeChecker(comp, binding, de, scope: again, continuing: types).Check();
+                lists = ListsOf(types, de);
+                seatBreaks = types.SeatBreaks;
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ir is not null, $"edited: {module}\n" + rendered);
+        return (new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, options.StdlibRoot!)), lists!, seatBreaks, modules!), refused);
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void A_module_given_a_last_line_is_replaced_in_place_and_leaves_the_package_as_it_was(string package)
+    {
+        var whole = Compile(package);
+        var replaced = 0;
+        foreach (var module in whole.Modules)
+        {
+            foreach (var top in new[] { false, true })
+            {
+                var (edited, refused) = CompileEdited(package, module, top);
+                if (refused is not null) { Console.WriteLine($"{module}: refused: {refused}"); continue; }
+                replaced++;
+                Same(whole, edited, module + (top ? " (edited at the top)" : " (edited at the end)"));
+            }
+        }
+        Assert.True(replaced > 0, "at least one of the chosen modules could be replaced in place");
+    }
+
     private static void Same(Made whole, Made again, string what)
     {
         Assert.True(again.SeatBreaks == 0, $"{what}: entries do not stand together ({again.SeatBreaks})");
