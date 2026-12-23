@@ -113,6 +113,21 @@ public class PackageProofTests
 
     /// <summary>The package with one module read again from edited text: the module's file given a last line, which no declaration of the module
     /// notices; the module is given its new tree, and checked alone with whatever pointed into it.</summary>
+    // a comment written above the first declaration, but below the module's own documentation: a module without that is told so, and the text it says that of is the first lines
+    private static string AfterTheDocumentation(string text)
+    {
+        var at = 0;
+        while (at < text.Length)
+        {
+            var end = text.IndexOf('\n', at);
+            if (end < 0) end = text.Length - 1;
+            var line = text[at..(end + 1)].TrimStart('\uFEFF', ' ', '\t');
+            if (!line.StartsWith("//!", StringComparison.Ordinal) && line.Trim().Length > 0) break;
+            at = end + 1;
+        }
+        return text.Insert(at, "\n\n// edited\n");
+    }
+
     private static (Made Made, string? Refused, int Checked, int Total) CompileEdited(string package, string module, bool top)
     {
         var project = Open(package);
@@ -128,7 +143,7 @@ public class PackageProofTests
                 var m = comp.Modules.Single(x => x.FullName == module);
                 var file = comp.AstOf(m).Span.File;
                 var text = comp.Sources.GetText(file);
-                var done = IncrementalCheck.Apply(comp, binding, de, types, m, top ? "\n\n// edited\n" + text : text + "\n// edited\n", "test");
+                var done = IncrementalCheck.Apply(comp, binding, de, types, m, top ? AfterTheDocumentation(text) : text + "\n// edited\n", "test");
                 refused = done.Fallback;
                 if (refused is not null) { lists = ListsOf(types, de); return types; }
                 Assert.Empty(comp.StaleSymbols(m));
@@ -168,6 +183,8 @@ public class PackageProofTests
     }
 
     // text added above the code moves the lines the C says it comes from: for such an edit the numbers of the #line marks are left out of the comparison
+    private static string NoOffsets(string messages) => System.Text.RegularExpressions.Regex.Replace(messages, @"(@\d+):\d+", "$1");
+
     private static string NoLines(string c) => System.Text.RegularExpressions.Regex.Replace(c, @"#line \d+", "#line");
 
     private static void Same(Made whole, Made again, string what, bool lines = true)
@@ -181,6 +198,8 @@ public class PackageProofTests
         Assert.True(lines ? whole.C == again.C : NoLines(whole.C) == NoLines(again.C), $"{what}: the C differs");
         for (var i = 0; i < whole.Lists.Length; i++)
         {
+            // text added above the code moves where the messages stand: for such an edit they are compared by their codes and files
+            if (!lines && i == 4 && NoOffsets(whole.Lists[i]) == NoOffsets(again.Lists[i])) continue;
             if (whole.Lists[i] == again.Lists[i]) continue;
             var (w, a) = (whole.Lists[i].Split('|'), again.Lists[i].Split('|'));
             var at = Enumerable.Range(0, Math.Min(w.Length, a.Length)).FirstOrDefault(k => w[k] != a[k], Math.Min(w.Length, a.Length));
