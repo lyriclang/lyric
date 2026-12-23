@@ -104,6 +104,13 @@ public sealed class DefinitionTests
     }
 
     [Fact]
+    public void A_parent_in_an_interfaces_list_jumps_to_the_interface()
+    {
+        // the walk over the tree left an interface's parents out: the cursor found nothing there
+        JumpsToMarker("interface ^Base { fn id(): int; }\ninterface Child :: [Ba$se] { }\nfn main(): int { return 1; }\n");
+    }
+
+    [Fact]
     public void A_type_name_jumps_to_the_type()
     {
         JumpsToMarker("struct ^P { x: int, }\nfn main(): int {\n    let p: P$ = P { x = 1 };\n    return p.x;\n}\n");

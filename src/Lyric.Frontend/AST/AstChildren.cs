@@ -59,6 +59,7 @@ public static class AstChildren
                 break;
 
             case Param p:
+                foreach (var a in p.Attributes) yield return a;
                 yield return p.Type;
                 if (p.Default is not null) yield return p.Default;
                 break;
@@ -70,6 +71,7 @@ public static class AstChildren
             // The ABI and the symbol are strings, not nodes: a leaf. The block a function was
             // written in is the formatter's; its functions are the module's declarations, walked
             // there — a walk into the block would reach each of them twice.
+            // the spec points back at its block, which the declaration holds
             case ExternSpec:
             case ExternBlock:
                 break;
@@ -126,6 +128,8 @@ public static class AstChildren
                 break;
 
             case InterfaceDecl i:
+                foreach (var a in i.Attributes) yield return a;
+                foreach (var parent in i.Interfaces) yield return parent;
                 foreach (var t in i.Types) yield return t;
                 foreach (var g in i.Generics) yield return g;
                 foreach (var s in i.Statics) yield return s;
@@ -142,6 +146,7 @@ public static class AstChildren
                 break;
 
             case GlobalBindingDecl g:
+                foreach (var a in g.Attributes) yield return a;
                 yield return g.Binding;
                 break;
 
@@ -170,6 +175,7 @@ public static class AstChildren
                 yield return i.Import;
                 break;
 
+            // the cleanup of a 'using' binding is listed with the scope's other defers, not walked from here
             case BindingStmt b:
                 if (b.Type is not null) yield return b.Type;
                 if (b.Initializer is not null) yield return b.Initializer;
@@ -336,6 +342,7 @@ public static class AstChildren
                 break;
 
             // a quote's content is syntax, not code: the splices are the code
+            // the quoted code is a template, no part of the program: only its splices are walked
             case QuoteExpr q:
                 foreach (var s in q.Splices) yield return s;
                 break;
