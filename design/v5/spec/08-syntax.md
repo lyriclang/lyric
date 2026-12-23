@@ -12,7 +12,7 @@ Aus `docs/Grammar.md`, `../operatoren.md` (46 Fragen), `../funktionen.md` (49),
 - **Vokabular**: 28 reservierte Wörter (`module import as pub static struct class enum
   interface extend fn mut let var params if else while do for in match break continue return
   yield resume defer try catch throw true false null this`), kontextuell `type`, `opaque`,
-  `extern`, `throws`, `comptime`; Builtin-Typnamen sind Bezeichner.
+  `extern`, `throws`, `comptime` (dazu seit 2026-12-23 `unsafe`, `keep`, `bits`, `union`, `at`, `userdata`, ZS57); Builtin-Typnamen sind Bezeichner.
 - **Deklarationen**: `fn name<T :: [I]>(p: T = d): R throws E { }`; `struct`/`class`/`enum`/
   `interface` mit `:: [Konformanzen]`; Felder ohne Modifikator, Member mit `,` getrennt;
   Enum-Varianten, Methoden nach `;`; `extend T :: [I] { }`; `type`/`opaque type`; `extern`.
@@ -52,10 +52,10 @@ stehen kann. `quote {` und `comptime {` sähen aus wie ein Trailing-Lambda-Aufru
 |---|---|
 | **Reserviert** (31) | `import as pub internal private static struct class enum interface extend fn mut let var if else while do for in is match loop break continue return yield defer using try catch throw quote comptime true false null this` |
 | **Entfällt** | `module` (M2), `resume` (N2: `co.next()`), `params` (→ `...`), `opaque` (T15) |
-| **Kontextuell** | `type`, `throws`, `extern`, `sealed` (vor `interface`), `by` (Konformanzliste), `with` (nach Ausdruck), `inline` (vor `fn`), `macro` (vor Namen), `const` (vor einem Namen in einer Deklaration und in einer Parameterliste; Runde 2026-12-20, KW15) |
+| **Kontextuell** | `type`, `throws`, `extern`, `sealed` (vor `interface`), `by` (Konformanzliste), `with` (nach Ausdruck), `inline` (vor `fn`), `macro` (vor Namen), `const` (vor einem Namen in einer Deklaration und in einer Parameterliste; Runde 2026-12-20, KW15), `unsafe` (vor einem Block und vor `fn`; es stand hier unter „Bewusst nicht“, 11 X4 hat es eingeführt, ZS57), `keep` (nur in einer Parameterliste, ZS40), `bits` und `union` (nur am Anfang einer Deklaration, ZS43, ZS30), `at` (nur in einer `bits`-Deklaration), `userdata` (nur vor einem Parametertyp eines `extern "C"`-Funktionstyps, ZS44) |
 | **Builtin-Typnamen** (Bezeichner, nicht deklarierbar, K5) | `int uint float int8…int64 uint8…uint64 float32 float64 bool char string void never Self` |
 | **Bibliothek, keine Wörter** | `wait`, `await`, `spawn`, `select`, `panic`, `assert`, `new`, `main`, `it` |
-| **Bewusst nicht** | `async`/`await`, `unsafe`, `where`, `override`/`abstract`/`super`/`virtual`, `impl`, `switch`/`case`/`goto`/`finally`, `ref`, `inout`, `params` |
+| **Bewusst nicht** | `async`/`await`, `where`, `override`/`abstract`/`super`/`virtual`, `impl`, `switch`/`case`/`goto`/`finally`, `ref`, `inout`, `params` |
 
 *Prüfung 2026-10-07 (N2e):* die Zählung „31“ war falsch — die Liste nennt 39. **`loop`** und
 **`using`** hat die Spec kontextuell entschieden (07 §1 Regel 1: ein Wort nur vor seinem `{`;
@@ -83,8 +83,7 @@ Kotlin) ist **nicht** der Optimierungshinweis — der heißt **`@AlwaysInline`/`
 
 `let`/`var` an Bindungen und Feldern (M2); **`mut fn`** bleibt der Methodenmarker (Swift
 `mutating` verworfen: länger, nichts gewonnen); **`&x: T`-Parameter** mit **`&x`** an der
-Aufrufstelle (Y1, T12) — `&` steht nie in einem Typ; keine `ref`-Locals, keine `ref`-Rückgabe
-(T12 Tür).
+Aufrufstelle (Y1, T12) — `&` steht nie in einem Typ; *seit 2026-12-23 gibt es `&` auch an lokalen Bindungen, Schleifenvariablen, Mustern und in der Rückgabe (`var &p = a[0]`, `for (&x in xs)`, `fn at(i: int): &T`, ZS18, ZS41); es bleibt kein Typ für Felder und Typargumente.* Vorher: keine `ref`-Locals, keine `ref`-Rückgabe (T12 Tür).
 
 ## Y2 — Deklarationssyntax: **entschieden** (2026-09-29)
 
@@ -103,7 +102,7 @@ Aufrufstelle (Y1, T12) — `&` steht nie in einem Typ; keine `ref`-Locals, keine
 | D12 | `extend T { }`, `extend T :: [I] { }`, `extend<T :: [I]> T[] { }`, `private extend T { }` |
 | D13 | `macro Name(target: StructDecl, n: Expr): Decl { … }` (Y12) |
 | D14 | `type Pair<T> = (T, T);`; kein `opaque` |
-| D15 | `extern "C" fn strlen(s: CStr): uint = "strlen";`; kein `"dotnet"`; `@Export("name")` (Bereich 11) |
+| D15 | `extern "C" fn strlen(s: CStr): usize = "strlen";` (ab 2026-12-23 `usize` statt `uint`, ZS5); kein `"dotnet"`; `@Export("name")` (Bereich 11); im `extern "C"`-Block auch `type Sqlite;` (ZS42) |
 | D16 | `@[…]` vor der Deklaration; gestapelte `@A` → Gruppe (Formatter) |
 | D17 | `struct Pair<T :: [Equatable]> :: [Equatable] { … }`, `<Rhs = Self>`, `_` |
 | D18 | `fn main(): void \| int [throws …]` |
@@ -149,7 +148,7 @@ extend<T :: [Display]> T[] :: [Display] { fn show(): string { … } }
 | # | Operatoren | Assoz. | Bemerkung |
 |---|---|---|---|
 | 1 | Postfix `.` `?.` `[ ]` `( )` `!` `++` `--` `with { }` | links | `with` auf Postfix-Stufe (M6); Makro-`!` gehört zum Namen |
-| 2 | Präfix `!` `-` `~` `++` `--` `&` `comptime` `try` `try?` `try!` `throw` | rechts | `&x` nur in Argumentposition (und als Zeichen am Parameteranfang, T12 — dort kein Operator); `try` deckt den ganzen Ausdruck rechts (`try a + b` = `try (a + b)`) |
+| 2 | Präfix `!` `-` `~` `++` `--` `&` `comptime` `try` `try?` `try!` `throw` | rechts | `&x` nur in Argumentposition, an einer Bindung, in einer Rückgabe (`return &this.items[i];`, ZS41) und in `unsafe`, wo ein roher Zeiger erwartet wird (ZS45) — dazu als Zeichen am Parameteranfang, T12, dort kein Operator; `try` deckt den ganzen Ausdruck rechts (`try a + b` = `try (a + b)`) |
 | 3 | `as` | links | über `*` |
 | 4 | `*` `/` `%` `*%` | links | **Wrap-Operatoren in Zig-Schreibweise `+%` `-%` `*%`** (Swift-`&+` kollidiert mit Präfix-`&`); **nur auf Ganzzahltypen** (seit der Runde 2026-12-20 „SIMD“ auch auf `Vec` mit Ganzzahl-Elementen und auf der Sicht `lanes`, 03 SM5), kein Interface, kein Default (ein Default `addWrap = add` wäre eine Lüge — Wickeln folgt nicht aus Addieren; `WrappingAdd :: [Add]` als additive Tür, Rust-`num-traits`-Form) |
 | 5 | `+` `-` `+%` `-%` | links | |
@@ -412,6 +411,25 @@ die Liste „Bewusst nicht“ in Y1 und die Zeile D10 sind im selben Zug angepas
 - **D10** (Interface-Member) nennt neben `static let ZERO: Self;` die Anforderung `const SIZE: int;`.
 - **Y6**: „ein bloßer Name ist immer eine Bindung“ gilt weiter; der qualifizierte Name als Konstante
   steht daneben (KW18).
+
+
+## Runde 2026-12-23 — Wörter und Grammatik des Neuaufrisses (Lyric 5.3–5.5)
+
+Aus dem Neuaufriss von Speicher, Zeigern und C-Grenze (Maintainer, 2026-12-23; Kennungen ZS, siehe
+03). Hier stehen nur Wort und Grammatik; die Bedeutung steht an der in Klammern genannten Stelle.
+Ein Wort bleibt als Name erlaubt, wo es kein Wort ist.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS57 | **`unsafe fn`**: ein Merkmal an der Deklaration; der Aufruf braucht einen `unsafe`-Block. Die feste Liste im Checker entfällt, `std.ffi` trägt das Merkmal selbst. Im Rumpf einer `unsafe fn` gilt kein stilles `unsafe`; der Block bleibt nötig. `unsafe` bleibt ein kontextuelles Wort (steht nicht mehr unter „Bewusst nicht“ in Y1). Die Warnung `unused-unsafe` zählt auch Aufrufe einer `unsafe fn`; ein Lint verlangt `# Safety` an jeder öffentlichen `unsafe fn` (14) | Ein Mechanismus für alle Bibliotheken; der gefährliche Aufruf bleibt am Aufrufort sichtbar | Die feste Liste im Checker um neue Module erweitern; die `Unchecked`-Funktionen frei aufrufbar, nur ihr Inneres `unsafe` | 5.3 |
+| ZS39 (Grammatik) | **Typen:** `*T`, `*mut T`, `?*T`; `*` bindet wie `?` (`*uint8[16]`, `(*uint8)[16]`); `Slice<mut T>` (Bedeutung 03) | Im Parser frei; `mut` ist reserviert | — | 5.3 |
+| ZS41 (Grammatik) | **Bindungen:** `var &p = a[0]`, `let &q = a[1]`, `for (&x in xs)`, `Shape.Circle(&r)`; **Rückgabe:** `fn at(i: int): &T` mit `return &this.items[i];` (Bedeutung 03 ZS18) | Alle Formen waren Parserfehler und sind frei; `let` und `var` behalten ihre Bedeutung | — | 5.4 |
+| ZS40 (Grammatik) | **Parameter:** `keep x: T` vor dem Namen, an der Stelle von `&`; im Funktionstyp vor dem Typ: `fn(keep Slice<int>) -> void` | Dieselbe Stelle wie `&` | — | 5.4 |
+| ZS43 (Grammatik) | **`bits Control: uint32 { ready: bool at 0, mode: uint8 at 1..=3, speed: ?Speed at 4..=5, }`** — Typ wie im Struct, die Stelle nach `at`, Bereiche in der Schreibweise der Sprache (`1..=3` schließt das Ende ein) (Bedeutung 11 ZS29) | Liest sich wie ein Struct; Felder können `bool` oder Enum sein | `mode: 1..=3` nach dem Doppelpunkt (der Bereich `1..3` hieße in Lyric Bits 1 und 2); Attribute an einem Struct | 5.3 |
+| ZS30 (Grammatik) | **`union Number { i: int64, f: float64, bytes: uint8[8], }`** (Bedeutung 11 ZS30); `union` ist nur am Anfang einer Deklaration ein Wort | Größe und Ausrichtung stimmen von selbst | — | 5.3 |
+| ZS42 (Grammatik) | **`type Sqlite;`** im `extern "C"`-Block (Bedeutung 03 ZS10) | siehe 03 | siehe 03 | 5.3 |
+| ZS44 (Grammatik) | **Kontext im Callback-Typ:** `extern "C" fn(userdata *mut void, *void, *void) -> int32` — das Wort vor dem Typ des einen Parameters, der den Kontext trägt (Bedeutung 11 ZS44) | Dieselbe Stelle wie `&` und `keep` im Funktionstyp; das Feld heißt in `std.ffi` schon `userdata` | Ein Attribut `@Userdata`; eine Zahl am Callback (`Callback<F, 1>`) | 5.3 |
+| ZS29 (Grammatik) | **`@Packed struct …`** und **`@Align(16) struct …`** als Attribute am Struct (Bedeutung 11 ZS29, Vertrag 09) | Attribute sind die Form für Compiler-Anweisungen (09 A1) | Wörter vor `struct` | 5.3 |
 
 ---
 
