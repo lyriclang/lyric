@@ -8,6 +8,8 @@ Versions follow `vMAJOR.MINOR.PATCH`, as described in [README](README.md#version
 lists what changed **for someone using the toolchain**: the language, the standard library, the
 bytecode format, the command line and the embedding API. Compiler internals are in `git log`.
 
+What is not released yet is in [`changelog.d/`](changelog.d/), one file per change.
+
 ---
 
 ## Unreleased

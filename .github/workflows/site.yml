@@ -45,6 +45,11 @@ jobs:
           ref: ${{ steps.pin.outputs.sha }}
           path: spec-repo
 
+      # The releases page shows what is not released yet: the files of changelog.d/, folded into the
+      # checkout's CHANGELOG.md. A release's tag has none.
+      - name: The unreleased changelog entries
+        run: python3 tooling/changelog/changelog.py merge
+
       - name: Set up Pagefind
         uses: ./.github/actions/setup-pagefind
 
@@ -103,6 +108,11 @@ jobs:
           repository: lyriclang/lyric-spec
           ref: ${{ steps.pin.outputs.sha }}
           path: spec-repo
+
+      # The releases page shows what is not released yet: the files of changelog.d/, folded into the
+      # checkout's CHANGELOG.md. A release's tag has none.
+      - name: The unreleased changelog entries
+        run: python3 tooling/changelog/changelog.py merge
 
       - name: Set up Pagefind
         uses: ./.github/actions/setup-pagefind
