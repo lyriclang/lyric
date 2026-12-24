@@ -717,7 +717,7 @@ der Reihenfolge** — skalar, als `min()`/`max()` an Iteratoren und auf `Vec` (d
 Reduktionen, 01 SM10). Rechenfehler bleiben sichtbar (Go). Die Regel „wie die skalaren“ in 01 SM10
 bleibt damit gültig; es ändert sich die skalare: `min(1.0, nan)` ist künftig `nan`, wie schon
 `min(nan, 1.0)`. Die Doku der skalaren („when they are unordered“) wird angepasst; die Testfälle
-aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (2026-12-23, O16):** `min(-0.0, 0.0)` ist `-0.0`, `max(-0.0, 0.0)` ist `0.0`, in jeder Reihenfolge (IEEE 754-2019 `minimum`/`maximum`, Go). Mit `fastMath` im Profil gelten weder diese Regel noch die NaN-Regel. Andere `Ordered`-Typen bleiben wie heute. Das ist eine Verhaltensänderung und steht im Changelog.
+aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (2026-12-23, O16):** `min(-0.0, 0.0)` ist `-0.0`, `max(-0.0, 0.0)` ist `0.0`, in jeder Reihenfolge (IEEE 754-2019 `minimum`/`maximum`, Go). Auch mit `fastMath` im Profil gelten diese Regel und die NaN-Regel (GK4, 2026-12-24; `fastMath` ist nur noch die Vorgabe `@Float { .reassociate, .fuse, .reciprocal }` für den eigenen Code, 01). Andere `Ordered`-Typen bleiben wie heute. Das ist eine Verhaltensänderung und steht im Changelog.
 
 **Befund (2): wie `sqrt`, `abs`, `fma`, `floor`, `ceil`, `round`, `trunc` heute gesenkt werden.**
 
@@ -725,7 +725,7 @@ aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (20
 |---|---|---|---|
 | `sqrt`, `floor`, `ceil`, `round`, `trunc` | `asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x)` über `extern "C" fn libmSqrt(x: float): float = "sqrt";` (Zeilen 116–139, 256–260); ein `float32` rechnet in `float` und rundet einmal | `CEmitter.AppendForeignImports` (`src/Lyric5.Compiler/CEmitter.cs:978–990`) schreibt `extern double lyr_c_sqrt(double) __asm__(LYR_C_SYMBOL("sqrt"));` und ruft `lyr_c_sqrt(…)`: ein Aufruf eines Symbols mit Namensetikett, kein `sqrt` aus `math.h` und kein `__builtin_sqrt` | `Natives.cs:363–388`: `Math.Floor`, `Math.Ceiling`, `Math.Truncate`, `Math.Sqrt`, ein eigenes `C:round` |
 | `abs` | Lyric: `if (x < T.zero) { return -x; } return if (x == T.zero) T.zero else x;` für jedes `Signed` (Zeile 229); `abs(-0.0)` ist `0.0`, `abs(nan)` ist `nan` | gewöhnlicher Vergleich und Negation, kein `fabs` | — |
-| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23; sie rundet immer nur einmal, auch ohne Hardware-Befehl (dann langsam, die Doku nennt es), mit einer eigenen Fassung für `float32`, O17); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
+| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23; sie rundet immer nur einmal, auch ohne Hardware-Befehl (dann langsam, die Doku nennt es), mit einer eigenen Fassung für `float32`, O17); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`); *heute* gilt `-ffp-contract=fast` mit `fastMath` im Profil für alle Einheiten (`BuildProfile.cs:96`), **seit 2026-12-24 (GK4) wird jede Datei genau übersetzt und die Erlaubnis `.fuse` hängt an den einzelnen Rechnungen (01)** | — | — |
 | `min`, `max` | siehe Befund (1) | `if` auf zwei Vergleichen | — |
 
 Vorversuch (nur Verhältnisse, siehe oben): in dieser Form erreicht `-fno-math-errno` den Gewinn
@@ -746,8 +746,7 @@ die Zuordnung zu den Slices der Bau-Liste ist die dieses Textes und kein Beschlu
 | 4 | Bleiben die neun Funktionen aus SM17 bitgleich zur heutigen Senkung? | S1 | Ein Test je Funktion: Eingaben aus Randfällen (NaN, ±0, ±∞, Subnormale, Halbwerte bei `round`) gegen die heutige Senkung, skalar und je Lane; für `fma` ohne heutige Senkung gegen die exakte Rechnung |
 | 5 | Die Zahlen aus den Vorversuchen (3,4-fach; 4–11 %) stammen aus einem Bericht und sind nicht unabhängig nachgestellt | S1 für die Prüfkosten (SM5); S4 für den ABI-Bruch (SM14) | eigener Lauf auf Linux, macOS und Windows, mit den drei Fassungen aus dem Bericht und je einem Kontrolllauf |
 
-**Weitere Lücken im Text der Runde** (Befund, nicht entschieden): `@Align` (SM8) und `@Float {
-reassociate }` (01 SM10) sind in keinem Bereich des Designs definiert; `std.raw`, auf das SM8 sich
+**Weitere Lücken im Text der Runde** (Befund, nicht entschieden): `@Align` (SM8) ist in keinem Bereich des Designs definiert (`@Float { .reassociate }` aus 01 SM10 hat seit 2026-12-24 seinen Vertrag, 01 und 09 A11); `std.raw`, auf das SM8 sich
 beruft, ist seit dem Nachtrag 2026-12-23 (Eigener Speicher, 5.4) entschieden — die Arenen und rohen Behälter stehen dort; 08 Y1 führt `unsafe` unter „Bewusst nicht“, obwohl 11 X4
 es als kontextuelles Wort eingeführt hat.
 

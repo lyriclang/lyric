@@ -200,7 +200,7 @@ GC-Vertrag umsonst (Go: kleine Runtime, Bibliothek in Go; Rust: `core` in Rust).
 | | Entscheidung |
 |---|---|
 | Instruktions-/Zeitbudget | **nein** — Rolle von Lyric-Script. Die Safepoint-Polls bleiben; ein Budget darauf ist eine Tür für Hosts |
-| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend. *Runde 2026-12-20 (SIMD): dazu die Erlaubnis je Funktion (`@Float { … }`, SM10); „SSE2“ ist die Basis, die Vorgabe kann auf `x86-64-v2` steigen (SM16)* |
+| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend. *Runde 2026-12-20 (SIMD): dazu die Erlaubnis je Funktion (`@Float { .reassociate }`, SM10; *seit 2026-12-24 mit eigenem Vertrag, Nachtrag „Gleitkomma-Erlaubnisse“ unten, und `fastMath` im Profil nur noch als Vorgabe für den eigenen Code, GK4*); „SSE2“ ist die Basis, die Vorgabe kann auf `x86-64-v2` steigen (SM16)* |
 | „Never a process abort" | **aufgegeben**: Paniken beenden den Prozess (E5), mit Hook für Hosts; Isolation über Lyric-Script oder Kindprozess |
 
 ## L11 — Start und Binärgröße: **entschieden** (2026-09-28)
@@ -330,7 +330,7 @@ AVX-512; sonst nur übersetzt und die Assembly gelesen) und sind nicht unabhäng
 
 | # | Regel | Begründung | Vorbild |
 |---|---|---|---|
-| SM10 | **Gleitkomma-Reduktionen (`sum`, `product`) rechnen in einer festen, aufgeschriebenen Baumreihenfolge** (paarweise), auf jedem Ziel bitgleich; frei nur unter `@Float { reassociate }` (09, offen). `min`/`max` geben NaN, sobald ein Argument oder ein Element NaN ist, in jeder Reihenfolge — so wie künftig auch die skalaren (Entscheidung 2026-12-23; 10, Befund 1: heute sind sie asymmetrisch) | Determinismus (L10); `comptime` bitgleich zur Laufzeit (09 Q7). **Vorversuch:** `reassociate` je Funktion lässt sich ohne `-ffast-math` an der Datei einschalten (`#pragma clang fp reassociate(on)`), es bleibt an den Operationen auch nach dem Einsetzen; ein Skalarprodukt wurde damit rund 8-fach schneller und ändert sein Ergebnis | — |
+| SM10 | **Gleitkomma-Reduktionen (`sum`, `product`) rechnen in einer festen, aufgeschriebenen Baumreihenfolge** (paarweise), auf jedem Ziel bitgleich; frei nur unter `@Float { .reassociate }` (Vertrag: Nachtrag „Gleitkomma-Erlaubnisse“ unten und 09 A11). Die `Vec`-Operationen und `v.sum()` zählen als eigene Rechnung der Funktion (GK3, **(E)**). `min`/`max` geben NaN, sobald ein Argument oder ein Element NaN ist, in jeder Reihenfolge (auch mit `fastMath` im Profil, GK4) — so wie künftig auch die skalaren (Entscheidung 2026-12-23; 10, Befund 1: heute sind sie asymmetrisch) | Determinismus (L10); `comptime` bitgleich zur Laufzeit (09 Q7). **Vorversuch:** `reassociate` je Funktion lässt sich ohne `-ffast-math` an der Datei einschalten (`#pragma clang fp reassociate(on)`), es bleibt an den Operationen auch nach dem Einsetzen; ein Skalarprodukt wurde damit rund 8-fach schneller und ändert sein Ergebnis | — |
 | SM13 | **Die Laufzeit erkennt die CPU selbst**, einmal beim Start (`cpuid`/`xgetbv`, auch der Zustand des Betriebssystems für AVX und AVX-512) | **Vorversuch:** `__builtin_cpu_supports` und `target_clones` linken mit `zig` 0.16.0 nicht (`__cpu_model` und `__cpu_indicator_init` aus der compiler-rt fehlen, gleich auf Linux, Windows und macOS); die eigene Erkennung linkt und lief auf Windows | Highway |
 | SM14 | **Ein `Vec` geht über eine nicht eingebettete Funktionsgrenze immer über den Speicher**, nie in Registern | **Vorversuch** (Windows, `-mavx2` gegen Basis, je Aufrufer und Aufgerufener): Aufrufer AVX2 gegen Aufgerufener Basis ergab einen Absturz, Basis gegen AVX2 falsche Werte; unter SysV (nur übersetzt) wird ein 256-Bit-Parameter mit AVX auf `ymm` und ohne AVX auf dem Stapel übergeben. Ein 256-Bit-`Vec` in einer Schnittstelle würde je nach Fassung verschieden übergeben | — |
 | SM16 | **Basis-Befehlssatz**: `x86-64-v2` als Vorgabe, über `targetCpu` änderbar (11 P3), **erst wenn eine Messung an den eigenen Benchmarks einen Gewinn zeigt**; sonst bleibt `x86-64`. Changelog-Eintrag; `lyric doctor` (11 W20) nennt die Stufe. Der erzeugte C-Befehl heißt für `zig` `x86_64_v2` (Unterstrich) | Kein Absturz auf alten CPUs ohne belegten Nutzen. **Vorversuch:** `popcount` und das Zählen eines Zeichens rund 1,6-fach schneller mit `x86_64_v2`, `sqrt` unverändert | — |
@@ -373,6 +373,50 @@ Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Gesamtbild in 06, Prüfer beim
 | J10 | **Im Debug-Bau prüft das Programm jedes Schreiben, solange ein paralleler Rumpf läuft.** Erlaubt sind der eigene Abschnitt, lokale Variablen und Objekte, die der Rumpf selbst angelegt hat; sonst eine Panik mit Feld und Ort. Ausgenommen sind `Atomic` und Schreiben unter einem gehaltenen `Mutex`. Ist das Erkennen eigener Objekte zu teuer, prüft sie nur Modul-`var` und Objekte von vor der Schleife, soweit billig feststellbar. `tsan` bleibt daneben | Schließt die Lücke des Prüfers (Interface, Funktionswert), läuft auf jedem System, schlägt beim ersten Lauf an | 5.3 |
 
 **Offen (Versuch vor dem Bau).** Die Kosten der Prüfung im Debug; ein Panik-Code ist noch nicht vergeben.
+
+
+## Nachtrag 2026-12-24 — Gleitkomma-Erlaubnisse: `@Float` und `fastMath` (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen GK1–GK4; Belege: Versuche mit `zig cc` 0.16.0 und
+`lyric` 5.1.1 am selben Tag). **(E)** = mit der Empfehlung vorgelegt, vom Maintainer nicht einzeln
+bestätigt. Es ersetzt die Festlegung vom 2026-12-20 (fünf einzelne Erlaubnisse, `fastMath` als
+Kurzform für alle fünf). Die Zeile „Numerik“ in L10 gilt weiter: **die Vorgabe ist genaues Rechnen,
+auf jedem Ziel gleich**.
+
+```lyric
+@Float { .reassociate, .fuse }
+fn dot(a: float32[], b: float32[]): float32 {
+    var sum: float32 = 0.0;
+    for (i in 0..a.length()) { sum += a[i] * b[i]; }
+    return sum;
+}
+
+@Float { .exact }
+fn compensatedSum(xs: float[]): float { … }     // bleibt genau, auch mit fastMath im Profil
+```
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| GK1 | **`@Float` steht nur an der Funktion**, nicht an Blöcken oder einzelnen Rechnungen. Der Block ist eine Tür (technisch möglich, ließe sich ohne Bruch nachrüsten) | Attribute stehen heute nur an Deklarationen (Versuch mit 5.1.1: `LYR-SEM0053` an einem Block); am Funktionskopf sieht man, dass das Ergebnis nicht überall gleich ist | 5.3 |
+| GK2 | **Drei einzelne Erlaubnisse: `.reassociate`** (umordnen), **`.fuse`** (`a * b + c` in einem Schritt) und **`.reciprocal`** (Division als Multiplikation mit dem Kehrwert), beliebig kombiniert; dazu **`.exact`** (nimmt die Funktion von der Vorgabe des Profils aus, GK4). Kein `.all`. Keine Erlaubnis nimmt an, dass es kein NaN gibt. **(E)** Der Name `.fuse` statt `contract`; **(E)** ein Hinweis bei `.fuse` ohne `.reassociate`, wenn die Funktion in einer Schleife aufsummiert | Verschieden starke Folgen, also einzeln wählbar; „kein NaN“ und „kein Vorzeichen der Null“ gibt es in `clang` nur zusammen mit allem anderen (`float_control(precise, off)`) und lassen `x != x` bei NaN `false` werden — die fünf der Runde vom 2026-12-20 gehen so nicht. Gemessen, Skalarprodukt über 4096 `float32`, bester von 7, Größenordnung (der Rechner war nicht frei): genau 76 ms, nur `.fuse` 74 ms (auf `x86-64-v3` 145 ms, also langsamer), `.reassociate` 8,5 ms, alle drei 8,6 ms; Division genau 26 ms, `.reciprocal` 4,9 ms | 5.3 |
+| GK3 | **Die Erlaubnis gilt nur für den eigenen Text der Funktion**, samt der Lambdas darin; eine aufgerufene Funktion rechnet nach ihrem eigenen Attribut, sonst genau. **(E)** Operationen aus `std.simd` (`a + b`, `v.sum()`) zählen als eigene Rechnung; **(E)** `comptime` rechnet immer genau, mit Erlaubnis darf die Laufzeit davon abweichen. Tür: `.inherit` am Aufgerufenen | Man liest eine Funktion und weiß, wie sie rechnet; fremde sorgfältige Summen bleiben heil | 5.3 |
+| GK4 | **`fastMath = true` im Profil ist nur noch eine Vorgabe für den eigenen Code**: jede Funktion des eigenen Pakets verhält sich, als stünden `.reassociate`, `.fuse` und `.reciprocal` daran; `std` und fremde Pakete rechnen, wie ihr Autor es geschrieben hat; `@Float { .exact }` nimmt eine Funktion aus. Die Annahme „kein NaN“ fällt ganz weg. **Folge:** die Zusagen von `min`/`max` zu NaN und zur Null (10 Befund 1) gelten auch mit `fastMath`. Verhaltensänderung, gehört in den Changelog | Ein Mechanismus; heute (gemessen mit 5.1.1, `lyric run --profile release --fast-math`) gilt der Schalter für alle Programmeinheiten, auch `std` und fremde Pakete: `x != x` bei NaN ist `false`, `nan.isNan()` ist `false` und `f"{nan}"` druckt `1.0`. Ein `#pragma float_control(precise, on)` an der Funktion hilft unter `-ffast-math` an der Datei nicht | 5.3 |
+
+**Ersetzt.** Die Festlegung vom 2026-12-20 (fünf Erlaubnisse, `fastMath` als Kurzform für alle fünf);
+die Sätze aus O10 und O16, dass NaN- und Nullregel von `min`/`max` mit `fastMath` nicht gelten; die
+Zeile „Offen“ zu `@Float` in 09 (der Vertrag steht jetzt in 09 A11 und hier, Schreibweise
+`@Float { .reassociate }`).
+
+**Für den Bau.** Alle Dateien werden genau übersetzt (`-ffp-contract=off`, nie `-ffast-math`). Die
+Erlaubnis hängt im IR an jeder einzelnen Rechnung, denn `Ir/Inliner.cs` setzt kleine Funktionen vor
+dem C-Code ein; im C steht sie als `#pragma clang fp` am Anfang eines Blocks. Wie Rechnungen mit
+verschiedenen Erlaubnissen in einer C-Funktion ausgegeben werden, klärt der Bau. Tests: Skalarprodukt
+vektorisiert mit `.reassociate`, der Aufrufer ohne Attribut nicht; eine eingesetzte Funktion ohne
+Attribut bleibt genau; `f"{nan}"` und `isNan()` richtig mit `fastMath`; `.exact` unter `fastMath`
+gleich dem genauen Lauf.
+
+**Offen.** `gcc` als `--cc` ist nicht geprüft; kennt er das Pragma nicht, rechnet das Programm genau
+und der Bau sagt es. **Türen:** `@Float` an Block und Schleife; `.inherit`.
 
 ---
 
