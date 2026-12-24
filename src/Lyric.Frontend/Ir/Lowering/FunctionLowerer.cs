@@ -2134,11 +2134,13 @@ internal sealed class FunctionLowerer
         var last = _slots.DeclareSynthetic("last", elementType);
         _b.Emit(new StoreLocal(cursor, low, span));
         _b.Emit(new StoreLocal(last, high, span));
+        var held = HoistLengths(stmt.Body);
 
         var condBlock = _b.NewBlock();
         _b.Seal(new Branch(condBlock, span));
 
         _b.SwitchTo(condBlock);
+        _b.Emit(new CountedLoopHead(cursor, last, false, span));
         var current = _slots.NewTemp(elementType);
         _b.Emit(new LoadLocal(current, cursor, elementType, span));
         var bound = _slots.NewTemp(elementType);
@@ -2162,6 +2164,7 @@ internal sealed class FunctionLowerer
         if (LowerScope(stmt.Body)) _b.Seal(new Branch(stepBlock, stmt.Body.Span));
         if (below is not null) _countedBelow.RemoveAt(_countedBelow.Count - 1);
         _loops.Pop();
+        DropHeldLengths(held);
 
         _b.SwitchTo(stepBlock);
         var again = _slots.NewTemp(elementType);
@@ -2214,18 +2217,77 @@ internal sealed class FunctionLowerer
         if (range.High is not CallExpr { Callee: MemberExpr { Member: "length", IsOptional: false } length, Arguments.Length: 0 }) return null;
         if (length.Target is not IdentifierExpr named || _types.RefOf(named) is not { } array) return null;
         if (TypeOfExpr(length.Target) is not (IrArrayType or IrSliceType)) return null;
-        switch (array)
-        {
-            case ParameterSymbol { IsPlace: false }:
-            case LocalSymbol { IsMutable: false }:
-                break;
-            case LocalSymbol { IsMutable: true } mutable when !_types.IsBoxed(mutable) && !Replaces(body, array):
-                break;
-            default:
-                return null;
-        }
-        return (loopVar, array);
+        return StaysTheSame(array, body) ? (loopVar, array) : null;
     }
+
+    /// <summary>Whether a name holds one array from the start of a loop to its end: a parameter that is
+    /// no place, a <c>let</c>, or a <c>var</c> that no closure writes (it would be boxed) and the tree
+    /// neither assigns nor hands out as a place.</summary>
+    private bool StaysTheSame(Symbol name, Node tree) => name switch
+    {
+        ParameterSymbol { IsPlace: false } => true,
+        LocalSymbol { IsMutable: false } => true,
+        LocalSymbol { IsMutable: true } mutable => !_types.IsBoxed(mutable) && !Replaces(tree, name),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The arrays a loop indexes, whose length is read once before it: the locals that
+    /// <c>StaysTheSame</c> through the loop's tree (its body and, for a <c>while</c>, its condition),
+    /// that stand before the loop (a parameter, or a local that has its slot and is not declared inside
+    /// the tree), indexed with the built-in <c>[i]</c>. The length of an array is fixed when it is
+    /// made, so the value read here is the one every access in the loop would read; what changes
+    /// is that the C compiler no longer has to load it again after every store, which it must when
+    /// the store might have written the length. Every check stays; a write at a wrong index panics at
+    /// the same place with the same elements written. The load stands where the loop starts — the
+    /// array is a plain name already evaluated before the loop, so nothing is read that the program
+    /// did not read.
+    /// </summary>
+    private List<Symbol> HoistLengths(Node tree)
+    {
+        var added = new List<Symbol>();
+        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        HoistLengthsIn(tree, tree, added, seen);
+        return added;
+    }
+
+    private void HoistLengthsIn(Node loop, Node tree, List<Symbol> added, HashSet<Symbol> seen)
+    {
+        if (tree is IndexExpr { Index: not SliceRangeExpr, Target: IdentifierExpr named } indexed
+            && _types.OperatorCallOf(indexed) is null
+            && _types.RefOf(named) is { } array
+            && seen.Add(array) && !_heldLengths.ContainsKey(array)
+            && TypeOfExpr(named) is IrArrayType
+            && StaysTheSame(array, loop)
+            && (array is ParameterSymbol
+                || array is LocalSymbol && _slots.TryLookup(array, out _)
+                    && !(array.Declaration is { } declaration && Inside(loop.Span, declaration.Span))))
+        {
+            var i64 = new IrScalarType(IrScalar.I64);
+            var source = LowerExpr(named);
+            var length = _slots.NewTemp(i64);
+            _b.Emit(new ArrayLen(length, source, loop.Span));
+            _heldLengths[array] = length;
+            added.Add(array);
+        }
+        foreach (var child in AstChildren.Of(tree))
+            HoistLengthsIn(loop, child, added, seen);
+    }
+
+    private static bool Inside(Core.Span outer, Core.Span inner) =>
+        inner.Start >= outer.Start && inner.End <= outer.End;
+
+    private readonly Dictionary<Symbol, TempId> _heldLengths = new(ReferenceEqualityComparer.Instance);
+
+    private void DropHeldLengths(List<Symbol> added)
+    {
+        foreach (var name in added) _heldLengths.Remove(name);
+    }
+
+    /// <summary>The temp that holds the length of the array an <c>xs[i]</c> names, where an enclosing loop read it.</summary>
+    private TempId? HeldLength(IndexExpr expr) =>
+        _heldLengths.Count > 0 && expr.Target is IdentifierExpr target && _types.RefOf(target) is { } array
+        && _heldLengths.TryGetValue(array, out var held) ? held : null;
 
     /// <summary>Whether a tree assigns the name as a whole or hands it out as a place — anywhere in
     /// it, a closure's body included. An element write <c>xs[i] = v</c> does neither.</summary>
@@ -2273,6 +2335,7 @@ internal sealed class FunctionLowerer
     {
         if (stmt.Condition is LetCondExpr letCond) return LowerWhileLet(stmt, letCond);
 
+        var held = HoistLengths(stmt);
         var condBlock = _b.NewBlock();
         _b.Seal(new Branch(condBlock, stmt.Span));
 
@@ -2291,6 +2354,7 @@ internal sealed class FunctionLowerer
         // once, with the last iteration's values (the 2.0.1 bug).
         if (LowerScope(stmt.Body)) _b.Seal(new Branch(condBlock, stmt.Body.Span));
         _loops.Pop();
+        DropHeldLengths(held);
 
         _b.SwitchTo(exitBlock);
         return true; // always reachable through the condition's false edge
@@ -3679,7 +3743,7 @@ internal sealed class FunctionLowerer
             // target type for 'null' to take its shape from, and a 'T' in a '?T' slot would stay
             // unwrapped. The same rule as for 'stloc' in LowerAssign.
             var assigned = LowerExprAs(expr.Value, element);
-            _b.Emit(new StoreElem(array, index, assigned, expr.Span, IndexProven(indexed)));
+            _b.Emit(new StoreElem(array, index, assigned, expr.Span, IndexProven(indexed), HeldLength(indexed)));
             return assigned;
         }
 
@@ -3695,12 +3759,12 @@ internal sealed class FunctionLowerer
 
         var proven = IndexProven(indexed);
         var current = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(current, array, index, element, indexed.Span, proven));
+        _b.Emit(new LoadElem(current, array, index, element, indexed.Span, proven, HeldLength(indexed)));
 
         var operand = LowerExpr(expr.Value);
         var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element,
             current, operand, expr.Span);
-        _b.Emit(new StoreElem(array, index, result, expr.Span, proven));
+        _b.Emit(new StoreElem(array, index, result, expr.Span, proven, HeldLength(indexed)));
         return result;
     }
 
@@ -5113,7 +5177,7 @@ internal sealed class FunctionLowerer
 
         var (array, index, element) = ResolveIndexAccess(expr);
         var dest = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr)));
+        _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr), HeldLength(expr)));
         return dest;
     }
 

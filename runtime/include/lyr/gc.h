@@ -188,16 +188,36 @@ LYR_RT_API void lyr_gc_leave_safe(void);
     } while (0)
 #define LYR_GC_LEAVE_SAFE() lyr_gc_leave_safe()
 
+
+#define LYR_POLL_BLOCK(countdown, n)                                                     \
+    do {                                                                                 \
+        if (LYR_GC_SLOW((countdown) <= (uint32_t)(n))) {                                 \
+            (countdown) = LYR_POLL_EVERY;                                                \
+            LYR_SAFEPOINT();                                                             \
+        }                                                                                \
+        (countdown) -= (uint32_t)(n);                                                    \
+    } while (0)
+
 #endif
 
 /* The passes of a loop's head between two polls (LYR_LOOP_POLL); under Boehm, which does not poll,
  * the countdown is declared and left alone. */
 #define LYR_POLL_EVERY 1024u
 
+/* A strip-mined loop polls once for each block of passes instead of at every pass: LYR_BLOCK_END
+ * is the end of the block that starts at `cursor` (the smaller of `last` and `cursor` plus
+ * LYR_POLL_EVERY, computed without overflow: where `last - cursor` is more than a block, the sum
+ * is below `last`), LYR_POLL_BLOCK counts its `n` passes down in the same counter the loop heads
+ * use, so a stop waits at most LYR_POLL_EVERY passes whatever mix of loops the function runs
+ * (n is between 1 and LYR_POLL_EVERY). */
+#define LYR_BLOCK_END(cursor, last)                                                      \
+    (((uint64_t)(last) - (uint64_t)(cursor) > LYR_POLL_EVERY) ? (int64_t)((cursor) + LYR_POLL_EVERY) : (last))
+
 #ifdef LYR_GC_BOEHM
 /* Boehm stops the world with signals: no poll, no region. */
 #define LYR_SAFEPOINT() ((void)0)
 #define LYR_LOOP_POLL(countdown) ((void)(countdown))
+#define LYR_POLL_BLOCK(countdown, n) ((void)(countdown), (void)(n))
 #define LYR_GC_ENTER_SAFE() ((void)0)
 #define LYR_GC_LEAVE_SAFE() ((void)0)
 #endif

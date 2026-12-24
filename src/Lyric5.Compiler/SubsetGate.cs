@@ -210,7 +210,7 @@ public static class SubsetGate
                 case CurrentError or ClearError or StashError or RestoreError or SuppressError
                     or SuppressedErrors or ErrorTrace:
                     break;
-                case BlackBox:
+                case BlackBox or CountedLoopHead or StripBlock:
                     break;
                 case PlaceAt or PlaceAddress or SizeOf or DataAddress or CCallback or CallCPointer or RootClosure or CClosureCallback or RootObject or RootedObject:
                     break;

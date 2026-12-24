@@ -66,8 +66,20 @@ public sealed record NewArray(TempId Dest, IrType Element, TempId[] Elements, Sp
 // <c>InBounds</c>: the lowering proved the index is below the array's length from the shape of the
 // loop it stands in (a counted loop up to the array's own length, a walk over its elements), so the
 // back end emits no check. Nothing else sets it, and nothing may set it on a guess.
-public sealed record LoadElem(TempId Dest, TempId Array, TempId Index, IrType Element, Span Span, bool InBounds = false) : IrOp(Span);
-public sealed record StoreElem(TempId Array, TempId Index, TempId Value, Span Span, bool InBounds = false) : IrOp(Span);
+// <c>Length</c>: a temp that holds the array's length, read once before the loop the access stands in; the
+// check compares against it instead of loading the length again. An array's length is fixed when it is made,
+// so the temp equals it for as long as the access names the same array — which the lowering guarantees by
+// handing it out only for a name the loop never assigns. The check itself stays.
+public sealed record LoadElem(TempId Dest, TempId Array, TempId Index, IrType Element, Span Span, bool InBounds = false, TempId? Length = null) : IrOp(Span);
+public sealed record StoreElem(TempId Array, TempId Index, TempId Value, Span Span, bool InBounds = false, TempId? Length = null) : IrOp(Span);
+// A counted loop's head, which the lowering marks: the loop's cursor and the local that holds its last value.
+// Without effect where it stands. <c>StripMining</c> finds the loop by it and, where the body calls nothing, runs
+// the loop in blocks (<c>Mined</c>): then the back end does not poll at this head — the block polls instead.
+public sealed record CountedLoopHead(LocalId Cursor, LocalId Last, bool Mined, Span Span) : IrOp(Span);
+// The end of the next block of a strip-mined loop: the smaller of <c>Last</c> and <c>Cursor</c> plus the passes
+// between two polls, computed without overflow — and the poll for the passes of the block, counted down in the
+// function's own counter. <c>Cursor &lt; Last</c> holds where it stands.
+public sealed record StripBlock(TempId End, TempId Cursor, TempId Last, Span Span) : IrOp(Span);
 public sealed record ArrayLen(TempId Dest, TempId Array, Span Span) : IrOp(Span);
 /// <summary>A view of the elements <c>[Low, High)</c> of an array or of a view: checked
 /// against the source's length, then a pointer and a length, no copy. <c>Array</c> is the source

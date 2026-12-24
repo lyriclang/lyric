@@ -509,6 +509,15 @@ public sealed class Interpreter
             case BlackBox b:
                 Set(b.Dest, Heap.Copy(T(b.Value)));
                 return null;
+            case CountedLoopHead:
+                return null;
+            case StripBlock s:
+            {
+                var cursor = T(s.Cursor).AsInt;
+                var last = T(s.Last).AsInt;
+                Set(s.End, Value.Int(unchecked((ulong)last - (ulong)cursor) > 1024UL ? cursor + 1024 : last));
+                return null;
+            }
 
             // an address is the object it points into, its number none: std hands a slice's
             // on to the runtime with its length, and the natives read the object; whatever reads

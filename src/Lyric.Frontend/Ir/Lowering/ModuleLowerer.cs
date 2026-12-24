@@ -694,6 +694,9 @@ public static class ModuleLowerer
                 if (enabled.HasFlag(IrPasses.Inline)) Inliner.Run(result);
                 if (enabled.HasFlag(IrPasses.ScalarReplacement)) ScalarReplacement.Run(result);
             }
+
+            // Behind the others: a body they left without a call is one that can run in blocks.
+            if (enabled.HasFlag(IrPasses.StripMining)) StripMining.Run(result);
         }
 
         // A module binding's site is evaluated where the program reaches the binding:

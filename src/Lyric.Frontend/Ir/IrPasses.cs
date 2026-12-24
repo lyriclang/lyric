@@ -24,5 +24,9 @@ public enum IrPasses
     /// call (<see cref="Devirtualizer"/>).</summary>
     Devirtualize = 1 << 2,
 
-    All = Inline | ScalarReplacement | Devirtualize,
+    /// <summary>Runs a counted loop whose body calls nothing in blocks, polling between the blocks
+    /// instead of in every pass (<see cref="StripMining"/>).</summary>
+    StripMining = 1 << 3,
+
+    All = Inline | ScalarReplacement | Devirtualize | StripMining,
 }

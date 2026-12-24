@@ -162,8 +162,8 @@ public static class IrPrinter
 
         NewArray a => $"{a.Dest}: {TypeStr(new IrArrayType(a.Element))} = newarr " +
                       $"{TypeStr(a.Element)} [{string.Join(", ", a.Elements)}]",
-        LoadElem e => $"{e.Dest}: {TypeStr(e.Element)} = loadelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}",
-        StoreElem e => $"storeelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}, {e.Value}",
+        LoadElem e => $"{e.Dest}: {TypeStr(e.Element)} = loadelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}{(e.Length is { } l ? $" len={l}" : "")}",
+        StoreElem e => $"storeelem{(e.InBounds ? ".inbounds" : "")} {e.Array}, {e.Index}, {e.Value}{(e.Length is { } l ? $" len={l}" : "")}",
         ArrayLen a => $"{a.Dest}: i64 = arraylen {a.Array}",
         MakeSlice s => $"{s.Dest}: {TypeStr(new IrSliceType(s.Element))} = mkslice{(s.Chars ? ".chars" : "")} {s.Array}, {s.Low}, {s.High}",
         NewInline n => $"{n.Dest}: {TypeStr(new IrInlineArrayType(n.Element, n.Length))} = newinline "
@@ -218,6 +218,8 @@ public static class IrPrinter
         SuppressedErrors s => $"{s.Dest}: {TypeStr(s.Type)} = suppressed s{s.Stash}",
         ErrorTrace t => $"{t.Dest}: {TypeStr(t.Type)} = errtrace s{t.Stash}",
         BlackBox b => $"{b.Dest}: {TypeStr(b.Type)} = blackbox {b.Value}",
+        CountedLoopHead h => $"countedhead{(h.Mined ? ".mined" : "")} {h.Cursor}, {h.Last}",
+        StripBlock s => $"{s.End}: i64 = stripblock {s.Cursor}, {s.Last}",
         PlaceAt p => $"{p.Dest}: {TypeStr(new IrPlaceType(p.Type))} = placeat {p.Address}",
         PlaceAddress p => $"{p.Dest}: u64 = placeaddr {p.Place}",
         SizeOf s => $"{s.Dest}: u64 = {(s.Align ? "alignof" : "sizeof")} {TypeStr(s.Type)}",
