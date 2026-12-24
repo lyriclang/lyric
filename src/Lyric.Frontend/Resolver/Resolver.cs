@@ -1243,7 +1243,7 @@ public sealed class Resolver
             if (!ReferenceEquals(item.Module, module)) continue;
             var ownerScope = MemberScope(scope, item.OwnerName);
             BindSynthesizedInterfaceNode(item.Node, ownerScope);
-            _binding.RecordSynthesizedInterface(item.Node.Span.File, item.Node);
+            _binding.RecordSynthesizedInterface(item.Node.Span.File, item.Node, module);
         }
     }
 

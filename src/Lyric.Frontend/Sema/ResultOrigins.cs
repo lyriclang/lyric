@@ -136,7 +136,7 @@ public sealed class OriginList<T> : List<T>
 
     /// <summary>Takes out what <paramref name="declaredThere"/> names and what only <paramref name="module"/> asked
     /// for; the rest keeps its order.</summary>
-    internal void RemoveFrom(string module, Func<T, bool> declaredThere)
+    internal void RemoveFrom(string module, Func<T, bool> declaredThere, Action<T>? taken = null)
     {
         var items = ToArray();
         var askers = _askers.ToArray();
@@ -153,6 +153,7 @@ public sealed class OriginList<T> : List<T>
             var (first, phase) = (askers[i].First, askers[i].Phase);
             if (askers[i].Remove(module) | declaredThere(items[i]))
             {
+                taken?.Invoke(items[i]);
                 seats.TryAdd((first, phase), Count);
                 span[(first, phase)] = span.TryGetValue((first, phase), out var s) ? (s.First, i, s.Count + 1) : (i, i, 1);
                 continue;

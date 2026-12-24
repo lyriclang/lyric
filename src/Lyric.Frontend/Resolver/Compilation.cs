@@ -777,6 +777,7 @@ public sealed class Compilation
         if (documentation is not null) Documentation.Absorb(documentation);
         foreach (var (taken, given) in documented)
             if (Documentation.Of(taken) is { } doc) Documentation.Record(given, doc);
+        Documentation.Forget(gone);
         module.Declaration = fresh;
         _asts[module] = fresh;
         _loaded[module] = parsed;
@@ -823,6 +824,7 @@ public sealed class Compilation
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         binding.Unbind(gone);
+        binding.ForgetSynthesizedInterfacesOf(module);
         // the files the resolver wrote for the module's types stood for places of the old text: they are let go, and the run writes the ones it
         // needs again into them
         foreach (var id in _sm.WrittenFor(_asts[module].Span.File)) _sm.Retire(id);
@@ -831,6 +833,8 @@ public sealed class Compilation
         _asts[module] = parsed;
         _loaded[module] = parsed;
         resolver.Run(new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module }, others);
+        // what the run took over from the old nodes is given; what stands above them is not asked for again
+        Documentation.Forget(gone);
     }
 
     /// <summary>

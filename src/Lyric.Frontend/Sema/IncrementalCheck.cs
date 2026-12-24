@@ -78,7 +78,9 @@ public static class IncrementalCheck
             var scope = new HashSet<ModuleSymbol>(set, ReferenceEqualityComparer.Instance);
             foreach (var one in scope) { checkedModules.Add(one); types.RemoveFrom(one); diagnostics.TakeBack(one.FullName); }
             lastChecker = new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types);
-            return lastChecker.Check();
+            var result = lastChecker.Check();
+            UnbindRetired(binding, result);
+            return result;
         }
 
         // what said something that points into the module says it again: its lines may have moved
@@ -101,8 +103,10 @@ public static class IncrementalCheck
         while (changed.Count > 0)
         {
             var from = changed.Dequeue();
+            // the standard library cannot change in the course of a run, and what it holds of the program's types (the defaults it expands for them)
+            // is the checks of the modules that own those types
             var dependents = compilation.Modules.Where(m => !ReferenceEquals(m, from) && reverse![m.FullName].Contains(from.FullName)
-                                                            && !checkedModules.Contains(m)).ToList();
+                                                            && !checkedModules.Contains(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)).ToList();
             if (dependents.Count == 0) continue;
             if (checkedModules.Count + dependents.Count > total / 2)
                 return new(types, checkedModules.Count, total, "more than half of the modules depend on what changed");
@@ -115,6 +119,23 @@ public static class IncrementalCheck
         // the passes that read the whole program, for the modules that were checked again
         Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!);
         return new(types, checkedModules.Count, total, null, said);
+    }
+
+    /// <summary>What the check bound in the trees of expansions that are gone is taken out of the table of bindings.</summary>
+    private static void UnbindRetired(BindingResult binding, TypeResult types)
+    {
+        var retired = types.TakeRetiredExpansions();
+        if (retired.Count == 0) return;
+        var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Node>(retired);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (!gone.Add(n)) continue;
+            foreach (var c in NodeText.Children(n)) pending.Push(c);
+        }
+        binding.Unbind(gone);
+        types.ForgetNodes(gone);
     }
 
     private static bool InBodies(Module parsed, IReadOnlyList<Diagnostic> said)
