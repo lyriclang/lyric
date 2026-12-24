@@ -110,7 +110,8 @@ public class DeclarationProofTests
         foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(from, f);
-            if (rel.StartsWith("out") || rel.Contains(".git") || rel.Contains("bin" + Path.DirectorySeparatorChar) || rel.Contains("obj" + Path.DirectorySeparatorChar)) continue;
+            var parts = rel.Split(Path.DirectorySeparatorChar);
+            if (parts[0] is "out" or "bin" or "obj" || parts.Contains(".git")) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(to, rel))!);
             File.Copy(f, Path.Combine(to, rel));
         }

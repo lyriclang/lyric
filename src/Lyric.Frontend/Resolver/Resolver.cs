@@ -80,17 +80,25 @@ public sealed class Resolver
         if (resolved is not null)
             foreach (var module in _comp.Modules)
                 if (!resolved.Contains(module)) _importsResolved.Add(module);
+        _blockPhase = 0;
         EachModule(DeclareModule, only);
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
+        _blockPhase = 1;
         if (only is null) SynthesizeInlineArrays();
+        _blockPhase = 2;
         EachModule(ResolveImports, resolved);
         CheckOneNamespace(resolved);
         DetectImportCycles(resolved);
         EachModule(SynthesizeImplied, only);
         // the blocks the module had and neither the declarations nor the synthesis wrote again are gone from the registry
         if (only is not null)
+        {
             foreach (var module in only) DropBlocksNotTaken(module);
+            // and the blocks are in the order a whole run writes them in
+            var index = _comp.Modules.Select((m, i) => (m, i)).ToDictionary(x => x.m, x => x.i, ReferenceEqualityComparer.Instance);
+            _comp.Extensions.Sort(_comp.CachedExtensionCount, b => (b.Phase, index.GetValueOrDefault(b.Module), b.Sequence));
+        }
         EachModule(BindTypeNames, resolved);
         ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
@@ -483,11 +491,14 @@ public sealed class Resolver
         if (before is not null)
         {
             before.Refill(ex, methods.ToArray(), blockGenerics, implicitly);
+            before.Phase = _blockPhase;
+            before.Sequence = ++_blockSequence;
             _takenBlocks.Add(before);
         }
         else
         {
-            var block = new ExtensionBlock(ex, module, methodScope, methods.ToArray()) { Generics = blockGenerics, IsImplicit = implicitly };
+            var block = new ExtensionBlock(ex, module, methodScope, methods.ToArray())
+                { Generics = blockGenerics, IsImplicit = implicitly, Phase = _blockPhase, Sequence = ++_blockSequence };
             _takenBlocks.Add(block);
             _comp.Extensions.Add(block);
         }
@@ -687,6 +698,7 @@ public sealed class Resolver
     }
 
     /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
+    private int _blockPhase, _blockSequence;
     private readonly HashSet<ExtensionBlock> _takenBlocks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _blockOrdinals = new();
 

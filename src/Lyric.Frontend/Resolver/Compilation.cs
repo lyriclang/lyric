@@ -794,8 +794,10 @@ public sealed class Compilation
     /// <param name="keepSymbols">Whether the symbols are kept (false: every symbol of the module is made anew, which is what a test of the
     /// kept ones compares with).</param>
     public void Redeclare(ModuleSymbol module, Module parsed, BindingResult binding, bool keepSymbols = true,
-        IReadOnlyCollection<ModuleSymbol>? also = null, CancellationToken cancellation = default)
+        IReadOnlyCollection<ModuleSymbol>? also = null, DocumentationTable? documentation = null, CancellationToken cancellation = default)
     {
+        // what is written above the new declarations is in before the resolver runs: the declarations it rewrites are given the same
+        if (documentation is not null) Documentation.Absorb(documentation);
         var resolver = new Resolver(this, _sm, _de, cancellation, null, into: binding);
         if (keepSymbols) resolver.KeepSymbolsOf(module);
         var others = new HashSet<ModuleSymbol>(also ?? [], ReferenceEqualityComparer.Instance);
@@ -864,8 +866,7 @@ public sealed class Compilation
         var also = before.SetEquals(after) ? [] : importers;
         if (also.Count > 0 && InterfaceTexts(loaded) != InterfaceTexts(parsed)) return "an interface the importers may name changed";
 
-        Redeclare(module, parsed, binding, true, also);
-        if (documentation is not null) Documentation.Absorb(documentation);
+        Redeclare(module, parsed, binding, true, also, documentation);
         for (var i = messages; i < _de.Count; i++)
             if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code))
             {

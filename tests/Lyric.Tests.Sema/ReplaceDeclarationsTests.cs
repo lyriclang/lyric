@@ -39,7 +39,8 @@ public class ReplaceDeclarationsTests
         {
             var file = b.Sm.AddVirtual(name + ".lyr", text);
             b.Files[name] = file;
-            b.Comp.AddModule(new Parser(b.Sm, file, b.De).ParseModule(), "app." + name);
+            var read = ParsedModule.Parse(b.Sm, file, b.De);
+            b.Comp.AddModule(read.Ast, "app." + name, false, read.Documentation);
         }
         b.Binding = b.Comp.Resolve();
         b.Types = Semantics.Analyze(b.Comp, b.Binding, b.De);
@@ -222,11 +223,20 @@ public class ReplaceDeclarationsTests
     }
 
     [Fact]
-    public void A_method_of_an_extend_block_that_changes_its_head_is_checked_whole_for_the_reason_that_the_blocks_changed()
+    public void A_method_of_an_extend_block_of_a_type_of_the_module_that_changes_its_head_is_taken_in_place_and_c_says_what_a_fresh_check_says()
+        => MembersEdit(Members[0].Text.Replace("fn twice(): int", "fn twice(k: int): int"));
+
+    [Fact]
+    public void A_block_that_reaches_a_type_of_another_module_is_checked_whole_for_the_reason_that_the_blocks_changed()
     {
-        var carried = Build(Members);
-        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"),
-            Members[0].Text.Replace("fn twice(): int", "fn twice(k: int): int"), "t");
+        var basis = new (string, string)[]
+        {
+            ("a", "pub struct P { pub x: int }\n"),
+            ("b", "import app.a { P };\nextend P { pub fn twice(): int { return this.x * 2; } }\n"),
+        };
+        var carried = Build(basis);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("b"),
+            basis[1].Item2.Replace("fn twice(): int", "fn twice(k: int): int"), "t");
         Assert.Equal("the extension blocks of the program changed", done.Fallback);
     }
 
@@ -326,5 +336,23 @@ public class ReplaceDeclarationsTests
         }
         // a name that is private is unknown from outside, as the one that is not there: the messages stay the same through the edits
         Assert.Equal(said[0], said[2]);
+    }
+
+    [Fact]
+    public void A_declaration_the_resolver_rewrites_keeps_what_is_written_above_it_when_its_module_is_declared_again()
+    {
+        var basis = new (string, string)[]
+        {
+            ("a", "//! The module.\n\n/// The type.\npub struct Q :: [Equatable] { pub y: int }\n"),
+            ("b", "import app.a { Q };\n/// Reads it.\npub fn f(q: Q): int { return q.y; }\n"),
+        };
+        var carried = Build(basis);
+        var text = basis[0].Item2 + "/// Another.\npub fn g(): int { return 1; }\n";
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+        Assert.True(done.Done, "fell back: " + done.Fallback);
+        carried.Types = done.Types;
+        var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.DoesNotContain("'Q'", Said(carried));      // the documented type is not said to have no documentation
     }
 }
