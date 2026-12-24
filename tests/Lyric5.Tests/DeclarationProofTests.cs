@@ -17,7 +17,7 @@ namespace Lyric5.Tests;
 /// whole instead, the reason is counted (<c>LYRIC_COST_OUT</c> gets the counts). The control runs the same sequence against a fresh check of the
 /// program without the edits, and must differ.
 /// </summary>
-public class DeclarationProofTests
+public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Packages() => PackageProofTests.Packages();
 
@@ -223,9 +223,9 @@ public class DeclarationProofTests
         return mismatches;
     }
 
-    private static void Write(string package, string name, StringBuilder report)
+    private void Write(string package, string name, StringBuilder report)
     {
-        Console.WriteLine(report.ToString());
+        output.WriteLine(report.ToString());
         if (Environment.GetEnvironmentVariable("LYRIC_COST_OUT") is { Length: > 0 } dir)
         {
             Directory.CreateDirectory(dir);
