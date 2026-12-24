@@ -11,10 +11,14 @@
 name: CI
 
 on:
+  # A push runs where a merge lands. A work branch is checked by its pull request, a draft
+  # included, or by a dispatched run: with a push run beside the pull request's, every commit of a
+  # pull request ran twice.
   push:
-    branches: [main, develop, 'feature/**', 'fix/**', 'hotfix/**']
-  pull_request:
     branches: [main, develop]
+  # Every pull request, whatever it is opened against: one against another work branch has no
+  # other run.
+  pull_request:
   # The whole set by hand — on develop or main before a tag, or on a branch whose platform code changed.
   workflow_dispatch:
 
@@ -31,10 +35,9 @@ permissions:
   contents: read
 
 # Successive pushes to one branch collapse: the newer run cancels the older, so a slice pushed
-# twice in a minute is verified once. The EVENT is part of the key on purpose. Unifying push and
-# pull_request would halve the load again — a push to a branch with an open PR does fire both —
-# but the run that loses is reported as a cancelled check ON the pull request, which reads as a
-# failure and blocks a merge. A duplicate run is cheaper than a red cross that means nothing.
+# twice in a minute is verified once. The EVENT is part of the key on purpose: a push to develop
+# and the run of a release's pull request from develop into main share a branch name and differ in
+# what they check, and a cancelled run is reported as a failed check on the pull request.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true

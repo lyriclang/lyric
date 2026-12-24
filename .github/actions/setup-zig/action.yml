@@ -3,21 +3,60 @@ description: Installs the zig version pinned in tooling/zig-version — the C co
 
 inputs:
   cache:
-    description: Whether to keep zig's cache across runs. The action saves it under a new key on
-      every run; on macOS restoring and saving its 1.6 GB took 4.5 minutes, more than the cold
-      builds it spares (zig's C library, 16 seconds a target and mode).
+    description: Whether to use zig's cache across runs. Every run restores the newest one it may
+      read; a run on develop also saves its own when the job succeeds. On macOS restoring and
+      saving 1.6 GB took 4.5 minutes, more than the cold builds it spares (zig's C library,
+      16 seconds a target and mode).
     default: 'true'
 
 runs:
   using: composite
   steps:
+    # The cache's name has the form of setup-zig's own: job, target and zig version, then the run.
     - name: Read the pinned zig version
       id: pin
       shell: bash
-      run: echo "version=$(tr -d '[:space:]' < tooling/zig-version)" >> "$GITHUB_OUTPUT"
+      run: |
+        version=$(tr -d '[:space:]' < tooling/zig-version)
+        arch=x86_64
+        [ "$RUNNER_ARCH" = ARM64 ] && arch=aarch64
+        os=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "cache=setup-zig-cache-v2-${GITHUB_JOB//-/_}-zig-$arch-$os-$version--" >> "$GITHUB_OUTPUT"
 
+    # Its own cache is off: it saves under a new key on every run, of every branch and pull
+    # request, and the repository's caches pass GitHub's 10 GB. It still keeps zig's archive and
+    # points zig's cache at ZIG_GLOBAL_CACHE_DIR.
     - name: Install zig
       uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
       with:
         version: ${{ steps.pin.outputs.version }}
-        use-cache: ${{ inputs.cache }}
+        use-cache: false
+
+    # A pull request reads develop's caches, its base branch's; only develop's runs write them.
+    - name: Restore zig's cache
+      if: inputs.cache == 'true' && github.ref != 'refs/heads/develop'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
+        key: ${{ steps.pin.outputs.cache }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.pin.outputs.cache }}
+
+    # On develop the same restore, and the save when the job ends.
+    - name: Restore zig's cache, to be saved at the job's end
+      if: inputs.cache == 'true' && github.ref == 'refs/heads/develop'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
+        key: ${{ steps.pin.outputs.cache }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.pin.outputs.cache }}
+
+    # zig never drops an entry, and each saved cache holds its predecessor's.
+    - name: Start the cache over once it is past 2 GiB
+      if: inputs.cache == 'true' && github.ref == 'refs/heads/develop'
+      shell: bash
+      run: |
+        [ -d "$ZIG_GLOBAL_CACHE_DIR" ] || exit 0
+        size=$(du -sm "$ZIG_GLOBAL_CACHE_DIR" | cut -f1)
+        echo "zig's cache: $size MiB"
+        if [ "$size" -gt 2048 ]; then rm -rf "$ZIG_GLOBAL_CACHE_DIR"; mkdir -p "$ZIG_GLOBAL_CACHE_DIR"; fi

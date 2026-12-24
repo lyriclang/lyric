@@ -209,7 +209,10 @@ the same time and share nothing.
 What CI runs:
 
 - **A pull request** runs what its diff reaches (`tooling/affected.toml`) and a fixed regression
-  group, on Linux x86-64.
+  group: the build and the tests on Linux x86-64 and Windows, everything else on Linux x86-64.
+- **A push to a work branch** runs nothing. The branch is checked by its pull request, a draft
+  included, or by a run started by hand. A pull request with a merge conflict starts no run until
+  the conflict is resolved.
 - **`develop` and `main` after a merge**, and a run started by hand, run everything on every
   Tier 1 platform. A break the selection missed shows there; the run on `develop` is read after
   every merge, before the next one.
