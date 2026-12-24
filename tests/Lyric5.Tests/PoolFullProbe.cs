@@ -17,7 +17,7 @@ public class PoolFullProbe(ITestOutputHelper log)
     {
         ThreadPool.GetMaxThreads(out var max, out var io);
         var cores = Environment.ProcessorCount;
-        using var gate = new ManualResetEventSlim();
+        var gate = new ManualResetEventSlim();  // not disposed: queued items reach it late
         using var old = Says();
         using var fresh = Says();
         try

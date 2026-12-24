@@ -24,4 +24,5 @@ jobs:
         run: dotnet test tests/Lyric5.Tests -c Release --filter "FullyQualifiedName~PoolFullProbe" --logger "console;verbosity=detailed"
 
       - name: The tests that read a running program
+        if: always()
         run: dotnet test tests/Lyric5.Tests -c Release --filter "FullyQualifiedName~SignalTests|FullyQualifiedName~ProgramOutputTests|FullyQualifiedName~NetTests.The_echo_server"
