@@ -141,10 +141,11 @@ fn theSystemsDatabaseWhereThereIsOne(): void throws Error {
     try {
         berlin = Zone.load("Europe/Berlin");
     } catch (e: TimeError) {
-        // Windows has no database: the error says so, and the rest of the test does not apply
+        // Windows has no database: the error says so, the local zone is the one set in the
+        // system, and the rest of the test does not apply
         assertTrue(e.kind == TimeErrorKind.NoZoneData, e.message());
         assertTrue(e.message().startsWith("no zone database at "), e.message());
-        assertEq(Zone.local(), Zone.utc);
+        assertEq(Zone.local().name(), if (target.os == .Windows) "Local" else "UTC");
         return;
     }
     let zone = berlin!;
