@@ -38,6 +38,8 @@ internal static class ChildProcess
         if (!output.Ended(TimeSpan.FromMinutes(1)) || !error.Ended(TimeSpan.FromMinutes(1)))
             Assert.Fail(Report($"the process ended with {process.ExitCode} after {started.Elapsed}, its output stayed open: {command}",
                 process.Id, output, error));
+        if (Environment.GetEnvironmentVariable("LYRIC_BUILD_LOG") is { Length: > 0 } log)
+            File.AppendAllText(log, $"==== {DateTime.UtcNow:HH:mm:ss} took {started.Elapsed} {command}\n{output.Text}{error.Text}\n");
         return (process.ExitCode, (output.Text + error.Text).Replace("\r\n", "\n"));
     }
 

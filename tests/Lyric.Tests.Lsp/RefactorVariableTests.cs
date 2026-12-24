@@ -393,7 +393,7 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         var exe = Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix);
         if (File.Exists(exe)) File.Delete(exe);
 
-        var build = Start("dotnet", [Path.Combine(AppContext.BaseDirectory, "lyric.dll"), "build", "-C", dir]);
+        var build = Start("dotnet", [Path.Combine(AppContext.BaseDirectory, "lyric.dll"), "build", "-C", dir, "-v"]);
         Assert.True(build.Exit == 0 && File.Exists(exe), "the programs do not build:\n" + build.Out);
 
         return Start(exe, []);
