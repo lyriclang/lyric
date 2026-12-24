@@ -27,15 +27,16 @@ public class SignalTests
         })!;
         try
         {
-            Assert.Equal("ready", Line(program));
+            var output = new ProgramOutput(program);
+            Assert.Equal("ready", output.Line());
             Send(program, "USR1");
-            Assert.Equal("got User1", Line(program));
+            Assert.Equal("got User1", output.Line());
             Send(program, "USR1");
-            Assert.Equal("got User1", Line(program));
+            Assert.Equal("got User1", output.Line());
             Send(program, "INT");
-            Assert.Equal("interrupted: shutting down", Line(program));
-            Assert.Equal("worker stopped", Line(program));
-            Assert.Equal("done", Line(program));
+            Assert.Equal("interrupted: shutting down", output.Line());
+            Assert.Equal("worker stopped", output.Line());
+            Assert.Equal("done", output.Line());
             Assert.True(program.WaitForExit(30_000), "the program did not end");
             Assert.Equal(0, program.ExitCode);
         }
@@ -43,13 +44,6 @@ public class SignalTests
         {
             if (!program.HasExited) program.Kill();
         }
-    }
-
-    private static string? Line(Process program)
-    {
-        var read = program.StandardOutput.ReadLineAsync();
-        Assert.True(read.Wait(TimeSpan.FromSeconds(30)), "no line within 30 s");
-        return read.Result;
     }
 
     private static void Send(Process program, string signal)
