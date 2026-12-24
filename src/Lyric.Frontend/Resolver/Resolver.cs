@@ -59,8 +59,9 @@ public sealed class Resolver
 
     /// <summary>
     /// The program resolved, the phases of one module run for the modules in <paramref name="only"/> (all of them when it is
-    /// null) and for none that is cached; the phases over the whole program — the inline arrays, the single namespace, the import cycles,
-    /// the extension targets and their index — run over every module as before.
+    /// null) and for none that is cached. The phases over the whole program run over every module when no set is given. For a set: the blocks for inline
+    /// arrays are not written again (the whole run wrote them), the single namespace is checked for these modules, an import cycle is looked for
+    /// from them, and the targets of the extension blocks are resolved for the blocks they declare; the index of the blocks is built again either way.
     /// </summary>
     internal BindingResult Run(IReadOnlySet<ModuleSymbol>? only)
     {
@@ -74,15 +75,22 @@ public sealed class Resolver
             }
         }
 
+        // the imports of the modules left out are in place; a module the imports of one in the set reach is not resolved again
+        if (only is not null)
+            foreach (var module in _comp.Modules)
+                if (!only.Contains(module)) _importsResolved.Add(module);
         EachModule(DeclareModule);
+        if (only is not null)
+            foreach (var module in only) DropBlocksNotTaken(module);
         _cancellation.ThrowIfCancellationRequested();
-        SynthesizeInlineArrays();
+        // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
+        if (only is null) SynthesizeInlineArrays();
         EachModule(ResolveImports);
-        CheckOneNamespace();
-        DetectImportCycles();
+        CheckOneNamespace(only);
+        DetectImportCycles(only);
         EachModule(SynthesizeImplied);
         EachModule(BindTypeNames);
-        ResolveExtensionTargets();
+        ResolveExtensionTargets(only);
         _comp.Extensions.BuildIndex();
         return _binding;
     }
@@ -423,10 +431,17 @@ public sealed class Resolver
     // No new top-level symbol; the methods live only in the ExtensionRegistry.
     private void DeclareExtend(ModuleSymbol module, ExtendDecl ex, bool implicitly = false)
     {
-        var methodScope = new SymbolTable(module.Members);
+        // a block the module declared before, with the same target and conformances, is the same block with its parts given again
+        ExtensionBlock? before = null;
+        if (_pool is not null && _pool.Remove((module.Members, BlockKey(ex, _blockOrdinals)), out var old) && old is ExtensionBlock taken)
+        {
+            before = taken;
+            taken.MethodScope.Clear();
+        }
+        var methodScope = before?.MethodScope ?? new SymbolTable(module.Members);
         // The block's own parameters stand in its scope, so the target and every
         // signature may name them.
-        var blockGenerics = MakeGenerics(ex, ex.Generics);
+        var blockGenerics = MakeGenerics(before ?? (object)ex, ex.Generics);
         DeclareGenerics(methodScope, blockGenerics);
         var methods = new List<FunctionSymbol>();
         foreach (var fn in ex.Methods)
@@ -441,7 +456,7 @@ public sealed class Resolver
             });
         }
         foreach (var t in ex.Types)
-            if (!methodScope.TryDeclare(new AssociatedTypeSymbol(t.Name, t)))
+            if (!methodScope.TryDeclare(TakeAssociated(methodScope, t, null)))
                 _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(t),
                     $"'{t.Name}' is already declared in this extend block")
                 {
@@ -450,7 +465,8 @@ public sealed class Resolver
         // A block's constants (05 §6), as visible as its methods would be.
         foreach (var sb in ex.Statics)
         {
-            var constant = new GlobalSymbol(sb.Binding.Name, Vis(ExtensionWord(ex, sb.Visibility)), sb) { Home = module };
+            var constant = TakeGlobal(methodScope, sb.Binding.Name, Vis(ExtensionWord(ex, sb.Visibility)), sb);
+            constant.Home = module;
             if (!methodScope.TryDeclare(constant))
                 _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(sb),
                     $"'{sb.Binding.Name}' is already declared in this extend block")
@@ -458,7 +474,17 @@ public sealed class Resolver
                     Labels = PreviousDeclarationLabels(methodScope, sb.Binding.Name),
                 });
         }
-        _comp.Extensions.Add(new ExtensionBlock(ex, module, methodScope, methods.ToArray()) { Generics = blockGenerics, IsImplicit = implicitly });
+        if (before is not null)
+        {
+            before.Refill(ex, methods.ToArray(), blockGenerics, implicitly);
+            _takenBlocks.Add(before);
+        }
+        else
+        {
+            var block = new ExtensionBlock(ex, module, methodScope, methods.ToArray()) { Generics = blockGenerics, IsImplicit = implicitly };
+            _takenBlocks.Add(block);
+            _comp.Extensions.Add(block);
+        }
     }
 
     private void DeclareType(ModuleSymbol module, string name, TypeSymbolKind kind, Visibility vis, GenericParam[] generics, Decl[] members, Decl decl)
@@ -576,7 +602,7 @@ public sealed class Resolver
     /// <summary>The symbols a module had, by the table or the symbol they stood in and a key (their kind and name; a function's header too).
     /// Null on a whole run, where nothing was there before. A symbol taken from it is the same object as before with what it stands for
     /// given again, so that everything that holds it holds it still.</summary>
-    private Dictionary<(object Container, string Key), Symbol>? _pool;
+    private Dictionary<(object Container, string Key), object>? _pool;
 
     private sealed class ContainerKey : IEqualityComparer<(object Container, string Key)>
     {
@@ -587,7 +613,7 @@ public sealed class Resolver
     /// <summary>Puts what the module declares into the pool: the next declaring takes these symbols again where the same name is declared.</summary>
     internal void KeepSymbolsOf(ModuleSymbol module)
     {
-        var pool = _pool = new Dictionary<(object, string), Symbol>(new ContainerKey());
+        var pool = _pool = new Dictionary<(object, string), object>(new ContainerKey());
         void Harvest(SymbolTable table)
         {
             foreach (var symbol in table.Symbols)
@@ -606,7 +632,33 @@ public sealed class Resolver
             }
         }
         Harvest(module.Members);
+        // the blocks the module declared, with what they hold, by the text of their target and conformances
+        var seen = new Dictionary<string, int>();
+        foreach (var block in _comp.Extensions.Blocks.Where(b => ReferenceEquals(b.Module, module)))
+        {
+            var key = BlockKey(block.Decl, seen);
+            pool.TryAdd((module.Members, key), block);
+            for (var i = 0; i < block.Generics.Length; i++) pool.TryAdd((block, $"g{i}:{block.Generics[i].Name}"), block.Generics[i]);
+            foreach (var member in block.MethodScope.Symbols)
+                if (KeyOf(member) is { } memberKey) pool.TryAdd((block.MethodScope, memberKey), member);
+            foreach (var method in block.Methods)
+                for (var i = 0; i < method.Generics.Length; i++) pool.TryAdd((method, $"g{i}:{method.Generics[i].Name}"), method.Generics[i]);
+        }
     }
+
+    /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
+    private readonly HashSet<ExtensionBlock> _takenBlocks = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, int> _blockOrdinals = new();
+
+    private static string BlockKey(ExtendDecl ex, Dictionary<string, int> seen)
+    {
+        var text = "X:" + Sema.NodeText.Of(ex.Target) + "::" + string.Join(",", ex.Interfaces.Select(Sema.NodeText.Of));
+        seen[text] = seen.TryGetValue(text, out var n) ? n + 1 : 1;
+        return text + "#" + seen[text];
+    }
+
+    /// <summary>Takes the blocks the module declared before and did not declare now out of the registry.</summary>
+    private void DropBlocksNotTaken(ModuleSymbol module) => _comp.Extensions.RemoveFromExcept(module, _takenBlocks);
 
     private static string? KeyOf(Symbol symbol) => symbol switch
     {
@@ -1066,11 +1118,11 @@ public sealed class Resolver
     /// geo.shapes;</c> in <c>geo</c> — is that module: the name has one meaning, and a root
     /// module that passes its submodules on is the facade it is meant to be.</para>
     /// </summary>
-    private void CheckOneNamespace()
+    private void CheckOneNamespace(IReadOnlySet<ModuleSymbol>? only)
     {
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (_comp.IsCached(module) || (only is not null && !only.Contains(module))) continue;
             foreach (var symbol in module.Members.Symbols)
             {
                 string[] path = [.. module.Path, symbol.Name];
@@ -1084,7 +1136,7 @@ public sealed class Resolver
         }
     }
 
-    private void DetectImportCycles()
+    private void DetectImportCycles(IReadOnlySet<ModuleSymbol>? only)
     {
         var idx = new Dictionary<ModuleSymbol, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < _comp.Modules.Count; i++) idx[_comp.Modules[i]] = i;
@@ -1116,8 +1168,9 @@ public sealed class Resolver
             state[idx[m]] = 2;
         }
 
+        // a cycle that an edit makes runs through a module the edit gave new imports
         for (var i = 0; i < _comp.Modules.Count; i++)
-            if (state[i] == 0 && !_comp.IsCached(_comp.Modules[i])) Dfs(_comp.Modules[i]);
+            if (state[i] == 0 && !_comp.IsCached(_comp.Modules[i]) && (only is null || only.Contains(_comp.Modules[i]))) Dfs(_comp.Modules[i]);
     }
 
     // --- pass 3: binding type names ---
@@ -1186,11 +1239,12 @@ public sealed class Resolver
     // Pass 3.5: bind extend targets and signatures. Runs after every BindTypeNames, so each target
     // type is known. Signatures bind against the block method scope (parent = module) plus the
     // method generics, so `T` in `fn map<T>(x: T)` resolves.
-    private void ResolveExtensionTargets()
+    private void ResolveExtensionTargets(IReadOnlySet<ModuleSymbol>? only)
     {
         for (var i = _comp.CachedExtensionCount; i < _comp.Extensions.Blocks.Count; i++)
         {
             var block = _comp.Extensions.Blocks[i];
+            if (only is not null && !only.Contains(block.Module)) continue;
             _module = block.Module;
             var scope = block.MethodScope;
             BindGenerics(block.Decl.Generics, scope);

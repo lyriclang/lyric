@@ -13,7 +13,7 @@ public class RedeclareTests
 {
     private static readonly (string Name, string Text)[] Program =
     [
-        ("a", "pub struct P { pub x: int }\npub fn f(p: P): int { return p.x; }\npub enum E { One, Two { n: int } }\npub interface I { type Out; fn m(self): int; }\n"),
+        ("a", "pub struct P { pub x: int }\npub fn f(p: P): int { return p.x; }\npub enum E { One, Two { n: int } }\npub interface I { type Out; fn m(): int; }\n"),
         ("b", "import app.a { P, f };\npub fn make(): P { return P { x = 1 }; }\npub fn take(p: P): int { return f(p); }\n"),
         ("c", "import app.b { make, take };\npub fn run(): int { return take(make()); }\n"),
     ];
@@ -136,6 +136,45 @@ public class RedeclareTests
         var g = b.Module("a").Members.LookupLocal("f");
         Redeclare(b, "a", Program[0].Text.Replace("fn f(p: P): int { return p.x; }", "fn f(p: P, k: int): int { return p.x + k; }"));
         Assert.Same(g, b.Module("a").Members.LookupLocal("f"));
+    }
+
+    // what a module declared again has, as the whole program written with that module has it
+    private static void SameAsWhole(string module, string text)
+    {
+        var again = Build(Program);
+        Redeclare(again, module, text);
+        var whole = Build([.. Program.Select(m => m.Name == module ? (m.Name, text) : m)]);
+        Assert.Equal(whole.Binding.Count, again.Binding.Count);
+        Assert.Equal(whole.Comp.Extensions.Blocks.Count, again.Comp.Extensions.Blocks.Count);
+        Assert.Equal(Said(whole), Said(again));
+        foreach (var m in whole.Comp.Modules.Where(m => m.FullName.StartsWith("app.")))
+            Assert.Equal(SymbolsOf(m).Keys.Order(), SymbolsOf(again.Comp.Modules.Single(x => x.FullName == m.FullName)).Keys.Order());
+        foreach (var block in whole.Comp.Extensions.Blocks.Where(b => b.Module.FullName.StartsWith("app.")))
+        {
+            var theirs = again.Comp.Extensions.Blocks.Single(b => b.Module.FullName == block.Module.FullName && NodeText.Of(b.Decl) == NodeText.Of(block.Decl));
+            Assert.Equal(block.Target?.Name, theirs.Target?.Name);
+        }
+    }
+
+    [Fact]
+    public void A_module_declared_again_is_resolved_as_the_program_written_with_it_is()
+    {
+        SameAsWhole("a", Program[0].Text + "extend P { pub fn twice(): int { return this.x * 2; } }\n");
+        SameAsWhole("a", Program[0].Text.Replace("pub x: int }", "pub x: int, pub y: string }"));
+        SameAsWhole("a", Program[0].Text.Replace("One, Two { n: int }", "One, Two { n: int }, Three").Replace("type Out;", "type Out; type Other;"));
+        SameAsWhole("b", Program[1].Text + "extend P { pub fn thrice(): int { return this.x * 3; } }\n");
+        SameAsWhole("c", Program[2].Text + "pub fn more(): int { return take(make()) + 1; }\n");
+    }
+
+    [Fact]
+    public void A_module_declared_again_twice_is_declared_once()
+    {
+        var b = Build([Program[0], Program[1], Program[2], ("d", "extend app.a.P { pub fn twice(): int { return this.x * 2; } }\n")]);
+        var blocks = b.Comp.Extensions.Blocks.Count;
+        var count = b.Binding.Count;
+        for (var i = 0; i < 3; i++) Redeclare(b, "d", b.Sm.GetText(b.Files["d"]) + "\n");
+        Assert.Equal(blocks, b.Comp.Extensions.Blocks.Count);
+        Assert.Equal(count, b.Binding.Count);
     }
 
     [Fact]

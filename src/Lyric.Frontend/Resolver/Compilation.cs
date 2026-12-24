@@ -797,7 +797,11 @@ public sealed class Compilation
         var resolver = new Resolver(this, _sm, _de, cancellation, null, into: binding);
         if (keepSymbols) resolver.KeepSymbolsOf(module);
         var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        // the trees of the module, and of the blocks the resolver wrote for it; the blocks that are declared again are given their new declarations
         var pending = new Stack<Node>([_asts[module], _loaded[module]]);
+        foreach (var block in Extensions.Blocks.Where(b => ReferenceEquals(b.Module, module))) pending.Push(block.Decl);
+        // an interface's Self is constrained by the interface itself, a node the resolver made and bound
+        foreach (var itself in module.Members.Symbols.OfType<TypeSymbol>().Select(t => t.SelfParam).OfType<GenericParamSymbol>().SelectMany(g => g.Constraints)) pending.Push(itself);
         while (pending.Count > 0)
         {
             var n = pending.Pop();
@@ -805,7 +809,6 @@ public sealed class Compilation
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         binding.Unbind(gone);
-        Extensions.RemoveFrom(module);
         module.Members.Clear();
         module.Declaration = parsed;
         _asts[module] = parsed;
