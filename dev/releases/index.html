@@ -143,10 +143,6 @@ is. <code>lyric help</code> and <code>lyric --help</code> still print every verb
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
-<li><p><strong><code>?.</code> calls a method that returns nothing:</strong> <code>counter?.reset();</code> ended in <code>LYR-ICE0002</code>. The method is called when
-there is a value, its arguments evaluated only then. Where the call stands as a value it is a <code>?void</code>, which says
-whether there was one, as the specification has it.</p>
-</li>
 <li><p><strong>Optimized builds no longer assume that memory is read through the type it was written with:</strong> every C unit of
 every profile and target — the program's, the runtime's, a package's own C — is now compiled with
 <code>-fno-strict-aliasing</code>. <code>Ptr.cast</code> reads and writes the same memory as another type, and so does a byte buffer
@@ -208,6 +204,10 @@ expanded, and the rename used to leave every one of them; the editor says so.</p
 </li>
 <li><p><strong>Extract function says why when the selection holds a macro call</strong> (<code>retry!(2) { … };</code>) instead of
 &quot;not whole statements&quot;.</p>
+</li>
+<li><p><strong><code>?.</code> calls a method that returns nothing:</strong> <code>counter?.reset();</code> ended in <code>LYR-ICE0002</code>. The method is called when
+there is a value, its arguments evaluated only then. Where the call stands as a value it is a <code>?void</code>, which says
+whether there was one, as the specification has it.</p>
 </li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
