@@ -1,5 +1,5 @@
-# Temporary: why does 'lyric build' of a language server test take more than five minutes on the
-# Windows runner? The CI test step, on several runners, with a sample of the processes every 10 s.
+# Temporary: does zig's cache, restored in a later run, still hit for the libraries a link builds
+# (compiler_rt, mingw) when zig is installed at another path than it was in the run that saved it?
 name: Measure
 
 on:
@@ -10,66 +10,78 @@ permissions:
   contents: read
 
 jobs:
-  hang:
-    name: windows run ${{ matrix.run }}
+  seed:
+    name: seed the caches
     runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [1, 2, 3, 4, 5, 6]
+    timeout-minutes: 40
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up zig
+      - &zig
+        name: Set up zig
         uses: ./.github/actions/setup-zig
-
-      - name: Restore
-        run: dotnet restore
-
-      - name: Build
-        run: dotnet build --configuration Release --no-restore
-
-      - name: Test, sampled, for eleven minutes
-        shell: pwsh
-        env:
-          LYRIC5_CROSS_TARGETS: '0'
-          LYRIC_VERIFY_IR: '1'
-          VSTEST_CONNECTION_TIMEOUT: '300'
-        run: |
-          $env:LYRIC_BUILD_LOG = Join-Path $PWD 'builds.log'
-          "cores: $env:NUMBER_OF_PROCESSORS" | Tee-Object samples.log
-          $test = Start-Process dotnet -ArgumentList 'test --configuration Release --no-build --verbosity normal' -PassThru -NoNewWindow -RedirectStandardOutput test.log -RedirectStandardError test.err
-          $end = (Get-Date).AddMinutes(11)
-          while (-not $test.HasExited -and (Get-Date) -lt $end) {
-            $all = Get-CimInstance Win32_Process
-            $os = Get-CimInstance Win32_OperatingSystem
-            $load = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-            $queue = (Get-CimInstance Win32_PerfFormattedData_PerfOS_System).ProcessorQueueLength
-            $threads = ($all | Measure-Object -Property ThreadCount -Sum).Sum
-            "== $((Get-Date).ToUniversalTime().ToString('HH:mm:ss')) cpu $load% queue $queue processes $($all.Count) threads $threads free $([int]($os.FreePhysicalMemory/1024)) MiB" | Add-Content samples.log
-            $all | Where-Object { $_.Name -match '^(zig|testhost|dotnet|MsMpEng|app)' } | ForEach-Object {
-              $c = "$($_.CommandLine)"
-              if ($c.Length -gt 260) { $c = $c.Substring(0, 130) + ' … ' + $c.Substring($c.Length - 120) }
-              '{0} {1} cpu={2}s mem={3} threads={4} {5} {6}' -f $_.ProcessId, $_.ParentProcessId, [int](($_.KernelModeTime + $_.UserModeTime)/10000000), [int]($_.WorkingSetSize/1MB), $_.ThreadCount, $_.Name, $c
-            } | Add-Content samples.log
-            Start-Sleep -Seconds 10
-          }
-          if (-not $test.HasExited) { taskkill /T /F /PID $test.Id | Out-Null }
-          "--- builds of the language server tests"
-          if (Test-Path builds.log) { Select-String -Path builds.log -Pattern '^==== |Timings|Finished|Compiled .* [0-9]{2,}\.[0-9]+s' | ForEach-Object Line } else { 'none' }
-          "--- long or failed tests"
-          Select-String -Path test.log -Pattern '^\s+Failed |\[[0-9]+ m' | ForEach-Object Line
-          exit 0
-
-      - name: Upload
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: hang-${{ matrix.run }}
-          path: |
-            builds.log
-            samples.log
-            test.log
-          retention-days: 3
+          cache: 'false'
+      - &build
+        name: Build lyric
+        run: dotnet build src/Lyric5 --configuration Release
+      - &measure
+        name: Two links, zig where the action put it and at a fixed path
+        shell: pwsh
+        run: |
+          $lyric = "$PWD\src\Lyric5\bin\Release\net10.0\lyric.dll"
+          $random = Split-Path (Get-Command zig).Source
+          $fixed = "$env:RUNNER_TEMP\zig-fixed"
+          Copy-Item -Recurse $random $fixed
+          $old = $env:PATH
+          foreach ($which in 'random', 'fixed') {
+            $zig = if ($which -eq 'random') { $random } else { $fixed }
+            $env:PATH = "$zig;$old"
+            $env:ZIG_GLOBAL_CACHE_DIR = "$PWD\.zc-$which"; $env:ZIG_LOCAL_CACHE_DIR = $env:ZIG_GLOBAL_CACHE_DIR
+            foreach ($round in 1, 2) {
+              $dir = "$env:RUNNER_TEMP\$which-$round"
+              New-Item -ItemType Directory -Force "$dir\src" | Out-Null
+              "[package]`nname = `"app`"`nversion = `"0.1.0`"`n" | Set-Content "$dir\lyric.toml" -NoNewline
+              "import std.io { println };`n`nfn main(): void { println(`"x`"); }`n" | Set-Content "$dir\src\main.lyr" -NoNewline
+              $env:LYRIC_CACHE = "$env:RUNNER_TEMP\lyric-$which-$round"
+              $out = dotnet $lyric build -C $dir -v 2>&1 | ForEach-Object { "$_" }
+              $said = $out | Where-Object { $_ -match '^\s+(Compiler|Finished|Timings) ' }
+              "### zig at $zig ($which), build $round, lyric's cache empty"
+              $said
+              "``````text`n### $which $round, zig at $zig`n$($said -join "`n")`n``````" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+      - name: Save the cache of the zig at the action's path
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zc-random
+          key: measure-zc-random-${{ github.run_id }}
+      - name: Save the cache of the zig at the fixed path
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zc-fixed
+          key: measure-zc-fixed-${{ github.run_id }}
+
+  reuse:
+    name: build with the restored caches
+    needs: seed
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - *checkout
+      - *zig
+      - name: Restore the cache of the zig at the action's path
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zc-random
+          key: measure-zc-random-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - name: Restore the cache of the zig at the fixed path
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .zc-fixed
+          key: measure-zc-fixed-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - *build
+      - *measure
