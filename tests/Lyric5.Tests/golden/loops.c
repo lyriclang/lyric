@@ -87,7 +87,7 @@ static int64_t lyr_app_main_firstEven(LyrArr *xs) {
     bb1:; LYR_LOOP_POLL(lyr_poll); t1 = i; t2 = xs; t3 = t2->len; t4 = (uint8_t)(t1 == t3); if (t4) goto bb2; else goto bb3; bb2:; t5 = (int64_t)INT64_C(-1); l3__loop0 = t5; goto bb4;
     bb3:; t6 = xs; t7 = i; LYR_CHECK_INDEX(t7, t6->len); t8 = LYR_ARR_DATA(t6, int64_t)[t7]; t9 = (int64_t)INT64_C(2); t10 = LYR_CHECKED_REM(t8, t9); t11 = (int64_t)INT64_C(0); t12 = (uint8_t)(t10 == t11); if (t12) goto bb5; else goto bb6;
 #line 8
-    bb4:; LYR_LOOP_POLL(lyr_poll); t19 = l3__loop0; found = t19;
+    bb4:; t19 = l3__loop0; found = t19;
 #line 13
     t20 = found; return t20;
 #line 10

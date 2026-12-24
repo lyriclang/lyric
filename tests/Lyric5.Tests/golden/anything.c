@@ -1919,9 +1919,9 @@ static int64_t lyr_app_main_kind(LyrIface s) {
 #line 31
     LYR_NODEBUG lyr_ty_app_main_Rect *t9 = NULL; LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line 31
-    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG int64_t t13 = 0;
 #line 31
-    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2_s = ((lyr_box_ty_app_main_Circle *)t0.data)->value; t2 = &t2_s; c = *t2; t3 = &c; t4 = t3->r; l1__match0 = t4; goto bb3; bb2:; t5 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t5) goto bb4; else goto bb5; bb3:; LYR_LOOP_POLL(lyr_poll); t13 = l1__match0; return t13; bb4:; t6 = (lyr_ty_app_main_Rect *)t0.data; r = t6; t7 = r; t8 = t7->w; t9 = r; t10 = t9->h; t11 = LYR_CHECKED_ADD(t8, t10); l1__match0 = t11; goto bb3; bb5:; t12 = (int64_t)INT64_C(0); l1__match0 = t12; goto bb3;
+    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2_s = ((lyr_box_ty_app_main_Circle *)t0.data)->value; t2 = &t2_s; c = *t2; t3 = &c; t4 = t3->r; l1__match0 = t4; goto bb3; bb2:; t5 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t5) goto bb4; else goto bb5; bb3:; t13 = l1__match0; return t13; bb4:; t6 = (lyr_ty_app_main_Rect *)t0.data; r = t6; t7 = r; t8 = t7->w; t9 = r; t10 = t9->h; t11 = LYR_CHECKED_ADD(t8, t10); l1__match0 = t11; goto bb3; bb5:; t12 = (int64_t)INT64_C(0); l1__match0 = t12; goto bb3;
 }
 
 #line 35 "programs/anything.lyr"

@@ -279,7 +279,7 @@ LYR_NOINLINE void lyr_app_main_main(void) {
 #line 33
     LYR_NODEBUG lyr_opt_i64 *t101 = NULL; LYR_NODEBUG lyr_opt_i64 *t102 = NULL; LYR_NODEBUG uint8_t t103 = 0;
 #line 33
-    LYR_NODEBUG uint8_t t104 = 0; LYR_NODEBUG LyrStr *t105 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG uint8_t t104 = 0; LYR_NODEBUG LyrStr *t105 = NULL;
 #line 33
     bb0:; t0 = (lyr_fn_i64_to_i64){ lyr_thunk_app_main_check, NULL }; f = t0;
     t1 = (lyr_fn_i64_to_i64){ lyr_thunk_app_main_plain, NULL }; g = t1;
@@ -290,7 +290,7 @@ LYR_NOINLINE void lyr_app_main_main(void) {
 #line 40
     t10 = (int64_t)INT64_C(104); t11 = lyr_std_core_fstringStart(t10); l7__fstring = t11; t12 = l7__fstring; t13 = f; t14 = (int64_t)INT64_C(1); t15 = lyr_app_main_apply(t13, t14, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
 #line 39
-    bb1:; LYR_LOOP_POLL(lyr_poll); t70 = lyr_e->value;
+    bb1:; t70 = lyr_e->value;
 #line 43
     t71 = ((*(const LyrDesc *const *)t70.vt) == &lyr_desc_ty_app_main_Negative); if (t71) goto bb9; else goto bb10;
 #line 40
@@ -735,9 +735,9 @@ int64_t lyr_app_main_twice_int__app_main_Negative__c23fff93(int64_t x, lyr_fn_i6
 #line 17
     LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0; LYR_NODEBUG lyr_fn_i64_to_i64 t3 = {0};
 #line 17
-    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0;
 #line 17
-    bb0:; t0 = f; t1 = x; t2 = t0.fn(t0.env, t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return 0; bb2:; y = t2;
+    bb0:; t0 = f; t1 = x; t2 = t0.fn(t0.env, t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return 0; bb2:; y = t2;
     t3 = f; t4 = y; t5 = t3.fn(t3.env, t4, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb3; bb3:; return t5;
 }
 
