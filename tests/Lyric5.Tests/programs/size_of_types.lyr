@@ -1,0 +1,41 @@
+// 'sizeOf' of every kind of type, each named by nothing but the 'sizeOf': the unit has to
+// define what it asks the size of.
+import std.io { println };
+import std.meta { sizeOf };
+
+struct Pair {
+    a: int,
+    b: bool,
+}
+
+class Node {
+    v: int = 0,
+}
+
+enum Shape {
+    Dot,
+    Circle(float),
+}
+
+enum Color {
+    Red,
+    Green,
+}
+
+type Maybe = ?int;
+type Three = int32[3];
+
+interface Speaks {
+    fn speak(): int;
+}
+
+fn main(): void {
+    println(f"{sizeOf<?int>()} {sizeOf<?bool>()} {sizeOf<?Maybe>()}");
+    println(f"{sizeOf<?Pair>()} {sizeOf<?Color>()} {sizeOf<?Node>()} {sizeOf<?string>()}");
+    println(f"{sizeOf<StringView>()} {sizeOf<Slice<int>>()} {sizeOf<Slice<?uint8>>()}");
+    println(f"{sizeOf<(int, bool, int)>()} {sizeOf<?(uint8, uint8)>()} {sizeOf<?(int, int)[]>()}");
+    println(f"{sizeOf<Shape>()} {sizeOf<?Shape>()}");
+    println(f"{sizeOf<Three>()} {sizeOf<?Three>()}");
+    println(f"{sizeOf<Speaks>()} {sizeOf<?Speaks>()}");
+    println(f"{sizeOf<fn(?float) -> ?int>()} {sizeOf<?fn() -> void>()}");
+}

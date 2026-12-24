@@ -301,6 +301,8 @@ public class CEmitterTests
             data.Add("safe_call_void", profile, 0,
                 "statement 1 0\narguments 2 1\nchain 2\nvalue false true\nplaces false true 1 1\nbranches 3\n"
                 + "interface 4 generic 5\nthrows caught boom 6\ndefer 7\nnever gone\n");
+            data.Add("size_of_types", profile, 0,
+                "16 2 24\n24 4 8 8\n16 16 16\n24 3 8\n16 16\n12 16\n16 24\n16 24\n");
             data.Add("durations", profile, 0,
                 "nanos 2000000000 1500000 -5000 60000000000 3600000000000 7\nread 1500 1 -1 0 3600000\n");
             data.Add("patterns", profile, 0,
