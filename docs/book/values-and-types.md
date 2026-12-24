@@ -259,7 +259,8 @@ Lyric gives you four ergonomic ways to work with `?T`:
 1. **`??` (null-coalescing)**: supplies a fallback value when the optional is `null`.
 2. **`if (x != null)` narrowing**: inside the non-null branch, the compiler narrows `x` to `T` so you can call `T`'s methods directly.
 3. **`if (let v = x)`**: binds `v` of type `T` only when `x` is present (covered in depth in [Control flow](control-flow.md)).
-4. **`?.` and `!`**: `?.` chains a method call only when present (evaluating to `null` otherwise), while `!` unwraps the value and panics if it is `null`.
+4. **`?.` and `!`**: `?.` chains a method call only when present (evaluating to `null` otherwise), while `!` unwraps the value and panics if it is `null`. A call of a method that returns nothing
+   works too: `logger?.flush();` calls it when there is a logger.
 
 ```lyric
 import std.io { println };

@@ -1,0 +1,152 @@
+// '?.' with a call of a method that returns nothing (spec 03 §3.3 rule 4, §9.1 rule 7): the method
+// runs when there is a receiver, its arguments only then, and the '?void' the call gives says
+// whether there was one. Expected stdout:
+//   statement 1 0                 runs with a value, not at all with null
+//   arguments 2 1                 the argument is evaluated with a receiver only
+//   chain 2                       through a field that is itself optional
+//   value false true              '?void': present, absent
+//   places false true 1 1         passed, a tuple's element, an array's element
+//   branches 3                    an if expression, a match arm, a lambda body, each once
+//   interface 4 generic 5         a virtual call, a method of an instance
+//   throws caught boom 6          the error of the method travels
+//   defer 7
+//   never gone
+import std.io { println };
+
+class Counter {
+    var n: int = 0,
+
+    fn add(): void {
+        this.n += 1;
+    }
+
+    fn addBy(k: int): void {
+        this.n += k;
+    }
+
+    fn die(): never {
+        panic("gone");
+    }
+
+    fn addOrThrow(fail: bool): void throws Error {
+        if (fail) {
+            throw Boom { };
+        }
+        this.n += 1;
+    }
+}
+
+struct Boom :: [Error] {
+    fn message(): string {
+        return "boom";
+    }
+}
+
+class Holder {
+    var counter: ?Counter = null,
+}
+
+interface Bumps {
+    fn bump(): void;
+}
+
+class Bumper :: [Bumps] {
+    var n: int = 3,
+
+    fn bump(): void {
+        this.n += 1;
+    }
+}
+
+class Slot<T> {
+    var item: T,
+    var puts: int = 4,
+
+    fn put(v: T): void {
+        this.item = v;
+        this.puts += 1;
+    }
+}
+
+var evaluated = 0;
+
+fn amount(): int {
+    evaluated += 1;
+    return 1;
+}
+
+fn absent(x: ?void): bool {
+    return x == null;
+}
+
+fn deferred(c: ?Counter): void {
+    defer c?.add();
+}
+
+fn main(): void {
+    let some: ?Counter = Counter { };
+    let none: ?Counter = null;
+    some?.add();
+    none?.add();
+    println(f"statement {some!.n} {if (let c = none) c.n else 0}");
+
+    some?.addBy(amount());
+    none?.addBy(amount());
+    println(f"arguments {some!.n} {evaluated}");
+
+    let holder: ?Holder = Holder { counter = Counter { } };
+    holder?.counter?.add();
+    holder?.counter?.add();
+    println(f"chain {holder!.counter!.n}");
+
+    let there = some?.add();
+    let missing = none?.add();
+    println(f"value {there == null} {missing == null}");
+
+    let fresh: ?Counter = Counter { };
+    let pair = (none?.add(), 1);
+    let list = [fresh?.add()];
+    println(f"places {absent(fresh?.add())} {absent(none?.add())} {pair.1} {list.length()}");
+
+    let branched: ?Counter = Counter { };
+    let _ = if (branched!.n == 0) branched?.add() else branched?.add();
+    match (1) {
+        1 => branched?.add(),
+        _ => { }
+    }
+    let act: fn() -> void = () => branched?.add();
+    act();
+    println(f"branches {branched!.n}");
+
+    let counted = Bumper { };
+    let bumper: ?Bumps = counted;
+    bumper?.bump();
+    let slot: ?Slot<int> = Slot<int> { item = 0 };
+    slot?.put(9);
+    println(f"interface {counted.n} generic {slot!.puts}");
+
+    let thrower: ?Counter = Counter { };
+    var message = "";
+    try {
+        thrower?.addOrThrow(true);
+    } catch (e: Error) {
+        message = e.message();
+    }
+    try {
+        for (_ in 0..6) {
+            thrower?.addOrThrow(false);
+        }
+        none?.addOrThrow(true);
+    } catch (_: Error) {
+        message = "wrongly thrown";
+    }
+    println(f"throws caught {message} {thrower!.n}");
+
+    let last: ?Counter = Counter { n = 6 };
+    deferred(last);
+    deferred(none);
+    println(f"defer {last!.n}");
+
+    none?.die();
+    println("never gone");
+}
