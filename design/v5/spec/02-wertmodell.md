@@ -220,7 +220,7 @@ Bereich 11. C#'s 16-Byte-Richtlinie bleibt Doku.
 **Kein RAII in 5.0.** Deterministische Freigabe ohne Vergessen liefert die typgebundene
 Scope-Freigabe (L1; C# `using var`, Python `with`, Kotlin `use`): die Bindung schließt am
 Scope-Ende, Kopien der Referenz sind Aliasse. Eine Ressource, die in einem zurückgegebenen oder
-gespeicherten Wert weiterlebt, ist eine Klasse mit `close()` plus Weak-Ref-Netz *(seit 2026-12-24 ohne Rückruf in Lyric, 01 GC4)*. Verworfen:
+gespeicherten Wert weiterlebt, ist eine Klasse mit `close()` plus Weak-Ref-Netz *(überholt 2026-12-24, OP10: ohne Rückruf in Lyric und ohne Schließen durch den GC, 01 GC4, GC5)*. Verworfen:
 Rust `Drop` (Ownership + Moves), Swift `~Copyable` (eigene Regelwelt — zeigt aber, dass es
 nachrüstbar ist: Tür), C++ RAII.
 

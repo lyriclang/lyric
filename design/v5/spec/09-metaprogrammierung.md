@@ -309,8 +309,8 @@ Liste A11.
 | SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
 
 **Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
-Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) ist in
-keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+Vertrag: SM11, SM12). **Offen** *(seit 2026-12-24 entschieden: `@Align` an einem Ladevorgang entfällt, SC3 **(E)**, Nachtrag „Hinweise im Code“ unten)*: `@Align` an einem Ladevorgang (10 SM8) ist in
+keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; **entschieden am 2026-12-24 (OP3): ein Attribut `@Align(n)` für Struct und Puffer**; die Frage nach dem Namen von SM8 ist damit beantwortet) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
 je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
 `reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
 hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
@@ -378,6 +378,24 @@ Doc-Kommentare enthalten, sobald ein anderes Modul sie liest. Vorgeschlagener Sc
 `qualifiedTypeName`, `TypeId`, `typeId`, `typeIdOf` (lyric#852); M2 `attribute<A>(f)` und `E.[v]`
 außerhalb von `Self`, `Doc` (lyric#859); M3 Typtest gegen `T` mit Schranke, `T :: [Any]`
 (lyric#851).
+
+
+## Nachtrag 2026-12-24 — Hinweise im Code: keine neuen (Lyric 5.3)
+
+Aus der Runde „Bauschalter und Hinweise“ (Maintainer, 2026-12-24; Kennung SC3; die Schalter stehen
+in 11). **Entschieden, Ziel 5.3, nicht gebaut.** **(E)** = mit der Empfehlung vorgelegt, vom
+Maintainer nicht einzeln bestätigt.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| SC3 | **Keine neuen Hinweise an den Compiler.** Es bleiben `@AlwaysInline`, `@NoInline`, `@Cold` (A11) und, schon entschieden, `@Align(n)` am Struct (11 ZS29), `@Float` (01 GK1–GK4), `@Multiversion`, `@TargetFeature` (SM11, SM12). **(E)** `@Align` an einem Ladevorgang (10 SM8) entfällt mit. Ersetzt die Zeile „Im Code“ vom 2026-12-20. Tür: `likely`/`unlikely` | Einzeln brachten sie in der Messung nichts; ungeprüfte Versprechen rechnen still falsch | `assume`, `@NoAlias`, `@Unroll`, `@Vectorize` | 5.3 |
+
+**Gemessen** (Windows, laute Maschine, `zig cc` -O2, dieselbe Schleife wie in 01, Nachtrag
+„Die Länge eines Arrays einmal vor der Schleife laden“; Zeit je Fassung, Bestwert aus 4): wie heute
+306 bis 417 ms; nur `@NoAlias` (`restrict`) 371 bis 413 ms; nur `assume(n <= Länge)` 379 bis
+461 ms; `@NoAlias` und `assume` zusammen 64 bis 86 ms; Schleife 8-fach aufgerollt (`@Unroll`) 303 bis
+353 ms; `@Vectorize` 325 bis 351 ms, `clang` meldet „not vectorized“. Die Länge einmal zu laden
+(01 SC4) brachte in C **ohne die GC-Abfrage der Schleife** (`LYR_LOOP_POLL`) dasselbe ohne Hinweis und ohne eine Prüfung zu verlieren; **mit** der Abfrage bringt es in Lyric nichts und ist nicht eingebaut (01, „Berichtigung“). Die Messung dieser Zeilen ließ die Abfrage ebenfalls weg; SC3 bleibt entschieden.
 
 ---
 
