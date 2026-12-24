@@ -28,18 +28,85 @@ public static class Semantics
         // in the walk that followed. Whatever cannot be checked cannot be walked either.
         if (types.NestingExceeded || ideQuery) return types;
 
-        cancellation.ThrowIfCancellationRequested();
-        new SemaRules(compilation, binding, types, de, singleProgram).Run();
-        cancellation.ThrowIfCancellationRequested();
-        // Marked propagation and coverage; whether an element covers a thrown type is
-        // the checker's conformance question, asked where the site stands.
-        new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run();
-        cancellation.ThrowIfCancellationRequested();
-
-        // Warnings describe a program that compiles. Over a broken one the reference tables are
-        // partial, and a warning computed from half a table is a guess with a confident tone.
-        compilation.DocLinks = new DocLinks(compilation, binding, types);
-        if (!de.HasErrors) new WarningAnalyzer(compilation, binding, types, de).Run();
+        AfterTheCheck(compilation, binding, de, types, checker, singleProgram, cancellation);
         return types;
+    }
+
+    /// <summary>The passes that read the program after the check: the rules, the thrown types, the warnings. What they say belongs to the
+    /// module whose file it is about.</summary>
+    private static void AfterTheCheck(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker,
+        bool singleProgram, CancellationToken cancellation)
+    {
+        var previous = de.HomeFor;
+        de.HomeFor = HomeByFile(compilation);
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram).Run());
+            cancellation.ThrowIfCancellationRequested();
+            // Marked propagation and coverage; whether an element covers a thrown type is
+            // the checker's conformance question, asked where the site stands.
+            Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
+            cancellation.ThrowIfCancellationRequested();
+            Warnings(compilation, binding, de, types);
+        }
+        finally { de.HomeFor = previous; }
+    }
+
+    // Warnings describe a program that compiles. Over a broken one the reference tables are
+    // partial, and a warning computed from half a table is a guess with a confident tone.
+    private static void Warnings(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types)
+    {
+        compilation.DocLinks = new DocLinks(compilation, binding, types);
+        if (de.HasErrors) return;
+        var layer = de.Layer;
+        de.Layer = WarningLayer;
+        try { new WarningAnalyzer(compilation, binding, types, de).Run(); }
+        finally { de.Layer = layer; }
+    }
+
+    private const string WarningLayer = "warnings";
+    private const string RulesLayer = "rules";
+    private const string ExceptionLayer = "exceptions";
+
+    private static void Layered(DiagnosticEngine de, string layer, Action run)
+    {
+        var previous = de.Layer;
+        de.Layer = layer;
+        try { run(); }
+        finally { de.Layer = previous; }
+    }
+
+    /// <summary>The name of the module a place is in; a synthesized file belongs to the module of the place it was written for.</summary>
+    public static Func<Span, string?> HomeByFile(Compilation compilation)
+    {
+        var byFile = new Dictionary<FileId, string>();
+        foreach (var m in compilation.Modules) byFile[compilation.AstOf(m).Span.File] = m.FullName;
+        return span =>
+        {
+            var file = span.File;
+            for (var hops = 0; hops < 16 && compilation.Sources.OriginOf(file) is { } made; hops++) file = made.At.File;
+            return byFile.GetValueOrDefault(file);
+        };
+    }
+
+    /// <summary>The passes after the check again, after some modules were checked again. They read the whole program, and what one module
+    /// says can hang on the body of another (a warning for a function nothing calls any more, the thrown types of a callee, what a
+    /// <c>close</c> does), so what they said before is all taken back, whichever module it is said of, and they say it again for every one.</summary>
+    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker)
+    {
+        if (types.NestingExceeded) return;
+        de.TakeBackLayer(RulesLayer);
+        de.TakeBackLayer(ExceptionLayer);
+        de.TakeBackLayer(WarningLayer);
+        var previousFor = de.HomeFor;
+        de.HomeFor = HomeByFile(compilation);
+        try
+        {
+            Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true).Run());
+            Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
+            Warnings(compilation, binding, de, types);
+        }
+        finally { de.HomeFor = previousFor; }
     }
 }

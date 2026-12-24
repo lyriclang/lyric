@@ -64,7 +64,7 @@ public sealed class ExtensionRegistry
 /// <see cref="Target"/> is set in pass 3 (null when unresolvable).</summary>
 public sealed class ExtensionBlock
 {
-    public ExtendDecl Decl { get; }
+    public ExtendDecl Decl { get; internal set; }
     public ModuleSymbol Module { get; }
     public SymbolTable MethodScope { get; } // the FunctionSymbols of the extend methods, for the body check and cross-calls
     public FunctionSymbol[] Methods { get; }

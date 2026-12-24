@@ -34,7 +34,13 @@ public static class SignatureHelpProvider
 
         var file = result.EntryFile;
         if (!file.IsValid) return null;
+        return AtModel(model, result.Sources, file, text, offset);
+    }
 
+    /// <summary>The signature help at <paramref name="offset"/> from a model of <paramref name="text"/>: what <see cref="At"/> does
+    /// after it has compiled.</summary>
+    public static SignatureHelp? AtModel(SemanticModel model, SourceManager sources, FileId file, string text, int offset)
+    {
         var nodes = NodeFinder.PathAt(model.Entry, file, offset);
 
         // The innermost call whose ARGUMENT REGION holds the cursor: behind the callee, so the
@@ -54,7 +60,7 @@ public static class SignatureHelpProvider
         if (symbol is not null) symbol = ReferenceProvider.Target(symbol);
 
         var signature = symbol is FunctionSymbol { Declaration: FunctionDecl declaration }
-            ? Declared(result.Sources, declaration, model.Documentation.Of(declaration))
+            ? Declared(sources, declaration, model.Documentation.Of(declaration))
             : FromType(call, model);
         if (signature is null) return null;
 

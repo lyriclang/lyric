@@ -658,6 +658,196 @@ public sealed class Compilation
     /// declarations: this compilation's alone, the loaded tree stays as it was.</summary>
     public void ReplaceAst(ModuleSymbol module, Module ast) => _asts[module] = ast;
 
+    /// <summary>
+    /// Gives a module the tree of an edit that changed no declaration — only what functions do — and leaves every symbol where it was:
+    /// each symbol, block and binding that stood for a node of the old tree stands for the node of the new tree that is in its place. Nothing
+    /// outside the module needs to know. Returns <c>null</c> when it was done, and otherwise why it cannot be (nothing is touched then):
+    /// the module is cached; the resolver rewrote its tree or wrote blocks for it (a conformance it implies); the declarations differ
+    /// (<see cref="Sema.NodeText.Skeleton"/>); the trees are not alike node for node.
+    /// </summary>
+    /// <param name="parsed">The module read from the new text, with the file id the module has (<see cref="SourceManager.Update"/>).</param>
+    public string? TryReplaceBodies(ModuleSymbol module, Module parsed, BindingResult binding, Sema.TypeResult types, DocumentationTable? documentation = null)
+    {
+        if (IsCached(module)) return "the module is cached";
+        var old = _asts[module];
+        var loaded = _loaded[module];
+        if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
+        // what the reader and the resolver said of the module (no check said it, so no check says it again) stands at places of the old text
+        for (var i = 0; i < _de.Count; i++)
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && (_de.Diagnostics[i].Span.File == old.Span.File
+                    || (_de.Diagnostics[i].Labels ?? []).Any(l => l.Span.File == old.Span.File)))
+                return "the module has a message of the reader or the resolver";
+        // other modules hold what a use of such a function expanded, made of the nodes of its body: those nodes must stay
+        if (Sema.NodeText.HasExpanded(old, types.IsMetaDefault)) return "the module has a function that is expanded where it is used";
+        if (Sema.NodeText.Skeleton(loaded) != Sema.NodeText.Skeleton(parsed)) return "the declarations differ";
+        // an import written in a body is the resolver's to bind and to count (a module that imports std.thread says what the program is): the body's own
+        if (!AllImports(loaded).Select(Sema.NodeText.Of).SequenceEqual(AllImports(parsed).Select(Sema.NodeText.Of))) return "an import written in a function body changed";
+
+        // The resolver took the conformances it writes blocks for off the lists of a type's interfaces; the new tree has them taken off in the same
+        // places (the declarations are the same, so are the blocks)
+        var fresh = parsed;
+        var documented = new List<(Decl Taken, Decl Given)>();
+        if (!ReferenceEquals(old, loaded))
+        {
+            if (old.Declarations.Length != loaded.Declarations.Length || old.Declarations.Length != parsed.Declarations.Length)
+                return "the resolver changed the number of declarations";
+            var decls = parsed.Declarations.ToArray();
+            for (var k = 0; k < decls.Length; k++)
+            {
+                if (ReferenceEquals(old.Declarations[k], loaded.Declarations[k])) continue;
+                var was = InterfacesOf(loaded.Declarations[k]);
+                var kept = InterfacesOf(old.Declarations[k]);
+                var now = InterfacesOf(parsed.Declarations[k]);
+                if (was is null || kept is null || now is null || now.Length != was.Length) return "the resolver rewrote a declaration in a way this does not know";
+                var rest = now.Where((_, i) => kept.Contains(was[i], ReferenceEqualityComparer.Instance)).ToArray();
+                Decl replaced = parsed.Declarations[k] switch
+                {
+                    StructDecl x => x with { Interfaces = rest },
+                    ClassDecl x => x with { Interfaces = rest },
+                    EnumDecl x => x with { Interfaces = rest },
+                    _ => parsed.Declarations[k],
+                };
+                if (ReferenceEquals(replaced, parsed.Declarations[k])) return "the resolver rewrote a declaration in a way this does not know";
+                decls[k] = replaced;
+                documented.Add((parsed.Declarations[k], replaced));
+            }
+            fresh = parsed with { Declarations = decls };
+        }
+
+        var map = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
+        if (!Pair(old, fresh, map) || !Pair(loaded, parsed, map)) return "the trees are not alike";
+
+        // the blocks the resolver wrote for the module's types stand in files of their own, whose text is a function of the declarations
+        // and so is the same; where they say they were written for is a place in the old text
+        var places = new Dictionary<Span, Span>();
+        foreach (var (before, after) in map) places.TryAdd(before.Span, after.Span);
+        var moves = new List<(FileId File, Span At)>();
+        for (var id = 1; id <= _sm.FileCount; id++)
+            if (_sm.OriginOf(new FileId(id)) is { } made && made.At.File == old.Span.File)
+            {
+                if (!places.TryGetValue(made.At, out var now)) return "a block the resolver wrote was asked for at a place the trees do not share";
+                moves.Add((new FileId(id), now));
+            }
+        foreach (var (file, at) in moves) _sm.MoveOrigin(file, at);
+
+        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        void Retarget(Symbol? symbol)
+        {
+            if (symbol is null || !seen.Add(symbol)) return;
+            if (symbol.Declaration is { } d && map.TryGetValue(d, out var now)) symbol.Declaration = now;
+            switch (symbol)
+            {
+                case TypeSymbol t:
+                    foreach (var g in t.Generics) Retarget(g);
+                    Retarget(t.SelfParam);
+                    foreach (var m in t.Members.Symbols) Retarget(m);
+                    break;
+                case FunctionSymbol f:
+                    foreach (var g in f.Generics) Retarget(g);
+                    break;
+                case GenericParamSymbol g:
+                    g.Constraints = [.. g.Constraints.Select(c => map.TryGetValue(c, out var n) ? (TypeNode)n : c)];
+                    break;
+                case EnumVariantSymbol v:
+                    foreach (var f in v.Fields) Retarget(f);
+                    break;
+            }
+        }
+        foreach (var member in module.Members.Symbols) Retarget(member);
+        foreach (var block in Extensions.Blocks.Where(b => ReferenceEquals(b.Module, module)))
+        {
+            if (map.TryGetValue(block.Decl, out var decl)) block.Decl = (ExtendDecl)decl;
+            foreach (var g in block.Generics) Retarget(g);
+            foreach (var m in block.Methods) Retarget(m);
+            foreach (var m in block.MethodScope.Symbols) Retarget(m);
+        }
+        binding.Retarget(old.Span.File, map);
+        foreach (var (before, after) in map)
+            if (binding.Resolve(before) is { } bound) binding.Bind(after, bound);
+        // what the old trees were bound to is not asked again, and held by the table it would keep the old trees alive: every edit would leave one behind
+        var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Node>([old, loaded]);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (!gone.Add(n)) continue;
+            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
+        }
+        binding.Unbind(gone);
+        if (documentation is not null) Documentation.Absorb(documentation);
+        foreach (var (taken, given) in documented)
+            if (Documentation.Of(taken) is { } doc) Documentation.Record(given, doc);
+        module.Declaration = fresh;
+        _asts[module] = fresh;
+        _loaded[module] = parsed;
+        return null;
+    }
+
+    private static TypeNode[]? InterfacesOf(Decl decl) => decl switch
+    {
+        StructDecl s => s.Interfaces,
+        ClassDecl c => c.Interfaces,
+        EnumDecl e => e.Interfaces,
+        _ => null,
+    };
+
+    private static bool Pair(Node before, Node after, Dictionary<Node, Node> map)
+    {
+        if (before.GetType() != after.GetType()) return false;
+        map[before] = after;
+        // a function's body is the one thing an edit may have changed; its nodes are the check's to bind again
+        List<Node> Kids(Node n) => [.. Sema.NodeText.Children(n).Where(c => !(n is FunctionDecl f && ReferenceEquals(c, f.Body)))];
+        var (a, b) = (Kids(before), Kids(after));
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!Pair(a[i], b[i], map)) return false;
+        return true;
+    }
+
+    /// <summary>The symbols of the program that stand for a node of <paramref name="module"/>'s file which is no node of its tree: what
+    /// a module replaced without <see cref="TryReplaceBodies"/> leaves behind.</summary>
+    public IReadOnlyList<Symbol> StaleSymbols(ModuleSymbol module)
+    {
+        var file = AstOf(module).Span.File;
+        var current = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<Node>();
+        stack.Push(AstOf(module));
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            if (!current.Add(n)) continue;
+            foreach (var c in Sema.NodeText.Children(n)) stack.Push(c);
+        }
+        var stale = new List<Symbol>();
+        var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        void Visit(Symbol? s)
+        {
+            if (s is null || !seen.Add(s)) return;
+            if (s.Declaration is { } d && d.Span.File == file && !current.Contains(d)) stale.Add(s);
+            switch (s)
+            {
+                case TypeSymbol t:
+                    foreach (var g in t.Generics) Visit(g);
+                    foreach (var m in t.Members.Symbols) Visit(m);
+                    break;
+                case FunctionSymbol f:
+                    foreach (var g in f.Generics) Visit(g);
+                    break;
+                case EnumVariantSymbol v:
+                    foreach (var f in v.Fields) Visit(f);
+                    break;
+            }
+        }
+        foreach (var m in _modules)
+            foreach (var s in m.Members.Symbols) Visit(s);
+        foreach (var block in Extensions.Blocks)
+        {
+            if (block.Decl.Span.File == file && !current.Contains(block.Decl)) stale.Add(block.Methods.FirstOrDefault() ?? (Symbol)module);
+            foreach (var m in block.Methods) Visit(m);
+        }
+        return stale;
+    }
+
     public ModuleSymbol? FindModule(string[] path) =>
         _modules.FirstOrDefault(m => m.Path.Length == path.Length && m.Path.SequenceEqual(path));
 

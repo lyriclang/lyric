@@ -393,49 +393,9 @@ public static class ModuleFingerprint
 
         private string Qualified(TypeSymbol symbol) => Qualified((Symbol)symbol);
 
-        // a node as its tree without the positions: every public property of the record but the spans, in a fixed order. Written by
-        // reflection because the tree has some hundred kinds of node and a new one must not be one the fingerprint forgets.
-        private string Structure(Node node)
-        {
-            var sb = new StringBuilder();
-            Tree(node, sb, new HashSet<object>(ReferenceEqualityComparer.Instance));
-            return sb.ToString();
-        }
+        // a node as its tree without the positions
+        private string Structure(Node node) => NodeText.Of(node);
 
         public string Whole(Node node) => Structure(node);
-
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> Properties = new();
-
-        private static void Tree(object? value, StringBuilder sb, HashSet<object> path)
-        {
-            switch (value)
-            {
-                case null: sb.Append('~'); return;
-                case string str: sb.Append('"').Append(str).Append('"'); return;
-                case Span: return;
-                case Array or System.Collections.IList:
-                    sb.Append('[');
-                    foreach (var item in (System.Collections.IEnumerable)value) { Tree(item, sb, path); sb.Append(','); }
-                    sb.Append(']');
-                    return;
-                case Node node:
-                    // a node that holds its own declaration again (an extern block lists the functions it came with) is written once
-                    if (!path.Add(node)) { sb.Append("^"); return; }
-                    sb.Append(node.GetType().Name).Append('(');
-                    foreach (var property in Properties.GetOrAdd(node.GetType(), t => t.GetProperties().Where(p => p.GetIndexParameters().Length == 0 && p.GetMethod is not null)
-                                 .OrderBy(p => p.Name, StringComparer.Ordinal).ToArray()))
-                    {
-                        if (property.PropertyType == typeof(Span) || property.PropertyType == typeof(Span?)) continue;
-                        sb.Append(property.Name).Append('=');
-                        Tree(property.GetValue(node), sb, path);
-                        sb.Append(';');
-                    }
-                    sb.Append(')');
-                    path.Remove(node);
-                    return;
-                case IFormattable f: sb.Append(f.ToString(null, System.Globalization.CultureInfo.InvariantCulture)); return;
-                default: sb.Append(value); return;
-            }
-        }
     }
 }

@@ -17,6 +17,12 @@ public sealed class BindingResult
 
     public void Bind(Node node, Symbol symbol) => _bindings[node] = symbol;
 
+    /// <summary>Takes the nodes of a tree that was replaced out of the table (in this compilation's own; a cached parent's are not touched).</summary>
+    internal void Unbind(IEnumerable<Node> nodes)
+    {
+        foreach (var node in nodes) _bindings.Remove(node);
+    }
+
     public Symbol? Resolve(Node node) =>
         _bindings.TryGetValue(node, out var s) ? s : _parent?.Resolve(node);
 
@@ -63,6 +69,14 @@ public sealed class BindingResult
     /// synthesis so editor tooling (hover, go-to-definition) still reaches its bound symbol.</summary>
     public void RecordSynthesizedInterface(FileId file, TypeNode node) =>
         _synthesizedInterfaces.Add((file, node));
+
+    /// <summary>Says of the nodes recorded in <paramref name="file"/> that the nodes of <paramref name="now"/> stand in their place.</summary>
+    internal void Retarget(FileId file, IReadOnlyDictionary<Node, Node> now)
+    {
+        for (var i = 0; i < _synthesizedInterfaces.Count; i++)
+            if (_synthesizedInterfaces[i].File == file && now.TryGetValue(_synthesizedInterfaces[i].Node, out var node) && node is TypeNode t)
+                _synthesizedInterfaces[i] = (file, t);
+    }
 
     /// <summary>All synthesized conformance type nodes written in <paramref name="file"/>.</summary>
     public IEnumerable<TypeNode> SynthesizedInterfacesIn(FileId file)

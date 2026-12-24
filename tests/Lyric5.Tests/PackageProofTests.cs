@@ -59,7 +59,9 @@ public class PackageProofTests
         string.Join("|", types.CHeaderTypes.Select(t => t.Split('\n')[0])),
         string.Join("|", types.ReparsedRoots.Select(n => $"{n.Span.File.Value}:{n.Span.Start}")),
         string.Join("|", de.SortedSnapshot().Select(d => $"{d.Code}@{d.Span.File.Value}:{d.Span.Start}")),
-        string.Join("|", types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
+        // the registry of block conformances is demand-driven: the passes after the check ask it questions in the order of the modules, so a program
+        // checked in another order, or in part, has other entries in it that nothing reads (the lowering asks again); its size is not compared
+        string.Join("|", types.OriginReport().Where(e => e.Key != "_blockConformances").OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
     ];
 
     /// <summary>The modules of the package that are worth taking out, by what they are in the program: the first that nobody imports (the program's own entry is none of them),
@@ -85,6 +87,7 @@ public class PackageProofTests
         var project = Open(package);
         string[]? lists = null, modules = null;
         var seatBreaks = 0;
+        var counts = (Checked: 0, Total: 0);
         var options = Lyric5.Build.Pipeline.CheckOptions(project) with
         {
             CheckAgain = (comp, binding, de, types) =>
@@ -94,7 +97,10 @@ public class PackageProofTests
                 {
                     var set = again.Select(a => comp.Modules.Single(m => m.FullName == a)).ToArray();
                     foreach (var module in set) { types.RemoveFrom(module); de.TakeBack(module.FullName); }
-                    types = new TypeChecker(comp, binding, de, scope: set.ToHashSet(), continuing: types).Check();
+                    var checker = new TypeChecker(comp, binding, de, scope: set.ToHashSet(), continuing: types);
+                    types = checker.Check();
+                    // the passes after the check are given back and run again over the whole program, as the editor's edit has them
+                    Semantics.AfterTheCheckAgain(comp, binding, de, types, checker);
                 }
                 lists = ListsOf(types, de);
                 seatBreaks = types.SeatBreaks;
@@ -108,12 +114,95 @@ public class PackageProofTests
         return new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, options.StdlibRoot!)), lists!, seatBreaks, modules!);
     }
 
-    private static void Same(Made whole, Made again, string what)
+    /// <summary>The package with one module read again from edited text: the module's file given a last line, which no declaration of the module
+    /// notices; the module is given its new tree, and checked alone with whatever pointed into it.</summary>
+    // a comment written above the first declaration, but below the module's own documentation: a module without that is told so, and the text it says that of is the first lines
+    private static string AfterTheDocumentation(string text)
+    {
+        var at = 0;
+        while (at < text.Length)
+        {
+            var end = text.IndexOf('\n', at);
+            if (end < 0) end = text.Length - 1;
+            var line = text[at..(end + 1)].TrimStart('\uFEFF', ' ', '\t');
+            if (!line.StartsWith("//!", StringComparison.Ordinal) && line.Trim().Length > 0) break;
+            at = end + 1;
+        }
+        return text.Insert(at, "\n\n// edited\n");
+    }
+
+    private static (Made Made, string? Refused, int Checked, int Total) CompileEdited(string package, string module, bool top)
+    {
+        var project = Open(package);
+        string[]? lists = null, modules = null;
+        string? refused = null;
+        var seatBreaks = 0;
+        var counts = (Checked: 0, Total: 0);
+        var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+        {
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                modules = Chosen(comp, project.Module);
+                var m = comp.Modules.Single(x => x.FullName == module);
+                var file = comp.AstOf(m).Span.File;
+                var text = comp.Sources.GetText(file);
+                var done = IncrementalCheck.Apply(comp, binding, de, types, m, top ? AfterTheDocumentation(text) : text + "\n// edited\n", "test");
+                refused = done.Fallback;
+                if (refused is not null) { lists = ListsOf(types, de); return types; }
+                Assert.Empty(comp.StaleSymbols(m));
+                types = done.Types;
+                counts = (done.Checked, done.Total);
+                lists = ListsOf(types, de);
+                seatBreaks = types.SeatBreaks;
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ir is not null, $"edited: {module}\n" + rendered);
+        return (new Made(CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, options.StdlibRoot!)), lists!, seatBreaks, modules!), refused, counts.Checked, counts.Total);
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void A_module_given_a_last_line_is_replaced_in_place_and_leaves_the_package_as_it_was(string package)
+    {
+        var whole = Compile(package);
+        var replaced = 0;
+        foreach (var module in whole.Modules)
+        {
+            foreach (var top in new[] { false, true })
+            {
+                var (edited, refused, nChecked, nTotal) = CompileEdited(package, module, top);
+                if (refused is not null) { Console.WriteLine($"{module}: refused: {refused}"); continue; }
+                replaced++;
+                Console.WriteLine($"{module}: checked {nChecked} of {nTotal}");
+                Assert.True(nChecked <= nTotal / 2, $"{module}: {nChecked} of {nTotal}");
+                Same(whole, edited, module + (top ? " (edited at the top)" : " (edited at the end)"), lines: !top);
+            }
+        }
+        Assert.True(replaced > 0, "at least one of the chosen modules could be replaced in place");
+    }
+
+    // text added above the code moves the lines the C says it comes from: for such an edit the numbers of the #line marks are left out of the comparison
+    private static string NoOffsets(string messages) => System.Text.RegularExpressions.Regex.Replace(messages, @"(@\d+):\d+", "$1");
+
+    private static string NoLines(string c) => System.Text.RegularExpressions.Regex.Replace(c, @"#line \d+", "#line");
+
+    private static void Same(Made whole, Made again, string what, bool lines = true)
     {
         Assert.True(again.SeatBreaks == 0, $"{what}: entries do not stand together ({again.SeatBreaks})");
-        Assert.True(whole.C == again.C, $"{what}: the C differs");
+        if ((lines ? whole.C != again.C : NoLines(whole.C) != NoLines(again.C)) && Environment.GetEnvironmentVariable("LYRIC_COST_OUT") is { } dump)
+        {
+            File.WriteAllText(Path.Combine(dump, "whole.c"), whole.C);
+            File.WriteAllText(Path.Combine(dump, "again.c"), again.C);
+        }
+        Assert.True(lines ? whole.C == again.C : NoLines(whole.C) == NoLines(again.C), $"{what}: the C differs");
         for (var i = 0; i < whole.Lists.Length; i++)
         {
+            // text added above the code moves where the messages stand: for such an edit they are compared by their codes and files
+            if (!lines && i == 4 && NoOffsets(whole.Lists[i]) == NoOffsets(again.Lists[i])) continue;
             if (whole.Lists[i] == again.Lists[i]) continue;
             var (w, a) = (whole.Lists[i].Split('|'), again.Lists[i].Split('|'));
             var at = Enumerable.Range(0, Math.Min(w.Length, a.Length)).FirstOrDefault(k => w[k] != a[k], Math.Min(w.Length, a.Length));

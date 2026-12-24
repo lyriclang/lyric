@@ -25,7 +25,7 @@ public enum TypeSymbolKind
 public abstract class Symbol
 {
     public string Name { get; }
-    public Node? Declaration { get; } // the AST node of the declaration; null for builtins and synthetic symbols
+    public Node? Declaration { get; internal set; } // the AST node of the declaration; null for builtins and synthetic symbols
 
     protected Symbol(string name, Node? declaration)
     {
@@ -110,7 +110,7 @@ public sealed class GenericParamSymbol : Symbol
     /// type parameter.</summary>
     public TypeSymbol? SelfOf { get; set; }
 
-    public TypeNode[] Constraints { get; }
+    public TypeNode[] Constraints { get; internal set; }
 
     public GenericParamSymbol(string name, TypeNode[] constraints, Node? declaration) : base(name, declaration)
         => Constraints = constraints;
