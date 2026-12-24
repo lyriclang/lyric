@@ -1380,8 +1380,11 @@ public sealed partial class CEmitter
         var indices = Enumerable.Range(0, _module.Types.Count)
             .Where(i => (_module.Types[i].IsStruct || _module.Types[i].IsClass || _module.Types[i].IsEnum || _module.Types[i].IsInterface)
                         && reachable.Contains(i)).ToList();
-        var named = (programTypes ? _module.Functions : Scope())
+        var functions = (programTypes ? _module.Functions : Scope()).ToList();
+        var named = functions
             .SelectMany(f => f.Locals.Select(l => l.Type).Concat(f.Temps.Select(t => t.Type)).Append(f.ReturnType))
+            // and what a 'sizeof' names, which no local or temp may hold
+            .Concat(functions.SelectMany(f => f.Blocks).SelectMany(b => b.Insts).OfType<SizeOf>().Select(s => s.Type))
             .Concat(indices.SelectMany(i => _module.Types[i].FieldTypes))
             .ToList();
         var used = named.Select(t => t is IrPlaceType p ? p.Value : t)

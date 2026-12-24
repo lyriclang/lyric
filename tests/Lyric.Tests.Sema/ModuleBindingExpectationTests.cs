@@ -29,6 +29,8 @@ public class ModuleBindingExpectationTests
     [InlineData("int16[][]", "[[1], [2, 3]]")]
     [InlineData("(int8, float32)", "(1, 2.5)")]
     [InlineData("?uint16", "7")]
+    [InlineData("int[4]", "[1, 2, 3, 4]")]
+    [InlineData("uint8[2][2]", "[[1, 2], [3, 4]]")]
     public void A_module_binding_takes_its_literal_from_the_annotation(string type, string value)
     {
         foreach (var keyword in new[] { "let", "var" })
