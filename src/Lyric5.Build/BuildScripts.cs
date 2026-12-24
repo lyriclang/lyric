@@ -341,9 +341,11 @@ public static class BuildScripts
             if (!windows) File.SetUnixFileMode(path, (UnixFileMode)0b111_101_101);
             return path;
         }
+        // the machine is chosen as for the build's own C: the host's target by name would take the
+        // system's headers and libraries, and the macOS SDK, out of what zig searches.
         // zig turns UBSan on by itself at -O0, with a runtime the program's link does not bring: off,
         // as for the build's own C (CBuild.FlagsFor)
-        return (Wrapper("cc", $"cc -target {target.Triple} -fno-sanitize=undefined"), Wrapper("ar", "ar"), cflags);
+        return (Wrapper("cc", $"cc {string.Join(' ', CBuild.ZigTarget(compiler, target))} -fno-sanitize=undefined"), Wrapper("ar", "ar"), cflags);
     }
 
     /// <summary>What the script is and what it builds for: its files, std, the toolchain, the
