@@ -8,7 +8,7 @@ public class PoolFullProbe(ITestOutputHelper log)
 {
     private static Process Says() => Process.Start(new ProcessStartInfo("sh")
     {
-        ArgumentList = { "-c", "echo one; exec sleep 60" },
+        ArgumentList = { "-c", "sleep 3; echo one; exec sleep 60" },
         RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
     })!;
 
@@ -24,11 +24,11 @@ public class PoolFullProbe(ITestOutputHelper log)
         {
             Assert.True(ThreadPool.SetMinThreads(cores, cores) && ThreadPool.SetMaxThreads(cores, io));
             for (var i = 0; i < cores * 8; i++) ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Wait(), null);
-            Thread.Sleep(2000);
+            Thread.Sleep(500);
 
             var watch = Stopwatch.StartNew();
             var read = old.StandardOutput.ReadLineAsync();
-            var got = read.Wait(TimeSpan.FromSeconds(5));
+            var got = read.Wait(TimeSpan.FromSeconds(10));
             log.WriteLine($"ReadLineAsync: completed {got} after {watch.ElapsedMilliseconds} ms");
 
             watch.Restart();
