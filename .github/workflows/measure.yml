@@ -20,15 +20,8 @@ jobs:
       - name: Set up zig
         uses: ./.github/actions/setup-zig
 
-      - name: Build the program as SignalTests builds it, and run the test once
-        run: dotnet test tests/Lyric5.Tests -c Release --filter "FullyQualifiedName~SignalTests"
+      - name: With the pool full, the old reading and the new one
+        run: dotnet test tests/Lyric5.Tests -c Release --filter "FullyQualifiedName~PoolFullProbe" --logger "console;verbosity=detailed"
 
-      - name: Send it signals many times under load
-        run: |
-          mapfile -t binaries < <(find /tmp "$GITHUB_WORKSPACE" -type f \( -name emitted-shutdown-debug -o -name emitted-shutdown-release \) | sort)
-          echo "${binaries[@]}"
-          test "${#binaries[@]}" -ge 2
-          python3 -I tooling/measure/signal_stress.py 30 "${binaries[@]}" | tee result.txt
-          code=${PIPESTATUS[0]}
-          { echo '## Signals under load'; echo '```text'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "$code"
+      - name: The tests that read a running program
+        run: dotnet test tests/Lyric5.Tests -c Release --filter "FullyQualifiedName~SignalTests|FullyQualifiedName~ProgramOutputTests|FullyQualifiedName~NetTests.The_echo_server"
