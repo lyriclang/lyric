@@ -156,4 +156,107 @@ public class ReplaceDeclarationsTests
         carried.Comp.Redeclare(carried.Module("a"), parsed, carried.Binding, keepSymbols: false);
         Assert.NotSame(p, carried.Module("a").Members.LookupLocal("P"));
     }
+
+    [Fact]
+    public void A_type_whose_interface_brings_another_keeps_the_block_written_for_it_and_the_edit_of_another_type_is_taken_in_place()
+    {
+        var basis = new (string, string)[]
+        {
+            ("a", "pub interface Shown :: [Display] { }\npub struct P :: Shown { pub x: int }\npub struct Q { pub y: int }\npub fn q(v: Q): int { return v.y; }\n"),
+            ("b", "import app.a { P, Q, q };\npub fn user(v: Q): int { return q(v); }\n"),
+        };
+        var carried = Build(basis);
+        var text = basis[0].Item2.Replace("pub y: int", "pub y: string").Replace("return v.y;", "return 1;");
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+        Assert.True(done.Done, "fell back: " + done.Fallback);
+        carried.Types = done.Types;
+        var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Equal(Sizes(fresh), Sizes(carried));
+    }
+
+    private static readonly (string Name, string Text)[] Members =
+    [
+        ("a", "pub struct P { pub x: int }\nextend P { pub fn twice(): int { return this.x * 2; } }\n"),
+        ("b", "import app.a { P };\npub fn make(): P { return P { x = 1 }; }\n"),
+        ("c", "import app.b { make };\npub fn run(): int { return make().x + make().twice(); }\n"),
+    ];
+
+    private static void MembersEdit(string text, bool mayFallBack = false)
+    {
+        var carried = Build(Members);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+        var fresh = Build(Members.Select(m => m.Name == "a" ? (m.Name, text) : m).ToArray());
+        if (mayFallBack && !done.Done) return;
+        Assert.True(done.Done, "fell back: " + done.Fallback);
+        carried.Types = done.Types;
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Equal(Sizes(fresh), Sizes(carried));
+    }
+
+    [Fact]
+    public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_the_field_changes_its_type()
+        => MembersEdit(Members[0].Text.Replace("pub x: int", "pub x: string").Replace("this.x * 2", "2"));
+
+    [Fact]
+    public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_the_field_is_renamed()
+        => MembersEdit(Members[0].Text.Replace("pub x: int", "pub z: int").Replace("this.x", "this.z"));
+
+    [Fact]
+    public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_a_method_changes_its_head()
+        => MembersEdit(Members[0].Text.Replace("fn twice(): int", "fn twice(k: int): int"), mayFallBack: true);
+
+    [Fact]
+    public void A_member_that_is_not_there_is_unknown_and_one_that_is_private_is_not_visible_and_the_message_follows_the_edit()
+    {
+        var basis = new (string, string)[]
+        {
+            ("a", "pub struct P { pub x: int }\n"),
+            ("b", "import app.a { P };\npub fn u(p: P): int { return p.hidden; }\n"),
+        };
+        string[] texts =
+        [
+            "pub struct P { pub x: int, hidden: int }\n",
+            "pub struct P { pub x: int }\n",
+            "pub struct P { pub x: int, hidden: string }\n",
+            "pub struct P { pub x: int }\n",
+        ];
+        var carried = Build(basis);
+        var said = new List<string>();
+        foreach (var text in texts)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+            Assert.True(done.Done, "fell back: " + done.Fallback);
+            carried.Types = done.Types;
+            var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
+            Assert.Equal(Said(fresh), Said(carried));
+            said.Add(Said(carried));
+        }
+        // the cases are not alike: the message of b changes with the edit
+        Assert.NotEqual(said[0], said[1]);
+        Assert.Equal(said[1], said[3]);
+    }
+
+    [Fact]
+    public void A_qualified_name_that_is_not_there_is_unknown_and_one_that_is_private_is_not_visible_and_the_message_follows_the_edit()
+    {
+        var basis = new (string, string)[]
+        {
+            ("a", "pub struct P { pub x: int }\n"),
+            ("b", "import app.a;\npub fn t(): int { return app.a.hidden(); }\n"),
+        };
+        string[] texts = ["pub struct P { pub x: int }\nfn hidden(): int { return 1; }\n", "pub struct P { pub x: int }\n", "pub struct P { pub x: int }\nfn hidden(): int { return 1; }\n"];
+        var carried = Build(basis);
+        var said = new List<string>();
+        foreach (var text in texts)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+            Assert.True(done.Done, "fell back: " + done.Fallback);
+            carried.Types = done.Types;
+            Assert.Equal(Said(Build(new (string, string)[] { ("a", text), basis[1] })), Said(carried));
+            said.Add(Said(carried));
+        }
+        // a name that is private is unknown from outside, as the one that is not there: the messages stay the same through the edits
+        Assert.Equal(said[0], said[2]);
+    }
 }

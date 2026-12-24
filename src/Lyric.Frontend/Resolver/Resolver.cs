@@ -81,8 +81,6 @@ public sealed class Resolver
             foreach (var module in _comp.Modules)
                 if (!resolved.Contains(module)) _importsResolved.Add(module);
         EachModule(DeclareModule, only);
-        if (only is not null)
-            foreach (var module in only) DropBlocksNotTaken(module);
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         if (only is null) SynthesizeInlineArrays();
@@ -90,6 +88,9 @@ public sealed class Resolver
         CheckOneNamespace(resolved);
         DetectImportCycles(resolved);
         EachModule(SynthesizeImplied, only);
+        // the blocks the module had and neither the declarations nor the synthesis wrote again are gone from the registry
+        if (only is not null)
+            foreach (var module in only) DropBlocksNotTaken(module);
         EachModule(BindTypeNames, resolved);
         ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
@@ -600,7 +601,7 @@ public sealed class Resolver
 
     // --- taking a symbol the module had before, so that it keeps its identity ---
 
-    /// <summary>The symbols a module had, by the table or the symbol they stood in and a key (their kind and name; a function's header too).
+    /// <summary>The symbols a module had, by the table or the symbol they stood in and a key (a type, a field, a global, a variant by its name; a function by its header, so that overloads stay apart).
     /// Null on a whole run, where nothing was there before. A symbol taken from it is the same object as before with what it stands for
     /// given again, so that everything that holds it holds it still.</summary>
     private Dictionary<(object Container, string Key), object>? _pool;

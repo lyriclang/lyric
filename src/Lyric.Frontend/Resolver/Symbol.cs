@@ -162,9 +162,6 @@ public sealed class AssociatedTypeSymbol : Symbol
         return exact ? null : list[0].Answer;
     }
 
-    /// <summary>What every answer conforms to: the interfaces of
-    /// <c>type Iter :: [Iterator];</c>, resolved in the declaring interface, whose <c>Self</c>
-    /// stands for the conformer.</summary>
     /// <summary>Takes the symbol for the declaration again, what the check found out about it forgotten.</summary>
     internal void Refill(AssociatedTypeDecl declaration, TypeSymbol? owner)
     {
@@ -176,6 +173,9 @@ public sealed class AssociatedTypeSymbol : Symbol
         BlockAnswer = null;
     }
 
+    /// <summary>What every answer conforms to: the interfaces of
+    /// <c>type Iter :: [Iterator];</c>, resolved in the declaring interface, whose <c>Self</c>
+    /// stands for the conformer.</summary>
     public Sema.LyrType[] Bounds { get; set; } = [];
 
     /// <summary>The interface's default answer, <c>type Error :: [Error] = never;</c>, where it names
