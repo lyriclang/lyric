@@ -26,14 +26,17 @@ public class PoolFullProbe(ITestOutputHelper log)
             for (var i = 0; i < cores * 8; i++) ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Wait(), null);
             Thread.Sleep(500);
 
+            // both reads begin before either line is written
             var watch = Stopwatch.StartNew();
             var read = old.StandardOutput.ReadLineAsync();
+            var output = new ProgramOutput(fresh);
+            log.WriteLine($"both reads begun, the old one complete: {read.IsCompleted}");
+
+            var line = output.Line();
+            log.WriteLine($"a thread of its own: '{line}' after {watch.ElapsedMilliseconds} ms, pool {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} waiting");
+
             var got = read.Wait(TimeSpan.FromSeconds(10));
             log.WriteLine($"ReadLineAsync: completed {got} after {watch.ElapsedMilliseconds} ms");
-
-            watch.Restart();
-            var line = new ProgramOutput(fresh).Line();
-            log.WriteLine($"a thread of its own: '{line}' after {watch.ElapsedMilliseconds} ms, pool {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} waiting");
 
             Assert.False(got);
             Assert.Equal("one", line);
