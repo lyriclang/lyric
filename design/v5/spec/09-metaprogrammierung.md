@@ -395,7 +395,7 @@ Maintainer nicht einzeln bestätigt.
 306 bis 417 ms; nur `@NoAlias` (`restrict`) 371 bis 413 ms; nur `assume(n <= Länge)` 379 bis
 461 ms; `@NoAlias` und `assume` zusammen 64 bis 86 ms; Schleife 8-fach aufgerollt (`@Unroll`) 303 bis
 353 ms; `@Vectorize` 325 bis 351 ms, `clang` meldet „not vectorized“. Die Länge einmal zu laden
-(01 SC4) bringt dasselbe ohne Hinweis und ohne eine Prüfung zu verlieren.
+(01 SC4) brachte in C **ohne die GC-Abfrage der Schleife** (`LYR_LOOP_POLL`) dasselbe ohne Hinweis und ohne eine Prüfung zu verlieren; **mit** der Abfrage bringt es in Lyric nichts und ist nicht eingebaut (01, „Berichtigung“). Die Messung dieser Zeilen ließ die Abfrage ebenfalls weg; SC3 bleibt entschieden.
 
 ---
 
