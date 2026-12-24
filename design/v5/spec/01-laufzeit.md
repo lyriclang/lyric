@@ -298,9 +298,9 @@ Entscheidungen des Maintainers („alles nach Empfehlung“, 2026-11-24). Die Uh
 | C11 | **Was der Compiler synthetisiert, ist kompakt**: `equals`, `hash`, `compare`, `debug` eines Enums vergleichen erst den Tag und gehen nur für Varianten mit Nutzlast in einen `switch`, ohne den Wert je Variante zu kopieren. Ein Fehler, kein Design: **sofort** | 09, 05 |
 | C12 | **Kalte Pfade werden ausgelagert**: der Weg einer Panik, eines `throw` und einer Fehlerprüfung, die das Programm verlässt, steht in eigenen `noinline`-Funktionen mit `__attribute__((cold))`. Der heiße Code wird kleiner, der Optimierer schneller. **Vor 5.0** | C5 |
 | C13 | **`#line` nur bei einem Zeilenwechsel**. Ein `match` über den Tag wird ein C-`switch`, Kopien wie `t0 = this` propagiert das IR weg, `if`/`while` stehen, wo der Block es hergibt (C5). Lesbarkeit, kleinere `-O0`-Frames, etwas Übersetzungszeit; am Maschinencode ab `-O1` ändert es nichts. **Vor 5.0, nach C2′** | C5, C6 |
-| C14 | **Große Funktionen teilt der Compiler selbst**: ein `match`-Arm oder Block über einer Größenschwelle, der kalt ist oder wenig nach außen springt, wird eine interne Funktion (gelesene Lokale als Argumente, geänderte über einen Frame). Ein heißer Dispatch (eine Interpreter-Schleife) bleibt eine Funktion. Ohne Wissen über die Hitze lagert der Compiler nur Kaltes aus; ein Hinweis dafür ist mit C16 zu entscheiden. **Tür nach 5.0** | C5, L12 |
+| C14 | **Große Funktionen teilt der Compiler selbst**: ein `match`-Arm oder Block über einer Größenschwelle, der kalt ist oder wenig nach außen springt, wird eine interne Funktion (gelesene Lokale als Argumente, geänderte über einen Frame). Ein heißer Dispatch (eine Interpreter-Schleife) bleibt eine Funktion. Ohne Wissen über die Hitze lagert der Compiler nur Kaltes aus; ein Hinweis dafür ist mit C16 zu entscheiden *(2026-12-24: `@Cold` ist der einzige Hinweis, C16)*. **Tür nach 5.0** | C5, L12 |
 | C15 | **Polymorphisierung**: Instanzen, die sich nur in Objekt-Typargumenten unterscheiden, teilen einen Rumpf (gleiche Darstellung als Zeiger). **Tür nach 5.0** | C3 |
-| C16 | **Ein Hinweis auf Hitze** (`@Cold`/`@Hot` oder eine Messung aus einem Profil) ist nicht entschieden. Er kommt mit C14 zur Entscheidung. **Tür nach 5.0** | 09 A1 |
+| C16 | **Ein Hinweis auf Hitze** (`@Cold`/`@Hot` oder eine Messung aus einem Profil) ist nicht entschieden. Er kommt mit C14 zur Entscheidung. **Tür nach 5.0**. *Stand 2026-12-24 (SC3, 11 Nachtrag „Bauschalter“): `@Cold` gibt es (09 A11), mehr kommt nicht; ein `@Hot` und ein Hinweis aus einem Profil sind nicht vorgesehen, `likely`/`unlikely` bleiben eine Tür* | 09 A1 |
 | C17 | **Der Weg über C bleibt.** Ein eigenes Backend über LLVM-IR oder Maschinencode (GHC, Rust, Swift, Zig) ist keine Tür: es kostet das Cross-Compiling, die libc und die C-ABI, die `zig cc` mitbringt, und keiner der Gründe GHCs trifft Lyric | L8 |
 
 ## Review 2026-12-20 — Lyric 5.2: Build-Cache je Modul, große Release-Bauten, erzeugtes C
@@ -462,6 +462,22 @@ loaded.retain({ path, weak => weak.get() != null });
 **Gemessen, nicht entschieden.** Zwei Millionen lebende kleine Objekte: 9 junge und 2 volle Sammlungen, längste Pause 33 ms, Median 5,6 ms, Heap 77 MiB, volle Sammlung auf Zuruf 56 ms. Danach 30 Mio. kurzlebige Objekte: keine einzige Sammlung mehr (vermutlich legt der Übersetzer sie gar nicht an; nicht geprüft).
 
 **Türen.** Eine Warteschlange toter Objekte; eine weiche Speichergrenze; Pausen in Scheiben (eigene Runde nach den Messungen).
+
+
+## Nachtrag 2026-12-24 — Die Länge eines Arrays einmal vor der Schleife laden (Lyric 5.2)
+
+Aus der Runde „Bauschalter und Hinweise“ (Maintainer, 2026-12-24; Kennung SC4; die anderen Punkte
+stehen in 11 und 09). **Entschieden, Ziel 5.2, nicht gebaut.** SC4 ist mit SC3 vorgelegt und nicht
+widersprochen worden. Er ergänzt R5 (Verbesserungen am erzeugten C).
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| SC4 | **Der Compiler lädt die Länge eines Arrays einmal vor der Schleife**; **alle Prüfungen bleiben**. Ein kleiner Slice am erzeugten C, noch in 5.2, **wenn `bench/` einen Gewinn zeigt**. Löst Punkt 38 | Ursache: der C-Compiler lädt die Länge nach jedem Schreiben neu, weil das Schreiben sie verändert haben könnte; in Lyric ist die Länge eines Arrays fest. Gemessen (Windows, laute Maschine, `zig cc` -O2, Schleife `out[i] = a[i] + b[i] * 0.5` über 4096 `float32`, 100 000-mal, Bestwert aus 4, in C nachgebaut mit Indexprüfung wie in Lyric): wie heute 306 bis 417 ms, Länge einmal geladen bei allen Prüfungen 61 bis 70 ms, ohne Prüfungen 60 bis 64 ms (rund fünfmal so schnell); Lyric 5.1.1 release selbst 441 ms | 5.2 |
+
+**Nicht geprüft.** Slices und `List` (die Messung galt `T[]`), und ob es andere Schleifen langsamer
+macht. Der Kasten in R5 (2) (Zählschleife `for (i in 0..xs.length())` ohne Indexprüfung) und SC4
+(„alle Prüfungen bleiben“) sagen für dieselbe Schleifenform Verschiedenes; die Runde löst das nicht
+auf (siehe Bericht zum PR).
 
 ---
 

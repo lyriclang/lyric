@@ -122,8 +122,8 @@ inherits = "release"  debugInfo = true
 | # | Entscheidung | Vorbild / Verworfenes |
 |---|---|---|
 | P1 | **Manifest wird gelesen, nie ausgeführt** — Profile, Binaries, Abhängigkeiten, Lints stehen in `lyric.toml`; `build.lyr` (W3) *definiert* davon nichts | Cargo; gegen Zig (`build.zig` als Wahrheit) |
-| P2 | **Programme**: `src/main.lyr` per Konvention, weitere über `[[bin]]` (07 M7d) — nicht über ein Skript, nicht `src/bin/*` (BP-32: kein vierter Weg); ohne beides ist das Paket eine Bibliothek | Cargo `[[bin]]` |
-| P3 | **Profile** (BP-12 B + BP-24 D): `debug`/`release` eingebaut, benannte mit `inherits`; Felder `opt`, `lto`, `debugInfo`, `denyWarnings`, `overflowChecks` (nur explizit, T2), `fastMath` (L10; seit 2026-12-24 nur noch die Vorgabe `@Float { .reassociate, .fuse, .reciprocal }` für die Funktionen des eigenen Pakets, `std` und fremde Pakete rechnen wie geschrieben, `@Float { .exact }` nimmt eine Funktion aus, 01 GK4); Kommandozeilen-Feldflag > Profil; unbekannter Profilname = Fehler (auch aus `LYRIC_PROFILE`); *M11 S5 (2026-10-16): das Feld `gc` (`"immix"`, Vorgabe, oder `"boehm"` zum Vergleich, 13 M11 P11) mit dem Feldflag `--gc`* | Cargo |
+| P2 | **Programme**: `src/main.lyr` per Konvention, weitere über `[[bin]]` (07 M7d) — nicht über ein Skript, nicht `src/bin/*` (BP-32: kein vierter Weg); ohne beides ist das Paket eine Bibliothek. *Seit 2026-12-24 (SC2, Nachtrag „Bauschalter“ unten) trägt `[[bin]]` das Feld `console = false`; ein Paket mit nur `src/main.lyr` braucht dafür einen `[[bin]]`-Eintrag* | Cargo `[[bin]]` |
+| P3 | **Profile** (BP-12 B + BP-24 D): `debug`/`release` eingebaut, benannte mit `inherits`; Felder `opt`, `lto`, `debugInfo`, `denyWarnings`, `overflowChecks` (nur explizit, T2), `fastMath` (L10), *`opt` nimmt seit 2026-12-24 auch `"size"` (SC1), gestrichen sind `panic = "abort"` und `strip`, `hardening` ist eine Tür*; (`fastMath`: seit 2026-12-24 nur noch die Vorgabe `@Float { .reassociate, .fuse, .reciprocal }` für die Funktionen des eigenen Pakets, `std` und fremde Pakete rechnen wie geschrieben, `@Float { .exact }` nimmt eine Funktion aus, 01 GK4); Kommandozeilen-Feldflag > Profil; unbekannter Profilname = Fehler (auch aus `LYRIC_PROFILE`); *M11 S5 (2026-10-16): das Feld `gc` (`"immix"`, Vorgabe, oder `"boehm"` zum Vergleich, 13 M11 P11) mit dem Feldflag `--gc`* | Cargo |
 | P4 | **Ziele**: `--target x86_64-linux-gnu` (Zig-Tripel), Vorgabe = Wirt; Cross-Compile über `zig cc`; `[native.<os>]` je Ziel; **`out/<profil>/<ziel>/<name>`** — Zielachse immer im Pfad (BP-15/19); kein Zielverzeichnis im Manifest | Zig, Go |
 | P5 | **`out/` liegt beim Manifest** (BP-23 D); Projektsuche endet am nächsten Manifest, sonst `.git`/Wurzel; Bau aus Unterverzeichnis **nennt** das Projekt; `out/cache/` (L7), `out/.lock` (flock, BP-30); `lyric clean` = `out/` löschen | Cargo `target/`, Go |
 | P6 | **Reproduzierbarkeit als Zusage + Konformanztest** (BP-29 C): gleiche Quelle, Optionen, Toolchain **und C-Compiler** ⇒ gleiche Bytes; keine Zeitstempel, `-ffile-prefix-map`, deterministische Emission (L10) | Go `-trimpath`, Nix |
@@ -360,7 +360,7 @@ bindings = [{ header = "@raylib/src/raylib.h", module = "rl" }]
 | E4 | **`frameworks = ["Cocoa"]`** nur unter macOS (`[native.macos]`, macOS-Tripel; anderswo abgelehnt), gelinkt als `-framework X`; dazu `build.linkFramework`. Ein Framework kommt aus dem SDK des Wirts: cross ohne SDK lehnt der Bau ab, mit dem Hinweis, auf einem macOS-Wirt zu bauen | Cargo `link-lib=framework=`, build.zig `linkFramework`; verworfen: `libs = ["framework=Cocoa"]` (Syntax im String) | X1 |
 | E5 | **Kein Sysroot/SDK-Mechanismus in 5.0**: was cross geht, sagt die Spec — Windows-Systembibliotheken ja, Linux-Systembibliotheken außer libc und macOS-Frameworks nur auf dem Wirt. Tür: `--sysroot` je Tripel; **Uhr: M15** (Distribution, `lyric toolchain`) | Zig (bringt nur libc), Go (cgo cross braucht `CC` mit Sysroot) | T3, T4 |
 | E6 | **`defines = ["RAYLIB_STATIC", "LEVEL=2"]`** für die C-Quellen des Pakets; **keine freien `cFlags` im Manifest** — `-march=native` oder ein absolutes `-I` brechen P6 und die Cross-Builds; freie Flags hat nur das Build-Skript (N4) | CMake `target_compile_definitions`; verworfen: cgo `#cgo CFLAGS` | P1, P6 |
-| E7 | **Keine freien Linker-Flags** in 5.0 (raylib braucht keine; `-mwindows` ist eine Wahl, keine Pflicht). Tür: `build.linkArg`; **Uhr: Abschluss von M14b** — *entschieden 2026-10-29 (M14b L8)*: **nicht in 5.0**, kein `build.linkArg`. Gemessen: `examples/raylib` baut für Linux, Windows und macOS mit `libs`, `frameworks` und den Flags seiner `cLibrary` allein; was pkg-config an Flags gibt, die keine Bibliothek sind, geht schon an den Link. Ein späterer Bedarf ist eine neue Idee mit eigenem Issue | Cargo `rustc-link-arg` | BS2 |
+| E7 | **Keine freien Linker-Flags** in 5.0 (raylib braucht keine; `-mwindows` ist eine Wahl, keine Pflicht; *seit 2026-12-24 gibt es dafür `console = false` in `[[bin]]`, SC2, Nachtrag „Bauschalter“ unten*). Tür: `build.linkArg`; **Uhr: Abschluss von M14b** — *entschieden 2026-10-29 (M14b L8)*: **nicht in 5.0**, kein `build.linkArg`. Gemessen: `examples/raylib` baut für Linux, Windows und macOS mit `libs`, `frameworks` und den Flags seiner `cLibrary` allein; was pkg-config an Flags gibt, die keine Bibliothek sind, geht schon an den Link. Ein späterer Bedarf ist eine neue Idee mit eigenem Issue | Cargo `rustc-link-arg` | BS2 |
 | E8 | aufgegangen in N4: die Flags gehören einer C-Bibliothek des Skripts, nicht dem Skript | — | BS2 |
 | E9 | **Native Quellen sehen `<lyric.h>`**: das Include-Verzeichnis der Laufzeit kommt zu jeder nativen Einheit; zugesagt ist nur `lyric.h`, `lyr/…` bleibt intern | verworfen: ein Verzeichnis nur für `lyric.h` (ändert das Archivlayout T1) | H1 |
 | E10 | siehe N8 | — | — |
@@ -492,6 +492,40 @@ im obersten Modul 9,0 s. Die Uhr jeder Zeile ist 5.2; verfolgt wird in den Issue
 | W20 | **`lyric doctor` wird gebaut**: Es prüft, ob der C-Compiler gefunden wird und in passender Version vorliegt, die Pfade und Schreibrechte der Toolchain und ob Server älterer Versionen laufen | B9 (2026-11-10) schob `doctor` hinter 5.0, weil `lyric env` dasselbe sage. `env` zeigt Werte, es prüft sie nicht | B9 ist in diesem Teil überholt; `lyric demangle` bleibt eine Tür | T1, B9 |
 | W21 | **`lyric toolchain remove` lehnt ab, wenn die Version läuft**, und nennt den Prozess; `--force` benennt den Ordner um und räumt beim nächsten Lauf auf (lyric#840). Geprüft wird vor jeder Änderung. Unter Linux und macOS darf eine laufende Datei gelöscht werden; dort bleibt das Verhalten | Heute endet der Befehl unter Windows mit einem internen Fehler und einem halb entfernten Ordner | Verworfen: den haltenden Prozess beenden. Das ist meist der Server eines offenen Editors | T2 |
 | W22 | **Schalter zur Diagnose von Cache und Optimierer**: `--timings` (W10); `--explain-rebuild` nennt je neu gebauter Einheit den Grund; `-j <n>` begrenzt die parallelen Aufträge; `--no-cache` baut am Cache vorbei; `--emit expanded\|ir-opt\|asm\|obj` gibt die Zwischenstufen aus; `--opt-passes` und `--opt-limit` wählen und begrenzen die Pässe des Optimierers; `--verify-ir` prüft das IR nach jedem Pass | Ein Cache, der nicht sagt, warum er neu baut, und ein Optimierer, dessen Pässe sich nicht einzeln abschalten lassen, sind nicht zu untersuchen | — | C3, 01 C10 |
+
+
+## Nachtrag 2026-12-24 — Bauschalter und Fensterprogramme (Lyric 5.3)
+
+Aus der Runde „Bauschalter und Hinweise“ (Maintainer, 2026-12-24; Kennungen SC1, SC2; Hinweise im
+Code: 09, Länge der Arrays: 01). **Entschieden, Ziel 5.3, nicht gebaut.** **(E)** = mit der
+Empfehlung vorgelegt, vom Maintainer nicht einzeln bestätigt. Ersetzt die Zeile „Schalter“ vom
+2026-12-20 (im Design nicht gefunden; die Runde nennt sie so).
+
+```toml
+[[bin]]
+name = "editor"
+entry = "src/editor.lyr"
+console = false            # Windows: kein Konsolenfenster
+
+[profile.small]
+inherits = "release"
+opt = "size"
+debugInfo = false
+```
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| SC1 | **Bauschalter in 5.3: `opt = "size"`, `targetCpu` (SM16), `console = false`.** `opt` ist heute eine Zahl von 0 bis 3, dazu kommt `--opt size` als Flag; welches `-O` (`s` oder `z`) gilt, entscheidet die Messung im Slice (die Größe ist nicht gemessen). **Gestrichen: `panic = "abort"`** (eine Panik meldet, druckt den Rückverfolg und endet mit 101, ohne `defer` und ohne Aufrollen, 05; der Schalter hätte nichts abzuschalten; der Name `panic` gehört den Chips, 01 ZS36) **und `strip`**. **`hardening` ist eine Tür.** **(E)** Bei `strip` und `panic` nennt die Fehlermeldung, was man stattdessen nimmt (`debugInfo = false`) | Jeder Schalter, den es gibt, hat eine Wirkung. Gemessen (kleines Programm, release, Linux): 974 KB mit Debug-Infos, 289 KB mit `debugInfo = false`, davon Symboltabellen 21 KB, die `strip` noch nähme; Windows 279 KB (die Debug-Infos liegen in der `.pdb`). Ohne Symbole verliert der Rückverfolg die Funktionsnamen (vermutet, nicht probiert). LTO: 285 KB → 243 KB. Für `hardening` gibt es heute weder Schalter noch Flagge in `CBuild.cs`; was `zig` von sich aus setzt, ist nicht geprüft | `panic = "abort"`, `strip` | 5.3 |
+| SC2 | **`console = false` steht am Programm, in `[[bin]]` von `lyric.toml`**, nicht im Profil und nicht als Attribut; es wirkt nur unter Windows. **(E)** `lyric run` zeigt die Ausgaben trotzdem im Terminal (über Pipes); **(E)** hat das Programm keine Konsole und führt stderr nirgends hin, zeigt eine Panik ein kleines Fenster mit der Meldung | Eine Eigenschaft des Programms; ein Paket kann Fenster- und Konsolenprogramme enthalten. Gemessen (Windows, 5.1.1, release, eine `.exe` im PE-Kopf von Konsole auf Fenster gestellt, ohne Umleitung gestartet): `println` ohne Konsole schadet nicht, die Zeilen sind weg; eine Panik beendet mit 101, niemand sieht die Meldung; mit umgeleiteter Ausgabe kommt beides an. Einen Haken für Paniken gibt es nur für den C-Host (`lyr_set_panic_hook`), nicht in Lyric | Ein Profilfeld; ein Attribut; ein freies Linker-Flag (E7: keine in 5.0) | 5.3 |
+
+**Für den Bau.** Das Fenster bei einer Panik: `user32` erst bei Bedarf laden, damit kein Programm
+eine neue Abhängigkeit bekommt; nie, wenn ein Host einen Haken gesetzt hat; nie in einer Bibliothek.
+Ein Paket mit nur `src/main.lyr` braucht für `console = false` einen `[[bin]]`-Eintrag; zu prüfen,
+dass das ohne Umbau geht. Vorgeschlagener Schnitt: O2 `opt = "size"`, `targetCpu`, Meldungen für
+`strip` und `panic`; O3 `console = false`, Ausgabe in `lyric run`, Fenster bei Panik. Ein Slice für
+Attribute im Code (O1), `hardening` und `strip` entfallen.
+
+**Türen.** `hardening`; `likely`/`unlikely` (09 SC3).
 
 ---
 
