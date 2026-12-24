@@ -16,12 +16,6 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
 
 ### Changed
 
-- **A counted loop that calls nothing polls once per block, not at every pass** (release profile): `for (i in a..b)` over an `int` whose body
-  only does arithmetic and reads and writes scalars, with no call, no allocation, no closure and no other loop inside, runs in blocks of 1024 passes with one check for a stop
-  between them, and the length of an array it indexes is read once before the loop. The C compiler could not keep such a loop in registers or vectorize it while every pass
-  might call into the collector: `out[i] = a[i] + b[i] * 0.5` over 4096 floats runs in about a fifth of the time, a short loop inside a long one a little faster, and no benchmark
-  slower. Every index check stays, a wrong index panics at the same place, and a stop still waits at most 1024 passes of a loop that calls nothing. `..=`, a counter that is not an
-  `int`, a loop that calls, allocates or holds another loop, and the debug profile keep the check at every pass.
 - **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,
   and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
   The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and

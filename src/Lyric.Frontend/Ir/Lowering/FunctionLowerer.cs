@@ -2257,7 +2257,7 @@ internal sealed class FunctionLowerer
             && _types.OperatorCallOf(indexed) is null
             && _types.RefOf(named) is { } array
             && seen.Add(array) && !_heldLengths.ContainsKey(array)
-            && TypeOfExpr(named) is IrArrayType
+            && DeclaredAsArray(array, named.Span)
             && StaysTheSame(array, loop)
             && (array is ParameterSymbol
                 || array is LocalSymbol && _slots.TryLookup(array, out _)
@@ -2273,6 +2273,16 @@ internal sealed class FunctionLowerer
         foreach (var child in AstChildren.Of(tree))
             HoistLengthsIn(loop, child, added, seen);
     }
+
+    /// <summary>Whether the name's own type, the one it was declared with, is an array. The type at an
+    /// access can be narrower: <c>xs[0]</c> under <c>if (xs != null)</c> reads a <c>?int[]</c> as
+    /// <c>int[]</c>, and before the loop that name may still be null — its length is not there to be read.</summary>
+    private bool DeclaredAsArray(Symbol name, Core.Span span) => name switch
+    {
+        ParameterSymbol p => LowerType(p.Type, span) is IrArrayType,
+        LocalSymbol l => LowerType(l.Type, span) is IrArrayType,
+        _ => false,
+    };
 
     private static bool Inside(Core.Span outer, Core.Span inner) =>
         inner.Start >= outer.Start && inner.End <= outer.End;

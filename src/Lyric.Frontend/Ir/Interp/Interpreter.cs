@@ -18,6 +18,9 @@ public sealed class Interpreter
     /// not end, as at run time (RT0006).</summary>
     private const int MaxDepth = 4096;
 
+    /// <summary>The passes of a strip-mined block: <c>LYR_POLL_EVERY</c> in the runtime's <c>gc.h</c>.</summary>
+    private const ulong PollEvery = 1024;
+
     private readonly IrModule _module;
     private readonly bool _overflowChecks;
     private readonly long _budgetLimit;
@@ -515,7 +518,7 @@ public sealed class Interpreter
             {
                 var cursor = T(s.Cursor).AsInt;
                 var last = T(s.Last).AsInt;
-                Set(s.End, Value.Int(unchecked((ulong)last - (ulong)cursor) > 1024UL ? cursor + 1024 : last));
+                Set(s.End, Value.Int(unchecked((ulong)last - (ulong)cursor) > PollEvery ? cursor + (long)PollEvery : last));
                 return null;
             }
 
