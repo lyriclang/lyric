@@ -164,10 +164,23 @@ Ausführung lesbar).
 `edition = "5"` — „in der Sprache dieser Edition geschrieben"; der Compiler beherrscht alle
 Editionen, ein Programm mischt Pakete verschiedener Editionen; eine Edition ändert nur
 **Oberfläche und Defaults** (Syntax, Warnstufen, Prelude), nie ABI oder Typidentität (Rust
-Editions, Go's `go`-Zeile). Der Sinn: Sprache verändern, **ohne dafür einen Major zu brauchen**,
+Editions, Go's `go`-Zeile) — *seit 2026-12-23 darf sie auch Typregeln ändern (lesende Sichten, `keep`, Leihe), solange jeder alte Typ an der Paketgrenze auf einen neuen abgebildet ist und die Typidentität gewahrt bleibt (ZS47)*. Der Sinn: Sprache verändern, **ohne dafür einen Major zu brauchen**,
 solange keiner ansteht — 5.0 ist auf absehbare Zeit der letzte Major, nicht für immer (00). 5.0
 hat eine Edition; das Feld existiert ab Tag eins. `lyric fix --edition` migriert. `lyric
 toolchain`-Verb: Bereich 11.
+
+**Runde 2026-12-23 — die Edition `"5.4"`.** Aus dem Neuaufriss von Speicher, Zeigern und C-Grenze
+(Maintainer, 2026-12-23; Kennungen ZS, siehe 03). Das Brechende des Neuaufrisses kommt als neue
+Edition innerhalb von 5.x; die Regeln stehen hier, die Inhalte in 01, 02, 03, 10 und 11.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS47 | **Die brechenden Regeln kommen als neue Edition.** Pakete beider Editionen mischen sich in einem Programm; `lyric fix --edition` schreibt um. An der Paketgrenze gilt: ein altes `Slice<T>` ist derselbe Typ wie `Slice<mut T>`, ein altes `Ptr<T>` derselbe wie `*mut T`; alte Sichten sind immer verwaltet und passen daher an jeden `keep`-Parameter. Der erste Bauschritt beweist die Grenze zwischen zwei Editionen (Sichten und Zeiger über die Grenze, ein Programm mit beiden). **Nur mit der Edition:** `Ptr<T>` → `*mut T`/`*T`; `Slice<T>` heißt „nur lesen“ (03 ZS13); `keep` (03 ZS16, ZS40); das Wort für den Kontext im Callback-Typ (11 ZS44); `CStr` lesen nur in `unsafe` (10 ZS26); C-Größen als `usize` (03 ZS5); `@Layout(C)` entfällt am Struct (11 ZS28). **Für alle, ohne neuen Quelltext:** Fehler als Wert (01 ZS33), Struct-Reihenfolge wie geschrieben (11 ZS28), Leihsperre (10 ZS19), große Werte als Zeiger (02 ZS14), C-Halde als Vorgabe (10 ZS21). **Rein zusätzlich, in jeder Edition:** `&` an Bindungen, `bits`, `union`, `@NoGc`, Register, feste Behälter | Kein Paket bricht durch ein Update | Ein Major 6.0 mit allem auf einmal; kein Schnitt, Altes und Neues dauerhaft nebeneinander | 5.4 |
+| ZS48 | **Die Reihenfolge der Versionen.** **5.3 Zahlen und C:** `const`, Wertparameter, SIMD, Gleitkomma-Modi, Jobs mit dem Prüfer `Plain`, Makros, Reflexion, Schalter, dazu das Zusätzliche der C-Grenze (`*T`, `&x` am C-Aufruf, `usize`, opake Typen, `union`, `bits`, `bindgen`). **5.4 Speicher, neue Edition:** lesende Sichten, Leihregeln, `keep`, `&` an Bindungen, Leihsperre, eigener Speicher mit Arenen und beiden Allokator-Wegen, `@NoGc`, Fehler als Wert. **5.5 Geräte:** Ziele ohne GC, Register, `InterruptMutex`, das erste Chip-Paket. Der rohe Speicher (`std.raw`) wandert damit von 5.3 nach 5.4 | Jede Version hat ein Thema; das Brechende kommt erst mit der Edition | Alles in 5.3; Speicher zuerst, SIMD danach | 5.3–5.5 |
+| ZS49 | **Name und Lebensdauer.** Die neue Edition heißt `"5.4"`, nach der Version, die sie einführt (Go); die alte `"5"` lebt bis zum nächsten Major. Ohne Angabe bleibt es `"5"`, künftig mit einer Warnung (`deprecated-edition`, Gruppe `deprecated`, 11 W7); `lyric new` schreibt die neueste; Zusätzliches gibt es in jeder Edition, Fehlerkorrekturen auch; höchstens eine neue Edition je Minor-Version und nur, wenn sich etwas anders nicht lösen lässt | Innerhalb von 5.x bricht nichts, und es gibt einen Zeitpunkt zum Aufräumen | Das Jahr als Name (`"2027"`, Rust); ein Zähler (`"6"`); eine feste Zahl von Versionen oder für immer (Rust) für die alte | 5.4 |
+| ZS56 | **Eine einzelne Datei ohne Paket nimmt die neueste Edition.** Scheitert sie an einer neuen Regel, nennt die Meldung `lyric fix --edition` und `--edition 5` | Neues lernt man an kleinen Beispielen | Die alte Edition als Vorgabe für Einzeldateien | 5.4 |
+
+**Vor dem Bau zu beweisen:** zwei Editionen in einem Programm, mit Sichten und Zeigern über die Grenze (ZS47).
 
 ## V10 — `std` als Paket: **entschieden** (2026-09-29)
 

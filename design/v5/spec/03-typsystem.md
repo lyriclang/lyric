@@ -46,7 +46,7 @@ Aus `docs/Grammar.md`, Spec §3/§8, Korpus (`../generics.md`, `../skalare.md`,
 | T1c | **Verlustfreie Ganzzahl-Weitung implizit** (Zig, Java): in jeden Ganzzahltyp, dessen Bereich den Quellbereich enthält (`int8→int16→int32→int64`, `uint8→…`, `uint8→int16`, `uint32→int64`); `float32→float64`; **nie** Verengung, **nie** `int`→`float` (auch nicht verlustfreie Fälle — „Ganzzahl bleibt Ganzzahl"). **Nur an Koerzionsstellen** (Zuweisung, Argument, Rückgabe), nie in der Inferenz; Überladung braucht einen Weitungsrang (Bereich 4) | keine implizite Konversion (Rust, Swift, Go, Kotlin, Lyric 4 — `as` bei jedem FFI-Puffer); `int`→`float` implizit (C#'s Präzisionsfalle über 2⁵³) |
 | T1d | **`as`** bleibt der eine, immer gelingende, bit-nahe Operator: Ganzzahl-Verengung **wrappend**, `float`→`int` **sättigend**, NaN → 0 (Rust); `char`↔`uint32` explizit, `uint32`→`char` prüft den Skalarwert; `bool`↔Zahl **nie**. **Geprüfte Verengung als Methode** (`n.toInt8(): ?int8` o. ä., Form Bereich 5) | zweiter Operator |
 | T1e | `char` ist Unicode-Skalarwert, **keine Zahl** (keine Arithmetik, kein Vergleich mit Ganzzahlen); `bool` keine Zahl | Go `rune`, C |
-| T1f | `int128`/`uint128`: Tür (clang/`zig cc` liefern `__int128`); `float16`/`bfloat16`: Tür; **kein `usize`** (C `size_t` ↔ `uint` an der FFI); `decimal` Bibliothek | — |
+| T1f | `int128`/`uint128`: Tür (clang/`zig cc` liefern `__int128`); `float16`/`bfloat16`: Tür; **`usize`/`isize` als eigene Typen** (C `size_t` ↔ `usize`; seit 2026-12-23, ZS5; zuvor stand hier „kein `usize`“, `size_t` ↔ `uint`); `decimal` Bibliothek | — |
 
 ## T2 — Überlauf: **entschieden** (2026-09-28) — Swift's Modell
 
@@ -243,8 +243,8 @@ bleibt der Name des Konzepts in diesen Dokumenten; ein Wort der Sprache ist es n
 | Aliasing (`swap(&a, &a)`) | erlaubt, Wirkung undefiniert, dokumentiert — keine Exklusivitätsprüfung (Linie von M5) |
 | Klassen-Parameter | `inout` biegt die *Variable* des Aufrufers um; erlaubt, selten |
 | `mut fn` | darf `this` als `inout` weiterreichen (`normalize(&this)`); ein gewöhnliches `fn` nicht |
-| C# `out`, `in` | **nein** (Rückgabe/Tupel; große Structs gehen ohnehin per Zeiger) |
-| `ref`-Rückgabe (Ort im Backing-Speicher, statement-gebunden) | **Tür**, nicht 5.0; Get/Set-Rückschreibung (M4) deckt `list[0].x = 1` |
+| C# `out`, `in` | **nein** (Rückgabe/Tupel); große Werte gehen als Zeiger, wenn niemand sie schreibt (02 ZS14, seit 2026-12-23), ohne Zeichen in der Signatur |
+| `ref`-Rückgabe (Ort im Backing-Speicher, statement-gebunden) | **Tür**, nicht 5.0; Get/Set-Rückschreibung (M4) deckt `list[0].x = 1` — *seit 2026-12-23 gilt `&` auch an Bindungen und Rückgaben (`fn at(i: int): &T`, ZS18), und die Rückschreibung entfällt* |
 
 **Schreibweise — Bereich 8 (Y1)**: **kein Wort, ein Zeichen, und das Zeichen steht am
 Parameter, nicht am Typ** — Deklaration `fn swap<T>(&a: T, &b: T)`, Aufruf `swap(&a, &b)`
@@ -258,7 +258,7 @@ Modus an die Typposition, gegen den ersten Satz dieses Abschnitts. Gründe:
 |---|---|---|
 | Modus oder Typ | `&T` liest sich als Referenztyp (Rust, C++) und macht alles schreibbar, was oben verboten ist — `let r: &int`, ein Feld `f: &int`, eine Rückgabe `&int`, `List<&int>`, `(&int)[]` —, jedes mit eigener Diagnose | das Zeichen kommt in keinem Typ vor; die Grammatik kennt die verbotenen Formen nicht |
 | Optional | drei Schreibweisen, eine sinnvoll: `&?T` (Ort eines Optionals), `?&T` und `?&?T` (optionaler Ort — gibt es nicht) | genau eine: `&x: ?T` |
-| „Adresse" | `&` am Typ legt einen Zeigertyp nahe; Lyric hat keine nativen Zeiger | die Lesart „Zeigertyp" entfällt. Am Aufruf bleibt `&x` als „Ort von x" lesbar — das trifft zu: der Aufgerufene bekommt den Ort. Einen Adress-Operator als Wert gibt es nicht (`&x` nur in Argumentposition, Y4) |
+| „Adresse" | `&` am Typ legt einen Zeigertyp nahe; Lyric hat keine nativen Zeiger | die Lesart „Zeigertyp" entfällt. Am Aufruf bleibt `&x` als „Ort von x" lesbar — das trifft zu: der Aufgerufene bekommt den Ort. Einen Adress-Operator als Wert gibt es nicht (`&x` nur in Argumentposition, Y4); *seit 2026-12-23 hat Lyric rohe Zeiger (ZS39), und `&x` gibt in `unsafe` und am `extern`-Aufruf die Adresse (11 ZS45, ZS3); der Ort an Bindungen und Rückgaben steht in ZS18* |
 | Deklaration gegen Aufruf | verschieden (`a: &T` / `&a`) | gleich (`&a: T` / `&a`), wie C# `ref` |
 
 Preis: die C++/Rust-Gewohnheit `&T` (gewollt aufgegeben — wer sie mitbringt, erwartet einen Typ
@@ -271,15 +271,15 @@ die Regel „Zeichen am Parameteranfang" ausdrücklich (T17). Grammatik: ein Par
 | # | Entscheidung | Verworfen |
 |---|---|---|
 | A1 | **`T[]`** bleibt Heap-Objekt, feste Länge, Referenz (V10); Member aus der stdlib über `extend<T> T[]` (X2) — nur `length` und Index sind Primitive | Compiler-Sonderfälle je Methode |
-| A2 | **View-Typ `Slice<T>`** (Arbeitsname) in `std.core`: Struct {Innenzeiger, Länge}, 16 B, kopierbar, **teilt die Elemente** (schreibt durch); `arr[a..b]`, `arr[..b]`, `arr[a..]`, `arr[..]` erzeugen ihn ohne Kopie; die stdlib schreibt Member einmal auf `Slice<T>`, `T[]` gibt einen View von sich. Kein Lebensdauermodell: der GC hält den Block (L1). **`StringView`** (Name Bereich 10 B2; Arbeitsname war `str`) als unveränderlicher View auf UTF-8; `s[a..b]` mit **Byte-Indizes und Panik an Nicht-Zeichengrenzen** (Rust); kein `s[i]` für Zeichen, `s.chars()` ist der Iterator. Das Array-Pattern `[first, ..rest]` bindet `rest` als View (Bereich 8) | Go-Slices als Primitiv (Aliasing ohne Marker, `append`), Swift `ArraySlice` (CoW, Original-Indizes), C# `Span` (Escape-Regeln), Kopien (Java) |
+| A2 | **View-Typ `Slice<T>`** (Arbeitsname) in `std.core`: Struct {Innenzeiger, Länge}, 16 B, kopierbar, **teilt die Elemente** (schreibt durch); `arr[a..b]`, `arr[..b]`, `arr[a..]`, `arr[..]` erzeugen ihn ohne Kopie; die stdlib schreibt Member einmal auf `Slice<T>`, `T[]` gibt einen View von sich. Lebensdauer: für eine Sicht auf GC-Speicher hält der GC den Block (L1); eine geliehene Sicht (Parameter, lokale Variable, Rückgabe) folgt den Fluchtregeln ZS15–ZS17 (2026-12-23). Seit der Edition `"5.4"` liest `Slice<T>` und `Slice<mut T>` schreibt (ZS13); die Zeile beschreibt die Edition `"5"`. **`StringView`** (Name Bereich 10 B2; Arbeitsname war `str`) als unveränderlicher View auf UTF-8 (seit 2026-12-23 ausdrücklich eine lesende Byte-Sicht, ZS13); `s[a..b]` mit **Byte-Indizes und Panik an Nicht-Zeichengrenzen** (Rust); kein `s[i]` für Zeichen, `s.chars()` ist der Iterator. Das Array-Pattern `[first, ..rest]` bindet `rest` als View (Bereich 8) | Go-Slices als Primitiv (Aliasing ohne Marker, `append`), Swift `ArraySlice` (CoW, Original-Indizes), C# `Span` als eigener Typ neben `Slice` (Escape-Regeln am Typ; seit 2026-12-23 gelten Fluchtregeln für die eine Sicht, ZS15), Kopien (Java) |
 | A3 | **Ranges als Typ je Form**: `Range` (`a..b`), `RangeInclusive` (`a..=b`), `RangeFrom` (`a..`), `RangeTo` (`..b`), `RangeFull` (`..`) — Structs in `std.core`; `Range`/`RangeInclusive` sind `Iterator`; `for (i in ..5)` ist ein Übersetzungsfehler; `for (i in a..b)` mit Range-Literal wird zur **Zählschleife** ohne Objekt (Rust). Die 4.x-Regel „Ranges sind keine Werte" fällt | ein Typ mit `inclusive`-Flag (Überlauf bei `0..=MAX` als halboffen, Laufzeitprüfung statt Typfehler) |
-| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` war in 5.0 **nur Literal**; seit der Runde 2026-12-20 (5.3) steht dort ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus (KW5–KW11), und `<const N: int>` ist keine Tür mehr; mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. `+` und `*` verketten und wiederholen auch `T[N]` (SM3); **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
+| A4 | **`T[N]` inline**: Werttyp mit `N` Elementen inline — `struct Mat4 { m: float[16] }` ohne Heap-Objekt, direkt ein C-Array an der FFI; `N` war in 5.0 **nur Literal**; seit der Runde 2026-12-20 (5.3) steht dort ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus (KW5–KW11), und `<const N: int>` ist keine Tür mehr; mehrdimensional inline `float[4][4]`, `T[][]` bleibt gezackt. `+` und `*` verketten und wiederholen auch `T[N]` (SM3); **View auf `T[N]` nur heap-resident** (Feld eines Objekts, Element eines `T[]`) — ein View auf ein Stack-Local dürfte den Frame nicht überleben; Stack-`T[N]` wird `inout` weitergereicht oder kopiert; *seit 2026-12-23 (5.4) ist eine geliehene Sicht auf ein Stack-`T[N]` erlaubt, solange sie den Frame nicht verlässt (ZS15)* | Rust `[T; N]`, Go, Zig, Swift `InlineArray` |
 
 ## T14 — Index-Familie: **entschieden** (2026-09-28)
 
 | # | Regel | Vorbild |
 |---|---|---|
-| N1 | `interface Index<K> { type Output; fn get(k: K): Output }`, `interface IndexSet<K> { fn set(k: K, v: …) }`; `x[k]` = `get`, `x[k] = v` = `set`; `x[k].f = v`/`x[k].bump()` über Get/Set-Rückschreibung (M4), ohne `IndexSet` ein Fehler | Rust, Swift, C# |
+| N1 | `interface Index<K> { type Output; fn get(k: K): Output }`, `interface IndexSet<K> { fn set(k: K, v: …) }`; `x[k]` = `get`, `x[k] = v` = `set`; `x[k].f = v`/`x[k].bump()` über einen Ort (`get` gibt `&Output`, ZS18; die Get/Set-Rückschreibung aus M4 entfällt seit 2026-12-23), ohne Ort ein Fehler | Rust, Swift, C# |
 | N2 | `T[]`, `Slice<T>`: `Index<int>` → `T`, `Index<Range…>` → `Slice<T>`, `IndexSet<int>`; `string`/`str`: `Index<Range…>` → `str` | — |
 | N3 | `Map<K, V>`: `Index<K>` mit `Output = ?V` (`m[k]` liefert `?V`, wirft nicht); `IndexSet<K>` | Kotlin |
 | N4 | **Index-Typ `int`**; kleinere Ganzzahltypen weiten (T1c), `uint64` braucht `as`; negativ = Panik | Swift, C#, Kotlin |
@@ -290,7 +290,7 @@ die Regel „Zeichen am Parameteranfang" ausdrücklich (T17). Grammatik: ein Par
 
 - `type Name = …` bleibt transparent, **parametrisiert erlaubt** (`type Pair<T> = (T, T)`,
   `type Handler = fn(Event) -> void throws IoError`) — Rust, Swift.
-- **`opaque type` entfällt.** Ein Ein-Feld-Struct `struct Meters { v: float }` hat unter V2
+- **`opaque type` entfällt** (auch für C-Handles; der C-Typ ohne Inhalt heißt `type Sqlite;` im `extern "C"`-Block, ZS42). Ein Ein-Feld-Struct `struct Meters { v: float }` hat unter V2
   exakt das Layout von `float` (C garantiert es, auch an der FFI); Synthese gibt
   `Equatable`/`Ordered`/`Display` per `:: […]`; `with` und Feldzugriff ersetzen das
   Doppel-`as`. Rusts Newtype-Muster; Handles an der Host-Grenze werden Ein-Feld-Structs.
@@ -311,14 +311,14 @@ Funktionszeiger nach Monomorphisierung); die uninstanziierte bleibt verboten (Ru
 Wert (`obj.method`) ergibt eine Closure, die `obj` fängt (C2). Keine Varianz (T3), keine
 benannten Parameter im Typ. Ein `inout`-Parameter (T12) trägt sein Zeichen am Anfang des
 Parameters: `fn(&int, string) -> void`. Das `&` gehört dort zur Parameterliste und ist kein
-Typkonstruktor — `fn(?&int)`, `(&int)[]` und `List<&int>` sind nicht schreibbar.
+Typkonstruktor — `fn(?&int)`, `(&int)[]` und `List<&int>` sind nicht schreibbar. Dasselbe gilt für `keep` (ZS40, seit 2026-12-23): es steht im Funktionstyp vor dem Typ, `fn(keep Slice<int>) -> void`, und ist kein Typkonstruktor.
 
 ## T18 — Typparameter-Hygiene: **entschieden** (2026-09-28)
 
 | | Entscheidung |
 |---|---|
 | Phantom-Parameter | **erlaubt, ohne Warnung** — typisierte Handles (`Id<User>`); Rust verbietet es nur wegen Varianzinferenz |
-| `<T :: [int]>`, `<T :: [Plain]>` | **Fehler**: ein Constraint nennt ein Interface |
+| `<T :: [int]>`, `<T :: [Meters]>` (ein Struct) | **Fehler**: ein Constraint nennt ein Interface. *(Das Beispiel hieß bis 2026-12-23 `<T :: [Plain]>`; `Plain` ist seit ZS22 ein Merkmal und gültig als Constraint.)* |
 | doppelter Constraint | Fehler |
 | **Default-Typargumente** | ja — `interface Add<Rhs = Self>`, `class Map<K, V, H = DefaultHasher>` (Rust, C++) |
 | partielle Listen | über `_` (T8) |
@@ -506,7 +506,7 @@ hier; T5, T13 A4 und T18 sind im selben Zug angepasst.
 | # | Regel | Begründung | Vorbild |
 |---|---|---|---|
 | KW1 | **`const` ist eine dritte Bindungsart** neben `let` und `var`: ein Wert zur Übersetzungszeit. Sie steht auf Modulebene, im Rumpf eines Typs, in einem Interface und in einem Block. Im erzeugten C gibt es dafür nie eine Variable | Die Sprache braucht Namen, die in Typen stehen dürfen. Das Wort war abgelehnt, als eine dritte Bindungsart nicht lohnte (08 Y1) | Rust `const`, Zig |
-| KW2 | **Nur ein `const`-Name darf dort stehen, wo die Sprache einen Wert zur Übersetzungszeit verlangt**: als Länge in `T[…]`, als Wertargument, im Initialisierer einer anderen `const`. Eine `const` liest kein `let` und kein `static let`, auch wenn dessen Wert ein Literal ist | Ob ein Name in einem Typ stehen darf, hängt an der Deklaration und nicht am Initialisierer | — |
+| KW2 | **Nur ein `const`-Name darf dort stehen, wo die Sprache einen Wert zur Übersetzungszeit verlangt**: als Länge in `T[…]`, als Wertargument, im Initialisierer einer anderen `const`. Eine `const` liest kein `let` und kein `static let`, auch wenn dessen Wert ein Literal ist. *Entschieden 2026-12-23 (O12): ein fremdes `static let`, das ein `const`-Mitglied eines Interfaces erfüllt, gilt nur beim Lesen zur Laufzeit; als Länge (`uint8[D.size]`) ist es ein Fehler mit dem Vorschlag `const`* | Ob ein Name in einem Typ stehen darf, hängt an der Deklaration und nicht am Initialisierer; kein stilles Ausrechnen eines Laufzeitwerts | — |
 | KW3 | **Der Compiler faltet daneben ein gewöhnliches, unveränderliches Modul-`let` mit konstantem Initialisierer**, als reine Optimierung ohne Zusage (5.2, 01 R5) | Tempo ohne neue Regel für den Nutzer | — |
 | KW4 | **`const` in Typen und Interfaces**: `const size: int = 32;` im Rumpf eines Typs, `const size: int;` als Anforderung eines Interfaces. **`static let` bleibt** die unveränderliche Bindung im Namensraum eines Typs, die beim Programmstart gesetzt wird und Referenzen halten darf. Die Konstante je Instanz eines generischen Typs (07 M8a-3) ist damit eine `const` | Dieselbe Trennung wie auf Modulebene: `const` zur Übersetzungszeit, `let` zur Laufzeit | — |
 
@@ -518,7 +518,7 @@ hier; T5, T13 A4 und T18 sind im selben Zug angepasst.
 | KW6 | **Als Wertargument und als Länge in `T[…]` steht**: ein Literal, ein `const`-Name, ein Wertparameter oder Rechnen daraus mit `+ - * /` und Klammern. Keine Aufrufe, Vergleiche oder Shifts; mehr geht über einen `const`-Zwischennamen | `>` und `>>` stoßen sich mit dem Schließen der Typargumente (T8, Spec 02 §6.3); die Form passt zur Normalform (KW9) | — |
 | KW7 | **Ableitung** aus Argumenttypen (`T[N]`, jeder generische Typ mit Wertparameter) und aus Array-Literalen an einer solchen Stelle; ausdrücklich der Reihe nach (`zeros<float32, 8>()`) oder benannt (`zeros<N = 8>()`). **Rückwärts durch Rechnen** nur für die lineare Form mit einer Unbekannten: `N + k`, `N - k`, `k * N` (Letzteres nur, wenn die Division aufgeht). Zwei Unbekannte in einem Ausdruck sind nicht ableitbar; die Meldung nennt den Ausweg | `tail` und `split` als Gegenstücke zur Verkettung sollen ohne ausgeschriebene Länge aufrufbar sein. Eine lineare Gleichung mit einer Unbekannten ist Arithmetik und kein Beweiser. Fällt die Rückwärts-Ableitung aus dem Zeitrahmen, wird sie ohne Bruch nachgereicht | — |
 | KW8 | **Vorgabewerte**: `<const N: int = 64>`, nach KW6; ein Vorgabewert darf frühere Parameter nennen | Wie bei Typparametern (T18) | — |
-| KW9 | **Normalform für Längen**: eine Summe von Produkten mit ganzzahligen Faktoren, sortiert, Gleiches zusammengezählt. `N + M` gleicht `M + N`, `N * 2` gleicht `N + N`. **Division** wird nur ausgerechnet, wenn beide Seiten bekannt sind; sonst ist `N / 2` ein unteilbarer Baustein, der nur sich selbst gleicht. Zwei Längen mit verschiedener Normalform gelten als verschieden; die Meldung zeigt beide | Ein generischer Rumpf wird einmal geprüft (Kopf dieses Dokuments), also muss der Checker Längen vergleichen. Kein Beweiser: die Regel lehnt Richtiges ab, nimmt aber nie Falsches an. Ganzzahl-Division rundet | Rust hat diesen Teil nicht stabil; Swift 6.2 erlaubt kein Rechnen |
+| KW9 | **Normalform für Längen**: eine Summe von Produkten mit ganzzahligen Faktoren, sortiert, Gleiches zusammengezählt. `N + M` gleicht `M + N`, `N * 2` gleicht `N + N`. **Division** wird nur ausgerechnet, wenn beide Seiten bekannt sind; sonst ist `N / 2` ein unteilbarer Baustein, der nur sich selbst gleicht. Zwei Längen mit verschiedener Normalform gelten als verschieden; die Meldung zeigt beide. *Entschieden 2026-12-23 (O19): `const n = f(N);` im generischen Rumpf gleicht nur sich selbst; `const n = N * 2;` rechnet in der Normalform mit (`T[n]` gleicht `T[N + N]`)* | Ein generischer Rumpf wird einmal geprüft (Kopf dieses Dokuments), also muss der Checker Längen vergleichen. Kein Beweiser: die Regel lehnt Richtiges ab, nimmt aber nie Falsches an. Ganzzahl-Division rundet | Rust hat diesen Teil nicht stabil; Swift 6.2 erlaubt kein Rechnen |
 | KW10 | **Eine Länge ist nie negativ und passt in `int`.** Verletzt eine Instanz das, ist es ein Übersetzungsfehler an der Stelle, die die Instanz verlangt | Erst die Instanz kennt den Wert | — |
 | KW11 | **Der Instanzschlüssel trägt den ausgerechneten Wert** in fester Schreibweise, auf den Typ des Parameters gebracht; Enum-Werte mit vollem Pfad. `4`, `width` und `2 + 2` sind dieselbe Instanz. `typeName` und Meldungen zeigen diesen Text; eine Notiz darf sagen, woher ein Wert kommt. Im generischen Rumpf steht die Normalform im Schlüssel. Der Bau bekommt einen eigenen Test auf Eindeutigkeit des Schlüssels | Ein Typ hat einen Namen; der Schlüssel (T19, 01 L7) muss eindeutig sein | — |
 
@@ -543,7 +543,7 @@ erzeugt.
 **Entschieden 2026-12-23** (Durchsicht der offenen Punkte; die Befunde stehen in 10, „Nachtrag 2026-12-20“, 07 und 09):
 
 - Die Zahlenkonstanten in den Interfaces der Standardbibliothek werden `const`; ein `static let` in
-  einer fremden Konformanz zählt weiter mit Hinweis und ist ab der Edition `"5.4"` ein Fehler (10).
+  einer fremden Konformanz zählt weiter mit einer Warnung (Gruppe `deprecated`, wie `deprecated-edition`) und ist ab der Edition `"5.4"` ein Fehler (10).
 - Die Sonderregel von 07 M8a-3 für ein `static let` im generischen Typ entfällt (07).
 - Eine `const` in einem Block einer generischen Funktion gilt je Instanz, ohne Typ- und
   Wertparameter im Initialisierer einmal (09). Was die Normalform mit einem Initialisierer tut, der
@@ -592,6 +592,70 @@ KW1 (`const` nur ohne Parameter) und KW6 (Wertargument: Literal, `const`-Name, W
 Rechnen daraus) bleiben, wie sie sind; das `>>` am Ende des Beispiels der Runde entfällt. Die `const`
 rechnet nach 09 KW19 zur Übersetzungszeit; ihr Wert hängt von der Fassung ab (09 SM11) und gehört
 als ausgerechneter Wert in den Instanzschlüssel jeder Instanz, die sie nennt (KW11).
+
+## Runde 2026-12-23 — Zeiger, Sichten und Orte (Lyric 5.3–5.4)
+
+Aus dem Neuaufriss von Speicher, Zeigern, C-Grenze und Bare Metal (Maintainer, 2026-12-21 bis
+2026-12-23). Die Kennungen heißen **ZS0–ZS58** und gelten über die Bereichsdokumente hinweg: die
+Typen und Zeiger stehen hier, Werte und Orte in 02, Fehler und Laufzeit in 01, Behälter, Text und
+Geräte in 10, die C-Grenze und das Layout in 11, die Wörter in 08, die Attribute in 09, die Edition
+in 07. Jede Regel nennt ihre Version: **5.3** Zahlen und C (rein zusätzlich), **5.4** Speicher mit
+der neuen Edition `"5.4"` (07 V9), **5.5** Geräte. Brechendes kommt nur mit der Edition; Laufzeitregeln
+ohne neuen Quelltext gelten für jede Edition (07 ZS47). Der Beispielcode zeigt die entschiedene
+Form und übersetzt mit 5.1.1 nicht.
+
+**Leitsatz der C-Grenze (ZS53, 11):** was `bindgen` übersetzt, übersetzt es ohne Raten und mit dem
+richtigen Layout; alles andere lässt es weg und nennt den Grund.
+
+### Das Modell
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS0 | **Drei Schichten.** *Daten* sind Werte, deren Größe der Compiler kennt (Zahlen, Structs, `T[N]`). *Zeiger* zeigen auf Daten; auch `Slice<T>` und `StringView` sind Zeigerarten. *Behälter* besitzen Speicher und geben Zeiger heraus (`T[]`, `List`, `string`, Arenen, 10 ZS19–ZS21) | Jeder Typ hat eine Aufgabe; das passt unmittelbar auf C und auf Geräte | Paare aus Behälter und Sicht je Typ (C#); ein Folgentyp für alles (Go) | 5.4 |
+| ZS1 | **Ein Zeiger hat eine von drei Rollen.** *Geliehen*: zeigt auf alles (GC-, Frame- und Rohspeicher), liegt nur in Parametern, lokalen Variablen und Rückgaben, Zugriff sicher; der Normalfall für Parameter. *Verwaltet*: zeigt nur in GC-Speicher, darf überall liegen, Zugriff sicher. *Roh*: zeigt auf alles, darf überall liegen, Zugriff in `unsafe` | Nur „geliehen“ nimmt jeden Speicher ohne Kopie und ohne `unsafe` an und braucht keinen GC — dieselbe Bibliothek läuft freistehend | Eine Familie wie in C (nichts davon sicher); zwei Familien, verwaltet und roh (Nim, Go): jede Bibliotheksfunktion bräuchte Kopie oder `unsafe` für Frame- und C-Speicher | 5.4 |
+| ZS2 | **`&` leiht den Ort eines Werts** für die Dauer des Aufrufs: Werttypen, generischer Zustand, der ein Struct sein darf (`&h: H`), den Receiver einer `mut fn`. Eine Klasse ist schon ein Verweis; `&` vor einem Klassentyp bekommt einen Hinweis, wenn die Funktion den Parameter nie neu zuweist. Bestehender Code bleibt gültig | Ohne GC ist `&` das einzige Mittel, den Wert des Aufrufers zu ändern; vor Klassen steht es in Anwendungscode meist wirkungslos | `&` streichen; `&T` als vollen Typ | 5.4 |
+
+### Zeiger und Zahlen an der Grenze
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS39 | **Roher Zeiger: `*T` liest, `*mut T` schreibt, `?*T` darf null sein.** `mut` steht immer direkt vor dem, was geschrieben werden darf (`*mut T`, `Slice<mut T>`). `*` bindet wie `?`: `*uint8[16]` ist ein Zeiger auf ein Array, `(*uint8)[16]` ein Array aus Zeigern. Der Name `Ptr<T>` gilt in der Edition `"5"` weiter und ist dort derselbe Typ wie `*mut T` (07 ZS47) | Kurz auch bei Zeigern auf Zeiger; im Parser frei, `mut` ist schon reserviert | `Ptr<T>`/`Ptr<mut T>` (lang bei Schachtelung); eigene Namen `MutPtr<T>` (Swift) | 5.3 |
+| ZS8 | **Schreibend geht still in lesend über**, die Gegenrichtung ist eine ausdrückliche Umwandlung in `unsafe`. `let`, Literale und String-Bytes gehen nur an lesende Parameter. Das `const` der Runde „Konstanten“ bleibt bei seiner einen Bedeutung (Übersetzungszeit, KW1) | Jeder C-Typ hat einen Lyric-Typ (`const T *` ↔ `*T`, `T *` ↔ `*mut T`); `mut` heißt wie in `mut fn` „darf schreiben“ | Ein Zeigertyp, `const` fällt weg (`bindgen` verlöre die Angabe); `*const T` (zweite Bedeutung für `const`) | 5.3 |
+| ZS7 | **Null.** Es bleibt bei zwei rohen Zeigertypen, „nie null“ (`*T`) und nullbar (`?*T`), gleich groß; null ist die Adresse 0. `bindgen` liest die Angaben des Headers (`_Nonnull`, `_Nullable`, `nonnull`): „nie null“ wird nicht nullbar, ohne Angabe bleibt der Zeiger nullbar. Das Debug-Profil prüft am Aufruf, dass aus C keine Adresse 0 kommt, wo die Bindung „nie null“ sagt. `&x` und Sichten aus Lyric sind nie null | Eine mechanische Regel ohne Raten; der Compiler erinnert an die Prüfung, wo null möglich ist, und nur dort | Ein nullbarer Zeiger wie in C (Zugriff auf null erst als Panik); ein still auspackender dritter Typ | 5.3 |
+| ZS10 | **Opake C-Typen.** Ein C-Struct ohne Definition wird ein erklärter Typ ohne Größe (ZS42): es gibt ihn nur hinter einem Zeiger; Lesen, Schreiben, Anlegen, `sizeOf` und ein Wert davon sind Übersetzungsfehler. Zeiger auf verschiedene opake Typen sind verschiedene Typen; `bindgen` schreibt je unvollständigem Struct eine Erklärung. Jeder rohe Zeiger geht still nach `*void`, zurück nur mit ausdrücklicher Umwandlung in `unsafe`; `typedef` auf eine Zahl bleibt ein transparenter Alias | Die Bindung verliert nichts, was der Header weiß; Verwechslungen zweier Handles fängt der Compiler | `*void` für jedes Handle (zwei Handles austauschbar); ein erzeugtes Hüll-Struct je Handle | 5.3 |
+| ZS42 | **Schreibweise:** `type Sqlite;` im `extern "C"`-Block, neben den Funktionen | `extern "C"` sagt schon, wer den Inhalt kennt; `opaque type` ist für Lyric 5 abgeschafft (T15) | `opaque type Sqlite;`; `struct Sqlite;` | 5.3 |
+| ZS5 | **`usize` und `isize`** sind eigene Typen, so breit wie ein Zeiger. Sie stehen an der C-Grenze (`size_t`, `uintptr_t`, `ptrdiff_t`, `intptr_t`), bei Adressen und im rohen Speicher (`sizeOf`, `alignOf`, Byte-Anzahlen, Zeigerabstand, `offset`). Längen, Indizes und Bereiche der Sprache bleiben `int`; Hashwerte, Dateigrößen und Zeit bleiben feste 64 Bit. Das hebt „kein `usize`“ in T1f auf | Roher Code und C rechnen in derselben Zahl, auch auf Zielen mit 32 Bit; der Alltag behält vorzeichenbehaftete Längen | `int`/`uint` selbst zeigerbreit (Go, Swift; hebt T1a auf); nur an der C-Grenze (der rohe Speicher bräuchte `as`); auch Längen und Indizes (Rust, Zig) | 5.3 |
+| ZS6, ZS54 | **Weitung nach T1c, bestimmt über den auf allen Zielen garantierten Bereich; `usize` ist mindestens 16 Bit breit.** Still weiten `uint8`, `uint16` → `usize` → `uint64` und `int8`, `int16` → `isize` → `int`; `uint32` → `usize` braucht `as`, ebenso alles andere. `int` bleibt 64 Bit (11, Bare-Metal) | Was auf dem PC übersetzt, übersetzt auf jedem Ziel; kein neuer Mechanismus; 16-Bit-Ziele bleiben möglich | Alias von `uint` auf 64-Bit-Zielen (dieselbe Quelle übersetzte auf kleinen Zielen nicht); Mindestbreite 32 Bit (schließt 16-Bit-Ziele aus) | 5.3 |
+
+### Sichten, Leihe und Orte
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS13 | **Zwei Sichten.** `Slice<T>` liest, `Slice<mut T>` schreibt; schreibend geht still in lesend über, nie umgekehrt. `StringView` ist eine lesende Byte-Sicht, deren Bytes gültiges UTF-8 sind. Damit sind die Bytes eines `string` als lesende Sicht ohne Kopie erreichbar (10 S12d); an der C-Grenze geht die lesende Sicht an `const T *`, die schreibende an `T *`. In der Edition `"5"` ist `Slice<T>` derselbe Typ wie `Slice<mut T>` (07 ZS47) | Unveränderliches lässt sich ohne Kopie herausgeben; eine Signatur sagt, ob sie schreibt; dasselbe Wort wie bei rohen Zeigern | Eine immer schreibbare Sicht (A2 bisher); das Schreibrecht an der Bindung statt am Typ (Swift-Arrays, D) | 5.4 (Edition) |
+| ZS15 | **Geliehenes darf zurückgegeben werden.** Eine geliehene Sicht darf Parameter und lokale Variable sein und zurückgegeben werden; sie darf nicht in einem Feld, einer globalen Variable oder einer Closure stehen. Feste Regel ohne Annotationen: das Ergebnis lebt so lange wie das kürzeste geliehene Argument; aus eigenen lokalen Variablen darf nichts zurückgegeben werden. Verwaltete Sichten bleiben so frei wie bisher. `LYR-SEM0115` fällt, wo eine geliehene Sicht genügt. Der Bau kann ohne die Rückgabe beginnen | Lokale Puffer und C-Speicher werden ohne Kopie lesbar; Text (`trim`, `split`) braucht die Rückgabe | Sichten nur auf GC-Speicher (A2 bisher); Geliehenes nur nach unten; benannte Lebensdauern (Rust `'a`); Flucht legt den Speicher auf die Halde (Go) | 5.4 |
+| ZS16 | **Eine Sicht als Parameter ist geliehen.** Wer sie aufhebt (Feld, globale Variable, Closure), schreibt `keep` vor den Namen; nur verwaltete Sichten passen dort. Der Compiler erkennt den Fall im Rumpf und schlägt die Markierung vor. Felder sind immer verwaltet. Sind alle Argumente verwaltet, ist das Ergebnis es auch (`c.name = line.trim()` bleibt gültig) | Der häufige Fall braucht nichts; der Fehler fällt beim Autor auf statt beim Aufrufer | Unmarkiert = verwaltet, die Leihe markiert (D `scope`); der Compiler leitet es still ab; zwei Typen (C# `Span`/`Memory`) | 5.4 (Edition) |
+| ZS40 | **`keep` steht vor dem Parameternamen** (`keep x: T`), an derselben Stelle wie `&`. Es ist nur in Parameterlisten ein Wort und bleibt als Name erlaubt. Es gehört zur Signatur: ein nachträgliches `keep` bricht Aufrufer; im Interface gilt es für alle Implementierungen, eine Implementierung darf nicht mehr behalten, als ihr Interface sagt; im Funktionstyp steht es vor dem Typ (`fn(keep Slice<int>) -> void`); am Aufruf schreibt man nichts | Liest sich als Satz; sagt wie `&`, wie der Parameter übergeben wird | Das Attribut `@Keep` (Swift `@escaping`); das Wort am Typ, `x: keep Slice<T>` | 5.4 |
+| ZS17 | **Ein Struct ist so geliehen wie sein Inhalt**, ohne Markierung am Typ. (1) Ein geliehener Struct geht nicht in ein Klassenfeld, ein Element eines Halden-Arrays, eine globale Variable, eine Closure oder einen Interface-Wert. (2) `keep` gilt für jeden Parametertyp, auch `T` (`push(keep x: T)`). (3) In einen Ort von außen (`this`, `&x`) darf nur Geliehenes, das aus diesem Ort stammt. (4) Das Ergebnis einer Methode hängt am Inhalt von `this`, nicht an seinem Platz; eine Methode gibt keine Sicht auf eigenen Speicher zurück, der im Wert selbst liegt | Iteratoren und Adapter (Structs, die eine Sicht tragen) dienen beiden Rollen unverändert; ein Struct ist ein Wert und lebt nicht länger als seine Variable | Iteratoren über Geliehenes als Sonderfälle; markierte Struct-Typen, immer geliehen (C# `ref struct`); benannte Lebensdauern | 5.4 |
+| ZS18 | **`&` steht an jeder Bindung:** Parameter, lokale Variable, Schleifenvariable, Muster und Rückgabe — nicht als Typ in Feldern oder Typargumenten. Die Fluchtregeln ZS15 und ZS17 Regel 4 gelten. Behälter der Standardbibliothek bieten Orte an, damit gehen `list[0].a = 7` und `for (&x in list) { x.a = 5; }` ohne Kopie. Die Get/Set-Rückschreibung als allgemeine Form (02 M4) entfällt; ein Behälter ohne Ort meldet den Fehler von M4. `x[k] op= v` (10 M8a-1) bleibt | Lesen und Schreiben ohne Kopie, als Erweiterung von `&` statt eines neuen Zeigertyps; die Begründung der Schreibweise am Parameter (T12) bleibt | Rückschreibung durch den Compiler (get, ändern, set); ein Ort nur innerhalb der Anweisung; `&T` als voller Typ | 5.4 |
+| ZS41 | **Schreibweise von `&` an Bindungen.** `var &p = a[0]` schreibt in den Ort, `let &q = a[1]` liest ihn ohne Kopie; `for (&x in xs)`; `Shape.Circle(&r)`; Rückgabe `fn at(i: int): &T` mit `return &this.items[i];`. Rechts steht ein Ort; der Name bleibt an seinem Ort (`x = 3` schreibt in den Ort, umbinden geht nicht); `var &p` braucht einen schreibbaren Ort; in Schleife und Muster ist `&` schreibbar wie am Parameter; wer einen schreibbaren Ort aus `this` herausgibt, ist eine `mut fn` | `let` und `var` behalten ihre Bedeutung; alle Formen sind im Parser frei | `let &x` immer schreibbar und kein `var &x`; `&` auf beiden Seiten, `var &x = &list[0]` (C#) | 5.4 |
+
+```lyric
+fn sum(xs: Slice<int>): int { … }                         // schaut hin
+fn fill(target: Slice<mut int>, value: int): void { … }   // schreibt
+pub mut fn push(keep x: T): void { … }                    // hebt auf
+pub mut fn at(i: int): &T { return &this.items[i]; }      // gibt einen Ort her
+```
+
+### Reine Daten
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS22 | **`Plain` ist ein erklärtes Merkmal** (`struct P :: [Plain] { … }`), vom Compiler an der Deklaration geprüft. Eigener Speicher (10 ZS19–ZS21) nimmt nur `Plain`; Verweise auf Objekte gehen dort nur über `GcHandle`. Eingebaute Typen haben es von selbst; für fremde Typen ist es per `extend` nachreichbar. Geliehene Sichten sind nie `Plain` | Ein neues Feld bricht an der Deklaration statt weit entfernt; es schließt das Loch in `LYR-SEM0099` bei generischen Funktionen | Vom Compiler abgeleitet (C# `unmanaged`); alles erlaubt, der GC durchsucht eigenen Speicher (D `GC.addRange`); alles in `unsafe` | 5.3 (der Prüfer), 5.4 (Behälter) |
+| ZS58 | **Was `Plain` ist:** Ganzzahlen, Gleitkomma, `bool`, `char`, rohe Zeiger, `Vec`, `Mask`, `GcHandle`; `T[N]`, Tupel und `?T` aus `Plain`; Structs und Enums, die es erklären und nur `Plain`-Felder bzw. `Plain`-Nutzlast haben (Enums mit Nutzlast eingeschlossen). **Nicht:** `string`, `T[]`, `Slice`, `Map`, `List`, Klassen, Interfaces als Wert, Closures, `Error`. Das Layout ist das des Compilers (11 ZS28); ungültige Bitmuster (Enum, `bool`, `char`) sind der Bruch des Nutzers, die Debug-Hilfen prüfen beim Lesen | Ohne Enums mit Nutzlast taugte eigener Speicher nicht für Zustände und Nachrichten | Enums nur ohne Nutzlast | 5.3 |
+
+**Vor dem Bau zu beweisen** (Plan 5.4): ob `std.iter` mit ZS17 auskommt, sonst gilt der markierte Typ als Rückfall; ab welcher Größe die Übergabe als Zeiger lohnt (02 ZS14); die Kosten der Leihsperre (10 ZS19) in `List`.
+
+**Türen.** Ein Besitzer als nicht kopierbarer Struct mit automatischer Freigabe (10 ZS20); Zeiger und Länge als ein Sicht-Parameter, sobald `bindgen` Längenangaben lesen kann (11 ZS4); die Angabe der Lebensdauer an C-Funktionen (Swift `__lifetimebound`, 10 ZS26); ein nie änderbarer Array-Typ, ausgelöst durch das Teilen zwischen Threads (02 ZS23).
 
 ---
 

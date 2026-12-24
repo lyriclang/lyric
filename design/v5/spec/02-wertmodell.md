@@ -90,10 +90,12 @@ fest (M9 damit erledigt). Migration von 4: jedes geschriebene Feld bekommt `var`
   Fehler, wenn `list[0]` das Ergebnis eines `get` ist — mit der Meldung, dass ein `set` fehlt
   (C# CS1612 als Vorbild, ohne C#'s defensive Kopie CS8656). Das Problem betrifft nur Werttypen:
   für eine Klasse liefert `get` die Referenz, und die wurzelt neu.
-- Wie ein Nutzercontainer einen **Ort** liefert, ist Bereich 3/10: Get/Set-Paar mit
-  Rückschreibung durch den Compiler (Swift: `list[0].x = 1` → get, ändern, set) als allgemeine
-  Form; `ref`-Rückgabe über Innenzeiger (L1) als Optimierung mit der Regel „lebt nur bis zum
-  Ende des Statements" (Umallokation).
+- Wie ein Nutzercontainer einen **Ort** liefert: durch die Rückgabe eines Orts (`fn at(i: int): &T`,
+  03 ZS18, seit 2026-12-23). Die Get/Set-Rückschreibung durch den Compiler (Swift) als allgemeine
+  Form **entfällt**; ein Behälter ohne Ort meldet den Fehler von oben. `x[k] op= v` (10 M8a-1)
+  bleibt. *Vorher stand hier: Get/Set-Paar mit Rückschreibung als allgemeine Form, die
+  `ref`-Rückgabe über Innenzeiger (L1) als Optimierung mit der Regel „lebt nur bis zum Ende des
+  Statements“.*
 
 ## M5 — `this` als Referenz: **entschieden** (2026-09-28)
 
@@ -255,6 +257,18 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | A6 | **`for` über einen Struct-Iterator läuft über eine Kopie**; die Variable bleibt stehen (`var r = 0..10; for (i in r) { break; }` lässt `r` bei 0). Ein Klassen-Iterator läuft am Objekt, eine zweite Schleife macht weiter | M7 |
 | M6-1 | Eine **Koroutinen-Methode eines Werttyps hält eine Kopie des Empfängers** vom Aufruf (der Platz des Aufrufers kann vor dem Rumpf weg sein). Ein `mut fn`-Generator auf einem Werttyp ist erlaubt und **warnt**: er ändert die Kopie | M5 |
 | M8a-1 | **`x[k] op= v` und `x[k]++` auf Containern**: Empfänger und Schlüssel werden genau einmal ausgewertet, dann lesen (`Index`), rechnen, schreiben (`IndexSet`) — dasselbe Verhalten wie auf einem Array-Element | M4 |
+
+
+## Review 2026-12-23 — Orte, große Werte, `let` und Arrays (Neuaufriss)
+
+Aus dem Neuaufriss von Speicher und Zeigern (Maintainer, 2026-12-23; Kennungen ZS, siehe 03). Die
+Zeiger und Sichten selbst stehen in 03; hier stehen die Regeln, die das Wertmodell dieses Bereichs
+berühren.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS14 | **Große Werte gehen als Zeiger, wenn niemand sie schreibt.** Die Bedeutung bleibt Wertübergabe. Der Aufrufer übergibt einen Zeiger, wenn er nach fester Regel zeigen kann, dass der Ort während des Aufrufs nicht geschrieben wird: eine lokale, von keiner Closure eingefangene Variable, die nicht im selben Aufruf als `&` übergeben wird, und jeder Zwischenwert; sonst kopiert er wie bisher. Kein zweiter Parametermodus. Nicht für `extern`-Funktionen und `@Export` (dort gilt die C-ABI). Die Größenschwelle wird im Bau gemessen. Gilt für jede Edition | Ein Parameter ist eine `let`-Bindung (M3) und wird nie geschrieben; die Kopie schützt nur vor fremden Schreibern, kein Programm ändert sein Verhalten | Immer als Wert (die Kopie kostet auch im Release); der Compiler entscheidet still ohne feste Regel (Zig bis 0.15, dort als Fehlerquelle wieder entfernt); eine ausdrückliche lesende Leihe in der Signatur (C++ `const T&`, C# `in`, Rust `&T`) zusätzlich | 5.4 |
+| ZS23 | **`let` hält bei Objekten (`T[]`, `List`, Klassen) nur den Namen fest, bei Werten (`T[N]`, Structs) alles** — wie M3. Die Elemente eines Arrays schützt die lesende Sicht (03 ZS13); feste Tabellen sind `T[N]` oder `const`. Ein Lint schlägt bei einer öffentlichen Funktion, die ihren `T[]`-Parameter nur liest, `Slice<T>` vor, bei Text `StringView` | Eine Regel für alle Objekte; kein weiterer Array-Typ | `T[]` liest, `mut T[]` schreibt (zweiter Array-Typ); ein wirklich unveränderlicher Array-Typ — Tür, Auslöser: Teilen zwischen Threads | 5.4 |
 
 ---
 

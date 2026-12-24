@@ -290,6 +290,18 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | A2 | **Eine Implementierung darf den Default eines Parameters wiederholen** — F1 fällt in diesem Teil, die Spec folgt dem Gebauten: der Compiler nahm es immer an, und ein Fall der Suite nutzt es. Eine Implementierung ohne Default erbt den des Interfaces | D5 F1 |
 | A3 | **`++`/`--` nur auf Ganzzahlen**, wie D6 sagt: heute auch auf `float` — ein Inkrement um 1.0 ist kein Schritt zum Nachbarn, und `x += 1.0` sagt, was gemeint ist. Spec 08 §6.1 („a number“) wird „an integer“, der Fall `increment-gives-the-old-or-the-new-value` verliert seinen `float`-Teil. Uhr: M17 S12b | D6 |
 
+
+## Review 2026-12-23 — Interfaces und die neuen Merkmale (Neuaufriss)
+
+Aus dem Neuaufriss von Speicher, Zeigern und Bare Metal (Maintainer, 2026-12-23; Kennungen ZS, siehe
+03). Was Interfaces berührt, steht hier; die Bedeutung steht an der genannten Stelle.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| ZS22 (Konformanz) | **`Plain` ist ein Merkmal wie ein Interface ohne Member**: ein Typ erklärt es in der Konformanzliste (`struct P :: [Plain] { … }`), der Compiler prüft es an der Deklaration; ein fremder Typ bekommt es per `extend Fremd :: [Plain] { }` (D12). Als Constraint ist es gültig (`<T :: [Plain]>`); eingebaute Typen haben es von selbst (03 ZS22, ZS58) | Dieselbe Schreibweise für alles, was ein Typ „ist“; der Fehler steht am Typ | Vom Compiler abgeleitet, ohne Erklärung | 5.3 |
+| ZS40 (Interface) | **`keep` im Interface** gilt für alle Implementierungen; eine Implementierung darf nicht mehr behalten, als ihr Interface sagt | Der Aufrufer kennt nur das Interface | — | 5.4 |
+| ZS32 (Interface) | **`@NoGc` am Interface-Member** gilt für alle Implementierungen; eine Implementierung, die den GC-Heap berührt, ist ein Fehler an ihrer Konformanz (01 ZS32) | Bei einem Aufruf über ein Interface steht das Versprechen dort, wo der Aufruf geprüft wird | — | 5.4 |
+
 ---
 
 **Bereich 4 ist damit vollständig entschieden** (D1–D15, 2026-09-28).
