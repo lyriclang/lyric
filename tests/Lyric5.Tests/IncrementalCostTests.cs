@@ -14,7 +14,7 @@ namespace Lyric5.Tests;
 /// the editor goes — a text the reader has a say on, then the healed text. The numbers go to <c>LYRIC_COST_OUT</c> (a directory) when it is
 /// set. <c>LYRIC_PROOF_PACKAGES</c> adds packages as in <see cref="PackageProofTests"/>.
 /// </summary>
-public class IncrementalCostTests
+public class IncrementalCostTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Packages() => PackageProofTests.Packages();
 
@@ -114,7 +114,7 @@ public class IncrementalCostTests
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "inc_" + Path.GetFileName(package.TrimEnd('/', '\\')).Replace('|', '_') + ".txt"), report.ToString());
         }
-        Console.WriteLine(report.ToString());
+        output.WriteLine(report.ToString());
     }
 
     /// <summary>Which messages stand in a module's file without a home, by code: what keeps the module from being taken in place.</summary>
@@ -153,7 +153,7 @@ public class IncrementalCostTests
         };
         var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
         Assert.True(result.Ir is not null);
-        Console.WriteLine(report.ToString());
+        output.WriteLine(report.ToString());
         if (Environment.GetEnvironmentVariable("LYRIC_COST_OUT") is { Length: > 0 } dir)
         {
             Directory.CreateDirectory(dir);
