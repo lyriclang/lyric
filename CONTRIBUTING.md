@@ -228,7 +228,8 @@ What CI runs:
   the conflict is resolved.
 - **`develop` and `main` after a merge**, and a run started by hand, run everything on every
   Tier 1 platform. A break the selection missed shows there; the run on `develop` is read after
-  every merge, before the next one.
+  every merge, before the next one. A later merge does not cancel that run: it waits, and a still
+  later one takes its place, so one run can cover several merges.
 - A change to the runtime, or one whose tests build native programs, is run on every platform
   by hand before it merges (`gh workflow run ci.yml --ref <branch>`).
 
