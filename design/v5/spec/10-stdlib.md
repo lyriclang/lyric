@@ -768,7 +768,7 @@ mit dem Neuaufriss von 5.3 nach 5.4), **Text**, und die **Geräte** in `std.devi
 | # | Regel | Begründung | Verworfen | Ab |
 |---|---|---|---|---|
 | ZS19 | **Leihsperre.** Ein Behälter zählt offene Leihen; Wachsen, Leeren oder Freigeben mit offener Leihe ist eine Panik an der Stelle, die es verursacht — bei eigenem Speicher auch im Release-Bau und nicht abschaltbar. Dazu ein Übersetzungsfehler, wenn Leihe und Änderung in derselben Funktion am selben Namen stehen; einzelne Zugriffe (`list[0].a = 7`) brauchen keine Sperre. Die Schleifenprüfung (`LYR-RT0016`) geht darin auf. Grenze: eine gespeicherte verwaltete Sicht hat kein Ende; dort bleibt es bei `List` wie bisher (ein verlorener Schreibvorgang, kein Speicherfehler). Gilt für jede Edition | Geliehenes ist als sicher festgelegt (03 ZS1); der Fehler steht dort, wo er entsteht | Nur Iteratoren prüfen (bisher); eine Prüfung bei jedem Zugriff über eine Version (C#); statische Exklusivität (Rust) — geht bei `List` nicht, weil sie eine Klasse mit beliebig vielen Namen ist | 5.4 |
-| ZS20 | **Besitz.** Der Besitzer von eigenem Speicher ist eine Klasse mit `Closeable` und `using let`, wie eine Datei; die Arena ist ein Typ davon. Zugriff nach dem Schließen ist immer eine Panik, geprüft beim Ausleihen, nicht je Element. Der Compiler warnt auch, wenn ein `using`-Wert zurückgegeben wird und wenn ein Objekt mit Besitzer im Feld selbst nie geschlossen wird; Vergessenes gibt das Netz des GC (01 L1, Rückruf nach dem Tod) frei und meldet es im Debug-Bau | Der Mechanismus ist gebaut; mit der Leihsperre kann eine Freigabe keine Leihe ins Leere zeigen lassen | Nur der GC gibt frei; Region oder Arena als einzige Form; nicht kopierbare Structs mit automatischer Freigabe (Rust, Swift `~Copyable`) — Tür | 5.4 |
+| ZS20 | **Besitz.** Der Besitzer von eigenem Speicher ist eine Klasse mit `Closeable` und `using let`, wie eine Datei; die Arena ist ein Typ davon. Zugriff nach dem Schließen ist immer eine Panik, geprüft beim Ausleihen, nicht je Element. Der Compiler warnt auch, wenn ein `using`-Wert zurückgegeben wird und wenn ein Objekt mit Besitzer im Feld selbst nie geschlossen wird; Vergessenes gibt das Netz des GC (01 L1, Rückruf nach dem Tod) frei und meldet es im Debug-Bau *(Stand 2026-12-24: einen Rückruf nach dem Tod gibt es für Lyric-Code nicht, 01 GC4; die Meldung im Debug-Bau ist GC5 **(E)**; ob das Netz freigibt, ist offen)* | Der Mechanismus ist gebaut; mit der Leihsperre kann eine Freigabe keine Leihe ins Leere zeigen lassen | Nur der GC gibt frei; Region oder Arena als einzige Form; nicht kopierbare Structs mit automatischer Freigabe (Rust, Swift `~Copyable`) — Tür | 5.4 |
 | ZS21 | **Woher der Speicher kommt.** Ohne Angabe schöpft ein Behälter mit eigenem Speicher aus der C-Halde; auf Bare Metal gibt es keine Vorgabe, die fehlende Angabe ist dort ein Übersetzungsfehler. Kein stiller Kontext. **Beide Bauweisen werden gebaut und verglichen** (Typparameter mit `AnyAllocator`; Allokator als Wert) nach Tempo, Programmgröße, Signaturen beim Weiterreichen, Fehlermeldungen und Bare Metal; die unterlegene geht vor dem Release wieder heraus. Ein Behälter aus einer Arena zählt für sie als offene Leihe (ZS19), die Arena lässt sich also nicht vor ihm schließen | Der einfache Fall bleibt kurz, der besondere ist sichtbar | Den Allokator immer angeben (Zig); ein stiller Kontext je Aufruf (Odin, Jai) | 5.4 |
 | ZS22 (Behälter) | **Eigener Speicher nimmt nur `Plain`**: ein Behälter mit eigenem Speicher verlangt `T :: [Plain]` (03 ZS22, ZS58); Verweise auf Objekte gehen nur über `GcHandle` | Der Fehler steht am Typ, nicht im fremden Code | Alles erlaubt, der GC durchsucht eigenen Speicher | 5.4 |
 | ZS38 (Behälter) | **Feste Behälter:** `FixedList<T, N>` (`push` paniert bei voll, `tryPush` meldet es) und `FixedMap<K, V, N>` in `std.collections`, mit der Kapazität im Typ (`N` ist ein Wertparameter, 03 KW5); sie gibt es auch am PC. Dazu Arenen über festen Bereichen | Auf einem Chip gibt es keinen GC-Heap (01 ZS38) | Ein kleiner GC zum Einschalten — Tür | 5.5 |
@@ -809,6 +809,22 @@ zeigen, und beim Bau zu bestätigen.
 
 **Offen (Versuche vor dem Bau).** Die Zahl der Stücke auf einem freien Rechner, die Zeiten von
 `parallelMap` danach wiederholt (06, „Vor dem Bau“).
+
+
+## Nachtrag 2026-12-24 — `std.gc`: Zahlen, Speichergrenze, `Weak<T>` (Lyric 5.3)
+
+Aus der Runde „GC-Schnittstelle“ (Maintainer, 2026-12-24; Kennungen GC1–GC5, die Regeln, das
+Beispiel und die Messungen stehen in 01). **Entschieden, Ziel 5.3, nicht gebaut.** **(E)** = mit der
+Empfehlung vorgelegt, nicht einzeln bestätigt. Die Namen der Felder sind vorläufig.
+
+| # | Regel | Ab |
+|---|---|---|
+| GC1 (Fläche) | **`std.gc`:** `gc.stats(): GcStats` (ein Struct, gezählt seit dem Start; **(E)** Sammlungen gesamt, jung, voll; Pausen als Summe, längste, Median, 99 %; Speicher vom Betriebssystem und davon benutzt; Zeiten als `Duration`), `gc.collect()` (eine volle Sammlung), `gc.setHeapLimit(bytes)` (GC2) | 5.3 |
+| GC3 (Fläche) | **`Weak<T>`** in `std.gc`: `Weak<T>.new(object): Weak<T>`, `get(): ?T`; **(E)** nur Klassen (GC4); nicht `Plain` | 5.3 |
+
+**Nicht in der Fläche.** Ein Rückruf beim Tod, eine Warteschlange (Tür), eine weiche Grenze (Tür).
+Die Runden-Messung „vor dem Bau“ (Histogramm der Pausen, Liste der alten schwachen Verweise) steht
+in 01. Auf Chips ohne GC gibt es `std.gc` nicht (01 ZS38).
 
 ---
 
