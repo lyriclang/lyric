@@ -97,7 +97,10 @@ public class PackageProofTests
                 {
                     var set = again.Select(a => comp.Modules.Single(m => m.FullName == a)).ToArray();
                     foreach (var module in set) { types.RemoveFrom(module); de.TakeBack(module.FullName); }
-                    types = new TypeChecker(comp, binding, de, scope: set.ToHashSet(), continuing: types).Check();
+                    var checker = new TypeChecker(comp, binding, de, scope: set.ToHashSet(), continuing: types);
+                    types = checker.Check();
+                    // the passes after the check are given back and run again over the whole program, as the editor's edit has them
+                    Semantics.AfterTheCheckAgain(comp, binding, de, types, checker);
                 }
                 lists = ListsOf(types, de);
                 seatBreaks = types.SeatBreaks;
