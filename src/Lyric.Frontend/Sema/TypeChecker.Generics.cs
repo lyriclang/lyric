@@ -1029,6 +1029,8 @@ public sealed partial class TypeChecker
                 Labels = c.Span.File.IsValid ? [new LabeledSpan(c.Span, $"constraint on '{param.Name}' declared here")] : null,
             });
         }
+        if (met && param.Constraints.Length > 0)
+            _heldUnsettled?.Add((_currentModule, param, arg, new(substitution, ReferenceEqualityComparer.Instance), span));
         return met;
     }
 
