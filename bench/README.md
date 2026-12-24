@@ -228,7 +228,8 @@ read; 797 million instructions to 434.
 Each program in Lyric under its own collector, the same program under `gc = "boehm"`, and the Go twin;
 the wall time (the minimum of the runs) and the peak RSS (the largest, from `wait4`). The pauses come
 with `lyr_gc_stats()` (S9), and with them the plan's ratchet (13 M11 P12): better than Boehm in
-throughput, pauses and RSS, p99 of the pauses under 10 ms with a gibibyte alive.
+throughput, pauses and RSS, p99 of the pauses under 10 ms with a gibibyte alive. The percentiles come from a
+histogram of a fixed size and are within 1.6 % of the pause at their rank (`runtime/src/gc_stats.c`).
 
 Measured 2026-10-16 with the generations of S6 (WSL2 x86-64, the release profile through `zig cc 0.16`,
 Go 1.27; the minimum of 3 runs; the machine busy, a load of 2.3):

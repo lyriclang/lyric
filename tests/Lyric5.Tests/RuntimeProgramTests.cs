@@ -37,6 +37,7 @@ public class RuntimeProgramTests
             data.Add("memory_return", profile, 0, "memory ok\n", []);
             data.Add("old_dies", profile, 0, "old dies ok\n", []);
             data.Add("gc_numbers", profile, 0, "numbers ok\n", []);
+            data.Add("gc_pauses", profile, 0, "pauses ok\n", []);
             data.Add("coro_pace", profile, 0, "coro pace ok\n", []);
             data.Add("coro_park", profile, 0, "coro park ok\n", []);
             data.Add("poll_basic", profile, 0, "poll ok\n", []);

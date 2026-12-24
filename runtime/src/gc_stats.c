@@ -1,18 +1,28 @@
 /* The collector's numbers: every pause, the collections young and full, the heap and what lives
  * in it — for bench/gc, and for hosts once the header is public. One recorder for either
  * collector: the own one records a pause from the stop's request to the restart, Boehm's from its
- * world's stop to its start. Every pause is kept, eight bytes each, so that the percentiles are
- * exact. */
+ * world's stop to its start.
+ *
+ * The pauses are counted in a histogram of a fixed size, so that a program that runs for weeks
+ * does not grow with them. A pause under 32 ns has a bucket of its own, and every power of two
+ * above is divided into 32 buckets of one width. The percentiles are the middle of the bucket
+ * that holds the pause at their rank, never above the longest: within 1/64 (1.6 %) of that pause.
+ * The count, the total, the maximum and the log2 histogram are exact. */
 #include "lyr/gc.h"
 #include "internal.h"
 
 #include <stdatomic.h>
-#include <stdlib.h>
 #include <string.h>
 
+enum {
+    SUB_BITS = 5,
+    SUB = 1 << SUB_BITS,
+    BUCKETS = (64 - SUB_BITS + 1) * SUB, /* the small ones, then 2^5 up to 2^63 */
+};
+
 static atomic_flag guard = ATOMIC_FLAG_INIT;
-static uint64_t *pauses;
-static size_t pause_count, pause_capacity, young_count;
+static uint64_t histogram[BUCKETS];
+static uint64_t pause_count, young_count;
 static uint64_t pause_total, pause_max;
 
 static void take_guard(void) {
@@ -21,18 +31,26 @@ static void take_guard(void) {
 
 static void give_guard(void) { atomic_flag_clear_explicit(&guard, memory_order_release); }
 
+static size_t bucket_of(uint64_t ns) {
+    if (ns < SUB) return (size_t)ns;
+    unsigned power = 63 - (unsigned)__builtin_clzll(ns);
+    return (size_t)(power - SUB_BITS + 1) * SUB + (size_t)((ns >> (power - SUB_BITS)) & (SUB - 1));
+}
+
+/* The shortest pause of a bucket, and how many lengths it holds. */
+static uint64_t bucket_start(size_t bucket, uint64_t *width) {
+    if (bucket < SUB) {
+        *width = 1;
+        return bucket;
+    }
+    unsigned shift = (unsigned)(bucket / SUB) - 1;
+    *width = (uint64_t)1 << shift;
+    return (uint64_t)(SUB + bucket % SUB) << shift;
+}
+
 void lyr_gc_record_pause(uint64_t ns, int young) {
     take_guard();
-    if (pause_count == pause_capacity) {
-        size_t capacity = pause_capacity ? pause_capacity * 2 : 1024;
-        uint64_t *grown = realloc(pauses, capacity * sizeof *grown);
-        if (grown != NULL) {
-            pauses = grown;
-            pause_capacity = capacity;
-        }
-    }
-    /* without room the pause still counts, only its place among the percentiles is lost */
-    if (pause_count < pause_capacity) pauses[pause_count] = ns;
+    histogram[bucket_of(ns)]++;
     pause_count++;
     young_count += young != 0;
     pause_total += ns;
@@ -40,33 +58,39 @@ void lyr_gc_record_pause(uint64_t ns, int young) {
     give_guard();
 }
 
-static int ascending(const void *a, const void *b) {
-    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
-    return x < y ? -1 : x > y;
+/* The pause at a rank, counted from 0 in ascending order; the guard is held. */
+static uint64_t pause_at(uint64_t rank) {
+    uint64_t seen = 0;
+    for (size_t i = 0; i < BUCKETS; i++) {
+        seen += histogram[i];
+        if (seen > rank) {
+            uint64_t width, start = bucket_start(i, &width);
+            uint64_t middle = start + width / 2;
+            return middle < pause_max ? middle : pause_max;
+        }
+    }
+    return pause_max;
 }
 
 void lyr_gc_stats(LyrGcStats *out) {
     memset(out, 0, sizeof *out);
     take_guard();
-    size_t kept = pause_count < pause_capacity ? pause_count : pause_capacity;
-    uint64_t *sorted = kept > 0 ? malloc(kept * sizeof *sorted) : NULL;
-    if (sorted != NULL) memcpy(sorted, pauses, kept * sizeof *sorted);
     out->collections = pause_count;
     out->young = young_count;
     out->full = pause_count - young_count;
     out->pause_total_ns = pause_total;
     out->pause_max_ns = pause_max;
-    give_guard();
-    if (sorted != NULL) {
-        qsort(sorted, kept, sizeof *sorted, ascending);
-        out->pause_p50_ns = sorted[(kept - 1) / 2];
-        out->pause_p99_ns = sorted[(kept - 1) * 99 / 100];
-        for (size_t i = 0; i < kept; i++) {
-            size_t bucket = 63 - (size_t)__builtin_clzll(sorted[i] | 1);
-            if (bucket < sizeof out->pause_log2 / sizeof out->pause_log2[0]) out->pause_log2[bucket]++;
-        }
-        free(sorted);
+    if (pause_count > 0) {
+        out->pause_p50_ns = pause_at((pause_count - 1) / 2);
+        out->pause_p99_ns = pause_at((pause_count - 1) * 99 / 100);
     }
+    for (size_t i = 0; i < BUCKETS; i++) {
+        if (histogram[i] == 0) continue;
+        uint64_t width, start = bucket_start(i, &width);
+        size_t power = 63 - (size_t)__builtin_clzll(start | 1); /* a bucket lies within one */
+        if (power < sizeof out->pause_log2 / sizeof out->pause_log2[0]) out->pause_log2[power] += histogram[i];
+    }
+    give_guard();
     out->heap_bytes = lyr_gc_heap_size();
     out->live_bytes = lyr_gc_live_bytes();
 }
@@ -74,6 +98,7 @@ void lyr_gc_stats(LyrGcStats *out) {
 int64_t lyr_gc_stat(int64_t which) {
     if (which == LYR_GC_STAT_RESET) {
         take_guard();
+        memset(histogram, 0, sizeof histogram);
         pause_count = young_count = 0;
         pause_total = pause_max = 0;
         give_guard();
