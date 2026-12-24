@@ -41,7 +41,7 @@ public static class IncrementalCheck
 
         var file = compilation.AstOf(module).Span.File;
         var before = Print(module, types);
-        var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain);
+        var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain, module);
 
         // the new text is read to see what it is; the old one is put back where the edit is refused before the tree is given, so that what the
         // model says of places is still the text it was made of
@@ -93,7 +93,7 @@ public static class IncrementalCheck
 
         var changed = new Queue<ModuleSymbol>();
         if (Print(module, types) != before) changed.Enqueue(module);
-        if (ModuleFingerprint.Registry(compilation, binding, types, toolchain) != registryBefore)
+        if (ModuleFingerprint.Registry(compilation, binding, types, toolchain, module) != registryBefore)
             return new(types, checkedModules.Count, total, "the extension blocks of the program changed");
 
         // the dependents of the modules whose interface changed; theirs are checked in turn

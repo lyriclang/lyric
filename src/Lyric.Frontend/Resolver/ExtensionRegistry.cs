@@ -26,6 +26,16 @@ public sealed class ExtensionRegistry
         BuildIndex();
     }
 
+    /// <summary>Puts the blocks after the first <paramref name="keepFirst"/> in the order <paramref name="key"/> says, and builds the index again: the
+    /// order a whole run writes them in, which lookups of methods go through.</summary>
+    internal void Sort(int keepFirst, Func<ExtensionBlock, (int Phase, int Module, int Sequence)> key)
+    {
+        var tail = _blocks.Skip(keepFirst).OrderBy(key).ToList();
+        _blocks.RemoveRange(keepFirst, _blocks.Count - keepFirst);
+        _blocks.AddRange(tail);
+        BuildIndex();
+    }
+
     /// <summary>Takes out the blocks of a module that are not in <paramref name="kept"/>, and builds the index again.</summary>
     internal void RemoveFromExcept(ModuleSymbol module, ISet<ExtensionBlock> kept)
     {
@@ -70,6 +80,11 @@ public sealed class ExtensionRegistry
 /// <see cref="Target"/> is set in pass 3 (null when unresolvable).</summary>
 public sealed class ExtensionBlock
 {
+    /// <summary>Where the resolver wrote the block in a run: the phase (the declarations, the inline arrays, the implied conformances) and the
+    /// place in it. A whole run writes the blocks in the order of these by module.</summary>
+    internal int Phase { get; set; }
+    internal int Sequence { get; set; }
+
     public ExtendDecl Decl { get; internal set; }
     public ModuleSymbol Module { get; }
     public SymbolTable MethodScope { get; } // the FunctionSymbols of the extend methods, for the body check and cross-calls

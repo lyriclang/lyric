@@ -43,6 +43,9 @@ public class PackageProofTests(Xunit.Abstractions.ITestOutputHelper output)
 
     internal static Project OpenForTests(string package) => Open(package);
 
+    /// <summary>The directory a package is in, and the program in it after a <c>|</c> when it has one.</summary>
+    internal static string RootOf(string package) => (package == "std" ? StdPackage() : package).Split('|')[0];
+
     private static Project Open(string package)
     {
         if (package == "std") package = StdPackage();
