@@ -121,8 +121,9 @@ public class PoolAndSignalTests
         })!;
         try
         {
-            Assert.Equal("ready", Line(program));
-            Assert.Equal("closed", Line(program));
+            var output = new ProgramOutput(program);
+            Assert.Equal("ready", output.Line());
+            Assert.Equal("closed", output.Line());
             using (var kill = Process.Start("kill", $"-USR1 {program.Id}")!)
             {
                 kill.WaitForExit();
@@ -131,18 +132,11 @@ public class PoolAndSignalTests
             Assert.True(program.WaitForExit(10_000), "the program did not end");
             // ended by the signal: no "still here", and the exit is the signal's, not 0
             Assert.NotEqual(0, program.ExitCode);
-            Assert.DoesNotContain("still here", program.StandardOutput.ReadToEnd());
+            Assert.DoesNotContain("still here", output.Rest());
         }
         finally
         {
             if (!program.HasExited) program.Kill();
         }
-    }
-
-    private static string? Line(Process program)
-    {
-        var read = program.StandardOutput.ReadLineAsync();
-        Assert.True(read.Wait(TimeSpan.FromSeconds(30)), "no line within 30 s");
-        return read.Result;
     }
 }
