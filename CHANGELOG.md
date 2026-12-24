@@ -49,10 +49,6 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
 
 ### Fixed
 
-- **`?.` calls a method that returns nothing:** `counter?.reset();` ended in `LYR-ICE0002`. The method is called when
-  there is a value, its arguments evaluated only then. Where the call stands as a value it is a `?void`, which says
-  whether there was one, as the specification has it.
-
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
