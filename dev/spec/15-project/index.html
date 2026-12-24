@@ -104,7 +104,7 @@ is refused (<code>LYR-PKG0002</code>).</li>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/56da1c74b35aba7f9541e9671d02e9685e6046db/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/b16be69c53eedad674b85576d1ef566222932943/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
@@ -402,10 +402,13 @@ integer type; a <code>#define</code>'s integer of the type C gives the literal �
 or <code>uint</code> with an <code>l</code> —, so that it goes where C's <code>int</code> goes; its string as <code>string</code>. A name
 that is a word of Lyric or a builtin type's name gets a <code>_</code> after it: <code>string</code> as <code>string_</code>.</p>
 </li>
-<li><p>What it cannot write — a union, a bit field, a struct with one, a function-like macro, a
-<code>static inline</code> function, a variable, a declaration that needs one of them — is <strong>left out</strong>,
+<li><p>What it cannot write — a union, a bit field, a struct with one, a struct C lays out another
+way than <code>@Layout(C)</code> would lay out its fields (another size, alignment or field offset for the
+target: packed, or an alignment raised), a function-like macro, a <code>static inline</code> function, a
+variable, a declaration that needs one of them — is <strong>left out</strong>,
 and the module's last lines list each by its name, its file and line, and why; a <code>#define</code>
-with an empty body — an include guard — is passed over. No lint looks at the module
+with an empty body — an include guard — is passed over. A pointer to a left-out struct is a
+<code>Ptr&lt;void&gt;</code>. No lint looks at the module
 (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>): it is written by the toolchain, as a dependency's
 modules are written by others.</p>
 </li>

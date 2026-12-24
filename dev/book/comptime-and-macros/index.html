@@ -100,7 +100,8 @@ machine:</p>
 <li><strong>No I/O or ambient state (<code>LYR-CT0003</code>)</strong>: compile-time code cannot print, read files via
 <code>std.fs</code>, check the clock, read environment variables, or spawn tasks.</li>
 <li><strong>No captured locals or global mutation (<code>LYR-SEM0100</code>)</strong>: a <code>comptime</code> block cannot read locals
-from the surrounding runtime function or mutate module globals.</li>
+from the surrounding runtime function or mutate module globals. Nor can it call anything with a
+type parameter of that function, as <code>sizeOf&lt;T&gt;()</code>: the block runs once, not once per instance.</li>
 <li><strong>Value types only (<code>LYR-SEM0100</code>)</strong>: the result of a <code>comptime</code> expression must be a value type
 — integers, floats, <code>bool</code>, <code>char</code>, <code>string</code>, arrays, tuples, structs, enums (including recursive
 enums via <code>Box&lt;T&gt;</code>), or optionals of those. Class instances, slices/views, closures, and

@@ -162,7 +162,9 @@ lifetimes:</p>
 <ul>
 <li><strong><code>Ptr.of(&amp;place)</code></strong>: takes a pointer to a mutable local <code>var</code>, a <code>var</code> struct field, or an array
 element <code>&amp;xs[i]</code> (must not outlive the storage).</li>
-<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>.</li>
+<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>. <code>Ptr.of</code>, <code>read</code>, <code>write</code> and <code>alloc</code>
+take only what C holds (<code>LYR-SEM0099</code>): the collector does not look into C's memory. In a generic function the type is
+checked at each instance, and the error names the call that chose it.</li>
 <li><strong><code>p.offset(n)</code> / <code>p.cast&lt;U&gt;()</code></strong>: advances by <code>n</code> elements of <code>T</code>, or reinterprets as <code>Ptr&lt;U&gt;</code>.</li>
 <li><strong><code>p.address()</code> / <code>Ptr&lt;T&gt;.fromAddress(addr)</code></strong>: converts to/from a raw <code>uint</code> address (<code>address()</code>
 is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>
@@ -303,6 +305,10 @@ exposes them under <code>@name/</code> paths (add them cleanly with <code>lyric 
 <span class="kw">[native]</span>
 <span class="ty">sources</span> = [<span class="str">"@raylib/src/rcore.c"</span>, <span class="str">"@raylib/src/utils.c"</span>]
 <span class="ty">include</span> = [<span class="str">"@raylib/src"</span>]</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>A program and its C are compiled for the baseline CPU of the target, so what is built on a new
+machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
+itself — <code>__attribute__((target(&quot;avx2&quot;)))</code> on the function that uses them, after a check at run
+time that the processor has them.</p>
 <h2 id="bindings-from-headers-lyric-bindgen">Bindings from headers (<code>lyric bindgen</code>)<a class="heading-anchor" href="#bindings-from-headers-lyric-bindgen" aria-label="Link to this section">#</a></h2>
 <p>Rather than transcribing hundreds of <code>extern &quot;C&quot;</code> declarations by hand, let the build generate a
 target-accurate module from a C header:</p>
@@ -313,7 +319,10 @@ target-accurate module from a C header:</p>
 <p><code>bindgen</code> maps <code>const char *</code> to <code>?CStr</code>, <code>T *</code> to <code>?Ptr&lt;T&gt;</code>, C structs to <code>@Layout(C)</code> structs
 with <code>var</code> fields, function pointers to <code>extern &quot;C&quot; fn(...)</code>, enums to integer constants, and simple
 numeric/string <code>#define</code>s to constants, while listing unsupported constructs (unions, bitfields,
-<code>static inline</code> functions, function-like macros) in a comment at the bottom.</p>
+<code>static inline</code> functions, function-like macros) in a comment at the bottom. A struct C lays out
+another way than <code>@Layout(C)</code> would — packed, or with a raised alignment — is listed there too; the
+C compiler is asked for each struct's size, alignment and field offsets. A pointer to it is a
+<code>?Ptr&lt;void&gt;</code>.</p>
 <h2 id="custom-builds-build.lyr-and-exporting-to-c-lib">Custom builds (<code>build.lyr</code>) and exporting to C (<code>--lib</code>)<a class="heading-anchor" href="#custom-builds-build.lyr-and-exporting-to-c-lib" aria-label="Link to this section">#</a></h2>
 <ul>
 <li><strong>Build scripts (<code>build.lyr</code>)</strong>: place a <code>build.lyr</code> at the package root importing <code>std.build</code>

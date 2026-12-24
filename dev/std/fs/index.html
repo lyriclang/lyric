@@ -59,6 +59,8 @@
 (<a href="../../std/fs/#fn.lines">lines</a>); what a path names (<a href="../../std/fs/Metadata/">Metadata</a>, <a href="../../std/fs/#fn.metadata">metadata</a>, <a href="../../std/fs/#fn.exists">exists</a>); directories and their entries
 (<a href="../../std/fs/#fn.createDir">createDir</a>, <a href="../../std/fs/#fn.removeDir">removeDir</a>, <a href="../../std/fs/#fn.readDir">readDir</a>, <a href="../../std/fs/DirEntry/">DirEntry</a>); and operations built from those —
 <a href="../../std/fs/#fn.createDirAll">createDirAll</a>, <a href="../../std/fs/#fn.removeAll">removeAll</a>, <a href="../../std/fs/#fn.copy">copy</a>, <a href="../../std/fs/#fn.walk">walk</a>, <a href="../../std/fs/#fn.tempDir">tempDir</a>, <a href="../../std/fs/#fn.tempFile">tempFile</a>.</p>
+<p>A path with a NUL byte names nothing here: every function that takes a path refuses it
+(<code>InvalidInput</code>), and <a href="../../std/fs/#fn.exists">exists</a> answers <code>false</code>, as the system would read it to that byte only.</p>
 <p>Where a scheduler runs, every call on a file runs on the program's I/O pool (std.io's): a few
 threads, started at the first use, do the system's call while the running task is parked, and
 the thread it runs on goes on with the other tasks; where no scheduler runs, the call runs on the

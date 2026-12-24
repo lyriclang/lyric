@@ -1394,14 +1394,14 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/13-abi/">13-abi</a></td>
 <td>an extern declaration that cannot cross into C</td>
-<td>An <code>extern</code> function names an ABI other than &quot;C&quot;, a symbol that is no C name, type parameters, <code>throws</code>, a place parameter, or a parameter or return type that does not cross into C; a bare <code>...</code> with no parameter before it, or a variadic argument of a type that does not cross; a C function type, <code>extern &quot;C&quot; fn(…)</code>, whose parameters or result do not cross, that throws, or that names another ABI; a <code>Callback</code> whose type is no C function's, or has no userdata <code>Ptr&lt;void&gt;</code> as its first or last parameter; a <code>GcHandle</code> of a value that is no object of a class; <code>@Layout</code> stands where C cannot lay the type out, or in another form than <code>@Layout(C)</code> or an integer type; or a variant is given an integer outside an enum with <code>@Layout</code>, one that is no integer literal, one its integer type does not hold, or one another variant already is.</td>
+<td>An <code>extern</code> function names an ABI other than &quot;C&quot;, a symbol that is no C name, type parameters, <code>throws</code>, a place parameter, or a parameter or return type that does not cross into C; a bare <code>...</code> with no parameter before it, or a variadic argument of a type that does not cross; a C function type, <code>extern &quot;C&quot; fn(…)</code>, whose parameters or result do not cross, that throws, or that names another ABI; a <code>Callback</code> whose type is no C function's, or has no userdata <code>Ptr&lt;void&gt;</code> as its first or last parameter; a <code>GcHandle</code> of a value that is no object of a class; a value C does not hold moved into or out of C's memory, also by an instance of a generic function; <code>@Layout</code> stands where C cannot lay the type out, or in another form than <code>@Layout(C)</code> or an integer type; or a variant is given an integer outside an enum with <code>@Layout</code>, one that is no integer literal, one its integer type does not hold, or one another variant already is.</td>
 </tr>
 <tr>
 <td>LYR-SEM0100</td>
 <td>E</td>
 <td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
 <td>a 'comptime' form that cannot be evaluated while compiling</td>
-<td>A 'comptime' expression, 'comptime if' or 'comptime for' asks for something the compiler cannot compute and keep as a constant: a result that is no literal (an object of a class), a read of 'this' or of a local of the enclosing function, an assignment to anything it does not bind itself, a 'comptime for' over something other than an array, a 'comptime if' with a 'let' condition or with arms of two types.</td>
+<td>A 'comptime' expression, 'comptime if' or 'comptime for' asks for something the compiler cannot compute and keep as a constant: a result that is no literal (an object of a class), a read of 'this' or of a local of the enclosing function, a call whose type is a parameter of the enclosing declaration, an assignment to anything it does not bind itself, a 'comptime for' over something other than an array, a 'comptime if' with a 'let' condition or with arms of two types.</td>
 </tr>
 <tr>
 <td>LYR-SEM0101</td>

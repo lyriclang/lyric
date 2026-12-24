@@ -779,9 +779,13 @@ zone or the name is none (empty, absolute, with <code>..</code>); <code>Zone.fro
 <code>Zone.fromPosix(name, tz)</code> (a POSIX TZ string, <code>CET-1CEST,M3.5.0,M10.5.0/3</code>, <code>EST5EDT</code>,
 <code>&lt;+0330&gt;-3:30</code>; the offsets west-positive as POSIX writes them; daylight time without an
 offset one hour ahead, without a rule the US rule) take data of one's own; <code>Zone.local()</code> is
-<code>TZ</code> where set (a name of the database, else a POSIX string), else <code>/etc/localtime</code>, else UTC.
-<code>name()</code>, <code>isFixed()</code>, <code>offsetAt(instant)</code>, <code>infoAt(instant)</code> — <code>ZoneInfo { offset, isDst, abbreviation }</code> —; <code>offset()</code> of a zone of the database is its offset now. Two zones are
-equal by name and kind.</li>
+<code>TZ</code> where set (a name of the database, else a POSIX string), else <code>/etc/localtime</code>, else the
+zone set in a system that keeps it in no file (Windows), else UTC. That system zone is named
+<code>Local</code> and holds this year's rule only — the offsets of standard and daylight time and the
+days the clocks change, its abbreviations those offsets —, so a date of a year with other
+rules may be off by the difference. <code>name()</code>, <code>isFixed()</code>, <code>offsetAt(instant)</code>,
+<code>infoAt(instant)</code> — <code>ZoneInfo { offset, isDst, abbreviation }</code> —; <code>offset()</code> of a zone of the
+database is its offset now. Two zones are equal by name and kind.</li>
 <li><strong>A moment in a zone.</strong> <code>instant.toDateTime(zone)</code> takes the offset in force at the moment.
 <code>DateTime.of(date, time, zone)</code> resolves a local time: once, it is that moment; in the hour
 the clocks fall back, it is the earlier of the two moments; in the hour they spring forward,
@@ -868,6 +872,9 @@ wrong before (<a href="../../spec/06-errors/">06 §7</a>).</li>
 at its first error, a loop that leaves it early closes it (<a href="../../spec/07-statements/">07 §2</a> rule 7),
 and so does <code>close()</code>. After its end or an error it gives no more; after <code>close()</code> a call
 throws <code>Closed</code>, and what it had read ahead is not given.</li>
+<li><strong>A path holds no NUL byte.</strong> The system reads a path to its first one, so every function of
+<code>std.fs</code> that takes a path — the next section's too — refuses such a path (<code>InvalidInput</code>)
+before the system sees it, and <code>exists</code> answers <code>false</code>: nothing is made, removed or read.</li>
 </ol>
 <h2 id="directories">Directories<a class="heading-anchor" href="#directories" aria-label="Link to this section">#</a></h2>
 <p><code>std.fs</code> (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 O5</a>; M8b S7a, S7b): what a path names, the directories and

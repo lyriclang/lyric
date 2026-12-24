@@ -81,7 +81,9 @@ the local time types, and the footer's rule for the years beyond.</p>
 <section class="member" id="method.local">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> local(): <span class="ty">Zone</span></code></pre>
 <p>Returns the system's own zone: <code>TZ</code> where set (a name of the database, or a POSIX string),
-else <code>/etc/localtime</code>, else UTC — on Windows, which has no database, UTC.</p>
+else <code>/etc/localtime</code>, else on Windows the zone set in the system, else UTC.</p>
+<p>The zone read from Windows is named <code>Local</code> and holds this year's rule: the two offsets and
+the days the clocks change. A date of a year with other rules can be off by the difference.</p>
 </section>
 <section class="member" id="method.name">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> name(): <span class="ty">string</span></code></pre>

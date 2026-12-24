@@ -129,6 +129,8 @@ third
 false</code></pre>
 <p><code>tempDir()</code> and <code>tempFile()</code> create unique temporary paths under the OS temp directory (<code>os.tempDir()</code>);
 nothing removes them automatically, so clean them up with <code>removeAll</code> or <code>remove</code>.</p>
+<p>A path with a NUL byte is refused by every function that takes one (<code>InvalidInput</code>; <code>exists</code> answers <code>false</code>):
+the system would read it to that byte and open another file than the one the program checked.</p>
 <h3 id="streaming-lines-and-handling-ioerror">Streaming lines and handling <code>IoError</code><a class="heading-anchor" href="#streaming-lines-and-handling-ioerror" aria-label="Link to this section">#</a></h3>
 <p>For large files, avoid loading everything into memory at once. <code>lines(path)</code> returns a <code>FileLinesIter</code>
 (<code>Iterator &amp; Closeable</code>), which streams UTF-8 lines lazily and closes its file handle automatically

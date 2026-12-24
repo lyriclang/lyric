@@ -140,6 +140,11 @@ three lines: write it on three. The rule is in the specification, <code>14-cli.m
 <code>lyric toolchain remov</code> <code>did you mean 'remove'?</code>. Where nothing is near, the message stays as it was.</li>
 <li><strong>A bare <code>lyric</code> says a few lines, not sixty:</strong> the version, the eight verbs a day's work starts with, and where the rest
 is. <code>lyric help</code> and <code>lyric --help</code> still print every verb and option.</li>
+<li><strong>On Windows <code>Zone.local()</code> is the system's zone, not UTC:</strong> where <code>TZ</code> is not set, it takes the offsets and the days
+the clocks change from the system, so <code>Instant.now().toDateTime(Zone.local())</code> shows the wall clock. The zone is named
+<code>Local</code> and holds this year's rule; a date of a year with other rules can be off by the difference. A <code>TZ</code> that names
+a zone of the database still cannot be read there (Windows has none) and now gives the system's zone instead of UTC. A
+program that counted on UTC takes <code>Zone.utc</code>.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
@@ -208,6 +213,45 @@ expanded, and the rename used to leave every one of them; the editor says so.</p
 <li><p><strong><code>?.</code> calls a method that returns nothing:</strong> <code>counter?.reset();</code> ended in <code>LYR-ICE0002</code>. The method is called when
 there is a value, its arguments evaluated only then. Where the call stands as a value it is a <code>?void</code>, which says
 whether there was one, as the specification has it.</p>
+</li>
+<li><p><strong><code>std.compress</code> no longer writes wrong data for input that hardly compresses:</strong> at levels 1 to 9, a block stored
+uncompressed that was not the first of its stream was copied from a shifted place in the window — by one byte, or by
+the length of the match that ended the block. The stream was valid and decompressed to other bytes, with no error
+(raw DEFLATE has no checksum; zlib and gzip readers report the mismatch). <strong>Data compressed this way is damaged and
+has to be compressed again from its source.</strong></p>
+</li>
+<li><p><strong>A field that holds a list of a type without <code>Debug</code> compiles again:</strong> a class with <code>var items: ?List&lt;?Work&gt;</code>,
+where <code>Work</code> has a field of function type (and so no <code>debug()</code>), ended in <code>LYR-ICE0002</code> (<code>call to 'debug' on '?Work'</code>), or in <code>LYR-ICE0001</code> with the IR verifier on. It happened when the holder was checked before <code>Work</code>:
+declared above it, or <code>Work</code> coming from another module. The program never has to ask for a debug text.</p>
+</li>
+<li><p><strong>A program built with zig runs on every machine of its target:</strong> <code>lyric build</code> named no CPU to zig for the
+machine it ran on — also where <code>--target</code> named that machine's own target —, so the program used every
+instruction of the builder's processor (AVX, AVX2, BMI) and ended on an older one with an illegal instruction.
+Programs are now built for the target's baseline CPU in every profile, and so is the runtime where the toolchain
+compiles it itself. <strong>Rebuild what you ship.</strong> On a recent processor the measured benchmarks changed by less
+than a tenth either way; two that allocate much got faster. <strong>C of your own that uses vector extensions no longer
+compiles without asking for them</strong>: give the function <code>__attribute__((target(&quot;avx2&quot;)))</code>, or a build script's
+library <code>.flags(&quot;-mavx2&quot;)</code>. gcc and clang built for the baseline already.</p>
+</li>
+<li><p><strong>A generic function no longer stores objects in C memory:</strong> <code>alloc&lt;T&gt;</code>, <code>Ptr.of</code>, <code>read</code> and <code>write</code> were held to
+what C holds only where the type was written out. With <code>T = Node</code> through a generic function the program compiled,
+the collector freed the object behind the pointer and the program read whatever took its place. It is now
+<code>LYR-SEM0099</code> at the call that asks for the instance. A program that did this, on purpose or not, no longer compiles.</p>
+</li>
+<li><p><strong><code>bindgen</code> no longer writes a packed or over-aligned struct as an ordinary one:</strong> <code>#pragma pack</code>,
+<code>__attribute__((packed))</code> and <code>aligned(…)</code> were lost, and the binding read and wrote the fields at other places than
+C's. A struct whose size, alignment or field offsets for the target differ from those of its <code>@Layout(C)</code> struct is
+now left out and listed with the reason; a pointer to it stays a <code>?Ptr&lt;void&gt;</code>. A program that used such a struct no
+longer compiles. Translating them is separate work.</p>
+</li>
+<li><p><strong>A NUL byte no longer cuts a path off in <code>std.fs</code>:</strong> the system reads a path to its first NUL byte, so
+<code>&quot;made.txt\0.png&quot;</code> named <code>made.txt</code>, and a program that looked at the extension opened another file than it had
+checked. Every function of <code>std.fs</code> that takes a path now throws <code>IoError</code> with <code>InvalidInput</code> for one, and <code>exists</code>
+answers <code>false</code>.</p>
+</li>
+<li><p><strong><code>comptime</code> of a call about a type parameter is an error, not a compiler crash:</strong> <code>comptime sizeOf&lt;T&gt;()</code>, or a
+generic helper called with <code>T</code>, inside a generic function ended with <code>LYR-ICE0002</code>. A site is evaluated once, not for
+each instance, so it is now <code>LYR-SEM0100</code> at the call; without <code>comptime</code> the call does what it says.</p>
 </li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>

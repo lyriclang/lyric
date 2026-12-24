@@ -373,7 +373,8 @@ it to measure elapsed durations.</li>
 <code>ofEpochMillis</code>, <code>epochSecs</code>, <code>epochMillis</code>, <code>since</code>, <code>+ Duration</code>, <code>toDateTime(zone)</code>).</li>
 <li><code>Date</code>, <code>Time</code>, <code>DateTime</code>, and <code>Zone</code> — proleptic Gregorian dates (<code>Date.of</code>, <code>Date.parse</code>,
 <code>dayOfWeek</code>, <code>plusDays</code>), times of day, and time zones (<code>Zone.utc</code>, <code>Zone.fixed(offset)</code>,
-<code>Zone.load(&quot;Europe/Berlin&quot;)</code>, <code>Zone.local()</code>).</li>
+<code>Zone.load(&quot;Europe/Berlin&quot;)</code>, <code>Zone.local()</code>). <code>Zone.local()</code> is <code>TZ</code> where set, else the system's
+zone; on Windows that is this year's rule, and <code>Zone.load</code> has no database to read there.</li>
 </ul>
 <p><code>DateTime.format(pattern)</code> and <code>DateTime.parseWith(pattern, text, zone = Zone.utc)</code> use UTS #35
 patterns (<code>yyyy</code>, <code>MM</code>, <code>MMM</code>, <code>MMMM</code>, <code>dd</code>, <code>HH</code>, <code>hh</code>, <code>mm</code>, <code>ss</code>, <code>SSS</code>, <code>a</code>, <code>EEE</code>, <code>Z</code> for
