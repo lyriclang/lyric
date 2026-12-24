@@ -25,8 +25,35 @@ public sealed class SourceManager
     {
         var id = AddVirtual(displayName, text);
         _files[id.Value - 1] = _files[id.Value - 1] with { Origin = new Synthesized(at, label, notes) };
+        Index(id, at.File);
+        _byName[displayName] = id;
         return id;
     }
+
+    /// <summary>What <see cref="AddSynthesized"/> does, but a file of the same name that was let go (<see cref="Retire"/>) is written again
+    /// instead of a new one added: a file written for a place that is declared again over and over does not make the manager grow.</summary>
+    public FileId ReuseSynthesized(string displayName, string text, Span at, string label, IReadOnlyList<DiagnosticNote>? notes = null)
+    {
+        if (!_byName.TryGetValue(displayName, out var id) || _files[id.Value - 1].Origin is not null)
+            return AddSynthesized(displayName, text, at, label, notes);
+        Update(id, text);
+        _files[id.Value - 1] = _files[id.Value - 1] with { Origin = new Synthesized(at, label, notes) };
+        Index(id, at.File);
+        return id;
+    }
+
+    private readonly Dictionary<string, FileId> _byName = new();
+    private readonly Dictionary<FileId, List<FileId>> _writtenFor = new();
+
+    private void Index(FileId written, FileId forFile)
+    {
+        if (!_writtenFor.TryGetValue(forFile, out var list)) _writtenFor[forFile] = list = new();
+        if (!list.Contains(written)) list.Add(written);
+    }
+
+    /// <summary>The synthesized files that were written for places of <paramref name="file"/>, those let go not among them.</summary>
+    public IReadOnlyList<FileId> WrittenFor(FileId file) =>
+        _writtenFor.TryGetValue(file, out var list) ? list.Where(f => _files[f.Value - 1].Origin is { } o && o.At.File == file).ToList() : [];
 
     /// <summary>The offset of a line and column (1-based, as the diagnostics count), or -1 for a
     /// line the file does not have; a column past the line's end is clamped to the text.</summary>
@@ -52,6 +79,8 @@ public sealed class SourceManager
     {
         var fork = new SourceManager();
         fork._files.AddRange(_files);
+        foreach (var (name, id) in _byName) fork._byName[name] = id;
+        foreach (var (file, list) in _writtenFor) fork._writtenFor[file] = [.. list];
         return fork;
     }
 
@@ -108,7 +137,11 @@ public sealed class SourceManager
     public void MoveOrigin(FileId id, Span at)
     {
         var entry = _files[id.Value - 1];
-        if (entry.Origin is { } origin) _files[id.Value - 1] = entry with { Origin = origin with { At = at } };
+        if (entry.Origin is { } origin)
+        {
+            _files[id.Value - 1] = entry with { Origin = origin with { At = at } };
+            Index(id, at.File);
+        }
     }
 
     public string GetText(FileId id)

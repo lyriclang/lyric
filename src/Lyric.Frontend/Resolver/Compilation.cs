@@ -722,12 +722,12 @@ public sealed class Compilation
         var places = new Dictionary<Span, Span>();
         foreach (var (before, after) in map) places.TryAdd(before.Span, after.Span);
         var moves = new List<(FileId File, Span At)>();
-        for (var id = 1; id <= _sm.FileCount; id++)
-            if (_sm.OriginOf(new FileId(id)) is { } made && made.At.File == old.Span.File)
-            {
-                if (!places.TryGetValue(made.At, out var now)) return "a block the resolver wrote was asked for at a place the trees do not share";
-                moves.Add((new FileId(id), now));
-            }
+        foreach (var id in _sm.WrittenFor(old.Span.File))
+        {
+            var made = _sm.OriginOf(id)!.Value;
+            if (!places.TryGetValue(made.At, out var now)) return "a block the resolver wrote was asked for at a place the trees do not share";
+            moves.Add((id, now));
+        }
         foreach (var (file, at) in moves) _sm.MoveOrigin(file, at);
 
         var seen = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
@@ -821,17 +821,14 @@ public sealed class Compilation
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         binding.Unbind(gone);
-        // the files the resolver wrote for the module's types stood for places of the old text
-        var file = _asts[module].Span.File;
-        var written = new List<FileId>();
-        for (var id = 1; id <= _sm.FileCount; id++)
-            if (_sm.OriginOf(new FileId(id)) is { } made && made.At.File == file) written.Add(new FileId(id));
+        // the files the resolver wrote for the module's types stood for places of the old text: they are let go, and the run writes the ones it
+        // needs again into them
+        foreach (var id in _sm.WrittenFor(_asts[module].Span.File)) _sm.Retire(id);
         module.Members.Clear();
         module.Declaration = parsed;
         _asts[module] = parsed;
         _loaded[module] = parsed;
         resolver.Run(new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module }, others);
-        foreach (var id in written) _sm.Retire(id);
     }
 
     /// <summary>

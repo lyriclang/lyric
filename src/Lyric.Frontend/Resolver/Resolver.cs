@@ -329,7 +329,7 @@ public sealed class Resolver
                     });
                     continue;
                 }
-                var id = _sm.AddSynthesized($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
+                var id = AddBlockFile($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
                     request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
                 var parsed = new Parser(_sm, id, _de).ParseModule();
                 foreach (var synthesized in parsed.Declarations)
@@ -337,6 +337,10 @@ public sealed class Resolver
             }
         }
     }
+
+    /// <summary>A file for a block the resolver writes: in a run for one module the file of the same name from before is written again.</summary>
+    private FileId AddBlockFile(string name, string text, Span at, string label) =>
+        _pool is null ? _sm.AddSynthesized(name, text, at, label) : _sm.ReuseSynthesized(name, text, at, label);
 
     /// <summary>The family's compiler-written interfaces among the parents of <paramref name="iface"/>,
     /// through the whole chain, each with the listed node it came by.</summary>
@@ -405,7 +409,7 @@ public sealed class Resolver
                 if (request.Node is not null) taken.Add(request.Node);
                 continue;
             }
-            var id = _sm.AddSynthesized($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
+            var id = AddBlockFile($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
                 request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
             var parsed = new Parser(_sm, id, _de).ParseModule();
             foreach (var synthesized in parsed.Declarations)

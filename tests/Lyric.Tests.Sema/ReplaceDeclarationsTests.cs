@@ -182,12 +182,11 @@ public class ReplaceDeclarationsTests
         ("c", "import app.b { make };\npub fn run(): int { return make().x + make().twice(); }\n"),
     ];
 
-    private static void MembersEdit(string text, bool mayFallBack = false)
+    private static void MembersEdit(string text)
     {
         var carried = Build(Members);
         var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
         var fresh = Build(Members.Select(m => m.Name == "a" ? (m.Name, text) : m).ToArray());
-        if (mayFallBack && !done.Done) return;
         Assert.True(done.Done, "fell back: " + done.Fallback);
         carried.Types = done.Types;
         Assert.Equal(Said(fresh), Said(carried));
@@ -202,9 +201,78 @@ public class ReplaceDeclarationsTests
     public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_the_field_is_renamed()
         => MembersEdit(Members[0].Text.Replace("pub x: int", "pub z: int").Replace("this.x", "this.z"));
 
+    private static readonly (string Name, string Text)[] Inside =
+    [
+        ("a", "pub struct P { pub x: int,\n    pub fn twice(): int { return this.x * 2; } }\n"),
+        Members[1], Members[2],
+    ];
+
     [Fact]
-    public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_a_method_changes_its_head()
-        => MembersEdit(Members[0].Text.Replace("fn twice(): int", "fn twice(k: int): int"), mayFallBack: true);
+    public void A_module_that_reaches_a_type_only_through_a_call_says_what_a_fresh_check_says_when_a_method_in_the_body_changes_its_head()
+    {
+        var carried = Build(Inside);
+        var text = Inside[0].Text.Replace("fn twice(): int", "fn twice(k: int): int");
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+        Assert.True(done.Done, "fell back: " + done.Fallback);
+        carried.Types = done.Types;
+        var fresh = Build(Inside.Select(m => m.Name == "a" ? (m.Name, text) : m).ToArray());
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Equal(Sizes(fresh), Sizes(carried));
+        Assert.Contains("LYR-", Said(carried));      // c calls twice() with no argument: the edit gave it a message
+    }
+
+    [Fact]
+    public void A_method_of_an_extend_block_that_changes_its_head_is_checked_whole_for_the_reason_that_the_blocks_changed()
+    {
+        var carried = Build(Members);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"),
+            Members[0].Text.Replace("fn twice(): int", "fn twice(k: int): int"), "t");
+        Assert.Equal("the extension blocks of the program changed", done.Fallback);
+    }
+
+    [Fact]
+    public void The_blocks_of_the_registry_are_in_the_order_of_a_fresh_run_after_edits_of_declarations_and_blocks()
+    {
+        var basis = new (string, string)[]
+        {
+            ("a", "pub interface Shown :: [Display] { }\npub struct P :: Shown { pub x: int }\nextend P { pub fn twice(): int { return this.x * 2; } }\npub struct Q { pub y: int }\n"),
+            ("b", "import app.a { P, Q };\nextend Q { pub fn one(): int { return 1; } }\n"),
+        };
+        string Order(Built b) => string.Join("\n", b.Comp.Extensions.Blocks.Select(x => x.Module.FullName + ":" + Lyric.Sema.NodeText.Of(x.Decl.Target)));
+        string[] texts =
+        [
+            basis[0].Item2.Replace("pub y: int", "pub y: string"),
+            basis[0].Item2.Replace("pub struct Q { pub y: int }\n", "pub struct R { pub z: int }\npub struct Q { pub y: int }\n"),
+            basis[0].Item2,
+        ];
+        var carried = Build(basis);
+        foreach (var text in texts)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+            if (!done.Done) { carried = Build(new (string, string)[] { ("a", text), basis[1] }); continue; }
+            carried.Types = done.Types;
+            var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
+            Assert.Equal(Order(fresh), Order(carried));
+        }
+    }
+
+    [Fact]
+    public void A_module_declared_again_a_hundred_times_holds_the_files_it_held_after_the_first()
+    {
+        var text = "pub interface Shown :: [Display] { }\npub struct P :: Shown { pub x: int }\npub struct Q :: [Equatable] { pub y: int }\n";
+        var carried = Build([("a", text), ("b", "import app.a { P };\npub fn f(p: P): int { return p.x; }\n")]);
+        var variants = new[] { text, text.Replace("pub x: int", "pub x: int, pub w: int") };
+        int Files() => carried.Sm.FileCount;
+        var after = -1;
+        for (var i = 0; i < 100; i++)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), variants[i % 2], "t");
+            Assert.True(done.Done, "fell back: " + done.Fallback);
+            carried.Types = done.Types;
+            if (i == 1) after = Files();
+        }
+        Assert.Equal(after, Files());
+    }
 
     [Fact]
     public void A_member_that_is_not_there_is_unknown_and_one_that_is_private_is_not_visible_and_the_message_follows_the_edit()
