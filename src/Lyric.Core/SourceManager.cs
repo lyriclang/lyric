@@ -97,6 +97,13 @@ public sealed class SourceManager
         _files[id.Value - 1] = new FileEntry { Path = old.Path, Text = text, LineStarts = starts.ToArray(), Origin = old.Origin };
     }
 
+    /// <summary>Takes the origin off a file that was written for a place of another: it was written for text that is no longer there.</summary>
+    public void Retire(FileId id)
+    {
+        if (!id.IsValid || id.Value > _files.Count) return;
+        _files[id.Value - 1] = _files[id.Value - 1] with { Origin = null };
+    }
+
     /// <summary>Says where a synthesized file was written for, when that place moved.</summary>
     public void MoveOrigin(FileId id, Span at)
     {

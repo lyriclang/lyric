@@ -27,6 +27,22 @@ public sealed class SymbolTable
 
     public IReadOnlyList<Symbol> Symbols => _ordered;
 
+    /// <summary>Takes the symbols out that <paramref name="drop"/> says, the others stay in their order.</summary>
+    internal void Remove(Func<Symbol, bool> drop)
+    {
+        var kept = _ordered.Where(s => !drop(s)).ToList();
+        Clear();
+        foreach (var symbol in kept) TryDeclare(symbol);
+    }
+
+    /// <summary>Takes every name out: the table stays the object it is and is declared into again.</summary>
+    internal void Clear()
+    {
+        _byName.Clear();
+        _ordered.Clear();
+        _overloads = null;
+    }
+
     /// <summary>Declares a symbol. Returns false when the name is already taken in THIS scope;
     /// the first symbol then stays.
     ///

@@ -26,6 +26,12 @@ public sealed class ExtensionRegistry
         BuildIndex();
     }
 
+    /// <summary>Takes out the blocks of a module that are not in <paramref name="kept"/>, and builds the index again.</summary>
+    internal void RemoveFromExcept(ModuleSymbol module, ISet<ExtensionBlock> kept)
+    {
+        if (_blocks.RemoveAll(b => ReferenceEquals(b.Module, module) && !kept.Contains(b)) > 0) BuildIndex();
+    }
+
     /// <summary>Takes out the blocks a module declared and builds the index again. A block another module asked the
     /// standard library for (an inline array's) is that library's and stays.</summary>
     public void RemoveFrom(ModuleSymbol module)
@@ -67,11 +73,11 @@ public sealed class ExtensionBlock
     public ExtendDecl Decl { get; internal set; }
     public ModuleSymbol Module { get; }
     public SymbolTable MethodScope { get; } // the FunctionSymbols of the extend methods, for the body check and cross-calls
-    public FunctionSymbol[] Methods { get; }
+    public FunctionSymbol[] Methods { get; internal set; }
     public TypeSymbol? Target { get; set; }
 
     /// <summary>The block's own type parameters, declared in <see cref="MethodScope"/>.</summary>
-    public GenericParamSymbol[] Generics { get; init; } = [];
+    public GenericParamSymbol[] Generics { get; internal set; } = [];
 
     /// <summary>The target as a type, <c>List&lt;T&gt;</c> with the block's own parameters; resolved
     /// by the sema on first use. <c>null</c> until then and for a plain target.</summary>
@@ -103,7 +109,23 @@ public sealed class ExtensionBlock
 
     /// <summary>Synthesized unasked — the <c>Debug</c> every type gets where it can. The
     /// sema checks it muted and withdraws it where the fields give no rendering.</summary>
-    public bool IsImplicit { get; init; }
+    public bool IsImplicit { get; internal set; }
+
+    /// <summary>Takes the block for a declaration again: what the check found out about it is forgotten, the resolver's targets are set again.</summary>
+    internal void Refill(ExtendDecl decl, FunctionSymbol[] methods, GenericParamSymbol[] generics, bool implicitly)
+    {
+        Decl = decl;
+        Methods = methods;
+        Generics = generics;
+        IsImplicit = implicitly;
+        Target = null;
+        TargetType = null;
+        IsConstructorTarget = false;
+        IsBlanketTarget = false;
+        FixationBindings = null;
+        UnboundParameters = null;
+        OpenParameters = null;
+    }
 
     public ExtensionBlock(ExtendDecl decl, ModuleSymbol module, SymbolTable methodScope, FunctionSymbol[] methods)
     {
