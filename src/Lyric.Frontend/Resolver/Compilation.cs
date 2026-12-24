@@ -680,6 +680,8 @@ public sealed class Compilation
         // other modules hold what a use of such a function expanded, made of the nodes of its body: those nodes must stay
         if (Sema.NodeText.HasExpanded(old, types.IsMetaDefault)) return "the module has a function that is expanded where it is used";
         if (Sema.NodeText.Skeleton(loaded) != Sema.NodeText.Skeleton(parsed)) return "the declarations differ";
+        // an import written in a body is the resolver's to bind and to count (a module that imports std.thread says what the program is): the body's own
+        if (!AllImports(loaded).Select(Sema.NodeText.Of).SequenceEqual(AllImports(parsed).Select(Sema.NodeText.Of))) return "an import written in a function body changed";
 
         // The resolver took the conformances it writes blocks for off the lists of a type's interfaces; the new tree has them taken off in the same
         // places (the declarations are the same, so are the blocks)
@@ -762,6 +764,16 @@ public sealed class Compilation
         binding.Retarget(old.Span.File, map);
         foreach (var (before, after) in map)
             if (binding.Resolve(before) is { } bound) binding.Bind(after, bound);
+        // what the old trees were bound to is not asked again, and held by the table it would keep the old trees alive: every edit would leave one behind
+        var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Node>([old, loaded]);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (!gone.Add(n)) continue;
+            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
+        }
+        binding.Unbind(gone);
         if (documentation is not null) Documentation.Absorb(documentation);
         foreach (var (taken, given) in documented)
             if (Documentation.Of(taken) is { } doc) Documentation.Record(given, doc);

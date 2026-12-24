@@ -6,7 +6,11 @@ using Lyric.Resolver;
 namespace Lyric.Sema;
 
 /// <summary>What <see cref="IncrementalCheck.Apply"/> did: the results to go on with, how many modules it checked of how many there are,
-/// and, when it could not do it, why — the caller then checks the whole program.</summary>
+/// and, when it could not do it, why — the caller then checks the whole program. Where the edit is refused before the module is given its
+/// new tree (the declarations differ, the text is broken outside a body, the module cannot be swapped) the program is as it was, the source
+/// text of the file included, and the model may still be asked about places; where the fallback comes after the swap (the registry of
+/// extension blocks changed, more than half of the modules depend on it) the model is made of the new tree and the old results are not
+/// to be used again.</summary>
 public sealed record IncrementalResult(TypeResult Types, int Checked, int Total, string? Fallback, IReadOnlyList<Diagnostic>? Reader = null)
 {
     /// <summary>What the reader says of the new text of the edited file: the syntax errors of the text as it is now, whatever the check
@@ -36,21 +40,26 @@ public static class IncrementalCheck
         IncrementalResult Fallback(string why) => new(types, 0, total, why);
 
         var file = compilation.AstOf(module).Span.File;
-        var hadErrors = diagnostics.HasErrors;
         var before = Print(module, types);
         var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain);
 
-        // the text of the file is the new one from here on, whatever comes of it
+        // the new text is read to see what it is; the old one is put back where the edit is refused before the tree is given, so that what the
+        // model says of places is still the text it was made of
+        var oldText = compilation.Sources.GetText(file);
         compilation.Sources.Update(file, newText);
         var reader = new DiagnosticEngine(compilation.Sources);
         var read = ParsedModule.Parse(compilation.Sources, file, reader);
         var parsed = read.Ast;
         var said = reader.Diagnostics.ToArray();
-        IncrementalResult Broken(string why) => new(types, 0, total, why, said);
+        IncrementalResult Refused(string why)
+        {
+            compilation.Sources.Update(file, oldText);
+            return said.Length > 0 ? new(types, 0, total, why, said) : Fallback(why);
+        }
         // a text the reader has a say on is taken in place when what it says lies in function bodies and the declarations are the same text:
         // the way a text is while it is typed in
-        if (said.Length > 0 && !InBodies(parsed, said)) return Broken("the new text has messages of the reader outside the bodies of functions");
-        if (compilation.TryReplaceBodies(module, parsed, binding, types, read.Documentation) is { } refused) return said.Length > 0 ? Broken(refused) : Fallback(refused);
+        if (said.Length > 0 && !InBodies(parsed, said)) return Refused("the new text has messages of the reader outside the bodies of functions");
+        if (compilation.TryReplaceBodies(module, parsed, binding, types, read.Documentation) is { } refused) return Refused(refused);
         // what the reader said of the old text is gone; the declarations it could not read are the new text's
         diagnostics.TakeBackReader(file);
         diagnostics.ReplaceUnparsed(file, reader.UnparsedSpans);
@@ -98,7 +107,7 @@ public static class IncrementalCheck
         }
 
         // the passes that read the whole program, for the modules that were checked again
-        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, checkedModules.Select(m => m.FullName).ToHashSet(), hadErrors);
+        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!);
         return new(types, checkedModules.Count, total, null, said);
     }
 

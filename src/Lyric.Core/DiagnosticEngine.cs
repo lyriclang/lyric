@@ -18,8 +18,6 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     /// checked again can take back what it said (<see cref="TakeBack"/>).</summary>
     public Func<string?>? HomeOf { get; set; }
 
-    /// <summary>The module a diagnostic belongs to where no check is running: the passes that read the whole program after the check
-    /// (the rules, the thrown types, the warnings) say what they say about a place, and the place is a module's.</summary>
     /// <summary>What the next reports belong to, as a pass of its own (the warnings): a pass that is run or left out as a whole can take
     /// back all it said (<see cref="TakeBackLayer"/>).</summary>
     public string? Layer { get; set; }
@@ -33,10 +31,9 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
+    /// <summary>The module a diagnostic belongs to where no check is running: the passes that read the whole program after the check
+    /// (the rules, the thrown types, the warnings) say what they say about a place, and the place is a module's.</summary>
     public Func<Span, string?>? HomeFor { get; set; }
-
-    /// <summary>When set, only what a module it accepts says is kept: a pass that reads the whole program is run again for a few modules.</summary>
-    public Func<string, bool>? HomeFilter { get; set; }
 
     /// <summary>Takes back what the check of <paramref name="module"/> said: a diagnostic goes when no other module's check said it too
     /// and nothing outside a module's check did (the parser's, the resolver's); what other modules' checks said stays. Says how many went.</summary>
@@ -148,7 +145,6 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         // twice checks the written node twice, and its one mistake is one.
         // (and the module that says it now is one more that does)
         var home = HomeOf?.Invoke() ?? HomeFor?.Invoke(diagnostic.Span) ?? NoHome;
-        if (HomeFilter is { } accepts && (home == NoHome || !accepts(home))) return;
         var said = _diagnostics.FindIndex(d => Same(d, diagnostic));
         if (said >= 0)
         {

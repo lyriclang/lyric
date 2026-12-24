@@ -42,11 +42,11 @@ public static class Semantics
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            new SemaRules(compilation, binding, types, de, singleProgram).Run();
+            Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram).Run());
             cancellation.ThrowIfCancellationRequested();
             // Marked propagation and coverage; whether an element covers a thrown type is
             // the checker's conformance question, asked where the site stands.
-            new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run();
+            Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
             cancellation.ThrowIfCancellationRequested();
             Warnings(compilation, binding, de, types);
         }
@@ -66,6 +66,16 @@ public static class Semantics
     }
 
     private const string WarningLayer = "warnings";
+    private const string RulesLayer = "rules";
+    private const string ExceptionLayer = "exceptions";
+
+    private static void Layered(DiagnosticEngine de, string layer, Action run)
+    {
+        var previous = de.Layer;
+        de.Layer = layer;
+        try { run(); }
+        finally { de.Layer = previous; }
+    }
 
     /// <summary>The name of the module a place is in; a synthesized file belongs to the module of the place it was written for.</summary>
     public static Func<Span, string?> HomeByFile(Compilation compilation)
@@ -80,28 +90,23 @@ public static class Semantics
         };
     }
 
-    /// <summary>The passes after the check again, for some modules: they read the whole program, and what the modules in
-    /// <paramref name="modules"/> say is what is kept. What they said before is gone: their check took it back, whoever said it. Warnings
-    /// are said only of a program without errors: a program that has errors now that it had none has all its warnings taken back, and one
-    /// that has none now that it had some has them said for every module.</summary>
-    /// <param name="hadErrors">Whether the program had errors when the passes last ran over all of it.</param>
-    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker,
-        IReadOnlySet<string> modules, bool hadErrors)
+    /// <summary>The passes after the check again, after some modules were checked again. They read the whole program, and what one module
+    /// says can hang on the body of another (a warning for a function nothing calls any more, the thrown types of a callee, what a
+    /// <c>close</c> does), so what they said before is all taken back, whichever module it is said of, and they say it again for every one.</summary>
+    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker)
     {
         if (types.NestingExceeded) return;
+        de.TakeBackLayer(RulesLayer);
+        de.TakeBackLayer(ExceptionLayer);
+        de.TakeBackLayer(WarningLayer);
         var previousFor = de.HomeFor;
-        var previousFilter = de.HomeFilter;
         de.HomeFor = HomeByFile(compilation);
         try
         {
-            de.HomeFilter = modules.Contains;
-            new SemaRules(compilation, binding, types, de, singleProgram: true).Run();
-            new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run();
-            if (de.HasErrors) { de.HomeFilter = previousFilter; de.TakeBackLayer(WarningLayer); return; }
-            // no errors: the warnings of the modules checked again, or of all of them where the program had errors before
-            if (hadErrors) de.HomeFilter = previousFilter;
+            Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true).Run());
+            Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
             Warnings(compilation, binding, de, types);
         }
-        finally { de.HomeFilter = previousFilter; de.HomeFor = previousFor; }
+        finally { de.HomeFor = previousFor; }
     }
 }

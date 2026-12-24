@@ -74,13 +74,11 @@ public class ReplaceBodiesTests
         b.Types.RemoveFrom(m); b.De.TakeBack(m.FullName);
         var checker = new TypeChecker(b.Comp, b.Binding, b.De, scope: again, continuing: b.Types);
         b.Types = checker.Check();
-        Semantics.AfterTheCheckAgain(b.Comp, b.Binding, b.De, b.Types, checker, new HashSet<string> { m.FullName }, hadErrors: false);
+        Semantics.AfterTheCheckAgain(b.Comp, b.Binding, b.De, b.Types, checker);
         return (null, 1);
     }
 
     private static string[] Sizes(Built b) => b.Types.OriginReport().OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}").ToArray();
-
-    private static (string[] Programs, string Why)? Dummy => null;
 
     private static void Equal((string Name, string Text)[] edited, string module, string text, bool expectRefusal = false)
     {
@@ -128,7 +126,88 @@ public class ReplaceBodiesTests
         Assert.Equal(other, Said(b));
     }
 
-[Fact]
+    // What a warning of one module hangs on can be the body of another: the edit of the one is the edit of what is said of the other.
+    private static void SaysWhatAFreshCheckSays((string Name, string Text)[] basis, string module, string text, string code)
+    {
+        var carried = Build(basis);
+        var before = Said(carried);
+        var (refused, _) = Edit(carried, module, text);
+        Assert.True(refused is null, "refused: " + refused);
+        var fresh = Build(basis.Select(p => p.Name == module ? (p.Name, text) : p).ToArray());
+        Assert.Equal(Said(fresh), Said(carried));
+        // the edit changed what the program says of the code (the case is not one that proves nothing)
+        Assert.NotEqual(code is "" ? before : Mentions(before, code), code is "" ? Said(carried) : Mentions(Said(carried), code));
+    }
+
+    private static string Mentions(string said, string code) => string.Join("\n", said.Split('\n').Where(l => l.Contains(code)));
+
+    private static readonly (string Name, string Text)[] Called =
+    [
+        ("b", "fn helper(): int { return 1; }\npub fn keep(): int { return 2; }\n"),
+        ("a", "import app.b { helper, keep };\npub fn run(): int {\n    return helper() + keep();\n}\n"),
+    ];
+
+    [Fact]
+    public void A_function_whose_only_call_an_edit_of_another_module_takes_away_is_said_to_be_unused()
+    {
+        SaysWhatAFreshCheckSays(Called, "a", "import app.b { helper, keep };\npub fn run(): int {\n    return keep();\n}\n", "LYR-SEM0201");
+    }
+
+    [Fact]
+    public void A_function_that_an_edit_of_another_module_calls_is_no_longer_said_to_be_unused()
+    {
+        var basis = Called.Select(p => p.Name == "a" ? (p.Name, "import app.b { helper, keep };\npub fn run(): int {\n    return keep();\n}\n") : p).ToArray();
+        SaysWhatAFreshCheckSays(basis, "a", Called[1].Text, "LYR-SEM0201");
+    }
+
+    // a program is one that starts threads by what is imported, and an import in a body counts: such an edit is the resolver's, and the swap does not take it
+    [Fact]
+    public void An_import_written_in_a_body_is_not_taken_in_place_for_it_changes_what_is_said_of_the_other_modules()
+    {
+        var basis = new[]
+        {
+            ("g", "var hits = 0;\npub fn bump(): int { hits = hits + 1; return hits; }\n"),
+            ("t", "pub fn f(): int {\n    return 1;\n}\n"),
+        };
+        var b = Build(basis);
+        var (refused, _) = Edit(b, "t", "pub fn f(): int {\n    import std.thread { Thread };\n    return 1;\n}\n");
+        Assert.Equal("an import written in a function body changed", refused);
+    }
+
+    [Fact]
+    public void A_wrapper_is_said_to_leave_its_handle_open_when_an_edit_of_another_module_takes_the_close_out_of_its_close()
+    {
+        var basis = new[]
+        {
+            ("res", "pub class Handle :: [Closeable] { pub fn close(): void { } }\npub fn open(): Handle { return Handle { }; }\npub class Wrap :: [Closeable] {\n    pub h: Handle,\n    pub fn close(): void {\n        this.h.close();\n    }\n}\npub fn wrap(h: Handle): Wrap { return Wrap { h = h }; }\n"),
+            ("user", "import app.res { Wrap, wrap, open };\npub fn go(): void {\n    using let w = wrap(open());\n}\n"),
+        };
+        SaysWhatAFreshCheckSays(basis, "res", basis[0].Item2.Replace("this.h.close();", "let _ = 1;"), "LYR-SEM0144");
+    }
+
+    [Fact]
+    public void An_edit_that_is_refused_before_the_swap_leaves_the_text_of_the_file_as_it_was()
+    {
+        var b = Build(Program);
+        var was = b.Sm.GetText(b.Files["lib"]);
+        var (refused, _) = Edit(b, "lib", Program[0].Text + "pub fn added(): int { return 3; }\n");
+        Assert.NotNull(refused);
+        Assert.Equal(was, b.Sm.GetText(b.Files["lib"]));
+    }
+
+    [Fact]
+    public void Edits_in_bodies_leave_no_binding_of_an_old_tree_behind()
+    {
+        var b = Build(Program);
+        var texts = new[] { Program[0].Text.Replace("return a;", "return a + 1;"), Program[0].Text };
+        var counts = new List<int>();
+        for (var i = 0; i < 20; i++) { Assert.Null(Edit(b, "lib", texts[i % 2]).Refused); counts.Add(b.Binding.Count); }
+        // the same text, the same number of bindings, however many edits came between
+        Assert.Equal(counts[2], counts[18]);
+        Assert.Equal(counts[3], counts[19]);
+    }
+
+    [Fact]
     public void An_edit_that_gives_the_program_an_error_and_one_that_takes_it_away_have_the_warnings_of_every_module_go_and_come()
     {
         var b = Build(Program);

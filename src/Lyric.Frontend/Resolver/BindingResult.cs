@@ -17,6 +17,12 @@ public sealed class BindingResult
 
     public void Bind(Node node, Symbol symbol) => _bindings[node] = symbol;
 
+    /// <summary>Takes the nodes of a tree that was replaced out of the table (in this compilation's own; a cached parent's are not touched).</summary>
+    internal void Unbind(IEnumerable<Node> nodes)
+    {
+        foreach (var node in nodes) _bindings.Remove(node);
+    }
+
     public Symbol? Resolve(Node node) =>
         _bindings.TryGetValue(node, out var s) ? s : _parent?.Resolve(node);
 

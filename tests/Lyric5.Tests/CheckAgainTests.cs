@@ -140,12 +140,11 @@ public class CheckAgainTests
                 if (again.Length > 0)
                 {
                     var modules = again.Select(a => comp.Modules.Single(m => m.FullName == "app." + a)).ToArray();
-                    var hadErrors = de.HasErrors;
                     foreach (var module in modules) { types.RemoveFrom(module); de.TakeBack(module.FullName); }
                     var checker = new TypeChecker(comp, binding, de, scope: modules.ToHashSet(), continuing: types);
                     types = checker.Check();
                     // what the passes after the check said of these modules has them as its home, so it was taken back too
-                    Semantics.AfterTheCheckAgain(comp, binding, de, types, checker, modules.Select(m => m.FullName).ToHashSet(), hadErrors);
+                    Semantics.AfterTheCheckAgain(comp, binding, de, types, checker);
                 }
                 lists = ListsOf(types, de);
                 seatBreaks = types.SeatBreaks;
