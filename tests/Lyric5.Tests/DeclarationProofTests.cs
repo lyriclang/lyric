@@ -233,6 +233,7 @@ public class DeclarationProofTests
         }
     }
 
+    private static int Every => int.TryParse(Environment.GetEnvironmentVariable("LYRIC_CENSUS_EVERY"), out var s) && s > 0 ? s : 1;
     private static int Seed => int.TryParse(Environment.GetEnvironmentVariable("LYRIC_PROOF_SEED"), out var s) ? s : 1;
     private static int Steps => int.TryParse(Environment.GetEnvironmentVariable("LYRIC_PROOF_STEPS"), out var s) ? s : 8;
 
@@ -292,5 +293,82 @@ public class DeclarationProofTests
         var driven = Drive(package, control: true, Math.Min(Steps, 4));
         Assert.True(driven.Taken > 0, "nothing was taken in place\n" + driven.Report);
         Assert.True(driven.Mismatches > 0, "the control found no difference\n" + driven.Report);
+    }
+
+    private sealed class CheckClock : ICompilerProgress
+    {
+        private long _started;
+        public TimeSpan Check;
+        public void BeginPhase(Phase phase, string detail = "") { if (phase == Phase.Check) _started = System.Diagnostics.Stopwatch.GetTimestamp(); }
+        public void UpdateDetail(string detail) { }
+        public void EndPhase(TimeSpan? elapsedOverride = null) { if (_started != 0) { Check += System.Diagnostics.Stopwatch.GetElapsedTime(_started); _started = 0; } }
+        public void ReportPhase(Phase phase, string detail, TimeSpan elapsed) { }
+    }
+
+    /// <summary>What an edit of declarations of every module of a package does: four kinds (a function added, a type added, the first public function renamed,
+    /// the first function taken away), each from the program as it was; which are taken in place and why not, and how long they take next to the check of
+    /// the whole. Nothing is compared here (the proof above does that); the numbers go to <c>LYRIC_COST_OUT</c>.</summary>
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void Fallbacks_by_reason_and_the_time_of_an_edit_of_declarations(string package)
+    {
+        var dir = CopyOf(package);
+        try
+        {
+            var project = Open(dir + Suffix(package));
+            var whole = new CheckClock();
+            _ = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), Lyric5.Build.Pipeline.CheckOptions(project) with { Progress = whole });
+            var report = new StringBuilder();
+            var reasons = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+            var times = new List<double>();
+            var stopped = "";
+            var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+            {
+                CheckAgain = (comp, binding, de, types) =>
+                {
+                    var own = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)
+                        && Under(comp.Sources.GetPath(comp.AstOf(m).Span.File), dir)).OrderBy(m => m.FullName, StringComparer.Ordinal).Where((_, i) => i % Every == 0).ToArray();
+                    foreach (var m in own)
+                    {
+                        var file = comp.AstOf(m).Span.File;
+                        var original = comp.Sources.GetText(file);
+                        var tree = comp.AstOf(m);
+                        var fn = tree.Declarations.OfType<Lyric.AST.FunctionDecl>().FirstOrDefault(f => f.Visibility == Lyric.AST.VisibilityWord.Pub && f.Body is not null);
+                        var any = tree.Declarations.OfType<Lyric.AST.FunctionDecl>().FirstOrDefault(f => f.Name != "main" && f.Body is not null);
+                        var kinds = new List<(string Kind, string Text)>
+                        {
+                            ("function added", original + "\npub fn zzfadd(): int { return 1; }\n"),
+                            ("type added", original + "\npub struct ZzTadd { pub v: int }\n"),
+                        };
+                        if (fn is not null) kinds.Add(("function renamed", original[..fn.NameSpan.Start] + fn.Name + "Zz" + original[fn.NameSpan.End..]));
+                        if (any is not null) kinds.Add(("function taken away", original[..any.Span.Start] + original[any.Span.End..]));
+                        foreach (var (kind, text) in kinds)
+                        {
+                            var t = System.Diagnostics.Stopwatch.StartNew();
+                            var done = IncrementalCheck.Apply(comp, binding, de, types, m, text, "census");
+                            var ms = t.Elapsed.TotalMilliseconds;
+                            var why = done.Fallback ?? "taken in place";
+                            if (!reasons.TryGetValue($"{kind}: {why}", out var l)) reasons[$"{kind}: {why}"] = l = [];
+                            l.Add(m.FullName);
+                            if (done.Fallback is null) times.Add(ms);
+                            if (done.Fallback is not null && comp.Sources.GetText(file) == text) { stopped = $"after {kind} in {m.FullName}: {done.Fallback}"; return done.Types; }
+                            types = done.Types;
+                            var back = IncrementalCheck.Apply(comp, binding, de, types, m, original, "census");
+                            if (back.Fallback is not null && comp.Sources.GetText(file) == original) { stopped = $"the way back after {kind} in {m.FullName}: {back.Fallback}"; return back.Types; }
+                            if (back.Fallback is not null) { stopped = $"the way back after {kind} in {m.FullName}: {back.Fallback}"; return back.Types; }
+                            types = back.Types;
+                        }
+                    }
+                    return types;
+                },
+            };
+            _ = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+            report.AppendLine($"{package}: check of the whole {whole.Check.TotalMilliseconds:F0} ms; edits taken in place {times.Count}");
+            if (times.Count > 0) { times.Sort(); report.AppendLine($"time of an edit taken in place: min {times[0]:F0}, median {times[times.Count / 2]:F0}, 90th {times[times.Count * 9 / 10]:F0}, max {times[^1]:F0} ms"); }
+            foreach (var (reason, modules) in reasons) report.AppendLine($"  {modules.Count,4} x {reason}{(modules.Count < 4 ? " (" + string.Join(", ", modules) + ")" : "")}");
+            if (stopped.Length > 0) report.AppendLine("  stopped " + stopped);
+            Write(package, "census", report);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 }

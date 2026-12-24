@@ -582,8 +582,9 @@ public sealed class Resolver
 
     private FunctionSymbol Fn(object container, FunctionDecl fn, VisibilityWord word)
     {
-        var symbol = Take(container, "F:" + Sema.NodeText.Skeleton(fn),
-            () => new FunctionSymbol(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro },
+        FunctionSymbol Made() => new(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro };
+        // the header text is the key of a symbol taken again; a whole run has none to take and does not write it
+        var symbol = _pool is null ? Made() : Take(container, "F:", Sema.NodeText.Skeleton(fn), Made,
             old => { old.Declaration = fn; old.Visibility = Vis(word); old.IsMut = fn.IsMut; old.IsStatic = fn.IsStatic; old.IsMacro = fn.IsMacro; });
         symbol.Generics = MakeGenerics(symbol, fn.Generics);
         return symbol;
@@ -609,7 +610,8 @@ public sealed class Resolver
         for (var i = 0; i < generics.Length; i++)
         {
             var g = generics[i];
-            result[i] = Take(owner, $"g{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
+            result[i] = _pool is null ? new GenericParamSymbol(g.Name, g.Constraints, g)
+                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
         }
         return result;
     }
@@ -725,9 +727,9 @@ public sealed class Resolver
         _ => null,
     };
 
-    private T Take<T>(object container, string key, Func<T> make, Action<T> refresh) where T : Symbol
+    private T Take<T>(object container, string kind, string name, Func<T> make, Action<T> refresh) where T : Symbol
     {
-        if (_pool is not null && _pool.Remove((container, key), out var old) && old is T taken)
+        if (_pool is not null && _pool.Remove((container, kind + name), out var old) && old is T taken)
         {
             refresh(taken);
             return taken;
@@ -759,19 +761,19 @@ public sealed class Resolver
     }
 
     private ImportBindingSymbol TakeSelf(SymbolTable scope, TypeSymbol ts, Node decl) =>
-        Take(scope, "Self", () => new ImportBindingSymbol("Self", ts, decl), old => old.Declaration = decl);
+        Take(scope, "Self", "", () => new ImportBindingSymbol("Self", ts, decl), old => old.Declaration = decl);
 
     private FieldSymbol TakeField(SymbolTable scope, FieldDecl f) =>
-        Take(scope, "V:" + f.Name, () => new FieldSymbol(f.Name, f, Vis(f.Visibility)), old => { old.Declaration = f; old.Visibility = Vis(f.Visibility); });
+        Take(scope, "V:", f.Name, () => new FieldSymbol(f.Name, f, Vis(f.Visibility)), old => { old.Declaration = f; old.Visibility = Vis(f.Visibility); });
 
     private GlobalSymbol TakeGlobal(SymbolTable scope, string name, Visibility vis, Node decl) =>
-        Take(scope, "G:" + name, () => new GlobalSymbol(name, vis, decl), old => { old.Declaration = decl; old.Visibility = vis; });
+        Take(scope, "G:", name, () => new GlobalSymbol(name, vis, decl), old => { old.Declaration = decl; old.Visibility = vis; });
 
     private AssociatedTypeSymbol TakeAssociated(SymbolTable scope, AssociatedTypeDecl t, TypeSymbol? owner) =>
-        Take(scope, "A:" + t.Name, () => new AssociatedTypeSymbol(t.Name, t) { Owner = owner }, old => old.Refill(t, owner));
+        Take(scope, "A:", t.Name, () => new AssociatedTypeSymbol(t.Name, t) { Owner = owner }, old => old.Refill(t, owner));
 
     private EnumVariantSymbol TakeVariant(SymbolTable scope, EnumVariant v) =>
-        Take(scope, "E:" + v.Name, () => new EnumVariantSymbol(v.Name, v), old => old.Refill(v));
+        Take(scope, "E:", v.Name, () => new EnumVariantSymbol(v.Name, v), old => old.Refill(v));
 
     // Type parameters go into the member and signature scope so `T` resolves. A collision with a
     // member name is reported by TryDeclare later; a repeated parameter in the list itself is
