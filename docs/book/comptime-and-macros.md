@@ -65,7 +65,8 @@ machine:
 - **No I/O or ambient state (`LYR-CT0003`)**: compile-time code cannot print, read files via
   `std.fs`, check the clock, read environment variables, or spawn tasks.
 - **No captured locals or global mutation (`LYR-SEM0100`)**: a `comptime` block cannot read locals
-  from the surrounding runtime function or mutate module globals.
+  from the surrounding runtime function or mutate module globals. Nor can it call anything with a
+  type parameter of that function, as `sizeOf<T>()`: the block runs once, not once per instance.
 - **Value types only (`LYR-SEM0100`)**: the result of a `comptime` expression must be a value type
   — integers, floats, `bool`, `char`, `string`, arrays, tuples, structs, enums (including recursive
   enums via `Box<T>`), or optionals of those. Class instances, slices/views, closures, and
