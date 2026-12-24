@@ -224,9 +224,9 @@ public class ProbedConformanceTests
     public void A_global_that_takes_a_name_of_the_derived_debug_builds(string name, bool imported)
     {
         var main = (imported ? $"import self.names {{ {name} }};\n" : $"let {name} = 5;\n")
-            + "import std.io { println };\n\nclass Box {\n    var a: int[] = [],\n    var o: ?int = null,\n"
-            + "    var s: ?Slice<int> = null,\n    var v: Slice<int> = [].asSlice(),\n}\n\n"
-            + $"fn main(): void {{\n    let _ = Box {{ }};\n    println(f\"{{{name}}}\");\n}}\n";
+            + "import std.io { println };\n\nclass Parts {\n    var a: int[] = [],\n    var o: ?int = null,\n"
+            + "    var s: ?Slice<int> = null,\n    var v: Slice<int>,\n}\n\n"
+            + $"fn main(): void {{\n    let xs = [1];\n    let _ = Parts {{ v = xs[0..1] }};\n    println(f\"{{{name}}}\");\n}}\n";
         List<(string, string)> files = [("lyric.toml", AppManifest), ("src/main.lyr", main)];
         if (imported) files.Add(("src/names.lyr", $"pub let {name} = 5;\n"));
         var root = Package([.. files]);
