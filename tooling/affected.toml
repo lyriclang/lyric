@@ -20,7 +20,7 @@ full = [".github/workflows/ci.yml", ".github/workflows/dev.yml", ".github/workfl
 
 # Text no test reads. spec.pin is read apart: the cases the pin moved over always run.
 ignore = ["tooling/textmate/", "docs/archive/", "design/", "bench/",
-          ".github/ISSUE_TEMPLATE/", "CHANGELOG.md", "README.md", "CONTRIBUTING.md", "LICENSE", "spec.pin", ".gitignore", ".gitattributes"]
+          ".github/ISSUE_TEMPLATE/", "CHANGELOG.md", "changelog.d/", "README.md", "CONTRIBUTING.md", "LICENSE", "spec.pin", ".gitignore", ".gitattributes"]
 
 [regression]
 # Always: the goldens and the native runs of every program, the examples, the Book's snippets, and
@@ -49,6 +49,11 @@ paths = [".github/workflows/sign.yml", ".github/workflows/install-trial.yml", ".
          ".github/workflows/mirror-upload.yml", ".github/workflows/channel-check.yml", ".github/workflows/mirror-watch.yml",
          "tooling/minisign-version"]
 tests = []
+cases = []
+
+[[rule]]
+paths = ["tooling/changelog/"]
+tests = ["ChangelogToolTests"]
 cases = []
 
 [[rule]]
