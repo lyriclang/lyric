@@ -73,6 +73,15 @@ jobs:
           # the whole history: a pull request's tests are chosen by its diff against its base branch
           fetch-depth: 0
 
+      # Every file of changelog.d/ is one a release can fold into CHANGELOG.md; a release, and main,
+      # have none left (changelog.d/README.md).
+      - name: The changelog entries
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          RELEASED: ${{ (github.base_ref == 'main' || github.ref == 'refs/heads/main') && '--released' || '' }}
+        run: python3 tooling/changelog/changelog.py check $RELEASED
+
       - name: Set up zig (the Lyric 5 runtime tests build C)
         uses: ./.github/actions/setup-zig
 

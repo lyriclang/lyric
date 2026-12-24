@@ -8,6 +8,8 @@ Versions follow `vMAJOR.MINOR.PATCH`, as described in [README](README.md#version
 lists what changed **for someone using the toolchain**: the language, the standard library, the
 bytecode format, the command line and the embedding API. Compiler internals are in `git log`.
 
+What is not released yet is in [`changelog.d/`](changelog.d/), one file per change.
+
 ---
 
 ## Unreleased
@@ -46,10 +48,6 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   is. `lyric help` and `lyric --help` still print every verb and option.
 
 ### Fixed
-
-- **`?.` calls a method that returns nothing:** `counter?.reset();` ended in `LYR-ICE0002`. The method is called when
-  there is a value, its arguments evaluated only then. Where the call stands as a value it is a `?void`, which says
-  whether there was one, as the specification has it.
 
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
