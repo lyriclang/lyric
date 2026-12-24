@@ -262,6 +262,11 @@ where that was the machine's own, and zig then searches no directory of the syst
 library a build script compiled with it, through CMake or Make, did not find <code>&lt;zlib.h&gt;</code> or a framework that
 the package's own C found.</p>
 </li>
+<li><p><strong>A bound on a type argument is checked in every order of declarations:</strong> <code>?Printer&lt;?Work&gt;</code> with
+<code>Printer&lt;T :: [Debug]&gt;</code>, written above a class <code>Work</code> that has no <code>Debug</code>, stopped with <code>LYR-ICE0002</code>, and
+a generic call with such a bound in a module's initializer with <code>LYR-ICE0001</code>. Both are <code>LYR-SEM0028</code> now,
+as where <code>Work</code> stands first.</p>
+</li>
 <li><p><strong>The collector's pause statistics no longer grow with the program:</strong> every pause was kept, 8 bytes
 each, for as long as the process ran — about 7 MB a day at 10 collections a second. The pauses are
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
