@@ -281,7 +281,8 @@ streamed gzip payload
   `ofEpochMillis`, `epochSecs`, `epochMillis`, `since`, `+ Duration`, `toDateTime(zone)`).
 - `Date`, `Time`, `DateTime`, and `Zone` — proleptic Gregorian dates (`Date.of`, `Date.parse`,
   `dayOfWeek`, `plusDays`), times of day, and time zones (`Zone.utc`, `Zone.fixed(offset)`,
-  `Zone.load("Europe/Berlin")`, `Zone.local()`).
+  `Zone.load("Europe/Berlin")`, `Zone.local()`). `Zone.local()` is `TZ` where set, else the system's
+  zone; on Windows that is this year's rule, and `Zone.load` has no database to read there.
 
 `DateTime.format(pattern)` and `DateTime.parseWith(pattern, text, zone = Zone.utc)` use UTS #35
 patterns (`yyyy`, `MM`, `MMM`, `MMMM`, `dd`, `HH`, `hh`, `mm`, `ss`, `SSS`, `a`, `EEE`, `Z` for

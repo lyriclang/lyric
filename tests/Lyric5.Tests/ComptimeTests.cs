@@ -26,6 +26,45 @@ public class ComptimeTests
         return error.Split('\n');
     }
 
+    /// <summary>A site is lowered once, so a call whose instance the enclosing function decides
+    /// has no type to be lowered with: it was an internal error. <c>sizeOf&lt;T&gt;()</c>, a generic
+    /// helper asked about <c>T</c>, in a function and in a method of a generic struct.</summary>
+    [Fact]
+    public void A_call_of_a_type_known_only_per_instance_is_refused()
+    {
+        var errors = Errors("""
+            import std.io { println };
+            import std.meta { sizeOf };
+
+            fn name<T>(): int {
+                return 1;
+            }
+
+            fn size<T>(): int {
+                return comptime sizeOf<T>();
+            }
+
+            fn helped<T>(): int {
+                return comptime name<T>() + 1;
+            }
+
+            struct S<T> {
+                v: int = 0,
+
+                fn size(): int {
+                    return comptime sizeOf<T>();
+                }
+            }
+
+            fn main(): void {
+                println(f"{size<int>()} {helped<int>()} {S<int> {}.size()}");
+            }
+            """);
+        foreach (var at in new[] { "main.lyr:9:21", "main.lyr:13:21", "main.lyr:20:25" })
+            Assert.Contains(errors, line => line.Contains($"{at}: error[LYR-SEM0100]: a 'comptime' expression is evaluated once, and this call"));
+        Assert.DoesNotContain(errors, line => line.Contains("LYR-ICE"));
+    }
+
     /// <summary>Each case of <c>programs/comptime_same.lyr</c> at compile time and in the binary,
     /// in both profiles: the same text to the byte — every native the cases reach, the number
     /// tower, the float texts and the parse, the strings, the containers, the error paths.</summary>

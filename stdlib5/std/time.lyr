@@ -53,6 +53,12 @@ inline fn zoneEnv(name: string, into: Slice<uint8>): int {
 
 extern "C" fn zoneEnvRaw(name: string, intoAt: uint, intoLength: int): int = "lyr_os_env";
 
+inline fn zoneSystemRule(into: Slice<int>): int {
+    return zoneSystemRuleRaw(sliceAddress(into), into.length());
+}
+
+extern "C" fn zoneSystemRuleRaw(intoAt: uint, intoLength: int): int = "lyr_time_local_rule";
+
 /// A span of time in whole nanoseconds, negative or not: some 292 years either way.
 ///
 /// # Panics
@@ -742,24 +748,14 @@ pub struct Zone {
     ///
     /// Throws `TimeError` for a string that is no valid TZ string.
     pub static fn fromPosix(name: string, tz: string): Zone throws TimeError {
-        let rule = try parsePosix(tz);
-        return Zone {
-            label = name,
-            off = 0,
-            rules = ZoneRules {
-                times = [],
-                idx = [],
-                typeOff = [],
-                typeDst = [],
-                typeAbbr = [],
-                first = 0,
-                footer = rule,
-            },
-        };
+        return ruledZone(name, try parsePosix(tz));
     }
 
     /// Returns the system's own zone: `TZ` where set (a name of the database, or a POSIX string),
-    /// else `/etc/localtime`, else UTC — on Windows, which has no database, UTC.
+    /// else `/etc/localtime`, else on Windows the zone set in the system, else UTC.
+    ///
+    /// The zone read from Windows is named `Local` and holds this year's rule: the two offsets and
+    /// the days the clocks change. A date of a year with other rules can be off by the difference.
     pub static fn local(): Zone {
         if (let tz = envText("TZ")) {
             var spec = tz;
@@ -779,6 +775,9 @@ pub struct Zone {
             try {
                 return Zone.fromTzif("Local", bytes[..]);
             } catch (_: TimeError) { }
+        }
+        if (let zone = systemZone()) {
+            return zone;
         }
         return Zone.utc;
     }
@@ -970,6 +969,62 @@ struct PosixRule {
         }
         return days * 86400 + time;
     }
+}
+
+/// A zone that is one rule for all years.
+fn ruledZone(name: string, rule: PosixRule): Zone {
+    return Zone {
+        label = name,
+        off = 0,
+        rules = ZoneRules {
+            times = [],
+            idx = [],
+            typeOff = [],
+            typeDst = [],
+            typeAbbr = [],
+            first = 0,
+            footer = rule,
+        },
+    };
+}
+
+/// The zone of a system that keeps it in no file (Windows), from the numbers the runtime reads
+/// (lyr/time.h); `null` elsewhere.
+fn systemZone(): ?Zone {
+    let r: int[] = [0] * 11;
+    if (zoneSystemRule(r[..]) != 11) {
+        return null;
+    }
+    return ruledZone(
+        "Local",
+        PosixRule {
+            stdAbbr = offsetAbbreviation(r[0]),
+            stdOff = r[0],
+            dstAbbr = if (r[2] != 0) offsetAbbreviation(r[1]) else null,
+            dstOff = r[1],
+            start = switchDay(r[3], r[4], r[5]),
+            end = switchDay(r[7], r[8], r[9]),
+            startTime = r[6],
+            endTime = r[10],
+        }
+    );
+}
+
+/// The system names its zones in the user's language; an offset says the same everywhere.
+fn offsetAbbreviation(secs: int): string {
+    return if (secs == 0) "UTC" else offsetText(secs * 1000000000);
+}
+
+/// A switch day as the runtime gives it: the `week`th `day` of the month, or, for week 0, the
+/// day `day` of the month — counted in a year without February 29th, as `Jn` counts.
+fn switchDay(month: int, week: int, day: int): RuleDate {
+    if (week != 0) {
+        return .Month(month, week, day);
+    }
+    let d = if (month == 2 && day == 29) 28 else day;
+    return .Julian1(
+        daysOf(Date { y = 2001, m = month, d = d }) - daysOf(Date { y = 2001, m = 1, d = 1 }) + 1
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

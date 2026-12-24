@@ -149,7 +149,9 @@ lifetimes:
 
 - **`Ptr.of(&place)`**: takes a pointer to a mutable local `var`, a `var` struct field, or an array
   element `&xs[i]` (must not outlive the storage).
-- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`.
+- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`. `Ptr.of`, `read`, `write` and `alloc`
+  take only what C holds (`LYR-SEM0099`): the collector does not look into C's memory. In a generic function the type is
+  checked at each instance, and the error names the call that chose it.
 - **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
 - **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
   is safe; `fromAddress` is `unsafe`).
@@ -312,6 +314,11 @@ sources = ["@raylib/src/rcore.c", "@raylib/src/utils.c"]
 include = ["@raylib/src"]
 ```
 
+A program and its C are compiled for the baseline CPU of the target, so what is built on a new
+machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
+itself — `__attribute__((target("avx2")))` on the function that uses them, after a check at run
+time that the processor has them.
+
 ## Bindings from headers (`lyric bindgen`)
 
 Rather than transcribing hundreds of `extern "C"` declarations by hand, let the build generate a
@@ -331,7 +338,10 @@ lyric bindgen native/geo.h --target x86_64-linux-gnu > src/geo.lyr
 `bindgen` maps `const char *` to `?CStr`, `T *` to `?Ptr<T>`, C structs to `@Layout(C)` structs
 with `var` fields, function pointers to `extern "C" fn(...)`, enums to integer constants, and simple
 numeric/string `#define`s to constants, while listing unsupported constructs (unions, bitfields,
-`static inline` functions, function-like macros) in a comment at the bottom.
+`static inline` functions, function-like macros) in a comment at the bottom. A struct C lays out
+another way than `@Layout(C)` would — packed, or with a raised alignment — is listed there too; the
+C compiler is asked for each struct's size, alignment and field offsets. A pointer to it is a
+`?Ptr<void>`.
 
 ## Custom builds (`build.lyr`) and exporting to C (`--lib`)
 

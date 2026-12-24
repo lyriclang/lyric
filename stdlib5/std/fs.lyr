@@ -5,6 +5,9 @@
 //! ([createDir], [removeDir], [readDir], [DirEntry]); and operations built from those —
 //! [createDirAll], [removeAll], [copy], [walk], [tempDir], [tempFile].
 //!
+//! A path with a NUL byte names nothing here: every function that takes a path refuses it
+//! (`InvalidInput`), and [exists] answers `false`, as the system would read it to that byte only.
+//!
 //! Where a scheduler runs, every call on a file runs on the program's I/O pool (std.io's): a few
 //! threads, started at the first use, do the system's call while the running task is parked, and
 //! the thread it runs on goes on with the other tasks; where no scheduler runs, the call runs on the
@@ -152,7 +155,7 @@ pub class File :: Reader & Writer & Seek & Closeable {
     /// Throws [IoError]: `InvalidInput` for options [OpenOptions] refuses, and the system's
     /// failure with the path when it cannot open the file.
     pub static fn openWith(path: StringView, options: OpenOptions): File throws IoError {
-        let name = path.toString();
+        let name = try pathOf(path);
         if (!options.read && !options.write && !options.append) {
             throw IoError {
                 kind = .InvalidInput,
@@ -276,6 +279,20 @@ pub class File :: Reader & Writer & Seek & Closeable {
             throw IoError { kind = .Closed, path = this.name, detail = doing };
         }
     }
+}
+
+/// Returns `path` as the string the system is handed. The system reads it to its first NUL byte, so
+/// one with such a byte would name another file than the one a caller looked at: it is refused.
+fn pathOf(path: StringView): string throws IoError {
+    let name = path.toString();
+    if (name.contains("\0")) {
+        throw IoError {
+            kind = .InvalidInput,
+            path = name,
+            detail = "a path with a NUL byte in it",
+        };
+    }
+    return name;
 }
 
 /// Returns `e` with the file's path where it names none — the decoder's `InvalidData` names none.
@@ -419,14 +436,14 @@ pub struct Metadata {
 /// Throws [IoError] with the path: `NotFound` where nothing is there or a link leads nowhere,
 /// else the system's failure.
 pub fn metadata(path: StringView): Metadata throws IoError {
-    return try statOf(path.toString());
+    return try statOf(pathOf(path));
 }
 
 /// Returns whether `path` names anything — `false` where it cannot be told, and for a link that
 /// leads nowhere.
 pub fn exists(path: StringView): bool {
     try {
-        let _ = statOf(path.toString());
+        let _ = statOf(pathOf(path));
         return true;
     } catch (_: IoError) {
         return false;
@@ -439,7 +456,7 @@ pub fn exists(path: StringView): bool {
 /// Throws [IoError] with the path: `AlreadyExists` where something is there, `NotFound` where the
 /// parent is missing, else the system's failure.
 pub fn createDir(path: StringView): void throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     let answer = onPool(() => fsMakeDir(name));
     if (answer < 0) {
         throw failure(answer, name, "made");
@@ -451,7 +468,7 @@ pub fn createDir(path: StringView): void throws IoError {
 /// # Errors
 /// Throws [IoError] with the path when the system cannot remove it.
 pub fn remove(path: StringView): void throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     let answer = onPool(() => fsRemove(name));
     if (answer < 0) {
         throw failure(answer, name, "removed");
@@ -464,7 +481,7 @@ pub fn remove(path: StringView): void throws IoError {
 /// Throws [IoError] with the path when the system cannot remove it; a directory that is not empty
 /// is `Other` with the system's code, since no kind names it.
 pub fn removeDir(path: StringView): void throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     let answer = onPool(() => fsRemoveDir(name));
     if (answer < 0) {
         throw failure(answer, name, "removed");
@@ -477,8 +494,8 @@ pub fn removeDir(path: StringView): void throws IoError {
 /// Throws [IoError] with the source path when the system cannot rename it, including across file
 /// systems.
 pub fn rename(from: StringView, to: StringView): void throws IoError {
-    let source = from.toString();
-    let target = to.toString();
+    let source = try pathOf(from);
+    let target = try pathOf(to);
     let answer = onPool(() => fsRename(source, target));
     if (answer < 0) {
         throw failure(answer, source, f"renamed to {target}");
@@ -492,7 +509,7 @@ pub fn rename(from: StringView, to: StringView): void throws IoError {
 /// # Errors
 /// Throws [IoError] with the path when the directory cannot be opened.
 pub fn readDir(path: StringView): ReadDirIter throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     let handle = onPool(() => fsDirOpen(name));
     if (handle < 0) {
         throw failure(handle, name, "opened to read");
@@ -507,7 +524,7 @@ pub fn readDir(path: StringView): ReadDirIter throws IoError {
 /// Throws [IoError] with the path: `NotFound` where nothing is there, `InvalidData` for a result
 /// that is not UTF-8, else the system's failure.
 pub fn canonicalize(path: StringView): string throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     return try pathFrom(name, "resolved", (into) => fsCanonical(name, into));
 }
 
@@ -518,7 +535,7 @@ pub fn canonicalize(path: StringView): string throws IoError {
 /// Throws [IoError] with the path when the working directory cannot be read, or `InvalidData`
 /// for a result that is not UTF-8.
 pub fn absolute(path: StringView): string throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     return normalize(try pathFrom(name, "made absolute", (into) => fsAbsolute(name, into)));
 }
 
@@ -647,7 +664,7 @@ pub class ReadDirIter :: Iterator & Closeable {
 /// Throws [IoError] with the path: `NotDirectory` where `path` or a directory above it is
 /// something else, else the system's failure.
 pub fn createDirAll(path: StringView): void throws IoError {
-    try makeAll(path.toString());
+    try makeAll(pathOf(path));
 }
 
 /// Removes `path` and everything in it: a link is removed, never followed into, and where nothing
@@ -656,7 +673,7 @@ pub fn createDirAll(path: StringView): void throws IoError {
 /// # Errors
 /// Throws the first [IoError] it met.
 pub fn removeAll(path: StringView): void throws IoError {
-    let name = path.toString();
+    let name = try pathOf(path);
     if (let own = try statOrNothing(name, false)) {
         if (let e = takeAway(name, own.isDir, own.isSymlink)) {
             throw e;
@@ -672,8 +689,8 @@ pub fn removeAll(path: StringView): void throws IoError {
 /// anything else that is not a file and for a copy onto itself — truncating would lose what it
 /// copies —, else the failure of opening, reading or writing.
 pub fn copy(from: StringView, to: StringView): int throws IoError {
-    let source = from.toString();
-    let target = to.toString();
+    let source = try pathOf(from);
+    let target = try pathOf(to);
     let what = try statOf(source);
     if (!what.isFile) {
         throw IoError {
@@ -703,7 +720,7 @@ pub fn copy(from: StringView, to: StringView): int throws IoError {
 /// Throws [IoError] with the path when `path` cannot be read as a directory.
 pub fn walk(path: StringView): WalkIter throws IoError {
     let it = WalkIter { frames = List.new() };
-    try it.enter(path.toString());
+    try it.enter(pathOf(path));
     return it;
 }
 
