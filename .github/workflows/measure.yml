@@ -1,5 +1,5 @@
-# Temporary: with the changed setup action, is zig at one path on every run of every platform, and
-# does a cache saved in one job make the next job's first link fast?
+# Temporary: after the setup action has linked its own small program, with no cache at all, are
+# Lyric's first debug and release links fast?
 name: Measure
 
 on:
@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  seed:
-    name: seed (${{ matrix.os }})
+  cold:
+    name: cold, then lyric (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -19,49 +19,21 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     steps:
-      - &checkout
-        name: Checkout
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - &zig
-        name: Set up zig
+      - name: Set up zig
         uses: ./.github/actions/setup-zig
         with:
           cache: 'false'
-      - &build
-        name: Build lyric
+      - name: Build lyric
         run: dotnet build src/Lyric5 --configuration Release
-      - &measure
-        name: The first build of a program
+      - name: The first builds of a program
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/app/src"
           printf '[package]\nname = "app"\nversion = "0.1.0"\n' > "$RUNNER_TEMP/app/lyric.toml"
           printf 'import std.io { println };\n\nfn main(): void { println("x"); }\n' > "$RUNNER_TEMP/app/src/main.lyr"
-          dotnet src/Lyric5/bin/Release/net10.0/lyric.dll build -C "$RUNNER_TEMP/app" -v 2>&1 | grep -E '^ +(Compiler|Finished|Timings) ' | tee said.txt
-          { echo "### ${{ github.job }} on $RUNNER_OS"; echo '```text'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Save zig's cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
-          key: measure-zc-${{ matrix.os }}-${{ github.run_id }}
-
-  reuse:
-    name: reuse (${{ matrix.os }})
-    needs: seed
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    steps:
-      - *checkout
-      - *zig
-      - name: Restore zig's cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
-          key: measure-zc-${{ matrix.os }}-${{ github.run_id }}
-          fail-on-cache-miss: true
-      - *build
-      - *measure
+          for profile in '' --release; do
+            { echo "profile: ${profile:-debug}"; dotnet src/Lyric5/bin/Release/net10.0/lyric.dll build -C "$RUNNER_TEMP/app" $profile -v 2>&1 | grep -E '^ +(Finished|Timings) '; } | tee -a said.txt
+          done
+          { echo "### $RUNNER_OS"; echo '```text'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
