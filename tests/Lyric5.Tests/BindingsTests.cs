@@ -178,6 +178,76 @@ public class BindingsTests
         Assert.DoesNotContain("pub type size_t", module);
     }
 
+    /// <summary>A struct C lays out another way than <c>@Layout(C)</c> would lay out its fields —
+    /// packed, or with a raised alignment — is left out and listed; it was written as an ordinary
+    /// one, and its fields read and written at the wrong places. The sizes of the kept ones are
+    /// C's, and C reads each field where Lyric wrote it.</summary>
+    [Fact]
+    public void A_struct_C_lays_out_another_way_is_left_out()
+    {
+        const string header = """
+            #ifndef LAY_H
+            #define LAY_H
+            #include <stdint.h>
+            #include <stddef.h>
+            #pragma pack(push, 1)
+            struct packed_hdr { uint8_t kind; uint32_t size; };
+            #pragma pack(pop)
+            struct __attribute__((packed)) packed_attr { uint8_t kind; uint32_t size; };
+            struct __attribute__((aligned(64))) lined { uint32_t n; };
+            struct member_up { uint8_t a; __attribute__((aligned(16))) uint32_t b; };
+            typedef struct { uint8_t a; uint64_t b; } __attribute__((packed)) Anon;
+            struct holds { struct packed_hdr head; int n; };
+            typedef struct { uint8_t x; double y; } Inner;
+            typedef enum { RED, GREEN } Color;
+            typedef struct Kept { uint8_t a; uint32_t b; uint16_t c[3]; Inner in; Color d; size_t e; } Kept;
+            struct packed_hdr *make_hdr(void);
+            uint32_t read_hdr(const struct packed_hdr *h);
+            void take_hdr(struct packed_hdr h);
+            int kept_size(void);
+            int inner_size(void);
+            int kept_as_written(Kept k);
+            #endif
+            """;
+        const string source = """
+            #include "lay.h"
+            static struct packed_hdr held = { 1, 4096 };
+            struct packed_hdr *make_hdr(void) { return &held; }
+            uint32_t read_hdr(const struct packed_hdr *h) { return h->size; }
+            void take_hdr(struct packed_hdr h) { (void)h; }
+            int kept_size(void) { return (int)sizeof(Kept); }
+            int inner_size(void) { return (int)sizeof(Inner); }
+            int kept_as_written(Kept k) {
+                return k.a == 1 && k.b == 2 && k.c[0] == 3 && k.c[2] == 5 && k.in.x == 6 && k.in.y == 7.5 && k.d == GREEN && k.e == 9;
+            }
+            """;
+        var dir = Package(("lyric.toml", AppManifest + "\n[native]\nsources = [\"native/*.c\"]\ninclude = [\"native\"]\n"
+                               + "bindings = [{ header = \"native/lay.h\", module = \"geo\" }]\n"),
+            ("native/lay.h", header), ("native/lay.c", source), ("src/main.lyr", """
+                import std.io { println };
+                import std.meta { sizeOf };
+                import app.geo { Kept, Inner, GREEN, make_hdr, read_hdr, kept_size, inner_size, kept_as_written };
+
+                fn main(): void {
+                    let k = Kept { a = 1, b = 2, c = [3, 4, 5], in_ = Inner { x = 6, y = 7.5 }, d = GREEN, e = 9 };
+                    println(f"{sizeOf<Kept>() == kept_size() as int} {sizeOf<Inner>() == inner_size() as int}");
+                    println(f"{kept_as_written(k)} {read_hdr(make_hdr())}");
+                }
+
+                """));
+        Assert.Equal("true true\n1 4096\n", BuildAndRun(dir, "app", "build", "-C", dir));
+        var module = Module(dir);
+        const string why = "C does not lay it out as '@Layout(C)' lays out its fields — it is packed, or its alignment raised";
+        foreach (var name in new[] { "packed_hdr", "packed_attr", "lined", "member_up", "Anon" })
+        {
+            Assert.DoesNotContain($"pub struct {name} ", module);
+            Assert.Matches($@"// - struct {name} \(lay\.h:\d+\): {System.Text.RegularExpressions.Regex.Escape(why)}", module);
+        }
+        Assert.Contains("its field 'head' is the struct 'packed_hdr', which is left out", module);
+        Assert.Contains("its parameter 'h' is the struct 'packed_hdr', which is left out", module);
+        Assert.Contains("pub extern \"C\" fn make_hdr(): ?Ptr<void>;", module);
+    }
+
     /// <summary>No lint looks at the module: C's names are not Lyric's, and most of it goes unused.</summary>
     [Fact]
     public void No_lint_looks_at_the_module()

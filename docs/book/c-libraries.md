@@ -338,7 +338,10 @@ lyric bindgen native/geo.h --target x86_64-linux-gnu > src/geo.lyr
 `bindgen` maps `const char *` to `?CStr`, `T *` to `?Ptr<T>`, C structs to `@Layout(C)` structs
 with `var` fields, function pointers to `extern "C" fn(...)`, enums to integer constants, and simple
 numeric/string `#define`s to constants, while listing unsupported constructs (unions, bitfields,
-`static inline` functions, function-like macros) in a comment at the bottom.
+`static inline` functions, function-like macros) in a comment at the bottom. A struct C lays out
+another way than `@Layout(C)` would — packed, or with a raised alignment — is listed there too; the
+C compiler is asked for each struct's size, alignment and field offsets. A pointer to it is a
+`?Ptr<void>`.
 
 ## Custom builds (`build.lyr`) and exporting to C (`--lib`)
 
