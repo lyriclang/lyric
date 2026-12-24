@@ -788,17 +788,29 @@ public sealed class Compilation
     /// A symbol of the module that the new tree declares under the same name (a function: with the same header) is the same object
     /// afterwards, given the new declaration; what holds it holds it still. The symbols of names that are gone are left
     /// behind in what held them, and new names get new symbols. The old tree's bindings are dropped; the new tree's are made.
+    /// The modules of <paramref name="also"/> keep their trees and their symbols and have their imports and the names of their types resolved again.
     /// </summary>
     /// <param name="parsed">The module read from the new text, with the file id the module has.</param>
     /// <param name="keepSymbols">Whether the symbols are kept (false: every symbol of the module is made anew, which is what a test of the
     /// kept ones compares with).</param>
-    public void Redeclare(ModuleSymbol module, Module parsed, BindingResult binding, bool keepSymbols = true, CancellationToken cancellation = default)
+    public void Redeclare(ModuleSymbol module, Module parsed, BindingResult binding, bool keepSymbols = true,
+        IReadOnlyCollection<ModuleSymbol>? also = null, CancellationToken cancellation = default)
     {
         var resolver = new Resolver(this, _sm, _de, cancellation, null, into: binding);
         if (keepSymbols) resolver.KeepSymbolsOf(module);
+        var others = new HashSet<ModuleSymbol>(also ?? [], ReferenceEqualityComparer.Instance);
+        if (keepSymbols)
+            foreach (var other in others) resolver.KeepImportsOf(other);
+        else
+            foreach (var other in others) other.Members.Remove(sym => sym is ExternalSymbol || sym is ImportBindingSymbol { Declaration: ImportDecl });
         var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
         // the trees of the module, and of the blocks the resolver wrote for it; the blocks that are declared again are given their new declarations
-        var pending = new Stack<Node>([_asts[module], _loaded[module]]);
+        var pending = new Stack<Node>();
+        if (!ReferenceEquals(parsed, _loaded[module]))
+        {
+            pending.Push(_asts[module]);
+            pending.Push(_loaded[module]);
+        }
         foreach (var block in Extensions.Blocks.Where(b => ReferenceEquals(b.Module, module))) pending.Push(block.Decl);
         // an interface's Self is constrained by the interface itself, a node the resolver made and bound
         foreach (var itself in module.Members.Symbols.OfType<TypeSymbol>().Select(t => t.SelfParam).OfType<GenericParamSymbol>().SelectMany(g => g.Constraints)) pending.Push(itself);
@@ -809,12 +821,91 @@ public sealed class Compilation
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         binding.Unbind(gone);
+        // the files the resolver wrote for the module's types stood for places of the old text
+        var file = _asts[module].Span.File;
+        var written = new List<FileId>();
+        for (var id = 1; id <= _sm.FileCount; id++)
+            if (_sm.OriginOf(new FileId(id)) is { } made && made.At.File == file) written.Add(new FileId(id));
         module.Members.Clear();
         module.Declaration = parsed;
         _asts[module] = parsed;
         _loaded[module] = parsed;
-        resolver.Run(new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module });
+        resolver.Run(new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module }, others);
+        foreach (var id in written) _sm.Retire(id);
     }
+
+    /// <summary>
+    /// The edit of a module that changed declarations as well, taken in place: the module is declared again with the symbols it keeps
+    /// (<see cref="Redeclare"/>), and where it declares a name it did not, or no longer one it did, the modules that import it have their imports
+    /// and the names of their types resolved again. Returns <c>null</c> when it was done, and otherwise why it cannot be (nothing is touched
+    /// then): the module is cached, native or of the library; the program has a message of the resolver (the phases over the whole program have
+    /// nothing to take back then); the module has functions that are expanded where they are used, or writes the length of an inline array;
+    /// a module passes the module on with <c>pub import</c>; an interface the importers may name changed. <paramref name="afterTheSwap"/>
+    /// says why the program must be checked whole when the resolver said something of the new text, which it cannot take back.
+    /// </summary>
+    public string? TryReplaceDeclarations(ModuleSymbol module, Module parsed, BindingResult binding, Sema.TypeResult types,
+        out string? afterTheSwap, DocumentationTable? documentation = null)
+    {
+        afterTheSwap = null;
+        if (IsCached(module) || IsNative(module) || module.FullName.StartsWith("std.", StringComparison.Ordinal)) return "the module is cached, native or of the library";
+        var old = _asts[module];
+        var loaded = _loaded[module];
+        if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
+        var messages = _de.Count;
+        for (var i = 0; i < messages; i++)
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code)) return "the program has a message of the resolver";
+        if (Sema.NodeText.HasExpanded(old, types.IsMetaDefault) || Sema.NodeText.HasExpanded(parsed, types.IsMetaDefault))
+            return "the module has a function that is expanded where it is used";
+        if (WritesInlineArray(loaded) || WritesInlineArray(parsed)) return "the module writes the length of an inline array";
+
+        var importers = _modules.Where(m => !ReferenceEquals(m, module) && !IsCached(m)
+            && AllImports(_asts[m]).Any(imp => ImportedModules(m, imp).Contains(module))).ToList();
+        if (importers.Any(m => AllImports(_asts[m]).Any(imp => imp.IsPublic && ImportedModules(m, imp).Contains(module))))
+            return "a module passes the module on";
+        var before = TopLevelKeys(loaded);
+        var after = TopLevelKeys(parsed);
+        var also = before.SetEquals(after) ? [] : importers;
+        if (also.Count > 0 && InterfaceTexts(loaded) != InterfaceTexts(parsed)) return "an interface the importers may name changed";
+
+        Redeclare(module, parsed, binding, true, also);
+        if (documentation is not null) Documentation.Absorb(documentation);
+        for (var i = messages; i < _de.Count; i++)
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code))
+            {
+                afterTheSwap = "the resolver says something of the new text";
+                break;
+            }
+        return null;
+    }
+
+    private static bool WritesInlineArray(Module tree)
+    {
+        var pending = new Stack<Node>([tree]);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (n is ArrayType { Length: not null }) return true;
+            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
+        }
+        return false;
+    }
+
+    /// <summary>What a module's declarations are called by: the keys the symbols are taken again by (a type or a constant by its name, a function by its header).</summary>
+    private static HashSet<string> TopLevelKeys(Module tree)
+    {
+        var keys = new HashSet<string>();
+        foreach (var decl in tree.Declarations)
+            switch (decl)
+            {
+                case StructDecl or ClassDecl or EnumDecl or InterfaceDecl or TypeAliasDecl: keys.Add("T:" + ((INamedDecl)decl).Name); break;
+                case FunctionDecl fn: keys.Add("F:" + Sema.NodeText.Skeleton(fn)); break;
+                case GlobalBindingDecl g: keys.Add("G:" + g.Binding.Name); break;
+            }
+        return keys;
+    }
+
+    private static string InterfaceTexts(Module tree) =>
+        string.Join("\n", tree.Declarations.OfType<InterfaceDecl>().Select(Sema.NodeText.Skeleton));
 
     private static TypeNode[]? InterfacesOf(Decl decl) => decl switch
     {

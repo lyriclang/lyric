@@ -59,7 +59,13 @@ public static class IncrementalCheck
         // a text the reader has a say on is taken in place when what it says lies in function bodies and the declarations are the same text:
         // the way a text is while it is typed in
         if (said.Length > 0 && !InBodies(parsed, said)) return Refused("the new text has messages of the reader outside the bodies of functions");
-        if (compilation.TryReplaceBodies(module, parsed, binding, types, read.Documentation) is { } refused) return Refused(refused);
+        if (compilation.TryReplaceBodies(module, parsed, binding, types, read.Documentation) is { } refused)
+        {
+            // declarations that differ are taken in place as well, where the module can be declared again with the symbols it keeps
+            if (refused != "the declarations differ") return Refused(refused);
+            if (compilation.TryReplaceDeclarations(module, parsed, binding, types, out var afterTheSwap, read.Documentation) is { } notDeclared) return Refused(notDeclared);
+            if (afterTheSwap is not null) return new(types, 0, total, afterTheSwap, said);
+        }
         // what the reader said of the old text is gone; the declarations it could not read are the new text's
         diagnostics.TakeBackReader(file);
         diagnostics.ReplaceUnparsed(file, reader.UnparsedSpans);

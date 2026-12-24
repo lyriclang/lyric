@@ -243,7 +243,7 @@ public sealed class GlobalSymbol : Symbol
 /// namespace import the module itself, otherwise the imported symbol.</summary>
 public sealed class ImportBindingSymbol : Symbol
 {
-    public Symbol Target { get; }
+    public Symbol Target { get; internal set; }
 
     public ImportBindingSymbol(string name, Symbol target, Node? declaration) : base(name, declaration)
     {

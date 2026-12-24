@@ -34,7 +34,7 @@ public sealed class Resolver
         _sm = sm;
         _cancellation = cancellation;
         _binding = into ?? new BindingResult(cachedBinding);
-        _importBinder = new ImportBinder(comp, sm, de, ResolveImports, onBinding: null, isLocalScope: false);
+        _importBinder = new ImportBinder(comp, sm, de, ResolveImports, onBinding: null, isLocalScope: false, reuse: ReuseImport);
     }
 
     /// <summary>Tight identifier span for a declaration when available.</summary>
@@ -63,34 +63,35 @@ public sealed class Resolver
     /// arrays are not written again (the whole run wrote them), the single namespace is checked for these modules, an import cycle is looked for
     /// from them, and the targets of the extension blocks are resolved for the blocks they declare; the index of the blocks is built again either way.
     /// </summary>
-    internal BindingResult Run(IReadOnlySet<ModuleSymbol>? only)
+    internal BindingResult Run(IReadOnlySet<ModuleSymbol>? only, IReadOnlySet<ModuleSymbol>? also = null)
     {
-        bool Mine(ModuleSymbol module) => !_comp.IsCached(module) && (only is null || only.Contains(module));
-        void EachModule(Action<ModuleSymbol> phase)
+        // the modules that are declared again are the set; the modules of <also> are not declared again, their imports and the names of
+        // their types are resolved again
+        var resolved = only is null || also is null || also.Count == 0 ? only : new HashSet<ModuleSymbol>(only.Concat(also), ReferenceEqualityComparer.Instance);
+        void EachModule(Action<ModuleSymbol> phase, IReadOnlySet<ModuleSymbol>? within)
         {
             foreach (var module in _comp.Modules)
             {
                 _cancellation.ThrowIfCancellationRequested();
-                if (Mine(module)) phase(module);
+                if (!_comp.IsCached(module) && (within is null || within.Contains(module))) phase(module);
             }
         }
-
         // the imports of the modules left out are in place; a module the imports of one in the set reach is not resolved again
-        if (only is not null)
+        if (resolved is not null)
             foreach (var module in _comp.Modules)
-                if (!only.Contains(module)) _importsResolved.Add(module);
-        EachModule(DeclareModule);
+                if (!resolved.Contains(module)) _importsResolved.Add(module);
+        EachModule(DeclareModule, only);
         if (only is not null)
             foreach (var module in only) DropBlocksNotTaken(module);
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         if (only is null) SynthesizeInlineArrays();
-        EachModule(ResolveImports);
-        CheckOneNamespace(only);
-        DetectImportCycles(only);
-        EachModule(SynthesizeImplied);
-        EachModule(BindTypeNames);
-        ResolveExtensionTargets(only);
+        EachModule(ResolveImports, resolved);
+        CheckOneNamespace(resolved);
+        DetectImportCycles(resolved);
+        EachModule(SynthesizeImplied, only);
+        EachModule(BindTypeNames, resolved);
+        ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
         return _binding;
     }
@@ -567,7 +568,7 @@ public sealed class Resolver
     {
         var symbol = Take(container, "F:" + Sema.NodeText.Skeleton(fn),
             () => new FunctionSymbol(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro },
-            old => { old.Visibility = Vis(word); old.IsMut = fn.IsMut; old.IsStatic = fn.IsStatic; old.IsMacro = fn.IsMacro; });
+            old => { old.Declaration = fn; old.Visibility = Vis(word); old.IsMut = fn.IsMut; old.IsStatic = fn.IsStatic; old.IsMacro = fn.IsMacro; });
         symbol.Generics = MakeGenerics(symbol, fn.Generics);
         return symbol;
     }
@@ -592,7 +593,7 @@ public sealed class Resolver
         for (var i = 0; i < generics.Length; i++)
         {
             var g = generics[i];
-            result[i] = Take(owner, $"g{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => old.Constraints = g.Constraints);
+            result[i] = Take(owner, $"g{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
         }
         return result;
     }
@@ -613,7 +614,7 @@ public sealed class Resolver
     /// <summary>Puts what the module declares into the pool: the next declaring takes these symbols again where the same name is declared.</summary>
     internal void KeepSymbolsOf(ModuleSymbol module)
     {
-        var pool = _pool = new Dictionary<(object, string), object>(new ContainerKey());
+        var pool = _pool ??= new Dictionary<(object, string), object>(new ContainerKey());
         void Harvest(SymbolTable table)
         {
             foreach (var symbol in table.Symbols)
@@ -632,6 +633,7 @@ public sealed class Resolver
             }
         }
         Harvest(module.Members);
+        KeepImportsOf(module, removeThem: false);
         // the blocks the module declared, with what they hold, by the text of their target and conformances
         var seen = new Dictionary<string, int>();
         foreach (var block in _comp.Extensions.Blocks.Where(b => ReferenceEquals(b.Module, module)))
@@ -644,6 +646,39 @@ public sealed class Resolver
             foreach (var method in block.Methods)
                 for (var i = 0; i < method.Generics.Length; i++) pool.TryAdd((method, $"g{i}:{method.Generics[i].Name}"), method.Generics[i]);
         }
+    }
+
+    /// <summary>Puts the import bindings of the module into the pool, and takes them (and the names an import could not bind) out of its table
+    /// when asked: the imports are resolved again and bind the same names to what they bind now.</summary>
+    internal void KeepImportsOf(ModuleSymbol module, bool removeThem = true)
+    {
+        var pool = _pool ??= new Dictionary<(object, string), object>(new ContainerKey());
+        var counts = new Dictionary<string, int>();
+        foreach (var symbol in module.Members.Symbols)
+            if (symbol is ImportBindingSymbol { Declaration: ImportDecl imp } binding && binding.Name != "Self")
+                pool.TryAdd((module.Members, ImportKey(binding.Name, imp, counts)), binding);
+        if (removeThem) module.Members.Remove(s => s is ExternalSymbol || s is ImportBindingSymbol { Declaration: ImportDecl });
+    }
+
+    private static string ImportKey(string name, ImportDecl imp, Dictionary<string, int> counts)
+    {
+        var prefix = "I:" + name + "@" + Sema.NodeText.Of(imp);
+        counts[prefix] = counts.TryGetValue(prefix, out var n) ? n + 1 : 1;
+        return prefix + "#" + counts[prefix];
+    }
+
+    private readonly Dictionary<(object Container, string Key), int> _importCounts = new(new ContainerKey());
+
+    private ImportBindingSymbol ReuseImport(SymbolTable scope, ImportBindingSymbol made, ImportDecl imp)
+    {
+        if (_pool is null) return made;
+        var prefix = "I:" + made.Name + "@" + Sema.NodeText.Of(imp);
+        var n = _importCounts.TryGetValue((scope, prefix), out var c) ? c + 1 : 1;
+        _importCounts[(scope, prefix)] = n;
+        if (!_pool.Remove((scope, prefix + "#" + n), out var old) || old is not ImportBindingSymbol taken) return made;
+        taken.Target = made.Target;
+        taken.Declaration = made.Declaration;
+        return taken;
     }
 
     /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
@@ -804,7 +839,8 @@ public sealed class Resolver
 
     private sealed class ImportBinder(
         Compilation comp, SourceManager sm, DiagnosticEngine de,
-        Action<ModuleSymbol>? ensureResolved, Action<ImportBindingSymbol>? onBinding, bool isLocalScope)
+        Action<ModuleSymbol>? ensureResolved, Action<ImportBindingSymbol>? onBinding, bool isLocalScope,
+        Func<SymbolTable, ImportBindingSymbol, ImportDecl, ImportBindingSymbol>? reuse = null)
     {
         private readonly HashSet<(ImportDecl, string)> _importedAgain = new();
 
@@ -1080,6 +1116,7 @@ public sealed class Resolver
 
         private void DeclareImport(ModuleSymbol module, SymbolTable scope, Symbol sym, ImportDecl imp, Span? at = null)
         {
+            if (sym is ImportBindingSymbol made && reuse is not null) sym = reuse(scope, made, imp);
             sym.Home = module;
             if (sym is ImportBindingSymbol binding)
             {
