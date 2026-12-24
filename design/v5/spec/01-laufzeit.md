@@ -30,8 +30,8 @@ Bump-Allokation inline.
 | Generational | **ja, Stufe 3, über Sticky-Mark-Bits** (kein Kopieren; Mark-Bits bleiben stehen, junger Zyklus markiert ab geänderten alten Objekten) *(gebaut M11 S6: die Karte je Zeile, 13 M11 P8)* | verträgt sich mit nicht-bewegend |
 | Nebenläufig | **Stufe 4** (Go-Hybrid-Barrier, paralleles Sweeping), Ziel Pausen im ms-Bereich; **Minor nach 5.0** | dieselbe Barrier-Stelle wie Stufe 3, keine Backend-Änderung |
 | Finalizer | **nein** (klassisch: Wiederbelebung, Extra-Zyklus, undefinierte Reihenfolge) | Java deprecated, Go rät ab |
-| Weak References | **ja**, mit **Rückruf nach dem Tod** (Java-`Cleaner`-Form: die Aktion sieht nur den rohen Handle, nie das Objekt) | das Netz für vergessene FFI-Handles; gratis im Tracing-GC |
-| Ressourcenfreigabe (Sprache) | deterministisch: `defer` plus **typgebundene Scope-Freigabe** (Form entscheidet Bereich 5); Debug-Profil warnt beim Tod eines nicht freigegebenen Ressourcen-Objekts | Destruktoren auf Werttypen (RAII) sind eine Bereich-2-Tür |
+| Weak References | **ja**, mit **Rückruf nach dem Tod** (Java-`Cleaner`-Form: die Aktion sieht nur den rohen Handle, nie das Objekt). *Seit 2026-12-24 (GC3, GC4, Nachtrag „`std.gc`“ unten): die Primitive der Laufzeit bleibt, aber Lyric bekommt `Weak<T>` ohne Rückruf und ohne Warteschlange; den Rückruf nach dem Tod gibt es für Lyric-Code nicht (Ziel 5.3, nicht gebaut)* | das Netz für vergessene FFI-Handles; gratis im Tracing-GC |
+| Ressourcenfreigabe (Sprache) | deterministisch: `defer` plus **typgebundene Scope-Freigabe** (Form entscheidet Bereich 5); Debug-Profil warnt beim Tod eines nicht freigegebenen Ressourcen-Objekts *(nicht gebaut; die Warnung beim Übersetzen gibt es, 05 R3. Der Bau der Warnung im Debug-Bau ist seit 2026-12-24 entschieden, GC5 **(E)**, Ziel 5.3)* | Destruktoren auf Werttypen (RAII) sind eine Bereich-2-Tür |
 | Refcount | **nein** als Grundmechanismus (Zählverkehr auf dem schnellen Code, atomar unter Threads, Zyklen als Sammler oder Nutzerbürde); opt-in „besitzende Werttypen" ist eine Bereich-2-Frage | Koka/Nim/Swift geprüft |
 
 **Verworfen**: Boehm als Endzustand (konservativer Heap, Fragmentierung, langsame Allokation —
@@ -263,7 +263,7 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 
 | # | Entscheidung | Betrifft |
 |---|---|---|
-| B14 | **Weak-Referenzen bleiben eine Primitive der Laufzeit** (L1, gebaut in M11): `lyr_weak_*` mit Rückruf beim Leeren steht in 13 §1 der Spec; eine Fläche in Lyric (`Weak<T>`) ist eine Tür nach 5.0 | L1 |
+| B14 | **Weak-Referenzen bleiben eine Primitive der Laufzeit** (L1, gebaut in M11): `lyr_weak_*` mit Rückruf beim Leeren steht in 13 §1 der Spec; eine Fläche in Lyric (`Weak<T>`) ist eine Tür nach 5.0. *Überholt am 2026-12-24 (GC3): `Weak<T>` kommt in `std.gc`, Ziel 5.3, nicht gebaut; der Rückruf mit `lyr_weak_*` bleibt eine Primitive der Laufzeit, GC4 gibt ihn nicht nach Lyric* | L1 |
 | C3 | **Kein Panik-Haken im Vertrag des Hosts in 5.0**: die Laufzeit hat einen (`lyr_set_panic_hook` in `lyr/panic.h`, mit eigenem Test), aber `lyric.h` sagt ihn nicht zu, und `lyr/…` bleibt intern (11 E9). Spec 13 §1.4 Punkt 5 beschrieb ihn als Teil des Vertrags — der Satz fällt (M17 S12a). Ein Host, der vom Ende erfahren will, liest die Fehlerausgabe (`stderr_write`) und den Exit-Code 101. Ihn in `lyric.h` aufzunehmen ist eine Tür nach 5.0 | L1, 11 H1, E9 |
 
 ## Review 2026-11-24 — die C-Emission, gemessen an `lyric-script`
@@ -417,6 +417,51 @@ gleich dem genauen Lauf.
 
 **Offen.** `gcc` als `--cc` ist nicht geprüft; kennt er das Pragma nicht, rechnet das Programm genau
 und der Bau sagt es. **Türen:** `@Float` an Block und Schleife; `.inherit`.
+
+
+## Nachtrag 2026-12-24 — Die Schnittstelle zum GC: `std.gc` (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen GC1–GC5; Belege und Messungen: Versuche mit
+`lyric` 5.1.1 am selben Tag). **Entschieden, Ziel 5.3, nichts davon ist gebaut.** **(E)** = mit der
+Empfehlung vorgelegt, vom Maintainer nicht einzeln bestätigt. Die Fläche (Namen, Signaturen) steht in
+10, Nachtrag „`std.gc`“.
+
+```lyric
+import std.gc;
+
+gc.setHeapLimit(512 * 1024 * 1024);
+let before = gc.stats();
+work();
+let after = gc.stats();
+println(f"{after.collections - before.collections} Sammlungen, längste Pause {after.pauses.max}");
+gc.collect();
+
+let weak = Weak<Image>.new(image);
+if (let alive = weak.get()) { draw(alive); }
+loaded.retain({ path, weak => weak.get() != null });
+```
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| GC1 | **`gc.stats()` liefert alle Zahlen auf einmal als Struct**, gezählt seit dem Start; Abschnitte misst man als Differenz. **(E)** Umfang: Sammlungen gesamt, jung, voll; Pausen als Summe, längste, Median, 99 %; Speicher vom Betriebssystem und davon benutzt; Zeiten als `Duration`. Dazu `gc.collect()` (eine volle Sammlung auf Zuruf; die Doku sagt, dass ein Programm es selten braucht) | Ein GC, überschaubare Zahlen, der Compiler prüft die Namen | Benannte Werte; ein Rückruf je Sammlung | 5.3 |
+| GC2 | **Die Speichergrenze setzt das Programm selbst: `gc.setHeapLimit(bytes)`**; kein Feld in `lyric.toml`, keine eigene Umgebungsvariable (wer sie will, liest sie und übergibt sie). **(E)** An der Grenze bleibt es wie heute: volle Sammlung, dann Panik `LYR-RT0005`; gezählt wird nur der GC-Heap (nicht Koroutinen-Stapel, eigener Speicher, Speicher in C). **(E)** Eine weiche Grenze ist eine Tür | Sichtbar im Code, jede Herkunft der Zahl möglich. Gemessen (5.1.1, release): `lyr_gc_set_heap_limit(64 MiB)` über `extern "C"` wirkt sofort und endet mit `panic [LYR-RT0005]: out of memory allocating 1048592 bytes`; kurz unter der Grenze sammelt ein Programm ständig (aus `take_block` in `gc_immix.c` gelesen, nicht gemessen) | Ein Feld in `lyric.toml`; eine Umgebungsvariable der Laufzeit (die Laufzeit liest heute keine eigene) | 5.3 |
+| GC3 | **`Weak<T>` kommt nach `std.gc`**: `Weak<T>.new(object)`, `get(): ?T`; für Zwischenspeicher und Anmeldungen, Kreise räumt der GC selbst auf. Löst die Tür aus B14 ein. **(E)** Eine junge Sammlung sieht nur Verweise auf junge Objekte an. Ein Objekt kann länger leben als erwartet, auch nach `gc.collect()` (Stapel werden konservativ gelesen) | Gemessen kostet es nur, wer es benutzt: 1 Mio. lebende Objekte, junge Sammlung 0,02 ms ohne, 0,1 ms mit 10 000, 1,6 ms mit 100 000, 18,6 ms mit 1 Mio. schwachen Verweisen (rund 10 bis 20 ns je Verweis und Sammlung; Windows, laute Maschine, 5.1.1, Größenordnung); ohne den GC nicht nachzubauen | — | 5.3 |
+| GC4 | **Kein Rückruf und keine Warteschlange beim Tod eines Objekts**: ein Programm sieht mit `get()` nach, eine Map räumt mit `retain` auf. Die Warteschlange ist eine Tür. **(E)** `Weak<T>` nimmt nur Klassen | Eigener Code läuft nur dort, wo er steht: der Rückruf der Laufzeit läuft auf dem Thread, der als Nächstes ein Objekt anlegt, also mitten in fremdem Code, womöglich unter einem gehaltenen `Mutex` | Ein Rückruf in Lyric (die Cleaner-Form aus L1 als Fläche) | 5.3 |
+| GC5 | **(E) Die Warnung im Debug-Bau, wenn der GC ein nicht geschlossenes `Resource`-Objekt wegräumt, wird gebaut** (L1 verspricht sie; gebaut ist nur die Warnung beim Übersetzen, 05 R3). Mit GC4 vorgelegt, nicht widersprochen | Ein Versprechen ohne Termin; nutzt denselben Teil der Laufzeit (`lyr_weak_new` hat heute keinen Aufrufer außerhalb der Tests der Laufzeit) | — | 5.3 |
+
+**Für den Bau.**
+- `gc_stats.c` behält jede Pause für immer (8 Bytes je Pause, bei 10 Sammlungen je Sekunde rund 7 MB am Tag, 2,5 GB im Jahr), und jeder Aufruf sortiert alle; vor der öffentlichen Fläche ein Histogramm mit fester Größe (Median und 99 % werden damit Näherungen). Offener Punkt 35: noch in 5.2 beheben?
+- Junge Sammlungen sehen heute alle schwachen Verweise an; die alten kommen in eine eigene Liste.
+- Ein gestorbenes `Weak<T>` muss seinen Datensatz loswerden, ohne Rückruf in Lyric (wie bei Koroutinen).
+- `Weak<T>` ist nicht `Plain` (03 ZS22). Threads: `get()` und eine Sammlung schließen sich aus, weil die Welt steht; die Regel für `Shared` ist festzulegen.
+- 11 B13 bleibt: `lyr_gc_collect` und `lyr_gc_stats` stehen nicht im öffentlichen C-Header.
+- Beide Sammler: Boehm hat keine jungen Sammlungen, die Zahl ist dort 0.
+- Chips ohne GC: `std.gc` gibt es dort nicht (ZS38).
+- Vorgeschlagener Schnitt: C1 `std.gc` mit `stats`, `collect`, `setHeapLimit` und fester Größe für die Pausen; C2 `Weak<T>`, eigene Liste für alte Verweise, Warnung im Debug-Bau.
+
+**Gemessen, nicht entschieden.** Zwei Millionen lebende kleine Objekte: 9 junge und 2 volle Sammlungen, längste Pause 33 ms, Median 5,6 ms, Heap 77 MiB, volle Sammlung auf Zuruf 56 ms. Danach 30 Mio. kurzlebige Objekte: keine einzige Sammlung mehr (vermutlich legt der Übersetzer sie gar nicht an; nicht geprüft).
+
+**Türen.** Eine Warteschlange toter Objekte; eine weiche Speichergrenze; Pausen in Scheiben (eigene Runde nach den Messungen).
 
 ---
 
