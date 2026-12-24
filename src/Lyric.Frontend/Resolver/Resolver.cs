@@ -80,17 +80,25 @@ public sealed class Resolver
         if (resolved is not null)
             foreach (var module in _comp.Modules)
                 if (!resolved.Contains(module)) _importsResolved.Add(module);
+        _blockPhase = 0;
         EachModule(DeclareModule, only);
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
+        _blockPhase = 1;
         if (only is null) SynthesizeInlineArrays();
+        _blockPhase = 2;
         EachModule(ResolveImports, resolved);
         CheckOneNamespace(resolved);
         DetectImportCycles(resolved);
         EachModule(SynthesizeImplied, only);
         // the blocks the module had and neither the declarations nor the synthesis wrote again are gone from the registry
         if (only is not null)
+        {
             foreach (var module in only) DropBlocksNotTaken(module);
+            // and the blocks are in the order a whole run writes them in
+            var index = _comp.Modules.Select((m, i) => (m, i)).ToDictionary(x => x.m, x => x.i, ReferenceEqualityComparer.Instance);
+            _comp.Extensions.Sort(_comp.CachedExtensionCount, b => (b.Phase, index.GetValueOrDefault(b.Module), b.Sequence));
+        }
         EachModule(BindTypeNames, resolved);
         ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
@@ -329,7 +337,7 @@ public sealed class Resolver
                     });
                     continue;
                 }
-                var id = _sm.AddSynthesized($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
+                var id = AddBlockFile($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
                     request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
                 var parsed = new Parser(_sm, id, _de).ParseModule();
                 foreach (var synthesized in parsed.Declarations)
@@ -337,6 +345,10 @@ public sealed class Resolver
             }
         }
     }
+
+    /// <summary>A file for a block the resolver writes: in a run for one module the file of the same name from before is written again.</summary>
+    private FileId AddBlockFile(string name, string text, Span at, string label) =>
+        _pool is null ? _sm.AddSynthesized(name, text, at, label) : _sm.ReuseSynthesized(name, text, at, label);
 
     /// <summary>The family's compiler-written interfaces among the parents of <paramref name="iface"/>,
     /// through the whole chain, each with the listed node it came by.</summary>
@@ -405,7 +417,7 @@ public sealed class Resolver
                 if (request.Node is not null) taken.Add(request.Node);
                 continue;
             }
-            var id = _sm.AddSynthesized($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
+            var id = AddBlockFile($"<synthesized {request.Interface} for {module.FullName}.{name}>", text,
                 request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
             var parsed = new Parser(_sm, id, _de).ParseModule();
             foreach (var synthesized in parsed.Declarations)
@@ -479,11 +491,14 @@ public sealed class Resolver
         if (before is not null)
         {
             before.Refill(ex, methods.ToArray(), blockGenerics, implicitly);
+            before.Phase = _blockPhase;
+            before.Sequence = ++_blockSequence;
             _takenBlocks.Add(before);
         }
         else
         {
-            var block = new ExtensionBlock(ex, module, methodScope, methods.ToArray()) { Generics = blockGenerics, IsImplicit = implicitly };
+            var block = new ExtensionBlock(ex, module, methodScope, methods.ToArray())
+                { Generics = blockGenerics, IsImplicit = implicitly, Phase = _blockPhase, Sequence = ++_blockSequence };
             _takenBlocks.Add(block);
             _comp.Extensions.Add(block);
         }
@@ -567,8 +582,9 @@ public sealed class Resolver
 
     private FunctionSymbol Fn(object container, FunctionDecl fn, VisibilityWord word)
     {
-        var symbol = Take(container, "F:" + Sema.NodeText.Skeleton(fn),
-            () => new FunctionSymbol(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro },
+        FunctionSymbol Made() => new(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro };
+        // the header text is the key of a symbol taken again; a whole run has none to take and does not write it
+        var symbol = _pool is null ? Made() : Take(container, "F:", Sema.NodeText.Skeleton(fn), Made,
             old => { old.Declaration = fn; old.Visibility = Vis(word); old.IsMut = fn.IsMut; old.IsStatic = fn.IsStatic; old.IsMacro = fn.IsMacro; });
         symbol.Generics = MakeGenerics(symbol, fn.Generics);
         return symbol;
@@ -594,7 +610,8 @@ public sealed class Resolver
         for (var i = 0; i < generics.Length; i++)
         {
             var g = generics[i];
-            result[i] = Take(owner, $"g{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
+            result[i] = _pool is null ? new GenericParamSymbol(g.Name, g.Constraints, g)
+                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
         }
         return result;
     }
@@ -683,6 +700,7 @@ public sealed class Resolver
     }
 
     /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
+    private int _blockPhase, _blockSequence;
     private readonly HashSet<ExtensionBlock> _takenBlocks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _blockOrdinals = new();
 
@@ -709,9 +727,9 @@ public sealed class Resolver
         _ => null,
     };
 
-    private T Take<T>(object container, string key, Func<T> make, Action<T> refresh) where T : Symbol
+    private T Take<T>(object container, string kind, string name, Func<T> make, Action<T> refresh) where T : Symbol
     {
-        if (_pool is not null && _pool.Remove((container, key), out var old) && old is T taken)
+        if (_pool is not null && _pool.Remove((container, kind + name), out var old) && old is T taken)
         {
             refresh(taken);
             return taken;
@@ -743,19 +761,19 @@ public sealed class Resolver
     }
 
     private ImportBindingSymbol TakeSelf(SymbolTable scope, TypeSymbol ts, Node decl) =>
-        Take(scope, "Self", () => new ImportBindingSymbol("Self", ts, decl), old => old.Declaration = decl);
+        Take(scope, "Self", "", () => new ImportBindingSymbol("Self", ts, decl), old => old.Declaration = decl);
 
     private FieldSymbol TakeField(SymbolTable scope, FieldDecl f) =>
-        Take(scope, "V:" + f.Name, () => new FieldSymbol(f.Name, f, Vis(f.Visibility)), old => { old.Declaration = f; old.Visibility = Vis(f.Visibility); });
+        Take(scope, "V:", f.Name, () => new FieldSymbol(f.Name, f, Vis(f.Visibility)), old => { old.Declaration = f; old.Visibility = Vis(f.Visibility); });
 
     private GlobalSymbol TakeGlobal(SymbolTable scope, string name, Visibility vis, Node decl) =>
-        Take(scope, "G:" + name, () => new GlobalSymbol(name, vis, decl), old => { old.Declaration = decl; old.Visibility = vis; });
+        Take(scope, "G:", name, () => new GlobalSymbol(name, vis, decl), old => { old.Declaration = decl; old.Visibility = vis; });
 
     private AssociatedTypeSymbol TakeAssociated(SymbolTable scope, AssociatedTypeDecl t, TypeSymbol? owner) =>
-        Take(scope, "A:" + t.Name, () => new AssociatedTypeSymbol(t.Name, t) { Owner = owner }, old => old.Refill(t, owner));
+        Take(scope, "A:", t.Name, () => new AssociatedTypeSymbol(t.Name, t) { Owner = owner }, old => old.Refill(t, owner));
 
     private EnumVariantSymbol TakeVariant(SymbolTable scope, EnumVariant v) =>
-        Take(scope, "E:" + v.Name, () => new EnumVariantSymbol(v.Name, v), old => old.Refill(v));
+        Take(scope, "E:", v.Name, () => new EnumVariantSymbol(v.Name, v), old => old.Refill(v));
 
     // Type parameters go into the member and signature scope so `T` resolves. A collision with a
     // member name is reported by TryDeclare later; a repeated parameter in the list itself is

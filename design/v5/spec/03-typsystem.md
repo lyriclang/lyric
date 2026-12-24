@@ -93,7 +93,7 @@ Monomorphisierung bleibt eindeutig. **T9 muss diesem Grundsatz gehorchen.**
 | # | Entscheidung | Verworfen |
 |---|---|---|
 | O1 | **`??T` ist erlaubt** (Rust `Option<Option<T>>`, Swift). Darstellung V5 hat den Platz; die konsistente Antwort auf Monomorphisierung: ein generisches `?T` ist ein Optional um das, was `T` ist — `first<T>(xs: T[]): ?T` mit `T = ?int` ist `??int`, `Map<K, ?V>.get(k): ??V` unterscheidet „fehlt" von „null", `Iterator<?T>` wird möglich. Ebenen werden über **Narrowing** erreicht, keine neue Syntax (kein `Some`) | Abflachung (Kotlin `String??` = `String?`), Verbot (C#, Lyric 4 — die vier gemessenen Löcher im generischen Rumpf sind die Kosten des Verbots) |
-| O2 | **Ein bloßes `T` ist opak**: keine Null-Operation (`== null`, `??`, `!`, `match null`) auf einem Ausdruck vom Typ `T`; nur auf `?…`. Folgt aus „Constraints an der Deklaration geprüft"; schließt die vier Löcher mit einem Satz | Rust, Swift |
+| O2 | **Ein bloßes `T` ist opak**: keine Null-Operation (`== null`, `??`, `!`, `match null`) auf einem Ausdruck vom Typ `T`; nur auf `?…`. Folgt aus „Constraints an der Deklaration geprüft"; schließt die vier Löcher mit einem Satz. *Die Null-Operationen bleiben verboten; der **Typtest** gegen ein `T` mit Interface-Schranke ist seit 2026-12-24 erlaubt (RF4, Nachtrag unten; Ziel 5.3, nicht gebaut)* | Rust, Swift |
 | O3 | Narrowing narrowt die **Bindung** um eine Ebene (`!= null` in `if`/`while`/`&&`/frühem `return`); ein danach zugewiesenes `var` verliert die Verengung; `if let`/`while let` bleiben | Kotlin, TypeScript, Lyric 4 |
 | O4 | `?.`-Ketten **flachen ab** (`a?.b?.c` ist `?R`, Swift — das Ergebnis kann nur einmal fehlen); `??` rechtsassoziativ, lazy, schält eine Ebene; `!` Panik mit Position, schält eine Ebene; **keine Zuweisung durch `?.`** (Tür) | — |
 | O5 | **Optional-Member über `extend<T> ?T { map, flatMap, orElse, filter, … }`** in der stdlib — `?T` ist ein Typkonstruktor, den generische Extends (T7) erreichen, wie `T[]` | Rust `impl<T> Option<T>` |
@@ -222,7 +222,7 @@ bei geboxten Structs eine Kopie).
 | `as?` | **nein** — `as` ist die bit-nahe Konversion (T1d); `is` + Narrowing deckt den Fall | — |
 | Interface → Interface | `x is Display` über die Konformanzliste im Deskriptor, lineare Suche | Go |
 | Erschöpfung | Typ-Pattern-`match` braucht `_` (offene Menge) — außer bei **versiegelten** Interfaces (`sealed`, alle Konformer im Modul): **Bereich-4-Posten**, vorgemerkt | Kotlin, Java 17 |
-| Bloßes `T` | **kein Typtest** (O2); dynamische Typisierung nimmt `Any` als Parametertyp | Rust |
+| Bloßes `T` | **kein Typtest** (O2); dynamische Typisierung nimmt `Any` als Parametertyp. *Überholt für ein `T` mit Interface-Schranke: ab 5.3 erlaubt (Runde 2026-12-24, RF4, Nachtrag unten; noch nicht gebaut); ohne Schranke bleibt das Verbot* | Rust |
 
 ## T12 — `inout`-Parameter: **entschieden** (2026-09-28); Schreibweise in Bereich 8, **geändert 2026-09-30**
 
@@ -656,6 +656,45 @@ pub mut fn at(i: int): &T { return &this.items[i]; }      // gibt einen Ort her
 **Vor dem Bau zu beweisen** (Plan 5.4): ob `std.iter` mit ZS17 auskommt, sonst gilt der markierte Typ als Rückfall; ab welcher Größe die Übergabe als Zeiger lohnt (02 ZS14); die Kosten der Leihsperre (10 ZS19) in `List`.
 
 **Türen.** Ein Besitzer als nicht kopierbarer Struct mit automatischer Freigabe (10 ZS20); Zeiger und Länge als ein Sicht-Parameter, sobald `bindgen` Längenangaben lesen kann (11 ZS4); die Angabe der Lebensdauer an C-Funktionen (Swift `__lifetimebound`, 10 ZS26); ein nie änderbarer Array-Typ, ausgelöst durch das Teilen zwischen Threads (02 ZS23).
+
+
+## Nachtrag 2026-12-24 — Die Prüfung paralleler Rümpfe beim Übersetzen (Lyric 5.3)
+
+Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Kennungen J, Gesamtbild in 06). **(E)** = mit der
+Empfehlung vorgelegt, nicht einzeln bestätigt. Hier stehen die Regeln des Prüfers; die Funktionen
+heißen in 10, das Attribut steht in 09, die Prüfung im Debug-Bau in 01.
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J2 (Prüfer) | **Der Compiler leitet je Funktion ab**, welche Modul-`var` sie schreibt und durch welche Parameter sie schreibt. Ein Rumpf, der parallel läuft (der Parameter trägt `@Parallel`, 09 A11), darf nur `Plain`-Daten (ZS22, ZS58) in seinem eigenen Abschnitt schreiben; `Atomic`, `Mutex` und `Channel` sind immer erlaubt; Objekte aus einer Liste von Klassen darf er nicht ändern, weil dasselbe Objekt zweimal darin stehen kann. Die Ableitung folgt allen Aufrufen, ohne dass an den aufgerufenen Funktionen ein Attribut steht. Ein Verstoß im **eigenen Paket** ist ein Fehler mit der Aufrufkette, im **fremden Paket** eine Warnung. Aufrufe über ein Interface oder einen Funktionswert sieht der Prüfer nicht; dort meldet er nichts | Findet auch die ausgegliederte Zeile; ein Paket bricht seine Abnehmer nicht durch eine innere Änderung | 5.3 |
+| J3 (Prüfer) | **`@Parallel` am Parameter**: geprüft wird die Lambda an der Aufrufstelle. Ruft eine Funktion ihren Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Ein Rumpf aus einem Feld oder einer Funktion bleibt ungeprüft. **(E)** `parallelMap` trägt es auch: Warnung in 5.3, Fehler ab Edition `"5.4"` (07 ZS47); `Thread.spawn` und `pool.spawn` nicht | Kein neues Stück Typsystem (09 T7) | 5.3 |
+
+**Vor dem Bau zu messen.** Die Ableitung je Funktion muss in die 5 % Prüfzeit passen; sonst prüft der
+Compiler zuerst nur den Text des Rumpfs und die Ableitung kommt später. Der Prüfer braucht `Plain`
+(ZS22, ZS58): ohne ihn gibt es für J2 nichts zu prüfen.
+
+
+## Nachtrag 2026-12-24 — Typtest gegen einen Typparameter und `T :: [Any]` (Lyric 5.3)
+
+Aus der Runde „Reflexion“ (Maintainer, 2026-12-24; Kennung RF4, Beleg lyric#851; das Gesamtbild
+steht in 09). **Entschieden, Ziel 5.3, nicht gebaut.** **(E)** = mit der Empfehlung vorgelegt, vom
+Maintainer nicht einzeln bestätigt.
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| RF4 | **Ein Typtest gegen einen Typparameter ist erlaubt, wenn `T` eine Interface-Schranke hat** (`T :: [Any]` oder enger): `x is T`, `v: T => …` im `match`, je Instanz gesenkt (ein generischer Rumpf wird weiter einmal geprüft). **(E)** Ist `T` selbst ein Interface, fragt der Test nach der Konformanz wie `x is Display`. Ohne Schranke bleibt das Verbot (T11, O2); die Meldung schlägt die Schranke vor. Dazu wird **`T :: [Any]` repariert**: jedes Struct, jede Klasse, jedes Enum und jeder eingebaute Typ erfüllt es, und ein `T` mit dieser Schranke wird zu `Any`; `int[]` und `?int` erfüllen es nicht, das ist ein Fehler am Aufruf | Am Kopf steht, dass die Funktion Typen zur Laufzeit prüft; sinnlose Aufrufe fallen beim Übersetzen auf | Ein Typtest ohne Schranke (bliebe beim Verbot) | 5.3 |
+
+**Gemessen (5.1.1, 2026-12-24), warum die Reparatur dazugehört.** Hinter `Any` unterscheidet ein
+Typtest `int`, `string`, `List<int>`, `List<string>`, Struct und Klasse richtig, hinter einem
+Interface ebenso. Ein Array (`int[]`), ein `?int` und ein anderer Interface-Wert (`Shape`) werden
+nicht zu `Any` (`LYR-SEM0001`). Ein Wert vom Typparameter wird nicht zu `Any`
+(`fn keep<T>(value: T): Any { return value; }` ist `LYR-SEM0001`); mit `T :: [Any]` prüft der Rumpf,
+aber der Aufruf mit einem Struct scheitert mit „type 'P' does not satisfy constraint 'Any'“
+(`LYR-SEM0028`). Das widerspricht der Doku von `Any` („which every struct, class and enum value
+conforms to“) und TM2 („`Any` (alle)“).
+
+**Für den Bau.** 03 T11 (Zeile „Bloßes `T`“), O2 und die Doku von `Any` anpassen; der Test gegen `T`
+wird je Instanz gesenkt. Gehört zu Strang N2 (Generics).
 
 ---
 

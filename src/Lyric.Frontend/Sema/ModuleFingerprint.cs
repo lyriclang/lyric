@@ -91,11 +91,14 @@ public static class ModuleFingerprint
     /// <summary>A hash over every extension block of the program, as the blocks say themselves, in no order: what a module that adds,
     /// takes out or changes a block does to every other module, whether it imports it or not. The inline-array blocks that
     /// <c>T[n]</c> makes in the core module are in it, so that the lengths in use are.</summary>
-    public static string Registry(Compilation compilation, BindingResult binding, TypeResult types, string toolchain)
+    /// <param name="own">A module whose blocks for the types it declares itself are left out: what they do to the others goes through the module's
+    /// own fingerprint, which the modules that import it are checked again for; a block that reaches into another module's type, or any type, is in.</param>
+    public static string Registry(Compilation compilation, BindingResult binding, TypeResult types, string toolchain, ModuleSymbol? own = null)
     {
         var lines = new List<string>();
         foreach (var block in compilation.Extensions.Blocks)
         {
+            if (own is not null && ReferenceEquals(block.Module, own) && !block.IsBlanketTarget && block.Target is { } target && ReferenceEquals(target.Home, own)) continue;
             var w = new Writer(block.Module, binding, types, FingerprintFactors.All);
             w.Extend(block.Decl, "");
             lines.Add(block.Module.FullName + "|" + w.ToString().Replace("\n", "\u0001"));

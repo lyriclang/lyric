@@ -132,7 +132,7 @@ Rusts Makro-Namensraum wird nicht übernommen). D7 ist damit begründet, nicht g
 | R3 | **Nur über bekannte Typen** (`fields(Self)`, `fields(T)` monomorphisiert); keine Reflexion über Objekte — Compile-Zeit, nicht Laufzeit | Zig |
 | R4 | **Attribute sind Teil der Info** (`f.attributes` → Art-1-Daten): Nutzer steuern Synthese je Feld ohne Makro (`@Serialize { name = "id" }`) | serde, Swift `CodingKeys` |
 | R5 | **Enum-Reflexion zur Laufzeit ist Synthese**: `E.variants()`, `E.fromName(s): ?E`, `e.name()` als `comptime`-generierte Member eines `std.core`-Interfaces, das ein Enum auf Anfrage konformiert. *M9a S11: `VariantName.name()` für jedes Enum, `Variants :: [VariantName]` mit `all()` und `fromName(s)` für Enums aus Einheitsvarianten — `all`, weil `variants` im Default die Frage selbst ist* | Rust `strum`, Swift `CaseIterable` |
-| R6 | `typeName<T>()` als gefaltete Konstante; `Debug` (D7); **keine allgemeine Laufzeitreflexion** — Deskriptoren (V4) tragen Identität, keine Feldnamen; Feldnamen zur Laufzeit sind eine zur Compile-Zeit synthetisierte Tabelle | — |
+| R6 | `typeName<T>()` als gefaltete Konstante *(seit 2026-12-24 daneben `qualifiedTypeName<T>()`, `typeId<T>()` und `typeIdOf(value)`, Nachtrag unten; die Aussage „keine allgemeine Laufzeitreflexion“ bleibt)*; `Debug` (D7); **keine allgemeine Laufzeitreflexion** — Deskriptoren (V4) tragen Identität, keine Feldnamen; Feldnamen zur Laufzeit sind eine zur Compile-Zeit synthetisierte Tabelle | — |
 | R7 | **Sichtbarkeit gilt auch für Typinformation**: private Member nur im deklarierenden Paket sichtbar (V2) — ein fremdes `ToJson` sieht nur `pub`, das Interface im selben Paket alles | strenger als Rust |
 
 ## A8 — Der Mechanismus: **entschieden** (2026-09-29) — die ganze Leiter, Sprosse 5
@@ -190,6 +190,8 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@Interrupt("TIM2")` | Funktion ohne Parameter, ohne Wurf, ohne Warten und `@NoGc`; trägt sie in die Vektortabelle des Chips ein (10 ZS35; 5.5) |
 | `@Panic` | genau eine Funktion im Programm, nie in einer Bibliothek: `@NoGc`, wirft nicht, kehrt nie zurück; ersetzt die Vorgabe des Schalters `panic` (01 ZS36; 5.5) |
 | `@Packed`, `@Align(n)` | am Struct: ohne Lücken bzw. auf `n` Byte ausgerichtet; ein gepacktes Feld ist lesbar und schreibbar, nicht ausleihbar (11 ZS29; 5.3) |
+| `@Parallel` | am **Parameter** eines Funktionstyps (`@Parallel body: fn(…) -> void`): die Lambda, die dort steht, läuft parallel und wird dem Prüfer aus 03 (J2, J3) unterworfen; der Funktionstyp bleibt gewöhnlich. Ruft eine Funktion den Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Die Funktionen in `std.thread` (10) und `parallelMap` tragen es; `Thread.spawn` und `pool.spawn` nicht (Runde 2026-12-24, Lyric 5.3; für `parallelMap` **(E)**: Warnung in 5.3, Fehler ab Edition `"5.4"`) |
+| `@Float { .reassociate, .fuse, .reciprocal, .exact }` | **an der Funktion** (nicht an Block oder Rechnung): erlaubt dem Compiler, in dem eigenen Text der Funktion samt ihrer Lambdas umzuordnen, `a * b + c` zu verschmelzen, durch den Kehrwert zu multiplizieren; `.exact` nimmt die Funktion von der Vorgabe des Profils (`fastMath`) aus. Aufgerufene Funktionen rechnen nach ihrem eigenen Attribut. Nie eine Annahme „kein NaN“. Vertrag: 01, Nachtrag „Gleitkomma-Erlaubnisse“ (GK1–GK4, 2026-12-24, 5.3) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -307,8 +309,8 @@ Liste A11.
 | SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
 
 **Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
-Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
-keinem Bereich als Art-2-Attribut vereinbart (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) ist in
+keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
 je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
 `reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
 hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
@@ -327,6 +329,55 @@ eigenes Attribut für die Aufrufkonvention gibt es nicht, die Sprache kennt nur 
 |---|---|---|---|---|
 | ZS29 | **`@Packed` und `@Align(n)` stehen am Struct**; gepackte Felder und einzelne Bits sind lesbar und schreibbar, nicht ausleihbar (kein `&h.size`, keine Sicht, kein Zeiger-Argument ohne `unsafe`) | Ein Mechanismus für C, Dateiformate und Register; C legt die Lage der Bits nicht fest | — | 5.3 |
 | ZS32 (Attribut) | **`@NoGc`**: der Vertrag steht in 01 ZS32; am Interface gilt er für alle Implementierungen; der Compiler leitet ihn im Paket ab und meldet bei einem Widerspruch die Aufrufkette | Bei Aufrufen über ein Interface kennt der Aufrufer die Implementierung nicht; das Versprechen muss dort stehen, wo der Aufruf geprüft wird | — | 5.4 |
+
+
+## Nachtrag 2026-12-24 — Reflexion: Typnamen, Typ-ID, Doc-Kommentare (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen RF1–RF5; Belege: Versuche mit `lyric` 5.1.1
+am selben Tag). **Entschieden, Ziel 5.3, nicht gebaut.** **(E)** = mit der Empfehlung vorgelegt,
+vom Maintainer nicht einzeln bestätigt. Es bleibt bei R3 und R6: keine allgemeine Reflexion zur
+Laufzeit, Fragen an Typen beantwortet der Compiler; neu ist nur eine Identität und ein Name. Der
+Typtest gegen `T` (RF4) steht in 03.
+
+```lyric
+class Services {
+    var byType: Map<TypeId, Any>,
+
+    pub mut fn add<T :: [Any]>(service: T): void { this.byType[typeId<T>()] = service; }
+
+    pub fn get<T :: [Any]>(): ?T {
+        if (let found = this.byType[typeId<T>()]) {
+            if (found is T) { return found; }
+        }
+        return null;
+    }
+}
+
+comptime for (f in fields<Options>()) {
+    if (let d = attribute<Doc>(f)) { println(f"{f.name}: {d.text}"); }
+}
+```
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| RF1 | **`typeName<T>()` bleibt der kurze Name; dazu kommt `qualifiedTypeName<T>()`** (Name vorläufig) mit Modul an jedem genannten Typ, auch in Typargumenten (`std.collections.List<app.physics.Position>`). Ersetzt die frühere Absicht eines modulqualifizierten `typeName` (B10; im Design nicht gefunden, die Runde nennt sie so). In die Doku von `typeName` kommt, dass er nicht eindeutig ist | `std.codec` gibt `typeName` an jedes Format weiter; eine Änderung könnte still alte Daten unlesbar machen. Gemessen (5.1.1): `typeName` gibt `Position`, `Holder<Position>`, `List<Holder<int32>>`, `?Position`, `int[]`, `(int, string)`, `fn(int) -> string`, ein Alias `Meters` gibt `int`; zwei gleichnamige Typen sind nicht zu unterscheiden (lyric#852). Je Paket gibt es genau eine Version im Programm (07 P3), also ist Modul + Name eindeutig | 5.3 |
+| RF2 | **Die Typ-ID ist ein eigener, undurchsichtiger Typ `TypeId`**, `typeId<T>()`, gültig nur im laufenden Programm: vergleichbar, als Schlüssel benutzbar, ausgegeben als Name mit Modul; keine Zahl nach außen. Zum Speichern nimmt man einen selbst festgelegten Namen oder `qualifiedTypeName`. **(E)** Ein Alias ist derselbe Typ und hat dieselbe ID; **(E)** jede Instanz eines generischen Typs hat ihre eigene; **(E)** der Vergleich geht auch in `comptime` | Niemand schreibt sie aus Versehen in Dateien; nie zwei Typen mit derselben ID; die Umsetzung bleibt frei | 5.3 |
+| RF3 | **`typeIdOf(value)` gibt die Typ-ID eines Werts**: bei einem Interface-Wert die des Inhalts, sonst die des statischen Typs. **(E)** Ein optionaler Wert muss erst ausgepackt sein; **(E)** es bleibt bei der ID, keine Reflexion über Felder oder Methoden zur Laufzeit (R3, R6). Die Doku nennt `is`/`match` als normalen Weg | Ohne sie fände man zu einem Wert den Eintrag seiner Typ-ID nicht; der Wert trägt den Verweis auf seinen Typ schon (jedes Heap-Objekt zeigt auf einen Deskriptor mit `name` und Konformanzen, `runtime/include/lyr/types.h`) | 5.3 |
+| RF5 | **Ein Doc-Kommentar ist ein Attribut `Doc { text }`** in `std.core`, gelesen mit den vorhandenen Funktionen (`attribute<Doc>(f)`, `variantAttribute<Doc>(v)`, `memberAttribute`, `parameterAttribute`, `typeAttribute<T, Doc>()`). **(E)** `@Doc("…")` von Hand ist verboten; **(E)** der Text steht ohne `///`, sonst unverändert; **(E)** lesbar, wo man auch die Deklaration nennen darf (R7); **(E)** ins Programm kommt nur gelesener Text; **(E)** eine Änderung am Kommentar prüft auch die lesenden Module neu | Kein zweiter Mechanismus, geht überall, wo Attribute gelesen werden | 5.3 |
+
+**Schon früher entschieden (2026-12-20)**, hier nur genannt: `attribute<A>(f)` und `E.[v]` auch
+außerhalb von `Self`, je Instanz (lyric#859); Dateien nur über `embed` (Q4, B1).
+
+**Für den Bau.** Die Gleichheit der ID darf nicht nur an der Adresse des Deskriptors hängen, wenn
+zwei getrennt gebaute Bibliotheken in einem Prozess liegen (`types.h`, Kommentar zu
+`lyr_iface_find`); zu klären beim Bau. Ein Typ ohne Objekte (Interface, `int[]`, Tupel) braucht für
+`typeId<T>()` auch eine Identität. Der Hash einer Typ-ID darf je Lauf verschieden sein. Ob
+`qualifiedTypeName` mit Typargumenten, Funktionstypen und Wertparametern (03 KW11) eindeutig ist und
+denselben Schlüssel wie die Instanz trägt, ist zu prüfen. Der Abdruck eines Moduls (Strang F) muss
+Doc-Kommentare enthalten, sobald ein anderes Modul sie liest. Vorgeschlagener Schnitt: M1
+`qualifiedTypeName`, `TypeId`, `typeId`, `typeIdOf` (lyric#852); M2 `attribute<A>(f)` und `E.[v]`
+außerhalb von `Self`, `Doc` (lyric#859); M3 Typtest gegen `T` mit Schranke, `T :: [Any]`
+(lyric#851).
 
 ---
 

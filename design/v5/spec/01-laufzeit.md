@@ -30,8 +30,8 @@ Bump-Allokation inline.
 | Generational | **ja, Stufe 3, über Sticky-Mark-Bits** (kein Kopieren; Mark-Bits bleiben stehen, junger Zyklus markiert ab geänderten alten Objekten) *(gebaut M11 S6: die Karte je Zeile, 13 M11 P8)* | verträgt sich mit nicht-bewegend |
 | Nebenläufig | **Stufe 4** (Go-Hybrid-Barrier, paralleles Sweeping), Ziel Pausen im ms-Bereich; **Minor nach 5.0** | dieselbe Barrier-Stelle wie Stufe 3, keine Backend-Änderung |
 | Finalizer | **nein** (klassisch: Wiederbelebung, Extra-Zyklus, undefinierte Reihenfolge) | Java deprecated, Go rät ab |
-| Weak References | **ja**, mit **Rückruf nach dem Tod** (Java-`Cleaner`-Form: die Aktion sieht nur den rohen Handle, nie das Objekt) | das Netz für vergessene FFI-Handles; gratis im Tracing-GC |
-| Ressourcenfreigabe (Sprache) | deterministisch: `defer` plus **typgebundene Scope-Freigabe** (Form entscheidet Bereich 5); Debug-Profil warnt beim Tod eines nicht freigegebenen Ressourcen-Objekts | Destruktoren auf Werttypen (RAII) sind eine Bereich-2-Tür |
+| Weak References | **ja**, mit **Rückruf nach dem Tod** (Java-`Cleaner`-Form: die Aktion sieht nur den rohen Handle, nie das Objekt). *Seit 2026-12-24 (GC3, GC4, Nachtrag „`std.gc`“ unten): die Primitive der Laufzeit bleibt, aber Lyric bekommt `Weak<T>` ohne Rückruf und ohne Warteschlange; den Rückruf nach dem Tod gibt es für Lyric-Code nicht (Ziel 5.3, nicht gebaut)* | das Netz für vergessene FFI-Handles; gratis im Tracing-GC |
+| Ressourcenfreigabe (Sprache) | deterministisch: `defer` plus **typgebundene Scope-Freigabe** (Form entscheidet Bereich 5); Debug-Profil warnt beim Tod eines nicht freigegebenen Ressourcen-Objekts *(nicht gebaut; die Warnung beim Übersetzen gibt es, 05 R3. Der Bau der Warnung im Debug-Bau ist seit 2026-12-24 entschieden, GC5 **(E)**, Ziel 5.3)* | Destruktoren auf Werttypen (RAII) sind eine Bereich-2-Tür |
 | Refcount | **nein** als Grundmechanismus (Zählverkehr auf dem schnellen Code, atomar unter Threads, Zyklen als Sammler oder Nutzerbürde); opt-in „besitzende Werttypen" ist eine Bereich-2-Frage | Koka/Nim/Swift geprüft |
 
 **Verworfen**: Boehm als Endzustand (konservativer Heap, Fragmentierung, langsame Allokation —
@@ -200,7 +200,7 @@ GC-Vertrag umsonst (Go: kleine Runtime, Bibliothek in Go; Rust: `core` in Rust).
 | | Entscheidung |
 |---|---|
 | Instruktions-/Zeitbudget | **nein** — Rolle von Lyric-Script. Die Safepoint-Polls bleiben; ein Budget darauf ist eine Tür für Hosts |
-| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend. *Runde 2026-12-20 (SIMD): dazu die Erlaubnis je Funktion (`@Float { … }`, SM10); „SSE2“ ist die Basis, die Vorgabe kann auf `x86-64-v2` steigen (SM16)* |
+| Numerik | **deterministisch als Standard**: IEEE binary64/32 ohne Fast-Math (`-ffp-model=strict`, SSE2/NEON), definierte Integer-Semantik (Bereich 3). **Fast-Math, FMA-Kontraktion u. ä. per Flag/Profil zuschaltbar**, nie stillschweigend. *Runde 2026-12-20 (SIMD): dazu die Erlaubnis je Funktion (`@Float { .reassociate }`, SM10; *seit 2026-12-24 mit eigenem Vertrag, Nachtrag „Gleitkomma-Erlaubnisse“ unten, und `fastMath` im Profil nur noch als Vorgabe für den eigenen Code, GK4*); „SSE2“ ist die Basis, die Vorgabe kann auf `x86-64-v2` steigen (SM16)* |
 | „Never a process abort" | **aufgegeben**: Paniken beenden den Prozess (E5), mit Hook für Hosts; Isolation über Lyric-Script oder Kindprozess |
 
 ## L11 — Start und Binärgröße: **entschieden** (2026-09-28)
@@ -263,7 +263,7 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 
 | # | Entscheidung | Betrifft |
 |---|---|---|
-| B14 | **Weak-Referenzen bleiben eine Primitive der Laufzeit** (L1, gebaut in M11): `lyr_weak_*` mit Rückruf beim Leeren steht in 13 §1 der Spec; eine Fläche in Lyric (`Weak<T>`) ist eine Tür nach 5.0 | L1 |
+| B14 | **Weak-Referenzen bleiben eine Primitive der Laufzeit** (L1, gebaut in M11): `lyr_weak_*` mit Rückruf beim Leeren steht in 13 §1 der Spec; eine Fläche in Lyric (`Weak<T>`) ist eine Tür nach 5.0. *Überholt am 2026-12-24 (GC3): `Weak<T>` kommt in `std.gc`, Ziel 5.3, nicht gebaut; der Rückruf mit `lyr_weak_*` bleibt eine Primitive der Laufzeit, GC4 gibt ihn nicht nach Lyric* | L1 |
 | C3 | **Kein Panik-Haken im Vertrag des Hosts in 5.0**: die Laufzeit hat einen (`lyr_set_panic_hook` in `lyr/panic.h`, mit eigenem Test), aber `lyric.h` sagt ihn nicht zu, und `lyr/…` bleibt intern (11 E9). Spec 13 §1.4 Punkt 5 beschrieb ihn als Teil des Vertrags — der Satz fällt (M17 S12a). Ein Host, der vom Ende erfahren will, liest die Fehlerausgabe (`stderr_write`) und den Exit-Code 101. Ihn in `lyric.h` aufzunehmen ist eine Tür nach 5.0 | L1, 11 H1, E9 |
 
 ## Review 2026-11-24 — die C-Emission, gemessen an `lyric-script`
@@ -330,7 +330,7 @@ AVX-512; sonst nur übersetzt und die Assembly gelesen) und sind nicht unabhäng
 
 | # | Regel | Begründung | Vorbild |
 |---|---|---|---|
-| SM10 | **Gleitkomma-Reduktionen (`sum`, `product`) rechnen in einer festen, aufgeschriebenen Baumreihenfolge** (paarweise), auf jedem Ziel bitgleich; frei nur unter `@Float { reassociate }` (09, offen). `min`/`max` geben NaN, sobald ein Argument oder ein Element NaN ist, in jeder Reihenfolge — so wie künftig auch die skalaren (Entscheidung 2026-12-23; 10, Befund 1: heute sind sie asymmetrisch) | Determinismus (L10); `comptime` bitgleich zur Laufzeit (09 Q7). **Vorversuch:** `reassociate` je Funktion lässt sich ohne `-ffast-math` an der Datei einschalten (`#pragma clang fp reassociate(on)`), es bleibt an den Operationen auch nach dem Einsetzen; ein Skalarprodukt wurde damit rund 8-fach schneller und ändert sein Ergebnis | — |
+| SM10 | **Gleitkomma-Reduktionen (`sum`, `product`) rechnen in einer festen, aufgeschriebenen Baumreihenfolge** (paarweise), auf jedem Ziel bitgleich; frei nur unter `@Float { .reassociate }` (Vertrag: Nachtrag „Gleitkomma-Erlaubnisse“ unten und 09 A11). Die `Vec`-Operationen und `v.sum()` zählen als eigene Rechnung der Funktion (GK3, **(E)**). `min`/`max` geben NaN, sobald ein Argument oder ein Element NaN ist, in jeder Reihenfolge (auch mit `fastMath` im Profil, GK4) — so wie künftig auch die skalaren (Entscheidung 2026-12-23; 10, Befund 1: heute sind sie asymmetrisch) | Determinismus (L10); `comptime` bitgleich zur Laufzeit (09 Q7). **Vorversuch:** `reassociate` je Funktion lässt sich ohne `-ffast-math` an der Datei einschalten (`#pragma clang fp reassociate(on)`), es bleibt an den Operationen auch nach dem Einsetzen; ein Skalarprodukt wurde damit rund 8-fach schneller und ändert sein Ergebnis | — |
 | SM13 | **Die Laufzeit erkennt die CPU selbst**, einmal beim Start (`cpuid`/`xgetbv`, auch der Zustand des Betriebssystems für AVX und AVX-512) | **Vorversuch:** `__builtin_cpu_supports` und `target_clones` linken mit `zig` 0.16.0 nicht (`__cpu_model` und `__cpu_indicator_init` aus der compiler-rt fehlen, gleich auf Linux, Windows und macOS); die eigene Erkennung linkt und lief auf Windows | Highway |
 | SM14 | **Ein `Vec` geht über eine nicht eingebettete Funktionsgrenze immer über den Speicher**, nie in Registern | **Vorversuch** (Windows, `-mavx2` gegen Basis, je Aufrufer und Aufgerufener): Aufrufer AVX2 gegen Aufgerufener Basis ergab einen Absturz, Basis gegen AVX2 falsche Werte; unter SysV (nur übersetzt) wird ein 256-Bit-Parameter mit AVX auf `ymm` und ohne AVX auf dem Stapel übergeben. Ein 256-Bit-`Vec` in einer Schnittstelle würde je nach Fassung verschieden übergeben | — |
 | SM16 | **Basis-Befehlssatz**: `x86-64-v2` als Vorgabe, über `targetCpu` änderbar (11 P3), **erst wenn eine Messung an den eigenen Benchmarks einen Gewinn zeigt**; sonst bleibt `x86-64`. Changelog-Eintrag; `lyric doctor` (11 W20) nennt die Stufe. Der erzeugte C-Befehl heißt für `zig` `x86_64_v2` (Unterstrich) | Kein Absturz auf alten CPUs ohne belegten Nutzen. **Vorversuch:** `popcount` und das Zählen eines Zeichens rund 1,6-fach schneller mit `x86_64_v2`, `sqrt` unverändert | — |
@@ -362,6 +362,106 @@ in 09, die Geräte in 10, Start und Board in 11.
 | ZS32 | **`@NoGc` an einer Funktion verspricht**, dass sie und alles Aufgerufene den GC-Heap nicht berühren. Öffentlich steht es ausdrücklich da, im Paket leitet der Compiler es ab; ein Ziel ohne GC verlangt es für alles Erreichte. Eigener Speicher (Arena, 10 ZS20) bleibt erlaubt. Bei Aufrufen über ein Interface steht das Versprechen am Interface (04); die Meldung nennt die Aufrufkette. Ein Lint schlägt `@NoGc` vor. Module, die ein Betriebssystem brauchen, gibt es auf dem Ziel nicht (Schichten, 11 Bare-Metal). Das Attribut: 09 A11 | Ein Mechanismus für Bare Metal, Echtzeit-Threads und Callbacks | Nur das Ziel entscheidet, und es wird geprüft, was das Programm erreicht (Zig); ein Paket erklärt seine Schicht (Rust `no_std`) | 5.4 |
 | ZS36 | **Panik ohne Betriebssystem:** ohne Angabe bleibt der Chip stehen; die Vorgabe wählt der Schalter `panic` (Stehenbleiben oder Neustart); eine Funktion mit `@Panic` im Programm ersetzt sie. Genau eine, nie in einer Bibliothek; sie ist `@NoGc`, wirft nicht und kehrt nie zurück; Unterbrechungen sind gesperrt, und `lock` einer schon belegten `InterruptMutex` (10 ZS35) geht dort trotzdem. Der Debug-Bau meldet Text, der Release nur Art, Datei und Zeile. Am PC ändert sich nichts (E5) | Einfach am Anfang, vollständig, wenn es ernst wird | Fest eingebaut, ohne Wahl; das Programm muss einen Behandler stellen, sonst Fehler (Rust) | 5.5 |
 | ZS38 | **Auf einem Chip gibt es keinen GC-Heap.** Dort stehen Werte, Behälter mit fester Kapazität im Typ (`FixedList<T, N>`, 10) und Arenen über festen Bereichen. Ein Objekt an einem Modul-`let`, das einmal beim Start entsteht, bekommt einen festen Platz im Speicher (das trägt Arena und `InterruptMutex`); ein `using let` einer Arena in einer Funktion geht dort nicht | Der heutige GC reserviert mindestens 4 GiB Adressraum und sammelt frühestens nach 4 MiB; er passt auf keinen kleinen Chip. Keine Pausen, kein zweiter GC | Ein kleiner Mark-Sweep-GC zum Einschalten — Tür, wenn ein echtes Projekt ihn braucht; Referenzzählung (Embedded Swift) | 5.5 |
+
+
+## Review 2026-12-24 — Schreibprüfung in parallelen Rümpfen (Lyric 5.3)
+
+Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Gesamtbild in 06, Prüfer beim Übersetzen in 03).
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J10 | **Im Debug-Bau prüft das Programm jedes Schreiben, solange ein paralleler Rumpf läuft.** Erlaubt sind der eigene Abschnitt, lokale Variablen und Objekte, die der Rumpf selbst angelegt hat; sonst eine Panik mit Feld und Ort. Ausgenommen sind `Atomic` und Schreiben unter einem gehaltenen `Mutex`. Ist das Erkennen eigener Objekte zu teuer, prüft sie nur Modul-`var` und Objekte von vor der Schleife, soweit billig feststellbar. `tsan` bleibt daneben | Schließt die Lücke des Prüfers (Interface, Funktionswert), läuft auf jedem System, schlägt beim ersten Lauf an | 5.3 |
+
+**Offen (Versuch vor dem Bau).** Die Kosten der Prüfung im Debug; ein Panik-Code ist noch nicht vergeben.
+
+
+## Nachtrag 2026-12-24 — Gleitkomma-Erlaubnisse: `@Float` und `fastMath` (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen GK1–GK4; Belege: Versuche mit `zig cc` 0.16.0 und
+`lyric` 5.1.1 am selben Tag). **(E)** = mit der Empfehlung vorgelegt, vom Maintainer nicht einzeln
+bestätigt. Es ersetzt die Festlegung vom 2026-12-20 (fünf einzelne Erlaubnisse, `fastMath` als
+Kurzform für alle fünf). Die Zeile „Numerik“ in L10 gilt weiter: **die Vorgabe ist genaues Rechnen,
+auf jedem Ziel gleich**.
+
+```lyric
+@Float { .reassociate, .fuse }
+fn dot(a: float32[], b: float32[]): float32 {
+    var sum: float32 = 0.0;
+    for (i in 0..a.length()) { sum += a[i] * b[i]; }
+    return sum;
+}
+
+@Float { .exact }
+fn compensatedSum(xs: float[]): float { … }     // bleibt genau, auch mit fastMath im Profil
+```
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| GK1 | **`@Float` steht nur an der Funktion**, nicht an Blöcken oder einzelnen Rechnungen. Der Block ist eine Tür (technisch möglich, ließe sich ohne Bruch nachrüsten) | Attribute stehen heute nur an Deklarationen (Versuch mit 5.1.1: `LYR-SEM0053` an einem Block); am Funktionskopf sieht man, dass das Ergebnis nicht überall gleich ist | 5.3 |
+| GK2 | **Drei einzelne Erlaubnisse: `.reassociate`** (umordnen), **`.fuse`** (`a * b + c` in einem Schritt) und **`.reciprocal`** (Division als Multiplikation mit dem Kehrwert), beliebig kombiniert; dazu **`.exact`** (nimmt die Funktion von der Vorgabe des Profils aus, GK4). Kein `.all`. Keine Erlaubnis nimmt an, dass es kein NaN gibt. **(E)** Der Name `.fuse` statt `contract`; **(E)** ein Hinweis bei `.fuse` ohne `.reassociate`, wenn die Funktion in einer Schleife aufsummiert | Verschieden starke Folgen, also einzeln wählbar; „kein NaN“ und „kein Vorzeichen der Null“ gibt es in `clang` nur zusammen mit allem anderen (`float_control(precise, off)`) und lassen `x != x` bei NaN `false` werden — die fünf der Runde vom 2026-12-20 gehen so nicht. Gemessen, Skalarprodukt über 4096 `float32`, bester von 7, Größenordnung (der Rechner war nicht frei): genau 76 ms, nur `.fuse` 74 ms (auf `x86-64-v3` 145 ms, also langsamer), `.reassociate` 8,5 ms, alle drei 8,6 ms; Division genau 26 ms, `.reciprocal` 4,9 ms | 5.3 |
+| GK3 | **Die Erlaubnis gilt nur für den eigenen Text der Funktion**, samt der Lambdas darin; eine aufgerufene Funktion rechnet nach ihrem eigenen Attribut, sonst genau. **(E)** Operationen aus `std.simd` (`a + b`, `v.sum()`) zählen als eigene Rechnung; **(E)** `comptime` rechnet immer genau, mit Erlaubnis darf die Laufzeit davon abweichen. Tür: `.inherit` am Aufgerufenen | Man liest eine Funktion und weiß, wie sie rechnet; fremde sorgfältige Summen bleiben heil | 5.3 |
+| GK4 | **`fastMath = true` im Profil ist nur noch eine Vorgabe für den eigenen Code**: jede Funktion des eigenen Pakets verhält sich, als stünden `.reassociate`, `.fuse` und `.reciprocal` daran; `std` und fremde Pakete rechnen, wie ihr Autor es geschrieben hat; `@Float { .exact }` nimmt eine Funktion aus. Die Annahme „kein NaN“ fällt ganz weg. **Folge:** die Zusagen von `min`/`max` zu NaN und zur Null (10 Befund 1) gelten auch mit `fastMath`. Verhaltensänderung, gehört in den Changelog | Ein Mechanismus; heute (gemessen mit 5.1.1, `lyric run --profile release --fast-math`) gilt der Schalter für alle Programmeinheiten, auch `std` und fremde Pakete: `x != x` bei NaN ist `false`, `nan.isNan()` ist `false` und `f"{nan}"` druckt `1.0`. Ein `#pragma float_control(precise, on)` an der Funktion hilft unter `-ffast-math` an der Datei nicht | 5.3 |
+
+**Ersetzt.** Die Festlegung vom 2026-12-20 (fünf Erlaubnisse, `fastMath` als Kurzform für alle fünf);
+die Sätze aus O10 und O16, dass NaN- und Nullregel von `min`/`max` mit `fastMath` nicht gelten; die
+Zeile „Offen“ zu `@Float` in 09 (der Vertrag steht jetzt in 09 A11 und hier, Schreibweise
+`@Float { .reassociate }`).
+
+**Für den Bau.** Alle Dateien werden genau übersetzt (`-ffp-contract=off`, nie `-ffast-math`). Die
+Erlaubnis hängt im IR an jeder einzelnen Rechnung, denn `Ir/Inliner.cs` setzt kleine Funktionen vor
+dem C-Code ein; im C steht sie als `#pragma clang fp` am Anfang eines Blocks. Wie Rechnungen mit
+verschiedenen Erlaubnissen in einer C-Funktion ausgegeben werden, klärt der Bau. Tests: Skalarprodukt
+vektorisiert mit `.reassociate`, der Aufrufer ohne Attribut nicht; eine eingesetzte Funktion ohne
+Attribut bleibt genau; `f"{nan}"` und `isNan()` richtig mit `fastMath`; `.exact` unter `fastMath`
+gleich dem genauen Lauf.
+
+**Offen.** `gcc` als `--cc` ist nicht geprüft; kennt er das Pragma nicht, rechnet das Programm genau
+und der Bau sagt es. **Türen:** `@Float` an Block und Schleife; `.inherit`.
+
+
+## Nachtrag 2026-12-24 — Die Schnittstelle zum GC: `std.gc` (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen GC1–GC5; Belege und Messungen: Versuche mit
+`lyric` 5.1.1 am selben Tag). **Entschieden, Ziel 5.3, nichts davon ist gebaut.** **(E)** = mit der
+Empfehlung vorgelegt, vom Maintainer nicht einzeln bestätigt. Die Fläche (Namen, Signaturen) steht in
+10, Nachtrag „`std.gc`“.
+
+```lyric
+import std.gc;
+
+gc.setHeapLimit(512 * 1024 * 1024);
+let before = gc.stats();
+work();
+let after = gc.stats();
+println(f"{after.collections - before.collections} Sammlungen, längste Pause {after.pauses.max}");
+gc.collect();
+
+let weak = Weak<Image>.new(image);
+if (let alive = weak.get()) { draw(alive); }
+loaded.retain({ path, weak => weak.get() != null });
+```
+
+| # | Regel | Begründung | Verworfen | Ab |
+|---|---|---|---|---|
+| GC1 | **`gc.stats()` liefert alle Zahlen auf einmal als Struct**, gezählt seit dem Start; Abschnitte misst man als Differenz. **(E)** Umfang: Sammlungen gesamt, jung, voll; Pausen als Summe, längste, Median, 99 %; Speicher vom Betriebssystem und davon benutzt; Zeiten als `Duration`. Dazu `gc.collect()` (eine volle Sammlung auf Zuruf; die Doku sagt, dass ein Programm es selten braucht) | Ein GC, überschaubare Zahlen, der Compiler prüft die Namen | Benannte Werte; ein Rückruf je Sammlung | 5.3 |
+| GC2 | **Die Speichergrenze setzt das Programm selbst: `gc.setHeapLimit(bytes)`**; kein Feld in `lyric.toml`, keine eigene Umgebungsvariable (wer sie will, liest sie und übergibt sie). **(E)** An der Grenze bleibt es wie heute: volle Sammlung, dann Panik `LYR-RT0005`; gezählt wird nur der GC-Heap (nicht Koroutinen-Stapel, eigener Speicher, Speicher in C). **(E)** Eine weiche Grenze ist eine Tür | Sichtbar im Code, jede Herkunft der Zahl möglich. Gemessen (5.1.1, release): `lyr_gc_set_heap_limit(64 MiB)` über `extern "C"` wirkt sofort und endet mit `panic [LYR-RT0005]: out of memory allocating 1048592 bytes`; kurz unter der Grenze sammelt ein Programm ständig (aus `take_block` in `gc_immix.c` gelesen, nicht gemessen) | Ein Feld in `lyric.toml`; eine Umgebungsvariable der Laufzeit (die Laufzeit liest heute keine eigene) | 5.3 |
+| GC3 | **`Weak<T>` kommt nach `std.gc`**: `Weak<T>.new(object)`, `get(): ?T`; für Zwischenspeicher und Anmeldungen, Kreise räumt der GC selbst auf. Löst die Tür aus B14 ein. **(E)** Eine junge Sammlung sieht nur Verweise auf junge Objekte an. Ein Objekt kann länger leben als erwartet, auch nach `gc.collect()` (Stapel werden konservativ gelesen) | Gemessen kostet es nur, wer es benutzt: 1 Mio. lebende Objekte, junge Sammlung 0,02 ms ohne, 0,1 ms mit 10 000, 1,6 ms mit 100 000, 18,6 ms mit 1 Mio. schwachen Verweisen (rund 10 bis 20 ns je Verweis und Sammlung; Windows, laute Maschine, 5.1.1, Größenordnung); ohne den GC nicht nachzubauen | — | 5.3 |
+| GC4 | **Kein Rückruf und keine Warteschlange beim Tod eines Objekts**: ein Programm sieht mit `get()` nach, eine Map räumt mit `retain` auf. Die Warteschlange ist eine Tür. **(E)** `Weak<T>` nimmt nur Klassen | Eigener Code läuft nur dort, wo er steht: der Rückruf der Laufzeit läuft auf dem Thread, der als Nächstes ein Objekt anlegt, also mitten in fremdem Code, womöglich unter einem gehaltenen `Mutex` | Ein Rückruf in Lyric (die Cleaner-Form aus L1 als Fläche) | 5.3 |
+| GC5 | **(E) Die Warnung im Debug-Bau, wenn der GC ein nicht geschlossenes `Resource`-Objekt wegräumt, wird gebaut** (L1 verspricht sie; gebaut ist nur die Warnung beim Übersetzen, 05 R3). Mit GC4 vorgelegt, nicht widersprochen | Ein Versprechen ohne Termin; nutzt denselben Teil der Laufzeit (`lyr_weak_new` hat heute keinen Aufrufer außerhalb der Tests der Laufzeit) | — | 5.3 |
+
+**Für den Bau.**
+- `gc_stats.c` behält jede Pause für immer (8 Bytes je Pause, bei 10 Sammlungen je Sekunde rund 7 MB am Tag, 2,5 GB im Jahr), und jeder Aufruf sortiert alle; vor der öffentlichen Fläche ein Histogramm mit fester Größe (Median und 99 % werden damit Näherungen). Offener Punkt 35: noch in 5.2 beheben?
+- Junge Sammlungen sehen heute alle schwachen Verweise an; die alten kommen in eine eigene Liste.
+- Ein gestorbenes `Weak<T>` muss seinen Datensatz loswerden, ohne Rückruf in Lyric (wie bei Koroutinen).
+- `Weak<T>` ist nicht `Plain` (03 ZS22). Threads: `get()` und eine Sammlung schließen sich aus, weil die Welt steht; die Regel für `Shared` ist festzulegen.
+- 11 B13 bleibt: `lyr_gc_collect` und `lyr_gc_stats` stehen nicht im öffentlichen C-Header.
+- Beide Sammler: Boehm hat keine jungen Sammlungen, die Zahl ist dort 0.
+- Chips ohne GC: `std.gc` gibt es dort nicht (ZS38).
+- Vorgeschlagener Schnitt: C1 `std.gc` mit `stats`, `collect`, `setHeapLimit` und fester Größe für die Pausen; C2 `Weak<T>`, eigene Liste für alte Verweise, Warnung im Debug-Bau.
+
+**Gemessen, nicht entschieden.** Zwei Millionen lebende kleine Objekte: 9 junge und 2 volle Sammlungen, längste Pause 33 ms, Median 5,6 ms, Heap 77 MiB, volle Sammlung auf Zuruf 56 ms. Danach 30 Mio. kurzlebige Objekte: keine einzige Sammlung mehr (vermutlich legt der Übersetzer sie gar nicht an; nicht geprüft).
+
+**Türen.** Eine Warteschlange toter Objekte; eine weiche Speichergrenze; Pausen in Scheiben (eigene Runde nach den Messungen).
 
 ---
 
