@@ -1,5 +1,5 @@
-# Temporary: does zig's cache, restored in a later run, still hit for the libraries a link builds
-# (compiler_rt, mingw) when zig is installed at another path than it was in the run that saved it?
+# Temporary: with the changed setup action, is zig at one path on every run of every platform, and
+# does a cache saved in one job make the next job's first link fast?
 name: Measure
 
 on:
@@ -11,9 +11,13 @@ permissions:
 
 jobs:
   seed:
-    name: seed the caches
-    runs-on: windows-latest
-    timeout-minutes: 40
+    name: seed (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
       - &checkout
         name: Checkout
@@ -27,61 +31,37 @@ jobs:
         name: Build lyric
         run: dotnet build src/Lyric5 --configuration Release
       - &measure
-        name: Two links, zig where the action put it and at a fixed path
-        shell: pwsh
+        name: The first build of a program
+        shell: bash
         run: |
-          $lyric = "$PWD\src\Lyric5\bin\Release\net10.0\lyric.dll"
-          $random = Split-Path (Get-Command zig).Source
-          $fixed = "$env:RUNNER_TEMP\zig-fixed"
-          Copy-Item -Recurse $random $fixed
-          $old = $env:PATH
-          foreach ($which in 'random', 'fixed') {
-            $zig = if ($which -eq 'random') { $random } else { $fixed }
-            $env:PATH = "$zig;$old"
-            $env:ZIG_GLOBAL_CACHE_DIR = "$PWD\.zc-$which"; $env:ZIG_LOCAL_CACHE_DIR = $env:ZIG_GLOBAL_CACHE_DIR
-            foreach ($round in 1, 2) {
-              $dir = "$env:RUNNER_TEMP\$which-$round"
-              New-Item -ItemType Directory -Force "$dir\src" | Out-Null
-              "[package]`nname = `"app`"`nversion = `"0.1.0`"`n" | Set-Content "$dir\lyric.toml" -NoNewline
-              "import std.io { println };`n`nfn main(): void { println(`"x`"); }`n" | Set-Content "$dir\src\main.lyr" -NoNewline
-              $env:LYRIC_CACHE = "$env:RUNNER_TEMP\lyric-$which-$round"
-              $out = dotnet $lyric build -C $dir -v 2>&1 | ForEach-Object { "$_" }
-              $said = $out | Where-Object { $_ -match '^\s+(Compiler|Finished|Timings) ' }
-              "### zig at $zig ($which), build $round, lyric's cache empty"
-              $said
-              "``````text`n### $which $round, zig at $zig`n$($said -join "`n")`n``````" >> $env:GITHUB_STEP_SUMMARY
-            }
-          }
-      - name: Save the cache of the zig at the action's path
+          mkdir -p "$RUNNER_TEMP/app/src"
+          printf '[package]\nname = "app"\nversion = "0.1.0"\n' > "$RUNNER_TEMP/app/lyric.toml"
+          printf 'import std.io { println };\n\nfn main(): void { println("x"); }\n' > "$RUNNER_TEMP/app/src/main.lyr"
+          dotnet src/Lyric5/bin/Release/net10.0/lyric.dll build -C "$RUNNER_TEMP/app" -v 2>&1 | grep -E '^ +(Compiler|Finished|Timings) ' | tee said.txt
+          { echo "### ${{ github.job }} on $RUNNER_OS"; echo '```text'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save zig's cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .zc-random
-          key: measure-zc-random-${{ github.run_id }}
-      - name: Save the cache of the zig at the fixed path
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zc-fixed
-          key: measure-zc-fixed-${{ github.run_id }}
+          path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
+          key: measure-zc-${{ matrix.os }}-${{ github.run_id }}
 
   reuse:
-    name: build with the restored caches
+    name: reuse (${{ matrix.os }})
     needs: seed
-    runs-on: windows-latest
-    timeout-minutes: 40
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
       - *checkout
       - *zig
-      - name: Restore the cache of the zig at the action's path
+      - name: Restore zig's cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .zc-random
-          key: measure-zc-random-${{ github.run_id }}
-          fail-on-cache-miss: true
-      - name: Restore the cache of the zig at the fixed path
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zc-fixed
-          key: measure-zc-fixed-${{ github.run_id }}
+          path: ${{ env.ZIG_GLOBAL_CACHE_DIR }}
+          key: measure-zc-${{ matrix.os }}-${{ github.run_id }}
           fail-on-cache-miss: true
       - *build
       - *measure
