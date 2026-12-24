@@ -61,8 +61,8 @@ try
     foreach (var name in new[] { "debug", "release" })
     {
         var profile = BuildProfile.Named(name)!;
-        // portable: named as a target, zig builds for the architecture's baseline, not for the CPU of
-        // the machine that packages
+        // portable: named as a target, zig builds against the headers it carries, not against the
+        // ones of the machine that packages
         var built = RuntimeLayout.BuildArchive(new CBuild(compiler, target, profile, scratch, portable: true), root, Path.Combine(scratch, "lib"));
         var into = RuntimeArchive.PrebuiltDir(root, target, profile);
         Directory.CreateDirectory(into);
