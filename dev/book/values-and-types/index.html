@@ -316,7 +316,8 @@ true jéllo</code></pre>
 <li><strong><code>??</code> (null-coalescing)</strong>: supplies a fallback value when the optional is <code>null</code>.</li>
 <li><strong><code>if (x != null)</code> narrowing</strong>: inside the non-null branch, the compiler narrows <code>x</code> to <code>T</code> so you can call <code>T</code>'s methods directly.</li>
 <li><strong><code>if (let v = x)</code></strong>: binds <code>v</code> of type <code>T</code> only when <code>x</code> is present (covered in depth in <a href="../../book/control-flow/">Control flow</a>).</li>
-<li><strong><code>?.</code> and <code>!</code></strong>: <code>?.</code> chains a method call only when present (evaluating to <code>null</code> otherwise), while <code>!</code> unwraps the value and panics if it is <code>null</code>.</li>
+<li><strong><code>?.</code> and <code>!</code></strong>: <code>?.</code> chains a method call only when present (evaluating to <code>null</code> otherwise), while <code>!</code> unwraps the value and panics if it is <code>null</code>. A call of a method that returns nothing
+works too: <code>logger?.flush();</code> calls it when there is a logger.</li>
 </ol>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 
