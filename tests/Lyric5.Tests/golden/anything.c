@@ -171,6 +171,7 @@ typedef struct lyr_vt_ty_std_task_SelectCase lyr_vt_ty_std_task_SelectCase;
 const char lyr_ifid_ty_std_task_SelectCase[] = "std.task.SelectCase";
 typedef struct lyr_ty_std_task_GuardNode lyr_ty_std_task_GuardNode;
 typedef struct lyr_ty_std_time_Instant lyr_ty_std_time_Instant;
+typedef struct lyr_ty_std_time_Date lyr_ty_std_time_Date;
 typedef struct lyr_ty_std_time_TimeError lyr_ty_std_time_TimeError;
 typedef struct lyr_ty_std_time_TimeErrorKind lyr_ty_std_time_TimeErrorKind;
 typedef struct lyr_ty_22_std_time_TimeErrorKind_Invalid lyr_ty_22_std_time_TimeErrorKind_Invalid;
@@ -178,7 +179,6 @@ typedef struct lyr_ty_22_std_time_TimeErrorKind_NoZoneData lyr_ty_22_std_time_Ti
 typedef struct lyr_ty_22_std_time_TimeErrorKind_NoSuchZone lyr_ty_22_std_time_TimeErrorKind_NoSuchZone;
 typedef struct lyr_ty_std_time_PosixReader lyr_ty_std_time_PosixReader;
 typedef struct lyr_ty_std_collections_List_uint8__f40941a1 lyr_ty_std_collections_List_uint8__f40941a1;
-typedef struct lyr_ty_std_time_Date lyr_ty_std_time_Date;
 typedef struct lyr_ty_std_collections_List__char__int__string___8314d03c lyr_ty_std_collections_List__char__int__string___8314d03c;
 typedef struct lyr_ty_0tup_char_i64_str lyr_ty_0tup_char_i64_str;
 typedef struct lyr_ty_std_collections_List_char__82d7fa6b lyr_ty_std_collections_List_char__82d7fa6b;
@@ -1193,6 +1193,11 @@ const LyrDesc lyr_desc_ty_std_task_GuardNode = { sizeof(lyr_ty_std_task_GuardNod
 struct lyr_ty_std_time_Instant {
     int64_t ns;
 };
+struct lyr_ty_std_time_Date {
+    int64_t y;
+    int64_t m;
+    int64_t d;
+};
 struct lyr_ty_22_std_time_TimeErrorKind_Invalid {
     uint8_t lyr_unit;
 };
@@ -1234,11 +1239,6 @@ _Static_assert(offsetof(lyr_ty_std_collections_List_uint8__f40941a1, reserved) =
 extern const LyrItable lyr_itab_ty_std_collections_List_uint8__f40941a1[];
 static const uint64_t lyr_refmap_ty_std_collections_List_uint8__f40941a1[] = { UINT64_C(0x2) };
 const LyrDesc lyr_desc_ty_std_collections_List_uint8__f40941a1 = { sizeof(lyr_ty_std_collections_List_uint8__f40941a1), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_ty_std_collections_List_uint8__f40941a1, "std.collections.List<uint8>", lyr_itab_ty_std_collections_List_uint8__f40941a1 };
-struct lyr_ty_std_time_Date {
-    int64_t y;
-    int64_t m;
-    int64_t d;
-};
 struct lyr_ty_std_collections_List__char__int__string___8314d03c {
     LyrObj header;
     LyrArr *buffer;
@@ -1550,22 +1550,22 @@ _Static_assert(sizeof(lyr_box_ty_std_time_Instant) == 16, "layout of lyr_box_ty_
 _Static_assert(offsetof(lyr_box_ty_std_time_Instant, value) == 8, "layout of lyr_box_ty_std_time_Instant");
 extern const LyrItable lyr_itab_ty_std_time_Instant[];
 const LyrDesc lyr_desc_box_ty_std_time_Instant = { sizeof(lyr_box_ty_std_time_Instant), 0, 0, 0, NULL, "box<std.time.Instant>", lyr_itab_ty_std_time_Instant };
-typedef struct { LyrObj header; lyr_ty_std_time_TimeError value; } lyr_box_ty_std_time_TimeError;
-_Static_assert(sizeof(lyr_box_ty_std_time_TimeError) == 24, "layout of lyr_box_ty_std_time_TimeError");
-_Static_assert(offsetof(lyr_box_ty_std_time_TimeError, value) == 8, "layout of lyr_box_ty_std_time_TimeError");
-extern const LyrItable lyr_itab_ty_std_time_TimeError[];
-static const uint64_t lyr_refmap_box180[] = { UINT64_C(0x2) };
-const LyrDesc lyr_desc_box_ty_std_time_TimeError = { sizeof(lyr_box_ty_std_time_TimeError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box180, "box<std.time.TimeError>", lyr_itab_ty_std_time_TimeError };
-typedef struct { LyrObj header; lyr_ty_std_time_TimeErrorKind value; } lyr_box_ty_std_time_TimeErrorKind;
-_Static_assert(sizeof(lyr_box_ty_std_time_TimeErrorKind) == 16, "layout of lyr_box_ty_std_time_TimeErrorKind");
-_Static_assert(offsetof(lyr_box_ty_std_time_TimeErrorKind, value) == 8, "layout of lyr_box_ty_std_time_TimeErrorKind");
-extern const LyrItable lyr_itab_ty_std_time_TimeErrorKind[];
-const LyrDesc lyr_desc_box_ty_std_time_TimeErrorKind = { sizeof(lyr_box_ty_std_time_TimeErrorKind), 0, 0, 0, NULL, "box<std.time.TimeErrorKind>", lyr_itab_ty_std_time_TimeErrorKind };
 typedef struct { LyrObj header; lyr_ty_std_time_Date value; } lyr_box_ty_std_time_Date;
 _Static_assert(sizeof(lyr_box_ty_std_time_Date) == 32, "layout of lyr_box_ty_std_time_Date");
 _Static_assert(offsetof(lyr_box_ty_std_time_Date, value) == 8, "layout of lyr_box_ty_std_time_Date");
 extern const LyrItable lyr_itab_ty_std_time_Date[];
 const LyrDesc lyr_desc_box_ty_std_time_Date = { sizeof(lyr_box_ty_std_time_Date), 0, 0, 0, NULL, "box<std.time.Date>", lyr_itab_ty_std_time_Date };
+typedef struct { LyrObj header; lyr_ty_std_time_TimeError value; } lyr_box_ty_std_time_TimeError;
+_Static_assert(sizeof(lyr_box_ty_std_time_TimeError) == 24, "layout of lyr_box_ty_std_time_TimeError");
+_Static_assert(offsetof(lyr_box_ty_std_time_TimeError, value) == 8, "layout of lyr_box_ty_std_time_TimeError");
+extern const LyrItable lyr_itab_ty_std_time_TimeError[];
+static const uint64_t lyr_refmap_box181[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_time_TimeError = { sizeof(lyr_box_ty_std_time_TimeError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box181, "box<std.time.TimeError>", lyr_itab_ty_std_time_TimeError };
+typedef struct { LyrObj header; lyr_ty_std_time_TimeErrorKind value; } lyr_box_ty_std_time_TimeErrorKind;
+_Static_assert(sizeof(lyr_box_ty_std_time_TimeErrorKind) == 16, "layout of lyr_box_ty_std_time_TimeErrorKind");
+_Static_assert(offsetof(lyr_box_ty_std_time_TimeErrorKind, value) == 8, "layout of lyr_box_ty_std_time_TimeErrorKind");
+extern const LyrItable lyr_itab_ty_std_time_TimeErrorKind[];
+const LyrDesc lyr_desc_box_ty_std_time_TimeErrorKind = { sizeof(lyr_box_ty_std_time_TimeErrorKind), 0, 0, 0, NULL, "box<std.time.TimeErrorKind>", lyr_itab_ty_std_time_TimeErrorKind };
 typedef struct { LyrObj header; lyr_ty_std_time_DateTime value; } lyr_box_ty_std_time_DateTime;
 _Static_assert(sizeof(lyr_box_ty_std_time_DateTime) == 96, "layout of lyr_box_ty_std_time_DateTime");
 _Static_assert(offsetof(lyr_box_ty_std_time_DateTime, value) == 8, "layout of lyr_box_ty_std_time_DateTime");
@@ -1758,11 +1758,11 @@ const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_task_Selection = { &l
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_17_std_task_CaseNode = { &lyr_desc_ty_std_task_CaseNode,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_task_GuardNode = { &lyr_desc_ty_std_task_GuardNode,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_16_std_time_Instant = { &lyr_desc_box_ty_std_time_Instant,  };
+const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_13_std_time_Date = { &lyr_desc_box_ty_std_time_Date,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_time_TimeError = { &lyr_desc_box_ty_std_time_TimeError,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_22_std_time_TimeErrorKind = { &lyr_desc_box_ty_std_time_TimeErrorKind,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_20_std_time_PosixReader = { &lyr_desc_ty_std_time_PosixReader,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_36_std_collections_List_uint8__f40941a1 = { &lyr_desc_ty_std_collections_List_uint8__f40941a1,  };
-const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_13_std_time_Date = { &lyr_desc_box_ty_std_time_Date,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_50_std_collections_List__char__int__string___8314d03c = { &lyr_desc_ty_std_collections_List__char__int__string___8314d03c,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_35_std_collections_List_char__82d7fa6b = { &lyr_desc_ty_std_collections_List_char__82d7fa6b,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_17_std_time_DateTime = { &lyr_desc_box_ty_std_time_DateTime,  };
@@ -1843,11 +1843,11 @@ const LyrItable lyr_itab_ty_std_task_Selection[] = { { lyr_ifid_ty_std_core_Any,
 const LyrItable lyr_itab_ty_std_task_CaseNode[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_17_std_task_CaseNode } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_task_GuardNode[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_18_std_task_GuardNode } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_time_Instant[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_16_std_time_Instant } , { NULL, NULL } };
+const LyrItable lyr_itab_ty_std_time_Date[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_13_std_time_Date } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_time_TimeError[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_18_std_time_TimeError } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_time_TimeErrorKind[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_22_std_time_TimeErrorKind } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_time_PosixReader[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_20_std_time_PosixReader } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_collections_List_uint8__f40941a1[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_36_std_collections_List_uint8__f40941a1 } , { NULL, NULL } };
-const LyrItable lyr_itab_ty_std_time_Date[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_13_std_time_Date } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_collections_List__char__int__string___8314d03c[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_50_std_collections_List__char__int__string___8314d03c } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_collections_List_char__82d7fa6b[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_35_std_collections_List_char__82d7fa6b } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_time_DateTime[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_17_std_time_DateTime } , { NULL, NULL } };
