@@ -116,7 +116,7 @@ roadmap document. An issue's labels say what it is and where it stands.
 
 1. A test that fails because of the bug.
 2. The fix that makes it pass.
-3. If a user can see the difference, a line for the changelog.
+3. If a user can see the difference, a [changelog entry](#the-changelog).
 
 ### A change to the language or the standard library
 
@@ -128,7 +128,8 @@ pull requests that are checked together:
 2. the implementation here, which moves `spec.pin` to the rule's commit.
 
 It also brings: tests, the explanation of every new diagnostic (`src/Lyric.Core/diagnostics.toml`),
-the Book ([`docs/book/`](docs/book/)) wherever it describes what changed, and a changelog entry.
+the Book ([`docs/book/`](docs/book/)) wherever it describes what changed, and a
+[changelog entry](#the-changelog).
 
 The documents in [`design/v5/`](design/v5/) record why Lyric 5.0 is the way it is. They are not a
 list of open work. A change that contradicts one of them says so in its plan, and updates the
@@ -138,6 +139,18 @@ document in the same pull request.
 
 Tests for the behaviour, a measurement before and after where the change is about speed, and the
 Book where it describes the tool.
+
+### The changelog
+
+An entry lists what changed for someone *using* the toolchain: the language, the standard library,
+the command line, the tools. Compiler internals stay in `git log`.
+
+A pull request does not edit [`CHANGELOG.md`](CHANGELOG.md). It adds a file
+`changelog.d/<name>.<kind>.md`: the name is the issue's or pull request's number or a few words
+with hyphens, the kind `added`, `changed`, `removed`, `fixed` or `documentation`, the content one
+or more `- ` bullets as they will stand in `CHANGELOG.md`.
+[`changelog.d/README.md`](changelog.d/README.md) has the format and the order of the merge. CI
+refuses a file of another name or kind, an empty one, and one that is no list of bullets.
 
 ---
 
@@ -158,7 +171,7 @@ For C# code, follow these rules manually. For Lyric code (`.lyr`) the formatter 
 examples) is kept in it: CI runs `lyric fmt --check` over them and names a file that is not. The
 form is a contract: once code is formatted, a change of what the formatter writes is made only to
 fix a meaning it broke or to follow a rule written down, and it comes with a sentence in the
-CHANGELOG, since every package's next `lyric fmt` shows it.
+changelog, since every package's next `lyric fmt` shows it.
 
 ### Diagnostics
 
@@ -248,13 +261,27 @@ The area is the subsystem the change lands in.
 ## Releases
 
 Tags follow `vMAJOR.MINOR.PATCH`, all three components written out. Every release has an
-**annotated tag** whose message is the release note, a GitHub release page, and an entry in
-[`CHANGELOG.md`](CHANGELOG.md). An entry lists what changed for someone *using* the toolchain:
-the language, the standard library, the command line, the tools. Compiler internals stay in
-`git log`.
+**annotated tag** whose message is the release note, a GitHub release page, and a section in
+[`CHANGELOG.md`](CHANGELOG.md).
+
+The release commit writes that section:
+
+```sh
+python3 tooling/changelog/changelog.py release X.Y.Z
+```
+
+It folds the files of `changelog.d/` into `## Unreleased`, deletes them, and puts what stands there
+under `## vX.Y.Z — <date>` (`--date` names another day than today's). The paragraph that sums up
+the release is written by hand under that heading; two headings of one kind, left by entries written
+into `CHANGELOG.md` directly, are folded by hand too. CI refuses a pull request into `main` that
+still holds a file.
+
+A hotfix brings the files of the fixes it cherry-picks, and its release commit folds them in the
+same way. The merge of `main` back into `develop` leaves those files standing on `develop`: delete
+them in that pull request. CI names each one whose entry a released section already holds.
 
 - **stable**: a release is a pull request from `develop` (or a `hotfix/` branch) into `main` that
-  carries the version number and the changelog entry. Once it is merged and `main` is green, the
+  carries the version number and the changelog section. Once it is merged and `main` is green, the
   annotated tag `vX.Y.Z` is pushed; `.github/workflows/release.yml` packages the Tier 1 targets,
   signs them after the maintainer's approval and publishes them with the channel's signed index.
   A dispatch of that workflow on `main` is its dry run, ending in a draft.
