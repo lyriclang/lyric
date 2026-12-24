@@ -172,6 +172,8 @@ public static class CheckerTables
         new("ModuleTables", "DecidedIfs", TableClass.Module, false, "a."),
         new("ModuleTables", "ReparsedOwners", TableClass.Module, false, "key and owner both belong to the same function (same module), unless the owner is itself a fresh default …"),
         new("TypeResult", "ReparsedRoots", TableClass.Program, true, "a for the round roots (410/431/460/702/740); b for the expansion roots …"),
+        new("TypeResult", "_retiredExpansions", TableClass.Cache, false, "the trees an edit replaced, filled while a check removes or overwrites an expansion and emptied by the same check's last step, which lets go of what the binding and the tables hold of them."),
+        new("ModuleTables", "TableFields", TableClass.Constant, false, "the public collection fields of this class, read once by reflection; never written after."),
         new("TypeResult", "NoCaptures", TableClass.Constant, false, "n/a (constant; neither module- nor program-owned data; nothing to drop or …"),
         new("Compilation", "_modules", TableClass.Program, false, "the list of every module in discovery order; the order is an identity (FirstOrDefault lookups, InitializationOrder)."),
         new("Compilation", "_asts", TableClass.Module, false, "keyed by one module; rewritten only while that module is declared (ReplaceAst from Resolver)."),
