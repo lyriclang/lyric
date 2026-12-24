@@ -385,7 +385,8 @@ public sealed partial class TypeChecker
                         && other.Decl.Interfaces.Any(node => ReferenceEquals(Conformance.InterfaceOf(node, _binding), debug))))
                     _comp.Extensions.Withdraw(block);
 
-        bool withdrew, any = false;
+        var withdrawn = new List<Span>();
+        bool withdrew;
         do
         {
             withdrew = false;
@@ -400,11 +401,43 @@ public sealed partial class TypeChecker
                 }
                 if (errors == 0) continue;
                 _comp.Extensions.Withdraw(block);
-                withdrew = any = true;
+                withdrawn.Add(block.Decl.Span);
+                withdrew = true;
             }
         } while (withdrew);
         _currentModule = null;
-        if (any) DropConformancesWithoutTheirBlock();
+        if (withdrawn.Count > 0) DropConformancesWithoutTheirBlock();
+        AskHeldBoundsAgain(withdrawn);
+    }
+
+    /// <summary>
+    /// The bounds that held while an unasked <c>Debug</c> could still be taken back: a field of
+    /// <c>Printer&lt;?Work&gt;</c> checked before <c>Work</c>'s own block, or a call in a module's
+    /// initializer. Null once the blocks are settled: what is checked from then on stands.
+    /// </summary>
+    private List<(ModuleSymbol? Module, GenericParamSymbol Param, LyrType Arg,
+        Dictionary<GenericParamSymbol, LyrType> Substitution, Span Span)>? _heldUnsettled = [];
+
+    /// <summary>Where a block was taken back, the bounds that held are asked again, each place once,
+    /// and what no longer holds is reported there.</summary>
+    private void AskHeldBoundsAgain(List<Span> withdrawn)
+    {
+        var held = _heldUnsettled!;
+        _heldUnsettled = null;
+        if (withdrawn.Count == 0) return;
+        var asked = new Dictionary<(Span, GenericParamSymbol), List<LyrType>>();
+        foreach (var check in held)
+        {
+            // a bound asked in the body of a block that was taken back goes with the block
+            if (withdrawn.Exists(w => w.File == check.Span.File && w.Start <= check.Span.Start && check.Span.End <= w.End))
+                continue;
+            if (!asked.TryGetValue((check.Span, check.Param), out var args)) asked[(check.Span, check.Param)] = args = [];
+            if (args.Exists(a => LyrType.Equal(a, check.Arg))) continue;
+            args.Add(check.Arg);
+            _currentModule = check.Module;
+            CheckSatisfies(check.Param, check.Arg, check.Substitution, check.Span);
+        }
+        _currentModule = null;
     }
 
     /// <summary>

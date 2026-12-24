@@ -84,6 +84,7 @@ public static class CheckerTables
         new("TypeChecker", "_contextless", TableClass.Cache, false, "per-function (or per-top-level unit) working list, judged when the unit is done; nothing outlives it except …"),
         new("TypeChecker", "_unsafeOperations", TableClass.Cache, false, "transient stack, balanced in CheckBlock's try/finally."),
         new("TypeChecker", "_walked", TableClass.Cache, false, "transient per-block stack, popped at block end."),
+        new("TypeChecker", "_heldUnsettled", TableClass.Cache, false, "transient: the bounds held before ProbeImplicitBlocks settles the blocks, asked again and set to null there."),
         new("TypeChecker", "_boundsChecked", TableClass.Module, false, "key is a TypeNode of a parsed module (every node has one owner); read only as a guard on its two writes; losing it repeats a diagnostic, never loses one."),
         new("TypeChecker", "_blockTargets", TableClass.Cache, false, "lazily built cache of all blocks' targets; never refreshed after first use (stale if blocks are added later …"),
         new("TypeChecker", "_aliasBodies", TableClass.Cache, false, "lazy whole-program cache recomputable from the ASTs; (would need per-module partition or invalidation for …"),
