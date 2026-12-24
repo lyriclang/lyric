@@ -657,6 +657,22 @@ pub mut fn at(i: int): &T { return &this.items[i]; }      // gibt einen Ort her
 
 **Türen.** Ein Besitzer als nicht kopierbarer Struct mit automatischer Freigabe (10 ZS20); Zeiger und Länge als ein Sicht-Parameter, sobald `bindgen` Längenangaben lesen kann (11 ZS4); die Angabe der Lebensdauer an C-Funktionen (Swift `__lifetimebound`, 10 ZS26); ein nie änderbarer Array-Typ, ausgelöst durch das Teilen zwischen Threads (02 ZS23).
 
+
+## Nachtrag 2026-12-24 — Die Prüfung paralleler Rümpfe beim Übersetzen (Lyric 5.3)
+
+Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Kennungen J, Gesamtbild in 06). **(E)** = mit der
+Empfehlung vorgelegt, nicht einzeln bestätigt. Hier stehen die Regeln des Prüfers; die Funktionen
+heißen in 10, das Attribut steht in 09, die Prüfung im Debug-Bau in 01.
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J2 (Prüfer) | **Der Compiler leitet je Funktion ab**, welche Modul-`var` sie schreibt und durch welche Parameter sie schreibt. Ein Rumpf, der parallel läuft (der Parameter trägt `@Parallel`, 09 A11), darf nur `Plain`-Daten (ZS22, ZS58) in seinem eigenen Abschnitt schreiben; `Atomic`, `Mutex` und `Channel` sind immer erlaubt; Objekte aus einer Liste von Klassen darf er nicht ändern, weil dasselbe Objekt zweimal darin stehen kann. Die Ableitung folgt allen Aufrufen, ohne dass an den aufgerufenen Funktionen ein Attribut steht. Ein Verstoß im **eigenen Paket** ist ein Fehler mit der Aufrufkette, im **fremden Paket** eine Warnung. Aufrufe über ein Interface oder einen Funktionswert sieht der Prüfer nicht; dort meldet er nichts | Findet auch die ausgegliederte Zeile; ein Paket bricht seine Abnehmer nicht durch eine innere Änderung | 5.3 |
+| J3 (Prüfer) | **`@Parallel` am Parameter**: geprüft wird die Lambda an der Aufrufstelle. Ruft eine Funktion ihren Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Ein Rumpf aus einem Feld oder einer Funktion bleibt ungeprüft. **(E)** `parallelMap` trägt es auch: Warnung in 5.3, Fehler ab Edition `"5.4"` (07 ZS47); `Thread.spawn` und `pool.spawn` nicht | Kein neues Stück Typsystem (09 T7) | 5.3 |
+
+**Vor dem Bau zu messen.** Die Ableitung je Funktion muss in die 5 % Prüfzeit passen; sonst prüft der
+Compiler zuerst nur den Text des Rumpfs und die Ableitung kommt später. Der Prüfer braucht `Plain`
+(ZS22, ZS58): ohne ihn gibt es für J2 nichts zu prüfen.
+
 ---
 
 **Bereich 3 ist damit vollständig entschieden** (T1–T19, 2026-09-28).

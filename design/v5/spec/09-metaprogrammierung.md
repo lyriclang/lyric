@@ -190,6 +190,8 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@Interrupt("TIM2")` | Funktion ohne Parameter, ohne Wurf, ohne Warten und `@NoGc`; trägt sie in die Vektortabelle des Chips ein (10 ZS35; 5.5) |
 | `@Panic` | genau eine Funktion im Programm, nie in einer Bibliothek: `@NoGc`, wirft nicht, kehrt nie zurück; ersetzt die Vorgabe des Schalters `panic` (01 ZS36; 5.5) |
 | `@Packed`, `@Align(n)` | am Struct: ohne Lücken bzw. auf `n` Byte ausgerichtet; ein gepacktes Feld ist lesbar und schreibbar, nicht ausleihbar (11 ZS29; 5.3) |
+| `@Parallel` | am **Parameter** eines Funktionstyps (`@Parallel body: fn(…) -> void`): die Lambda, die dort steht, läuft parallel und wird dem Prüfer aus 03 (J2, J3) unterworfen; der Funktionstyp bleibt gewöhnlich. Ruft eine Funktion den Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Die Funktionen in `std.thread` (10) und `parallelMap` tragen es; `Thread.spawn` und `pool.spawn` nicht (Runde 2026-12-24, Lyric 5.3; für `parallelMap` **(E)**: Warnung in 5.3, Fehler ab Edition `"5.4"`) |
+| `@Float { .reassociate, .fuse, .reciprocal, .exact }` | **an der Funktion** (nicht an Block oder Rechnung): erlaubt dem Compiler, in dem eigenen Text der Funktion samt ihrer Lambdas umzuordnen, `a * b + c` zu verschmelzen, durch den Kehrwert zu multiplizieren; `.exact` nimmt die Funktion von der Vorgabe des Profils (`fastMath`) aus. Aufgerufene Funktionen rechnen nach ihrem eigenen Attribut. Nie eine Annahme „kein NaN“. Vertrag: 01, Nachtrag „Gleitkomma-Erlaubnisse“ (GK1–GK4, 2026-12-24, 5.3) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
@@ -307,8 +309,8 @@ Liste A11.
 | SM12 | **Eine Funktion mit `@TargetFeature` ist nur aufrufbar** aus einer Funktion mit demselben Befehlssatz oder hinter `simd.supports`; sonst Übersetzungsfehler | Kein „ungültiger Befehl“ auf alten CPUs. **Vorversuch** (nur übersetzt, `zig` 0.16.0): der C-Compiler setzt eine `target`-Funktion nicht in einen Aufrufer ein, der den Befehlssatz nicht hat, und lehnt `always_inline` dort ab; die Umkehrung setzt ein | Rust `target_feature` |
 
 **Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
-Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) und `@Float { reassociate }` (01 SM10) sind in
-keinem Bereich als Art-2-Attribut vereinbart (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+Vertrag: SM11, SM12). **Offen**: `@Align` an einem Ladevorgang (10 SM8) ist in
+keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
 je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
 `reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
 hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“

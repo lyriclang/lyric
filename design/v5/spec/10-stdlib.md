@@ -366,7 +366,7 @@ interface Codable :: [Encode, Decode] {}
 | Q7 | **`std.term`** — `isTerminal(stream)`, `size(): ?(int, int)`, `Style { fg, bg, bold, … }.apply(s)`, `Color` (16/256/RGB), `cursor`/`clear` (ECMA-48), respektiert `NO_COLOR`/`TERM`; Raw-Mode Tür | Rust `crossterm` (Teilmenge) |
 | Q8 | **`std.compress`** — `GzipReader<R>`/`GzipWriter<W>`, `Deflate*`, `Zlib*` als Strom-Adapter; `gzip.compress(bytes, level)`/`decompress(bytes)` | Go `compress/gzip`, Rust `flate2` |
 | Q9 | **`std.os`** — `args()`, `env(name): ?string`, `envs(): Map`, `setEnv`, `cwd()`, `setCwd`, `exit(code): never`, `platform`/`arch`, `homeDir`, `tempDir`, `hostname`, `cpuCount`, `pid`. **Signale**: `enum Signal { Interrupt, Terminate, Hangup, Quit, User1, User2, WindowChange, Other(n) }` — abstrakte Namen; Windows kennt nur `Interrupt` (Ctrl+C/Break) und `Terminate` (Konsole schließt); `os.signals(Signal.Interrupt, Signal.Terminate): Channel<Signal>` (mehrere je Aufruf, Kanal schließen = abbestellen; **ohne Abonnement OS-Default**); Zustellung Self-Pipe → Poller (S2) → Kanal, nie Lyric-Code im Handler; **intern**: `SIGCHLD` (Prozess-Modul), `SIGPIPE` ignoriert → `BrokenPipe`, `SIGALRM` (Timer); **nicht**: `KILL`/`STOP` (der Kernel liefert sie nicht), Fehler-Signale (`SEGV`/`BUS`/`FPE`/`ILL`/`ABRT` = Absturz mit Backtrace, kein Kanal; Guard-Pages der Koroutinen-Stacks intern); `child.signal(Signal.Terminate)` (O8); `os.kill(pid, s)` Tür. **Vormerk Bereich 11**: ein eingebettetes Runtime installiert **keine** Handler (`Runtime.init(installSignalHandlers = false)`, `os.signals` → `Unsupported`) — sie gehören dem Host. **Bare-Metal/Kernel/Firmware**: kein Ring, sondern ein „freestanding"-Laufzeitprofil ohne GC/libc — **Tür**, nicht 5.0 (Rust `no_std`, Zig `freestanding`; Go kann es nicht) | Go `signal.Notify`, Rust `signal-hook` |
-| Q10 | **Nebenläufigkeit, Modulschnitt** (Inhalt 06): **`std.task`** — `spawn`, `Task<T>`, `TaskScope`, `spawnDetached`, `sleep`, `Timer`, `Channel<T>`, `Select`, `timeout`, `Cancelled`, `ChannelClosed`; **`std.sync`** — `Mutex<T>`, `RwLock<T>`, `Once`, `Atomic<T>`, `Semaphore`; **`std.thread`** — `Thread.spawn` (gibt einen Task-Handle, „join“ ist `await()` — *Review 2026-10-05, M6-20*), `Pool`, `parallelMap`, `Isolate` (Muster G7) | Kotlin, Rust `std::sync` |
+| Q10 | **Nebenläufigkeit, Modulschnitt** (Inhalt 06): **`std.task`** — `spawn`, `Task<T>`, `TaskScope`, `spawnDetached`, `sleep`, `Timer`, `Channel<T>`, `Select`, `timeout`, `Cancelled`, `ChannelClosed`; **`std.sync`** — `Mutex<T>`, `RwLock<T>`, `Once`, `Atomic<T>`, `Semaphore`; **`std.thread`** — `Thread.spawn` (gibt einen Task-Handle, „join“ ist `await()` — *Review 2026-10-05, M6-20*), `Pool`, `parallelMap`, `Isolate` (Muster G7); *seit 2026-12-24 dazu `parallelForEach`, `parallelChunks`, `parallelFold` und `Pool.shared()` (Nachtrag „`std.thread`“ unten)* | Kotlin, Rust `std::sync` |
 
 ## B12 — Test und Bench: **entschieden** (2026-09-29)
 
@@ -717,7 +717,7 @@ der Reihenfolge** — skalar, als `min()`/`max()` an Iteratoren und auf `Vec` (d
 Reduktionen, 01 SM10). Rechenfehler bleiben sichtbar (Go). Die Regel „wie die skalaren“ in 01 SM10
 bleibt damit gültig; es ändert sich die skalare: `min(1.0, nan)` ist künftig `nan`, wie schon
 `min(nan, 1.0)`. Die Doku der skalaren („when they are unordered“) wird angepasst; die Testfälle
-aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (2026-12-23, O16):** `min(-0.0, 0.0)` ist `-0.0`, `max(-0.0, 0.0)` ist `0.0`, in jeder Reihenfolge (IEEE 754-2019 `minimum`/`maximum`, Go). Mit `fastMath` im Profil gelten weder diese Regel noch die NaN-Regel. Andere `Ordered`-Typen bleiben wie heute. Das ist eine Verhaltensänderung und steht im Changelog.
+aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (2026-12-23, O16):** `min(-0.0, 0.0)` ist `-0.0`, `max(-0.0, 0.0)` ist `0.0`, in jeder Reihenfolge (IEEE 754-2019 `minimum`/`maximum`, Go). Auch mit `fastMath` im Profil gelten diese Regel und die NaN-Regel (GK4, 2026-12-24; `fastMath` ist nur noch die Vorgabe `@Float { .reassociate, .fuse, .reciprocal }` für den eigenen Code, 01). Andere `Ordered`-Typen bleiben wie heute. Das ist eine Verhaltensänderung und steht im Changelog.
 
 **Befund (2): wie `sqrt`, `abs`, `fma`, `floor`, `ceil`, `round`, `trunc` heute gesenkt werden.**
 
@@ -725,7 +725,7 @@ aus diesem Befund prüfen die neue Regel (Befund 3). **Nullen mit Vorzeichen (20
 |---|---|---|---|
 | `sqrt`, `floor`, `ceil`, `round`, `trunc` | `asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x)` über `extern "C" fn libmSqrt(x: float): float = "sqrt";` (Zeilen 116–139, 256–260); ein `float32` rechnet in `float` und rundet einmal | `CEmitter.AppendForeignImports` (`src/Lyric5.Compiler/CEmitter.cs:978–990`) schreibt `extern double lyr_c_sqrt(double) __asm__(LYR_C_SYMBOL("sqrt"));` und ruft `lyr_c_sqrt(…)`: ein Aufruf eines Symbols mit Namensetikett, kein `sqrt` aus `math.h` und kein `__builtin_sqrt` | `Natives.cs:363–388`: `Math.Floor`, `Math.Ceiling`, `Math.Truncate`, `Math.Sqrt`, ein eigenes `C:round` |
 | `abs` | Lyric: `if (x < T.zero) { return -x; } return if (x == T.zero) T.zero else x;` für jedes `Signed` (Zeile 229); `abs(-0.0)` ist `0.0`, `abs(nan)` ist `nan` | gewöhnlicher Vergleich und Negation, kein `fabs` | — |
-| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23; sie rundet immer nur einmal, auch ohne Hardware-Befehl (dann langsam, die Doku nennt es), mit einer eigenen Fassung für `float32`, O17); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`), `-ffp-contract=fast` nur mit `fastMath` im Profil (`BuildProfile.cs:96`) | — | — |
+| `fma` | **gibt es nicht** in `std` (kein Treffer in `stdlib5/`; **`std.math.fma` kommt in 5.3**, Entscheidung 2026-12-23; sie rundet immer nur einmal, auch ohne Hardware-Befehl (dann langsam, die Doku nennt es), mit einer eigenen Fassung für `float32`, O17); `-ffp-contract=off` ist Vorgabe (`CBuild.cs:96`); *heute* gilt `-ffp-contract=fast` mit `fastMath` im Profil für alle Einheiten (`BuildProfile.cs:96`), **entschieden am 2026-12-24 (GK4) und kommt mit 5.3 (noch nicht gebaut): jede Datei wird genau übersetzt, und die Erlaubnis `.fuse` hängt an den einzelnen Rechnungen (01); bis dahin gilt der Stand davor** | — | — |
 | `min`, `max` | siehe Befund (1) | `if` auf zwei Vergleichen | — |
 
 Vorversuch (nur Verhältnisse, siehe oben): in dieser Form erreicht `-fno-math-errno` den Gewinn
@@ -746,8 +746,7 @@ die Zuordnung zu den Slices der Bau-Liste ist die dieses Textes und kein Beschlu
 | 4 | Bleiben die neun Funktionen aus SM17 bitgleich zur heutigen Senkung? | S1 | Ein Test je Funktion: Eingaben aus Randfällen (NaN, ±0, ±∞, Subnormale, Halbwerte bei `round`) gegen die heutige Senkung, skalar und je Lane; für `fma` ohne heutige Senkung gegen die exakte Rechnung |
 | 5 | Die Zahlen aus den Vorversuchen (3,4-fach; 4–11 %) stammen aus einem Bericht und sind nicht unabhängig nachgestellt | S1 für die Prüfkosten (SM5); S4 für den ABI-Bruch (SM14) | eigener Lauf auf Linux, macOS und Windows, mit den drei Fassungen aus dem Bericht und je einem Kontrolllauf |
 
-**Weitere Lücken im Text der Runde** (Befund, nicht entschieden): `@Align` (SM8) und `@Float {
-reassociate }` (01 SM10) sind in keinem Bereich des Designs definiert; `std.raw`, auf das SM8 sich
+**Weitere Lücken im Text der Runde** (Befund, nicht entschieden): `@Align` (SM8) ist in keinem Bereich des Designs definiert (`@Float { .reassociate }` aus 01 SM10 hat seit 2026-12-24 seinen Vertrag, 01 und 09 A11); `std.raw`, auf das SM8 sich
 beruft, ist seit dem Nachtrag 2026-12-23 (Eigener Speicher, 5.4) entschieden — die Arenen und rohen Behälter stehen dort; 08 Y1 führt `unsafe` unter „Bewusst nicht“, obwohl 11 X4
 es als kontextuelles Wort eingeführt hat.
 
@@ -791,6 +790,25 @@ mit dem Neuaufriss von 5.3 nach 5.4), **Text**, und die **Geräte** in `std.devi
 |---|---|---|---|---|
 | ZS34 | **Register als Typen.** `Register<T>`, `ReadOnlyRegister<T>` und `WriteOnlyRegister<T>` in `std.device` stehen als Felder des Structs, das ein Gerät beschreibt, mit `read`, `write` und `modify`; die Bibliothek ist auf zwei Bausteinen geschrieben, „lies wirklich“ und „schreib wirklich“ am rohen Zeiger. `unsafe` ist nur das Nennen der Adresse, der Zugriff danach nicht. Ein Gerät ist nicht kopierbar und nicht `Plain`; Registerzugriffe bleiben untereinander geordnet, gegen gewöhnlichen Speicher (DMA) braucht es eine Schranke; `modify` ist nicht unterbrechungsfest (ZS35) | Beobachtet in der Runde (x86-64-Maschinencode gelesen): zwei Schreibzugriffe über einen gewöhnlichen Zeiger auf dieselbe Adresse wurden zu einem; ein Registertyp macht das Vergessen unmöglich | `readVolatile`/`writeVolatile` am rohen Zeiger allein (Rust); `volatile` als Eigenschaft des Zeigers (C, Zig) | 5.5 |
 | ZS35 | **Geteilte Daten mit Unterbrechungen.** Daten, die ein Handler mit anderem Code teilt, liegen in einem `InterruptMutex<T>` (`std.device`), der seinen Wert nur im Rumpf von `lock` hergibt, bei gesperrten Unterbrechungen; die Form ist die von `Mutex`. Ein gewöhnliches Modul-`var`, das beide benutzen, ist ein Übersetzungsfehler. `@Interrupt("…")` (09) verlangt eine Funktion ohne Parameter, ohne Wurf, ohne Warten und mit `@NoGc`. Die Zelle liegt ohne Heap fest im Speicher (01 ZS38); `Atomic` bekommt Breiten wie `uint32`, und was ein Chip nicht in einem Schritt kann, ist dort ein Fehler; geteilte Geräte liegen in einer Zelle | Vergessen wird ein Übersetzungsfehler; eine Form, die es schon gibt | Nichts, der Programmierer schützt selbst; der Compiler sperrt nur bis zur nötigen Dringlichkeit (RTIC, Ada) — Tür | 5.5 |
+
+
+## Nachtrag 2026-12-24 — `std.thread`: parallele Schleifen und der gemeinsame Pool (Lyric 5.3)
+
+Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Kennungen J, Gesamtbild und Regeln in 06, Prüfer in 03,
+Attribut in 09, Debug-Prüfung in 01). **(E)** = mit der Empfehlung vorgelegt, nicht einzeln
+bestätigt. Die Namen sind entschieden (J11); die Signaturen sind die Form, die die Beispiele in 06
+zeigen, und beim Bau zu bestätigen.
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J11 (Namen) | **`std.thread`** bekommt `parallelForEach(xs) { &p => … }`, `parallelChunks(xs, n) { part, start => … }` und `parallelFold(xs, start, (acc, x) => …, (a, b) => …)`, dazu `Pool.shared()`; alle drei Schleifen und `parallelMap` nehmen die Angaben **`piece:`** (Stückgröße) und **`on:`** (eigener `Pool`). Der Rumpf-Parameter trägt `@Parallel` (09) | Passt zu `parallelMap`; keine Verwechslung mit `it.forEach` und `it.chunks` | 5.3 |
+| J4 (Signatur) | **`parallelFold`** nimmt zwei Funktionen: Element dazu, zwei Zwischenergebnisse zusammen; der Startwert muss neutral sein (Doku, nicht prüfbar). Es gibt keine Kurzformen für Summe und Minimum (Tür) | Eine Funktion deckt alles ab | 5.3 |
+| J5 (Aufteilung) | **Die Stücke hängen nur von der Länge ab**, nie von der Zahl der Kerne; höchstens 256, bei kurzen Listen eines je Element; `parallelFold` führt in der Reihenfolge der Liste zusammen. Die Zahl wird beim Bau gemessen, eine spätere Änderung steht im Changelog | Gleiche Ergebnisse bei jedem Lauf desselben Programms | 5.3 |
+| J9 (Pool) | **`Pool.shared()`** gibt den Pool des Programms für einzelne Aufgaben (`Pool.shared().spawn(() => …)`); ein freier Thread nimmt sich Aufgaben, die noch nicht begonnen haben. Die bisherige Zusage der Spec, `pool.spawn` verteile der Reihe nach (Spec 10 §11 Regel 2), fällt weg | Besser verteilt auch für heutige Nutzer von `Pool` | 5.3 |
+| J7, J8 | **Fehler, Panik, Abbruch, Warten:** wie in 06 (früh stoppen, erster Fehler in der Reihenfolge der Liste; **(E)** Panik und Abbruch wie dort beschrieben); `parallelMap` wird mit umgestellt | siehe 06 | 5.3 |
+
+**Offen (Versuche vor dem Bau).** Die Zahl der Stücke auf einem freien Rechner, die Zeiten von
+`parallelMap` danach wiederholt (06, „Vor dem Bau“).
 
 ---
 
