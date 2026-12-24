@@ -101,6 +101,10 @@ public class DeclarationProofTests
         }
     }
 
+    /// <summary>Whether a file is in the directory: only the files of the copy are edited, never those of a package the program reads from a cache.</summary>
+    private static bool Under(string path, string dir) =>
+        Path.GetFullPath(path).StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     private static Project Open(string package) => PackageProofTests.OpenForTests(package);
 
     private static string CopyOf(string package)
@@ -148,7 +152,7 @@ public class DeclarationProofTests
         {
             CheckAgain = (comp, binding, de, types) =>
             {
-                var candidates = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)).OrderBy(m => m.FullName, StringComparer.Ordinal).ToArray();
+                var candidates = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal) && Under(comp.Sources.GetPath(comp.AstOf(m).Span.File), dir)).OrderBy(m => m.FullName, StringComparer.Ordinal).ToArray();
                 var originals = candidates.ToDictionary(m => m.FullName, m => comp.Sources.GetText(comp.AstOf(m).Span.File));
                 var texts = new Dictionary<string, string>();
                 for (var step = 0; step < steps && candidates.Length > 0; step++)
@@ -255,6 +259,7 @@ public class DeclarationProofTests
                 if (ran.Steps.Count > 0)
                     foreach (var (path, text) in ran.Steps[^1].Texts)
                     {
+                        Assert.True(Under(path, work), "an edit outside the copy: " + path);
                         File.WriteAllText(path, text);
                         File.WriteAllText(Path.Combine(reference, Path.GetRelativePath(work, path)), text);
                     }
