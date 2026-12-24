@@ -54,32 +54,34 @@ public sealed class Resolver
             ? [new LabeledSpan(NameSpanOf(previous), "first declared here")]
             : null;
 
-    public BindingResult Run()
+    /// <summary>The program resolved whole: every module that is not cached.</summary>
+    public BindingResult Run() => Run(null);
+
+    /// <summary>
+    /// The program resolved, the phases of one module run for the modules in <paramref name="only"/> (all of them when it is
+    /// null) and for none that is cached; the phases over the whole program — the inline arrays, the single namespace, the import cycles,
+    /// the extension targets and their index — run over every module as before.
+    /// </summary>
+    internal BindingResult Run(IReadOnlySet<ModuleSymbol>? only)
     {
-        foreach (var module in _comp.Modules)
+        bool Mine(ModuleSymbol module) => !_comp.IsCached(module) && (only is null || only.Contains(module));
+        void EachModule(Action<ModuleSymbol> phase)
         {
-            _cancellation.ThrowIfCancellationRequested();
-            if (!_comp.IsCached(module)) DeclareModule(module);
+            foreach (var module in _comp.Modules)
+            {
+                _cancellation.ThrowIfCancellationRequested();
+                if (Mine(module)) phase(module);
+            }
         }
+
+        EachModule(DeclareModule);
         _cancellation.ThrowIfCancellationRequested();
         SynthesizeInlineArrays();
-        foreach (var module in _comp.Modules)
-        {
-            _cancellation.ThrowIfCancellationRequested();
-            if (!_comp.IsCached(module)) ResolveImports(module);
-        }
+        EachModule(ResolveImports);
         CheckOneNamespace();
         DetectImportCycles();
-        foreach (var module in _comp.Modules)
-        {
-            _cancellation.ThrowIfCancellationRequested();
-            if (!_comp.IsCached(module)) SynthesizeImplied(module);
-        }
-        foreach (var module in _comp.Modules)
-        {
-            _cancellation.ThrowIfCancellationRequested();
-            if (!_comp.IsCached(module)) BindTypeNames(module);
-        }
+        EachModule(SynthesizeImplied);
+        EachModule(BindTypeNames);
         ResolveExtensionTargets();
         _comp.Extensions.BuildIndex();
         return _binding;

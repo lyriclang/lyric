@@ -579,7 +579,7 @@ public sealed class Compilation
     /// <para>A cycle terminates by itself: only what <see cref="FindModule"/> does not yet know is
     /// loaded, and registration happens before a module's own imports are examined.</para>
     /// </summary>
-    private void LoadImportedModules()
+    public void LoadImportedModules()
     {
         if (ModuleLoader is null) return;
 
@@ -905,12 +905,13 @@ public sealed class Compilation
     }
 
     /// <summary>Resolves every module and returns the binding side table. Errors go to the
-    /// diagnostic engine as LYR-RES####.</summary>
-    public BindingResult Resolve(CancellationToken cancellation = default, BindingResult? cachedBinding = null)
+    /// diagnostic engine as LYR-RES####. With <paramref name="only"/> the phases of one module run for those modules alone; the phases
+    /// over the whole program run as always.</summary>
+    public BindingResult Resolve(CancellationToken cancellation = default, BindingResult? cachedBinding = null, IReadOnlySet<ModuleSymbol>? only = null)
     {
         cancellation.ThrowIfCancellationRequested();
         LoadImportedModules();
         cancellation.ThrowIfCancellationRequested();
-        return new Resolver(this, _sm, _de, cancellation, cachedBinding).Run();
+        return new Resolver(this, _sm, _de, cancellation, cachedBinding).Run(only);
     }
 }
