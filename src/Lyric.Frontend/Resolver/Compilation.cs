@@ -674,7 +674,7 @@ public sealed class Compilation
         if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
         // what the reader and the resolver said of the module (no check said it, so no check says it again) stands at places of the old text
         for (var i = 0; i < _de.Count; i++)
-            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && (_de.Diagnostics[i].Span.File == old.Span.File
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && _de.LayerAt(i) != Sema.TypeChecker.CoherenceLayer && (_de.Diagnostics[i].Span.File == old.Span.File
                     || (_de.Diagnostics[i].Labels ?? []).Any(l => l.Span.File == old.Span.File)))
                 return "the module has a message of the reader or the resolver";
         // other modules hold what a use of such a function expanded, made of the nodes of its body: those nodes must stay
@@ -852,7 +852,7 @@ public sealed class Compilation
         if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
         var messages = _de.Count;
         for (var i = 0; i < messages; i++)
-            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code)) return "the program has a message of the resolver";
+            if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && _de.LayerAt(i) != Sema.TypeChecker.CoherenceLayer) return "the program has a message of the resolver";
         if (Sema.NodeText.HasExpanded(old, types.IsMetaDefault) || Sema.NodeText.HasExpanded(parsed, types.IsMetaDefault))
             return "the module has a function that is expanded where it is used";
         if (WritesInlineArray(loaded) || WritesInlineArray(parsed)) return "the module writes the length of an inline array";

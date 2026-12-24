@@ -259,11 +259,61 @@ public class ReplaceDeclarationsTests
         foreach (var text in texts)
         {
             var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
-            if (!done.Done) { carried = Build(new (string, string)[] { ("a", text), basis[1] }); continue; }
+            Assert.True(done.Done, "fell back: " + done.Fallback);
             carried.Types = done.Types;
             var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
             Assert.Equal(Order(fresh), Order(carried));
         }
+    }
+
+    /// <summary>Takes each text in place after the other and says, after each, what a fresh check of the edited program says; none may fall back.</summary>
+    private static void EachInPlaceAsFresh((string, string)[] basis, string module, params string[] texts)
+    {
+        var carried = Build(basis);
+        foreach (var text in texts)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module(module), text, "t");
+            Assert.True(done.Done, "fell back: " + done.Fallback);
+            carried.Types = done.Types;
+            var fresh = Build(basis.Select(m => m.Item1 == module ? (m.Item1, text) : m).ToArray());
+            Assert.Equal(Said(fresh), Said(carried));
+            Assert.Equal(Sizes(fresh), Sizes(carried));
+        }
+    }
+
+    [Fact]
+    public void A_block_of_the_module_for_its_own_type_that_meets_a_blanket_block_of_another_is_said_where_a_fresh_check_says_it_and_is_gone_when_taken_back()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\nextend<T> T :: Shown { fn zshow(): string { return \"any\"; } }\n";
+        var plain = "import app.d { Shown };\npub struct P { pub x: int }\n";
+        var twice = plain + "extend P :: Shown { fn zshow(): string { return \"p\"; } }\n";
+        var basis = new (string, string)[] { ("d", shown), ("a", plain), ("b", "import app.a { P };\npub fn f(p: P): int { return p.x; }\n") };
+        EachInPlaceAsFresh(basis, "a", twice, plain, twice, plain);
+        // control: the fresh check does say something of the first, or the equality above proves nothing
+        Assert.Contains("SEM0133", Said(Build(basis.Select(m => m.Item1 == "a" ? ("a", twice) : m).ToArray())));
+    }
+
+    [Fact]
+    public void A_conformance_of_a_type_that_meets_a_blanket_block_of_another_module_is_said_where_a_fresh_check_says_it_and_is_gone_when_taken_back()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\nextend<T> T :: Shown { fn zshow(): string { return \"any\"; } }\n";
+        var plain = "import app.d { Shown };\npub struct P { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var twice = plain.Replace("struct P {", "struct P :: Shown {");
+        var basis = new (string, string)[] { ("d", shown), ("a", plain), ("b", "import app.a { P };\npub fn f(p: P): int { return p.x; }\n") };
+        EachInPlaceAsFresh(basis, "a", twice, plain, twice, plain);
+    }
+
+    [Fact]
+    public void A_conformance_taken_from_a_type_is_said_in_the_module_that_uses_it_and_not_in_the_one_that_reaches_it_through_that()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\n";
+        var with = "import app.d { Shown };\npub struct P :: Shown { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var without = "import app.d { Shown };\npub struct P { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var b = "import app.a { P };\nimport app.d { Shown };\npub fn mk(): P { return P { x: 1 }; }\npub fn f<T :: Shown>(t: T): string { return t.zshow(); }\npub fn g(p: P): string { return f(p); }\n";
+        var c = "import app.b { mk, g };\npub fn h(): string { return g(mk()); }\n";
+        var basis = new (string, string)[] { ("d", shown), ("a", with), ("b", b), ("c", c) };
+        EachInPlaceAsFresh(basis, "a", without, with, without);
+        Assert.Contains("b.lyr", Said(Build(basis.Select(m => m.Item1 == "a" ? ("a", without) : m).ToArray())));
     }
 
     [Fact]

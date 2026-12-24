@@ -99,6 +99,7 @@ public static class Semantics
         de.TakeBackLayer(RulesLayer);
         de.TakeBackLayer(ExceptionLayer);
         de.TakeBackLayer(WarningLayer);
+        TypeChecker.CoherenceAgain(compilation, binding, de, types);
         var previousFor = de.HomeFor;
         de.HomeFor = HomeByFile(compilation);
         try
