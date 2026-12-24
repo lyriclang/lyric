@@ -149,7 +149,9 @@ lifetimes:
 
 - **`Ptr.of(&place)`**: takes a pointer to a mutable local `var`, a `var` struct field, or an array
   element `&xs[i]` (must not outlive the storage).
-- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`.
+- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`. `Ptr.of`, `read`, `write` and `alloc`
+  take only what C holds (`LYR-SEM0099`): the collector does not look into C's memory. In a generic function the type is
+  checked at each instance, and the error names the call that chose it.
 - **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
 - **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
   is safe; `fromAddress` is `unsafe`).

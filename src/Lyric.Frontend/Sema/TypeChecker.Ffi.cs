@@ -102,7 +102,15 @@ public sealed partial class TypeChecker
     /// a class, a coroutine, or the optional of one — crosses as the runtime's pointer to it, a
     /// parameter or a result. The runtime is the one C that knows those objects.</para>
     /// </summary>
-    private string? CFault(LyrType type, CSite site, bool std = false)
+    private string? CFault(LyrType type, CSite site, bool std = false) => CFault(_comp, type, site, std);
+
+    /// <summary>Why C's memory does not hold a value of this type, <c>null</c> where it does: the
+    /// question the lowering asks of an instance, where the type the checker saw as a parameter is
+    /// settled.</summary>
+    internal static string? CMemoryFault(Compilation compilation, LyrType type) =>
+        CFault(compilation, type, CSite.Field, std: false);
+
+    private static string? CFault(Compilation compilation, LyrType type, CSite site, bool std)
     {
         const string table = "integers, floats, bool, char, a 'Ptr', a 'CStr' and a '@Layout(C)' struct do";
         if (std && site != CSite.Field && IsRuntimeObject(type is Optional { Inner: var held } ? held : type))
@@ -119,12 +127,12 @@ public sealed partial class TypeChecker
                     : "a string crosses into C as a 'CStr' (std.ffi), and C's text comes back as one";
             case PrimitiveType:
                 return null;
-            case GenericInstance g when IsFfiType(g.Definition, "Ptr"):
+            case GenericInstance g when IsFfiType(compilation, g.Definition, "Ptr"):
                 return null;
-            case NamedRef r when IsFfiType(r.Symbol, "CStr"):
+            case NamedRef r when IsFfiType(compilation, r.Symbol, "CStr"):
                 return null;
             // an optional pointer is its address, 0 for none: one word, a field's as well
-            case Optional { Inner: var inner } when IsFfiPointer(inner):
+            case Optional { Inner: var inner } when IsFfiPointer(compilation, inner):
                 return null;
             case Optional { Inner: FnType { IsC: true } }:
                 return null;
@@ -140,7 +148,7 @@ public sealed partial class TypeChecker
                 if (LayoutOf(iface) != "C") return $"'{iface.Name}' is laid out by the compiler; '@Layout(C)' gives it a C vtable";
                 return site == CSite.Field ? "an interface crosses as a parameter or a result; a C struct field holds a 'Ptr' or 'GcHandle'" : null;
             case InlineArrayOf ia when site == CSite.Field:
-                return CFault(ia.Element, CSite.Field);
+                return CFault(compilation, ia.Element, CSite.Field, std: false);
             // a C function's pointer is one word, wherever C holds it
             case FnType { IsC: true }:
                 return null;
@@ -189,12 +197,17 @@ public sealed partial class TypeChecker
         or NamedRef { Symbol.Kind: TypeSymbolKind.Class } or GenericInstance { Definition.Kind: TypeSymbolKind.Class };
 
     /// <summary>Is this <c>std.ffi</c>'s type of this name?</summary>
-    private bool IsFfiType(TypeSymbol symbol, string name) =>
-        _comp.FindModule(["std", "ffi"])?.Members.LookupLocal(name) is TypeSymbol ffi && ReferenceEquals(symbol, ffi);
+    private bool IsFfiType(TypeSymbol symbol, string name) => IsFfiType(_comp, symbol, name);
+
+    private static bool IsFfiType(Compilation compilation, TypeSymbol symbol, string name) =>
+        compilation.FindModule(["std", "ffi"])?.Members.LookupLocal(name) is TypeSymbol ffi && ReferenceEquals(symbol, ffi);
 
     /// <summary>A <c>Ptr&lt;T&gt;</c> or a <c>CStr</c>: what C holds by address.</summary>
-    private bool IsFfiPointer(LyrType type) =>
-        type is GenericInstance g && IsFfiType(g.Definition, "Ptr") || type is NamedRef r && IsFfiType(r.Symbol, "CStr");
+    private bool IsFfiPointer(LyrType type) => IsFfiPointer(_comp, type);
+
+    private static bool IsFfiPointer(Compilation compilation, LyrType type) =>
+        type is GenericInstance g && IsFfiType(compilation, g.Definition, "Ptr")
+        || type is NamedRef r && IsFfiType(compilation, r.Symbol, "CStr");
 
     /// <summary>The forms <c>@Layout</c> takes: C's own, or an enum's integer type.</summary>
     private static readonly string[] LayoutForms =

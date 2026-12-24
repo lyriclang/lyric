@@ -33,6 +33,9 @@ internal sealed partial class InstanceTable
 
         /// <summary>How many instances stand between this one and a body that is no instance.</summary>
         public int Depth { get; init; }
+
+        /// <summary>The call that asked for it.</summary>
+        public Core.Span Asked { get; init; }
     }
 
     private readonly List<Pending> _pending = new();
@@ -294,7 +297,8 @@ internal sealed partial class InstanceTable
 
         var id = _ids.Next();
         _byKey[name] = (id, decl);
-        Add(new Pending(decl, name, id, receiver, substitution, owner, receiverType));
+        Add(new Pending(decl, name, id, receiver, substitution, owner, receiverType), span);
+        if (IsFfi(symbol, "alloc") && typeArguments is [var allocated]) CheckInCMemory("alloc", allocated, span);
         return id;
     }
 
@@ -338,12 +342,47 @@ internal sealed partial class InstanceTable
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w>\]])(?:[a-z_][A-Za-z0-9_]*\.)+")]
     private static partial System.Text.RegularExpressions.Regex ModulePrefix();
 
+    /// <summary>What the instances may not do, found while they were asked for.</summary>
+    public List<UnsupportedConstructException> Refused { get; } = new();
+
+    private bool IsFfi(FunctionSymbol symbol, string name) =>
+        ReferenceEquals(_compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal(name), symbol);
+
+    private bool IsFfiPtrMember(FunctionSymbol method, string name) =>
+        _compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal("Ptr") is TypeSymbol ptr
+        && ReferenceEquals(ptr.Members.LookupLocal(name), method);
+
+    /// <summary>
+    /// An operation that moves a value into or out of C's memory, held to what C holds at the
+    /// instance: inside a generic body the checker saw a type parameter and could not ask. The
+    /// collector does not look into C's memory, so an object stored there is freed under the
+    /// program (<c>LYR-SEM0099</c>). Said at the call that asked for the outermost instance, which
+    /// is where the type was chosen.
+    /// </summary>
+    public void CheckInCMemory(string operation, LyrType moved, Core.Span span)
+    {
+        if (_compilation is null || TypeChecker.MentionsTypeParam(moved)
+            || TypeChecker.CMemoryFault(_compilation, moved) is not { } fault) return;
+        var at = span;
+        var asked = "";
+        if (_current >= 0)
+        {
+            var outer = _current;
+            while (_pending[outer].Parent >= 0) outer = _pending[outer].Parent;
+            at = _pending[outer].Asked;
+            asked = $"'{Shorten(_pending[outer].Name)}' is asked for here, and ";
+        }
+        Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
+            $"{asked}'{operation}' moves a '{TypeFacts.Display(moved)}', which C does not hold — {fault}", at));
+    }
+
     /// <summary>A request, chained to the instance whose body asks for it.</summary>
-    private void Add(Pending request) =>
+    private void Add(Pending request, Core.Span asked) =>
         _pending.Add(request with
         {
             Parent = _current,
             Depth = _current >= 0 ? _pending[_current].Depth + 1 : 0,
+            Asked = asked,
         });
 
     /// <summary>
@@ -368,7 +407,7 @@ internal sealed partial class InstanceTable
         // is reached on, an instance included, which no target symbol names.
         Add(new Pending(decl, name, id, method.IsStatic ? null : block.Target,
             substitution, receiver as GenericInstance,
-            method.IsStatic || (receiver is GenericInstance && block.Target is not null) ? null : receiver));
+            method.IsStatic || (receiver is GenericInstance && block.Target is not null) ? null : receiver), span);
         return id;
     }
 
@@ -414,7 +453,7 @@ internal sealed partial class InstanceTable
         for (var i = 0; i < own.Count; i++) substitution[method.Generics[i]] = own[i];
         var id = _ids.Next();
         _byKey[name] = (id, decl);
-        Add(new Pending(decl, name, id, null, substitution, null, conformer));
+        Add(new Pending(decl, name, id, null, substitution, null, conformer), span);
         return id;
     }
 
@@ -447,7 +486,10 @@ internal sealed partial class InstanceTable
         // A STATIC method gets no 'this'. 'Owner' stays set all the same: its 'T' is that of the type,
         // even when no receiver brings it along.
         Add(new Pending(decl, name, id, method.IsStatic ? null : owner.Definition,
-            substitution, owner));
+            substitution, owner), span);
+        foreach (var operation in (string[])["read", "write"])
+            if (IsFfiPtrMember(method, operation) && owner.Arguments is [var pointee])
+                CheckInCMemory($"Ptr.{operation}", pointee, span);
         return id;
     }
 
