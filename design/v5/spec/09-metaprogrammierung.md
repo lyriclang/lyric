@@ -310,7 +310,7 @@ Liste A11.
 
 **Angepasst im selben Zug.** Die Liste A11 (Art 2) nennt `@Multiversion` und `@TargetFeature` (je
 Vertrag: SM11, SM12). **Offen** *(seit 2026-12-24 entschieden: `@Align` an einem Ladevorgang entfällt, SC3 **(E)**, Nachtrag „Hinweise im Code“ unten)*: `@Align` an einem Ladevorgang (10 SM8) ist in
-keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; ob SM8 denselben Namen für einen anderen Gegenstand benutzt, ist offen) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
+keinem Bereich als Art-2-Attribut vereinbart; `@Float { .reassociate }` (01 SM10) hat seit 2026-12-24 seinen Vertrag (01, Nachtrag „Gleitkomma-Erlaubnisse“; Zeile in A11) (`@Align(n)` am Struct ist seit 2026-12-23 vereinbart, 11 ZS29; **entschieden am 2026-12-24 (OP3): ein Attribut `@Align(n)` für Struct und Puffer**; die Frage nach dem Namen von SM8 ist damit beantwortet) — die Runde nennt sie, ihr Vertrag (Ziele, Wirkung
 je Funktion, Ablehnung) steht aus. **Vorversuch** zu `@Float`: ein Block oder eine Funktion kann
 `reassociate`, `contract` und `reciprocal` einzeln erlauben (`#pragma clang fp …`), die Erlaubnis
 hängt an den Operationen und bleibt nach dem Einsetzen; für „kein NaN“ und „kein Vorzeichen der Null“
