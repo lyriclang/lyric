@@ -34,13 +34,17 @@ env:
 permissions:
   contents: read
 
-# Successive pushes to one branch collapse: the newer run cancels the older, so a slice pushed
-# twice in a minute is verified once. The EVENT is part of the key on purpose: a push to develop
-# and the run of a release's pull request from develop into main share a branch name and differ in
-# what they check, and a cancelled run is reported as a failed check on the pull request.
+# One run at a time for a branch. On a pull request the newer run cancels the older, so a slice
+# pushed twice in a minute is verified once. A run of a push to develop or main, and a dispatched
+# one, is left to finish: a newer one waits for it and replaces one still waiting. Merges arrive
+# faster than a run ends and the whole suite runs nowhere else, so cancelling left develop without a
+# finished run. The price: not every merge has a run of its own, and a red one may stand for several.
+# The EVENT is part of the key on purpose: a push to develop and the run of a release's pull request
+# from develop into main share a branch name and differ in what they check, and a cancelled run is
+# reported as a failed check on the pull request.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # WHERE THE PLATFORMS RUN (design/v5/spec/11, review 2026-10-07). A pull request checks on Linux
 # x86-64 — the C toolchain with its sanitizers, one NativeAOT binary, the conformance gate — and
