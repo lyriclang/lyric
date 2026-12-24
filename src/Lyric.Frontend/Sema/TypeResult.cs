@@ -752,6 +752,26 @@ public sealed class TypeResult
     /// <summary>References bound in this compilation alone (excluding any cached parent).</summary>
     public IEnumerable<KeyValuePair<Node, Symbol>> OwnReferences => _modules.InOrder().SelectMany(t => t.Refs);
 
+    /// <summary>The modules whose declarations the check of <paramref name="module"/> named: the homes of the symbols its references
+    /// (in declarations and in bodies alike) are bound to, other than the module itself. That is what the check read,
+    /// whatever the module imports — a module that is handed a type of another through a signature and uses a member of it
+    /// is in it, a module that only passes the value on is not.</summary>
+    public IReadOnlyCollection<ModuleSymbol> ReferencedModules(ModuleSymbol module) =>
+        _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Refs.Values)
+            .Select(DeclaringModule).OfType<ModuleSymbol>().Where(m => !ReferenceEquals(m, module)).Distinct().ToList();
+
+    /// <summary>The type of every expression the check of <paramref name="module"/> typed.</summary>
+    public IEnumerable<LyrType> ExpressionTypesOf(ModuleSymbol module) =>
+        _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Types.Values);
+
+    // an import binding is its importer's own symbol: what it stands for is declared where its target is
+    private static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
+    {
+        ImportBindingSymbol { Target: { } target } => DeclaringModule(target),
+        ModuleSymbol m => m,
+        _ => symbol.Home,
+    };
+
     /// <summary>The references of the given modules' containers; every container's where <paramref name="scope"/> is <c>null</c>.</summary>
     internal IEnumerable<KeyValuePair<Node, Symbol>> OwnReferencesIn(IReadOnlySet<ModuleSymbol>? scope) =>
         scope is null ? OwnReferences : _modules.InOrder().Where(t => t.Module is { } m && scope.Contains(m)).SelectMany(t => t.Refs);

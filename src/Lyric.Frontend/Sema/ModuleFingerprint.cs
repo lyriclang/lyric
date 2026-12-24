@@ -1,0 +1,351 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Lyric.AST;
+using Lyric.Core;
+using Lyric.Resolver;
+
+namespace Lyric.Sema;
+
+/// <summary>What of a module's interface a <see cref="ModuleFingerprint"/> takes in.</summary>
+[Flags]
+public enum FingerprintFactors
+{
+    None = 0,
+    /// <summary>Functions: name, mutability, generics and their constraints, parameters (types, defaults), result, throws, extern ABI.</summary>
+    Functions = 1 << 0,
+    /// <summary>The fields of structs and classes, private ones too: they decide layout, whether a type holds an object, and whether it contains itself.</summary>
+    Fields = 1 << 1,
+    /// <summary>Enum variants and their payloads, in order.</summary>
+    Variants = 1 << 2,
+    /// <summary>Interface members, their associated types, and the interfaces a declaration names after <c>::</c>.</summary>
+    Interfaces = 1 << 3,
+    /// <summary>Aliases, <c>let</c> and <c>var</c> of the module and <c>static let</c> of a type: the types they have.</summary>
+    Bindings = 1 << 4,
+    /// <summary>Which visibility word every declaration has.</summary>
+    Visibility = 1 << 5,
+    /// <summary>Generic parameters of types and aliases, and the attributes of declarations.</summary>
+    Generics = 1 << 6,
+    /// <summary>What <c>pub import</c> passes on.</summary>
+    Reexports = 1 << 7,
+    All = (1 << 8) - 1,
+}
+
+/// <summary>
+/// A hash over everything of a module an importer's check can depend on, as the declarations of the module say it:
+/// the signature of what it exports, the fields of its types, its variants, the interfaces they name. Not its
+/// bodies, its comments, its layout or its private functions. A change to a body leaves it as it was; a change to
+/// a signature does not.
+///
+/// <para>Written from the declarations and the resolver's binding, so that a type is named by its module
+/// and its name — two modules declaring <c>Point</c> are two types — and a <c>let</c> without a written type by the
+/// type the checker found. The hash is salted with the toolchain version, so a cache is never read across versions.</para>
+/// </summary>
+public static class ModuleFingerprint
+{
+    /// <summary>The fingerprint a check of the module depends on: 32 hex digits, 128 bits.</summary>
+    public static string Of(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain,
+        FingerprintFactors factors = FingerprintFactors.All) =>
+        Hash(Text(module, binding, types, toolchain, factors));
+
+    /// <summary>The text the fingerprint hashes, one line a fact: for a test that wants to say what differs.</summary>
+    public static string Text(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain,
+        FingerprintFactors factors = FingerprintFactors.All) =>
+        Write(module, binding, types, toolchain, factors).ToString();
+
+    /// <summary>The modules whose names the fingerprint's text carries — the declaring modules of the types the module's
+    /// declarations name. The text names them and no more: a change inside one of them does not change this module's fingerprint.</summary>
+    public static IReadOnlyCollection<string> Mentions(ModuleSymbol module, BindingResult binding, TypeResult types) =>
+        Write(module, binding, types, "", FingerprintFactors.All).Named.Where(n => n != module.FullName).Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>What the check of a module depends on: the modules its references are bound in, those of the types of every
+    /// expression it typed, and, over and over, those the fingerprints of these name (a private field of a type of one of them
+    /// has a type of another, and its fields decide what the first holds). The module itself is not in it.</summary>
+    public static IReadOnlyCollection<string> Dependencies(ModuleSymbol module, Compilation compilation, BindingResult binding, TypeResult types)
+    {
+        var byName = compilation.Modules.ToDictionary(m => m.FullName);
+        var seen = new HashSet<string>();
+        var work = new Stack<string>();
+        void Add(string? name)
+        {
+            if (name is null || name == module.FullName || !byName.ContainsKey(name) || !seen.Add(name)) return;
+            work.Push(name);
+        }
+        foreach (var m in types.ReferencedModules(module)) Add(m.FullName);
+        foreach (var t in types.ExpressionTypesOf(module))
+            TypeFacts.Display(t, symbol => { Add(symbol.Home?.FullName); return symbol.Name; });
+        while (work.Count > 0)
+            foreach (var n in Mentions(byName[work.Pop()], binding, types)) Add(n);
+        return seen.Order(StringComparer.Ordinal).ToList();
+    }
+
+    private static Writer Write(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain, FingerprintFactors factors)
+    {
+        var w = new Writer(module, binding, types, factors);
+        w.Line("toolchain " + toolchain);
+        w.Line("module " + module.FullName);
+        if (module.Declaration is Lyric.AST.Module ast)
+        {
+            if ((factors & FingerprintFactors.Generics) != 0)
+                foreach (var a in ast.Attributes) w.Attribute(a);
+            foreach (var decl in ast.Declarations) w.Declaration(decl, "");
+        }
+        return w;
+    }
+
+    private static string Hash(string text) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 16).ToLowerInvariant();
+
+    private sealed class Writer
+    {
+        private readonly ModuleSymbol _module;
+        private readonly BindingResult _binding;
+        private readonly TypeResult _types;
+        private readonly FingerprintFactors _f;
+        private readonly StringBuilder _sb = new();
+
+        public Writer(ModuleSymbol module, BindingResult binding, TypeResult types, FingerprintFactors factors)
+        {
+            _module = module;
+            _binding = binding;
+            _types = types;
+            _f = factors;
+        }
+
+        public override string ToString() => _sb.ToString();
+
+        /// <summary>The modules the text names, by full name.</summary>
+        public HashSet<string> Named { get; } = [];
+
+        public void Line(string text) => _sb.Append(text).Append('\n');
+
+        private bool Has(FingerprintFactors f) => (_f & f) != 0;
+
+        // What an importer in the package sees: the module's own word 'private' hides, no word reads as 'internal'.
+        private static bool Seen(VisibilityWord v) => v != VisibilityWord.Private;
+
+        private string Vis(VisibilityWord v) =>
+            !Has(FingerprintFactors.Visibility) ? "" : v switch
+            {
+                VisibilityWord.Pub => "pub ",
+                VisibilityWord.Private => "private ",
+                _ => "internal ",
+            };
+
+        public void Declaration(Decl decl, string at)
+        {
+            switch (decl)
+            {
+                case ImportDecl { IsPublic: true } import when Has(FingerprintFactors.Reexports):
+                    Line(at + "pub import " + string.Join('.', import.Path) + Clause(import.Clause));
+                    break;
+                case FunctionDecl fn when Seen(fn.Visibility) && Has(FingerprintFactors.Functions):
+                    Function(fn, at);
+                    break;
+                // a private TYPE is written too: a visible type names it, and what it holds decides what the visible type holds
+                case StructDecl s:
+                    Aggregate("struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
+                    break;
+                case ClassDecl c:
+                    Aggregate("class", c.Visibility, c.Name, c.Generics, c.Interfaces, c.Delegates, c.Members, c.Attributes, at);
+                    break;
+                case EnumDecl e:
+                    Enum(e, at);
+                    break;
+                case InterfaceDecl i:
+                    Interface(i, at);
+                    break;
+                case ExtendDecl x when Seen(x.Visibility):
+                    Extend(x, at);
+                    break;
+                case TypeAliasDecl a when Has(FingerprintFactors.Bindings):
+                    Line($"{at}{Vis(a.Visibility)}{(a.IsOpaque ? "opaque " : "")}type {a.Name}{GenericsText(a.Generics)} = {Type(a.Aliased)}");
+                    Attributes(a.Attributes, at + "  ");
+                    break;
+                case GlobalBindingDecl g when Seen(g.Visibility) && Has(FingerprintFactors.Bindings):
+                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g.Binding)}");
+                    Attributes(g.Attributes, at + "  ");
+                    break;
+            }
+        }
+
+        private void Function(FunctionDecl fn, string at)
+        {
+            var flags = (fn.IsMut ? "mut " : "") + (fn.IsStatic ? "static " : "") + (fn.IsInline ? "inline " : "") + (fn.IsMacro ? "macro " : "");
+            var ps = string.Join(", ", fn.Parameters.Select(p =>
+                (p.IsParams ? "params " : "") + (p.IsEllipsis ? "ellipsis " : "") + (p.IsPlace ? "&" : "") + string.Concat(p.Attributes.Select(a => AttributeText(a) + " "))
+                + p.Name + ": " + Type(p.Type) + (p.Default is { } d ? " = " + Structure(d) : "")));
+            var extern_ = fn.Extern is { } x ? $" extern \"{x.Abi}\"{(x.Symbol is { } s ? " = " + s : "")}{(x.Block is { } eb ? " block " + eb.Visibility : "")}{(fn.CVariadic is not null ? " ..." : "")}" : "";
+            Line($"{at}{Vis(fn.Visibility)}{flags}fn {fn.Name}{GenericsText(fn.Generics)}({ps}): {(fn.ReturnType is { } r ? Type(r) : "void")}"
+                 + (fn.ReturnGrouped ? " grouped" : "") + (fn.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "")
+                 + extern_ + (fn.Body is null ? " abstract" : ""));
+            if (Has(FingerprintFactors.Generics)) Attributes(fn.Attributes, at + "  ");
+        }
+
+        private void Aggregate(string keyword, VisibilityWord vis, string name, GenericParam[] generics, TypeNode[] interfaces,
+            string?[]? delegates, Decl[] members, AttributeNode[] attributes, string at)
+        {
+            Line($"{at}{Vis(vis)}{keyword} {name}{GenericsText(generics)}{Interfaces(interfaces)}"
+                 + (Has(FingerprintFactors.Interfaces) && delegates is not null ? " by [" + string.Join(", ", delegates.Select(d => d ?? "-")) + "]" : ""));
+            if (Has(FingerprintFactors.Generics)) Attributes(attributes, at + "  ");
+            foreach (var m in members)
+                switch (m)
+                {
+                    // a private field is written too: it is layout, and decides what the type holds
+                    case FieldDecl f when Has(FingerprintFactors.Fields):
+                        Line($"{at}  field {Vis(f.Visibility)}{(f.IsVar ? "var " : "")}{f.Name}: {Type(f.Type)}{(f.Default is { } d ? " = " + Structure(d) : "")}");
+                        if (Has(FingerprintFactors.Generics)) Attributes(f.Attributes, at + "    ");
+                        break;
+                    case FunctionDecl fn when Seen(fn.Visibility) && Has(FingerprintFactors.Functions):
+                        Function(fn, at + "  ");
+                        break;
+                    case StaticBindingDecl sb when Seen(sb.Visibility) && Has(FingerprintFactors.Bindings):
+                        Static(sb, at + "  ");
+                        break;
+                    case AssociatedTypeDecl a when Has(FingerprintFactors.Interfaces):
+                        Associated(a, at + "  ");
+                        break;
+                }
+        }
+
+        // what an extend block adds to its type: the importer sees its methods, its constants, its associated types and the interfaces it gives
+        private void Extend(ExtendDecl x, string at)
+        {
+            Line($"{at}{Vis(x.Visibility)}extend{GenericsText(x.Generics)} {Type(x.Target)}{Interfaces(x.Interfaces)}");
+            if (Has(FingerprintFactors.Generics)) Attributes(x.Attributes, at + "  ");
+            if (Has(FingerprintFactors.Functions))
+                foreach (var m in x.Methods.Where(m => Seen(m.Visibility))) Function(m, at + "  ");
+            if (Has(FingerprintFactors.Interfaces))
+                foreach (var a in x.Types) Associated(a, at + "  ");
+            if (Has(FingerprintFactors.Bindings))
+                foreach (var st in x.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
+        }
+
+        private void Static(StaticBindingDecl st, string at)
+        {
+            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}");
+            if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
+        }
+
+        private void Enum(EnumDecl e, string at)
+        {
+            Line($"{at}{Vis(e.Visibility)}enum {e.Name}{GenericsText(e.Generics)}{Interfaces(e.Interfaces)}");
+            if (Has(FingerprintFactors.Variants))
+                foreach (var v in e.Variants)
+                {
+                    Line($"{at}  variant {v.Name}"
+                         + (v.TupleFields is { } tf ? "(" + string.Join(", ", tf.Select(Type)) + ")" : "")
+                         + (v.StructFields is { } sf ? " {" + string.Join(", ", sf.Select(f => string.Concat(f.Attributes.Select(a => AttributeText(a) + " ")) + (f.IsVar ? "var " : "") + f.Name + ": " + Type(f.Type)
+                             + (f.Default is { } fd ? " = " + Structure(fd) : ""))) + "}" : "")
+                         + (v.Value is { } value ? " = " + Structure(value) : ""));
+                    if (Has(FingerprintFactors.Generics)) Attributes(v.Attributes, at + "    ");
+                }
+            if (Has(FingerprintFactors.Functions))
+                foreach (var m in e.Methods.Where(m => Seen(m.Visibility))) Function(m, at + "  ");
+            if (Has(FingerprintFactors.Interfaces))
+                foreach (var a in e.Types) Associated(a, at + "  ");
+            if (Has(FingerprintFactors.Bindings))
+                foreach (var st in e.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
+            if (Has(FingerprintFactors.Generics)) Attributes(e.Attributes, at + "  ");
+        }
+
+        private void Interface(InterfaceDecl i, string at)
+        {
+            Line($"{at}{Vis(i.Visibility)}interface {i.Name}{GenericsText(i.Generics)}{Interfaces(i.Interfaces)}");
+            if (Has(FingerprintFactors.Generics)) Attributes(i.Attributes, at + "  ");
+            if (!Has(FingerprintFactors.Interfaces)) return;
+            if (i.IsSealed) Line(at + "  sealed");
+            // a default's body is not part of what an importer checks against; whether there is one is
+            foreach (var fn in i.Members.Where(m => !m.IsPrivateHelper)) Function(fn, at + "  member ");
+            foreach (var a in i.Types) Associated(a, at + "  ");
+            foreach (var st in i.Statics) Static(st, at + "  ");
+        }
+
+        private void Associated(AssociatedTypeDecl a, string at)
+        {
+            Line($"{at}type {a.Name}" + (a.Bounds.Length > 0 ? " :: " + string.Join(" & ", a.Bounds.Select(Type)) : "") + (a.Type is { } t ? " = " + Type(t) : ""));
+            if (Has(FingerprintFactors.Generics)) Attributes(a.Attributes, at + "  ");
+        }
+
+        private string Interfaces(TypeNode[] interfaces) =>
+            Has(FingerprintFactors.Interfaces) && interfaces.Length > 0 ? " :: " + string.Join(" & ", interfaces.Select(Type)) : "";
+
+        private string GenericsText(GenericParam[] generics) =>
+            !Has(FingerprintFactors.Generics) || generics.Length == 0 ? ""
+            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
+
+        private void Attributes(AttributeNode[] attributes, string at)
+        {
+            foreach (var a in attributes) Attribute(a, at);
+        }
+
+        public void Attribute(AttributeNode a, string at = "") => Line(at + AttributeText(a));
+
+        private string AttributeText(AttributeNode a) =>
+            $"@{string.Join('.', a.Path)}" + string.Join("", a.Fields.Select(f => " " + Structure(f))) + (a.Positional is { } p ? " (" + Structure(p) + ")" : "");
+
+        private string Clause(ImportClause? clause) => clause switch
+        {
+            null => "",
+            ImportAlias a => " as " + a.Alias,
+            ImportSelective s => " {" + string.Join(", ", s.Names.Select((n, i) => n + (s.Renames?[i] is { } r ? " as " + r : ""))) + "}",
+            _ => " " + Structure(clause),
+        };
+
+        // the type of a binding: the one written, else the one the checker found
+        private string BindingType(BindingStmt binding)
+        {
+            if (binding.Type is { } written) return Type(written);
+            if (_module.Members.Lookup(binding.Name) is GlobalSymbol g) return TypeFacts.Display(_types.TypeOfGlobal(g), Qualified);
+            return "?";
+        }
+
+        private string Type(TypeNode node) => node switch
+        {
+            NamedType n => NamedTypeText(n),
+            NullableType n => "?" + Type(n.Inner),
+            ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
+            ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",
+            TupleType n => "(" + string.Join(", ", n.Elements.Select((e, i) => (n.Labels?[i] is { } l ? l + ": " : "") + Type(e))) + ")",
+            FunctionType n => (n.Abi is { } abi ? $"extern \"{abi}\" " : "") + "fn(" + string.Join(", ", n.Parameters.Select((p, i) => (i < n.Places.Length && n.Places[i] ? "&" : "") + Type(p))) + ") -> " + Type(n.ReturnType)
+                              + (n.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "") + (n.ReturnGrouped ? " grouped" : ""),
+            FieldTypeByInfo n => Type(n.Owner) + "." + n.Info,
+            _ => Structure(node),
+        };
+
+        private string NamedTypeText(NamedType n)
+        {
+            var head = _binding.Resolve(n) switch
+            {
+                { } sym => Qualified(sym),
+                null => string.Join('.', n.Path),
+            };
+            if (n.TypeArguments.Length == 0) return head;
+            var args = n.TypeArguments.Select((a, i) => (n.ArgumentNames?[i] is { } an ? an + " = " : "") + Type(a));
+            return head + "<" + string.Join(", ", args) + ">";
+        }
+
+        // a symbol by its module and its name; a type parameter by its name, an import by what it brings
+        private string Qualified(Symbol symbol)
+        {
+            switch (symbol)
+            {
+                case ImportBindingSymbol { Target: { } t }: return Qualified(t);
+                case GenericParamSymbol g: return "'" + g.Name;
+                case ModuleSymbol m: Named.Add(m.FullName); return m.FullName;
+                default:
+                    if (symbol.Home is not { } h) return symbol.Name;
+                    Named.Add(h.FullName);
+                    return h.FullName + "." + symbol.Name;
+            }
+        }
+
+        private string Qualified(TypeSymbol symbol) => Qualified((Symbol)symbol);
+
+        // an expression or a node as its tree without the positions: layout and comments leave it as it was
+        private static readonly Regex Positions = new(@" \[-?\d+\.\.-?\d+\)\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
+
+        private string Structure(Node node) =>
+            Positions.Replace(AstDumper.Dump(node, new SourceManager()), "").Replace("\n", ";");
+    }
+}

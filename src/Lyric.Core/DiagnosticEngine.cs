@@ -8,25 +8,30 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     private readonly SourceManager _sourceManager = sourceManager ?? throw new ArgumentNullException(nameof(sourceManager));
     
     private readonly List<Diagnostic> _diagnostics = new();
-    // the home of each diagnostic, in step with the list: the module whose check said it, or none
-    private readonly List<string?> _homes = new();
+    // the homes of each diagnostic, in step with the list: the modules whose check said it (a diagnostic two modules say, at one place with
+    // one text, is kept once and has both); <see cref="NoHome"/> where something said it outside any module's check
+    private readonly List<List<string>> _homes = new();
+    private const string NoHome = "";
 
     /// <summary>Names the module whose check is reporting now (the checker sets it); a diagnostic is kept with its home, so that a module
     /// checked again can take back what it said (<see cref="TakeBack"/>).</summary>
     public Func<string?>? HomeOf { get; set; }
 
-    /// <summary>Takes back what the check of <paramref name="module"/> said; what no module's check said (the parser's, the resolver's)
-    /// and what other modules' checks said stays. Says how many.</summary>
+    /// <summary>Takes back what the check of <paramref name="module"/> said: a diagnostic goes when no other module's check said it too
+    /// and nothing outside a module's check did (the parser's, the resolver's); what other modules' checks said stays. Says how many went.</summary>
     public int TakeBack(string module)
     {
         var taken = 0;
         for (var i = _diagnostics.Count - 1; i >= 0; i--)
-            if (_homes[i] == module) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); taken++; }
+            if (_homes[i].Remove(module) && _homes[i].Count == 0) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); taken++; }
         return taken;
     }
 
-    /// <summary>The module whose check said the diagnostic at <paramref name="index"/>, <c>null</c> where no module's did.</summary>
-    public string? HomeAt(int index) => _homes[index];
+    /// <summary>The first module whose check said the diagnostic at <paramref name="index"/>, <c>null</c> where no module's did.</summary>
+    public string? HomeAt(int index) => _homes[index].FirstOrDefault(h => h != NoHome);
+
+    /// <summary>Every module whose check said the diagnostic at <paramref name="index"/>.</summary>
+    public IReadOnlyList<string> HomesAt(int index) => _homes[index].Where(h => h != NoHome).ToList();
     
     public int Count => Diagnostics.Count;
     public int ErrorCount => Diagnostics.Count(d => d.Severity == Severity.Error);
@@ -105,9 +110,16 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         }
         // The same thing said twice at one place is said once: a macro that splices an argument
         // twice checks the written node twice, and its one mistake is one.
-        if (_diagnostics.Any(d => Same(d, diagnostic))) return;
+        // (and the module that says it now is one more that does)
+        var home = HomeOf?.Invoke() ?? NoHome;
+        var said = _diagnostics.FindIndex(d => Same(d, diagnostic));
+        if (said >= 0)
+        {
+            if (!_homes[said].Contains(home)) _homes[said].Add(home);
+            return;
+        }
         _diagnostics.Add(diagnostic);
-        _homes.Add(HomeOf?.Invoke());
+        _homes.Add([home]);
     }
 
     private static bool Same(Diagnostic a, Diagnostic b) => a.Equals(b);

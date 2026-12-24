@@ -502,6 +502,11 @@ module being written, `TypeResult.Writing`; the flow analysis and the program-wi
 at). `TakeBack(module)` takes back what the module's check said, and what no module's check said (the parser's, the resolver's) and what
 other modules said stays. A caller that takes a module out of a result takes its diagnostics back with it; the checker that goes on says them
 again, and what comes out is what the whole check said (`DiagnosticHomeTests`, and the same comparison in the proof tests).
+A diagnostic that two modules say at one place with one text is kept once (`Report` drops an equal one) and has both modules as homes,
+so it goes only when neither says it any more; one said outside any module's check has no home to lose and stays. The order of the list
+is not the order of the output: every render goes through `SortedSnapshot`, a total order (file, span, code, severity, message), so a
+diagnostic made again by a recheck, which stands last in the list, is printed where the whole check printed it. The proof compares the
+sorted lists. (An editor reading the list itself should sort too.)
 
 *The proof at whole packages* (`PackageProofTests`): the program of the standard library, the `jsonserver` example, and the packages that
 `LYRIC_PROOF_PACKAGES` names (`dir|program`, separated by `;`; the large package is run so and is not named anywhere). From each compile the
@@ -578,6 +583,34 @@ replaced by a test on the result.
 Choice: containers with a façade, as in the strand's plan, started with the journal-like origin tracking of step 1, which costs little and
 turns the "unclear" and "unverified" items above into tests before anything is moved.
 
+
+## The fingerprint of a module (F3a)
+
+`ModuleFingerprint.Of(module, binding, types, toolchain)` is a 128-bit hash over what an importer's check can depend on, read from the
+module's declarations and the resolver's binding: functions (name, `mut`, `static`, `inline`, generics with constraints, parameters with their
+types and defaults, result, `throws`, extern ABI, whether there is a body), structs and classes (head, interfaces, delegations, **every field,
+private ones too**, non-private methods and statics), enums (variants and payloads in order, methods, statics), interfaces (non-helper members,
+associated types, statics, `sealed`), aliases, `let`/`var` (the written type, else the type the checker found), `pub import`, attributes, and the
+visibility word of each. Left out: bodies (so far; `inline` and `macro` bodies, generic bodies, `extend` blocks and the values of constants
+come with F3b and F3c), comments and layout, `private` top-level declarations and private methods. A type is written by its module and its name
+(`app.lib.P`), a type parameter by its name; the toolchain version is the first line of the hashed text. `FingerprintFactors` names the kinds,
+so that a test can leave one out.
+
+**Why private fields are in.** The fields of a type are read from outside wherever a derived property of the type is asked, and the
+property depends on all of them: the places are `PayloadTypes`/`HoldsReference` (`[x] * n`, `LYR-SEM0136`), the conformance and delegation
+checks (`TypeChecker.Conformance.cs` 353, 475), the containment and recursion check of generics (`Generics.cs` 318), the C layout and header
+(`Ffi.cs` 331, 582), initializers and patterns over a foreign type (`Expressions.cs` 1277, 1468, 1516; `Match.cs` 690, 1077), and the test
+that no field is hidden from the initializer (`HiddenField`, `Members.cs` 1249). Every one of them walks `Members` of the foreign
+`TypeSymbol`, private fields included. Taking only the derived properties would mean tracking each of those walks; the fields are the
+smaller and safer choice.
+
+**What a module's check depends on is not its import list (for F4).** `TypeResult.ReferencedModules(module)` gives, from the module's container
+of references (`Refs`: every name the check resolved, in declarations and bodies), the modules those symbols are declared in (an import binding
+counts for its target's module, since it is its importer's own symbol). The tables already hold it: a module that is handed a type of `far`
+by `mid` and uses a member of it has `far` in the set although it imports only `mid` (`ModuleFingerprintTests`). A module that only passes the
+value on has not: it names nothing of the type. Whether that is enough (the checks that read a type's conformances or fields without naming
+a symbol, as `==` on a value of that type does) is the open question F4 has to answer before it trusts the set; the safe form is the set plus
+the modules of the types of every expression the module checked.
 
 ## Appendix: the evidence, table by table
 
