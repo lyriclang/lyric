@@ -26,6 +26,38 @@ int64_t lyr_clock_realtime_ns(void) {
     uint64_t ticks = ((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime;
     return ((int64_t)ticks - INT64_C(116444736000000000)) * 100;
 }
+
+/* One switch of TIME_ZONE_INFORMATION as four numbers. */
+static void switch_of(const SYSTEMTIME *date, int64_t *into) {
+    into[0] = date->wMonth;
+    into[1] = date->wYear == 0 ? date->wDay : 0;
+    into[2] = date->wYear == 0 ? date->wDayOfWeek : date->wDay;
+    /* 23:59:59.999 is how the system writes a change at midnight. */
+    into[3] = date->wHour * 3600 + date->wMinute * 60 + date->wSecond + (date->wMilliseconds >= 999 ? 1 : 0);
+}
+
+int64_t lyr_time_local_rule(int64_t *into, int64_t n) {
+    DYNAMIC_TIME_ZONE_INFORMATION system;
+    TIME_ZONE_INFORMATION zone;
+    SYSTEMTIME now;
+    if (n < 11 || GetDynamicTimeZoneInformation(&system) == TIME_ZONE_ID_INVALID) {
+        return 0;
+    }
+    GetSystemTime(&now);
+    if (!GetTimeZoneInformationForYear(now.wYear, &system, &zone)) {
+        return 0;
+    }
+    /* "Adjust for daylight saving time automatically" switched off: standard time all year. */
+    int changes = !system.DynamicDaylightTimeDisabled && zone.StandardDate.wMonth != 0
+        && zone.DaylightDate.wMonth != 0;
+    /* The system counts minutes west of UTC, std.time seconds east of it. */
+    into[0] = -(int64_t)(zone.Bias + zone.StandardBias) * 60;
+    into[1] = -(int64_t)(zone.Bias + zone.DaylightBias) * 60;
+    into[2] = changes;
+    switch_of(&zone.DaylightDate, into + 3);
+    switch_of(&zone.StandardDate, into + 7);
+    return 11;
+}
 #else
 #include <time.h>
 
@@ -39,5 +71,11 @@ int64_t lyr_clock_realtime_ns(void) {
     struct timespec now;
     clock_gettime(CLOCK_REALTIME, &now);
     return (int64_t)now.tv_sec * INT64_C(1000000000) + now.tv_nsec;
+}
+
+int64_t lyr_time_local_rule(int64_t *into, int64_t n) {
+    (void)into;
+    (void)n;
+    return 0;
 }
 #endif

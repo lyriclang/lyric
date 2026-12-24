@@ -738,6 +738,14 @@ public static class ModuleLowerer
         // cover up — a malformed body nobody calls — the first verification has already seen.
         Reachability.Prune(result);
 
+        // What the instances may not do: all of it, not the first only — several generic functions
+        // may each move the same wrong type.
+        if (instances.Refused.Count > 0)
+        {
+            foreach (var refusal in instances.Refused) LoweringDiagnostics.ReportUnsupported(de, refusal);
+            return null;
+        }
+
         // 'embed' reads its file while the program compiles: what a 'comptime' site
         // reaches may call it, what the program runs never does. Asked of the pruned module — a
         // function only a site called was lowered all the same, and is gone now.

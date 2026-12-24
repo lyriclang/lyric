@@ -28,7 +28,16 @@ public enum FingerprintFactors
     Generics = 1 << 6,
     /// <summary>What <c>pub import</c> passes on.</summary>
     Reexports = 1 << 7,
-    All = (1 << 8) - 1,
+    /// <summary>Every <c>extend</c> and conformance block, whatever its visibility word: a block acts without being imported.</summary>
+    Extensions = 1 << 8,
+    /// <summary>The bodies a check of another module reads: <c>inline</c> functions (set in place at the caller), macros (run when the importer is read),
+    /// and the defaults of an interface that write <c>comptime</c> code (each conformer expands its own copy). A module that declares a macro is
+    /// hashed whole, since the interpreter that runs the macro reads what the macro calls and the module's globals.</summary>
+    Bodies = 1 << 9,
+    /// <summary>For a module with a macro: the whole tree of every module it reaches through its references, the standard library apart.
+    /// The interpreter that runs the macro runs what the macro calls, in whatever module.</summary>
+    MacroClosure = 1 << 10,
+    All = (1 << 11) - 1,
 }
 
 /// <summary>
@@ -79,6 +88,35 @@ public static class ModuleFingerprint
         return seen.Order(StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>A hash over every extension block of the program, as the blocks say themselves, in no order: what a module that adds,
+    /// takes out or changes a block does to every other module, whether it imports it or not. The inline-array blocks that
+    /// <c>T[n]</c> makes in the core module are in it, so that the lengths in use are.</summary>
+    public static string Registry(Compilation compilation, BindingResult binding, TypeResult types, string toolchain)
+    {
+        var lines = new List<string>();
+        foreach (var block in compilation.Extensions.Blocks)
+        {
+            var w = new Writer(block.Module, binding, types, FingerprintFactors.All);
+            w.Extend(block.Decl, "");
+            lines.Add(block.Module.FullName + "|" + w.ToString().Replace("\n", "\u0001"));
+        }
+        lines.Sort(StringComparer.Ordinal);
+        return Hash(toolchain + "\n" + string.Join("\n", lines));
+    }
+
+    // the modules a module's references reach, over and over, but the standard library: it cannot change in the course of a run
+    private static IEnumerable<ModuleSymbol> Reached(ModuleSymbol module, TypeResult types)
+    {
+        var seen = new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module };
+        var work = new Stack<ModuleSymbol>();
+        work.Push(module);
+        var found = new List<ModuleSymbol>();
+        while (work.Count > 0)
+            foreach (var next in types.ReferencedModules(work.Pop()))
+                if (!next.FullName.StartsWith("std.", StringComparison.Ordinal) && seen.Add(next)) { found.Add(next); work.Push(next); }
+        return found.OrderBy(m => m.FullName, StringComparer.Ordinal);
+    }
+
     private static Writer Write(ModuleSymbol module, BindingResult binding, TypeResult types, string toolchain, FingerprintFactors factors)
     {
         var w = new Writer(module, binding, types, factors);
@@ -89,6 +127,13 @@ public static class ModuleFingerprint
             if ((factors & FingerprintFactors.Generics) != 0)
                 foreach (var a in ast.Attributes) w.Attribute(a);
             foreach (var decl in ast.Declarations) w.Declaration(decl, "");
+            if ((factors & FingerprintFactors.Bodies) != 0 && ast.Declarations.OfType<FunctionDecl>().Any(f => f.IsMacro))
+            {
+                w.Line("whole " + w.Whole(ast));
+                if ((factors & FingerprintFactors.MacroClosure) != 0)
+                    foreach (var reached in Reached(module, types))
+                        w.Line("reached " + reached.FullName + " " + (reached.Declaration is { } tree ? w.Whole(tree) : ""));
+            }
         }
         return w;
     }
@@ -155,21 +200,21 @@ public static class ModuleFingerprint
                 case InterfaceDecl i:
                     Interface(i, at);
                     break;
-                case ExtendDecl x when Seen(x.Visibility):
-                    Extend(x, at);
-                    break;
                 case TypeAliasDecl a when Has(FingerprintFactors.Bindings):
                     Line($"{at}{Vis(a.Visibility)}{(a.IsOpaque ? "opaque " : "")}type {a.Name}{GenericsText(a.Generics)} = {Type(a.Aliased)}");
                     Attributes(a.Attributes, at + "  ");
                     break;
+                case ExtendDecl x when Has(FingerprintFactors.Extensions):
+                    Extend(x, at);
+                    break;
                 case GlobalBindingDecl g when Seen(g.Visibility) && Has(FingerprintFactors.Bindings):
-                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g.Binding)}");
+                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g, g.Binding)}");
                     Attributes(g.Attributes, at + "  ");
                     break;
             }
         }
 
-        private void Function(FunctionDecl fn, string at)
+        private void Function(FunctionDecl fn, string at, bool ofInterface = false)
         {
             var flags = (fn.IsMut ? "mut " : "") + (fn.IsStatic ? "static " : "") + (fn.IsInline ? "inline " : "") + (fn.IsMacro ? "macro " : "");
             var ps = string.Join(", ", fn.Parameters.Select(p =>
@@ -178,7 +223,8 @@ public static class ModuleFingerprint
             var extern_ = fn.Extern is { } x ? $" extern \"{x.Abi}\"{(x.Symbol is { } s ? " = " + s : "")}{(x.Block is { } eb ? " block " + eb.Visibility : "")}{(fn.CVariadic is not null ? " ..." : "")}" : "";
             Line($"{at}{Vis(fn.Visibility)}{flags}fn {fn.Name}{GenericsText(fn.Generics)}({ps}): {(fn.ReturnType is { } r ? Type(r) : "void")}"
                  + (fn.ReturnGrouped ? " grouped" : "") + (fn.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "")
-                 + extern_ + (fn.Body is null ? " abstract" : ""));
+                 + extern_ + (fn.Body is null ? " abstract" : "")
+                 + (Has(FingerprintFactors.Bodies) && fn.Body is { } body && Reads(fn, body, ofInterface) ? " body " + Structure(body) : ""));
             if (Has(FingerprintFactors.Generics)) Attributes(fn.Attributes, at + "  ");
         }
 
@@ -208,23 +254,25 @@ public static class ModuleFingerprint
                 }
         }
 
-        // what an extend block adds to its type: the importer sees its methods, its constants, its associated types and the interfaces it gives
-        private void Extend(ExtendDecl x, string at)
-        {
-            Line($"{at}{Vis(x.Visibility)}extend{GenericsText(x.Generics)} {Type(x.Target)}{Interfaces(x.Interfaces)}");
-            if (Has(FingerprintFactors.Generics)) Attributes(x.Attributes, at + "  ");
-            if (Has(FingerprintFactors.Functions))
-                foreach (var m in x.Methods.Where(m => Seen(m.Visibility))) Function(m, at + "  ");
-            if (Has(FingerprintFactors.Interfaces))
-                foreach (var a in x.Types) Associated(a, at + "  ");
-            if (Has(FingerprintFactors.Bindings))
-                foreach (var st in x.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
-        }
-
         private void Static(StaticBindingDecl st, string at)
         {
-            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st.Binding)}");
+            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st, st.Binding)}{Folded(st)}");
             if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
+        }
+
+        // a body another module's check reads: set in place, run as a macro, or expanded once for each conformer; of the defaults of an
+        // interface those that write compile-time code count, whether or not the checker has found them to build a Self
+        private bool Reads(FunctionDecl fn, Node body, bool ofInterface) =>
+            fn.IsInline || fn.IsMacro || _types.IsMetaDefault(fn) || ofInterface && Structure(body).Contains("Comptime", StringComparison.Ordinal);
+
+        public void Extend(ExtendDecl x, string at)
+        {
+            Line($"{at}extend{GenericsText(x.Generics)} {Type(x.Target)}{Interfaces(x.Interfaces)} {Vis(x.Visibility)}".TrimEnd());
+            if (Has(FingerprintFactors.Generics)) Attributes(x.Attributes, at + "  ");
+            if (Has(FingerprintFactors.Interfaces)) foreach (var a in x.Types) Associated(a, at + "  ");
+            // every method: the names of a block meet those of other blocks whatever the word before them
+            foreach (var m in x.Methods) Function(m, at + "  ");
+            foreach (var st in x.Statics) Static(st, at + "  ");
         }
 
         private void Enum(EnumDecl e, string at)
@@ -256,10 +304,13 @@ public static class ModuleFingerprint
             if (!Has(FingerprintFactors.Interfaces)) return;
             if (i.IsSealed) Line(at + "  sealed");
             // a default's body is not part of what an importer checks against; whether there is one is
-            foreach (var fn in i.Members.Where(m => !m.IsPrivateHelper)) Function(fn, at + "  member ");
+            foreach (var fn in i.Members.Where(m => !m.IsPrivateHelper)) Function(fn, at + "  member ", ofInterface: true);
             foreach (var a in i.Types) Associated(a, at + "  ");
             foreach (var st in i.Statics) Static(st, at + "  ");
         }
+
+        // the value of a 'static let' is folded where it is read, and read by the check of the constants that name it: it is part of the interface
+        private string Folded(StaticBindingDecl st) => st.Binding.Initializer is { } init ? " = " + Structure(init) : "";
 
         private void Associated(AssociatedTypeDecl a, string at)
         {
@@ -292,12 +343,12 @@ public static class ModuleFingerprint
             _ => " " + Structure(clause),
         };
 
-        // the type of a binding: the one written, else the one the checker found
-        private string BindingType(BindingStmt binding)
+        // the type of a binding: the one written, else the one the checker found for THIS declaration (a module let, or a static let of a
+        // type, an enum, an interface or an extend block: found by the declaration, never by a name another binding of the module may share)
+        private string BindingType(Decl owner, BindingStmt binding)
         {
             if (binding.Type is { } written) return Type(written);
-            if (_module.Members.Lookup(binding.Name) is GlobalSymbol g) return TypeFacts.Display(_types.TypeOfGlobal(g), Qualified);
-            return "?";
+            return _types.TypeOfDeclaredBinding(owner) is { } found ? TypeFacts.Display(found, Qualified) : "unchecked";
         }
 
         private string Type(TypeNode node) => node switch
@@ -342,10 +393,49 @@ public static class ModuleFingerprint
 
         private string Qualified(TypeSymbol symbol) => Qualified((Symbol)symbol);
 
-        // an expression or a node as its tree without the positions: layout and comments leave it as it was
-        private static readonly Regex Positions = new(@" \[-?\d+\.\.-?\d+\)\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
+        // a node as its tree without the positions: every public property of the record but the spans, in a fixed order. Written by
+        // reflection because the tree has some hundred kinds of node and a new one must not be one the fingerprint forgets.
+        private string Structure(Node node)
+        {
+            var sb = new StringBuilder();
+            Tree(node, sb, new HashSet<object>(ReferenceEqualityComparer.Instance));
+            return sb.ToString();
+        }
 
-        private string Structure(Node node) =>
-            Positions.Replace(AstDumper.Dump(node, new SourceManager()), "").Replace("\n", ";");
+        public string Whole(Node node) => Structure(node);
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo[]> Properties = new();
+
+        private static void Tree(object? value, StringBuilder sb, HashSet<object> path)
+        {
+            switch (value)
+            {
+                case null: sb.Append('~'); return;
+                case string str: sb.Append('"').Append(str).Append('"'); return;
+                case Span: return;
+                case Array or System.Collections.IList:
+                    sb.Append('[');
+                    foreach (var item in (System.Collections.IEnumerable)value) { Tree(item, sb, path); sb.Append(','); }
+                    sb.Append(']');
+                    return;
+                case Node node:
+                    // a node that holds its own declaration again (an extern block lists the functions it came with) is written once
+                    if (!path.Add(node)) { sb.Append("^"); return; }
+                    sb.Append(node.GetType().Name).Append('(');
+                    foreach (var property in Properties.GetOrAdd(node.GetType(), t => t.GetProperties().Where(p => p.GetIndexParameters().Length == 0 && p.GetMethod is not null)
+                                 .OrderBy(p => p.Name, StringComparer.Ordinal).ToArray()))
+                    {
+                        if (property.PropertyType == typeof(Span) || property.PropertyType == typeof(Span?)) continue;
+                        sb.Append(property.Name).Append('=');
+                        Tree(property.GetValue(node), sb, path);
+                        sb.Append(';');
+                    }
+                    sb.Append(')');
+                    path.Remove(node);
+                    return;
+                case IFormattable f: sb.Append(f.ToString(null, System.Globalization.CultureInfo.InvariantCulture)); return;
+                default: sb.Append(value); return;
+            }
+        }
     }
 }

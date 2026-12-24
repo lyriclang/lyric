@@ -37,8 +37,9 @@ public static class RuntimeArchive
             ?? throw new CBuildException("this toolchain carries no runtime source (runtime/include/lyr not found above it)");
         if (Prebuilt(root, compiler, target, profile) is { } prebuilt) return prebuilt;
         var cache = CacheDir(toolchainVersion);
-        // The flags, not the name alone: '--lto' on 'release' is another archive than 'release'.
-        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}|{SourceStamp(root)}";
+        // The flags, not the name alone: '--lto' on 'release' is another archive than 'release'. The CPU,
+        // so that an archive remembered from a build for one machine's CPU is not answered.
+        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}|{CBuild.BaselineCpu}|{SourceStamp(root)}";
         string Build()
         {
             using var step = BuildStatus.Begin("Compiling", $"the runtime ({target.Triple}, {profile.Name})");
@@ -68,7 +69,7 @@ public static class RuntimeArchive
             ?? throw new CBuildException("this toolchain carries no runtime source (runtime/include/lyr not found above it)");
         var cache = CacheDir(toolchainVersion);
         var rtProfile = profile with { Runtime = RuntimeLinkage.Static, Linkage = RuntimeLayout.SharedLinkage(target) };
-        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{rtProfile.Name}|{string.Join(' ', rtProfile.Codegen)}|{SourceStamp(root)}";
+        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{rtProfile.Name}|{string.Join(' ', rtProfile.Codegen)}|{CBuild.BaselineCpu}|{SourceStamp(root)}";
         string Build()
         {
             using var step = BuildStatus.Begin("Compiling", $"the shared runtime ({target.Triple}, {rtProfile.Name})");

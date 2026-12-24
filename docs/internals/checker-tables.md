@@ -612,6 +612,42 @@ value on has not: it names nothing of the type. Whether that is enough (the chec
 a symbol, as `==` on a value of that type does) is the open question F4 has to answer before it trusts the set; the safe form is the set plus
 the modules of the types of every expression the module checked.
 
+### What F3b adds: what acts without an import
+
+- **Every `extend` and conformance block**, whatever its visibility word, with its target, interfaces, generics, associated types, every
+  method's signature (private ones too: their names meet those of other blocks) and statics. **`ModuleFingerprint.Registry`** hashes the blocks
+  of the whole registry, in no order, from the blocks themselves; the inline-array blocks that `T[n]` makes in the core module are in it, so the
+  lengths in use are. A module that adds, takes out or changes a block changes the registry's fingerprint and not the fingerprint of a module
+  that does not import it: F4's rule "the set of blocks changes, check everything" reads the registry, not the module (`ModuleFingerprintTests`).
+- **Bodies the check of another module reads:** an `inline` function (set in place at the caller), a `macro` (run by the interpreter when its importer is
+  read), an interface default that writes `comptime` code or that the checker found to build `Self` (each conformer expands its copy). An ordinary
+  default's body and a method's body are not in.
+- **The value of a `let`** is read by no check: the interpreter runs `comptime` sites when the program is lowered (`SourceCompiler`), and the check
+  only reads types. So the value of a `let`, `pub` or not, is in the build fingerprint (F3c), not here. The one reader inside a check is a macro:
+  the interpreter fills the globals of the macro's module and runs what the macro calls, so **a module that declares a macro is hashed whole**
+  (its whole tree without positions, bodies and globals' values included). What a macro calls in *another* module is not followed: F4 has the
+  set of dependencies for that (a macro module depends on what its body references).
+- **A macro's module reads more than itself.** The interpreter that runs a macro runs what the macro calls, in whatever module. So the fingerprint of a
+  module with a macro carries the whole tree of every module its references reach, over and over, the standard library apart (it cannot change in
+  the course of a run) — `FingerprintFactors.MacroClosure`; the test has three modules and the control that leaves the factor out. The *user*
+  of the macro does not carry it: it depends on the macro's module, whose fingerprint does.
+- **The value of a `static let` is part of the interface.** A constant of a generic type is folded where it is read (`CheckConstantInitializer`), and
+  whether a constant names itself through other constants (`LYR-SEM0169`) reads their initializers, which may stand in other modules. A module-level `let`
+  has no such reader.
+- **What the check does with a value, case by case** (read in the code, not in the tables):
+  `comptime if` and `comptime for`: `RoundConstant` decides only literals and facts about a round's variable (a field's `isVar`, `index`, `name`, `hasDefault`;
+  a variant's `index`, `name`, `value`; a member's `kind`; a type's kind and name; `attribute<A>(f)`): declarations, all in the fingerprint; no
+  identifier is looked up for its value. `comptime assert`, other `comptime` expressions and the `@When` expressions: sites, evaluated by the interpreter
+  *after* the check (`SourceCompiler`, the comptime stage), whose messages (a failed evaluation, the budget, `InactiveUses`) are said only when the
+  check had no errors and the run is no completion query. `T[N]`: the length is an integer literal in the parser (`LYR-PAR0043`); a constant is a door.
+  Attribute arguments: checked as a typed `comptime` struct (`SetAttributeValue`), value taken at lowering; `@Layout` and `@Export` read literal tokens and the
+  words of their forms only (`Ffi.cs`). `AttributeValues.LiteralOf`, which does read a `let`, is called by the 4.x checker only.
+  **What F4 takes from it:** the messages of the comptime stage are not the check's: they depend on the build fingerprint (every body and every `let` value that
+  evaluation can reach), so a language server that shows them (it runs the stage with a tenth of the budget) has to run the stage again whenever a build
+  fingerprint changed, and to take back the messages of the last run first.
+- The structure of a body or an initializer is written by reflection over the node records (everything but the spans), so that a new kind of node
+  cannot be one the fingerprint forgets.
+
 ## Appendix: the evidence, table by table
 
 As produced by the readers of the code: where the table is declared, key and value, writers, readers, and the reasoning. The cross-module lines are collected above.

@@ -964,7 +964,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
             try this.storeReady(true);
         } else {
             try this.deflateReady(true);
-            try this.writeBlock(false);
+            try this.writeBlock(false, this.strStart);
         }
         try this.bits.bits(0, 3);
         try this.bits.align();
@@ -991,7 +991,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
             try this.storeFinal();
         } else {
             try this.deflateReady(true);
-            try this.writeBlock(true);
+            try this.writeBlock(true, this.strStart);
         }
         try this.bits.align();
         try this.bits.flush();
@@ -1114,17 +1114,20 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
         return if (bestDist > 0 && bestLen >= minMatch) (bestLen, bestDist) else (0, 0);
     }
 
-    mut fn pushLiteral(b: uint8): void throws [IoError, Cancelled] {
+    /// Takes a literal into the block. `upTo` is the window position after the last byte the
+    /// block's symbols stand for, this one included: the matcher moves `strStart` only afterwards.
+    mut fn pushLiteral(b: uint8, upTo: int): void throws [IoError, Cancelled] {
         this.symLen[this.symCount] = b as int;
         this.symDist[this.symCount] = 0;
         this.symCount = this.symCount + 1;
         this.litFreq[b as int] = this.litFreq[b as int] + 1;
         if (this.symCount == blockSymbols) {
-            try this.writeBlock(false);
+            try this.writeBlock(false, upTo);
         }
     }
 
-    mut fn pushMatch(len: int, dist: int): void throws [IoError, Cancelled] {
+    /// Takes a match into the block; `upTo` as for `pushLiteral`.
+    mut fn pushMatch(len: int, dist: int, upTo: int): void throws [IoError, Cancelled] {
         this.symLen[this.symCount] = 256 + len;
         this.symDist[this.symCount] = dist;
         this.symCount = this.symCount + 1;
@@ -1133,7 +1136,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
         let (dc, _) = distCode(dist);
         this.distFreq[dc] = this.distFreq[dc] + 1;
         if (this.symCount == blockSymbols) {
-            try this.writeBlock(false);
+            try this.writeBlock(false, upTo);
         }
     }
 
@@ -1154,7 +1157,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
                 if (this.matchAvailable) {
                     if (len > this.prevLength || this.prevLength < minMatch) {
                         // the previous position goes as a literal; this match waits its turn
-                        try this.pushLiteral(this.win[p - 1]);
+                        try this.pushLiteral(this.win[p - 1], p);
                         this.prevLength = len;
                         this.prevDist = dist;
                         if (avail >= minMatch) {
@@ -1164,7 +1167,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
                         continue;
                     }
                     // the previous match stands
-                    try this.pushMatch(this.prevLength, this.prevDist);
+                    try this.pushMatch(this.prevLength, this.prevDist, p - 1 + this.prevLength);
                     // the positions inside it go into the chains, from the byte after the kept one
                     var k = p;
                     let stop = p - 1 + this.prevLength;
@@ -1191,7 +1194,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
                 }
             }
             if (len >= minMatch) {
-                try this.pushMatch(len, dist);
+                try this.pushMatch(len, dist, p + len);
                 var k = p;
                 while (k < p + len) {
                     if (this.end - k >= minMatch) {
@@ -1201,7 +1204,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
                 }
                 this.strStart = p + len;
             } else {
-                try this.pushLiteral(this.win[p]);
+                try this.pushLiteral(this.win[p], p + 1);
                 if (avail >= minMatch) {
                     this.insert(p);
                 }
@@ -1209,7 +1212,7 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
             }
         }
         if (all && this.matchAvailable) {
-            try this.pushLiteral(this.win[this.strStart - 1]);
+            try this.pushLiteral(this.win[this.strStart - 1], this.strStart);
             this.matchAvailable = false;
             this.prevLength = 0;
         }
@@ -1218,8 +1221,9 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
     // -- the block
 
     /// Writes the symbols so far as a block: fixed tables at level 1, dynamic ones above, stored
-    /// where that is smaller. With `final`, the block is marked as the last.
-    mut fn writeBlock(final: bool): void throws [IoError, Cancelled] {
+    /// where that is smaller. With `final`, the block is marked as the last. The symbols stand for
+    /// the bytes before the window position `upTo`.
+    mut fn writeBlock(final: bool, upTo: int): void throws [IoError, Cancelled] {
         this.litFreq[256] = this.litFreq[256] + 1;
         var litLengths: int[] = [];
         var distLengths: int[] = [];
@@ -1325,10 +1329,9 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
             useFixed = true;
         }
         let huffBits = if (useFixed) fixedBits else dynamicBits;
-        let endAt = this.strStart - (if (this.matchAvailable) 1 else 0);
-        if (storedBits < huffBits && rawBytes > 0 && rawBytes <= endAt) {
-            // stored: the block's bytes are the newest `rawBytes` of the window
-            try this.storedFromSymbols(rawBytes, final);
+        if (storedBits < huffBits && rawBytes > 0 && rawBytes <= upTo) {
+            // stored: the block's bytes are the `rawBytes` of the window before `upTo`
+            try this.storedFromSymbols(rawBytes, upTo, final);
         } else {
             try this.bits.bits(if (final) 1 else 0, 1);
             if (useFixed) {
@@ -1393,16 +1396,14 @@ pub class DeflateWriter<W :: [Writer]> :: Writer & Closeable {
         this.distFreq = [0] * 30;
     }
 
-    /// Writes the block's bytes as stored blocks: they are the newest `n` bytes before `strStart`
-    /// (less what a lazy match keeps back).
-    mut fn storedFromSymbols(n: int, final: bool): void throws [IoError, Cancelled] {
-        let endAt = this.strStart - (if (this.matchAvailable) 1 else 0);
-        var from = endAt - n;
-        while (endAt - from > 65535) {
+    /// Writes the block's bytes as stored blocks: the `n` bytes of the window before `upTo`.
+    mut fn storedFromSymbols(n: int, upTo: int, final: bool): void throws [IoError, Cancelled] {
+        var from = upTo - n;
+        while (upTo - from > 65535) {
             try this.storedBlock(this.win[from..from + 65535], false);
             from = from + 65535;
         }
-        try this.storedBlock(this.win[from..endAt], final);
+        try this.storedBlock(this.win[from..upTo], final);
     }
 }
 

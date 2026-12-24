@@ -52,9 +52,16 @@ public sealed partial class CBuild
     public BuildProfile Profile { get; }
     public string CacheDir => _cacheDir;
 
-    /// <summary>Whether zig is told the target although it is the host's: for a <paramref name="portable"/>
-    /// build — an archive another machine links, which must not carry this machine's CPU features —,
-    /// and where zig is built for another architecture than this process and would build for its own.</summary>
+    /// <summary>What chooses the CPU where zig's command line names no target: the architecture's
+    /// baseline. Without it zig builds for the CPU of the machine it runs on, and what it builds does
+    /// not run on an older one. Naming the host's target would choose the baseline too, but zig then
+    /// searches neither the system's headers and libraries nor the macOS SDK.</summary>
+    public const string BaselineCpu = "-mcpu=baseline";
+
+    /// <summary>Whether zig is told the target: another one than the host's; for a <paramref name="portable"/>
+    /// build of the host's too — an archive another machine links, built against the headers zig
+    /// carries rather than this system's —, and where zig is built for another architecture than this
+    /// process and would build for its own.</summary>
     private readonly bool _namesTarget;
 
     public CBuild(CCompiler compiler, Target target, BuildProfile profile, string cacheDir, bool portable = false)
@@ -83,7 +90,9 @@ public sealed partial class CBuild
         if (Compiler.Kind == CCompilerKind.Zig)
         {
             driver.Add("cc");
+            // a named target comes with its baseline CPU
             if (_namesTarget) { driver.Add("-target"); driver.Add(Target.Triple); }
+            else driver.Add(BaselineCpu);
         }
         return driver;
     }
@@ -139,6 +148,7 @@ public sealed partial class CBuild
         Add(Compiler.Identity);
         Add(Target.Triple);
         Add(Profile.Name);
+        foreach (var word in Driver()) Add(word);
         foreach (var flag in FlagsFor(unit)) Add(flag);
         Add(Path.GetFileName(unit.Source));
         sha.AppendData(File.ReadAllBytes(unit.Source));

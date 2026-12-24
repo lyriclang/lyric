@@ -215,6 +215,13 @@ public sealed partial class TypeChecker
                     Report(metaCall.Span, "LYR-SEM0100", "a 'comptime' expression is evaluated once, and this asks "
                         + "'std.meta' about a type known only per instance — ask it alone, 'comptime …', or outside it");
                     return;
+                // any other call whose instance the enclosing instance decides: 'sizeOf<T>()', a
+                // generic helper asked about 'T' — the site is lowered once, with no 'T' to set
+                case CallExpr perInstance when _result.TypeArgumentsOf(perInstance).Any(MentionsTypeParam):
+                    pure = false;
+                    Report(perInstance.Span, "LYR-SEM0100", "a 'comptime' expression is evaluated once, and this "
+                        + "call is of a type known only per instance — call it outside 'comptime'");
+                    return;
                 case IdentifierExpr id when _result.RefOf(id) is (LocalSymbol or ParameterSymbol) and var local && !Own(local):
                     pure = false;
                     Report(id.Span, "LYR-SEM0100", $"'{id.Name}' is a local of the enclosing function and "

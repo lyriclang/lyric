@@ -8706,6 +8706,9 @@ internal sealed class FunctionLowerer
     private TempId LowerPtrOf(CallExpr expr)
     {
         var span = expr.Span;
+        // 'Ptr.of' asks for no instance of its own, which is where 'read' and 'write' are held to
+        // what C holds.
+        _instances.CheckInCMemory("Ptr.of", SubstituteType(_types.TypeOf(expr.Arguments[0])), span);
         var place = LowerExpr(expr.Arguments[0]);
         var addr = _slots.NewTemp(new IrScalarType(IrScalar.U64));
         _b.Emit(new PlaceAddress(addr, place, span));
