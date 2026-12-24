@@ -249,6 +249,10 @@ longer compiles. Translating them is separate work.</p>
 checked. Every function of <code>std.fs</code> that takes a path now throws <code>IoError</code> with <code>InvalidInput</code> for one, and <code>exists</code>
 answers <code>false</code>.</p>
 </li>
+<li><p><strong><code>sizeOf</code> of a type nothing else holds builds:</strong> <code>sizeOf&lt;?int&gt;()</code>, or <code>sizeOf</code> of another optional, a slice, a
+<code>StringView</code>, a fixed-size array or a function type, stopped the build with <code>LYR-BLD0001</code> where the program held no
+value of the type: the generated C named a type it did not define.</p>
+</li>
 <li><p><strong><code>comptime</code> of a call about a type parameter is an error, not a compiler crash:</strong> <code>comptime sizeOf&lt;T&gt;()</code>, or a
 generic helper called with <code>T</code>, inside a generic function ended with <code>LYR-ICE0002</code>. A site is evaluated once, not for
 each instance, so it is now <code>LYR-SEM0100</code> at the call; without <code>comptime</code> the call does what it says.</p>
