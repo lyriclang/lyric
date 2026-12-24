@@ -1,0 +1,103 @@
+// Round trips of std.compress over data whose DEFLATE blocks are partly stored: bytes that do not
+// compress, and bytes that change between that and text. Nothing random: a fixed generator.
+//
+//     lyric5 run -- <directory>
+//
+// For every shape and size the program writes <directory>/<shape>-<size>.bin, compresses it at the
+// levels 0 to 9, writes <shape>-<size>.<level>.deflate and reads that back. One line per stream that
+// does not give the input again; the last line counts them.
+//
+// Shapes: 0 bytes of the generator (nearly every symbol a literal), 1 the same with a short stretch
+// of three earlier bytes at a time where a block of 16384 symbols ends (the block ends on a match),
+// 2 stretches of the generator's bytes and of text.
+import std.compress { Deflate };
+import std.fs { File };
+import std.io { println };
+import std.os { args };
+
+/// xorshift32: the low byte of its state is as good as incompressible.
+fn step(x: uint32): uint32 {
+    var v = x;
+    v = v ^ (v << 13);
+    v = v ^ (v >> 17);
+    v = v ^ (v << 5);
+    return v;
+}
+
+fn make(shape: int, size: int): uint8[] {
+    let data = [0u8] * size;
+    let text = "the quick brown fox jumps over the lazy dog; ".bytes();
+    var x = 1u32;
+    var i = 0;
+    while (i < size) {
+        x = step(x);
+        // a block ends some 16384 bytes in, and two bytes later for every match of three in it
+        if (shape == 1 && i >= 16284 && (i - 16284) % 16814 < 600 && i + 3 <= size) {
+            let back = 3 + (((x >> 16) as int) & 8191);
+            for (k in 0..3) {
+                data[i + k] = data[i - back + k];
+            }
+            i += 3;
+        } else if (shape == 2 && (i / 20000) % 2 == 1) {
+            data[i] = text[i % text.length()];
+            i += 1;
+        } else {
+            data[i] = (x & 255) as uint8;
+            i += 1;
+        }
+    }
+    return data;
+}
+
+fn same(a: uint8[], b: uint8[]): bool {
+    if (a.length() != b.length()) {
+        return false;
+    }
+    for (i in 0..a.length()) {
+        if (a[i] != b[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn save(path: string, bytes: uint8[]): void throws Error {
+    var file = try File.create(path);
+    try file.writeAll(bytes[..]);
+    try file.close();
+}
+
+fn main(): void throws Error {
+    let dir = args()[1];
+    // a block holds 16384 symbols, the window 65536 bytes
+    let sizes = [
+        16383,
+        16384,
+        16385,
+        16394,
+        32768,
+        32769,
+        49153,
+        65535,
+        65536,
+        65537,
+        131073,
+        200000,
+    ];
+    var wrong = 0;
+    for (shape in 0..3) {
+        for (size in sizes) {
+            let data = make(shape, size);
+            try save(f"{dir}/{shape}-{size}.bin", data);
+            for (level in 0..10) {
+                let packed = try Deflate.compress(data[..], level: level);
+                try save(f"{dir}/{shape}-{size}.{level}.deflate", packed);
+                if (!same(data, try Deflate.decompress(packed[..]))) {
+                    println(f"shape {shape}, {size} bytes, level {level}: we read other bytes");
+                    wrong += 1;
+                }
+            }
+        }
+    }
+    println(f"wrong: {wrong}");
+}
