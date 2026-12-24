@@ -387,6 +387,7 @@ public sealed partial class TypeChecker
 
         var withdrawn = new List<Span>();
         bool withdrew;
+        _tryingImplicitBlocks = true;
         do
         {
             withdrew = false;
@@ -405,6 +406,7 @@ public sealed partial class TypeChecker
                 withdrew = true;
             }
         } while (withdrew);
+        _tryingImplicitBlocks = false;
         _currentModule = null;
         if (withdrawn.Count > 0) DropConformancesWithoutTheirBlock();
         AskHeldBoundsAgain(withdrawn);

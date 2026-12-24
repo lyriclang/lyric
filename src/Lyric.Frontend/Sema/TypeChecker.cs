@@ -75,6 +75,9 @@ public sealed partial class TypeChecker
     /// <c>Error</c> means "already reported", so something has to be reported here.</para>
     /// </summary>
     private bool _inGlobalInitializer;
+
+    /// <summary>Is an unasked <c>Debug</c> being tried? No global has its type yet.</summary>
+    private bool _tryingImplicitBlocks;
     /// <summary>The root of everything thrown, caught and declared: <c>std.core</c>'s <c>Error</c>.
     /// Null without a standard library, and throwability is then not
     /// asked — a missing root must not cascade into every throw.</summary>
