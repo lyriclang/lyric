@@ -51,6 +51,10 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   there is a value, its arguments evaluated only then. Where the call stands as a value it is a `?void`, which says
   whether there was one, as the specification has it.
 
+- **A NUL byte no longer cuts a path off in `std.fs`:** the system reads a path to its first NUL byte, so
+  `"made.txt\0.png"` named `made.txt`, and a program that looked at the extension opened another file than it had
+  checked. Every function of `std.fs` that takes a path now throws `IoError` with `InvalidInput` for one, and `exists`
+  answers `false`.
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer
