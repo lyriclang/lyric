@@ -22,7 +22,7 @@ runs:
         [ "$RUNNER_ARCH" = ARM64 ] && arch=aarch64
         os=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        echo "cache=setup-zig-cache-v2-${GITHUB_JOB//-/_}-zig-$arch-$os-$version--" >> "$GITHUB_OUTPUT"
+        echo "cache=setup-zig-cache-v3-${GITHUB_JOB//-/_}-zig-$arch-$os-$version--" >> "$GITHUB_OUTPUT"
 
     # Its own cache is off: it saves under a new key on every run, of every branch and pull
     # request, and the repository's caches pass GitHub's 10 GB. It still keeps zig's archive and
@@ -32,6 +32,31 @@ runs:
       with:
         version: ${{ steps.pin.outputs.version }}
         use-cache: false
+
+    # zig's cache keys name the directory zig lies in, and setup-zig extracts it into one with a
+    # random name: a restored cache was never hit, and the first native build of every run built
+    # zig's C library and compiler_rt again (78 s on an idle Windows runner, minutes beside the
+    # tests). Its own 'use-tool-cache' would give a fixed path too, but copies the whole tree.
+    - name: Put zig at the same path on every run
+      shell: bash
+      env:
+        VERSION: ${{ steps.pin.outputs.version }}
+      run: |
+        found=$(dirname "$(command -v zig)")
+        fixed="$RUNNER_TEMP/zig-$VERSION"
+        # a scanner may still hold a file of the fresh tree for a moment (Windows)
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          mv "$found" "$fixed" && break
+          [ "$attempt" = 10 ] && exit 1
+          sleep 3
+        done
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$fixed" >> "$GITHUB_PATH"; else echo "$fixed" >> "$GITHUB_PATH"; fi
+
+    - name: Say where zig is
+      shell: bash
+      run: |
+        command -v zig
+        zig version
 
     # A pull request reads develop's caches, its base branch's; only develop's runs write them.
     - name: Restore zig's cache
@@ -60,3 +85,15 @@ runs:
         size=$(du -sm "$ZIG_GLOBAL_CACHE_DIR" | cut -f1)
         echo "zig's cache: $size MiB"
         if [ "$size" -gt 2048 ]; then rm -rf "$ZIG_GLOBAL_CACHE_DIR"; mkdir -p "$ZIG_GLOBAL_CACHE_DIR"; fi
+
+    # zig builds its C library and compiler_rt at the first link that needs them: a minute on a
+    # Windows runner with no cache to restore (a new zig, a run on main or one started by hand),
+    # and several beside the tests, inside whichever test links first and with its time limit.
+    - name: Build zig's C library before anything waits for it
+      shell: bash
+      run: |
+        printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/zig-first.c"
+        libs=
+        [ "$RUNNER_OS" = Windows ] && libs='-lshell32 -lws2_32'
+        # as a program's link is called: no '-target' for the host, its baseline CPU
+        zig cc -mcpu=baseline -O0 -g -fno-sanitize=undefined "$RUNNER_TEMP/zig-first.c" $libs -o "$RUNNER_TEMP/zig-first.exe"
