@@ -71,7 +71,7 @@ public static class NodeText
         switch (value)
         {
             case null: sb.Append('~'); return;
-            case string str: sb.Append('"').Append(str).Append('"'); return;
+            case string str: sb.Append('"').Append(str.Length).Append(':').Append(str).Append('"'); return;
             case Span: return;
             case Array or System.Collections.IList:
                 sb.Append('[');

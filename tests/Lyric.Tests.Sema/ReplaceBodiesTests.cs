@@ -96,6 +96,21 @@ public class ReplaceBodiesTests
 
     private static (string, string)[] With(string module, string text) => Program.Select(p => p.Name == module ? (p.Name, text) : p).ToArray();
 
+    // a string is written with its length, so a literal that holds the text a tree is written with cannot make two trees one text
+    [Fact]
+    public void A_string_in_the_text_of_a_tree_has_its_length_before_it()
+    {
+        string Skeleton(string t)
+        {
+            var sm = new SourceManager();
+            return NodeText.Skeleton(new Parser(sm, sm.AddVirtual("x", t), new DiagnosticEngine(sm)).ParseModule());
+        }
+        var one = Skeleton("pub fn f(): int { return 1; }\npub let a = \"x\\\";Name=\\\"y\";\n");
+        var two = Skeleton("pub fn f(): int { return 1; }\npub let a = \"x\";\n");
+        Assert.Contains("\"1:x\"", two);
+        Assert.NotEqual(one, two);
+    }
+
     [Fact]
     public void Warnings_and_rules_of_the_edited_module_come_and_go_with_the_edit_and_those_of_the_others_stay()
     {
