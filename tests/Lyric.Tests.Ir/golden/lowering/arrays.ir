@@ -21,28 +21,30 @@ fn main.sum -> i64 {
     store l1, t0
     t1: i64 = const 0
     store l2, t1
+    t2: i64[] = load l0
+    t3: i64 = arraylen t2
     br bb1
   bb1:
-    t2: i64 = load l2
-    t3: i64[] = load l0
-    t4: i64 = arraylen t3
-    t5: bool = lt t2, t4
-    condbr t5 -> bb2, bb3
+    t4: i64 = load l2
+    t5: i64[] = load l0
+    t6: i64 = arraylen t5
+    t7: bool = lt t4, t6
+    condbr t7 -> bb2, bb3
   bb2:
-    t6: i64 = load l1
-    t7: i64[] = load l0
-    t8: i64 = load l2
-    t9: i64 = loadelem t7, t8
-    t10: i64 = add t6, t9
-    store l1, t10
-    t11: i64 = load l2
-    t12: i64 = const 1
-    t13: i64 = add t11, t12
-    store l2, t13
+    t8: i64 = load l1
+    t9: i64[] = load l0
+    t10: i64 = load l2
+    t11: i64 = loadelem t9, t10 len=t3
+    t12: i64 = add t8, t11
+    store l1, t12
+    t13: i64 = load l2
+    t14: i64 = const 1
+    t15: i64 = add t13, t14
+    store l2, t15
     br bb1
   bb3:
-    t14: i64 = load l1
-    ret t14
+    t16: i64 = load l1
+    ret t16
 }
 
 fn main.main -> i64 {
