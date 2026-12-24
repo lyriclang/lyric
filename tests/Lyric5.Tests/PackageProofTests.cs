@@ -15,7 +15,7 @@ namespace Lyric5.Tests;
 /// and the places a recheck puts entries back to (<see cref="TypeResult.SeatBreaks"/> is <c>0</c>).
 /// <c>LYRIC_PROOF_PACKAGES</c> adds packages: directories (and a program's name after a <c>|</c>) separated by <c>;</c>.
 /// </summary>
-public class PackageProofTests
+public class PackageProofTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
@@ -175,9 +175,9 @@ public class PackageProofTests
             foreach (var top in new[] { false, true })
             {
                 var (edited, refused, nChecked, nTotal) = CompileEdited(package, module, top);
-                if (refused is not null) { Console.WriteLine($"{module}: refused: {refused}"); continue; }
+                if (refused is not null) { output.WriteLine($"{module}: refused: {refused}"); continue; }
                 replaced++;
-                Console.WriteLine($"{module}: checked {nChecked} of {nTotal}");
+                output.WriteLine($"{module}: checked {nChecked} of {nTotal}");
                 Assert.True(nChecked <= nTotal / 2, $"{module}: {nChecked} of {nTotal}");
                 Same(whole, edited, module + (top ? " (edited at the top)" : " (edited at the end)"), lines: !top);
             }
