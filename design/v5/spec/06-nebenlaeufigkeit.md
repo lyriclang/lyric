@@ -129,7 +129,7 @@ the nearest running resume" bleibt wahr für `yield`; `VM0015` verschwindet. Ein
 | P2 | `Atomic<T>` sequenziell konsistent (C11 `seq_cst`); schwächere Ordnungen als Methoden: Tür | C11, Rust |
 | P3 | Zugriff ohne Happens-before auf einen `var`-Ort, den ein anderer Thread schreibt: **Data Race, keine Zusage** (G3) | Go |
 | P4 | keine Umordnung über Atomics und Locks (clang mit C11-Atomics) | — |
-| P5 | Datenparallelität (`parallelMap`, Chunk-Schleifen) ist **Bibliothek** über einen Thread-Pool; kein `parallel for` in der Sprache | Rust rayon, Java streams |
+| P5 | Datenparallelität (`parallelMap`, Chunk-Schleifen) ist **Bibliothek** über einen Thread-Pool; kein `parallel for` in der Sprache. *Bestätigt 2026-12-24 (J1): die Form der Schleifen und ihre Namen stehen im Nachtrag „Jobs“ unten* | Rust rayon, Java streams |
 
 ## N8 — Präemption: **entschieden** (2026-09-29) — kooperativ
 
@@ -205,7 +205,63 @@ die Bereiche in M17 S5 und S6 fand. Die Kennung ist die der Liste im Plan (13, N
 | # | Entscheidung | Betrifft |
 |---|---|---|
 | B15 | **`Isolate.spawn` wird nicht gebaut** (G7 nannte es ein Muster): ein Thread mit eigenem Scheduler, erreichbar nur über Kanäle, ist `Thread` plus `Channel` (Spec 10 §9) — so steht es im Book. Eine eigene Funktion dafür ist eine Tür nach 5.0 | G7 |
-| C4 | **Was die Spec über Sperren und Pools sagt, ist entschieden** (gebaut seit M6/M8b, hier nachgetragen): ein wartender Schreiber eines `RwLock` geht vor, Leser nach ihm warten (Spec 10 §10 Regel 2); `pool.spawn` verteilt der Reihe nach über die Threads des Pools (§11 Regel 2); `parallelMap` läuft auf dem Pool des Programms — ein Thread je Prozessor, beim ersten Aufruf gestartet —, das erste Element auf dem Thread des Aufrufers, und wirft den Fehler des ersten Elements in Reihenfolge, wenn alle gestarteten Aufrufe geendet haben (§11 Regel 5) | G4, P5 |
+| C4 | **Was die Spec über Sperren und Pools sagt, ist entschieden** (gebaut seit M6/M8b, hier nachgetragen): ein wartender Schreiber eines `RwLock` geht vor, Leser nach ihm warten (Spec 10 §10 Regel 2); `pool.spawn` verteilt der Reihe nach über die Threads des Pools (§11 Regel 2) — *diese Zusage fällt seit 2026-12-24 (J9, Nachtrag „Jobs“ unten); Spec 10 §11 Regel 2 ist beim Bau anzupassen*; `parallelMap` läuft auf dem Pool des Programms — ein Thread je Prozessor, beim ersten Aufruf gestartet —, das erste Element auf dem Thread des Aufrufers, und wirft den Fehler des ersten Elements in Reihenfolge, wenn alle gestarteten Aufrufe geendet haben (§11 Regel 5) — *seit 2026-12-24 beginnen die Stücke hinter einem Fehler nicht mehr (J7), der Aufrufer rechnet nicht mit (J6, (E)) und `parallelMap` bekommt `on:` und `@Parallel`* | G4, P5 |
+
+
+## Nachtrag 2026-12-24 — Jobs: Datenparallelität in `std.thread` (Lyric 5.3)
+
+Entschieden vom Maintainer am 2026-12-24 (Kennungen J1–J11). **(E)** heißt: mit der Empfehlung
+vorgelegt, vom Maintainer nicht einzeln bestätigt. Wo eine ältere Zeile dieses Dokuments
+widerspricht (C4, P5), gilt die Zeile hier. Die Namen und Signaturen stehen in 10 (Nachtrag
+„`std.thread`“), das Attribut `@Parallel` in 09 A11, die Prüfung beim Übersetzen in 03, die Prüfung
+im Debug-Bau in 01.
+
+```lyric
+import std.thread { parallelForEach, parallelChunks, parallelFold, Pool };
+
+parallelForEach(particles) { &p => p.p += p.v * dt; };
+
+parallelChunks(out, 1024) { part, start =>
+    for (i in 0..part.length()) { part[i] = f(start + i); }
+};
+
+let total = parallelFold(particles, 0.0, (sum, p) => sum + p.mass, (a, b) => a + b);
+
+parallelForEach(levels, piece: 1) { &l => l.build(); };            // wenige, schwere Elemente
+parallelForEach(thumbnails, on: background) { &t => t.build(); };  // eigener Pool
+
+let physics = Pool.shared().spawn(() => simulate(world));          // einzelner Job
+```
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J1 | **Form: Funktionen der Bibliothek, die dem Rumpf seinen Abschnitt geben** (`parallelForEach(xs) { &p => … }`, `parallelChunks(xs, n) { part, start => … }`), kein Sprachkonstrukt; P5 bleibt | Was der Rumpf schreiben darf, steht in seinen Parametern; keine neue Syntax | 5.3 |
+| J4 | **Zusammenfassen: ein paralleles `fold` mit zwei Funktionen** (`parallelFold(xs, start, (acc, x) => …, (a, b) => …)`): Element dazu, zwei Zwischenergebnisse zusammen. Der Startwert muss neutral sein (steht in der Doku, nicht prüfbar). Keine Kurzformen für Summe oder Minimum; sie können später dazukommen | Eine Funktion deckt alles ab, nichts Geteiltes, keine Sperre; dasselbe `fold` wie an Iteratoren | 5.3 |
+| J11 | **Namen: `parallelForEach`, `parallelChunks`, `parallelFold`** in `std.thread`, dazu `Pool.shared()` und die Angaben `on:` und `piece:` | Passt zu `parallelMap`, am Aufruf erkennbar, keine Verwechslung mit `it.forEach` und `it.chunks` | 5.3 |
+| J2 | **Was der Rumpf darf** (Festlegung 2026-12-20): er schreibt `Plain`-Daten in seinem eigenen Abschnitt, sonst liest er nur; `Atomic`, `Mutex` und `Channel` sind immer erlaubt. Der Compiler **leitet je Funktion ab**, welche Modul-`var` sie schreibt und durch welche Parameter; ein paralleler Rumpf wird damit durch alle Aufrufe geprüft, ohne Attribut an den Funktionen. Verstoß im eigenen Paket: Fehler mit Aufrufkette; im fremden Paket: Warnung. Aufrufe über Interface oder Funktionswert sieht er nicht und meldet dort nichts (Lücke, geschlossen durch J10). Die Regeln der Prüfung stehen in 03 | Findet auch die ausgegliederte Zeile; niemand muss etwas hinschreiben; ein Paket bricht seine Abnehmer nicht durch eine innere Änderung | 5.3 |
+| J3 | **Das Attribut `@Parallel` am Parameter** (`@Parallel body: fn(…) -> void`) sagt, welche Lambda parallel läuft; der Funktionstyp bleibt gewöhnlich, geprüft wird die Lambda an der Aufrufstelle. Ruft eine Funktion ihren Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Ein Rumpf aus einem Feld oder einer Funktion bleibt ungeprüft (Lücke wie J2). **(E)** `parallelMap` trägt es auch: Verstöße dort sind in 5.3 eine Warnung, ab Edition `"5.4"` ein Fehler; `Thread.spawn` und `pool.spawn` tragen es nicht | Attribute an Parametern gibt es schon (09 T7); kein neues Stück Typsystem | 5.3 |
+| J5 | **Aufteilung: feste Regel nach der Länge der Liste**, nie nach der Zahl der Kerne; freie Kerne nehmen sich die nächsten Stücke; `parallelFold` führt die Zwischenergebnisse in der Reihenfolge der Liste zusammen. Damit ist eine Gleitkommasumme bei jedem Lauf desselben gebauten Programms gleich (nicht gleich der gewöhnlichen Schleife; ein anderer Prozessor ist ausgenommen; ob `@Float` oder `fastMath` das ändert, regelt 01 L10). `piece:` überschreibt die Regel. Startpunkt höchstens 256 Stücke, bei kurzen Listen eines je Element; die Zahl wird beim Bau gemessen, eine spätere Änderung steht im Changelog | Gleiche Ergebnisse sind mehr wert als die letzten Prozent Auslastung | 5.3 |
+| J6 | **Threads: der Pool des Programms** (ein Thread je Prozessor, beim ersten Gebrauch gestartet), **auf Wunsch ein eigener `Pool`** über `on:`; `parallelMap` bekommt denselben Parameter. **(E)** Der Aufrufer rechnet nicht mit, sondern wartet, seine anderen Tasks laufen weiter; `parallelMap` behält sein erstes Element beim Aufrufer | `Pool` gibt es schon, kein zweiter Mechanismus | 5.3 |
+| J7 | **Fehler: früh stoppen, immer derselbe Fehler.** Wirft ein Stück, beginnen die Stücke dahinter nicht mehr, die davor laufen weiter; geworfen wird der erste Fehler in der Reihenfolge der Liste; danach ist der Inhalt nicht verlässlich (Doku). `parallelMap` wird mit umgestellt. **(E)** Eine Panik stoppt genauso und geht beim Aufrufer weiter, die erste in der Reihenfolge | Vorhersehbar und ohne unnötiges Warten | 5.3 |
+| J8 | **Warten und Verschachteln sind im Rumpf erlaubt.** Wartet ein Rumpf, übernimmt sein Thread solange andere Arbeit; eine innere Schleife verteilt ihre Stücke auf denselben Pool. Für reines Laden vieler Dateien verweist die Doku auf Tasks. **(E)** Die Schleife reicht einen Abbruch an ihre Stücke weiter (ersetzt die Abbruchregel aus J7); er wirkt, wo der Rumpf wartet oder `yieldNow()` ruft, und dort steht `Cancelled` schon in der Fehlermenge des Rumpfs; ein `parallelForEach` ohne Warten im Rumpf braucht kein `try` | Die Laufzeit kann es schon (mit 5.1.1 ausprobiert); Bibliotheken lassen sich frei kombinieren | 5.3 |
+| J9 | **Einzelne Jobs sind Tasks, eine Abhängigkeit ist ein `await()`; der Pool des Programms wird erreichbar** (`Pool.shared()`), und ein freier Thread nimmt sich Aufgaben, die noch nicht begonnen haben. Eine laufende Aufgabe bleibt auf ihrem Thread (G1). **Die Zusage, dass `pool.spawn` der Reihe nach verteilt (C4, Spec 10 §11 Regel 2), fällt weg** | Ein Mechanismus je Konzept; besser verteilt auch für heutige Nutzer von `Pool` | 5.3 |
+| J10 | **Debug: eine eigene Prüfung bei jedem Schreiben**, solange ein paralleler Rumpf läuft (Vertrag in 01). `tsan` bleibt daneben | Schließt die Lücke aus J2 (Interface, Funktionswert), läuft auf jedem System, schlägt beim ersten Lauf an | 5.3 |
+
+**Für den Bau.** Spec 10 §11 Regel 2 („`pool.spawn` verteilt der Reihe nach“) fällt weg und ist in
+der Spec mit dem Bau anzupassen; Regel 5 (`parallelMap`) ändert sich mit J6 und J7. Vorgeschlagener
+Schnitt: J-a Pool (`Pool.shared()`, nicht begonnene Aufgaben gehen an freie Threads, `on:` an
+`parallelMap`, früher Stopp); J-b die drei Funktionen samt fester Aufteilung, Fehler, Panik, Abbruch;
+J-c Ableitung je Funktion, `@Parallel`, Fehler und Warnung; J-d Schreibprüfung im Debug nach dem
+Versuch; J-e Book, Beispiele, Spec.
+
+**Vor dem Bau zu klären (Versuche, keine Entscheidungen).** (1) Kosten der Schreibprüfung im Debug,
+vor allem: selbst angelegte Objekte erkennen. (2) Kosten der Ableitung je Funktion, gemessen gegen
+die 5 % Prüfzeit; reicht es nicht, prüft der Compiler zuerst nur den Text des Rumpfs. (3) Zahl der
+Stücke (Start: höchstens 256) auf einem freien Rechner, dazu die Zeiten von `parallelMap`
+wiederholen. (4) `@Parallel` braucht den Prüfer `Plain` (03 ZS22, ZS58).
+
+**Türen.** Ein Sprachkonstrukt `parallel for`; ein eigener Jobgraph, wenn `Task` für sehr viele
+winzige Jobs messbar zu schwer ist; Kurzformen für Summe und Minimum.
 
 ---
 

@@ -363,6 +363,17 @@ in 09, die Geräte in 10, Start und Board in 11.
 | ZS36 | **Panik ohne Betriebssystem:** ohne Angabe bleibt der Chip stehen; die Vorgabe wählt der Schalter `panic` (Stehenbleiben oder Neustart); eine Funktion mit `@Panic` im Programm ersetzt sie. Genau eine, nie in einer Bibliothek; sie ist `@NoGc`, wirft nicht und kehrt nie zurück; Unterbrechungen sind gesperrt, und `lock` einer schon belegten `InterruptMutex` (10 ZS35) geht dort trotzdem. Der Debug-Bau meldet Text, der Release nur Art, Datei und Zeile. Am PC ändert sich nichts (E5) | Einfach am Anfang, vollständig, wenn es ernst wird | Fest eingebaut, ohne Wahl; das Programm muss einen Behandler stellen, sonst Fehler (Rust) | 5.5 |
 | ZS38 | **Auf einem Chip gibt es keinen GC-Heap.** Dort stehen Werte, Behälter mit fester Kapazität im Typ (`FixedList<T, N>`, 10) und Arenen über festen Bereichen. Ein Objekt an einem Modul-`let`, das einmal beim Start entsteht, bekommt einen festen Platz im Speicher (das trägt Arena und `InterruptMutex`); ein `using let` einer Arena in einer Funktion geht dort nicht | Der heutige GC reserviert mindestens 4 GiB Adressraum und sammelt frühestens nach 4 MiB; er passt auf keinen kleinen Chip. Keine Pausen, kein zweiter GC | Ein kleiner Mark-Sweep-GC zum Einschalten — Tür, wenn ein echtes Projekt ihn braucht; Referenzzählung (Embedded Swift) | 5.5 |
 
+
+## Review 2026-12-24 — Schreibprüfung in parallelen Rümpfen (Lyric 5.3)
+
+Aus der Runde „Jobs“ (Maintainer, 2026-12-24; Gesamtbild in 06, Prüfer beim Übersetzen in 03).
+
+| # | Regel | Begründung | Ab |
+|---|---|---|---|
+| J10 | **Im Debug-Bau prüft das Programm jedes Schreiben, solange ein paralleler Rumpf läuft.** Erlaubt sind der eigene Abschnitt, lokale Variablen und Objekte, die der Rumpf selbst angelegt hat; sonst eine Panik mit Feld und Ort. Ausgenommen sind `Atomic` und Schreiben unter einem gehaltenen `Mutex`. Ist das Erkennen eigener Objekte zu teuer, prüft sie nur Modul-`var` und Objekte von vor der Schleife, soweit billig feststellbar. `tsan` bleibt daneben | Schließt die Lücke des Prüfers (Interface, Funktionswert), läuft auf jedem System, schlägt beim ersten Lauf an | 5.3 |
+
+**Offen (Versuch vor dem Bau).** Die Kosten der Prüfung im Debug; ein Panik-Code ist noch nicht vergeben.
+
 ---
 
 **Bereich 1 ist damit vollständig entschieden** (L1–L12, 2026-09-28).

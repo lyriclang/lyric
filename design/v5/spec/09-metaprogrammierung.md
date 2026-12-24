@@ -190,6 +190,7 @@ unterdrückt, warnt selbst (Clippy). Korpus W10 beantwortet.
 | `@Interrupt("TIM2")` | Funktion ohne Parameter, ohne Wurf, ohne Warten und `@NoGc`; trägt sie in die Vektortabelle des Chips ein (10 ZS35; 5.5) |
 | `@Panic` | genau eine Funktion im Programm, nie in einer Bibliothek: `@NoGc`, wirft nicht, kehrt nie zurück; ersetzt die Vorgabe des Schalters `panic` (01 ZS36; 5.5) |
 | `@Packed`, `@Align(n)` | am Struct: ohne Lücken bzw. auf `n` Byte ausgerichtet; ein gepacktes Feld ist lesbar und schreibbar, nicht ausleihbar (11 ZS29; 5.3) |
+| `@Parallel` | am **Parameter** eines Funktionstyps (`@Parallel body: fn(…) -> void`): die Lambda, die dort steht, läuft parallel und wird dem Prüfer aus 03 (J2, J3) unterworfen; der Funktionstyp bleibt gewöhnlich. Ruft eine Funktion den Parameter in einem parallelen Rumpf auf, ohne dass er das Attribut trägt, schlägt der Compiler es vor. Die Funktionen in `std.thread` (10) und `parallelMap` tragen es; `Thread.spawn` und `pool.spawn` nicht (Runde 2026-12-24, Lyric 5.3; für `parallelMap` **(E)**: Warnung in 5.3, Fehler ab Edition `"5.4"`) |
 | `@Allow(code)` | Unterdrückung (A10) |
 | `@Export("c_name")` | C-ABI-Export (B6, Bereich 11) |
 | `@Entry` | **nein** — M7c bestätigt: `main` ist der Name, das Artefakt wählt das Modul |
