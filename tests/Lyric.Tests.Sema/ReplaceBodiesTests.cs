@@ -190,7 +190,7 @@ public class ReplaceBodiesTests
     {
         var b = Build(Program);
         var was = b.Sm.GetText(b.Files["lib"]);
-        var (refused, _) = Edit(b, "lib", Program[0].Text + "pub fn added(): int { return 3; }\n");
+        var (refused, _) = Edit(b, "lib", Program[0].Text + "pub fn (");
         Assert.NotNull(refused);
         Assert.Equal(was, b.Sm.GetText(b.Files["lib"]));
     }
@@ -266,11 +266,12 @@ public class ReplaceBodiesTests
     }
 
     [Fact]
-    public void A_changed_declaration_is_refused_and_so_is_a_private_one_that_moves_nothing_it_must_not()
+    public void A_changed_declaration_is_not_an_edit_of_bodies_and_is_taken_in_place_as_a_declared_module()
     {
-        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text.Replace("pub fn f(a: int)", "pub fn f(a: bool)")).Refused);
-        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text + "fn extra(): int { return 3; }\n").Refused);
-        Assert.NotNull(Edit(Build(Program), "lib", Program[0].Text.Replace("pub x: int", "pub x: bool")).Refused);
+        // what the edit of bodies refuses (the declarations differ) the edit of declarations takes: the module is declared again
+        Assert.Null(Edit(Build(Program), "lib", Program[0].Text.Replace("pub fn f(a: int)", "pub fn f(a: bool)")).Refused);
+        Assert.Null(Edit(Build(Program), "lib", Program[0].Text + "fn extra(): int { return 3; }\n").Refused);
+        Assert.Null(Edit(Build(Program), "lib", Program[0].Text.Replace("pub x: int", "pub x: bool")).Refused);
     }
 
     [Fact]
@@ -429,12 +430,10 @@ public class ReplaceBodiesTests
     }
 
     [Fact]
-    public void A_changed_declaration_is_a_fallback_with_its_reason_and_so_is_a_text_the_reader_has_a_say_on()
+    public void A_text_the_reader_has_a_say_on_outside_the_bodies_is_a_fallback_with_its_reason()
     {
         var b = Build(Chain);
-        var r = IncrementalCheck.Apply(b.Comp, b.Binding, b.De, b.Types, b.Module("lib"), Chain[0].Text.Replace("a: int", "a: bool"), "t");
-        Assert.False(r.Done);
-        Assert.Equal(0, r.Checked);
+        // a declaration that changed is taken in place; what the reader says outside the bodies is not
         var c = Build(Chain);
         Assert.Contains("reader", IncrementalCheck.Apply(c.Comp, c.Binding, c.De, c.Types, c.Module("lib"), Chain[0].Text + "pub fn (", "t").Fallback);
     }
