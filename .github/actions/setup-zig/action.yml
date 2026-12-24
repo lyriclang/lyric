@@ -85,3 +85,15 @@ runs:
         size=$(du -sm "$ZIG_GLOBAL_CACHE_DIR" | cut -f1)
         echo "zig's cache: $size MiB"
         if [ "$size" -gt 2048 ]; then rm -rf "$ZIG_GLOBAL_CACHE_DIR"; mkdir -p "$ZIG_GLOBAL_CACHE_DIR"; fi
+
+    # zig builds its C library and compiler_rt at the first link that needs them: a minute on a
+    # Windows runner with no cache to restore (a new zig, a run on main or one started by hand),
+    # and several beside the tests, inside whichever test links first and with its time limit.
+    - name: Build zig's C library before anything waits for it
+      shell: bash
+      run: |
+        printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/zig-first.c"
+        libs=
+        [ "$RUNNER_OS" = Windows ] && libs='-lshell32 -lws2_32'
+        # as a program's link is called: no '-target' for the host, its baseline CPU
+        zig cc -mcpu=baseline -O0 -g -fno-sanitize=undefined "$RUNNER_TEMP/zig-first.c" $libs -o "$RUNNER_TEMP/zig-first.exe"
