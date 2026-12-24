@@ -101,6 +101,9 @@ false
 `tempDir()` and `tempFile()` create unique temporary paths under the OS temp directory (`os.tempDir()`);
 nothing removes them automatically, so clean them up with `removeAll` or `remove`.
 
+A path with a NUL byte is refused by every function that takes one (`InvalidInput`; `exists` answers `false`):
+the system would read it to that byte and open another file than the one the program checked.
+
 ### Streaming lines and handling `IoError`
 
 For large files, avoid loading everything into memory at once. `lines(path)` returns a `FileLinesIter`
