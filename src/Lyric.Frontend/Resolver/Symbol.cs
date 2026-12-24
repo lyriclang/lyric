@@ -58,8 +58,8 @@ public sealed class ModuleSymbol : Symbol
 /// <summary>struct / class / enum / interface / type-Alias / Builtin.</summary>
 public sealed class TypeSymbol : Symbol
 {
-    public TypeSymbolKind Kind { get; }
-    public Visibility Visibility { get; }
+    public TypeSymbolKind Kind { get; internal set; }
+    public Visibility Visibility { get; internal set; }
     public SymbolTable Members { get; } // fields, methods and enum variants; empty for a builtin or an alias
     public GenericParamSymbol[] Generics { get; set; } = []; // the type parameters, set after the declaration
 
@@ -79,16 +79,16 @@ public sealed class TypeSymbol : Symbol
 
 public sealed class FunctionSymbol : Symbol
 {
-    public Visibility Visibility { get; }
-    public bool IsMut { get; }
+    public Visibility Visibility { get; internal set; }
+    public bool IsMut { get; internal set; }
 
     /// <summary>A member without a receiver: no <c>this</c>, reachable only through the type.
     /// Always <c>false</c> for a free function.</summary>
-    public bool IsStatic { get; }
+    public bool IsStatic { get; internal set; }
 
     /// <summary>A <c>macro</c>: expanded at its sites by the interpreter, never called
     /// by the program and never a value.</summary>
-    public bool IsMacro { get; init; }
+    public bool IsMacro { get; internal set; }
 
     public GenericParamSymbol[] Generics { get; set; } = [];
 
@@ -120,7 +120,7 @@ public sealed class FieldSymbol : Symbol
 {
     /// <summary>The field's word: a field follows the rule of every
     /// member.</summary>
-    public Visibility Visibility { get; }
+    public Visibility Visibility { get; internal set; }
 
     public FieldSymbol(string name, Node? declaration, Visibility visibility) : base(name, declaration)
         => Visibility = visibility;
@@ -165,6 +165,17 @@ public sealed class AssociatedTypeSymbol : Symbol
     /// <summary>What every answer conforms to: the interfaces of
     /// <c>type Iter :: [Iterator];</c>, resolved in the declaring interface, whose <c>Self</c>
     /// stands for the conformer.</summary>
+    /// <summary>Takes the symbol for the declaration again, what the check found out about it forgotten.</summary>
+    internal void Refill(AssociatedTypeDecl declaration, TypeSymbol? owner)
+    {
+        Declaration = declaration;
+        Owner = owner;
+        _answers.Clear();
+        Bounds = [];
+        Default = null;
+        BlockAnswer = null;
+    }
+
     public Sema.LyrType[] Bounds { get; set; } = [];
 
     /// <summary>The interface's default answer, <c>type Error :: [Error] = never;</c>, where it names
@@ -199,12 +210,28 @@ public sealed class EnumVariantSymbol : Symbol
     }
 
     /// <summary>The fields of a struct variant, in declaration order; empty for any other.</summary>
-    public FieldSymbol[] Fields { get; } = [];
+    public FieldSymbol[] Fields { get; internal set; } = [];
+
+    /// <summary>Takes the symbol for the declaration again; the named fields of a struct variant keep their symbols by name.</summary>
+    internal void Refill(EnumVariant declaration)
+    {
+        Declaration = declaration;
+        var before = Fields;
+        Fields = declaration is { StructFields: { } fields }
+            ? [.. fields.Select(f => before.FirstOrDefault(b => b.Name == f.Name) is { } kept ? Retaken(kept, f) : new FieldSymbol(f.Name, f, Visibility.Public))]
+            : [];
+    }
+
+    private static FieldSymbol Retaken(FieldSymbol field, FieldDecl declaration)
+    {
+        field.Declaration = declaration;
+        return field;
+    }
 }
 
 public sealed class GlobalSymbol : Symbol
 {
-    public Visibility Visibility { get; }
+    public Visibility Visibility { get; internal set; }
 
     public GlobalSymbol(string name, Visibility visibility, Node? declaration) : base(name, declaration)
     {

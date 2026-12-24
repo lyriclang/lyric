@@ -27,6 +27,14 @@ public sealed class SymbolTable
 
     public IReadOnlyList<Symbol> Symbols => _ordered;
 
+    /// <summary>Takes every name out: the table stays the object it is and is declared into again.</summary>
+    internal void Clear()
+    {
+        _byName.Clear();
+        _ordered.Clear();
+        _overloads = null;
+    }
+
     /// <summary>Declares a symbol. Returns false when the name is already taken in THIS scope;
     /// the first symbol then stays.
     ///

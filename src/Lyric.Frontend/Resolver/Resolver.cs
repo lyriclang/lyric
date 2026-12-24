@@ -27,13 +27,13 @@ public sealed class Resolver
     private ModuleSymbol? _module;
 
     public Resolver(Compilation comp, SourceManager sm, DiagnosticEngine de, CancellationToken cancellation = default,
-        BindingResult? cachedBinding = null)
+        BindingResult? cachedBinding = null, BindingResult? into = null)
     {
         _comp = comp;
         _de = de;
         _sm = sm;
         _cancellation = cancellation;
-        _binding = new BindingResult(cachedBinding);
+        _binding = into ?? new BindingResult(cachedBinding);
         _importBinder = new ImportBinder(comp, sm, de, ResolveImports, onBinding: null, isLocalScope: false);
     }
 
@@ -244,17 +244,17 @@ public sealed class Resolver
                 {
                     // The alias's own scope holds its parameters, under the module's: the
                     // aliased type and a parameter's default are bound there.
-                    var aliasScope = new SymbolTable(module.Members);
-                    var aliasSymbol = new TypeSymbol(a.Name, TypeSymbolKind.Alias, Vis(a.Visibility), aliasScope, a) { Generics = MakeGenerics(a.Generics) };
+                    var aliasSymbol = TakeType(module, a.Name, TypeSymbolKind.Alias, Vis(a.Visibility), a, a.Generics);
+                    var aliasScope = aliasSymbol.Members;
                     DeclareGenerics(aliasScope, aliasSymbol.Generics);
                     DeclareTop(module, aliasSymbol, a);
                     break;
                 }
                 case FunctionDecl fn:
-                    DeclareTop(module, Fn(fn, fn.Visibility), fn);
+                    DeclareTop(module, Fn(module.Members, fn, fn.Visibility), fn);
                     break;
                 case GlobalBindingDecl g:
-                    DeclareTop(module, new GlobalSymbol(g.Binding.Name, Vis(g.Visibility), g), g);
+                    DeclareTop(module, TakeGlobal(module.Members, g.Binding.Name, Vis(g.Visibility), g), g);
                     break;
                 case ExtendDecl ex: DeclareExtend(module, ex); break;
                 // ImportDecl → Pass 2; ErrorDecl → skip
@@ -426,12 +426,12 @@ public sealed class Resolver
         var methodScope = new SymbolTable(module.Members);
         // The block's own parameters stand in its scope, so the target and every
         // signature may name them.
-        var blockGenerics = MakeGenerics(ex.Generics);
+        var blockGenerics = MakeGenerics(ex, ex.Generics);
         DeclareGenerics(methodScope, blockGenerics);
         var methods = new List<FunctionSymbol>();
         foreach (var fn in ex.Methods)
         {
-            var fsym = Fn(fn, ExtensionWord(ex, fn));
+            var fsym = Fn(methodScope, fn, ExtensionWord(ex, fn));
             fsym.Home = module;
             if (methodScope.TryDeclare(fsym)) methods.Add(fsym);
             else _de.Report(new Diagnostic("LYR-RES0001", Severity.Error, NameSpanOf(fn),
@@ -463,24 +463,24 @@ public sealed class Resolver
 
     private void DeclareType(ModuleSymbol module, string name, TypeSymbolKind kind, Visibility vis, GenericParam[] generics, Decl[] members, Decl decl)
     {
-        var scope = new SymbolTable(module.Members);
-        var ts = new TypeSymbol(name, kind, vis, scope, decl) { Generics = MakeGenerics(generics) };
+        var ts = TakeType(module, name, kind, vis, decl, generics);
+        var scope = ts.Members;
         DeclareGenerics(scope, ts.Generics);
-        scope.TryDeclare(new ImportBindingSymbol("Self", ts, decl)); // 'Self' is the type itself
+        scope.TryDeclare(TakeSelf(scope, ts, decl)); // 'Self' is the type itself
         DeclareTop(module, ts, decl);
         foreach (var m in members)
         {
             switch (m)
             {
-                case FieldDecl f: DeclareMember(module, scope, new FieldSymbol(f.Name, f, Vis(f.Visibility)), f); break;
-                case FunctionDecl fn: DeclareMember(module, scope, Fn(fn, fn.Visibility), fn); break;
-                case AssociatedTypeDecl t: DeclareMember(module, scope, new AssociatedTypeSymbol(t.Name, t), t); break;
+                case FieldDecl f: DeclareMember(module, scope, TakeField(scope, f), f); break;
+                case FunctionDecl fn: DeclareMember(module, scope, Fn(scope, fn, fn.Visibility), fn); break;
+                case AssociatedTypeDecl t: DeclareMember(module, scope, TakeAssociated(scope, t, null), t); break;
 
                 // A 'static let' is a type-bound constant, held as a GlobalSymbol because that is
                 // what it is: an immutable binding without an instance, scoped to the type rather
                 // than to the module.
                 case StaticBindingDecl sb:
-                    DeclareMember(module, scope, new GlobalSymbol(sb.Binding.Name, Vis(sb.Visibility), sb), sb);
+                    DeclareMember(module, scope, TakeGlobal(scope, sb.Binding.Name, Vis(sb.Visibility), sb), sb);
                     break;
             }
         }
@@ -488,36 +488,38 @@ public sealed class Resolver
 
     private void DeclareEnum(ModuleSymbol module, EnumDecl e)
     {
-        var scope = new SymbolTable(module.Members);
-        var ts = new TypeSymbol(e.Name, TypeSymbolKind.Enum, Vis(e.Visibility), scope, e) { Generics = MakeGenerics(e.Generics) };
+        var ts = TakeType(module, e.Name, TypeSymbolKind.Enum, Vis(e.Visibility), e, e.Generics);
+        var scope = ts.Members;
         DeclareGenerics(scope, ts.Generics);
-        scope.TryDeclare(new ImportBindingSymbol("Self", ts, e));
+        scope.TryDeclare(TakeSelf(scope, ts, e));
         DeclareTop(module, ts, e);
-        foreach (var v in e.Variants) DeclareMember(module, scope, new EnumVariantSymbol(v.Name, v), v);
-        foreach (var fn in e.Methods) DeclareMember(module, scope, Fn(fn, fn.Visibility), fn);
-        foreach (var t in e.Types) DeclareMember(module, scope, new AssociatedTypeSymbol(t.Name, t), t);
+        foreach (var v in e.Variants) DeclareMember(module, scope, TakeVariant(scope, v), v);
+        foreach (var fn in e.Methods) DeclareMember(module, scope, Fn(scope, fn, fn.Visibility), fn);
+        foreach (var t in e.Types) DeclareMember(module, scope, TakeAssociated(scope, t, null), t);
         // A constant of the enum, as of a struct or a class: a binding without an instance, in
         // the type's scope.
         foreach (var sb in e.Statics)
-            DeclareMember(module, scope, new GlobalSymbol(sb.Binding.Name, Vis(sb.Visibility), sb), sb);
+            DeclareMember(module, scope, TakeGlobal(scope, sb.Binding.Name, Vis(sb.Visibility), sb), sb);
     }
 
     private void DeclareInterface(ModuleSymbol module, InterfaceDecl i)
     {
-        var scope = new SymbolTable(module.Members);
         // 'Self' in an interface is the conforming type, a type parameter of the interface's own:
         // every use site binds it — the conformance to the implementer, the constraint
         // to the type parameter. In the interface's own bodies it is constrained by the interface
         // itself, so a default reaches its members as through any constraint and is monomorphized
         // per conformer. The constraint stands in no source: the node is made, and bound,
         // here.
-        var generics = MakeGenerics(i.Generics);
+        var ts = TakeType(module, i.Name, TypeSymbolKind.Interface, Vis(i.Visibility), i, i.Generics, withSelf: true);
+        var scope = ts.Members;
+        var generics = ts.Generics;
         var itself = new NamedType([i.Name],
             Array.ConvertAll(generics, g => (TypeNode)new NamedType([g.Name], [], i.NameSpan) { NameSpan = i.NameSpan }),
             i.NameSpan) { NameSpan = i.NameSpan };
-        var self = new GenericParamSymbol("Self", [itself], i);
+        var self = ts.SelfParam!;
+        self.Constraints = [itself];
+        self.Declaration = i;
         scope.TryDeclare(self);
-        var ts = new TypeSymbol(i.Name, TypeSymbolKind.Interface, Vis(i.Visibility), scope, i) { Generics = generics, SelfParam = self };
         self.SelfOf = ts;
         _binding.Bind(itself, ts);
         for (var k = 0; k < generics.Length; k++) _binding.Bind(itself.TypeArguments[k], generics[k]);
@@ -528,15 +530,21 @@ public sealed class Resolver
         // its module's: the interface's defaults call it, nothing else does.
         foreach (var fn in i.Members)
             DeclareMember(module, scope,
-                Fn(fn, fn.IsPrivateHelper ? fn.Visibility : i.Visibility), fn);
-        foreach (var t in i.Types) DeclareMember(module, scope, new AssociatedTypeSymbol(t.Name, t) { Owner = ts }, t);
+                Fn(scope, fn, fn.IsPrivateHelper ? fn.Visibility : i.Visibility), fn);
+        foreach (var t in i.Types) DeclareMember(module, scope, TakeAssociated(scope, t, ts), t);
         // Its constants as visible as the interface, like its members.
         foreach (var sb in i.Statics)
-            DeclareMember(module, scope, new GlobalSymbol(sb.Binding.Name, Vis(i.Visibility), sb), sb);
+            DeclareMember(module, scope, TakeGlobal(scope, sb.Binding.Name, Vis(i.Visibility), sb), sb);
     }
 
-    private FunctionSymbol Fn(FunctionDecl fn, VisibilityWord word) =>
-        new(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { Generics = MakeGenerics(fn.Generics), IsMacro = fn.IsMacro };
+    private FunctionSymbol Fn(object container, FunctionDecl fn, VisibilityWord word)
+    {
+        var symbol = Take(container, "F:" + Sema.NodeText.Skeleton(fn),
+            () => new FunctionSymbol(fn.Name, Vis(word), fn.IsMut, fn, fn.IsStatic) { IsMacro = fn.IsMacro },
+            old => { old.Visibility = Vis(word); old.IsMut = fn.IsMut; old.IsStatic = fn.IsStatic; old.IsMacro = fn.IsMacro; });
+        symbol.Generics = MakeGenerics(symbol, fn.Generics);
+        return symbol;
+    }
 
     /// <summary>
     /// The word a method of an <c>extend</c> block has: in a conformance block, none
@@ -551,14 +559,115 @@ public sealed class Resolver
         : written != VisibilityWord.None ? written
         : block.Visibility;
 
-    private static GenericParamSymbol[] MakeGenerics(GenericParam[] generics)
+    private GenericParamSymbol[] MakeGenerics(object owner, GenericParam[] generics)
     {
         if (generics.Length == 0) return [];
         var result = new GenericParamSymbol[generics.Length];
         for (var i = 0; i < generics.Length; i++)
-            result[i] = new GenericParamSymbol(generics[i].Name, generics[i].Constraints, generics[i]);
+        {
+            var g = generics[i];
+            result[i] = Take(owner, $"g{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => old.Constraints = g.Constraints);
+        }
         return result;
     }
+
+    // --- taking a symbol the module had before, so that it keeps its identity ---
+
+    /// <summary>The symbols a module had, by the table or the symbol they stood in and a key (their kind and name; a function's header too).
+    /// Null on a whole run, where nothing was there before. A symbol taken from it is the same object as before with what it stands for
+    /// given again, so that everything that holds it holds it still.</summary>
+    private Dictionary<(object Container, string Key), Symbol>? _pool;
+
+    private sealed class ContainerKey : IEqualityComparer<(object Container, string Key)>
+    {
+        public bool Equals((object Container, string Key) a, (object Container, string Key) b) => ReferenceEquals(a.Container, b.Container) && a.Key == b.Key;
+        public int GetHashCode((object Container, string Key) k) => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(k.Container), k.Key);
+    }
+
+    /// <summary>Puts what the module declares into the pool: the next declaring takes these symbols again where the same name is declared.</summary>
+    internal void KeepSymbolsOf(ModuleSymbol module)
+    {
+        var pool = _pool = new Dictionary<(object, string), Symbol>(new ContainerKey());
+        void Harvest(SymbolTable table)
+        {
+            foreach (var symbol in table.Symbols)
+            {
+                if (KeyOf(symbol) is { } key) pool.TryAdd((table, key), symbol);
+                switch (symbol)
+                {
+                    case TypeSymbol t when !ReferenceEquals(t.Members, table) && ReferenceEquals(t.Home, module) && t.Declaration is not null:
+                        for (var i = 0; i < t.Generics.Length; i++) pool.TryAdd((t, $"g{i}:{t.Generics[i].Name}"), t.Generics[i]);
+                        Harvest(t.Members);
+                        break;
+                    case FunctionSymbol f:
+                        for (var i = 0; i < f.Generics.Length; i++) pool.TryAdd((f, $"g{i}:{f.Generics[i].Name}"), f.Generics[i]);
+                        break;
+                }
+            }
+        }
+        Harvest(module.Members);
+    }
+
+    private static string? KeyOf(Symbol symbol) => symbol switch
+    {
+        TypeSymbol t when t.Declaration is not null && !ReferenceEquals(t.Members, null) => "T:" + t.Name,
+        FunctionSymbol { Declaration: FunctionDecl d } => "F:" + Sema.NodeText.Skeleton(d),
+        FieldSymbol => "V:" + symbol.Name,
+        GlobalSymbol => "G:" + symbol.Name,
+        AssociatedTypeSymbol => "A:" + symbol.Name,
+        EnumVariantSymbol => "E:" + symbol.Name,
+        GenericParamSymbol { SelfOf: not null } => "Self",
+        ImportBindingSymbol { Name: "Self" } => "Self",
+        _ => null,
+    };
+
+    private T Take<T>(object container, string key, Func<T> make, Action<T> refresh) where T : Symbol
+    {
+        if (_pool is not null && _pool.Remove((container, key), out var old) && old is T taken)
+        {
+            refresh(taken);
+            return taken;
+        }
+        return make();
+    }
+
+    private TypeSymbol TakeType(ModuleSymbol module, string name, TypeSymbolKind kind, Visibility vis, Decl decl, GenericParam[] generics, bool withSelf = false)
+    {
+        TypeSymbol? ts = null;
+        if (_pool is not null && _pool.Remove((module.Members, "T:" + name), out var old) && old is TypeSymbol { Kind: not TypeSymbolKind.Builtin } taken
+            && (taken.SelfParam is not null) == withSelf)
+        {
+            taken.Members.Clear();
+            taken.Kind = kind;
+            taken.Visibility = vis;
+            taken.Declaration = decl;
+            ts = taken;
+        }
+        if (ts is null)
+        {
+            var scope = new SymbolTable(module.Members);
+            ts = withSelf
+                ? new TypeSymbol(name, kind, vis, scope, decl) { SelfParam = new GenericParamSymbol("Self", [], decl) }
+                : new TypeSymbol(name, kind, vis, scope, decl);
+        }
+        ts.Generics = MakeGenerics(ts, generics);
+        return ts;
+    }
+
+    private ImportBindingSymbol TakeSelf(SymbolTable scope, TypeSymbol ts, Node decl) =>
+        Take(scope, "Self", () => new ImportBindingSymbol("Self", ts, decl), old => old.Declaration = decl);
+
+    private FieldSymbol TakeField(SymbolTable scope, FieldDecl f) =>
+        Take(scope, "V:" + f.Name, () => new FieldSymbol(f.Name, f, Vis(f.Visibility)), old => { old.Declaration = f; old.Visibility = Vis(f.Visibility); });
+
+    private GlobalSymbol TakeGlobal(SymbolTable scope, string name, Visibility vis, Node decl) =>
+        Take(scope, "G:" + name, () => new GlobalSymbol(name, vis, decl), old => { old.Declaration = decl; old.Visibility = vis; });
+
+    private AssociatedTypeSymbol TakeAssociated(SymbolTable scope, AssociatedTypeDecl t, TypeSymbol? owner) =>
+        Take(scope, "A:" + t.Name, () => new AssociatedTypeSymbol(t.Name, t) { Owner = owner }, old => old.Refill(t, owner));
+
+    private EnumVariantSymbol TakeVariant(SymbolTable scope, EnumVariant v) =>
+        Take(scope, "E:" + v.Name, () => new EnumVariantSymbol(v.Name, v), old => old.Refill(v));
 
     // Type parameters go into the member and signature scope so `T` resolves. A collision with a
     // member name is reported by TryDeclare later; a repeated parameter in the list itself is

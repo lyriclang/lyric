@@ -783,6 +783,36 @@ public sealed class Compilation
         return null;
     }
 
+    /// <summary>
+    /// Gives a module a tree whose declarations may differ and declares it again, by the phases of one module for this module alone.
+    /// A symbol of the module that the new tree declares under the same name (a function: with the same header) is the same object
+    /// afterwards, given the new declaration; what holds it holds it still. The symbols of names that are gone are left
+    /// behind in what held them, and new names get new symbols. The old tree's bindings are dropped; the new tree's are made.
+    /// </summary>
+    /// <param name="parsed">The module read from the new text, with the file id the module has.</param>
+    /// <param name="keepSymbols">Whether the symbols are kept (false: every symbol of the module is made anew, which is what a test of the
+    /// kept ones compares with).</param>
+    public void Redeclare(ModuleSymbol module, Module parsed, BindingResult binding, bool keepSymbols = true, CancellationToken cancellation = default)
+    {
+        var resolver = new Resolver(this, _sm, _de, cancellation, null, into: binding);
+        if (keepSymbols) resolver.KeepSymbolsOf(module);
+        var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Node>([_asts[module], _loaded[module]]);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (!gone.Add(n)) continue;
+            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
+        }
+        binding.Unbind(gone);
+        Extensions.RemoveFrom(module);
+        module.Members.Clear();
+        module.Declaration = parsed;
+        _asts[module] = parsed;
+        _loaded[module] = parsed;
+        resolver.Run(new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance) { module });
+    }
+
     private static TypeNode[]? InterfacesOf(Decl decl) => decl switch
     {
         StructDecl s => s.Interfaces,
