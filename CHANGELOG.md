@@ -47,6 +47,9 @@ bytecode format, the command line and the embedding API. Compiler internals are 
 
 ### Fixed
 
+- **`comptime` of a call about a type parameter is an error, not a compiler crash:** `comptime sizeOf<T>()`, or a
+  generic helper called with `T`, inside a generic function ended with `LYR-ICE0002`. A site is evaluated once, not for
+  each instance, so it is now `LYR-SEM0100` at the call; without `comptime` the call does what it says.
 - **`?.` calls a method that returns nothing:** `counter?.reset();` ended in `LYR-ICE0002`. The method is called when
   there is a value, its arguments evaluated only then. Where the call stands as a value it is a `?void`, which says
   whether there was one, as the specification has it.
