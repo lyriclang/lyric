@@ -51,6 +51,11 @@ bytecode format, the command line and the embedding API. Compiler internals are 
   there is a value, its arguments evaluated only then. Where the call stands as a value it is a `?void`, which says
   whether there was one, as the specification has it.
 
+- **`bindgen` no longer writes a packed or over-aligned struct as an ordinary one:** `#pragma pack`,
+  `__attribute__((packed))` and `aligned(…)` were lost, and the binding read and wrote the fields at other places than
+  C's. A struct whose size, alignment or field offsets for the target differ from those of its `@Layout(C)` struct is
+  now left out and listed with the reason; a pointer to it stays a `?Ptr<void>`. A program that used such a struct no
+  longer compiles. Translating them is separate work.
 - **Optimized builds no longer assume that memory is read through the type it was written with:** every C unit of
   every profile and target — the program's, the runtime's, a package's own C — is now compiled with
   `-fno-strict-aliasing`. `Ptr.cast` reads and writes the same memory as another type, and so does a byte buffer

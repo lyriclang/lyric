@@ -26,7 +26,7 @@ public sealed record Bound(string Text, IReadOnlyList<string> Read, IReadOnlyLis
 public static partial class Bindgen
 {
     /// <summary>The generator's own version: a module it made is made anew when it changes.</summary>
-    public const string Version = "1";
+    public const string Version = "2";
 
     /// <summary>As long as the build gives one run of the C compiler (<see cref="CBuild.Limit"/>): zig's
     /// first look at another target's headers, on a machine under load, took more than two minutes.</summary>
@@ -97,9 +97,36 @@ public static partial class Bindgen
         bool Ours(string? file) => file is not null && (Path.GetFullPath(file) is var full) && (full == header || full.StartsWith(below, StringComparison.Ordinal));
         using var json = JsonDocument.Parse(tree.Stdout);
         var writer = new Writer(target, below);
-        writer.Read(json.RootElement, Ours);
+        writer.Read(json.RootElement, Ours, probe => Refused(compiler, flags, header, probe));
         writer.ReadMacros(macros, read.Where(Ours).Select(Path.GetFullPath).Distinct().ToList());
         return new Bound(writer.Module(shown, target, version), read.Select(Path.GetFullPath).Distinct().ToList(), writer.Left);
+    }
+
+    /// <summary>The lines of <paramref name="probe"/>, a C file that includes the header, which the
+    /// C compiler refuses for the target, and whether it refused each as a claim that does not hold.
+    /// An error anywhere else is the toolchain's probe failing, said as the header's finding.</summary>
+    private static Dictionary<int, bool> Refused(CCompiler compiler, IReadOnlyList<string> flags, string header, string probe)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"lyric-bindgen-{Environment.ProcessId}-{Guid.NewGuid():N}.c");
+        try
+        {
+            File.WriteAllText(file, $"#include \"{header.Replace('\\', '/')}\"\n{probe}");
+            var run = Compiler(compiler, [.. flags, "-ferror-limit=0", "-fsyntax-only", file], header);
+            var refused = new Dictionary<int, bool>();
+            var name = Path.GetFileName(file);
+            foreach (var line in run.Stderr.Split('\n'))
+            {
+                if (!line.Contains("error:", StringComparison.Ordinal) || line.Contains("FileNotFound", StringComparison.Ordinal)) continue;
+                var at = ProbeError().Match(line);
+                if (!at.Success || !line.Contains(name, StringComparison.Ordinal))
+                    throw new BindgenException($"{compiler.Name} did not check the layouts of {header}: {line.Trim()}");
+                // the include is line 1, so the probe's first line is the file's second
+                var number = int.Parse(at.Groups["line"].Value, CultureInfo.InvariantCulture) - 2;
+                refused[number] = line.Contains("static", StringComparison.Ordinal) && refused.GetValueOrDefault(number, true);
+            }
+            return refused;
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
     }
 
     /// <summary>The files a make rule names after its colon.</summary>
@@ -244,11 +271,15 @@ public static partial class Bindgen
 
         private readonly List<Declaration> _declarations = [];
 
-        private sealed record Record(string Name, string File, int Line, List<(string Name, string Type, bool Bits)>? Fields, bool Union);
+        /// <param name="Tagged">Whether C names it <c>struct Name</c>; else a typedef gave it the name.</param>
+        private sealed record Record(string Name, string File, int Line, List<(string Name, string Type, bool Bits)>? Fields, bool Union, bool Tagged);
+
+        /// <summary>The structs whose layout in C is not the one their fields give, by C name: why.</summary>
+        private readonly Dictionary<string, string> _laidOut = new(StringComparer.Ordinal);
 
         private sealed record Declaration(string Kind, string Name, string File, int Line, JsonElement Node);
 
-        public void Read(JsonElement unit, Func<string?, bool> ours)
+        public void Read(JsonElement unit, Func<string?, bool> ours, Func<string, Dictionary<int, bool>> refused)
         {
             if (!unit.TryGetProperty("inner", out var inner)) return;
             // anonymous structs and enums named by their typedef: the tag's id to the name
@@ -285,7 +316,7 @@ public static partial class Bindgen
                     }
                     // a declaration without its fields does not undo one with them
                     if (fields is not null || !_structs.ContainsKey(name))
-                        _structs[name] = new Record(name, d.File, d.Line, fields, union);
+                        _structs[name] = new Record(name, d.File, d.Line, fields, union, d.Name.Length > 0);
                 }
                 if (d.Kind == "EnumDecl" && name.Length > 0)
                 {
@@ -295,17 +326,124 @@ public static partial class Bindgen
                     _enums[name] = type;
                 }
             }
-            // a struct is written where each of its fields is: a struct of a struct left out is left
-            // out too, until nothing changes
+            LeaveOut();
+            CheckLayouts(refused);
+            LeaveOut();
+            foreach (var d in _declarations) Write(d, named);
+        }
+
+        /// <summary>A struct is written where each of its fields is: a struct of a struct left out is
+        /// left out too, until nothing changes.</summary>
+        private void LeaveOut()
+        {
             bool changed;
             do
             {
                 changed = false;
                 foreach (var record in _structs.Values)
                     if (!_missing.Contains(record.Name) && record.Fields is not null && StructWhy(record) is not null)
-                        changed = _missing.Add(record.Name);
+                        changed |= _missing.Add(record.Name);
             } while (changed);
-            foreach (var d in _declarations) Write(d, named);
+        }
+
+        /// <summary>
+        /// Asks C whether each struct to be written is laid out as <c>@Layout(C)</c> lays out its
+        /// fields: a struct of the same mapped types is declared beside the header's, and size,
+        /// alignment and every field's offset compared. A packed struct, a raised alignment and
+        /// whatever else moves a field differ, and such a struct is left out — the module would read
+        /// and write at the wrong places.
+        /// </summary>
+        private void CheckLayouts(Func<string, Dictionary<int, bool>> refused)
+        {
+            // a struct after the structs it holds by value
+            var order = new List<Record>();
+            var mirrors = new Dictionary<string, int>(StringComparer.Ordinal);
+            var fields = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            void Declare(Record record)
+            {
+                if (record.Fields is null || _missing.Contains(record.Name) || fields.ContainsKey(record.Name)) return;
+                var shapes = new List<string>();
+                fields.Add(record.Name, shapes);
+                foreach (var (_, type, _) in record.Fields)
+                    shapes.Add(Shape(Parse(type)!, held =>
+                    {
+                        Declare(_structs[held]);
+                        return $"struct lyr_mirror_{mirrors[held]}";
+                    }));
+                mirrors.Add(record.Name, order.Count);
+                order.Add(record);
+            }
+            foreach (var record in _structs.Values) Declare(record);
+            if (order.Count == 0) return;
+
+            var probe = new StringBuilder("#include <stdint.h>\n");
+            var lines = 1;
+            var of = new List<(int Last, Record Record)>();
+            foreach (var record in order)
+            {
+                var mirror = $"struct lyr_mirror_{mirrors[record.Name]}";
+                var spelled = record.Tagged ? $"struct {record.Name}" : record.Name;
+                var shapes = fields[record.Name];
+                var holds = new List<string> { $"sizeof({mirror}) == sizeof({spelled})", $"_Alignof({mirror}) == _Alignof({spelled})" };
+                probe.Append(mirror).Append(" {");
+                for (var i = 0; i < shapes.Count; i++)
+                {
+                    probe.Append($" __typeof__({shapes[i]}) f{i};");
+                    holds.Add($"__builtin_offsetof({mirror}, f{i}) == __builtin_offsetof({spelled}, {record.Fields![i].Name})");
+                }
+                // C has no empty struct of its own: one a header declares is GNU C's, of no size
+                if (shapes.Count == 0) probe.Append(" uint8_t lyr_unit;");
+                probe.Append(" };\n");
+                probe.Append($"_Static_assert({string.Join(" && ", holds)}, \"layout\");\n");
+                lines += 2;
+                of.Add((lines - 1, record));
+            }
+
+            foreach (var (line, claim) in refused(probe.ToString()))
+            {
+                var record = of.FirstOrDefault(r => line <= r.Last).Record
+                             ?? throw new BindgenException("the C compiler refused a line of the layout check that declares no struct");
+                _missing.Add(record.Name);
+                _laidOut.TryAdd(record.Name, claim
+                    ? "C does not lay it out as '@Layout(C)' lays out its fields — it is packed, or its alignment raised"
+                    : "C's layout of it could not be checked");
+            }
+        }
+
+        /// <summary>The C type of the same size and alignment as the Lyric type a field of
+        /// <paramref name="type"/> is written as.</summary>
+        private string Shape(CType type, Func<string, string> held)
+        {
+            switch (type)
+            {
+                case CType.Array array:
+                {
+                    var length = 1L;
+                    CType element = array;
+                    while (element is CType.Array inner) { length *= inner.Length; element = inner.Of; }
+                    return $"__typeof__({Shape(element, held)})[{length}]";
+                }
+                case CType.Pointer:
+                    return "void *";
+            }
+            var name = ((CType.Named)type).Name;
+            if (Scalar(name) is { } scalar) return Spelled(scalar);
+            if (name.StartsWith("struct ", StringComparison.Ordinal)) return held(name[7..]);
+            if (name.StartsWith("enum ", StringComparison.Ordinal))
+                return _enums.TryGetValue(name[5..], out var of) ? Shape(Parse(of)!, held) : "int32_t";
+            if (Fixed(name) is { } known) return Spelled(known);
+            return Shape(Parse(_typedefs[name].Type)!, held);
+
+            static string Spelled(string lyric) => lyric switch
+            {
+                "float32" => "float",
+                "float" => "double",
+                "bool" => "_Bool",
+                "int" => "int64_t",
+                "uint" => "uint64_t",
+                "char" => "uint32_t",
+                _ => lyric + "_t",
+            };
         }
 
         private static IEnumerable<JsonElement> Children(JsonElement node) =>
@@ -398,7 +536,7 @@ public static partial class Bindgen
             if (_missing.Contains(record.Name))
             {
                 Left.Add(new LeftOut(record.Union ? $"union {record.Name}" : $"struct {record.Name}", record.File, record.Line,
-                    StructWhy(record) ?? "a struct it holds is left out"));
+                    _laidOut.GetValueOrDefault(record.Name) ?? StructWhy(record) ?? "a struct it holds is left out"));
                 return;
             }
             var text = new StringBuilder($"@Layout(C)\npub struct {Name(record.Name)} {{\n");
@@ -752,6 +890,9 @@ public static partial class Bindgen
 
     [GeneratedRegex(@"^\s*#\s*define\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)")]
     private static partial Regex DefineLine();
+
+    [GeneratedRegex(@":(?<line>[0-9]+):[0-9]+: error:")]
+    private static partial Regex ProbeError();
 
     [GeneratedRegex(@"^\(?\s*(?<minus>-)?\s*(?<digits>0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)(?<suffix>[uU]?[lL]{0,2}|[lL]{1,2}[uU])\s*\)?$")]
     private static partial Regex IntegerLiteral();
