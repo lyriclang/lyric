@@ -1,0 +1,13 @@
+// A module-level binding of a fixed size takes its elements from the annotation, as a local one
+// does: the literal was an 'int[]' and did not fit.
+import std.io { println };
+
+let table: int[4] = [1, 2, 3, 4];
+let small: uint8[2] = [1, 2];
+let nested: int[2][2] = [[1, 2], [3, 4]];
+var counts: int32[3] = [0, 0, 0];
+
+fn main(): void {
+    counts[1] = 7;
+    println(f"{table[0] + table[3]} {table.length()} {small[1]} {nested[1][0]} {counts[1]}");
+}
