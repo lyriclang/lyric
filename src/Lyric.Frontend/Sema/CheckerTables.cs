@@ -191,6 +191,7 @@ public static class CheckerTables
         new("Compilation", "CancelledHome", TableClass.Constant, false, "static initializer."),
         new("ExtensionRegistry", "_blocks", TableClass.Program, true, "every block of the program in one position-indexed list; Resolver adds per module but inline-array blocks are made in core for other modules, and Withdraw (checker) removes implicit blocks program-wide."),
         new("ExtensionRegistry", "_byTarget", TableClass.Cache, false, "index over _blocks, rebuilt by BuildIndex after every Add/Withdraw."),
+        new("ExtensionRegistry", "_withdrawn", TableClass.Program, false, "the implicit blocks a check took back (Withdraw), kept so that the next check of their module tries them again (Reinstate); a module declared again or taken out drops its own (RemoveFromExcept, RemoveFrom), and its fresh implicit blocks are tried anew."),
         new("ExtensionRegistry", "_blockOf", TableClass.Cache, false, "index over _blocks, rebuilt by BuildIndex."),
         new("ExtensionBlock", "FixationBindings", TableClass.Module, false, "per-block, set while checking the block (Declarations); its owner is block.Module."),
         new("ExtensionBlock", "Generics", TableClass.Module, false, "per-block, from its declaration."),
