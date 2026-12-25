@@ -117,6 +117,60 @@ public class IncrementalCostTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine(report.ToString());
     }
 
+    /// <summary>
+    /// How many modules an edit of the interface of each own module can reach, by the edges the check has had so far (what the checked
+    /// expressions touch and what the fingerprints name) and by those with the types the declarations name: directly and along the chain of
+    /// dependents, and how many modules would make the check give up for being more than half of the program.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void The_modules_an_edit_of_an_interface_reaches_with_the_edges_of_declarations(string package)
+    {
+        var project = PackageProofTests.OpenForTests(package);
+        var report = new StringBuilder();
+        var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+        {
+            CheckAgain = (comp, binding, de, types) =>
+            {
+                var own = comp.Modules.Where(m => !comp.IsCached(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)).ToArray();
+                var bound = ModuleFingerprint.BoundModules(comp, binding);
+                var before = own.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, comp, binding, types));
+                var after = own.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, comp, binding, types, bound[m.FullName]));
+                var total = comp.Modules.Count;
+                (int Direct, int Chain) Reach(Dictionary<string, IReadOnlyCollection<string>> edges, string from)
+                {
+                    var direct = own.Count(m => m.FullName != from && edges[m.FullName].Contains(from));
+                    var seen = new HashSet<string> { from };
+                    var work = new Queue<string>([from]);
+                    while (work.Count > 0)
+                    {
+                        var at = work.Dequeue();
+                        foreach (var m in own)
+                            if (!seen.Contains(m.FullName) && edges[m.FullName].Contains(at)) { seen.Add(m.FullName); work.Enqueue(m.FullName); }
+                    }
+                    return (direct, seen.Count - 1);
+                }
+                var rows = own.Select(m => (m.FullName, Old: Reach(before, m.FullName), New: Reach(after, m.FullName))).ToArray();
+                report.AppendLine($"modules {total}, own {own.Length}, half {total / 2}");
+                foreach (var (label, pick) in new (string, Func<(string Name, (int Direct, int Chain) Old, (int Direct, int Chain) New), (int Direct, int Chain)>)[]
+                    { ("before", r => r.Old), ("after", r => r.New) })
+                {
+                    var direct = rows.Select(r => pick(r).Direct).Order().ToArray();
+                    var chain = rows.Select(r => pick(r).Chain).Order().ToArray();
+                    report.AppendLine($"{label}: direct dependents median {direct[direct.Length / 2]}, max {direct[^1]}; along the chain median {chain[chain.Length / 2]}, "
+                        + $"max {chain[^1]}; give up when the first change reaches them (1 + chain > half): {chain.Count(c => 1 + c > total / 2)} of {rows.Length}; "
+                        + $"(direct > half): {direct.Count(c => 1 + c > total / 2)}");
+                }
+                foreach (var r in rows.OrderByDescending(r => r.New.Chain).Take(5))
+                    report.AppendLine($"  most reached: {r.FullName}: direct {r.Old.Direct} -> {r.New.Direct}, chain {r.Old.Chain} -> {r.New.Chain}");
+                return types;
+            },
+        };
+        var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+        Assert.True(result.Ir is not null);
+        output.WriteLine(report.ToString());
+    }
+
     /// <summary>Which messages stand in a module's file without a home, by code: what keeps the module from being taken in place.</summary>
     [Theory]
     [MemberData(nameof(Packages))]
