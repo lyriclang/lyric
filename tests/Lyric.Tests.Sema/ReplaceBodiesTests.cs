@@ -484,4 +484,29 @@ public class ReplaceBodiesTests
         }
         Assert.Equal(Said(Build(Chain.Select(c => c.Name == "lib" ? (c.Name, texts[^1]) : c).ToArray())), Said(b));
     }
+
+    private static string PrintOf(Built b, string module) => ModuleFingerprint.Text(b.Module(module), b.Binding, b.Types, "t");
+
+    /// <summary>What a check of a module depends on is written the same whether the module was checked whole or its edit was taken in place: a
+    /// conformance the resolver synthesizes (it writes a block for it and takes it off the list the type names) is not lost or found again.</summary>
+    [Theory]
+    [InlineData("a comment", "\n// typed\n")]
+    [InlineData("a body", "\npub fn zz(): int { return 1; }\n")]
+    public void The_fingerprint_of_a_module_after_an_edit_is_the_one_a_fresh_check_gives(string what, string added)
+    {
+        (string, string)[] program =
+        [
+            ("lib", "pub struct P :: Equatable { pub x: int }\npub fn f(a: int): int {\n    return a;\n}\n"),
+            ("use", "import app.lib { P, f };\npub fn u(): int {\n    return f(1);\n}\n"),
+        ];
+        var b = Build(program);
+        var before = PrintOf(b, "lib");
+        var text = program[0].Item2 + added;
+        var done = Edit(b, "lib", text);
+        Assert.Null(done.Refused);
+        var fresh = Build([("lib", text), program[1]]);
+        Assert.Equal(PrintOf(fresh, "lib"), PrintOf(b, "lib"));
+        Assert.Equal(PrintOf(fresh, "use"), PrintOf(b, "use"));
+        Assert.Equal(before.Split('\n').Where(l => !l.Contains("zz")), PrintOf(b, "lib").Split('\n').Where(l => !l.Contains("zz")));
+    }
 }

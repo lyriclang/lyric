@@ -778,7 +778,8 @@ public sealed class Compilation
         foreach (var (taken, given) in documented)
             if (Documentation.Of(taken) is { } doc) Documentation.Record(given, doc);
         Documentation.Forget(gone);
-        module.Declaration = fresh;
+        // the symbol stands for the tree as it was read, with the conformances the resolver took off the lists: the tree a whole check leaves there
+        module.Declaration = parsed;
         _asts[module] = fresh;
         _loaded[module] = parsed;
         return null;
