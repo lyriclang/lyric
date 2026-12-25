@@ -1069,6 +1069,7 @@ public sealed class AnalysisService : IDisposable
             using (await carried.Lock.ReadAsync(token).ConfigureAwait(false))
             {
                 if (carried.Generation != done.Generation) return;
+                InPlaceStage?.Invoke("tail-running", token);
                 fork = carried.Diagnostics.Fork();
                 times = await Task.Run(() => SourceCompiler.FinishAgain(done.Model, carried.Sources, fork, options, carried.Seed, warnings: true),
                     CancellationToken.None).ConfigureAwait(false);
@@ -1115,6 +1116,18 @@ public sealed class AnalysisService : IDisposable
             if (_carried.TryGetValue(unitKey, out var now) && ReferenceEquals(now, carried)) _carried.TryRemove(unitKey, out _);
             await SafeLogAsync("the model is not kept: what is said after the check failed: " + e.Message, MessageType.Log).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Where <paramref name="old"/> and <paramref name="text"/> differ: what stands before <c>start</c> and after <c>oldEnd</c> (in the old
+    /// text) is the same in both, and the new text is longer by <c>delta</c>.</summary>
+    internal static (int Start, int OldEnd, int Delta) ChangedStretch(string old, string text)
+    {
+        var start = 0;
+        var most = Math.Min(old.Length, text.Length);
+        while (start < most && old[start] == text[start]) start++;
+        var tail = 0;
+        while (tail < most - start && old[old.Length - 1 - tail] == text[text.Length - 1 - tail]) tail++;
+        return (start, old.Length - tail, text.Length - old.Length);
     }
 
     /// <summary>Done when the work after the check of the last edit taken in the model of the package of <paramref name="path"/> is; for tests.</summary>
@@ -1463,6 +1476,8 @@ public sealed class AnalysisService : IDisposable
         _carried.TryRemove(unitKey, out _);
         void Not(string why) => _ = SafeLogAsync("the model of " + Path.GetFileName(unitKey) + " is not kept: " + why, MessageType.Log);
         if (result.Model is not { } model) { Not("there is none"); return; }
+        // requests and what is said after an edit read the model at once: what reading it would fill is filled now
+        model.Types.FreezeModules();
         // a program that expands macros is made of trees the macros wrote: an edit is not taken in the model of one
         if (MacroExpander.Sites(model.Compilation).Count > 0) { Not("the program expands macros"); return; }
         var modules = new Dictionary<string, ModuleSymbol>(DocumentUri.PathComparer);
@@ -1511,6 +1526,13 @@ public sealed class AnalysisService : IDisposable
         string? refusal = null;
         var untouched = true;
         Exception? failed = null;
+        carried.Types.ThawModules();
+        var before = new Dictionary<FileId, string>();
+        foreach (var (_, edited, _) in texts)
+        {
+            var editedFile = carried.Compilation.AstOf(edited).Span.File;
+            before[editedFile] = carried.Sources.GetText(editedFile);
+        }
         try
         {
             await Task.Run(() =>
@@ -1534,6 +1556,7 @@ public sealed class AnalysisService : IDisposable
                 _carried.TryRemove(unitKey, out _);
                 foreach (var path in roots) _lastGood.TryRemove(path, out _);
             }
+            else carried.Types.FreezeModules();
             // an edit that was refused before the model was changed leaves it and what it says of places as they were: the package is compiled
             // whole and the model that comes of that replaces it
             InPlaceStage?.Invoke("refused", token);
@@ -1541,12 +1564,15 @@ public sealed class AnalysisService : IDisposable
         }
         InPlaceStage?.Invoke("applied", token);
         carried.Generation++;
+        carried.Types.FreezeModules();
         // what the warnings and the sites said at places of an edited file stands at places of the old text: it is said again after the check
-        foreach (var (_, edited, _) in texts)
+        foreach (var (_, edited, text) in texts)
         {
             var editedFile = carried.Compilation.AstOf(edited).Span.File;
-            carried.Diagnostics.TakeBackLayerIn(Semantics.WarningLayer, editedFile);
-            carried.Diagnostics.TakeBackLayerIn(SourceCompiler.TailLayer, editedFile);
+            // the messages the edit did not touch stay, moved with the text, until what is said after the check replaces them: they do not vanish
+            // at a keystroke and come back seconds later
+            var (start, oldEnd, delta) = ChangedStretch(before[editedFile], text);
+            carried.Diagnostics.MoveLayersIn([Semantics.WarningLayer, SourceCompiler.TailLayer], editedFile, start, oldEnd, delta);
         }
         var checkedIn = clock.ElapsedMilliseconds;
         clock.Restart();

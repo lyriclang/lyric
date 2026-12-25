@@ -40,6 +40,33 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
+    /// <summary>What an edit of <paramref name="file"/> does to what was said under <paramref name="layers"/>: the text from <paramref name="start"/>
+    /// to <paramref name="oldEnd"/> was replaced by one longer by <paramref name="delta"/>. A message with a place in that stretch goes (it is said
+    /// again); one with its places before it stays, and one with places after it stays, moved by <paramref name="delta"/>, so that what was said does
+    /// not vanish while it is said again. Says how many went.</summary>
+    public int MoveLayersIn(IReadOnlyCollection<string> layers, FileId file, int start, int oldEnd, int delta)
+    {
+        var gone = 0;
+        bool Hit(Span s) => s.File == file && s.Start <= oldEnd && s.End >= start;
+        Span Move(Span s) => s.File == file && s.Start > oldEnd ? new Span(s.File, s.Start + delta, s.End + delta) : s;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+        {
+            if (_layers[i] is not { } layer || !layers.Contains(layer)) continue;
+            var d = _diagnostics[i];
+            var hit = Hit(d.Span)
+                || (d.Labels?.Any(l => Hit(l.Span)) ?? false)
+                || (d.Notes?.Any(n => Hit(n.Location) || (n.Fix is { } f && Hit(f.Span))) ?? false);
+            if (hit) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); gone++; continue; }
+            var moved = d with
+            {
+                Span = Move(d.Span),
+                Notes = d.Notes?.Select(n => n with { Location = Move(n.Location), Fix = n.Fix is { } f ? f with { Span = Move(f.Span) } : null }).ToList(),
+            };
+            _diagnostics[i] = moved with { Labels = d.Labels?.Select(l => l with { Span = Move(l.Span) }).ToList() };
+        }
+        return gone;
+    }
+
     /// <summary>An engine that says what this one says now and is its own from here on: a pass that reads a program that is not changed meanwhile
     /// says what it says into the copy, and <see cref="Adopt"/> gives it back.</summary>
     public DiagnosticEngine Fork()

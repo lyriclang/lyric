@@ -204,6 +204,36 @@ internal sealed class ModuleIndex
 
     public void Use(Compilation compilation) => _compilation = compilation;
 
+    // set where the index is filled for every module and file and read from by several threads: a read then writes nothing
+    private volatile bool _frozen;
+
+    /// <summary>Fills the container of every module and the place of every file now there is, and from here on a read writes nothing, so that
+    /// requests and the work after a check can ask it at once.</summary>
+    public void Freeze()
+    {
+        if (_compilation is null) return;
+        _frozen = false;
+        var byFile = new Dictionary<FileId, ModuleSymbol>();
+        foreach (var module in _compilation.Modules)
+        {
+            For(module);
+            byFile.TryAdd(_compilation.AstOf(module).Span.File, module);
+        }
+        var count = _compilation.Sources.FileCount;
+        if (count + 1 > _byFile.Length) Array.Resize(ref _byFile, count + 1);
+        Array.Clear(_byFile);
+        for (var at = 1; at <= count; at++)
+        {
+            var written = new FileId(at);
+            for (var hops = 0; hops < 16 && _compilation.Sources.OriginOf(written) is { } made; hops++) written = made.At.File;
+            _byFile[at] = byFile.TryGetValue(written, out var owner) ? For(owner) : _unplaced;
+        }
+        _frozen = true;
+    }
+
+    /// <summary>Lets the index be written again, where a check is about to change what it stands on.</summary>
+    public void Thaw() => _frozen = false;
+
     /// <summary>How many nodes of bodies parsed again for another module than their file's are registered. The map lives
     /// and dies with the result.</summary>
     public int ReparsedNodes => _reparsed.Count;
@@ -295,9 +325,12 @@ internal sealed class ModuleIndex
         foreach (var module in _compilation.Modules)
             if (_compilation.AstOf(module).Span.File == written)
             {
+                // read by several threads: what is not in the index is not put there
+                if (_frozen) return _byModule.TryGetValue(module, out var known) ? known : _unplaced;
                 found = For(module);
                 break;
             }
+        if (_frozen) return found;
         if (file.Value >= _byFile.Length) Array.Resize(ref _byFile, Math.Max(file.Value + 1, _byFile.Length * 2));
         _byFile[file.Value] = found;
         return found;

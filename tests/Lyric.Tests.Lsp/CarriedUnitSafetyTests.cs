@@ -240,6 +240,19 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         }
         var carried = await Last(true);
         var whole = await Last(false);
+        // what is said after the check puts no text into the sources that requests read: edits do not make them grow
+        var documents2 = new DocumentStore();
+        using var counted = Service(documents2);
+        await Open(counted, documents2, lib, Lib0, limit.Token);
+        await Open(counted, documents2, main, Main0, limit.Token);
+        await counted.TailOf(main).WaitAsync(limit.Token);
+        var files = counted.CarriedFor(main)!.Sources.FileCount;
+        for (var v = 2; v < 8; v++)
+        {
+            await Edit(counted, documents2, main, v, edited + "// " + v + "\n", limit.Token);
+            await counted.TailOf(main).WaitAsync(limit.Token);
+        }
+        Assert.Equal(files, counted.CarriedFor(main)!.Sources.FileCount);
         Assert.Contains(carried, d => d.Message.Contains("zz"));
         Assert.Equal(whole, carried);
     }
@@ -256,11 +269,11 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         var begun = 0;
         service = Service(documents, (stage, token) =>
         {
-            if (stage != "tail-begin" || Interlocked.Increment(ref begun) != 1) return;
-            // the tail of the first edit is running; a second edit comes
+            if (stage != "tail-running" || Interlocked.Increment(ref begun) != 1) return;
+            // the tail of the first edit holds its read lease; a second edit comes, and has to be let through: the tail is withdrawn
             var next = documents.Set(DocumentUri.FromFilePath(main), 3, Main0.Replace("return f(p);", "let zz = 1;\n    return f(p);"))!;
             service!.Schedule(next);
-            withdrawn = SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(30));
+            withdrawn = SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(20));
         }, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
         using var _ = service;
         await Open(service, documents, lib, Lib0, limit.Token);
@@ -312,5 +325,85 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
                     Assert.False(message.TryGetProperty("error", out var error), "a request after edit " + v + " was answered with an error: " + error);
             }
         }
+    }
+
+    [Fact]
+    public async Task Requests_asked_at_once_while_what_is_said_after_the_check_runs_are_answered_as_without_it()
+    {
+        var (lib, main) = Package();
+        var libUri = DocumentUri.FromFilePath(lib);
+        var mainUri = DocumentUri.FromFilePath(main);
+        async Task<List<string>> Run(bool carry)
+        {
+            await using var harness = new ServerHarness(new Lyric.Lsp.LspServerOptions { Debounce = TimeSpan.FromMilliseconds(30), CarryModels = carry });
+            await harness.InitializeAsync();
+            await harness.NotifyAsync(LspMethods.DidOpen, JsonSerializer.Serialize(new { textDocument = new { uri = libUri, languageId = "lyric", version = 1, text = Lib0 } }));
+            await harness.NotifyAsync(LspMethods.DidOpen, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri, languageId = "lyric", version = 1, text = Main0 } }));
+            var answers = new List<string>();
+            for (var v = 2; v <= 13; v++)
+            {
+                await harness.NotifyAsync(LspMethods.DidChange, JsonSerializer.Serialize(new
+                {
+                    textDocument = new { uri = mainUri, version = v },
+                    contentChanges = new[] { new { text = Main0.Replace("return f(p);", "return f(p) + " + v + ";") } },
+                }));
+                var asked = new Dictionary<int, string>();
+                for (var k = 0; k < 4; k++)
+                {
+                    asked[await harness.RequestAsync(LspMethods.Hover, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri }, position = new { line = 3, character = 11 } }))] = "hover" + k;
+                    asked[await harness.RequestAsync(LspMethods.SemanticTokensFull, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri } }))] = "tokens" + k;
+                    asked[await harness.RequestAsync(LspMethods.Completion, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri }, position = new { line = 3, character = 11 } }))] = "completion" + k;
+                }
+                using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                var got = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                while (got.Count < asked.Count)
+                {
+                    var message = await harness.ReceiveAsync().WaitAsync(bound.Token).ConfigureAwait(false);
+                    if (message.TryGetProperty("method", out _) || !message.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number) continue;
+                    if (!asked.TryGetValue(id.GetInt32(), out var name)) continue;
+                    Assert.False(message.TryGetProperty("error", out var error), name + " after edit " + v + " was answered with an error: " + error);
+                    got[name] = message.TryGetProperty("result", out var result) ? result.GetRawText() : "";
+                }
+                // the four of a kind were asked the same thing, and say the same
+                foreach (var kind in new[] { "hover", "tokens", "completion" })
+                    Assert.Single(got.Where(g => g.Key.StartsWith(kind)).Select(g => g.Value).Distinct());
+                answers.Add(v + ":" + got["hover0"] + "|" + got["tokens0"] + "|" + got["completion0"]);
+            }
+            return answers;
+        }
+        var with = await Run(true);
+        var without = await Run(false);
+        Assert.Equal(without, with);
+    }
+
+    [Fact]
+    public async Task A_warning_an_edit_did_not_touch_stays_where_it_moved_to_until_what_is_said_after_the_check_replaces_it()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var published = new List<PublishDiagnosticsParams>();
+        using var service = Service(documents, null, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
+        var with = Main0.Replace("    return f(p);", "    let zz = 1;\n    return f(p);");
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, with, limit.Token);
+        await service.TailOf(main).WaitAsync(limit.Token);
+        int LineOfWarning(PublishDiagnosticsParams p) => p.Diagnostics.Where(d => d.Message.Contains("zz")).Select(d => d.Range.Start.Line).DefaultIfEmpty(-1).First();
+        int Line(int version) { lock (published) return LineOfWarning(published.First(p => p.Version == version && p.Uri == DocumentUri.FromFilePath(main))); }
+        var line = Line(1);
+        Assert.True(line >= 0);
+        // a line is added above it: the first thing said of the new text has it one line lower
+        await Edit(service, documents, main, 2, "// above\n" + with, limit.Token);
+        Assert.Equal(line + 1, Line(2));
+        await service.TailOf(main).WaitAsync(limit.Token);
+        // a change after it leaves it where it is
+        await Edit(service, documents, main, 3, "// above\n" + with.Replace("return f(p);", "return f(p) + 1;"), limit.Token);
+        Assert.Equal(line + 1, Line(3));
+        await service.TailOf(main).WaitAsync(limit.Token);
+        // a change in it takes it back, and what is said after the check says it again
+        await Edit(service, documents, main, 4, "// above\n" + with.Replace("let zz = 1;", "let zz = 2;"), limit.Token);
+        Assert.Equal(-1, Line(4));
+        await service.TailOf(main).WaitAsync(limit.Token);
+        lock (published) Assert.Equal(line + 1, LineOfWarning(published.Last(p => p.Version == 4 && p.Uri == DocumentUri.FromFilePath(main))));
     }
 }

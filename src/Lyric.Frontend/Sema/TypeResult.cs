@@ -186,6 +186,14 @@ public sealed class TypeResult
     /// <summary>Says whose modules the containers are: before the first write.</summary>
     internal void UseModules(Compilation compilation) => _modules.Use(compilation);
 
+    /// <summary>Fills what asking where a node lies would otherwise fill as it is asked, so that the result can be read by several threads at
+    /// once: the work after a check and the requests of an editor. Run under the lock that keeps them out; <see cref="ThawModules"/> before a
+    /// check changes the result again.</summary>
+    public void FreezeModules() => _modules.Freeze();
+
+    /// <summary>Lets the result be written again by a check.</summary>
+    public void ThawModules() => _modules.Thaw();
+
     /// <summary>Says that a body parsed again is <paramref name="owner"/>'s, whatever file its text stands in. Before
     /// anything is written about it.</summary>
     internal void RegisterReparsed(Node root, ModuleSymbol owner) => _modules.Reparsed(root, owner);
