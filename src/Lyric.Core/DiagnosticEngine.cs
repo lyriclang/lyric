@@ -40,31 +40,60 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
-    /// <summary>What an edit of <paramref name="file"/> does to what was said under <paramref name="layers"/>: the text from <paramref name="start"/>
-    /// to <paramref name="oldEnd"/> was replaced by one longer by <paramref name="delta"/>. A message with a place in that stretch goes (it is said
-    /// again); one with its places before it stays, and one with places after it stays, moved by <paramref name="delta"/>, so that what was said does
-    /// not vanish while it is said again. Says how many went.</summary>
-    public int MoveLayersIn(IReadOnlyCollection<string> layers, FileId file, int start, int oldEnd, int delta)
+    /// <summary>What was said under some layers, taken out of the engine (<see cref="Detach"/>) so that a check that takes back what a module said
+    /// cannot take it, and put back by <see cref="Reattach"/>.</summary>
+    public sealed class Detached
     {
-        var gone = 0;
-        bool Hit(Span s) => s.File == file && s.Start <= oldEnd && s.End >= start;
-        Span Move(Span s) => s.File == file && s.Start > oldEnd ? new Span(s.File, s.Start + delta, s.End + delta) : s;
-        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+        internal readonly List<(Diagnostic Diagnostic, List<string> Homes, string? Layer)> Entries = [];
+
+        /// <summary>What an edit of <paramref name="file"/> does to them: the text from <paramref name="start"/> to <paramref name="oldEnd"/> was
+        /// replaced by one longer by <paramref name="delta"/>. A message with a place in that stretch goes (it is said again); one with its places
+        /// before it stays, and one with places after it stays moved by <paramref name="delta"/> — the span, the places of its labels and notes, the
+        /// text range of a fix — so that what was said does not vanish while it is said again. Says how many went.</summary>
+        public int Move(FileId file, int start, int oldEnd, int delta)
+        {
+            var gone = 0;
+            bool Hit(Span s) => s.File == file && s.Start <= oldEnd && s.End >= start;
+            Span Shift(Span s) => s.File == file && s.Start > oldEnd ? new Span(s.File, s.Start + delta, s.End + delta) : s;
+            for (var i = Entries.Count - 1; i >= 0; i--)
+            {
+                var (d, homes, layer) = Entries[i];
+                var hit = Hit(d.Span)
+                    || (d.Labels?.Any(l => Hit(l.Span)) ?? false)
+                    || (d.Notes?.Any(n => Hit(n.Location) || (n.Fix is { } f && Hit(f.Span))) ?? false);
+                if (hit) { Entries.RemoveAt(i); gone++; continue; }
+                var moved = d with
+                {
+                    Span = Shift(d.Span),
+                    Notes = d.Notes?.Select(n => n with { Location = Shift(n.Location), Fix = n.Fix is { } f ? f with { Span = Shift(f.Span) } : null }).ToList(),
+                };
+                Entries[i] = (moved with { Labels = d.Labels?.Select(l => l with { Span = Shift(l.Span) }).ToList() }, homes, layer);
+            }
+            return gone;
+        }
+    }
+
+    /// <summary>Takes out of the engine what was said under <paramref name="layers"/>.</summary>
+    public Detached Detach(IReadOnlyCollection<string> layers)
+    {
+        var detached = new Detached();
+        for (var i = 0; i < _diagnostics.Count; i++)
         {
             if (_layers[i] is not { } layer || !layers.Contains(layer)) continue;
-            var d = _diagnostics[i];
-            var hit = Hit(d.Span)
-                || (d.Labels?.Any(l => Hit(l.Span)) ?? false)
-                || (d.Notes?.Any(n => Hit(n.Location) || (n.Fix is { } f && Hit(f.Span))) ?? false);
-            if (hit) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); gone++; continue; }
-            var moved = d with
-            {
-                Span = Move(d.Span),
-                Notes = d.Notes?.Select(n => n with { Location = Move(n.Location), Fix = n.Fix is { } f ? f with { Span = Move(f.Span) } : null }).ToList(),
-            };
-            _diagnostics[i] = moved with { Labels = d.Labels?.Select(l => l with { Span = Move(l.Span) }).ToList() };
+            detached.Entries.Add((_diagnostics[i], _homes[i], layer));
+            _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); i--;
         }
-        return gone;
+        return detached;
+    }
+
+    /// <summary>Puts back what <see cref="Detach"/> took out, and was moved.</summary>
+    public void Reattach(Detached detached)
+    {
+        foreach (var (d, homes, layer) in detached.Entries)
+        {
+            if (_diagnostics.Any(x => Same(x, d))) continue;
+            _diagnostics.Add(d); _homes.Add(homes); _layers.Add(layer);
+        }
     }
 
     /// <summary>An engine that says what this one says now and is its own from here on: a pass that reads a program that is not changed meanwhile

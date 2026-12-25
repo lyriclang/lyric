@@ -326,7 +326,13 @@ internal sealed class ModuleIndex
             if (_compilation.AstOf(module).Span.File == written)
             {
                 // read by several threads: what is not in the index is not put there
-                if (_frozen) return _byModule.TryGetValue(module, out var known) ? known : _unplaced;
+                if (_frozen)
+                {
+                    // the place is worked out and not kept; a module that was not there when the index was filled is a fault, said where tests run
+                    if (_byModule.TryGetValue(module, out var known)) return known;
+                    System.Diagnostics.Debug.Fail("a module the frozen index does not know was asked for");
+                    return new ModuleTables(module);
+                }
                 found = For(module);
                 break;
             }

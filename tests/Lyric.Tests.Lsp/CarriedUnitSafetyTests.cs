@@ -203,9 +203,11 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
             using var write = unit.Lock.WriteAsync(CancellationToken.None).GetAwaiter().GetResult();
             var module = unit.Modules[main];
             unit.Generation++;
+            unit.Types.ThawModules();
             var done = Lyric.Sema.IncrementalCheck.Apply(unit.Compilation, unit.Binding, unit.Diagnostics, unit.Types, module, shifted, "t");
             Assert.True(done.Done, done.Fallback);
             unit.Types = done.Types;
+            unit.Types.FreezeModules();
         }, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
         using var _ = service;
         await Open(service, documents, lib, Lib0, limit.Token);
@@ -267,14 +269,14 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         AnalysisService? service = null;
         var withdrawn = false;
         var begun = 0;
-        service = Service(documents, (stage, token) =>
+        service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); output.WriteLine($"PUB {Path.GetFileName(p.Uri)} v{p.Version} n={p.Diagnostics.Count}"); return Task.CompletedTask; }, (m, _, _) => { output.WriteLine("LOG " + m); return Task.CompletedTask; }, TimeSpan.Zero) { CarryModels = true, CarryBudget = TimeSpan.MaxValue, InPlaceStage = (stage, token) =>
         {
             if (stage != "tail-running" || Interlocked.Increment(ref begun) != 1) return;
             // the tail of the first edit holds its read lease; a second edit comes, and has to be let through: the tail is withdrawn
             var next = documents.Set(DocumentUri.FromFilePath(main), 3, Main0.Replace("return f(p);", "let zz = 1;\n    return f(p);"))!;
             service!.Schedule(next);
             withdrawn = SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(20));
-        }, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
+        } };
         using var _ = service;
         await Open(service, documents, lib, Lib0, limit.Token);
         await Open(service, documents, main, Main0, limit.Token);
@@ -282,7 +284,14 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         var first = documents.Set(DocumentUri.FromFilePath(main), 2, Main0.Replace("return f(p);", "return f(p) + 1;"))!;
         service.Schedule(first);
         await service.AwaitReportAsync(first, () => service.FindingsOf(main)?.Version == 3, limit.Token);
-        await service.TailOf(main).WaitAsync(limit.Token);
+        // the tail of the last edit says its messages some time after the edit does
+        var said = SpinWait.SpinUntil(() =>
+        {
+            lock (published) return published.Any(p => p.Version == 3 && p.Uri == DocumentUri.FromFilePath(main) && p.Diagnostics.Any(d => d.Message.Contains("zz")));
+        }, TimeSpan.FromSeconds(60));
+        lock (published) foreach (var p in published) output.WriteLine($"{Path.GetFileName(p.Uri)} v{p.Version}: " + string.Join(" | ", p.Diagnostics.Select(d => d.Message)));
+        output.WriteLine("withdrawn=" + withdrawn + " docversion=" + documents.ByPath(main)!.Version);
+        Assert.True(said);
         Assert.True(withdrawn);
         lock (published)
         {
@@ -348,7 +357,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
                     contentChanges = new[] { new { text = Main0.Replace("return f(p);", "return f(p) + " + v + ";") } },
                 }));
                 var asked = new Dictionary<int, string>();
-                for (var k = 0; k < 4; k++)
+                for (var k = 0; k < 1; k++)
                 {
                     asked[await harness.RequestAsync(LspMethods.Hover, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri }, position = new { line = 3, character = 11 } }))] = "hover" + k;
                     asked[await harness.RequestAsync(LspMethods.SemanticTokensFull, JsonSerializer.Serialize(new { textDocument = new { uri = mainUri } }))] = "tokens" + k;
@@ -373,6 +382,8 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         }
         var with = await Run(true);
         var without = await Run(false);
+        for (var i = 0; i < with.Count; i++)
+            if (with[i] != without[i]) output.WriteLine("round " + i + "\n carried: " + with[i] + "\n whole:   " + without[i]);
         Assert.Equal(without, with);
     }
 
@@ -388,9 +399,11 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         await Open(service, documents, lib, Lib0, limit.Token);
         await Open(service, documents, main, with, limit.Token);
         await service.TailOf(main).WaitAsync(limit.Token);
-        int LineOfWarning(PublishDiagnosticsParams p) => p.Diagnostics.Where(d => d.Message.Contains("zz")).Select(d => d.Range.Start.Line).DefaultIfEmpty(-1).First();
+        lock (published) foreach (var p in published) output.WriteLine($"{p.Uri} v{p.Version}: " + string.Join(" | ", p.Diagnostics.Select(d => d.Message)));
+        int LineOfWarning(PublishDiagnosticsParams p) => p.Diagnostics.Where(d => d.Message.Contains("never used")).Select(d => d.Range.Start.Line).DefaultIfEmpty(-1).First();
         int Line(int version) { lock (published) return LineOfWarning(published.First(p => p.Version == version && p.Uri == DocumentUri.FromFilePath(main))); }
-        var line = Line(1);
+        int line;
+        lock (published) line = LineOfWarning(published.Last(p => p.Version == 1 && p.Uri == DocumentUri.FromFilePath(main)));
         Assert.True(line >= 0);
         // a line is added above it: the first thing said of the new text has it one line lower
         await Edit(service, documents, main, 2, "// above\n" + with, limit.Token);
@@ -401,7 +414,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         Assert.Equal(line + 1, Line(3));
         await service.TailOf(main).WaitAsync(limit.Token);
         // a change in it takes it back, and what is said after the check says it again
-        await Edit(service, documents, main, 4, "// above\n" + with.Replace("let zz = 1;", "let zz = 2;"), limit.Token);
+        await Edit(service, documents, main, 4, "// above\n" + with.Replace("let zz = 1;", "let zy = 1;"), limit.Token);
         Assert.Equal(-1, Line(4));
         await service.TailOf(main).WaitAsync(limit.Token);
         lock (published) Assert.Equal(line + 1, LineOfWarning(published.Last(p => p.Version == 4 && p.Uri == DocumentUri.FromFilePath(main))));

@@ -1527,6 +1527,9 @@ public sealed class AnalysisService : IDisposable
         var untouched = true;
         Exception? failed = null;
         carried.Types.ThawModules();
+        // what the warnings and the sites said stands until what is said after the check replaces it; the check of a module takes back what was said
+        // of it, so it is set aside while that runs
+        var aside = carried.Diagnostics.Detach([Semantics.WarningLayer, SourceCompiler.TailLayer]);
         var before = new Dictionary<FileId, string>();
         foreach (var (_, edited, _) in texts)
         {
@@ -1556,7 +1559,7 @@ public sealed class AnalysisService : IDisposable
                 _carried.TryRemove(unitKey, out _);
                 foreach (var path in roots) _lastGood.TryRemove(path, out _);
             }
-            else carried.Types.FreezeModules();
+            else { carried.Types.FreezeModules(); carried.Diagnostics.Reattach(aside); }
             // an edit that was refused before the model was changed leaves it and what it says of places as they were: the package is compiled
             // whole and the model that comes of that replaces it
             InPlaceStage?.Invoke("refused", token);
@@ -1572,8 +1575,9 @@ public sealed class AnalysisService : IDisposable
             // the messages the edit did not touch stay, moved with the text, until what is said after the check replaces them: they do not vanish
             // at a keystroke and come back seconds later
             var (start, oldEnd, delta) = ChangedStretch(before[editedFile], text);
-            carried.Diagnostics.MoveLayersIn([Semantics.WarningLayer, SourceCompiler.TailLayer], editedFile, start, oldEnd, delta);
+            aside.Move(editedFile, start, oldEnd, delta);
         }
+        carried.Diagnostics.Reattach(aside);
         var checkedIn = clock.ElapsedMilliseconds;
         clock.Restart();
         var model = new Compiler.SemanticModel(carried.Compilation, carried.Compilation.AstOf(carried.Entry), carried.Binding, carried.Types);
