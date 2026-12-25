@@ -752,7 +752,7 @@ Nach Aufwand: groß S2, S3, S6; mittel S1, S4, S5, S9; klein S7, S8, S10. Etwa a
 - Gemessen (Windows, zig cc, Release, abwechselnd, zwei getrennte Reihen mit 7 und 9 Läufen): `vec` (`out[i] = a[i] + b[i] * 0.5`, 4096 `float32`)
   0,21 und 0,18 der Zeit (408 auf 85 und 73 ms), eine Schleife mit 8 Durchläufen in einer langen äußeren 0,73 und 0,55; kein Benchmark außerhalb
   des Rauschens langsamer (`structs` 1,09 und 0,96, `regex` 1,05 und 0,94, die übrigen 0,91 bis 1,03). Eine Summe über `float` (`dot`) gewinnt nichts: ohne
-  schnelle Gleitkommarechnung bleibt sie eine Kette. Ein Stopp wartet bei einer Schleife ohne Aufruf unverändert wenige ms. Entscheidung 207 wird damit zur Tat.
+  schnelle Gleitkommarechnung bleibt sie eine Kette. Ein Stopp wartet bei einer Schleife ohne Aufruf unverändert wenige ms. Entscheidung 207 (Strip-Mining der Polls, bisher Tür) wird damit zur Tat; es ist der Bau von SC4 (01) und OP11.
 
 ### Nachtrag 2026-10-16 — S6 gebaut und gemessen
 
