@@ -290,6 +290,8 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         var steps = new (string Name, string Text, bool InPlace)[]
         {
             ("a comment", original + "\n// typed\n", true),
+            ("a new struct", original + "\nstruct ZzBox { a: int, }\n", true),
+            ("a field changed", original + "\nstruct ZzBox { a: int, b: int, }\n", true),
             ("a private function", original + "\nfn zzNew(): int { return 1; }\n", true),
             ("its literal", original + "\nfn zzNew(): int { return 2; }\n", true),
             ("a pub function", original + "\nfn zzNew(): int { return 2; }\npub fn zzPub(): int { return 3; }\n", true),
@@ -299,7 +301,13 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         if (int.TryParse(Environment.GetEnvironmentVariable("LYRIC_CARRY_STEPS"), out var only) && only > 0) steps = steps.Take(only).ToArray();
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(30));
         var documents = new DocumentStore();
-        using var carried = Service(documents, carry: true);
+        var stamp = Stopwatch.StartNew();
+        Lyric.Sema.IncrementalCheck.Profile = line => output.WriteLine(line);
+        using var carried = new AnalysisService(documents, (_, _) => Task.CompletedTask, (message, _, _) => { output.WriteLine("  log: " + message); return Task.CompletedTask; }, TimeSpan.Zero)
+        {
+            CarryModels = true, CarryBudget = TimeSpan.MaxValue,
+            InPlaceStage = (stage, _) => output.WriteLine($"  stage {stage}: {stamp.ElapsedMilliseconds} ms"),
+        };
         var first = documents.Set(DocumentUri.FromFilePath(file), 1, original)!;
         var clock = Stopwatch.StartNew();
         carried.Schedule(first);
@@ -316,6 +324,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             await AllReportedAsync(carried, roots, said, limit.Token);
             var tookCarried = clock.ElapsedMilliseconds;
 
+            if (Environment.GetEnvironmentVariable("LYRIC_CARRY_NOFRESH") is not null) { output.WriteLine($"{name}: carried {tookCarried} ms"); continue; }
             var freshDocuments = new DocumentStore();
             using var fresh = Service(freshDocuments, carry: false);
             var doc = freshDocuments.Set(DocumentUri.FromFilePath(file), 1, text)!;

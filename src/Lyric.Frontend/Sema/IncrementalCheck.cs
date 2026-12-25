@@ -34,18 +34,26 @@ public static class IncrementalCheck
 {
     /// <param name="newText">The text of the edited module's file.</param>
     /// <param name="toolchain">What the fingerprints are salted with (any one string, the same for the run).</param>
+    /// <summary>Where the stages of an edit say how long they took; <c>null</c> says nothing.</summary>
+    public static Action<string>? Profile { get; set; }
+
     public static IncrementalResult Apply(Compilation compilation, BindingResult binding, DiagnosticEngine diagnostics, TypeResult types,
         ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null)
     {
         // a test says what a changed interface does by saying what the fingerprint is
         string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
         var total = compilation.Modules.Count;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Mark(string what) { Profile?.Invoke($"    apply {what}: {clock.Elapsed.TotalMilliseconds:F0} ms"); clock.Restart(); }
         types.CollectRetired = true;
         IncrementalResult Fallback(string why) => new(types, 0, total, why);
 
         var file = compilation.AstOf(module).Span.File;
         var before = Print(module, types);
+        var beforeText = Profile is null ? null : ModuleFingerprint.Text(module, binding, types, toolchain);
+        Mark("fingerprint before");
         var registryBefore = ModuleFingerprint.Registry(compilation, binding, types, toolchain, module);
+        Mark("registry before");
 
         // the new text is read to see what it is; the old one is put back where the edit is refused before the tree is given, so that what the
         // model says of places is still the text it was made of
@@ -55,6 +63,7 @@ public static class IncrementalCheck
         var read = ParsedModule.Parse(compilation.Sources, file, reader);
         var parsed = read.Ast;
         var said = reader.Diagnostics.ToArray();
+        Mark("parse");
         IncrementalResult Refused(string why)
         {
             compilation.Sources.Update(file, oldText);
@@ -71,6 +80,7 @@ public static class IncrementalCheck
             if (afterTheSwap is not null) return new(types, 0, total, afterTheSwap, said);
         }
         // what the reader said of the old text is gone; the declarations it could not read are the new text's
+        Mark("replace bodies/declarations");
         diagnostics.TakeBackReader(file);
         diagnostics.ReplaceUnparsed(file, reader.UnparsedSpans);
 
@@ -93,7 +103,9 @@ public static class IncrementalCheck
         // what said something that points into the module says it again: its lines may have moved
         var first = new List<ModuleSymbol> { module };
         foreach (var home in diagnostics.HomesPointingInto(file)) first.Add(names[home]);
+        Mark("setup");
         types = Check(first);
+        Mark($"check of the module (+{first.Count - 1} homes)");
         // what the reader says now is said under the module, so that the next edit takes it back
         var reporting = diagnostics.HomeFor;
         diagnostics.HomeFor = _ => module.FullName;
@@ -101,12 +113,25 @@ public static class IncrementalCheck
         diagnostics.HomeFor = reporting;
 
         var changed = new Queue<ModuleSymbol>();
-        if (Print(module, types) != before) changed.Enqueue(module);
+        if (Print(module, types) != before)
+        {
+            changed.Enqueue(module);
+            if (beforeText is not null)
+            {
+                var afterLines = ModuleFingerprint.Text(module, binding, types, toolchain).Split('\n');
+                var beforeLines = beforeText.Split('\n');
+                foreach (var l in beforeLines.Except(afterLines).Take(6)) Profile?.Invoke("    - " + l);
+                foreach (var l in afterLines.Except(beforeLines).Take(6)) Profile?.Invoke("    + " + l);
+            }
+        }
+        Mark("fingerprint after");
         if (ModuleFingerprint.Registry(compilation, binding, types, toolchain, module) != registryBefore)
             return new(types, checkedModules.Count, total, "the extension blocks of the program changed");
+        Mark("registry after");
 
         // the dependents of the modules whose interface changed; theirs are checked in turn
         var reverse = changed.Count > 0 ? ReverseDependencies(compilation, binding, types, toolchain) : null;
+        if (reverse is not null) Mark("reverse dependencies");
         while (changed.Count > 0)
         {
             var from = changed.Dequeue();
@@ -121,12 +146,14 @@ public static class IncrementalCheck
                 return new(types, checkedModules.Count, total, "more than half of the modules depend on what changed");
             var prints = dependents.ToDictionary(m => m, m => Print(m, types), ReferenceEqualityComparer.Instance);
             types = Check(dependents);
+            Mark($"check of {dependents.Count} dependents");
             foreach (var m in dependents)
                 if (Print(m, types) != prints[m]) changed.Enqueue(m);
         }
 
         // the passes that read the whole program, for the modules that were checked again
         Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!);
+        Mark("passes after the check");
         return new(types, checkedModules.Count, total, null, said);
     }
 
