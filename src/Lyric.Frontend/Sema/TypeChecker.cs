@@ -75,6 +75,9 @@ public sealed partial class TypeChecker
     /// <c>Error</c> means "already reported", so something has to be reported here.</para>
     /// </summary>
     private bool _inGlobalInitializer;
+
+    /// <summary>Is an unasked <c>Debug</c> being tried? No global has its type yet.</summary>
+    private bool _tryingImplicitBlocks;
     /// <summary>The root of everything thrown, caught and declared: <c>std.core</c>'s <c>Error</c>.
     /// Null without a standard library, and throwability is then not
     /// asked — a missing root must not cascade into every throw.</summary>
@@ -392,10 +395,17 @@ public sealed partial class TypeChecker
         var userModuleCount = initOrder.Count(Checks);
 
         // The program's lists keep the pass an entry was made in: a module checked again puts its entries back where its pass had them.
+        // The associated types first: every conformance's answers are read before any
+        // signature that names 'T.Item' is substituted — a body may be checked before the type
+        // it instantiates is declared. Then the unasked 'Debug' blocks are settled, before
+        // anything can bind to one: a module's initializer is a body too.
         _result.Phase = 0;
+        BindAssociatedTypes();
+        ProbeImplicitBlocks();
 
         // DEPENDENCY order, not discovery order: a module's globals are computed after those of
         // everything it imports, so an initializer may read across an import it declared itself.
+        _result.Phase = 1;
         foreach (var module in initOrder)
             if (Checks(module))
             {
@@ -403,13 +413,6 @@ public sealed partial class TypeChecker
                 ComputeGlobals(module);
                 _progress?.ModuleDone(Phase.Check, module.FullName, System.Diagnostics.Stopwatch.GetElapsedTime(globalsStarted));
             }
-
-        // The associated types first: every conformance's answers are read before any
-        // signature that names 'T.Item' is substituted — a body may be checked before the type
-        // it instantiates is declared.
-        _result.Phase = 1;
-        BindAssociatedTypes();
-        ProbeImplicitBlocks();
 
         // The same order for the declarations, and for a reason that took a bug to find: an
         // attribute's field DEFAULT is written in the module that declares the attribute and read

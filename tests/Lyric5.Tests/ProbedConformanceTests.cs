@@ -139,6 +139,100 @@ public class ProbedConformanceTests
         Assert.Contains("error[LYR-SEM0028]", error);
     }
 
+    private const string NoMember = "error[LYR-SEM0012]: 'Work' has no member 'debug'";
+    private const string NoCast = "error[LYR-SEM0001]: cannot assign 'Work' to 'Debug'";
+
+    /// <summary>A module's initializer is refused what a function's body is refused: the unasked
+    /// <c>Debug</c> that is taken back gives it no member and no conformance, whichever of the two
+    /// stands first.</summary>
+    [Theory]
+    [InlineData("let held = Work { }.debug();\n", "held", NoMember, false)]
+    [InlineData("let held = Work { }.debug();\n", "held", NoMember, true)]
+    [InlineData("let held = Work { }.debug;\n", "held", NoMember, false)]
+    [InlineData("class Holder {\n    static let text = Work { }.debug();\n}\n", "Holder.text", NoMember, false)]
+    [InlineData("let held: Debug = Work { };\n", "held", NoCast, false)]
+    [InlineData("let held: Debug = Work { };\n", "held", NoCast, true)]
+    [InlineData("let held: Debug[] = [Work { }];\n", "held", NoCast, false)]
+    public void A_debug_that_is_taken_back_is_refused_in_an_initializer(string use, string value, string refusal,
+        bool workFirst)
+    {
+        var work = "class Work {\n" + Job.Replace("pub ", "") + "}\n";
+        var main = (workFirst ? work : "") + use + (workFirst ? "" : work)
+            + "fn main(): void {\n    let _ = " + value + ";\n}\n";
+        var (exit, output, error) = Run("build", "-C", Package(("lyric.toml", AppManifest), ("src/main.lyr", main)));
+        Assert.True(exit == 1, output + error);
+        Assert.Equal(1, error.Split("error[").Length - 1);
+        Assert.Contains(refusal, error);
+    }
+
+    /// <summary>The same where the initializer stands in another module than the type.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_debug_of_another_module_that_is_taken_back_is_refused(bool initializerInMain)
+    {
+        const string binding = "import self.work { Work };\n\npub let held = Work { }.debug();\n";
+        var main = (initializerInMain ? binding : "import self.holder { held };\n")
+            + "\nfn main(): void {\n    let _ = held;\n}\n";
+        List<(string, string)> files = [("lyric.toml", AppManifest), ("src/work.lyr", "pub class Work {\n" + Job + "}\n"),
+            ("src/main.lyr", main)];
+        if (!initializerInMain) files.Add(("src/holder.lyr", binding));
+        var (exit, output, error) = Run("build", "-C", Package([.. files]));
+        Assert.True(exit == 1, output + error);
+        Assert.Equal(1, error.Split("error[").Length - 1);
+        Assert.Contains(NoMember, error);
+    }
+
+    /// <summary>A <c>Debug</c> that stays is there for an initializer, with the type declared
+    /// below it.</summary>
+    [Fact]
+    public void An_initializer_reaches_a_debug_that_stays()
+    {
+        var main = """
+            import std.io { println };
+
+            class Holder {
+                static let text = Work { }.debug();
+            }
+
+            let called = Work { }.debug();
+            let value = Work { }.debug;
+            let cast: Debug = Work { };
+
+            class Work {
+                var n: int = 7,
+            }
+
+            fn main(): void {
+                println(Holder.text);
+                println(called);
+                println(value());
+                println(cast.debug());
+            }
+            """;
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));
+        Assert.Equal(string.Concat(Enumerable.Repeat("Work { n = 7 }\n", 4)), BuildAndRun(root, "app", "build", "-C", root));
+    }
+
+    /// <summary>A module's <c>let</c> may take a name the unasked <c>Debug</c> is written with. The
+    /// block is tried before that <c>let</c> has a type, and is taken back all the same.</summary>
+    [Theory]
+    [InlineData("StringBuilder", false)]
+    [InlineData("debugArray", false)]
+    [InlineData("debugOptional", false)]
+    [InlineData("debugSlice", true)]
+    public void A_global_that_takes_a_name_of_the_derived_debug_builds(string name, bool imported)
+    {
+        var main = (imported ? $"import self.names {{ {name} }};\n" : $"let {name} = 5;\n")
+            + "import std.io { println };\n\nclass Parts {\n    var a: int[] = [],\n    var o: ?int = null,\n"
+            + "    var s: ?Slice<int> = null,\n    var v: Slice<int>,\n}\n\n"
+            + $"fn main(): void {{\n    let xs = [1];\n    let _ = Parts {{ v = xs[0..1] }};\n    println(f\"{{{name}}}\");\n}}\n";
+        List<(string, string)> files = [("lyric.toml", AppManifest), ("src/main.lyr", main)];
+        if (imported) files.Add(("src/names.lyr", $"pub let {name} = 5;\n"));
+        var root = Package([.. files]);
+        Assert.Equal("5\n", BuildAndRun(root, "app", "build", "-C", root));
+    }
+
     /// <summary>A bound that holds stays said nothing about, at the same places, with the type
     /// declared below them.</summary>
     [Fact]

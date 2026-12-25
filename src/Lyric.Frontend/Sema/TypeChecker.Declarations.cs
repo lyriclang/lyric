@@ -387,6 +387,7 @@ public sealed partial class TypeChecker
 
         var withdrawn = new List<Span>();
         bool withdrew;
+        _tryingImplicitBlocks = true;
         do
         {
             withdrew = false;
@@ -405,6 +406,7 @@ public sealed partial class TypeChecker
                 withdrew = true;
             }
         } while (withdrew);
+        _tryingImplicitBlocks = false;
         _currentModule = null;
         if (withdrawn.Count > 0) DropConformancesWithoutTheirBlock();
         AskHeldBoundsAgain(withdrawn);
@@ -412,8 +414,8 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The bounds that held while an unasked <c>Debug</c> could still be taken back: a field of
-    /// <c>Printer&lt;?Work&gt;</c> checked before <c>Work</c>'s own block, or a call in a module's
-    /// initializer. Null once the blocks are settled: what is checked from then on stands.
+    /// <c>Printer&lt;?Work&gt;</c> resolved before <c>Work</c>'s own block was tried. Null once the
+    /// blocks are settled: what is checked from then on stands.
     /// </summary>
     private List<(ModuleSymbol? Module, GenericParamSymbol Param, LyrType Arg,
         Dictionary<GenericParamSymbol, LyrType> Substitution, Span Span)>? _heldUnsettled = [];
