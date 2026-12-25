@@ -470,10 +470,14 @@ public sealed partial class TypeChecker
 
     /// <summary>What a bare name means: for a call the compiler wrote, std.core's helper first;
     /// else the scope, then what is named without an import.</summary>
-    private Symbol? NameOf(IdentifierExpr id, SymbolTable scope) =>
-        _compilerWritten.Contains(id)
+    private Symbol? NameOf(IdentifierExpr id, SymbolTable scope)
+    {
+        // a name a 'quote', or a synthesized block, wrote is its module's, not the site's
+        if (id.QuotedFrom is { } from && HomeScope(from) is { } home) scope = home;
+        return _compilerWritten.Contains(id)
             ? CoreMember(id.Name, internals: true) ?? scope.Lookup(id.Name)
             : scope.Lookup(id.Name) ?? ImplicitMember(id, id.Name);
+    }
 
     /// <summary>A name not in scope: the prelude's in a program's own
     /// code — a type, a function, a binding (<c>target</c>, <c>profile</c>) —, std.core's in

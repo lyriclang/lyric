@@ -301,7 +301,8 @@ public sealed partial class TypeChecker
     /// collapse, <c>b?.v</c> on a field of type <c>?int</c> would be a <c>??int</c>, and the error
     /// would arrive as "cannot assign '?int' to 'int'" one level too late.</para>
     /// </summary>
-    private static LyrType Optionalized(LyrType t) => t is Optional ? t : new Optional(t);
+    // A member that was refused stays an error: '?<error>' would be refused again where it is called.
+    private static LyrType Optionalized(LyrType t) => t is Optional || t.IsError ? t : new Optional(t);
 
     // Instance members over the three "object" types: a concrete one (NamedRef), a generic instance,
     // where the member type has T substituted by the argument, or a type parameter, whose members

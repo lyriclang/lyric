@@ -234,17 +234,14 @@ public sealed partial class TypeChecker
     /// an import cycle is <c>LYR-RES0005</c> before the question ever arises.</para>
     ///
     /// <para>Only INSIDE an initializer is this an error. From a function body every global is
-    /// readable wherever it stands, because the init phase is long over by then. The one other
-    /// place is an unasked <c>Debug</c> being tried (<see cref="ProbeImplicitBlocks"/>), which
-    /// comes before every initializer: a global it reads took a name its body is written with,
-    /// and the error takes the block back.</para>
+    /// readable wherever it stands, because the init phase is long over by then.</para>
     /// </summary>
     private LyrType TypeOfGlobalReference(GlobalSymbol symbol, Span span)
     {
         if (_globals.TryGetValue(symbol, out var type)) return type;
         // a module attached from an earlier check settled its globals there, in the parent's table
         if (_result.TypeOfGlobal(symbol) is { IsError: false } attached) return attached;
-        if (!_inGlobalInitializer && !_tryingImplicitBlocks) return LyrType.Error;
+        if (!_inGlobalInitializer) return LyrType.Error;
 
         return Report(span, "LYR-SEM0057",
             $"'{symbol.Name}' is used before it is initialized; globals are initialized module by "
