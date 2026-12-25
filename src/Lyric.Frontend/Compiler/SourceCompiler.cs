@@ -717,49 +717,82 @@ public static class SourceCompiler
         if (diagnostics.HasErrors || options.IdeQuery)
             return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
 
-        // Every build that lowers evaluates — a library by itself too; an
-        // attribute's value is read from here ('lyric test' its '@Test').
-        types.SourcePlace = SourcePlaceFor(sources, options);
-        ComptimeTable? comptime;
-        var evaluated = true;
-        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
-        {
-            comptime = stdSnapshot.Comptime;
-            if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
-            {
-                InactiveUses.Check(compilation, binding, types, diagnostics, inactive, comptime.Values);
-                if (diagnostics.HasErrors) evaluated = false;
-            }
-        }
-        else
-        {
-            if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
-            evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
-            if (types.ComptimeSites.Count > 0) report?.EndPhase();
-        }
-        times.Mark(PhaseClock.Evaluate);
-        if (!evaluated) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
-        WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-        if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases }; // an 'until' come due
-        options.Cancellation.ThrowIfCancellationRequested();
-        if (!options.Lower)
-        {
-            var unlowered = Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime);
-            times.Mark(PhaseClock.Lint);
-            return unlowered with { Times = times.Phases };
-        }
-
-        var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
-            optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
-        times.Mark(PhaseClock.Lower);
-        if (ir is null) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
-        LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
-                Written(options, sources));
-        times.Mark(PhaseClock.Lint);
-
-        return new CompileResult(sources, diagnostics, ir, model)
-            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive, Times = times.Phases };
+        return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
     }
+
+    /// <summary>What a check that went through says after it: the values of the compile-time sites, the deprecations, the lints. The messages are
+    /// under a layer of their own, so that a check that is taken again can take them back.</summary>
+    private static CompileResult Finish(Compilation compilation, BindingResult binding, TypeResult types, DiagnosticEngine diagnostics,
+        SourceManager sources, SemanticModel model, CompilerOptions options, StdlibSnapshot? stdSnapshot, ICompilerProgress? report,
+        PhaseClock times, EmbedReader embed)
+    {
+        var layer = diagnostics.Layer;
+        diagnostics.Layer = TailLayer;
+        try
+        {
+            // Every build that lowers evaluates — a library by itself too; an
+            // attribute's value is read from here ('lyric test' its '@Test').
+            types.SourcePlace = SourcePlaceFor(sources, options);
+            ComptimeTable? comptime;
+            var evaluated = true;
+            if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+            {
+                comptime = stdSnapshot.Comptime;
+                if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
+                {
+                    InactiveUses.Check(compilation, binding, types, diagnostics, inactive, comptime.Values);
+                    if (diagnostics.HasErrors) evaluated = false;
+                }
+            }
+            else
+            {
+                if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
+                evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
+                if (types.ComptimeSites.Count > 0) report?.EndPhase();
+            }
+            times.Mark(PhaseClock.Evaluate);
+            if (!evaluated) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
+            if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases }; // an 'until' come due
+            options.Cancellation.ThrowIfCancellationRequested();
+            if (!options.Lower)
+            {
+                var unlowered = Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime);
+                times.Mark(PhaseClock.Lint);
+                return unlowered with { Times = times.Phases };
+            }
+
+            var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
+                optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
+            times.Mark(PhaseClock.Lower);
+            if (ir is null) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
+                    Written(options, sources));
+            times.Mark(PhaseClock.Lint);
+
+            return new CompileResult(sources, diagnostics, ir, model)
+                { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive, Times = times.Phases };
+        }
+        finally { diagnostics.Layer = layer; }
+    }
+
+    private const string TailLayer = "tail";
+
+    /// <summary>
+    /// What <see cref="Finish"/> says, said again over a model that an edit was taken in: the old messages are taken back, and the sites and the lints
+    /// are gone over once more. For the editor's check, which does not lower.
+    /// </summary>
+    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed)
+    {
+        diagnostics.TakeBackLayer(TailLayer);
+        if (diagnostics.HasErrors) return "the program has errors";
+        var embed = EmbedReaderFor(sources, options);
+        var times = new PhaseClock();
+        using var positionScope = CompilerPosition.Scope(sources);
+        Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = false }, seed?.Std, null, times, embed);
+        return string.Join(", ", times.Phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms"));
+    }
+
 
     /// <summary>
     /// Whether the file of a module path is named exactly as the path writes it: on a file

@@ -5,6 +5,8 @@ using Lyric.Core;
 using Lyric.Lsp.Documents;
 using Lyric.Lsp.Protocol;
 using Lyric.Parsing;
+using Lyric.Resolver;
+using Lyric.Sema;
 
 namespace Lyric.Lsp.Analysis;
 
@@ -196,6 +198,30 @@ public sealed class AnalysisService : IDisposable
         var (manifest, lockFile) = StampsOf(unit);
         return manifest == held.ManifestWriteUtc && lockFile == held.LockWriteUtc ? held.Seed : null;
     }
+
+    /// <summary>Whether the model of a package is kept and an edit of an open buffer is taken in it (<see cref="IncrementalCheck"/>) rather than the
+    /// package compiled again. Off unless <c>LYRIC_LSP_CARRY</c> says <c>1</c> or the owner of the service sets it: the answers are the same, the
+    /// time is not, and a model that is changed in place is held behind a lock that the requests take.</summary>
+    public bool CarryModels { get; init; } = CarryByEnvironment;
+
+    /// <summary>Whether <c>LYRIC_LSP_CARRY</c> says that models are kept.</summary>
+    public static bool CarryByEnvironment => Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY") == "1";
+
+    /// <summary>
+    /// How long an edit may take in a carried model. A request that comes while the model changes waits for the change, so an edit that takes
+    /// longer than this makes the package one that is not carried: it is compiled whole, as it is without the switch, and the requests are answered
+    /// from the last model while it runs.
+    /// </summary>
+    public TimeSpan CarryBudget { get; init; } =
+        int.TryParse(Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY_BUDGET_MS"), out var budgetMs) ? TimeSpan.FromMilliseconds(budgetMs) : TimeSpan.FromSeconds(3);
+
+    /// <summary>For tests: said at the stages of an edit that is taken in a carried model (<c>begin</c>, <c>applied</c>, <c>refused</c>,
+    /// <c>released</c>) with the token of the analysis, and run where it is said.</summary>
+    public Action<string, CancellationToken>? InPlaceStage { get; init; }
+
+    private readonly ConcurrentDictionary<string, int> _slowInARow = new(StringComparer.Ordinal);
+
+    private readonly ConcurrentDictionary<string, CarriedUnit> _carried = new(DocumentUri.PathComparer);
 
     /// <summary>
     /// The last analysis that produced a model, per file path.
@@ -890,8 +916,22 @@ public sealed class AnalysisService : IDisposable
         // Off the caller's thread: the compile is synchronous and CPU-bound, and the caller is
         // either the read loop or a test.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var result = await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token)
-            .ConfigureAwait(false);
+        CompileResult? result = null;
+        var inPlace = false;
+        InPlaceDone? prepared = null;
+        if (CarryModels && trigger is not null && _carried.TryGetValue(unitKey, out var carried)
+            && carried.ManifestStamp == stamps.Manifest && carried.LockStamp == stamps.Lock)
+        {
+            (result, prepared) = await TakeInPlaceAsync(unitKey, carried, roots, captured, options, token).ConfigureAwait(false);
+            inPlace = result is not null;
+            InPlaceStage?.Invoke("released", token);
+        }
+        result ??= await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token).ConfigureAwait(false);
+        if (!inPlace && CarryModels)
+        {
+            _slowInARow.TryRemove(unitKey, out _);
+            StoreCarried(unitKey, result, roots, stamps);
+        }
 
         token.ThrowIfCancellationRequested();
 
@@ -919,8 +959,8 @@ public sealed class AnalysisService : IDisposable
                 return;
         if (trigger is not null && !_documents.IsCurrent(trigger)) return;
 
-        var diagnostics = result.Diagnostics.SortedSnapshot();
-        if (result.Model is { } compiledModel)
+        var diagnostics = prepared?.Sorted ?? result.Diagnostics.SortedSnapshot();
+        if (prepared is null && result.Model is { } compiledModel)
             SymbolIndex.UpdateCompilation(compiledModel, result.Sources);
 
         var published = new List<string>(roots.Count);
@@ -934,12 +974,12 @@ public sealed class AnalysisService : IDisposable
                 continue;
             }
 
-            var file = DiagnosticMapper.FindFile(result.Sources, path);
+            var file = prepared is not null ? prepared.Files.GetValueOrDefault(path) : DiagnosticMapper.FindFile(result.Sources, path);
             var uri = capturedOpen?.Uri ?? DocumentUri.FromFilePath(path);
 
             // Errors do not disqualify a model — unless severe parse recovery truncated the module
             // while we already have a healthier snapshot.
-            if (file.IsValid && result.Model is { } model && RootOf(model, file) is { } moduleAst)
+            if (!inPlace && file.IsValid && result.Model is { } model && RootOf(model, file) is { } moduleAst)
             {
                 var nextSnap = new AnalysisSnapshot(model, result.Sources, file, moduleAst,
                     result.Sources.GetText(file), capturedOpen?.Version ?? 0, ProjectWide: true);
@@ -959,7 +999,7 @@ public sealed class AnalysisService : IDisposable
                     Uri = uri,
                     Version = capturedOpen?.Version,
                     Diagnostics = file.IsValid
-                        ? DiagnosticMapper.ForFile(result.Sources, diagnostics, file, _toolVersion)
+                        ? prepared?.Mapped.GetValueOrDefault(path) ?? DiagnosticMapper.ForFile(result.Sources, diagnostics, file, _toolVersion)
                         : [],
                 }, token).ConfigureAwait(false);
             }
@@ -1198,6 +1238,8 @@ public sealed class AnalysisService : IDisposable
     {
         if (LastGood(path) is { } known) return known;
 
+        var held = RequestLease.Current.Value;
+        held?.Suspend();
         var waiter = Register(path, wanted: 0);
         try
         {
@@ -1205,7 +1247,11 @@ public sealed class AnalysisService : IDisposable
             if (LastGood(path) is not null || _disposed) Settle(path, 0);
             return await waiter.Source.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally { Forget(path, waiter); }
+        finally
+        {
+            Forget(path, waiter);
+            if (held is not null && !cancellationToken.IsCancellationRequested) await held.ResumeAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -1225,6 +1271,9 @@ public sealed class AnalysisService : IDisposable
     /// the registration is not waited for in vain.</param>
     public async Task AwaitReportAsync(OpenDocument document, Func<bool> reported, CancellationToken cancellationToken)
     {
+        // a request that waits for an analysis does not hold the model that analysis changes: it would be withdrawn by the very thing it waits for
+        var held = RequestLease.Current.Value;
+        held?.Suspend();
         var waiter = Register(document.Path, document.Version);
         try
         {
@@ -1247,7 +1296,11 @@ public sealed class AnalysisService : IDisposable
 
             await waiter.Source.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally { Forget(document.Path, waiter); }
+        finally
+        {
+            Forget(document.Path, waiter);
+            if (held is not null && !cancellationToken.IsCancellationRequested) await held.ResumeAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Whether an analysis that would say something of this path is waiting for its
@@ -1319,6 +1372,162 @@ public sealed class AnalysisService : IDisposable
         _lastGood.Values
             .DistinctBy(snapshot => snapshot.Model, ReferenceEqualityComparer.Instance)
             .ToList();
+
+    /// <summary>Keeps the model of an analysis of a whole package for the edits that follow it.</summary>
+    private void StoreCarried(string unitKey, CompileResult result, List<string> roots, (DateTime Manifest, DateTime Lock) stamps)
+    {
+        _carried.TryRemove(unitKey, out _);
+        void Not(string why) => _ = SafeLogAsync("the model of " + Path.GetFileName(unitKey) + " is not kept: " + why, MessageType.Log);
+        if (result.Model is not { } model) { Not("there is none"); return; }
+        // an edit holds the requests for as long as the check after it takes: where that alone is longer than the budget, the model is not kept
+        var tail = result.Times?.Where(t => t.Phase is "evaluate" or "lint").Sum(t => t.Time.TotalMilliseconds) ?? 0;
+        if (TimeSpan.FromMilliseconds(tail) > CarryBudget) { Not($"what the compile says after the check took {tail:F0} ms"); return; }
+        // a program that expands macros is made of trees the macros wrote: an edit is not taken in the model of one
+        if (MacroExpander.Sites(model.Compilation).Count > 0) { Not("the program expands macros"); return; }
+        var modules = new Dictionary<string, ModuleSymbol>(DocumentUri.PathComparer);
+        foreach (var path in roots)
+        {
+            var file = DiagnosticMapper.FindFile(result.Sources, path);
+            if (!file.IsValid) { Not("a file of the package is not in the sources"); return; }
+            var module = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == file);
+            if (module is null) { Not("a file of the package is no module"); return; }
+            modules[path] = module;
+        }
+        var entry = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == model.Entry.Span.File);
+        if (entry is null) { Not("the entry is no module"); return; }
+        _carried[unitKey] = new CarriedUnit(model.Compilation, model.Binding, result.Diagnostics, model.Types, result.Sources, modules,
+            stamps.Manifest, stamps.Lock) { Entry = entry, Seed = result.Seed };
+    }
+
+    /// <summary>
+    /// Takes the buffers that differ from what the carried model was made of in the model, under its write lease: the requests that run are withdrawn,
+    /// the requests that come wait, and the model, its sources and the snapshots of the package's files are replaced together. <c>null</c> when it
+    /// cannot be done — an edit was refused, the roots are not the ones the model has — in which case the model is dropped and the package is compiled
+    /// again, with the snapshots it had.
+    /// </summary>
+    private async Task<(CompileResult? Result, InPlaceDone? Done)> TakeInPlaceAsync(string unitKey, CarriedUnit carried, List<string> roots,
+        Dictionary<string, OpenDocument?> captured, CompilerOptions options, CancellationToken token)
+    {
+        if (roots.Count != carried.Modules.Count || roots.Any(r => !carried.Modules.ContainsKey(r))) { _carried.TryRemove(unitKey, out _); return (null, null); }
+        var texts = new List<(string Path, ModuleSymbol Module, string Text)>();
+        foreach (var path in roots)
+        {
+            string? text;
+            try { text = captured[path]?.Text ?? File.ReadAllText(path); }
+            catch (IOException) { _carried.TryRemove(unitKey, out _); return (null, null); }
+            var module = carried.Modules[path];
+            var file = carried.Compilation.AstOf(module).Span.File;
+            if (carried.Sources.GetText(file) != text) texts.Add((path, module, text));
+        }
+        InPlaceStage?.Invoke("begin", token);
+        // nothing differs: the model stands as it is, and what is published is what it says
+        carried.CancelRequests();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var lease = await carried.Lock.WriteAsync(token).ConfigureAwait(false);
+        var waited = clock.ElapsedMilliseconds;
+        clock.Restart();
+        string? refusal = null;
+        var untouched = true;
+        Exception? failed = null;
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var (_, module, text) in texts)
+                {
+                    var r = IncrementalCheck.Apply(carried.Compilation, carried.Binding, carried.Diagnostics, carried.Types, module, text, "lsp");
+                    if (!r.Done) { refusal = r.Fallback; untouched = untouched && r.Kept; return; }
+                    untouched = false;
+                    carried.Types = r.Types;
+                }
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e) { failed = e; untouched = false; }
+        if (failed is not null || refusal is not null)
+        {
+            await SafeLogAsync(failed is not null ? "an edit failed in the model: " + failed.Message : "an edit is not taken in the model: " + refusal, MessageType.Log).ConfigureAwait(false);
+            if (!untouched)
+            {
+                // the model is not the text any more: nothing that holds it is answered from
+                _carried.TryRemove(unitKey, out _);
+                foreach (var path in roots) _lastGood.TryRemove(path, out _);
+            }
+            // an edit that was refused before the model was changed leaves it and what it says of places as they were: the package is compiled
+            // whole and the model that comes of that replaces it
+            InPlaceStage?.Invoke("refused", token);
+            return (null, null);
+        }
+        InPlaceStage?.Invoke("applied", token);
+        var checkedIn = clock.ElapsedMilliseconds;
+        clock.Restart();
+        var model = new Compiler.SemanticModel(carried.Compilation, carried.Compilation.AstOf(carried.Entry), carried.Binding, carried.Types);
+        // the snapshots say what the model says now, whatever becomes of the rest of the work
+        foreach (var path in roots)
+        {
+            var module = carried.Modules[path];
+            var ast = carried.Compilation.AstOf(module);
+            var version = captured[path]?.Version ?? 0;
+            var next = new AnalysisSnapshot(model, carried.Sources, ast.Span.File, ast, carried.Sources.GetText(ast.Span.File), version, ProjectWide: true);
+            StoreLastGood(path, next, carried.Diagnostics, trackSingleFileLru: false);
+        }
+        var snapshotsIn = clock.ElapsedMilliseconds;
+        InPlaceStage?.Invoke("snapshots", token);
+        clock.Restart();
+        // what the compile says after the check (the values of its sites, the deprecations, the lints) is said again. A withdrawal leaves it for
+        // the next edit, which says it again as well; anything else that goes wrong makes the model one that is not kept.
+        var tailTimes = "";
+        try
+        {
+            tailTimes = await Task.Run(() => SourceCompiler.FinishAgain(model, carried.Sources, carried.Diagnostics, options, carried.Seed), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { tailTimes = "withdrawn"; }
+        catch (Exception e)
+        {
+            tailTimes = "failed";
+            _carried.TryRemove(unitKey, out _);
+            await SafeLogAsync("the model is not kept: what is said after the check failed: " + e.Message, MessageType.Log).ConfigureAwait(false);
+        }
+        var tailIn = clock.ElapsedMilliseconds;
+        InPlaceStage?.Invoke("tail", token);
+        // what is published of this edit is read here, under the lease: the next edit changes the model as soon as it is let go
+        var sorted = carried.Diagnostics.SortedSnapshot();
+        SymbolIndex.UpdateCompilation(model, carried.Sources);
+        var files = new Dictionary<string, FileId>(DocumentUri.PathComparer);
+        var mapped = new Dictionary<string, List<LspDiagnostic>>(DocumentUri.PathComparer);
+        foreach (var path in roots)
+        {
+            var file = DiagnosticMapper.FindFile(carried.Sources, path);
+            files[path] = file;
+            if (file.IsValid) mapped[path] = DiagnosticMapper.ForFile(carried.Sources, sorted, file, _toolVersion);
+        }
+        var took = TimeSpan.FromMilliseconds(checkedIn + snapshotsIn + tailIn);
+        await SafeLogAsync($"an edit is taken in the model: waited {waited} ms, check {checkedIn} ms, tail {tailIn} ms ({tailTimes}), snapshots {snapshotsIn} ms", MessageType.Log).ConfigureAwait(false);
+        // the requests that came meanwhile have waited this long; two slow edits in a row make the next ones compiled whole, which holds nothing
+        if (took <= CarryBudget) _slowInARow.TryRemove(unitKey, out _);
+        else if (_slowInARow.AddOrUpdate(unitKey, 1, (_, n) => n + 1) >= 2)
+        {
+            _carried.TryRemove(unitKey, out _);
+            await SafeLogAsync($"the model of {Path.GetFileName(unitKey)} is not kept: two edits in a row took longer than {CarryBudget.TotalMilliseconds:F0} ms in it", MessageType.Log).ConfigureAwait(false);
+        }
+        return (new CompileResult(carried.Sources, carried.Diagnostics, null, model), new InPlaceDone(sorted, files, mapped));
+    }
+
+    /// <summary>What the edit of a carried model gives to be published: read under its lease.</summary>
+    private sealed record InPlaceDone(IReadOnlyList<Diagnostic> Sorted, Dictionary<string, FileId> Files, Dictionary<string, List<LspDiagnostic>> Mapped);
+
+    /// <summary>What a request holds while it answers: the read lease of the model of the file it asks about, or of every model that is
+    /// carried where it asks about none. <c>null</c> where no model is carried.</summary>
+    public RequestLease? BeginRequest(string? path, CancellationTokenSource request) =>
+        CarryModels ? new RequestLease(() => CarriedUnitsFor(path), (key, unit) => _carried.TryGetValue(key, out var now) && ReferenceEquals(now, unit), request) : null;
+
+    private IReadOnlyList<(string Key, CarriedUnit Unit)> CarriedUnitsFor(string? path) =>
+        path is not null
+            ? _unitOf.TryGetValue(path, out var unitKey) && _carried.TryGetValue(unitKey, out var one) ? [(unitKey, one)] : []
+            : _carried.Select(e => (e.Key, e.Value)).ToList();
+
+    /// <summary>The model carried for the package of <paramref name="path"/>, for tests.</summary>
+    public CarriedUnit? CarriedFor(string path) =>
+        _unitOf.TryGetValue(path, out var unitKey) && _carried.TryGetValue(unitKey, out var carried) ? carried : null;
 
     /// <summary>
     /// Every root of the package: its modules as the disk knows them, plus the open buffers among

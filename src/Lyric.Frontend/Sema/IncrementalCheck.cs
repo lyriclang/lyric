@@ -18,6 +18,9 @@ public sealed record IncrementalResult(TypeResult Types, int Checked, int Total,
     public IReadOnlyList<Diagnostic> ReaderMessages => Reader ?? [];
 
     public bool Done => Fallback is null;
+
+    /// <summary>The edit was refused before anything of the model was changed: the text it stands on is the one it had, and what was said of it stands.</summary>
+    public bool Kept { get; init; }
 }
 
 /// <summary>
@@ -55,7 +58,7 @@ public static class IncrementalCheck
         IncrementalResult Refused(string why)
         {
             compilation.Sources.Update(file, oldText);
-            return said.Length > 0 ? new(types, 0, total, why, said) : Fallback(why);
+            return (said.Length > 0 ? new IncrementalResult(types, 0, total, why, said) : Fallback(why)) with { Kept = true };
         }
         // a text the reader has a say on is taken in place when what it says lies in function bodies and the declarations are the same text:
         // the way a text is while it is typed in

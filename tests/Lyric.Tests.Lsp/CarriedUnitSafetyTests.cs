@@ -1,0 +1,253 @@
+using System.Text.Json;
+using Lyric.Lsp.Analysis;
+using Lyric.Lsp.Documents;
+using Lyric.Lsp.Protocol;
+using Lyric.Resolver;
+using Xunit.Abstractions;
+
+namespace Lyric.Tests.Lsp;
+
+/// <summary>
+/// What the model of a package that is changed in place must hold to: whatever happens in the middle of an edit, a snapshot says what its text says;
+/// an edit that is refused before the model is touched leaves the snapshots; a request holds the model it asks about, whichever the model it
+/// finds when its turn comes; a request that waits for an analysis does not hold the model the analysis changes; what is published is read
+/// before the next edit can change it.
+/// </summary>
+public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "lyric-lsp-safe-" + Guid.NewGuid().ToString("N")[..8]);
+
+    private const string Lib0 = "pub struct P { pub x: int }\npub fn f(p: P): int { return p.x; }\npub fn g(p: P): int { return p.x + 1; }\n";
+    private const string Main0 = "import app.util { P, f };\nfn main(): int {\n    let p = P { x = 1 };\n    return f(p);\n}\n";
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private (string Lib, string Main) Package()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "src"));
+        File.WriteAllText(Path.Combine(_dir, "lyric.toml"), "[package]\nname = \"app\"\nversion = \"0.1.0\"\n");
+        var lib = Path.Combine(_dir, "src", "util.lyr");
+        var main = Path.Combine(_dir, "src", "main.lyr");
+        File.WriteAllText(lib, Lib0);
+        File.WriteAllText(main, Main0);
+        return (lib, main);
+    }
+
+    private AnalysisService Service(DocumentStore documents, Action<string, CancellationToken>? stage = null,
+        Func<PublishDiagnosticsParams, CancellationToken, Task>? publish = null, TimeSpan? debounce = null) =>
+        new(documents, publish ?? ((_, _) => Task.CompletedTask), (_, _, _) => Task.CompletedTask, debounce ?? TimeSpan.Zero)
+            { CarryModels = true, CarryBudget = TimeSpan.MaxValue, InPlaceStage = stage };
+
+    private static async Task Open(AnalysisService service, DocumentStore documents, string path, string text, CancellationToken limit)
+    {
+        var doc = documents.Set(DocumentUri.FromFilePath(path), 1, text)!;
+        service.Schedule(doc);
+        await service.AwaitReportAsync(doc, () => service.FindingsOf(path)?.Version == 1, limit);
+    }
+
+    private static async Task Edit(AnalysisService service, DocumentStore documents, string path, int version, string text, CancellationToken limit)
+    {
+        var doc = documents.Set(DocumentUri.FromFilePath(path), version, text)!;
+        service.Schedule(doc);
+        await service.AwaitReportAsync(doc, () => service.FindingsOf(path)?.Version == version, limit);
+    }
+
+    private static CarriedUnit Fake() =>
+        new(null!, null!, null!, null!, null!, new Dictionary<string, Lyric.Resolver.ModuleSymbol>(), default, default) { Entry = null! };
+
+    [Fact]
+    public async Task A_snapshot_says_what_its_text_says_when_the_analysis_of_an_edit_is_withdrawn_in_the_middle()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var documents = new DocumentStore();
+        var inconsistent = new List<string>();
+        var began = 0;
+        AnalysisService? service = null;
+        OpenDocument? third = null;
+        Task asked = Task.CompletedTask;
+        service = Service(documents, (stage, token) =>
+        {
+            if (stage == "begin") began++;
+            // the second analysis begins where the first was withdrawn: what a request is answered from, under the lease it holds, is the snapshots
+            if (stage == "begin" && began == 3)
+                asked = Task.Run(async () =>
+                {
+                    using var request = new CancellationTokenSource();
+                    using var lease = await CarriedUnitTests.Begin(service!, main, request, CancellationToken.None);
+                    if (service!.LastGood(main) is { } snapshot && snapshot.Text != snapshot.Sources.GetText(snapshot.File))
+                        inconsistent.Add("a snapshot has the text of one edit and the sources of another");
+                });
+            if (stage == "applied" && began == 2)
+            {
+                // a keystroke while the model has been changed and the rest of the check has not been said
+                third = documents.Set(DocumentUri.FromFilePath(main), 3, Main0.Replace("return f(p);", "return f(p) + 2;"))!;
+                service!.Schedule(third);
+                var spin = SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(30));
+                Assert.True(spin, "the analysis is withdrawn by the newer text");
+            }
+        });
+        using var _ = service;
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        var doc = documents.Set(DocumentUri.FromFilePath(main), 2, Main0.Replace("return f(p);", "return f(p) + 1;"))!;
+        service.Schedule(doc);
+        await service.AwaitReportAsync(doc, () => third is not null, limit.Token);
+        await service.AwaitReportAsync(third!, () => service.FindingsOf(main)?.Version == 3, limit.Token);
+        await asked.WaitAsync(limit.Token);
+        Assert.Empty(inconsistent);
+        var last = service.LastGood(main)!;
+        Assert.Equal(last.Text, last.Sources.GetText(last.File));
+    }
+
+    [Fact]
+    public async Task An_edit_that_is_refused_before_the_model_is_touched_leaves_the_snapshots()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var said = new List<bool>();
+        AnalysisService? service = null;
+        service = Service(documents, (stage, _) =>
+        {
+            if (stage == "refused") said.Add(service!.LastGood(main) is not null && service.LastGood(lib) is not null);
+        });
+        using var _ = service;
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        var before = service.LastGood(main);
+        Assert.NotNull(before);
+        // a syntax error outside the body of a function: the text is not taken in the model, and what the model says of places is still the old text
+        await Edit(service, documents, main, 2, Main0 + "\nfn broken(: int {\n", limit.Token);
+        Assert.Equal([true], said);
+    }
+
+    [Fact]
+    public async Task A_request_that_asks_about_no_file_holds_every_model_that_is_carried()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        using var service = Service(documents);
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        var unit = service.CarriedFor(main)!;
+        using var request = new CancellationTokenSource();
+        using var lease = await CarriedUnitTests.Begin(service, null, request, limit.Token);
+        Assert.NotNull(lease);
+        Assert.Equal(1, lease!.Held);
+        Assert.Equal(1, unit.Lock.Readers);
+    }
+
+    [Fact]
+    public async Task A_request_that_waited_for_a_model_that_was_replaced_holds_the_one_that_is_there_now()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var (a, b) = (Fake(), Fake());
+        var current = a;
+        using var request = new CancellationTokenSource();
+        using var lease = new RequestLease(() => [("k", current)], (_, unit) => ReferenceEquals(unit, current), request);
+        var write = await a.Lock.WriteAsync(limit.Token);
+        var acquiring = lease.AcquireAsync(limit.Token);
+        await Task.Delay(300);
+        Assert.False(acquiring.IsCompleted);
+        current = b;
+        write.Dispose();
+        await acquiring;
+        Assert.Equal(0, a.Lock.Readers);
+        Assert.Equal(1, b.Lock.Readers);
+    }
+
+    [Fact]
+    public async Task A_request_that_waits_for_the_analysis_of_a_new_text_does_not_hold_the_model_and_is_not_withdrawn_by_it()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        using var service = Service(documents, debounce: TimeSpan.FromMilliseconds(400));
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        using var request = new CancellationTokenSource();
+        using var lease = await CarriedUnitTests.Begin(service, main, request, limit.Token);
+        RequestLease.Current.Value = lease;
+        var doc = documents.Set(DocumentUri.FromFilePath(main), 2, Main0.Replace("return f(p);", "return f(p) + 1;"))!;
+        service.Schedule(doc);
+        // what a hover does that comes right after a keystroke: it waits for the analysis of the text it was asked about
+        await service.AwaitReportAsync(doc, () => service.LastGood(main)?.Version == 2, limit.Token).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.False(request.IsCancellationRequested, "the analysis it waited for did not withdraw it");
+        Assert.Equal(2, service.LastGood(main)!.Version);
+        Assert.Equal(1, lease!.Held);
+        RequestLease.Current.Value = null;
+    }
+
+    [Fact]
+    public async Task What_is_published_of_an_edit_is_read_before_the_next_edit_can_change_the_model()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var published = new List<PublishDiagnosticsParams>();
+        var wrong = Main0.Replace("return f(p);", "return f(p, 1);");
+        var shifted = "\n\n\n" + wrong;
+        AnalysisService? service = null;
+        var released = 0;
+        service = Service(documents, (stage, _) =>
+        {
+            if (stage != "released" || ++released != 2) return;
+            // the next edit takes the model as soon as the write lease is let go
+            var unit = service!.CarriedFor(main)!;
+            using var write = unit.Lock.WriteAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var module = unit.Modules[main];
+            var done = Lyric.Sema.IncrementalCheck.Apply(unit.Compilation, unit.Binding, unit.Diagnostics, unit.Types, module, shifted, "t");
+            Assert.True(done.Done, done.Fallback);
+            unit.Types = done.Types;
+        }, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
+        using var _ = service;
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        await Edit(service, documents, main, 2, wrong, limit.Token);
+        var mine = published.Where(p => p.Version == 2 && p.Uri == DocumentUri.FromFilePath(main)).ToList();
+        Assert.NotEmpty(mine);
+        var lines = mine[^1].Diagnostics.Select(d => d.Range.Start.Line).Distinct().ToList();
+        // `return f(p, 1);` is the fourth line of the text that was analysed
+        Assert.Equal([3], lines);
+    }
+
+    [Fact]
+    public async Task A_hover_the_semantic_tokens_and_a_pull_of_diagnostics_asked_right_after_an_edit_are_all_answered()
+    {
+        var (lib, main) = Package();
+        var libUri = DocumentUri.FromFilePath(lib);
+        var mainUri = DocumentUri.FromFilePath(main);
+        await using var harness = new ServerHarness(new Lyric.Lsp.LspServerOptions { Debounce = TimeSpan.FromMilliseconds(30), CarryModels = true });
+        await harness.InitializeAsync();
+        await harness.NotifyAsync(LspMethods.DidOpen, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = libUri, languageId = "lyric", version = 1, text = Lib0 } }));
+        await harness.NotifyAsync(LspMethods.DidOpen, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = mainUri, languageId = "lyric", version = 1, text = Main0 } }));
+        for (var v = 2; v <= 9; v++)
+        {
+            await harness.NotifyAsync(LspMethods.DidChange, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                textDocument = new { uri = mainUri, version = v },
+                contentChanges = new[] { new { text = Main0.Replace("return f(p);", "return f(p) + " + v + ";") } },
+            }));
+            var hover = await harness.RequestAsync(LspMethods.Hover, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = mainUri }, position = new { line = 3, character = 11 } }));
+            var tokens = await harness.RequestAsync(LspMethods.SemanticTokensFull, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = mainUri } }));
+            // the answers come in the order they are ready, which is not the order they were asked in
+            var pull = await harness.RequestAsync(LspMethods.Diagnostic, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = mainUri } }));
+            var waiting = new HashSet<int> { hover, tokens, pull };
+            using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while (waiting.Count > 0)
+            {
+                JsonElement message;
+                try { message = await harness.ReceiveAsync().WaitAsync(bound.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { throw new Xunit.Sdk.XunitException($"no answer to {string.Join(" and ", waiting.Select(i => i == hover ? "the hover" : i == tokens ? "the tokens" : "the pull of diagnostics"))} after edit {v}"); }
+                if (message.TryGetProperty("method", out _) || !message.TryGetProperty("id", out var idProperty) || idProperty.ValueKind != JsonValueKind.Number) continue;
+                if (waiting.Remove(idProperty.GetInt32()))
+                    Assert.False(message.TryGetProperty("error", out var error), "a request after edit " + v + " was answered with an error: " + error);
+            }
+        }
+    }
+}
