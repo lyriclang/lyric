@@ -26,7 +26,7 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
 
     public static readonly Dictionary<string, int> Reasons = new();
 
-    private static string[] ListsOf(Compilation comp, TypeResult types, DiagnosticEngine de, string dir)
+    private static string[] ListsOf(Compilation comp, BindingResult binding, TypeResult types, DiagnosticEngine de, string dir)
     {
         string Path(FileId f) => comp.Sources.GetPath(f).Replace('\\', '/').Replace(dir.Replace('\\', '/'), "<dir>");
         string Where(Span s) { var p = comp.Sources.LocateStart(s); return $"{Path(s.File)}:{p.Line}:{p.Column}"; }
@@ -34,6 +34,8 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
         [
             string.Join("\n", de.SortedSnapshot().Select(d => $"{d.Severity}[{d.Code}] {Where(d.Span)} {d.Message.Replace('\\', '/').Replace(dir.Replace('\\', '/'), "<dir>")}")),
             string.Join("|", types.OriginReport().Where(e => e.Key != "_blockConformances").OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value.Entries}")),
+            // what a check of each module of the program depends on, as it stands: the same whether the module was checked whole or taken again in place
+            string.Join("|", comp.Modules.Where(m => !comp.IsCached(m)).OrderBy(m => m.FullName, StringComparer.Ordinal).Select(m => $"{m.FullName}={ModuleFingerprint.Of(m, binding, types, "proof")}")),
         ];
     }
 
@@ -56,7 +58,7 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
             while (true)
             {
                 var n = ++_n;
-                switch (random.Next(9))
+                switch (random.Next(11))
                 {
                     case 0: lines.Add($"pub struct ZzT{n} {{ pub v: int }}"); return $"add type ZzT{n}";
                     case 1: lines.Add($"pub fn zzf{n}(): int {{ return {n}; }}"); return $"add function zzf{n}";
@@ -96,6 +98,15 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
                         lines.RemoveAt(i);
                         return $"remove {what[..Math.Min(30, what.Length)]}";
                     }
+                    // edits that leave every declaration as it was: the module is taken in place with its trees swapped
+                    case 8: lines.Add($"// typed {n}"); return "add a comment";
+                    case 9 when movable.Count > 0:
+                    {
+                        var (l, i) = movable[random.Next(movable.Count)];
+                        if (!Regex.IsMatch(l, @"return \d+;")) continue;
+                        lines[i] = Regex.Replace(l, @"return \d+;", $"return {n};");
+                        return $"change the body of {Regex.Match(l, @"zzf\d+(r\d+)?").Value}";
+                    }
                 }
             }
         }
@@ -130,7 +141,7 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
         string[]? lists = null;
         var options = Lyric5.Build.Pipeline.CheckOptions(project) with
         {
-            CheckAgain = (comp, binding, de, types) => { lists = ListsOf(comp, types, de, dir); return types; },
+            CheckAgain = (comp, binding, de, types) => { lists = ListsOf(comp, binding, types, de, dir); return types; },
         };
         var result = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
         string? c = null;
@@ -169,14 +180,14 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
                         lock (Reasons) Reasons[why] = Reasons.GetValueOrDefault(why) + 1;
                         // refused before the swap: the program is as it was, and so is the text of the file
                         if (comp.Sources.GetText(file) != text) { edits.Added[module.FullName] = saved; continue; }
-                        ran.Add(new Step(module.FullName, what, why, ListsOf(comp, done.Types, de, dir), new Dictionary<string, string>(texts) { [comp.Sources.GetPath(file)] = text }));
+                        ran.Add(new Step(module.FullName, what, why, ListsOf(comp, binding, done.Types, de, dir), new Dictionary<string, string>(texts) { [comp.Sources.GetPath(file)] = text }));
                         return done.Types;
                     }
                     lock (Reasons) Reasons["taken in place"] = Reasons.GetValueOrDefault("taken in place") + 1;
                     taken++;
                     types = done.Types;
                     texts[comp.Sources.GetPath(file)] = text;
-                    ran.Add(new Step(module.FullName, what, null, ListsOf(comp, types, de, dir), new Dictionary<string, string>(texts)));
+                    ran.Add(new Step(module.FullName, what, null, ListsOf(comp, binding, types, de, dir), new Dictionary<string, string>(texts)));
                 }
                 return types;
             },
@@ -196,12 +207,12 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
             if (step.Fallback is not null) { report.AppendLine($"  step {i + 1}: {step.What} in {step.Module}: checked whole ({step.Fallback})"); continue; }
             var last = i == ran.Steps.Count - 1;
             var (lists, c) = Fresh(suffix, copy, baseDir, control ? new Dictionary<string, string>() : step.Texts, withC: last && ran.C is not null);
-            var same = lists[0] == step.Lists[0] && lists[1] == step.Lists[1];
+            var same = lists[0] == step.Lists[0] && lists[1] == step.Lists[1] && lists[2] == step.Lists[2];
             if (!same) mismatches++;
             report.AppendLine($"  step {i + 1}: {step.What} in {step.Module}: {(same ? "same" : "DIFFERENT")}");
             if (!same && !control)
             {
-                for (var k = 0; k < 2; k++)
+                for (var k = 0; k < 3; k++)
                     if (lists[k] != step.Lists[k])
                     {
                         var (w, a) = (lists[k].Split(k == 0 ? '\n' : '|'), step.Lists[k].Split(k == 0 ? '\n' : '|'));
