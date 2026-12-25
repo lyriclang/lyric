@@ -272,6 +272,11 @@ each, for as long as the process ran — about 7 MB a day at 10 collections a se
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
 gives are within 1.6 % of the pause at their rank; the counts, the total and the maximum stay exact.</p>
 </li>
+<li><p><strong>A module's initializer no longer reaches a <code>Debug</code> the type does not have:</strong> <code>let held = Work { }.debug();</code>,
+with a function among <code>Work</code>'s fields, stopped with <code>LYR-ICE0002</code>, a <code>static let</code> alike, and
+<code>let held: Debug = Work { };</code> with <code>LYR-ICE0001</code>. The compiler now gives the message the same line gets
+inside a function.</p>
+</li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
 <ul>
