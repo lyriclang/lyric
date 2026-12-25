@@ -111,19 +111,19 @@ static int64_t lyr_app_main_sum(int64_t base, LyrArr *xs) {
 #line 26
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG LyrArr *t2 = NULL;
 #line 26
-    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG uint8_t t6 = 0;
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG LyrArr *t4 = NULL; LYR_NODEBUG int64_t t5 = 0;
 #line 26
-    LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG LyrArr *t8 = NULL; LYR_NODEBUG int64_t t9 = 0;
+    LYR_NODEBUG int64_t t6 = 0; LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG uint8_t t8 = 0; LYR_NODEBUG int64_t t9 = 0;
 #line 26
-    LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
+    LYR_NODEBUG LyrArr *t10 = NULL; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line 26
     LYR_NODEBUG int64_t t13 = 0; LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG int64_t t15 = 0;
 #line 26
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t16 = 0; LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line 26
     bb0:; t0 = base; s = t0;
-    t1 = (int64_t)INT64_C(0); t2 = xs; t3 = t2->len; l3__range0 = t1; l4__last1 = t3; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t4 = l3__range0; t5 = l4__last1; t6 = (uint8_t)(t4 < t5); if (t6) goto bb2; else goto bb4; bb2:; i = t4; t7 = s; t8 = xs; t9 = i; t10 = LYR_ARR_DATA(t8, int64_t)[t9]; t11 = LYR_CHECKED_ADD(t7, t10); s = t11; goto bb3; bb3:; t12 = l3__range0; t13 = (int64_t)INT64_C(1); t14 = LYR_WRAP_ADD(int64_t, uint64_t, t12, t13); l3__range0 = t14; goto bb1;
-    bb4:; t15 = s; return t15;
+    t1 = (int64_t)INT64_C(0); t2 = xs; t3 = t2->len; l3__range0 = t1; l4__last1 = t3; t4 = xs; t5 = t4->len; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t6 = l3__range0; t7 = l4__last1; t8 = (uint8_t)(t6 < t7); if (t8) goto bb2; else goto bb4; bb2:; i = t6; t9 = s; t10 = xs; t11 = i; t12 = LYR_ARR_DATA(t10, int64_t)[t11]; t13 = LYR_CHECKED_ADD(t9, t12); s = t13; goto bb3; bb3:; t14 = l3__range0; t15 = (int64_t)INT64_C(1); t16 = LYR_WRAP_ADD(int64_t, uint64_t, t14, t15); l3__range0 = t16; goto bb1;
+    bb4:; t17 = s; return t17;
 }
 
 #line 32 "programs/calls.lyr"

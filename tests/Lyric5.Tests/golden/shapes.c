@@ -177,9 +177,9 @@ static LyrStr * lyr_app_main_name(LyrIface s) {
 #line 30
     LYR_NODEBUG LyrStr *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0; LYR_NODEBUG LyrStr *t4 = NULL;
 #line 30
-    LYR_NODEBUG LyrStr *t5 = NULL; LYR_NODEBUG LyrStr *t6 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG LyrStr *t5 = NULL; LYR_NODEBUG LyrStr *t6 = NULL;
 #line 30
-    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2 = (LyrStr *)&lyr_lit0; l1__match0 = t2; goto bb3; bb2:; t3 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t3) goto bb4; else goto bb5; bb3:; LYR_LOOP_POLL(lyr_poll); t6 = l1__match0; return t6; bb4:; t4 = (LyrStr *)&lyr_lit1; l1__match0 = t4; goto bb3; bb5:; t5 = (LyrStr *)&lyr_lit2; l1__match0 = t5; goto bb3;
+    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2 = (LyrStr *)&lyr_lit0; l1__match0 = t2; goto bb3; bb2:; t3 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t3) goto bb4; else goto bb5; bb3:; t6 = l1__match0; return t6; bb4:; t4 = (LyrStr *)&lyr_lit1; l1__match0 = t4; goto bb3; bb5:; t5 = (LyrStr *)&lyr_lit2; l1__match0 = t5; goto bb3;
 }
 
 #line 34 "programs/shapes.lyr"
@@ -201,9 +201,9 @@ static int64_t lyr_app_main_kind(LyrIface s) {
 #line 34
     LYR_NODEBUG lyr_ty_app_main_Tri *t12 = &t12_s; LYR_NODEBUG lyr_ty_app_main_Tri *t13 = NULL;
 #line 34
-    LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG int64_t t15 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t14 = 0; LYR_NODEBUG int64_t t15 = 0;
 #line 34
-    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2_s = ((lyr_box_ty_app_main_Circle *)t0.data)->value; t2 = &t2_s; c = *t2; t3 = &c; t4 = t3->r; l1__match0 = t4; goto bb3; bb2:; t5 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t5) goto bb4; else goto bb5; bb3:; LYR_LOOP_POLL(lyr_poll); t15 = l1__match0; return t15; bb4:; t6 = (lyr_ty_app_main_Rect *)t0.data; r = t6; t7 = r; t8 = t7->w; t9 = r; t10 = t9->h; t11 = LYR_CHECKED_ADD(t8, t10); l1__match0 = t11; goto bb3; bb5:; t12_s = ((lyr_box_ty_app_main_Tri *)t0.data)->value; t12 = &t12_s; t = *t12; t13 = &t; t14 = t13->b; l1__match0 = t14; goto bb3;
+    bb0:; t0 = s; t1 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_box_ty_app_main_Circle); if (t1) goto bb1; else goto bb2; bb1:; t2_s = ((lyr_box_ty_app_main_Circle *)t0.data)->value; t2 = &t2_s; c = *t2; t3 = &c; t4 = t3->r; l1__match0 = t4; goto bb3; bb2:; t5 = ((*(const LyrDesc *const *)t0.vt) == &lyr_desc_ty_app_main_Rect); if (t5) goto bb4; else goto bb5; bb3:; t15 = l1__match0; return t15; bb4:; t6 = (lyr_ty_app_main_Rect *)t0.data; r = t6; t7 = r; t8 = t7->w; t9 = r; t10 = t9->h; t11 = LYR_CHECKED_ADD(t8, t10); l1__match0 = t11; goto bb3; bb5:; t12_s = ((lyr_box_ty_app_main_Tri *)t0.data)->value; t12 = &t12_s; t = *t12; t13 = &t; t14 = t13->b; l1__match0 = t14; goto bb3;
 }
 
 #line 37 "programs/shapes.lyr"

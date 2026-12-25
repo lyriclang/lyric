@@ -1224,7 +1224,7 @@ LyrStr * lyr_app_main__extend__app_main_List_int__show_e2a47fc3(lyr_ty_app_main_
     t1 = (int64_t)INT64_C(0); t2 = this; t3 = t2->items; t4 = t3->len; l2__range0 = t1; l3__last1 = t4; goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t5 = l2__range0; t6 = l3__last1; t7 = (uint8_t)(t5 < t6); if (t7) goto bb2; else goto bb4; bb2:; i = t5;
     t8 = i; t9 = (int64_t)INT64_C(0); t10 = (uint8_t)(t8 > t9); if (t10) goto bb5; else goto bb6;
 #line 22
-    bb3:; LYR_LOOP_POLL(lyr_poll); t21 = l2__range0; t22 = (int64_t)INT64_C(1); t23 = LYR_WRAP_ADD(int64_t, uint64_t, t21, t22); l2__range0 = t23; goto bb1;
+    bb3:; t21 = l2__range0; t22 = (int64_t)INT64_C(1); t23 = LYR_WRAP_ADD(int64_t, uint64_t, t21, t22); l2__range0 = t23; goto bb1;
 #line 26
     bb4:; t24 = out; t25 = (LyrStr *)&lyr_lit1; t26 = lyr_c_lyr_str_concat(t24, t25); return t26;
 #line 23

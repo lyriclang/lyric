@@ -196,13 +196,13 @@ static LyrStr * lyr_app_main_describe(lyr_slice_i64 xs) {
 #line 31
     LYR_NODEBUG int64_t t44 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t45 = NULL;
 #line 31
-    LYR_NODEBUG LyrStr *t46 = NULL; LYR_NODEBUG LyrStr *t47 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG LyrStr *t46 = NULL; LYR_NODEBUG LyrStr *t47 = NULL;
 #line 31
     bb0:; t0 = xs;
     t1 = t0.len; t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4 = (LyrStr *)&lyr_lit0; l1__match0 = t4; goto bb3;
     bb2:; t5 = t0.len; t6 = (int64_t)INT64_C(1); t7 = (uint8_t)(t5 == t6); if (t7) goto bb4; else goto bb5;
 #line 31
-    bb3:; LYR_LOOP_POLL(lyr_poll); t47 = l1__match0; return t47;
+    bb3:; t47 = l1__match0; return t47;
 #line 33
     bb4:; t8 = (int64_t)INT64_C(0); LYR_CHECK_INDEX(t8, t0.len); t9 = t0.ptr[t8]; one = t9; t10 = (int64_t)INT64_C(24); t11 = lyr_std_core_fstringStart(t10); l3__fstring = t11; t12 = l3__fstring; t13 = (LyrStr *)&lyr_lit1; t14 = t13->len; t16 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t16, t14, t13->len); t15 = (lyr_slice_u8){ (uint8_t *)t13->bytes + t16, t14 - t16 }; lyr_std_core_fstringText(t12, t15); t17 = l3__fstring; t18 = one; lyr_std_core_fstringInt(t17, t18); t19 = l3__fstring; t20 = lyr_std_core_fstringEnd(t19); l1__match0 = t20; goto bb3;
     bb5:; t21 = t0.len; t22 = (int64_t)INT64_C(0); LYR_CHECK_INDEX(t22, t0.len); t23 = t0.ptr[t22]; first = t23; t24 = (int64_t)INT64_C(1); t25 = (int64_t)INT64_C(0); t26 = LYR_CHECKED_SUB(t21, t25); LYR_CHECK_RANGE(t24, t26, t0.len); t27 = (lyr_slice_i64){ t0.ptr + t24, t26 - t24 }; rest = t27; t28 = (int64_t)INT64_C(52); t29 = lyr_std_core_fstringStart(t28); l6__fstring = t29; t30 = l6__fstring; t31 = (LyrStr *)&lyr_lit2; t32 = t31->len; t34 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t34, t32, t31->len); t33 = (lyr_slice_u8){ (uint8_t *)t31->bytes + t34, t32 - t34 }; lyr_std_core_fstringText(t30, t33); t35 = l6__fstring; t36 = first; lyr_std_core_fstringInt(t35, t36); t37 = l6__fstring; t38 = (LyrStr *)&lyr_lit3; t39 = t38->len; t41 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t41, t39, t38->len); t40 = (lyr_slice_u8){ (uint8_t *)t38->bytes + t41, t39 - t41 }; lyr_std_core_fstringText(t37, t40); t42 = l6__fstring; t43 = rest; t44 = t43.len; lyr_std_core_fstringInt(t42, t44); t45 = l6__fstring; t46 = lyr_std_core_fstringEnd(t45); l1__match0 = t46; goto bb3;

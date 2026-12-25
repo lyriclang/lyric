@@ -18,6 +18,9 @@ public sealed class Interpreter
     /// not end, as at run time (RT0006).</summary>
     private const int MaxDepth = 4096;
 
+    /// <summary>The passes of a strip-mined block: <c>LYR_POLL_EVERY</c> in the runtime's <c>gc.h</c>.</summary>
+    private const ulong PollEvery = 1024;
+
     private readonly IrModule _module;
     private readonly bool _overflowChecks;
     private readonly long _budgetLimit;
@@ -509,6 +512,15 @@ public sealed class Interpreter
             case BlackBox b:
                 Set(b.Dest, Heap.Copy(T(b.Value)));
                 return null;
+            case CountedLoopHead:
+                return null;
+            case StripBlock s:
+            {
+                var cursor = T(s.Cursor).AsInt;
+                var last = T(s.Last).AsInt;
+                Set(s.End, Value.Int(unchecked((ulong)last - (ulong)cursor) > PollEvery ? cursor + (long)PollEvery : last));
+                return null;
+            }
 
             // an address is the object it points into, its number none: std hands a slice's
             // on to the runtime with its length, and the natives read the object; whatever reads

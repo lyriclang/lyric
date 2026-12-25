@@ -239,13 +239,13 @@ static LyrStr * lyr_app_main_name(lyr_ty_app_main_Signal s) {
 #line 47
     LYR_NODEBUG int64_t t5 = 0; LYR_NODEBUG uint8_t t6 = 0; LYR_NODEBUG LyrStr *t7 = NULL;
 #line 47
-    LYR_NODEBUG LyrStr *t8 = NULL; LYR_NODEBUG LyrStr *t9 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG LyrStr *t8 = NULL; LYR_NODEBUG LyrStr *t9 = NULL;
 #line 47
     bb0:; t0 = &s; t1 = (int64_t)t0->tag;
     t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4 = (LyrStr *)&lyr_lit0; l1__match0 = t4; goto bb3;
     bb2:; t5 = (int64_t)INT64_C(1); t6 = (uint8_t)(t1 == t5); if (t6) goto bb4; else goto bb5;
 #line 47
-    bb3:; LYR_LOOP_POLL(lyr_poll); t9 = l1__match0; return t9;
+    bb3:; t9 = l1__match0; return t9;
 #line 49
     bb4:; t7 = (LyrStr *)&lyr_lit1; l1__match0 = t7; goto bb3;
     bb5:; t8 = (LyrStr *)&lyr_lit2; l1__match0 = t8; goto bb3;
@@ -264,13 +264,11 @@ static lyr_ty_app_main_Signal lyr_app_main_next(lyr_ty_app_main_Signal s) {
 #line 55
     LYR_NODEBUG lyr_ty_app_main_Signal *t8 = &t4_s; LYR_NODEBUG lyr_ty_app_main_Signal *t9 = NULL;
 #line 55
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-#line 55
     bb0:; t0 = &s; t1 = (int64_t)t0->tag;
     t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4_s = (lyr_ty_app_main_Signal){ .tag = 1 }; t4 = &t4_s; l1__match0 = *t4; goto bb3;
     bb2:; t5 = (int64_t)INT64_C(1); t6 = (uint8_t)(t1 == t5); if (t6) goto bb4; else goto bb5;
 #line 55
-    bb3:; LYR_LOOP_POLL(lyr_poll); t9 = &l1__match0; return *t9;
+    bb3:; t9 = &l1__match0; return *t9;
 #line 57
     bb4:; t4_s = (lyr_ty_app_main_Signal){ .tag = 2 }; t7 = &t4_s; l1__match0 = *t7; goto bb3;
     bb5:; t4_s = (lyr_ty_app_main_Signal){ .tag = 0 }; t8 = &t4_s; l1__match0 = *t8; goto bb3;
@@ -307,13 +305,13 @@ static int64_t lyr_app_main_area(lyr_ty_app_main_Shape s) {
 #line 63
     LYR_NODEBUG int64_t t28 = 0; LYR_NODEBUG lyr_ty_app_main_Point *t29 = NULL; LYR_NODEBUG int64_t t30 = 0;
 #line 63
-    LYR_NODEBUG int64_t t31 = 0; LYR_NODEBUG int64_t t32 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t31 = 0; LYR_NODEBUG int64_t t32 = 0;
 #line 63
     bb0:; t0 = &s; t1 = (int64_t)t0->tag;
     t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4 = (int64_t)INT64_C(0); l1__match0 = t4; goto bb3;
     bb2:; t5 = (int64_t)INT64_C(1); t6 = (uint8_t)(t1 == t5); if (t6) goto bb4; else goto bb5;
 #line 63
-    bb3:; LYR_LOOP_POLL(lyr_poll); t32 = l1__match0; return t32;
+    bb3:; t32 = l1__match0; return t32;
 #line 65
     bb4:; t7_v = lyr_as_14_app_main_Shape_Circle(t0); t7 = &t7_v; t8 = t7->f_0; r = t8; t9 = r; t10 = r; t11 = (t9 * t10); t12 = (double)3.0; t13 = (t11 * t12); t14 = lyr_f64_to_i64((double)t13); l1__match0 = t14; goto bb3;
     bb5:; t15 = (int64_t)INT64_C(2); t16 = (uint8_t)(t1 == t15); if (t16) goto bb6; else goto bb7; bb6:; t17_v = lyr_as_14_app_main_Shape_Rect(t0); t17 = &t17_v; t18 = t17->w; w = t18; t19 = t17->h; h = t19; t20 = w; t21 = h; t22 = LYR_CHECKED_MUL(t20, t21); l1__match0 = t22; goto bb3;
@@ -381,21 +379,19 @@ static LyrStr * lyr_app_main_describe(lyr_ty_app_main_Shape s) {
 #line 72
     LYR_NODEBUG LyrStr *t58 = NULL; LYR_NODEBUG LyrStr *t59 = NULL; LYR_NODEBUG LyrStr *t60 = NULL;
 #line 72
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-#line 72
     bb0:; t0 = &s; t1 = (int64_t)t0->tag;
     t2 = (int64_t)INT64_C(2); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4_v = lyr_as_14_app_main_Shape_Rect(t0); t4 = &t4_v; t5 = t4->w; t6 = (int64_t)INT64_C(0); t7 = (uint8_t)(t5 == t6); if (t7) goto bb3; else goto bb2;
     bb2:; t10 = (int64_t)INT64_C(2); t11 = (uint8_t)(t1 == t10); if (t11) goto bb5; else goto bb6;
 #line 73
     bb3:; t8 = t4->h; l2_h = t8; t9 = (LyrStr *)&lyr_lit3; l1__match0 = t9; goto bb4;
 #line 72
-    bb4:; LYR_LOOP_POLL(lyr_poll); t60 = l1__match0; return t60;
+    bb4:; t60 = l1__match0; return t60;
 #line 74
     bb5:; t12_v = lyr_as_14_app_main_Shape_Rect(t0); t12 = &t12_v; t13 = t12->w; w = t13; t14 = t12->h; l4_h = t14; t15 = w; t16 = l4_h; t17 = (uint8_t)(t15 == t16); if (t17) goto bb7; else goto bb6;
     bb6:; t19 = (int64_t)INT64_C(0); t20 = (uint8_t)(t1 == t19); if (t20) goto bb9; else goto bb10;
 #line 74
     bb7:; t18 = (LyrStr *)&lyr_lit4; l1__match0 = t18; goto bb4;
-    bb8:; LYR_LOOP_POLL(lyr_poll); t24 = (LyrStr *)&lyr_lit5; l1__match0 = t24; goto bb4; bb9:; goto bb8; bb10:; t21 = (int64_t)INT64_C(1); t22 = (uint8_t)(t1 == t21); if (t22) goto bb11; else goto bb12; bb11:; t23_v = lyr_as_14_app_main_Shape_Circle(t0); t23 = &t23_v; goto bb8;
+    bb8:; t24 = (LyrStr *)&lyr_lit5; l1__match0 = t24; goto bb4; bb9:; goto bb8; bb10:; t21 = (int64_t)INT64_C(1); t22 = (uint8_t)(t1 == t21); if (t22) goto bb11; else goto bb12; bb11:; t23_v = lyr_as_14_app_main_Shape_Circle(t0); t23 = &t23_v; goto bb8;
     bb12:; t25 = (int64_t)INT64_C(3); t26 = (uint8_t)(t1 == t25); if (t26) goto bb13; else goto bb14; bb13:; t27_v = lyr_as_14_app_main_Shape_Tagged(t0); t27 = &t27_v; t28 = t27->f_0; t29 = (LyrStr *)&lyr_lit6; t30 = (uint8_t)lyr_str_eq(t28, t29); if (t30) goto bb15; else goto bb14;
     bb14:; t32 = (int64_t)INT64_C(3); t33 = (uint8_t)(t1 == t32); if (t33) goto bb16; else goto bb17;
 #line 76
@@ -417,13 +413,13 @@ static LyrStr * lyr_app_main_grade(int64_t n) {
 #line 83
     LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG uint8_t t12 = 0; LYR_NODEBUG LyrStr *t13 = NULL;
 #line 83
-    LYR_NODEBUG LyrStr *t14 = NULL; LYR_NODEBUG LyrStr *t15 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG LyrStr *t14 = NULL; LYR_NODEBUG LyrStr *t15 = NULL;
 #line 83
     bb0:; t0 = n;
     t1 = (int64_t)INT64_C(0); t2 = (uint8_t)(t0 == t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = (LyrStr *)&lyr_lit10; l1__match0 = t3; goto bb3;
     bb2:; t4 = (int64_t)INT64_C(1); t5 = (uint8_t)(t0 >= t4); if (t5) goto bb4; else goto bb5;
 #line 83
-    bb3:; LYR_LOOP_POLL(lyr_poll); t15 = l1__match0; return t15;
+    bb3:; t15 = l1__match0; return t15;
 #line 85
     bb4:; t6 = (int64_t)INT64_C(9); t7 = (uint8_t)(t0 <= t6); if (t7) goto bb6; else goto bb5;
     bb5:; t9 = (int64_t)INT64_C(-5); t10 = (uint8_t)(t0 >= t9); if (t10) goto bb7; else goto bb8;
@@ -751,9 +747,7 @@ static int64_t lyr_app_main_Signal_ordinal(lyr_ty_app_main_Signal *this) {
 #line 20
     LYR_NODEBUG uint8_t t6 = 0; LYR_NODEBUG int64_t t7 = 0; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0;
 #line 20
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-#line 20
-    bb0:; t0 = this; t1 = (int64_t)t0->tag; t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4 = (int64_t)INT64_C(0); l1__match0 = t4; goto bb3; bb2:; t5 = (int64_t)INT64_C(1); t6 = (uint8_t)(t1 == t5); if (t6) goto bb4; else goto bb5; bb3:; LYR_LOOP_POLL(lyr_poll); t9 = l1__match0; return t9; bb4:; t7 = (int64_t)INT64_C(1); l1__match0 = t7; goto bb3; bb5:; t8 = (int64_t)INT64_C(2); l1__match0 = t8; goto bb3;
+    bb0:; t0 = this; t1 = (int64_t)t0->tag; t2 = (int64_t)INT64_C(0); t3 = (uint8_t)(t1 == t2); if (t3) goto bb1; else goto bb2; bb1:; t4 = (int64_t)INT64_C(0); l1__match0 = t4; goto bb3; bb2:; t5 = (int64_t)INT64_C(1); t6 = (uint8_t)(t1 == t5); if (t6) goto bb4; else goto bb5; bb3:; t9 = l1__match0; return t9; bb4:; t7 = (int64_t)INT64_C(1); l1__match0 = t7; goto bb3; bb5:; t8 = (int64_t)INT64_C(2); l1__match0 = t8; goto bb3;
 }
 
 #line 21 "programs/enums.lyr"

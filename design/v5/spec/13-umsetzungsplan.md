@@ -742,6 +742,18 @@ Nach Aufwand: groß S2, S3, S6; mittel S1, S4, S5, S9; klein S7, S8, S10. Etwa a
   Grenze `min(last, i + 1024)`, der Poll in einem äußeren Kopf — HotSpots `LoopStripMiningIter`) nähme auch das;
   die Entscheidung fällt mit der Messung aus P13. Die Ratschen halten (`sorting` 1,28× Go, `maps` 1,44×).
 
+### Nachtrag 2026-12-24 — Strip-Mining gezählter Schleifen gebaut (5.2, Strang C)
+
+- Gebaut als IR-Durchlauf `StripMining` im Release-Profil: eine gezählte Schleife `for (i in a..b)` über `int`, deren Rumpf nichts aufruft,
+  nichts anlegt, keine Closure und keine zweite Schleife enthält, läuft in Blöcken zu `LYR_POLL_EVERY` Durchläufen; der Poll steht je Block
+  (`LYR_POLL_BLOCK`, derselbe Zähler der Funktion). Die Blockgrenze `LYR_BLOCK_END` rechnet ohne Überlauf. `..=`, andere Zählertypen, Schleifen mit
+  Aufruf oder innerer Schleife und das Debug-Profil bleiben beim Poll je Durchlauf. Dazu liest die Schleife die Länge eines Arrays, das sie
+  indiziert und nicht neu zuweist, einmal vor sich; alle Indexprüfungen bleiben.
+- Gemessen (Windows, zig cc, Release, abwechselnd, zwei getrennte Reihen mit 7 und 9 Läufen): `vec` (`out[i] = a[i] + b[i] * 0.5`, 4096 `float32`)
+  0,21 und 0,18 der Zeit (408 auf 85 und 73 ms), eine Schleife mit 8 Durchläufen in einer langen äußeren 0,73 und 0,55; kein Benchmark außerhalb
+  des Rauschens langsamer (`structs` 1,09 und 0,96, `regex` 1,05 und 0,94, die übrigen 0,91 bis 1,03). Eine Summe über `float` (`dot`) gewinnt nichts: ohne
+  schnelle Gleitkommarechnung bleibt sie eine Kette. Ein Stopp wartet bei einer Schleife ohne Aufruf unverändert wenige ms. Entscheidung 207 wird damit zur Tat.
+
 ### Nachtrag 2026-10-16 — S6 gebaut und gemessen
 
 - **Der Wechsel ist die Barriere des Stacks.** P8 sah eine Liste der Koroutinen vor, die seit der letzten Sammlung
