@@ -70,7 +70,10 @@ public static class ModuleFingerprint
     /// <summary>What the check of a module depends on: the modules its references are bound in, those of the types of every
     /// expression it typed, and, over and over, those the fingerprints of these name (a private field of a type of one of them
     /// has a type of another, and its fields decide what the first holds). The module itself is not in it.</summary>
-    public static IReadOnlyCollection<string> Dependencies(ModuleSymbol module, Compilation compilation, BindingResult binding, TypeResult types)
+    /// <param name="bound">The modules the names written in the module's text are bound to (see <see cref="BoundModules"/>); a type written in a
+    /// declaration and used in no expression is a dependence as well.</param>
+    public static IReadOnlyCollection<string> Dependencies(ModuleSymbol module, Compilation compilation, BindingResult binding, TypeResult types,
+        IReadOnlyCollection<string>? bound = null)
     {
         var byName = compilation.Modules.ToDictionary(m => m.FullName);
         var seen = new HashSet<string>();
@@ -81,11 +84,24 @@ public static class ModuleFingerprint
             work.Push(name);
         }
         foreach (var m in types.ReferencedModules(module)) Add(m.FullName);
+        if (bound is not null) foreach (var n in bound) Add(n);
         foreach (var t in types.ExpressionTypesOf(module))
             TypeFacts.Display(t, symbol => { Add(symbol.Home?.FullName); return symbol.Name; });
         while (work.Count > 0)
             foreach (var n in Mentions(byName[work.Pop()], binding, types)) Add(n);
         return seen.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>For each module, the modules the names its text writes are bound to: one pass over the resolver's bindings, by the file a node stands in.</summary>
+    public static Dictionary<string, HashSet<string>> BoundModules(Compilation compilation, BindingResult binding)
+    {
+        var owner = new Dictionary<FileId, ModuleSymbol>();
+        foreach (var m in compilation.Modules) owner[compilation.AstOf(m).Span.File] = m;
+        var bound = compilation.Modules.ToDictionary(m => m.FullName, _ => new HashSet<string>());
+        foreach (var (node, symbol) in binding.AllBindings)
+            if (owner.TryGetValue(node.Span.File, out var home) && TypeResult.DeclaringModule(symbol) is { } target && !ReferenceEquals(target, home))
+                bound[home.FullName].Add(target.FullName);
+        return bound;
     }
 
     /// <summary>A hash over every extension block of the program, as the blocks say themselves, in no order: what a module that adds,

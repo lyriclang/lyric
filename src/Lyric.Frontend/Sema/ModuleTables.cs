@@ -159,6 +159,34 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     /// members to — the interface and every parent of it. The lowering builds the forwarders
     /// from it; the checker answers member lookups with it.</summary>
     public readonly Dictionary<(TypeSymbol, TypeSymbol), (string Field, FieldSymbol Symbol)> Delegations = new();
+
+    private static readonly System.Reflection.FieldInfo[] TableFields = [.. typeof(ModuleTables).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+        .Where(f => f.FieldType.IsGenericType && (f.FieldType.GetGenericTypeDefinition() == typeof(Dictionary<,>) || f.FieldType.GetGenericTypeDefinition() == typeof(HashSet<>)))];
+
+    /// <summary>Takes back what was written about <paramref name="nodes"/> and about the symbols they declare: the nodes are of a tree that is gone.</summary>
+    public void Forget(HashSet<Node> nodes)
+    {
+        bool Gone(object key) => key is Node n ? nodes.Contains(n) : key is Symbol { Declaration: { } d } && nodes.Contains(d);
+        foreach (var field in TableFields)
+        {
+            var table = field.GetValue(this)!;
+            if (table is System.Collections.IDictionary dict)
+            {
+                if (dict.Count == 0) continue;
+                var doomed = new List<object>();
+                foreach (var key in dict.Keys) if (Gone(key)) doomed.Add(key);
+                foreach (var key in doomed) dict.Remove(key);
+            }
+            else
+            {
+                var doomed = new List<object>();
+                foreach (var item in (System.Collections.IEnumerable)table) if (Gone(item)) doomed.Add(item);
+                if (doomed.Count == 0) continue;
+                var remove = table.GetType().GetMethod("Remove", [field.FieldType.GetGenericArguments()[0]])!;
+                foreach (var item in doomed) remove.Invoke(table, [item]);
+            }
+        }
+    }
 }
 
 /// <summary>Finds the container of a node. A node belongs to the module whose file it stands in — a file made for a
@@ -180,13 +208,15 @@ internal sealed class ModuleIndex
     /// and dies with the result.</summary>
     public int ReparsedNodes => _reparsed.Count;
 
-    /// <summary>Forgets a module's container, and the parsed-again nodes that led into it.</summary>
-    public void Remove(ModuleSymbol module)
+    /// <summary>Forgets a module's container, and the parsed-again nodes that led into it; says which they were.</summary>
+    public IReadOnlyList<Node> Remove(ModuleSymbol module)
     {
-        if (!_byModule.Remove(module, out var tables)) return;
+        if (!_byModule.Remove(module, out var tables)) return [];
+        var left = new List<Node>();
         foreach (var (node, at) in _reparsed.ToArray())
-            if (ReferenceEquals(at, tables)) _reparsed.Remove(node);
+            if (ReferenceEquals(at, tables)) { _reparsed.Remove(node); left.Add(node); }
         Array.Clear(_byFile);
+        return left;
     }
 
     public ModuleTables Of(Node node)
@@ -202,6 +232,20 @@ internal sealed class ModuleIndex
     /// <summary>An entry keyed by a symbol lies where the symbol is declared; one without a declaration in the container
     /// of no module.</summary>
     public ModuleTables Of(Symbol symbol) => symbol.Declaration is { } declaration ? Of(declaration) : _unplaced;
+
+    /// <summary>Takes back what was written about <paramref name="nodes"/>, wherever it lies, and the registration that led there.</summary>
+    public void Forget(HashSet<Node> nodes)
+    {
+        var where = new Dictionary<ModuleTables, HashSet<Node>>(ReferenceEqualityComparer.Instance);
+        foreach (var node in nodes)
+        {
+            var tables = Of(node);
+            if (!where.TryGetValue(tables, out var set)) where[tables] = set = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+            set.Add(node);
+        }
+        foreach (var (tables, set) in where) tables.Forget(set);
+        foreach (var node in nodes) _reparsed.Remove(node);
+    }
 
     public ModuleSymbol? ReparsedModuleOf(Node node) => _reparsed.TryGetValue(node, out var tables) ? tables.Module : null;
 

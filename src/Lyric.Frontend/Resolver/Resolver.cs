@@ -699,8 +699,10 @@ public sealed class Resolver
         return taken;
     }
 
-    /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
+    // where a block stands in the order a whole run writes them: the part of the run it is written in, and the place in it
     private int _blockPhase, _blockSequence;
+
+    /// <summary>The blocks taken again by this run; the module's others are gone from it.</summary>
     private readonly HashSet<ExtensionBlock> _takenBlocks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _blockOrdinals = new();
 
@@ -1241,7 +1243,7 @@ public sealed class Resolver
             if (!ReferenceEquals(item.Module, module)) continue;
             var ownerScope = MemberScope(scope, item.OwnerName);
             BindSynthesizedInterfaceNode(item.Node, ownerScope);
-            _binding.RecordSynthesizedInterface(item.Node.Span.File, item.Node);
+            _binding.RecordSynthesizedInterface(item.Node.Span.File, item.Node, module);
         }
     }
 

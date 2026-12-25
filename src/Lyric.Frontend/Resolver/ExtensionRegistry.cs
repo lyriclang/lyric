@@ -22,8 +22,22 @@ public sealed class ExtensionRegistry
     /// <c>Debug</c>) whose body does not check. The index is rebuilt, so no lookup finds it.</summary>
     public void Withdraw(ExtensionBlock block)
     {
-        _blocks.Remove(block);
+        if (_blocks.Remove(block)) _withdrawn.Add(block);
         BuildIndex();
+    }
+
+    // the implicit blocks taken back, which a check of their module tries again: what held them back may be gone
+    private readonly List<ExtensionBlock> _withdrawn = [];
+
+    /// <summary>Puts the blocks that were taken back for the modules of <paramref name="scope"/> where they stood, to be tried again; the order is the
+    /// one <paramref name="key"/> says.</summary>
+    internal void Reinstate(IReadOnlySet<ModuleSymbol> scope, int keepFirst, Func<ExtensionBlock, (int Phase, int Module, int Sequence)> key)
+    {
+        var back = _withdrawn.Where(b => scope.Contains(b.Module)).ToList();
+        if (back.Count == 0) return;
+        _withdrawn.RemoveAll(b => scope.Contains(b.Module));
+        _blocks.AddRange(back);
+        Sort(keepFirst, key);
     }
 
     /// <summary>Puts the blocks after the first <paramref name="keepFirst"/> in the order <paramref name="key"/> says, and builds the index again: the
@@ -39,6 +53,7 @@ public sealed class ExtensionRegistry
     /// <summary>Takes out the blocks of a module that are not in <paramref name="kept"/>, and builds the index again.</summary>
     internal void RemoveFromExcept(ModuleSymbol module, ISet<ExtensionBlock> kept)
     {
+        _withdrawn.RemoveAll(b => ReferenceEquals(b.Module, module));
         if (_blocks.RemoveAll(b => ReferenceEquals(b.Module, module) && !kept.Contains(b)) > 0) BuildIndex();
     }
 
@@ -46,6 +61,7 @@ public sealed class ExtensionRegistry
     /// standard library for (an inline array's) is that library's and stays.</summary>
     public void RemoveFrom(ModuleSymbol module)
     {
+        _withdrawn.RemoveAll(b => ReferenceEquals(b.Module, module));
         if (_blocks.RemoveAll(b => ReferenceEquals(b.Module, module)) > 0) BuildIndex();
     }
 

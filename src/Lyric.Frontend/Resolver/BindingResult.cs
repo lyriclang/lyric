@@ -13,6 +13,9 @@ public sealed class BindingResult
     private readonly BindingResult? _parent;
     private readonly Dictionary<Node, Symbol> _bindings = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Every name the resolver bound, with what it is bound to.</summary>
+    internal IEnumerable<KeyValuePair<Node, Symbol>> AllBindings => _bindings;
+
     public BindingResult(BindingResult? parent = null) => _parent = parent;
 
     public void Bind(Node node, Symbol symbol) => _bindings[node] = symbol;
@@ -63,25 +66,37 @@ public sealed class BindingResult
     /// <summary>Qualifiers recorded in this compilation alone.</summary>
     public IEnumerable<(FileId File, Symbol Symbol)> OwnQualifiers => _qualifiers;
 
-    private readonly List<(FileId File, TypeNode Node)> _synthesizedInterfaces = [];
+    private readonly List<(FileId File, TypeNode Node, ModuleSymbol? Module)> _synthesizedInterfaces = [];
 
     /// <summary>Records an interface type node stripped from a type declaration during conformance
     /// synthesis so editor tooling (hover, go-to-definition) still reaches its bound symbol.</summary>
-    public void RecordSynthesizedInterface(FileId file, TypeNode node) =>
-        _synthesizedInterfaces.Add((file, node));
+    public void RecordSynthesizedInterface(FileId file, TypeNode node, ModuleSymbol? module = null) =>
+        _synthesizedInterfaces.Add((file, node, module));
+
+    /// <summary>Takes back what was recorded for <paramref name="module"/>, and what the nodes were bound to: the module is declared again and records its own anew.</summary>
+    internal void ForgetSynthesizedInterfacesOf(ModuleSymbol module)
+    {
+        void Forget(TypeNode node)
+        {
+            _bindings.Remove(node);
+            if (node is NamedType n) foreach (var a in n.TypeArguments) Forget(a);
+        }
+        for (var i = _synthesizedInterfaces.Count - 1; i >= 0; i--)
+            if (ReferenceEquals(_synthesizedInterfaces[i].Module, module)) { Forget(_synthesizedInterfaces[i].Node); _synthesizedInterfaces.RemoveAt(i); }
+    }
 
     /// <summary>Says of the nodes recorded in <paramref name="file"/> that the nodes of <paramref name="now"/> stand in their place.</summary>
     internal void Retarget(FileId file, IReadOnlyDictionary<Node, Node> now)
     {
         for (var i = 0; i < _synthesizedInterfaces.Count; i++)
             if (_synthesizedInterfaces[i].File == file && now.TryGetValue(_synthesizedInterfaces[i].Node, out var node) && node is TypeNode t)
-                _synthesizedInterfaces[i] = (file, t);
+                _synthesizedInterfaces[i] = (file, t, _synthesizedInterfaces[i].Module);
     }
 
     /// <summary>All synthesized conformance type nodes written in <paramref name="file"/>.</summary>
     public IEnumerable<TypeNode> SynthesizedInterfacesIn(FileId file)
     {
-        foreach (var (f, node) in _synthesizedInterfaces)
+        foreach (var (f, node, _) in _synthesizedInterfaces)
             if (f == file) yield return node;
         if (_parent is not null)
             foreach (var node in _parent.SynthesizedInterfacesIn(file))

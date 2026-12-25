@@ -561,7 +561,34 @@ public sealed partial class TypeChecker
                 self: block.Decl.Target is NamedType { TypeArguments.Length: > 0 } ? BlockTargetType(block) : null,
                 from: block);
         }
-        CheckCoherence();
+        CoherenceLayered();
+    }
+
+    /// <summary>What coherence says is said under a layer of its own: it says it of pairs of sites in different modules, of no module's check,
+    /// so a check of some modules cannot take it back by module; the layer can be taken back whole and the pass run again.</summary>
+    public const string CoherenceLayer = "coherence";
+
+    private void CoherenceLayered()
+    {
+        var previous = _de.Layer;
+        _de.Layer = CoherenceLayer;
+        try { CheckCoherence(); }
+        finally { _de.Layer = previous; }
+    }
+
+    /// <summary>Coherence over the whole program, said again: what it said before is taken back, and the pairs of every module that is checked at all are met.</summary>
+    public static void CoherenceAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types)
+    {
+        de.TakeBackLayer(CoherenceLayer);
+        new TypeChecker(compilation, binding, de, continuing: types).CoherenceOnly();
+    }
+
+    private void CoherenceOnly()
+    {
+        var previousTypes = t_activeTypes;
+        t_activeTypes = _result;
+        try { CoherenceLayered(); }
+        finally { t_activeTypes = previousTypes; }
     }
 
     /// <summary>

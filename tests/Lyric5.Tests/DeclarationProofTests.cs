@@ -371,4 +371,72 @@ public class DeclarationProofTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
+
+    private static int OnlyKind => int.TryParse(Environment.GetEnvironmentVariable("LYRIC_MEMORY_KIND"), out var s) ? s : -1;
+    private static int Edits_ => int.TryParse(Environment.GetEnvironmentVariable("LYRIC_MEMORY_EDITS"), out var s) && s > 0 ? s : 40;
+
+    /// <summary>What a module held at some edit of a long run: the managed memory after a full collection, and the sizes of the tables that could grow with the
+    /// number of edits (the files written for blocks, the blocks of the registry, the messages, the entries every table of the check holds).</summary>
+    private sealed record Held(int Edit, long Bytes, int Files, int Blocks, int Messages, int Entries, int Bindings);
+
+    /// <summary>A long run of edits of one module, bodies and declarations mixed (a text read again, a function added, a type added, a function given a new body
+    /// by a changed constant), each from the original text: the tables must not grow with the number of edits, and the memory is said at a few places.
+    /// <c>LYRIC_MEMORY_EDITS</c> is the number (40 here; 1000 for the measurement).</summary>
+    [Theory]
+    [MemberData(nameof(Packages))]
+    public void The_tables_and_the_memory_do_not_grow_with_the_number_of_edits(string package)
+    {
+        var dir = CopyOf(package);
+        try
+        {
+            var project = Open(dir + Suffix(package));
+            var held = new List<Held>();
+            var fallbacks = new List<string>();
+            var total = Math.Max(8, Edits_ / 4 * 4);
+            // every mark is of the first kind of edit, so that what the tables hold is the same at each
+            var marks = new[] { 4, total / 10 / 4 * 4, total / 2 / 4 * 4, total }.Where(m => m >= 4).ToHashSet();
+            var options = Lyric5.Build.Pipeline.CheckOptions(project) with
+            {
+                CheckAgain = (comp, binding, de, types) =>
+                {
+                    var m = comp.Modules.Where(x => !comp.IsCached(x) && !x.FullName.StartsWith("std.", StringComparison.Ordinal)
+                        && Under(comp.Sources.GetPath(comp.AstOf(x).Span.File), dir)).OrderBy(x => x.FullName, StringComparer.Ordinal).First();
+                    var file = comp.AstOf(m).Span.File;
+                    var original = comp.Sources.GetText(file);
+                    for (var i = 1; i <= total; i++)
+                    {
+                        var text = (OnlyKind >= 0 ? OnlyKind : i % 4) switch
+                        {
+                            0 => original + $"\n// edit {i}\n",
+                            1 => original + "\npub fn zzfadd(): int { return " + i + "; }\n",
+                            2 => original + "\npub struct ZzTadd { pub v: int }\n",
+                            _ => original + "\npub fn zzfadd(): int { return 1; }\npub struct ZzTadd { pub v: int, pub w: int }\n",
+                        };
+                        var done = IncrementalCheck.Apply(comp, binding, de, types, m, text, "memory");
+                        if (done.Fallback is not null) fallbacks.Add($"{i}: {done.Fallback}");
+                        types = done.Types;
+                        if (done.Fallback is not null && comp.Sources.GetText(file) != text) break;
+                        if (marks.Contains(i))
+                        {
+                            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                            held.Add(new Held(i, GC.GetTotalMemory(true), comp.Sources.FileCount, comp.Extensions.Blocks.Count, de.Count,
+                                types.OriginReport().Sum(e => e.Value.Entries), binding.Count));
+                        }
+                    }
+                    return types;
+                },
+            };
+            _ = SourceCompiler.Lower(ScriptSource.FromDisk(project.Source, project.Module), options);
+            var report = new StringBuilder();
+            report.AppendLine($"{package}: {total} edits; fell back at {fallbacks.Count}" + (fallbacks.Count > 0 ? " (" + string.Join("; ", fallbacks.Take(3)) + ")" : ""));
+            foreach (var h in held) report.AppendLine($"  after {h.Edit,5}: {h.Bytes / 1048576.0:F1} MiB managed; files {h.Files}, blocks {h.Blocks}, messages {h.Messages}, table entries {h.Entries}, bindings {h.Bindings}");
+            Write(package, "memory", report);
+            output.WriteLine(report.ToString());
+            Assert.True(held.Count >= 2, "the run did not reach two marks");
+            // the first marks come after every kind of edit was made once; from there on the tables stand
+            var (first, last) = (held[0], held[^1]);
+            Assert.Equal((first.Files, first.Blocks, first.Messages, first.Entries, first.Bindings), (last.Files, last.Blocks, last.Messages, last.Entries, last.Bindings));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
 }

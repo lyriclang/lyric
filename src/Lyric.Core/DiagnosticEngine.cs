@@ -45,6 +45,9 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
+    /// <summary>The layer the diagnostic at <paramref name="index"/> was said under, <c>null</c> where it was said under none.</summary>
+    public string? LayerAt(int index) => _layers[index];
+
     /// <summary>The first module whose check said the diagnostic at <paramref name="index"/>, <c>null</c> where no module's did.</summary>
     public string? HomeAt(int index) => _homes[index].FirstOrDefault(h => h != NoHome);
 

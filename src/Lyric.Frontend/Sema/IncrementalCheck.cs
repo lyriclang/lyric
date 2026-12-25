@@ -37,6 +37,7 @@ public static class IncrementalCheck
         // a test says what a changed interface does by saying what the fingerprint is
         string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
         var total = compilation.Modules.Count;
+        types.CollectRetired = true;
         IncrementalResult Fallback(string why) => new(types, 0, total, why);
 
         var file = compilation.AstOf(module).Span.File;
@@ -77,8 +78,13 @@ public static class IncrementalCheck
         {
             var scope = new HashSet<ModuleSymbol>(set, ReferenceEqualityComparer.Instance);
             foreach (var one in scope) { checkedModules.Add(one); types.RemoveFrom(one); diagnostics.TakeBack(one.FullName); }
+            // an implicit block taken back when a module was checked is tried again when the module is: what held it back may have gone
+            var index = compilation.Modules.Select((m, i) => (m, i)).ToDictionary(x => x.m, x => x.i, ReferenceEqualityComparer.Instance);
+            compilation.Extensions.Reinstate(scope, compilation.CachedExtensionCount, b => (b.Phase, index.GetValueOrDefault(b.Module), b.Sequence));
             lastChecker = new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types);
-            return lastChecker.Check();
+            var result = lastChecker.Check();
+            UnbindRetired(binding, result);
+            return result;
         }
 
         // what said something that points into the module says it again: its lines may have moved
@@ -101,8 +107,12 @@ public static class IncrementalCheck
         while (changed.Count > 0)
         {
             var from = changed.Dequeue();
+            // the library cannot change in the course of a program's check, and what it holds of the program's types (the defaults it expands for
+            // them) is the checks of the modules that own those types; an edit of a library module itself has its dependents among the library
+            var inLibrary = from.FullName.StartsWith("std.", StringComparison.Ordinal);
+            if (inLibrary) return new(types, checkedModules.Count, total, "the interface of a module of the library changed");
             var dependents = compilation.Modules.Where(m => !ReferenceEquals(m, from) && reverse![m.FullName].Contains(from.FullName)
-                                                            && !checkedModules.Contains(m)).ToList();
+                                                            && !checkedModules.Contains(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)).ToList();
             if (dependents.Count == 0) continue;
             if (checkedModules.Count + dependents.Count > total / 2)
                 return new(types, checkedModules.Count, total, "more than half of the modules depend on what changed");
@@ -115,6 +125,23 @@ public static class IncrementalCheck
         // the passes that read the whole program, for the modules that were checked again
         Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!);
         return new(types, checkedModules.Count, total, null, said);
+    }
+
+    /// <summary>What the check bound in the trees of expansions that are gone is taken out of the table of bindings.</summary>
+    private static void UnbindRetired(BindingResult binding, TypeResult types)
+    {
+        var retired = types.TakeRetiredExpansions();
+        if (retired.Count == 0) return;
+        var gone = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Node>(retired);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (!gone.Add(n)) continue;
+            foreach (var c in NodeText.Children(n)) pending.Push(c);
+        }
+        binding.Unbind(gone);
+        types.ForgetNodes(gone);
     }
 
     private static bool InBodies(Module parsed, IReadOnlyList<Diagnostic> said)
@@ -133,6 +160,9 @@ public static class IncrementalCheck
     }
 
     private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
-        TypeResult types, string toolchain) =>
-        compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types));
+        TypeResult types, string toolchain)
+    {
+        var bound = ModuleFingerprint.BoundModules(compilation, binding);
+        return compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]));
+    }
 }

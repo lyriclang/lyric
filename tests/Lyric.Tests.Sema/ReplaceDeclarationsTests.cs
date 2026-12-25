@@ -259,11 +259,62 @@ public class ReplaceDeclarationsTests
         foreach (var text in texts)
         {
             var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
-            if (!done.Done) { carried = Build(new (string, string)[] { ("a", text), basis[1] }); continue; }
+            Assert.True(done.Done, "fell back: " + done.Fallback);
             carried.Types = done.Types;
             var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
             Assert.Equal(Order(fresh), Order(carried));
         }
+    }
+
+    /// <summary>Takes each text in place after the other and says, after each, what a fresh check of the edited program says; none may fall back.</summary>
+    private static void EachInPlaceAsFresh((string, string)[] basis, string module, params string[] texts)
+    {
+        var carried = Build(basis);
+        foreach (var text in texts)
+        {
+            var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module(module), text, "t");
+            Assert.True(done.Done, "fell back: " + done.Fallback);
+            carried.Types = done.Types;
+            var fresh = Build(basis.Select(m => m.Item1 == module ? (m.Item1, text) : m).ToArray());
+            Assert.True(Said(fresh) == Said(carried), $"after the edit to [{text}] (checked {done.Checked} of {done.Total}) a fresh check says\n{Said(fresh)}\nand the carried one\n{Said(carried)}");
+            var (sf, sc) = (Sizes(fresh), Sizes(carried));
+            Assert.True(sf.SequenceEqual(sc), $"after the edit to [{text}] sizes differ: {string.Join(", ", sf.Except(sc))} / {string.Join(", ", sc.Except(sf))}");
+        }
+    }
+
+    [Fact]
+    public void A_block_of_the_module_for_its_own_type_that_meets_a_blanket_block_of_another_is_said_where_a_fresh_check_says_it_and_is_gone_when_taken_back()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\nextend<T> T :: Shown { fn zshow(): string { return \"any\"; } }\n";
+        var plain = "import app.d { Shown };\npub struct P { pub x: int }\n";
+        var twice = plain + "extend P :: Shown { fn zshow(): string { return \"p\"; } }\n";
+        var basis = new (string, string)[] { ("d", shown), ("a", plain), ("b", "import app.a { P };\npub fn f(p: P): int { return p.x; }\n") };
+        EachInPlaceAsFresh(basis, "a", twice, plain, twice, plain);
+        // control: the fresh check does say something of the first, or the equality above proves nothing
+        Assert.Contains("SEM0133", Said(Build(basis.Select(m => m.Item1 == "a" ? ("a", twice) : m).ToArray())));
+    }
+
+    [Fact]
+    public void A_conformance_of_a_type_that_meets_a_blanket_block_of_another_module_is_said_where_a_fresh_check_says_it_and_is_gone_when_taken_back()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\nextend<T> T :: Shown { fn zshow(): string { return \"any\"; } }\n";
+        var plain = "import app.d { Shown };\npub struct P { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var twice = plain.Replace("struct P {", "struct P :: Shown {");
+        var basis = new (string, string)[] { ("d", shown), ("a", plain), ("b", "import app.a { P };\npub fn f(p: P): int { return p.x; }\n") };
+        EachInPlaceAsFresh(basis, "a", twice, plain, twice, plain);
+    }
+
+    [Fact]
+    public void A_conformance_taken_from_a_type_is_said_in_the_module_that_uses_it_and_not_in_the_one_that_reaches_it_through_that()
+    {
+        var shown = "pub interface Shown { fn zshow(): string; }\n";
+        var with = "import app.d { Shown };\npub struct P :: Shown { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var without = "import app.d { Shown };\npub struct P { pub x: int, pub fn zshow(): string { return \"p\"; } }\n";
+        var b = "import app.a { P };\nimport app.d { Shown };\npub fn mk(): P { return P { x: 1 }; }\npub fn f<T :: Shown>(t: T): string { return t.zshow(); }\npub fn g(p: P): string { return f(p); }\n";
+        var c = "import app.b { mk, g };\npub fn h(): string { return g(mk()); }\n";
+        var basis = new (string, string)[] { ("d", shown), ("a", with), ("b", b), ("c", c) };
+        EachInPlaceAsFresh(basis, "a", without, with, without);
+        Assert.Contains("b.lyr", Said(Build(basis.Select(m => m.Item1 == "a" ? ("a", without) : m).ToArray())));
     }
 
     [Fact]
@@ -354,5 +405,61 @@ public class ReplaceDeclarationsTests
         var fresh = Build(new (string, string)[] { ("a", text), basis[1] });
         Assert.Equal(Said(fresh), Said(carried));
         Assert.DoesNotContain("'Q'", Said(carried));      // the documented type is not said to have no documentation
+    }
+    private const string Job = "pub var job: fn() -> void = () => { },";
+
+    [Fact]
+    public void An_edit_of_a_module_of_the_library_does_not_leave_the_rest_of_the_library_as_it_was()
+    {
+        var basis = new (string, string)[] { ("a", "import std.json { encode };\npub fn f(): int { return 1; }\n") };
+        var carried = Build(basis);
+        var codec = carried.Comp.Modules.Single(m => m.FullName == "std.codec");
+        var text = carried.Sm.GetText(carried.Comp.AstOf(codec).Span.File) + "\npub fn zzNew(): int { return 1; }\n";
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, codec, text, "t");
+        Assert.False(done.Done, "the modules that import the module of the library were not checked again");
+    }
+
+    /// <summary>The expansion of a default of the library for a type reads what the fields have: a change deep below a type (not in the interface of
+    /// the module between) is the same as a fresh check says of the type's default.</summary>
+    [Fact]
+    public void The_debug_of_a_type_follows_a_change_two_modules_below_it_as_a_fresh_check_says()
+    {
+        var plain = "pub struct R { pub x: int }\n";
+        var withJob = "pub struct R { pub x: int, " + Job + " }\n";
+        var basis = new (string, string)[]
+        {
+            ("c", plain),
+            ("b", "import app.c { R };\npub struct Q { pub r: R }\n"),
+            ("a", "import app.b { Q };\npub struct P { pub q: Q }\npub fn show(p: P): string { return p.debug(); }\n"),
+        };
+        EachInPlaceAsFresh(basis, "c", withJob, plain, withJob, plain);
+        // control: the fresh check does refuse the debug of the first, or the equality above proves nothing
+        Assert.Contains("SEM0012", Said(Build(basis.Select(m => m.Item1 == "c" ? ("c", withJob) : m).ToArray())));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bound_that_held_while_a_debug_was_still_to_be_tried_is_said_as_a_fresh_check_says_it_in_both_directions(bool onModuleLevel)
+    {
+        var plain = "pub class Work { pub n: int }\n";
+        var withJob = "pub class Work { pub n: int, " + Job + " }\n";
+        var printer = "pub class Printer<T :: [Debug]> { pub var item: ?T = null }\n";
+        var holder = onModuleLevel
+            ? "import app.w { Work };\nimport app.p { Printer };\nlet held: ?Printer<?Work> = null;\n"
+            : "import app.w { Work };\nimport app.p { Printer };\npub class Holder { pub var printer: ?Printer<?Work> = null }\n";
+        var basis = new (string, string)[] { ("w", plain), ("p", printer), ("h", holder) };
+        EachInPlaceAsFresh(basis, "w", withJob, plain, withJob, plain);
+        Assert.Contains("SEM0028", Said(Build(basis.Select(m => m.Item1 == "w" ? ("w", withJob) : m).ToArray())));
+    }
+
+    [Fact]
+    public void A_debug_that_is_taken_back_is_refused_in_an_initializer_of_another_module_as_a_fresh_check_refuses_it()
+    {
+        var plain = "pub class Work { pub n: int }\n";
+        var withJob = "pub class Work { pub n: int, " + Job + " }\n";
+        var basis = new (string, string)[] { ("w", plain), ("h", "import app.w { Work };\npub let held = Work { }.debug();\n") };
+        EachInPlaceAsFresh(basis, "w", withJob, plain, withJob, plain);
+        Assert.Contains("SEM0012", Said(Build(basis.Select(m => m.Item1 == "w" ? ("w", withJob) : m).ToArray())));
     }
 }

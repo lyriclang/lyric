@@ -261,6 +261,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
+| `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
 | `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
 | `ExtensionBlock` | `FixationBindings`, `OpenParameters`, `UnboundParameters`, `Generics`, `Methods` | Module | | per block; set at `Declarations.cs:846-855, 887-890, 922-928` while the block's module is current |
 | `BindingResult` | `_bindings` | Module | | `Resolver.cs:520,521,1032,1240,1242`, `TypeResolution.cs:97`; keys are nodes of the module being resolved or checked; `_parent` is the cached std result. Read by lowering (`TypeTable` 7, `ModuleLowerer` 3) |

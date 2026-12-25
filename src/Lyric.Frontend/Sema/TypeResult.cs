@@ -91,6 +91,7 @@ public sealed class TypeResult
             if (value.By.Remove(name) | Written(key.Default) | Named(Declared(key.Conformer)))
             {
                 _expansions.Remove(key);
+                Retire(value.Expansion);
                 if (Written(key.Default)) withdrawn.Add(key.Default.Span);
             }
 
@@ -124,8 +125,9 @@ public sealed class TypeResult
         }
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
         // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
-        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n));
-        _modules.Remove(module);
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n), root => { if (CollectRetired) _retiredExpansions.Add(root); });
+        // the trees parsed again for the module are of the module's last check; the next makes its own, and nothing asks for these
+        { var left = _modules.Remove(module); if (CollectRetired) _retiredExpansions.AddRange(left); }
     }
 
     /// <summary>The module taken out has been checked again: the lists that kept its places let them go.</summary>
@@ -776,7 +778,7 @@ public sealed class TypeResult
         _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Types.Values);
 
     // an import binding is its importer's own symbol: what it stands for is declared where its target is
-    private static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
+    internal static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
     {
         ImportBindingSymbol { Target: { } target } => DeclaringModule(target),
         ModuleSymbol m => m,
@@ -1013,7 +1015,18 @@ public sealed class TypeResult
     /// <summary>A <c>comptime for</c> over the fields of a known type, one body per field.</summary>
     public MetaRound[]? MetaRoundsOf(ForInStmt loop) =>
         _modules.Of(loop).MetaRounds.GetValueOrDefault(loop) ?? _parent?.MetaRoundsOf(loop);
-    internal void SetMetaRounds(ForInStmt loop, MetaRound[] rounds) => _modules.Of(loop).MetaRounds[loop] = rounds;
+    internal void SetMetaRounds(ForInStmt loop, MetaRound[] rounds)
+    {
+        var table = _modules.Of(loop).MetaRounds;
+        // the rounds this one replaces are trees nothing asks for any more
+        // each body is compared, not the array: a new array may carry a body of the old one on, and what the binding holds of a live tree stays
+        if (CollectRetired && table.TryGetValue(loop, out var before) && !ReferenceEquals(before, rounds))
+        {
+            var kept = new HashSet<Node>(rounds.Select(r => r.Body), ReferenceEqualityComparer.Instance);
+            foreach (var round in before) if (!kept.Contains(round.Body)) _retiredExpansions.Add(round.Body);
+        }
+        table[loop] = rounds;
+    }
 
     /// <summary><c>e.[f]</c> as the member access it is in its round.</summary>
     public MemberExpr? FieldMemberOf(FieldByInfoExpr access) =>
@@ -1033,10 +1046,49 @@ public sealed class TypeResult
     /// its conformance block's parameters, which the lowering binds to the instance's arguments.</summary>
     public LyrType? ExpansionSelfOf(FunctionDecl @default, TypeSymbol conformer) =>
         _expansions.TryGetValue((@default, conformer), out var found) ? found.Self : _parent?.ExpansionSelfOf(@default, conformer);
+    private readonly List<Node> _retiredExpansions = [];
+
+    /// <summary>Whether what an edit replaces is noted for letting go: set by the check that goes on with a result, which empties the list at its end;
+    /// a whole run has nobody to empty it.</summary>
+    internal bool CollectRetired { get; set; }
+
+    /// <summary>An expansion that goes, and the trees of the rounds of its comptime loops, which are trees of their own parsed again from it.</summary>
+    private void Retire(FunctionDecl expansion)
+    {
+        // an expansion is parsed again from the text of its default for each conformer, so its tree shares no node with the one that replaces it
+        if (!CollectRetired) return;
+        _retiredExpansions.Add(expansion);
+        var pending = new Stack<Node>();
+        pending.Push(expansion);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            foreach (var c in NodeText.Children(n)) pending.Push(c);
+            if (n is ForInStmt loop && MetaRoundsOf(loop) is { } rounds)
+                foreach (var round in rounds) { _retiredExpansions.Add(round.Body); pending.Push(round.Body); }
+        }
+    }
+
+    /// <summary>The expansions that were taken out or written again since the last call: the nodes of their trees were bound by the check, and
+    /// nothing asks for them any more, so what they were bound to has to go with them or each edit would leave a copy behind.</summary>
+    internal List<Node> TakeRetiredExpansions()
+    {
+        var taken = _retiredExpansions.ToList();
+        _retiredExpansions.Clear();
+        return taken;
+    }
+
+    /// <summary>Takes back what the check wrote about <paramref name="nodes"/>, the trees of expansions that are gone.</summary>
+    internal void ForgetNodes(HashSet<Node> nodes) => _modules.Forget(nodes);
+
     internal void SetExpansion(FunctionDecl @default, TypeSymbol conformer, FunctionDecl expansion, LyrType self)
     {
         // rewritten: the first writer stays the first asker
-        if (_expansions.TryGetValue((@default, conformer), out var before)) before.By.Add(Writing);
+        if (_expansions.TryGetValue((@default, conformer), out var before))
+        {
+            before.By.Add(Writing);
+            if (!ReferenceEquals(before.Expansion, expansion)) Retire(before.Expansion);
+        }
         _expansions[(@default, conformer)] = (expansion, self, before.By ?? new Askers(Writing?.FullName ?? ResultOrigins.None));
     }
 

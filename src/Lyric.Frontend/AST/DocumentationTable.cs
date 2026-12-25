@@ -28,6 +28,12 @@ public sealed class DocumentationTable
 
     public int Count => _docs.Count;
 
+    /// <summary>Takes back what was written above <paramref name="nodes"/>: the tree they stood in was replaced, and the table would hold it for good.</summary>
+    public void Forget(IEnumerable<Node> nodes)
+    {
+        foreach (var node in nodes) _docs.Remove(node);
+    }
+
     /// <summary>
     /// Takes over everything <paramref name="other"/> holds.
     ///
