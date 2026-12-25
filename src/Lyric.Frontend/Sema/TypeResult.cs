@@ -125,9 +125,9 @@ public sealed class TypeResult
         }
         // the roots last but one: whose a reparsed node is, is said by the map the container leaves with; and the roots a round of
         // a withdrawn expansion parsed again, which lie inside the default, in the interface's file
-        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n), root => _retiredExpansions.Add(root));
+        ReparsedRoots.RemoveFrom(name, n => Written(n) || InWithdrawn(n), root => { if (CollectRetired) _retiredExpansions.Add(root); });
         // the trees parsed again for the module are of the module's last check; the next makes its own, and nothing asks for these
-        _retiredExpansions.AddRange(_modules.Remove(module));
+        { var left = _modules.Remove(module); if (CollectRetired) _retiredExpansions.AddRange(left); }
     }
 
     /// <summary>The module taken out has been checked again: the lists that kept its places let them go.</summary>
@@ -778,7 +778,7 @@ public sealed class TypeResult
         _modules.InOrder().Where(t => ReferenceEquals(t.Module, module)).SelectMany(t => t.Types.Values);
 
     // an import binding is its importer's own symbol: what it stands for is declared where its target is
-    private static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
+    internal static ModuleSymbol? DeclaringModule(Symbol symbol) => symbol switch
     {
         ImportBindingSymbol { Target: { } target } => DeclaringModule(target),
         ModuleSymbol m => m,
@@ -1019,8 +1019,12 @@ public sealed class TypeResult
     {
         var table = _modules.Of(loop).MetaRounds;
         // the rounds this one replaces are trees nothing asks for any more
-        if (table.TryGetValue(loop, out var before) && !ReferenceEquals(before, rounds))
-            foreach (var round in before) _retiredExpansions.Add(round.Body);
+        // each body is compared, not the array: a new array may carry a body of the old one on, and what the binding holds of a live tree stays
+        if (CollectRetired && table.TryGetValue(loop, out var before) && !ReferenceEquals(before, rounds))
+        {
+            var kept = new HashSet<Node>(rounds.Select(r => r.Body), ReferenceEqualityComparer.Instance);
+            foreach (var round in before) if (!kept.Contains(round.Body)) _retiredExpansions.Add(round.Body);
+        }
         table[loop] = rounds;
     }
 
@@ -1044,9 +1048,15 @@ public sealed class TypeResult
         _expansions.TryGetValue((@default, conformer), out var found) ? found.Self : _parent?.ExpansionSelfOf(@default, conformer);
     private readonly List<Node> _retiredExpansions = [];
 
+    /// <summary>Whether what an edit replaces is noted for letting go: set by the check that goes on with a result, which empties the list at its end;
+    /// a whole run has nobody to empty it.</summary>
+    internal bool CollectRetired { get; set; }
+
     /// <summary>An expansion that goes, and the trees of the rounds of its comptime loops, which are trees of their own parsed again from it.</summary>
     private void Retire(FunctionDecl expansion)
     {
+        // an expansion is parsed again from the text of its default for each conformer, so its tree shares no node with the one that replaces it
+        if (!CollectRetired) return;
         _retiredExpansions.Add(expansion);
         var pending = new Stack<Node>();
         pending.Push(expansion);

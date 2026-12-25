@@ -37,6 +37,7 @@ public static class IncrementalCheck
         // a test says what a changed interface does by saying what the fingerprint is
         string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
         var total = compilation.Modules.Count;
+        types.CollectRetired = true;
         IncrementalResult Fallback(string why) => new(types, 0, total, why);
 
         var file = compilation.AstOf(module).Span.File;
@@ -77,6 +78,9 @@ public static class IncrementalCheck
         {
             var scope = new HashSet<ModuleSymbol>(set, ReferenceEqualityComparer.Instance);
             foreach (var one in scope) { checkedModules.Add(one); types.RemoveFrom(one); diagnostics.TakeBack(one.FullName); }
+            // an implicit block taken back when a module was checked is tried again when the module is: what held it back may have gone
+            var index = compilation.Modules.Select((m, i) => (m, i)).ToDictionary(x => x.m, x => x.i, ReferenceEqualityComparer.Instance);
+            compilation.Extensions.Reinstate(scope, compilation.CachedExtensionCount, b => (b.Phase, index.GetValueOrDefault(b.Module), b.Sequence));
             lastChecker = new TypeChecker(compilation, binding, diagnostics, scope: scope, continuing: types);
             var result = lastChecker.Check();
             UnbindRetired(binding, result);
@@ -103,8 +107,10 @@ public static class IncrementalCheck
         while (changed.Count > 0)
         {
             var from = changed.Dequeue();
-            // the standard library cannot change in the course of a run, and what it holds of the program's types (the defaults it expands for them)
-            // is the checks of the modules that own those types
+            // the library cannot change in the course of a program's check, and what it holds of the program's types (the defaults it expands for
+            // them) is the checks of the modules that own those types; an edit of a library module itself has its dependents among the library
+            var inLibrary = from.FullName.StartsWith("std.", StringComparison.Ordinal);
+            if (inLibrary) return new(types, checkedModules.Count, total, "the interface of a module of the library changed");
             var dependents = compilation.Modules.Where(m => !ReferenceEquals(m, from) && reverse![m.FullName].Contains(from.FullName)
                                                             && !checkedModules.Contains(m) && !m.FullName.StartsWith("std.", StringComparison.Ordinal)).ToList();
             if (dependents.Count == 0) continue;
@@ -154,6 +160,9 @@ public static class IncrementalCheck
     }
 
     private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
-        TypeResult types, string toolchain) =>
-        compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types));
+        TypeResult types, string toolchain)
+    {
+        var bound = ModuleFingerprint.BoundModules(compilation, binding);
+        return compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]));
+    }
 }

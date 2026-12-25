@@ -13,6 +13,9 @@ public sealed class BindingResult
     private readonly BindingResult? _parent;
     private readonly Dictionary<Node, Symbol> _bindings = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Every name the resolver bound, with what it is bound to.</summary>
+    internal IEnumerable<KeyValuePair<Node, Symbol>> AllBindings => _bindings;
+
     public BindingResult(BindingResult? parent = null) => _parent = parent;
 
     public void Bind(Node node, Symbol symbol) => _bindings[node] = symbol;
