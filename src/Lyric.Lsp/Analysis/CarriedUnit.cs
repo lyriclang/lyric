@@ -100,9 +100,57 @@ public sealed class CarriedUnit(Compilation compilation, BindingResult binding, 
     }
 }
 
-/// <summary>A request's hold on the model it answers from: the read lease, and the token that says the model is about to change.</summary>
-public sealed class RequestLease(IDisposable lease, CancellationToken changing) : IDisposable
+/// <summary>
+/// A request's hold on the models it answers from: the read leases, taken in a fixed order, and the cancellation of the request when one of the
+/// models is about to change. A request that waits for an analysis does not hold it (<see cref="Suspend"/>): the analysis is what changes the model.
+/// </summary>
+public sealed class RequestLease : IDisposable
 {
-    public CancellationToken Changing { get; } = changing;
-    public void Dispose() => lease.Dispose();
+    /// <summary>The lease of the request that runs on this thread of work, which the waits for an analysis let go of.</summary>
+    public static readonly AsyncLocal<RequestLease?> Current = new();
+
+    private readonly Func<IReadOnlyList<(string Key, CarriedUnit Unit)>> _units;
+    private readonly Func<string, CarriedUnit, bool> _isCurrent;
+    private readonly CancellationTokenSource _request;
+    private readonly List<(IDisposable Lease, CancellationTokenRegistration Changing)> _held = [];
+
+    public RequestLease(Func<IReadOnlyList<(string Key, CarriedUnit Unit)>> units, Func<string, CarriedUnit, bool> isCurrent, CancellationTokenSource request)
+    {
+        _units = units;
+        _isCurrent = isCurrent;
+        _request = request;
+    }
+
+    /// <summary>Takes the read lease of each model, in the order of their keys. A model that was replaced while the lease was waited for is not the one
+    /// the request is to answer from: what was taken is let go and the models are looked up again.</summary>
+    public async Task AcquireAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var stale = false;
+            foreach (var (key, unit) in _units().OrderBy(u => u.Key, StringComparer.Ordinal))
+            {
+                var lease = await unit.Lock.ReadAsync(cancellationToken).ConfigureAwait(false);
+                if (!_isCurrent(key, unit)) { lease.Dispose(); stale = true; break; }
+                var changing = unit.RequestsToken.Register(() => { try { _request.Cancel(); } catch (ObjectDisposedException) { } });
+                _held.Add((lease, changing));
+            }
+            if (!stale) return;
+            Suspend();
+        }
+    }
+
+    /// <summary>Lets go of the leases, for a wait for an analysis.</summary>
+    public void Suspend()
+    {
+        foreach (var (lease, changing) in _held) { changing.Dispose(); lease.Dispose(); }
+        _held.Clear();
+    }
+
+    public Task ResumeAsync(CancellationToken cancellationToken) => AcquireAsync(cancellationToken);
+
+    /// <summary>How many models it holds (for tests).</summary>
+    public int Held => _held.Count;
+
+    public void Dispose() => Suspend();
 }

@@ -107,23 +107,45 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public async Task A_package_in_which_an_edit_takes_longer_than_the_budget_is_not_carried_any_more_and_says_the_same()
+    public async Task A_package_in_which_two_edits_in_a_row_take_longer_than_the_budget_is_not_carried_any_more_and_says_the_same()
     {
         var (lib, main) = Package();
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var documents = new DocumentStore();
         using var carried = new AnalysisService(documents, (_, _) => Task.CompletedTask, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
-            { CarryModels = true, CarryBudget = TimeSpan.FromMilliseconds(1) };
+        {
+            CarryModels = true,
+            CarryBudget = TimeSpan.FromSeconds(4),
+            // an edit that takes longer than the budget
+            InPlaceStage = (stage, _) => { if (stage == "applied") Thread.Sleep(5000); },
+        };
         var doc = documents.Set(DocumentUri.FromFilePath(main), 1, Main0)!;
         carried.Schedule(doc);
         await carried.AwaitReportAsync(doc, () => carried.FindingsOf(main)?.Version == 1, limit.Token);
         Assert.NotNull(carried.CarriedFor(main));
         await Edit(carried, documents, main, 2, Main0 + "\n// typed\n", limit.Token);
-        // the edit was taken in the model, and was too slow for it: the model is let go
-        Assert.Null(carried.CarriedFor(main));
+        // one slow edit is not enough: a rate that was busy for a moment is not the package
+        Assert.NotNull(carried.CarriedFor(main));
         await Edit(carried, documents, main, 3, Main0 + "\n// typed again\n", limit.Token);
         Assert.Null(carried.CarriedFor(main));
+        // the next edit compiles the package whole and keeps the model of that
+        await Edit(carried, documents, main, 4, Main0 + "\n// and again\n", limit.Token);
+        Assert.NotNull(carried.CarriedFor(main));
         Assert.NotNull(carried.FindingsOf(main));
+    }
+
+    [Fact]
+    public async Task A_package_whose_check_after_the_check_alone_takes_longer_than_the_budget_is_not_carried()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        using var carried = new AnalysisService(documents, (_, _) => Task.CompletedTask, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
+            { CarryModels = true, CarryBudget = TimeSpan.FromTicks(1) };
+        var doc = documents.Set(DocumentUri.FromFilePath(main), 1, Main0)!;
+        carried.Schedule(doc);
+        await carried.AwaitReportAsync(doc, () => carried.FindingsOf(main)?.Version == 1, limit.Token);
+        Assert.Null(carried.CarriedFor(main));
     }
 
     [Fact]
@@ -152,7 +174,8 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 var clock = Stopwatch.StartNew();
-                using var lease = await service.LeaseAsync(lib, CancellationToken.None);
+                using var request = new CancellationTokenSource();
+                using var lease = await Begin(service, lib, request, CancellationToken.None);
                 Interlocked.Exchange(ref worst, Math.Max(Interlocked.Read(ref worst), clock.ElapsedMilliseconds));
                 if (service.LastGood(lib) is not { } snapshot) continue;
                 Interlocked.Increment(ref asked);
@@ -220,15 +243,24 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             service.Schedule(doc);
             await service.AwaitReportAsync(doc, () => service.FindingsOf(path)?.Version == 1, limit.Token);
         }
-        using var lease = await service.LeaseAsync(main, limit.Token);
+        using var request = new CancellationTokenSource();
+        using var lease = await Begin(service, main, request, limit.Token);
         Assert.NotNull(lease);
-        Assert.False(lease!.Changing.IsCancellationRequested);
+        Assert.False(request.IsCancellationRequested);
         var edit = Edit(service, documents, main, 2, Main0.Replace("return f(p);", "return f(p) + 1;"), limit.Token);
         await Task.Delay(500);
-        Assert.True(lease.Changing.IsCancellationRequested, "the request that runs is told that the model is about to change");
+        Assert.True(request.IsCancellationRequested, "the request that runs is told that the model is about to change");
         Assert.False(edit.IsCompleted, "and the edit waits for it");
         lease.Dispose();
         await edit;
+    }
+
+    /// <summary>What the server does for a request: the lease it holds while it answers.</summary>
+    internal static async Task<RequestLease?> Begin(AnalysisService service, string? path, CancellationTokenSource request, CancellationToken token)
+    {
+        var lease = service.BeginRequest(path, request);
+        if (lease is not null) await lease.AcquireAsync(token);
+        return lease;
     }
 
     private static void Copy(string from, string to)

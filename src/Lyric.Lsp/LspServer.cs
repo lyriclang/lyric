@@ -38,6 +38,10 @@ public sealed record LspServerOptions
     /// <summary>How long a completion or signature-help query may take before it is written to the
     /// client's log; a seam for tests, which cannot depend on a query being slow.</summary>
     public TimeSpan SlowQuery { get; init; } = AnalysisService.SlowQueryThreshold;
+
+    /// <summary>Whether the model of a package is kept between edits (<see cref="AnalysisService.CarryModels"/>); <c>null</c> leaves it to
+    /// <c>LYRIC_LSP_CARRY</c>.</summary>
+    public bool? CarryModels { get; init; }
 }
 
 /// <summary>
@@ -154,7 +158,10 @@ public sealed class LspServer : IDisposable
             _options.ProgressDelay,
             OnAnalysisCompleteAsync,
             _options.FindPackage,
-            _options.SlowQuery);
+            _options.SlowQuery)
+        {
+            CarryModels = _options.CarryModels ?? AnalysisService.CarryByEnvironment,
+        };
     }
 
     /// <summary>
@@ -584,7 +591,7 @@ public sealed class LspServer : IDisposable
     private void DispatchRequest(
         JsonRpcMessage message, JsonElement id, string method, Func<CancellationToken, Task> handler, string? interactiveUri = null)
     {
-        // a request on a file of a package whose model is carried holds its read lease while it answers (see AnalysisService.LeaseAsync)
+        // a request on a file of a package whose model is carried holds its read lease while it answers (see AnalysisService.BeginRequest)
         var leasePath = ExtractPositionUri(message) is { } leaseUri && DocumentUri.TryToFilePath(leaseUri, out var fromUri) ? fromUri : null;
         var idKey = id.GetRawText();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
@@ -603,16 +610,28 @@ public sealed class LspServer : IDisposable
 
         _ = Task.Run(async () =>
         {
-            RequestLease? lease = null;
-            CancellationTokenRegistration changing = default;
             try
             {
-                if (leasePath is not null && await _analysis.LeaseAsync(leasePath, cts.Token).ConfigureAwait(false) is { } held)
+                // a request that an edit of the model withdrew (not the client) is answered from the model the edit left: it is run again
+                for (var attempt = 0; ; attempt++)
                 {
-                    lease = held;
-                    changing = held.Changing.Register(() => { try { cts.Cancel(); } catch (ObjectDisposedException) { } });
+                    using var run = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                    var lease = _analysis.BeginRequest(leasePath, run);
+                    try
+                    {
+                        if (lease is not null)
+                        {
+                            RequestLease.Current.Value = lease;
+                            await lease.AcquireAsync(run.Token).ConfigureAwait(false);
+                        }
+                        await handler(run.Token).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (OperationCanceledException) when (!cts.IsCancellationRequested && run.IsCancellationRequested && attempt < 5)
+                    {
+                    }
+                    finally { lease?.Dispose(); }
                 }
-                await handler(cts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested && !_shutdownCts.IsCancellationRequested)
             {
@@ -630,8 +649,6 @@ public sealed class LspServer : IDisposable
             }
             finally
             {
-                changing.Dispose();
-                lease?.Dispose();
                 _inFlight.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, cts));
                 if (interactiveKey is not null)
                     _interactiveRequests.TryRemove(new KeyValuePair<string, CancellationTokenSource>(interactiveKey, cts));
