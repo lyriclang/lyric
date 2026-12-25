@@ -216,6 +216,16 @@ public sealed class AnalysisService : IDisposable
     /// time is not, and a model that is changed in place is held behind a lock that the requests take.</summary>
     public bool CarryModels { get; init; } = Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY") == "1";
 
+    /// <summary>
+    /// How long an edit may take in a carried model. A request that comes while the model changes waits for the change, so an edit that takes
+    /// longer than this makes the package one that is not carried: it is compiled whole, as it is without the switch, and the requests are answered
+    /// from the last model while it runs.
+    /// </summary>
+    public TimeSpan CarryBudget { get; init; } =
+        int.TryParse(Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY_BUDGET_MS"), out var budgetMs) ? TimeSpan.FromMilliseconds(budgetMs) : TimeSpan.FromSeconds(3);
+
+    private readonly ConcurrentDictionary<string, bool> _tooSlowToCarry = new(StringComparer.Ordinal);
+
     private readonly ConcurrentDictionary<string, CarriedUnit> _carried = new(DocumentUri.PathComparer);
 
     private readonly ConcurrentDictionary<string, AnalysisSnapshot> _lastGood =
@@ -901,14 +911,14 @@ public sealed class AnalysisService : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         CompileResult? result = null;
         var inPlace = false;
-        if (CarryModels && trigger is not null && _carried.TryGetValue(unitKey, out var carried)
+        if (CarryModels && trigger is not null && !_tooSlowToCarry.ContainsKey(unitKey) && _carried.TryGetValue(unitKey, out var carried)
             && carried.ManifestStamp == stamps.Manifest && carried.LockStamp == stamps.Lock)
         {
             result = await TakeInPlaceAsync(unitKey, carried, roots, captured, options, token).ConfigureAwait(false);
             inPlace = result is not null;
         }
         result ??= await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token).ConfigureAwait(false);
-        if (!inPlace && CarryModels) StoreCarried(unitKey, result, roots, stamps);
+        if (!inPlace && CarryModels && !_tooSlowToCarry.ContainsKey(unitKey)) StoreCarried(unitKey, result, roots, stamps);
 
         token.ThrowIfCancellationRequested();
 
@@ -1349,20 +1359,21 @@ public sealed class AnalysisService : IDisposable
     private void StoreCarried(string unitKey, CompileResult result, List<string> roots, (DateTime Manifest, DateTime Lock) stamps)
     {
         _carried.TryRemove(unitKey, out _);
-        if (result.Model is not { } model) return;
+        void Not(string why) => _ = SafeLogAsync("the model of " + Path.GetFileName(unitKey) + " is not kept: " + why, MessageType.Log);
+        if (result.Model is not { } model) { Not("there is none"); return; }
         // a program that expands macros is made of trees the macros wrote: an edit is not taken in the model of one
-        if (MacroExpander.Sites(model.Compilation).Count > 0) return;
+        if (MacroExpander.Sites(model.Compilation).Count > 0) { Not("the program expands macros"); return; }
         var modules = new Dictionary<string, ModuleSymbol>(DocumentUri.PathComparer);
         foreach (var path in roots)
         {
             var file = DiagnosticMapper.FindFile(result.Sources, path);
-            if (!file.IsValid) return;
+            if (!file.IsValid) { Not("a file of the package is not in the sources"); return; }
             var module = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == file);
-            if (module is null) return;
+            if (module is null) { Not("a file of the package is no module"); return; }
             modules[path] = module;
         }
-        var entry = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), model.Entry));
-        if (entry is null) return;
+        var entry = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == model.Entry.Span.File);
+        if (entry is null) { Not("the entry is no module"); return; }
         _carried[unitKey] = new CarriedUnit(model.Compilation, model.Binding, result.Diagnostics, model.Types, result.Sources, modules,
             stamps.Manifest, stamps.Lock) { Entry = entry, Seed = result.Seed };
     }
@@ -1389,7 +1400,10 @@ public sealed class AnalysisService : IDisposable
         }
         // nothing differs: the model stands as it is, and what is published is what it says
         carried.CancelRequests();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         using var lease = await carried.Lock.WriteAsync(token).ConfigureAwait(false);
+        var waited = clock.ElapsedMilliseconds;
+        clock.Restart();
         var refusal = await Task.Run(() =>
         {
             foreach (var (_, module, text) in texts)
@@ -1408,9 +1422,13 @@ public sealed class AnalysisService : IDisposable
             foreach (var path in roots) _lastGood.TryRemove(path, out _);
             return null;
         }
+        var checkedIn = clock.ElapsedMilliseconds;
+        clock.Restart();
         var model = new Compiler.SemanticModel(carried.Compilation, carried.Compilation.AstOf(carried.Entry), carried.Binding, carried.Types);
         // what the compile says after the check (the values of its sites, the deprecations, the lints) is said again
-        await Task.Run(() => SourceCompiler.FinishAgain(model, carried.Sources, carried.Diagnostics, options, carried.Seed), CancellationToken.None).ConfigureAwait(false);
+        var tailTimes = await Task.Run(() => SourceCompiler.FinishAgain(model, carried.Sources, carried.Diagnostics, options, carried.Seed), CancellationToken.None).ConfigureAwait(false);
+        var tailIn = clock.ElapsedMilliseconds;
+        clock.Restart();
         foreach (var path in roots)
         {
             var module = carried.Modules[path];
@@ -1418,6 +1436,15 @@ public sealed class AnalysisService : IDisposable
             var version = captured[path]?.Version ?? 0;
             var next = new AnalysisSnapshot(model, carried.Sources, ast.Span.File, ast, carried.Sources.GetText(ast.Span.File), version, ProjectWide: true);
             StoreLastGood(path, next, carried.Diagnostics, trackSingleFileLru: false);
+        }
+        var took = TimeSpan.FromMilliseconds(checkedIn + tailIn + clock.ElapsedMilliseconds);
+        await SafeLogAsync($"an edit is taken in the model: waited {waited} ms, check {checkedIn} ms, tail {tailIn} ms ({tailTimes}), snapshots {clock.ElapsedMilliseconds} ms", MessageType.Log).ConfigureAwait(false);
+        if (took > CarryBudget)
+        {
+            // the requests that came meanwhile have waited this long: the next edits are compiled whole, which holds nothing
+            _tooSlowToCarry[unitKey] = true;
+            _carried.TryRemove(unitKey, out _);
+            await SafeLogAsync($"the model of {Path.GetFileName(unitKey)} is not kept: an edit took {took.TotalMilliseconds:F0} ms in it", MessageType.Log).ConfigureAwait(false);
         }
         return new CompileResult(carried.Sources, carried.Diagnostics, null, model);
     }

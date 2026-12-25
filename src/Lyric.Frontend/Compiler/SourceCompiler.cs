@@ -772,7 +772,6 @@ public static class SourceCompiler
 
             return new CompileResult(sources, diagnostics, ir, model)
                 { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive, Times = times.Phases };
-    
         }
         finally { diagnostics.Layer = layer; }
     }
@@ -783,14 +782,15 @@ public static class SourceCompiler
     /// What <see cref="Finish"/> says, said again over a model that an edit was taken in: the old messages are taken back, and the sites and the lints
     /// are gone over once more. For the editor's check, which does not lower.
     /// </summary>
-    public static void FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed)
+    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed)
     {
         diagnostics.TakeBackLayer(TailLayer);
-        if (diagnostics.HasErrors) return;
+        if (diagnostics.HasErrors) return "the program has errors";
         var embed = EmbedReaderFor(sources, options);
         var times = new PhaseClock();
         using var positionScope = CompilerPosition.Scope(sources);
         Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = false }, seed?.Std, null, times, embed);
+        return string.Join(", ", times.Phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms"));
     }
 
 

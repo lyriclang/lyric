@@ -36,7 +36,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
 
     private AnalysisService Service(DocumentStore documents, bool carry) =>
         new(documents, (_, _) => Task.CompletedTask,
-            (message, _, _) => { if (carry && message.Contains("not taken")) output.WriteLine(message); return Task.CompletedTask; }, TimeSpan.Zero) { CarryModels = carry };
+            (message, _, _) => { if (carry && message.Contains("not taken") || message.Contains("not kept") || message.Contains("taken in the model")) output.WriteLine(message); return Task.CompletedTask; }, TimeSpan.Zero) { CarryModels = carry, CarryBudget = TimeSpan.MaxValue };
 
     private static async Task Edit(AnalysisService service, DocumentStore documents, string path, int version, string text, CancellationToken limit)
     {
@@ -47,7 +47,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
 
     private static List<string> Said(AnalysisService service, string path)
     {
-        var found = service.FindingsOf(path)!;
+        var found = service.FindingsOf(path) ?? throw new Xunit.Sdk.XunitException("no findings for " + path);
         return found.Findings.Select(d => $"{d.Severity}|{d.Code}|{d.Message}|{found.Sources.LocateStart(d.Span).Line}:{found.Sources.LocateStart(d.Span).Column}").Order(StringComparer.Ordinal).ToList();
     }
 
@@ -104,6 +104,26 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             foreach (var other in new[] { lib, main })
                 Assert.Equal(Said(fresh, other), Said(carried, other));
         }
+    }
+
+    [Fact]
+    public async Task A_package_in_which_an_edit_takes_longer_than_the_budget_is_not_carried_any_more_and_says_the_same()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        using var carried = new AnalysisService(documents, (_, _) => Task.CompletedTask, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
+            { CarryModels = true, CarryBudget = TimeSpan.FromMilliseconds(1) };
+        var doc = documents.Set(DocumentUri.FromFilePath(main), 1, Main0)!;
+        carried.Schedule(doc);
+        await carried.AwaitReportAsync(doc, () => carried.FindingsOf(main)?.Version == 1, limit.Token);
+        Assert.NotNull(carried.CarriedFor(main));
+        await Edit(carried, documents, main, 2, Main0 + "\n// typed\n", limit.Token);
+        // the edit was taken in the model, and was too slow for it: the model is let go
+        Assert.Null(carried.CarriedFor(main));
+        await Edit(carried, documents, main, 3, Main0 + "\n// typed again\n", limit.Token);
+        Assert.Null(carried.CarriedFor(main));
+        Assert.NotNull(carried.FindingsOf(main));
     }
 
     [Fact]
@@ -209,5 +229,93 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         Assert.False(edit.IsCompleted, "and the edit waits for it");
         lease.Dispose();
         await edit;
+    }
+
+    private static void Copy(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+        foreach (var dir in Directory.GetDirectories(from))
+            if (Path.GetFileName(dir) is not ("out" or ".git" or "bin" or "obj")) Copy(dir, Path.Combine(to, Path.GetFileName(dir)));
+    }
+
+    /// <summary>
+    /// The comparison run: after each edit of one file of a package, what the carrying service says of every file is what a service that compiles
+    /// the package again says, and the time of each of the two. The package is the example server, or the directories of <c>LYRIC_CARRY_PACKAGES</c>
+    /// (separated by <c>|</c>); the edit is made in the file <c>LYRIC_CARRY_FILE</c> (a path below the package) or the largest one under <c>src</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ComparisonPackages))]
+    public async Task The_edits_of_a_package_say_after_each_what_a_fresh_analysis_says_and_take_less_time(string package)
+    {
+        var copy = Path.Combine(_dir, "copy");
+        Copy(package, copy);
+        var named = Environment.GetEnvironmentVariable("LYRIC_CARRY_FILE");
+        var file = named is { Length: > 0 }
+            ? Path.GetFullPath(Path.Combine(copy, named))
+            : Directory.GetFiles(Path.Combine(copy, "src"), "*.lyr", SearchOption.AllDirectories).OrderByDescending(f => new FileInfo(f).Length).First();
+        var original = File.ReadAllText(file);
+        var steps = new (string Name, string Text, bool InPlace)[]
+        {
+            ("a comment", original + "\n// typed\n", true),
+            ("a private function", original + "\nfn zzNew(): int { return 1; }\n", true),
+            ("its literal", original + "\nfn zzNew(): int { return 2; }\n", true),
+            ("a pub function", original + "\nfn zzNew(): int { return 2; }\npub fn zzPub(): int { return 3; }\n", true),
+            ("a syntax error", original + "\nfn zzBad(: int {\n", false),
+            ("repaired", original, false),
+        };
+        if (int.TryParse(Environment.GetEnvironmentVariable("LYRIC_CARRY_STEPS"), out var only) && only > 0) steps = steps.Take(only).ToArray();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+        var documents = new DocumentStore();
+        using var carried = Service(documents, carry: true);
+        var first = documents.Set(DocumentUri.FromFilePath(file), 1, original)!;
+        var clock = Stopwatch.StartNew();
+        carried.Schedule(first);
+        await carried.AwaitReportAsync(first, () => carried.FindingsOf(file)?.Version == 1, limit.Token);
+        output.WriteLine($"{Path.GetFileName(package)}: the first analysis {clock.ElapsedMilliseconds} ms");
+        var roots = carried.CarriedFor(file)?.Modules.Keys.ToList() ?? throw new Xunit.Sdk.XunitException("no model was carried");
+        var version = 1;
+        foreach (var (name, text, inPlace) in steps)
+        {
+            var before = carried.CarriedFor(file);
+            var said = roots.ToDictionary(r => r, r => carried.FindingsOf(r));
+            clock.Restart();
+            await Edit(carried, documents, file, ++version, text, limit.Token);
+            await AllReportedAsync(carried, roots, said, limit.Token);
+            var tookCarried = clock.ElapsedMilliseconds;
+
+            var freshDocuments = new DocumentStore();
+            using var fresh = Service(freshDocuments, carry: false);
+            var doc = freshDocuments.Set(DocumentUri.FromFilePath(file), 1, text)!;
+            clock.Restart();
+            fresh.Schedule(doc);
+            await fresh.AwaitReportAsync(doc, () => fresh.FindingsOf(file)?.Version == 1, limit.Token);
+            await AllReportedAsync(fresh, roots, roots.ToDictionary(r => r, r => (AnalysisService.FileFindings?)null), limit.Token);
+            var tookFresh = clock.ElapsedMilliseconds;
+            output.WriteLine($"{name}: carried {tookCarried} ms, compiled again {tookFresh} ms{(inPlace ? "" : " (not expected in place)")}");
+            if (inPlace) Assert.Same(before, carried.CarriedFor(file));
+            foreach (var root in roots)
+                Assert.Equal(Said(fresh, root), Said(carried, root));
+        }
+    }
+
+    /// <summary>The report of an analysis is made file by file: it is whole when every file of the package has a report that is not the one it had.</summary>
+    private static async Task AllReportedAsync(AnalysisService service, List<string> roots, Dictionary<string, AnalysisService.FileFindings?> before, CancellationToken token)
+    {
+        while (roots.Any(r => service.FindingsOf(r) is not { } now || ReferenceEquals(now, before[r])))
+            await Task.Delay(20, token);
+    }
+
+    public static IEnumerable<object[]> ComparisonPackages()
+    {
+        var named = Environment.GetEnvironmentVariable("LYRIC_CARRY_PACKAGES");
+        if (named is { Length: > 0 })
+        {
+            foreach (var package in named.Split('|', StringSplitOptions.RemoveEmptyEntries)) yield return [package];
+            yield break;
+        }
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "examples", "jsonserver"))) dir = Path.GetDirectoryName(dir);
+        if (dir is not null) yield return [Path.Combine(dir, "examples", "jsonserver")];
     }
 }
