@@ -43,6 +43,7 @@ public static class ComptimeEvaluator
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
+            CompilerPosition.Check();
             var name = ComptimeTable.FunctionName(i);
             var index = hoisted.Functions.FindIndex(f => f.Name.EndsWith(name, StringComparison.Ordinal));
             if (index < 0) throw new InternalCompilationException($"comptime: site {i} was not hoisted");

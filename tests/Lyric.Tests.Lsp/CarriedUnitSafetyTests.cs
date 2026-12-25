@@ -135,6 +135,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         await Open(service, documents, lib, Lib0, limit.Token);
         await Open(service, documents, main, Main0, limit.Token);
         var unit = service.CarriedFor(main)!;
+        await service.TailOf(main).WaitAsync(limit.Token);
         using var request = new CancellationTokenSource();
         using var lease = await CarriedUnitTests.Begin(service, null, request, limit.Token);
         Assert.NotNull(lease);
@@ -201,6 +202,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
             var unit = service!.CarriedFor(main)!;
             using var write = unit.Lock.WriteAsync(CancellationToken.None).GetAwaiter().GetResult();
             var module = unit.Modules[main];
+            unit.Generation++;
             var done = Lyric.Sema.IncrementalCheck.Apply(unit.Compilation, unit.Binding, unit.Diagnostics, unit.Types, module, shifted, "t");
             Assert.True(done.Done, done.Fallback);
             unit.Types = done.Types;
@@ -214,6 +216,67 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         var lines = mine[^1].Diagnostics.Select(d => d.Range.Start.Line).Distinct().ToList();
         // `return f(p, 1);` is the fourth line of the text that was analysed
         Assert.Equal([3], lines);
+    }
+
+    [Fact]
+    public async Task What_is_said_after_the_check_of_an_edit_arrives_apart_from_the_edit_and_is_what_a_whole_check_says()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var edited = Main0.Replace("    return f(p);", "    let zz = 1;\n    return f(p);");
+        async Task<List<(string Code, string Message, int Line)>> Last(bool carry)
+        {
+            var documents = new DocumentStore();
+            var published = new List<PublishDiagnosticsParams>();
+            using var service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; },
+                (_, _, _) => Task.CompletedTask, TimeSpan.Zero) { CarryModels = carry, CarryBudget = TimeSpan.MaxValue };
+            await Open(service, documents, lib, Lib0, limit.Token);
+            await Open(service, documents, main, Main0, limit.Token);
+            await Edit(service, documents, main, 2, edited, limit.Token);
+            await service.TailOf(main).WaitAsync(limit.Token);
+            lock (published)
+                return published.Last(p => p.Version == 2 && p.Uri == DocumentUri.FromFilePath(main))
+                    .Diagnostics.Select(d => (d.Code?.ToString() ?? "", d.Message, d.Range.Start.Line)).ToList();
+        }
+        var carried = await Last(true);
+        var whole = await Last(false);
+        Assert.Contains(carried, d => d.Message.Contains("zz"));
+        Assert.Equal(whole, carried);
+    }
+
+    [Fact]
+    public async Task The_next_edit_withdraws_what_is_said_after_the_check_of_the_one_before()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var published = new List<PublishDiagnosticsParams>();
+        AnalysisService? service = null;
+        var withdrawn = false;
+        var begun = 0;
+        service = Service(documents, (stage, token) =>
+        {
+            if (stage != "tail-begin" || Interlocked.Increment(ref begun) != 1) return;
+            // the tail of the first edit is running; a second edit comes
+            var next = documents.Set(DocumentUri.FromFilePath(main), 3, Main0.Replace("return f(p);", "let zz = 1;\n    return f(p);"))!;
+            service!.Schedule(next);
+            withdrawn = SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(30));
+        }, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; });
+        using var _ = service;
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        // the second edit is made by the hook, once the tail of this one begins: only the last is waited for
+        var first = documents.Set(DocumentUri.FromFilePath(main), 2, Main0.Replace("return f(p);", "return f(p) + 1;"))!;
+        service.Schedule(first);
+        await service.AwaitReportAsync(first, () => service.FindingsOf(main)?.Version == 3, limit.Token);
+        await service.TailOf(main).WaitAsync(limit.Token);
+        Assert.True(withdrawn);
+        lock (published)
+        {
+            var last = published.Last(p => p.Uri == DocumentUri.FromFilePath(main));
+            Assert.Equal(3, last.Version);
+            Assert.Contains(last.Diagnostics, d => d.Message.Contains("zz"));
+        }
     }
 
     [Fact]

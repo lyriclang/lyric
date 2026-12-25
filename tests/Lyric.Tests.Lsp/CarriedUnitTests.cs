@@ -135,7 +135,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public async Task A_package_whose_check_after_the_check_alone_takes_longer_than_the_budget_is_not_carried()
+    public async Task A_package_whose_check_after_the_check_alone_takes_longer_than_the_budget_is_carried()
     {
         var (lib, main) = Package();
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -145,7 +145,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         var doc = documents.Set(DocumentUri.FromFilePath(main), 1, Main0)!;
         carried.Schedule(doc);
         await carried.AwaitReportAsync(doc, () => carried.FindingsOf(main)?.Version == 1, limit.Token);
-        Assert.Null(carried.CarriedFor(main));
+        Assert.NotNull(carried.CarriedFor(main));
     }
 
     [Fact]

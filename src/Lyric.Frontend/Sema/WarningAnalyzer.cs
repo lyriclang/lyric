@@ -86,6 +86,7 @@ internal sealed partial class WarningAnalyzer
         foreach (var module in _comp.Modules)
         {
             if (_comp.Unwatched(module)) continue;
+            CompilerPosition.Check();
             foreach (var decl in _comp.AstOf(module).Declarations)
                 WalkDecl(decl);
         }
@@ -98,15 +99,20 @@ internal sealed partial class WarningAnalyzer
         _inReparsed = false;
 
         WarnUnusedLocals();
+        CompilerPosition.Check();
         WarnNeverClosed();
+        CompilerPosition.Check();
         WarnMustUse();
         HintNeverReassigned();
         WarnNamedVoid();
+        CompilerPosition.Check();
         WarnUnusedImports();
         WarnBuiltinShadowingImports();
+        CompilerPosition.Check();
         WarnMembersMoreVisibleThanTheirType();
         WarnPreludeShadowing();
         if (_comp.Lints) RunLints();
+        CompilerPosition.Check();
         if (_comp.Lints) RunGroupLints();
     }
 

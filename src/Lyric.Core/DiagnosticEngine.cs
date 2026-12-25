@@ -31,6 +31,36 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
+    /// <summary>Takes back what was said under <paramref name="layer"/> at a place of <paramref name="file"/>: what an edit of the file moved.</summary>
+    public int TakeBackLayerIn(string layer, FileId file)
+    {
+        var taken = 0;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_layers[i] == layer && _diagnostics[i].Span.File == file) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); taken++; }
+        return taken;
+    }
+
+    /// <summary>An engine that says what this one says now and is its own from here on: a pass that reads a program that is not changed meanwhile
+    /// says what it says into the copy, and <see cref="Adopt"/> gives it back.</summary>
+    public DiagnosticEngine Fork()
+    {
+        var copy = new DiagnosticEngine(_sourceManager) { HomeOf = HomeOf, HomeFor = HomeFor, Layer = Layer };
+        copy._diagnostics.AddRange(_diagnostics);
+        foreach (var homes in _homes) copy._homes.Add([.. homes]);
+        copy._layers.AddRange(_layers);
+        copy._unparsed.AddRange(_unparsed);
+        return copy;
+    }
+
+    /// <summary>Takes what <paramref name="from"/>, a <see cref="Fork"/> of this engine, says now in place of what this one says.</summary>
+    public void Adopt(DiagnosticEngine from)
+    {
+        _diagnostics.Clear(); _homes.Clear(); _layers.Clear();
+        _diagnostics.AddRange(from._diagnostics);
+        foreach (var homes in from._homes) _homes.Add([.. homes]);
+        _layers.AddRange(from._layers);
+    }
+
     /// <summary>The module a diagnostic belongs to where no check is running: the passes that read the whole program after the check
     /// (the rules, the thrown types, the warnings) say what they say about a place, and the place is a module's.</summary>
     public Func<Span, string?>? HomeFor { get; set; }

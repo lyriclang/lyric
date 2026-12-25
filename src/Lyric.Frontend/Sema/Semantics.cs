@@ -65,7 +65,8 @@ public static class Semantics
         finally { de.Layer = layer; }
     }
 
-    private const string WarningLayer = "warnings";
+    /// <summary>The layer the warnings are said under.</summary>
+    public const string WarningLayer = "warnings";
     private const string RulesLayer = "rules";
     private const string ExceptionLayer = "exceptions";
 
@@ -93,12 +94,13 @@ public static class Semantics
     /// <summary>The passes after the check again, after some modules were checked again. They read the whole program, and what one module
     /// says can hang on the body of another (a warning for a function nothing calls any more, the thrown types of a callee, what a
     /// <c>close</c> does), so what they said before is all taken back, whichever module it is said of, and they say it again for every one.</summary>
-    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker)
+    /// <param name="warnings">Whether the warnings are said as well; an editor says them apart, after the rest (<see cref="WarningsAgain"/>).</param>
+    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker, bool warnings = true)
     {
         if (types.NestingExceeded) return;
         de.TakeBackLayer(RulesLayer);
         de.TakeBackLayer(ExceptionLayer);
-        de.TakeBackLayer(WarningLayer);
+        if (warnings) de.TakeBackLayer(WarningLayer);
         TypeChecker.CoherenceAgain(compilation, binding, de, types);
         var previousFor = de.HomeFor;
         de.HomeFor = HomeByFile(compilation);
@@ -106,8 +108,19 @@ public static class Semantics
         {
             Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true).Run());
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
-            Warnings(compilation, binding, de, types);
+            if (warnings) Warnings(compilation, binding, de, types);
         }
+        finally { de.HomeFor = previousFor; }
+    }
+
+    /// <summary>The warnings said again, what the passes after the check say besides them being what it was.</summary>
+    public static void WarningsAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types)
+    {
+        if (types.NestingExceeded) return;
+        de.TakeBackLayer(WarningLayer);
+        var previousFor = de.HomeFor;
+        de.HomeFor = HomeByFile(compilation);
+        try { Warnings(compilation, binding, de, types); }
         finally { de.HomeFor = previousFor; }
     }
 }

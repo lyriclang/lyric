@@ -776,19 +776,24 @@ public static class SourceCompiler
         finally { diagnostics.Layer = layer; }
     }
 
-    private const string TailLayer = "tail";
+    /// <summary>The layer what a check says after it (the sites, the deprecations, the lints) is said under.</summary>
+    public const string TailLayer = "tail";
 
     /// <summary>
     /// What <see cref="Finish"/> says, said again over a model that an edit was taken in: the old messages are taken back, and the sites and the lints
     /// are gone over once more. For the editor's check, which does not lower.
     /// </summary>
-    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed)
+    /// <param name="warnings">Whether the warnings are said first (<see cref="Semantics.WarningsAgain"/>): an editor that took the edit in place says them here.</param>
+    /// <remarks>Stops where <see cref="CompilerOptions.Cancellation"/> is cancelled, at the next function, site or module, and says nothing of it: the diagnostics
+    /// are what it had said until then, which is why an editor gives it a copy (<see cref="DiagnosticEngine.Fork"/>).</remarks>
+    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed, bool warnings = false)
     {
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
+        if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
         diagnostics.TakeBackLayer(TailLayer);
         if (diagnostics.HasErrors) return "the program has errors";
         var embed = EmbedReaderFor(sources, options);
         var times = new PhaseClock();
-        using var positionScope = CompilerPosition.Scope(sources);
         Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = false }, seed?.Std, null, times, embed);
         return string.Join(", ", times.Phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms"));
     }

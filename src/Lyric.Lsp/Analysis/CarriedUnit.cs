@@ -86,6 +86,35 @@ public sealed class CarriedUnit(Compilation compilation, BindingResult binding, 
         get { lock (this) return _requests.Token; }
     }
 
+    /// <summary>How many edits the model has taken: what is said after the check is for one of them, and is let go where the model has taken another.</summary>
+    public int Generation { get; set; }
+
+    /// <summary>The generation the work after the check was begun for.</summary>
+    public int TailGeneration { get; set; } = -1;
+
+    /// <summary>The work after the check of the last edit: running, or done.</summary>
+    public Task Tail { get; set; } = Task.CompletedTask;
+
+    private CancellationTokenSource? _tail;
+
+    /// <summary>Begins the work after the check: its token is cancelled by the next edit.</summary>
+    public CancellationTokenSource BeginTail()
+    {
+        var next = new CancellationTokenSource();
+        CancellationTokenSource? old;
+        lock (this) { old = _tail; _tail = next; }
+        try { old?.Cancel(); } catch (ObjectDisposedException) { }
+        return next;
+    }
+
+    /// <summary>Withdraws the work after the check, which holds a read lease until it stops at its next function, site or module.</summary>
+    public void CancelTail()
+    {
+        CancellationTokenSource? old;
+        lock (this) old = _tail;
+        try { old?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
     /// <summary>Withdraws the requests that run on the model.</summary>
     public void CancelRequests()
     {

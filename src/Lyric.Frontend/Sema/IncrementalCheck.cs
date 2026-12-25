@@ -35,7 +35,7 @@ public static class IncrementalCheck
     /// <param name="newText">The text of the edited module's file.</param>
     /// <param name="toolchain">What the fingerprints are salted with (any one string, the same for the run).</param>
     public static IncrementalResult Apply(Compilation compilation, BindingResult binding, DiagnosticEngine diagnostics, TypeResult types,
-        ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null)
+        ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null, bool warnings = true)
     {
         // a test says what a changed interface does by saying what the fingerprint is
         string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
@@ -126,7 +126,7 @@ public static class IncrementalCheck
         }
 
         // the passes that read the whole program, for the modules that were checked again
-        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!);
+        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings);
         return new(types, checkedModules.Count, total, null, said);
     }
 
