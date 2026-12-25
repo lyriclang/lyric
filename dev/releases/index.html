@@ -283,6 +283,15 @@ with a function among <code>Work</code>'s fields, stopped with <code>LYR-ICE0002
 <code>let held: Debug = Work { };</code> with <code>LYR-ICE0001</code>. The compiler now gives the message the same line gets
 inside a function.</p>
 </li>
+<li><p><strong>A name of the module no longer reaches into what the compiler writes:</strong> a module with a function
+<code>same</code>, <code>hashIdentityInto</code>, <code>debugArray</code>, <code>debugOptional</code> or <code>debugSlice</code>, or a class <code>StringBuilder</code>, had it
+called in place of <code>std.core</code>'s: <code>a == a</code> of an <code>Identity</code> class could be <code>false</code>, and a derived <code>debug()</code>
+rendered the module's text. A <code>let</code>, an import or a type of such a name, <code>Hasher</code> and <code>Debug</code> among them,
+took a type its <code>Debug</code> without a word or failed in synthesized code. These names mean <code>std.core</code>'s now.</p>
+</li>
+<li><p><strong>A missing member behind <code>?.</code> is said once:</strong> <code>seed?.debug()</code> on a type without <code>debug</code> also reported
+<code>'?&lt;error&gt;' is not callable</code> (<code>LYR-SEM0013</code>). Only the missing member (<code>LYR-SEM0012</code>) is reported now.</p>
+</li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
 <ul>
