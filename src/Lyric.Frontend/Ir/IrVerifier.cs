@@ -107,6 +107,7 @@ public static class IrVerifier
             if (!seenNames.Add(function.Name))
                 findings.Add($"{function.Name}: duplicate function name");
 
+            if (function.Elided) continue;
             new FunctionVerifier(module, function, findings).Run();
         }
 

@@ -40,16 +40,22 @@ public static class ComptimeEvaluator
         var sites = types.ComptimeSites;
         var values = new Dictionary<int, IrConstValue>();
         var failed = false;
+        var prof = Environment.GetEnvironmentVariable("LYRIC_SITES_TIMING") is not null;
+        var rows = new List<(int Site, double Find, double Run)>();
+        var whole = System.Diagnostics.Stopwatch.StartNew();
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
             var name = ComptimeTable.FunctionName(i);
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var index = hoisted.Functions.FindIndex(f => f.Name.EndsWith(name, StringComparison.Ordinal));
+            var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (index < 0) throw new InternalCompilationException($"comptime: site {i} was not hoisted");
             try
             {
                 interpreter.Refill(standard?.Invoke(i) == true ? DefaultBudget : null);
                 values[i] = Constant(interpreter.Run(new FunctionId(index)), hoisted.Functions[index].ReturnType, hoisted);
+                if (prof) rows.Add((i, System.Diagnostics.Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds, System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds));
             }
             catch (ComptimeFailure failure) when (quiet && failure.Code == "LYR-CT0002" && standard?.Invoke(i) != true)
             {
@@ -60,6 +66,12 @@ public static class ComptimeEvaluator
                 Report(diagnostics, failure, sites[i].Span);
                 failed = true;
             }
+        }
+        if (prof)
+        {
+            Console.Error.WriteLine($"[sites] evaluated {rows.Count} of {sites.Count}: whole {whole.Elapsed.TotalMilliseconds:F0} ms, finding the function {rows.Sum(r => r.Find):F0} ms, running {rows.Sum(r => r.Run):F0} ms; functions {hoisted.Functions.Count}");
+            foreach (var r in rows.OrderByDescending(r => r.Run).Take(10))
+                Console.Error.WriteLine($"[sites]   site {r.Site} {sites[r.Site].Span.File.Value}: run {r.Run:F1} ms");
         }
         return failed ? null : values;
     }

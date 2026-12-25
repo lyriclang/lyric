@@ -59,6 +59,11 @@ public class IrFunction(string Name, IrType ReturnType, int ParamCount, List<IrL
     /// </summary>
     public bool Throws { get; init; }
 
+    /// <summary>Whether this is a place held for a function the lowering did not lower — its id is
+    /// taken, its body is not there. Nothing a root reaches may be one: the lowering says so and
+    /// lowers everything instead.</summary>
+    public bool Elided { get; init; }
+
     /// <summary>
     /// Whether parameter 0 is the receiver of a method of a VALUE, a struct or an enum:
     /// <c>this</c> is then a reference

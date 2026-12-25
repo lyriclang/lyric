@@ -384,9 +384,12 @@ public static class SourceCompiler
     {
         comptime = null;
         if (types.ComptimeSites.Count == 0) return true;
+        var prof = Environment.GetEnvironmentVariable("LYRIC_SITES_TIMING") is not null;
+        var clock = Stopwatch.StartNew();
         var hoisting = new ComptimeTable { Hoist = true };
         var hoisted = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
             optimize: false, libraryRoots: false, passes: options.Passes, comptime: hoisting);
+        if (prof) Console.Error.WriteLine($"[sites] hoisting lowering {clock.Elapsed.TotalMilliseconds:F0} ms, {types.ComptimeSites.Count} sites, {compilation.Modules.Count} modules"); clock.Restart();
         if (hoisted is null || diagnostics.HasErrors) return false;
 
         // '@When' first: what it leaves out is checked, but its sites are not evaluated
@@ -402,6 +405,7 @@ public static class SourceCompiler
             : ComptimeEvaluator.Evaluate(hoisted, types, diagnostics, budget, options.OverflowChecks,
                 embed, options.Build, include: when.ContainsKey, standard: Standard, quiet: quiet);
         if (chosen is null) return false;
+        if (prof) Console.Error.WriteLine($"[sites] when-sites {clock.Elapsed.TotalMilliseconds:F0} ms"); clock.Restart();
         var inactive = new Inactivity();
         foreach (var (site, (decl, file)) in when)
             if (chosen.GetValueOrDefault(site) is StructConst { Fields: [BoolConst { Value: false }, ..] })
@@ -410,9 +414,11 @@ public static class SourceCompiler
             embed, options.Build, include: i => !when.ContainsKey(i) && !inactive.Covers(types.ComptimeSites[i].Span) && !(hoisting.Skipped?.Contains(i) ?? false),
             standard: Standard, quiet: quiet);
         if (rest is null) return false;
+        if (prof) Console.Error.WriteLine($"[sites] rest {clock.Elapsed.TotalMilliseconds:F0} ms"); clock.Restart();
         var values = new Dictionary<int, IrConstValue>(rest);
         foreach (var (site, value) in chosen) values[site] = value;
         InactiveUses.Check(compilation, binding, types, diagnostics, inactive, values);
+        if (prof) Console.Error.WriteLine($"[sites] inactive uses {clock.Elapsed.TotalMilliseconds:F0} ms");
         if (diagnostics.HasErrors) return false;
         comptime = new ComptimeTable { Values = values, Inactive = inactive, Skipped = hoisting.Skipped };
         return true;

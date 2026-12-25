@@ -117,7 +117,18 @@ public static class ModuleLowerer
     {
         try
         {
-            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings);
+            // The hoisting pass lowers only what its roots reach; a module it cannot show complete that way is
+            // lowered whole, as it always was.
+            var lazy = LazyHoisting && comptime is { Hoist: true, MacroRoots: null, Unexpanded: null };
+            try
+            {
+                return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings, lazy);
+            }
+            catch (LazyRefused)
+            {
+                Interlocked.Increment(ref _lazyRefusals);
+                return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings, lazy: false);
+            }
         }
         finally
         {
@@ -125,9 +136,22 @@ public static class ModuleLowerer
         }
     }
 
+    /// <summary>Whether the hoisting pass lowers only what the sites and the program's roots reach. A test turns
+    /// it off to lower the whole program and compare.</summary>
+    internal static volatile bool LazyHoisting = Environment.GetEnvironmentVariable("LYRIC_LAZY_SITES") != "0";
+
+    private static int _lazyRefusals;
+
+    /// <summary>How many hoisting passes found, after the lowering, that something a root reaches was not lowered and
+    /// lowered the whole module instead.</summary>
+    internal static int LazyRefusals => Volatile.Read(ref _lazyRefusals);
+
+    /// <summary>A function a root reaches was left unlowered: the module is lowered whole.</summary>
+    private sealed class LazyRefused : Exception;
+
     private static IrModule? LowerCore(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine de, bool? verify, bool optimize, bool libraryRoots,
-        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings)
+        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings, bool lazy)
     {
         // Receiver == null means a free function or a 'static fn'. Otherwise the type whose instance is
         // passed as parameter 0.
@@ -145,6 +169,8 @@ public static class ModuleLowerer
         foreach (var export in types.Exports) exported[export.Function] = export;
         var exports = new List<IrExport>();
 
+        var prof = Environment.GetEnvironmentVariable("LYRIC_SITES_TIMING") is not null && comptime is { Hoist: true };
+        var swp = System.Diagnostics.Stopwatch.StartNew();
         // Pass 1: the function table. The order is module order then declaration order and therefore
         // deterministic; FunctionIds index the list the C is emitted from.
         // what the build leaves out gets no id, no body and no slot
@@ -408,6 +434,7 @@ public static class ModuleLowerer
         var extensions = new ExtensionTable(nextId, compilation.Extensions);
         typeTable.Extensions = extensions;
 
+        if (prof) { Console.Error.WriteLine($"[lower] pass 1 (table, imports, types) {swp.Elapsed.TotalMilliseconds:F0} ms, {pending.Count} to lower"); swp.Restart(); }
         // Pass 2: the bodies. Scope boundaries are reported rather than thrown, so the user sees all the
         // missing constructs of their program in one run rather than one per call.
         var functions = new List<IrFunction>(pending.Count);
@@ -416,8 +443,10 @@ public static class ModuleLowerer
         // bodies hold holes, nobody runs them this round, and each is lowered as a stub that
         // keeps its id and its signature
         var unexpandedFiles = comptime?.Unexpanded?.Select(m => compilation.AstOf(m).Span.File).ToHashSet();
-        foreach (var (written, name, receiver, extendTarget) in pending)
+
+        IrFunction? LowerPending(int index)
         {
+            var (written, name, receiver, extendTarget) = pending[index];
             var decl = written.Body is { } held && unexpandedFiles?.Contains(written.Span.File) == true
                 ? written with { Body = new Block([], held.Span) }
                 : written;
@@ -430,15 +459,14 @@ public static class ModuleLowerer
                 {
                     var body = FunctionLowerer.ForCoroutineBody(decl, $"{name}.<body>", receiver, types, ids,
                         imports, typeTable, SelfSubstitution(receiver), globals, lambdas, instances, receiverTypeNode: extendTarget);
-                    functions.Add(CoroutineFactory.Build(name, body.CoroutineType!, coroutines.Register(body),
-                        body.Parameters, decl.Span));
-                    continue;
+                    return CoroutineFactory.Build(name, body.CoroutineType!, coroutines.Register(body),
+                        body.Parameters, decl.Span);
                 }
 
-                functions.Add(new FunctionLowerer(decl, name, types, ids, imports, typeTable,
+                return new FunctionLowerer(decl, name, types, ids, imports, typeTable,
                     SelfSubstitution(receiver), globals, lambdas, instances, receiver,
                     receiverTypeNode: extendTarget,
-                    returnTypeOverride: comptimeReturns.GetValueOrDefault(written)).Run());
+                    returnTypeOverride: comptimeReturns.GetValueOrDefault(written)).Run();
             }
             catch (UnsupportedConstructException ex)
             {
@@ -448,7 +476,75 @@ public static class ModuleLowerer
                 if (reported.Add((ex.Span, ex.Message)))
                     LoweringDiagnostics.ReportUnsupported(de, ex);
                 failed = true;
+                return null;
             }
+        }
+
+        // THE HOISTING PASS LOWERS WHAT ITS ROOTS REACH. The sites, the program's own roots and the
+        // initializers of the globals are the roots; a function enters when an instruction of one lowered
+        // so far names it, or a vtable row does. The rest keeps its id and holds a place, which nothing
+        // reaches — and which the check after the lowering proves: a root that reaches one lowers the
+        // whole module instead.
+        var open = new Stack<int>();
+        var taken = new bool[lazy ? pending.Count : 0];
+        var scanned = (Seed: 0, Deferred: 0, Late: 0);
+        var lazyLowered = 0;
+        var lifted = new HashSet<int>();
+        void Want(FunctionId id)
+        {
+            if (id.Value >= 0 && id.Value < taken.Length && !taken[id.Value])
+            {
+                taken[id.Value] = true;
+                open.Push(id.Value);
+            }
+        }
+        void Scan(IrFunction function)
+        {
+            foreach (var block in function.Blocks)
+                foreach (var op in block.Insts)
+                    switch (op)
+                    {
+                        case Call call: Want(call.Target); break;
+                        case MakeClosure closure: Want(closure.Target); break;
+                        case CCallback callback: Want(callback.Function); break;
+                        case MakeCoroutine coroutine: Want(coroutine.Body); break;
+                        case MakeInterface made: lifted.Add(made.Concrete.Value); break;
+                    }
+        }
+        void ScanNew(List<(FunctionId Id, IrFunction Function)> seed, List<(FunctionId Id, IrFunction Function)> deferredNow,
+            List<(FunctionId Id, IrFunction Function)> lateNow)
+        {
+            for (; scanned.Seed < seed.Count; scanned.Seed++) Scan(seed[scanned.Seed].Function);
+            for (; scanned.Deferred < deferredNow.Count; scanned.Deferred++) Scan(deferredNow[scanned.Deferred].Function);
+            for (; scanned.Late < lateNow.Count; scanned.Late++) Scan(lateNow[scanned.Late].Function);
+        }
+        void LowerWanted()
+        {
+            while (open.Count > 0)
+            {
+                var index = open.Pop();
+                if (LowerPending(index) is { } function)
+                {
+                    functions[index] = function;
+                    Scan(function);
+                    lazyLowered++;
+                }
+            }
+        }
+
+        if (lazy)
+        {
+            for (var i = 0; i < pending.Count; i++)
+                functions.Add(new IrFunction(pending[i].Name, new IrScalarType(IrScalar.Void), 0, [], [], []) { Elided = true });
+            if (realEntry is { } start && Environment.GetEnvironmentVariable("LYRIC_NO_ENTRY") is null) Want(start);
+            foreach (var root in realRoots) Want(root);
+            foreach (var root in exportRoots) Want(root);
+            LowerWanted();
+        }
+        else
+        {
+            for (var index = 0; index < pending.Count; index++)
+                if (LowerPending(index) is { } function) functions.Add(function);
         }
 
         // A skipped function would shift the FunctionIds of the following ones, so the module build is
@@ -490,17 +586,24 @@ public static class ModuleLowerer
         // kind can request the others while being lowered, so they are drained in turn until nothing
         // more arrives, and sorted by id at the end, because the position in the list IS the id.
         var deferred = new List<(FunctionId Id, IrFunction Function)>();
+        var late = new List<(FunctionId Id, IrFunction Function)>();
         try
         {
             for (var round = 0; round < MaxLoweringRounds; round++)
             {
                 var before = deferred.Count;
+                if (lazy)
+                {
+                    ScanNew(downstreamSeed, deferred, late);
+                    LowerWanted();
+                }
                 deferred.AddRange(coroutines.LowerAll());
                 deferred.AddRange(instances.LowerAll(types, ids, imports, typeTable, globals, lambdas));
                 deferred.AddRange(lambdas.LowerAll(types, ids, imports, typeTable, globals, instances));
                 deferred.AddRange(extensions.LowerAll(types, ids, imports, typeTable, globals,
                     lambdas, instances));
-                if (deferred.Count == before) break;
+                if (lazy) ScanNew(downstreamSeed, deferred, late);
+                if (deferred.Count == before && open.Count == 0) break;
             }
         }
         catch (UnsupportedConstructException ex)
@@ -508,6 +611,7 @@ public static class ModuleLowerer
             LoweringDiagnostics.ReportUnsupported(de, ex);
             return null;
         }
+        if (failed) return null;
 
         // NOT appended yet: BuildImpls below may request ids, and the late rounds may lower
         // bodies whose ids interleave with these. Both batches merge by id at the end — the
@@ -529,7 +633,6 @@ public static class ModuleLowerer
         // set of reachable instantiations is finite, so this terminates on its own; the round
         // count is the same belt the other worklists wear.
         var impls = new List<IrImpl>();
-        var late = new List<(FunctionId Id, IrFunction Function)>();
         try
         {
             var settled = false;
@@ -543,6 +646,17 @@ public static class ModuleLowerer
                     lambdas, de, ref failed);
                 if (failed) return null;
 
+                // every method a row names may run through an interface value: lowered, with what it reaches
+                var loweredBefore = lazyLowered;
+                if (lazy)
+                {
+                    foreach (var row in impls)
+                        if (lifted.Contains(row.Type.Value))
+                            foreach (var method in row.Methods) Want(method);
+                    LowerWanted();
+                    if (failed) return null;
+                }
+
         // The forwarders the rows and the calls asked for, now that the rows they
                 // call into are there; one whose row is not there yet waits for the next pass.
                 var rows = impls;
@@ -550,11 +664,22 @@ public static class ModuleLowerer
 
                 DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
                     typeTable, globals);
+                if (lazy)
+                {
+                    ScanNew(downstreamSeed, deferred, late);
+                    while (open.Count > 0)
+                    {
+                        LowerWanted();
+                        DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports, typeTable, globals);
+                        ScanNew(downstreamSeed, deferred, late);
+                    }
+                    if (failed) return null;
+                }
 
                 // a value made into an interface by what this pass lowered may need a row the
                 // pass did not build
                 settled = typeTable.Interned.Count() == typesBefore && typeTable.Lifted.Count == liftedBefore
-                          && typeTable.Asked.Count == askedBefore;
+                          && typeTable.Asked.Count == askedBefore && lazyLowered == loweredBefore;
             }
 
             // Still growing when the passes ran out: the set of instantiations this program asks
@@ -576,6 +701,13 @@ public static class ModuleLowerer
             lambdas.BuildForwarders(request => BuildForwarder(request, typeTable, final, last: true));
             DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
                 typeTable, globals);
+            if (lazy)
+            {
+                // what these last functions reach was not asked for when the rows were built: the module is
+                // lowered whole rather than left with a row missing
+                ScanNew(downstreamSeed, deferred, late);
+                if (open.Count > 0) throw new LazyRefused();
+            }
         }
         catch (UnsupportedConstructException ex)
         {
@@ -620,6 +752,7 @@ public static class ModuleLowerer
             }
         }
 
+        if (prof) { Console.Error.WriteLine($"[lower] lazy={lazy} lowered {lazyLowered}; refusals {LazyRefusals}"); Console.Error.WriteLine($"[lower] pass 2 (bodies) {swp.Elapsed.TotalMilliseconds:F0} ms, {functions.Count} functions"); swp.Restart(); }
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,
@@ -654,6 +787,20 @@ public static class ModuleLowerer
             && EmbeddingOf(task, ids) is { } embedding
             && Reachability.CallsImport(result, "std.task.currentScheduler", unless: "std.task.schedulerRuns"))
             result.Embedding = embedding;
+
+        if (lazy)
+        {
+            // THE PROOF: nothing a root reaches is a place held. Roots as the walk below takes them.
+            var roots = new List<FunctionId>(exportRoots);
+            roots.AddRange(realRoots);
+            var walk = new IrModule(result.Functions)
+            {
+                EntryFunction = realEntry, GlobalInit = globalInit, Imports = result.Imports, Types = result.Types,
+                Globals = result.Globals, Impls = result.Impls, ExportRoots = roots,
+            };
+            foreach (var f in Reachability.Collect(walk))
+                if (result.Functions[f].Elided) throw new LazyRefused();
+        }
 
         var verifies = verify ?? VerifyByDefault;
         if (timings is not null) timings.Verified = verifies;
@@ -739,7 +886,9 @@ public static class ModuleLowerer
         // The pruning still runs before the second verification, and this saving is the one that may
         // stay: deleting a whole function cannot make another one malformed. What the saving used to
         // cover up — a malformed body nobody calls — the first verification has already seen.
+        if (prof) { Console.Error.WriteLine($"[lower] after the module, before prune {swp.Elapsed.TotalMilliseconds:F0} ms"); swp.Restart(); }
         Reachability.Prune(result);
+        if (prof) { Console.Error.WriteLine($"[lower] prune {swp.Elapsed.TotalMilliseconds:F0} ms, {result.Functions.Count} functions left"); swp.Restart(); }
 
         // What the instances may not do: all of it, not the first only — several generic functions
         // may each move the same wrong type.
