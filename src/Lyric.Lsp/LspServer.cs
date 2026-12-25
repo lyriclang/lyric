@@ -276,152 +276,152 @@ public sealed class LspServer : IDisposable
                 return;
 
             case LspMethods.Hover when _state == State.Running:
-                DispatchRequest(id, LspMethods.Hover, ct => SendHoverAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Hover, ct => SendHoverAsync(message, id, ct));
                 return;
 
             case LspMethods.Definition when _state == State.Running:
-                DispatchRequest(id, LspMethods.Definition, ct => SendDefinitionAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Definition, ct => SendDefinitionAsync(message, id, ct));
                 return;
 
             case LspMethods.TypeDefinition when _state == State.Running:
-                DispatchRequest(id, LspMethods.TypeDefinition, ct => SendTypeDefinitionAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.TypeDefinition, ct => SendTypeDefinitionAsync(message, id, ct));
                 return;
 
             case LspMethods.Implementation when _state == State.Running:
-                DispatchRequest(id, LspMethods.Implementation, ct => SendImplementationAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Implementation, ct => SendImplementationAsync(message, id, ct));
                 return;
 
             case LspMethods.DocumentSymbol when _state == State.Running:
-                DispatchRequest(id, LspMethods.DocumentSymbol, ct => SendDocumentSymbolsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.DocumentSymbol, ct => SendDocumentSymbolsAsync(message, id, ct));
                 return;
 
             case LspMethods.References when _state == State.Running:
-                DispatchRequest(id, LspMethods.References, ct => SendReferencesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.References, ct => SendReferencesAsync(message, id, ct));
                 return;
 
             case LspMethods.DocumentHighlight when _state == State.Running:
-                DispatchRequest(id, LspMethods.DocumentHighlight, ct => SendDocumentHighlightsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.DocumentHighlight, ct => SendDocumentHighlightsAsync(message, id, ct));
                 return;
 
             case LspMethods.SelectionRange when _state == State.Running:
-                DispatchRequest(id, LspMethods.SelectionRange, ct => SendSelectionRangesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.SelectionRange, ct => SendSelectionRangesAsync(message, id, ct));
                 return;
 
             case LspMethods.DocumentLink when _state == State.Running:
-                DispatchRequest(id, LspMethods.DocumentLink, ct => SendDocumentLinksAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.DocumentLink, ct => SendDocumentLinksAsync(message, id, ct));
                 return;
 
             case LspMethods.PrepareCallHierarchy when _state == State.Running:
-                DispatchRequest(id, LspMethods.PrepareCallHierarchy, ct => SendPrepareCallHierarchyAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.PrepareCallHierarchy, ct => SendPrepareCallHierarchyAsync(message, id, ct));
                 return;
 
             case LspMethods.CallHierarchyIncoming when _state == State.Running:
-                DispatchRequest(id, LspMethods.CallHierarchyIncoming, ct => SendCallHierarchyIncomingAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.CallHierarchyIncoming, ct => SendCallHierarchyIncomingAsync(message, id, ct));
                 return;
 
             case LspMethods.CallHierarchyOutgoing when _state == State.Running:
-                DispatchRequest(id, LspMethods.CallHierarchyOutgoing, ct => SendCallHierarchyOutgoingAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.CallHierarchyOutgoing, ct => SendCallHierarchyOutgoingAsync(message, id, ct));
                 return;
 
             case LspMethods.PrepareTypeHierarchy when _state == State.Running:
-                DispatchRequest(id, LspMethods.PrepareTypeHierarchy, ct => SendPrepareTypeHierarchyAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.PrepareTypeHierarchy, ct => SendPrepareTypeHierarchyAsync(message, id, ct));
                 return;
 
             case LspMethods.TypeHierarchySupertypes when _state == State.Running:
-                DispatchRequest(id, LspMethods.TypeHierarchySupertypes, ct => SendTypeHierarchySupertypesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.TypeHierarchySupertypes, ct => SendTypeHierarchySupertypesAsync(message, id, ct));
                 return;
 
             case LspMethods.TypeHierarchySubtypes when _state == State.Running:
-                DispatchRequest(id, LspMethods.TypeHierarchySubtypes, ct => SendTypeHierarchySubtypesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.TypeHierarchySubtypes, ct => SendTypeHierarchySubtypesAsync(message, id, ct));
                 return;
 
             case LspMethods.Completion when _state == State.Running:
-                DispatchRequest(id, LspMethods.Completion, ct => SendCompletionAsync(message, id, ct),
+                DispatchRequest(message, id, LspMethods.Completion, ct => SendCompletionAsync(message, id, ct),
                     ExtractPositionUri(message));
                 return;
 
             case LspMethods.CompletionResolve when _state == State.Running:
-                DispatchRequest(id, LspMethods.CompletionResolve, ct => SendCompletionResolveAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.CompletionResolve, ct => SendCompletionResolveAsync(message, id, ct));
                 return;
 
             case LspMethods.PrepareRename when _state == State.Running:
-                DispatchRequest(id, LspMethods.PrepareRename, ct => SendPrepareRenameAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.PrepareRename, ct => SendPrepareRenameAsync(message, id, ct));
                 return;
 
             case LspMethods.Rename when _state == State.Running:
-                DispatchRequest(id, LspMethods.Rename, ct => SendRenameAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Rename, ct => SendRenameAsync(message, id, ct));
                 return;
 
             case LspMethods.WorkspaceSymbol when _state == State.Running:
-                DispatchRequest(id, LspMethods.WorkspaceSymbol, ct => SendWorkspaceSymbolsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.WorkspaceSymbol, ct => SendWorkspaceSymbolsAsync(message, id, ct));
                 return;
 
             case LspMethods.SemanticTokensFull when _state == State.Running:
-                DispatchRequest(id, LspMethods.SemanticTokensFull, ct => SendSemanticTokensAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.SemanticTokensFull, ct => SendSemanticTokensAsync(message, id, ct));
                 return;
 
             case LspMethods.SemanticTokensDelta when _state == State.Running:
-                DispatchRequest(id, LspMethods.SemanticTokensDelta, ct => SendSemanticTokensDeltaAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.SemanticTokensDelta, ct => SendSemanticTokensDeltaAsync(message, id, ct));
                 return;
 
             case LspMethods.SemanticTokensRange when _state == State.Running:
-                DispatchRequest(id, LspMethods.SemanticTokensRange, ct => SendSemanticTokensRangeAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.SemanticTokensRange, ct => SendSemanticTokensRangeAsync(message, id, ct));
                 return;
 
             case LspMethods.SignatureHelp when _state == State.Running:
-                DispatchRequest(id, LspMethods.SignatureHelp, ct => SendSignatureHelpAsync(message, id, ct),
+                DispatchRequest(message, id, LspMethods.SignatureHelp, ct => SendSignatureHelpAsync(message, id, ct),
                     ExtractPositionUri(message));
                 return;
 
             case LspMethods.FoldingRange when _state == State.Running:
-                DispatchRequest(id, LspMethods.FoldingRange, ct => SendFoldingRangesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.FoldingRange, ct => SendFoldingRangesAsync(message, id, ct));
                 return;
 
             case LspMethods.InlayHint when _state == State.Running:
-                DispatchRequest(id, LspMethods.InlayHint, ct => SendInlayHintsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.InlayHint, ct => SendInlayHintsAsync(message, id, ct));
                 return;
 
             case LspMethods.Formatting when _state == State.Running:
-                DispatchRequest(id, LspMethods.Formatting, ct => SendFormattingAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Formatting, ct => SendFormattingAsync(message, id, ct));
                 return;
 
             case LspMethods.CodeLens when _state == State.Running:
-                DispatchRequest(id, LspMethods.CodeLens, ct => SendCodeLensesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.CodeLens, ct => SendCodeLensesAsync(message, id, ct));
                 return;
 
             case LspMethods.Tests when _state == State.Running:
-                DispatchRequest(id, LspMethods.Tests, ct => SendTestsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.Tests, ct => SendTestsAsync(message, id, ct));
                 return;
 
             case LspMethods.ExecuteCommand when _state == State.Running:
-                DispatchRequest(id, LspMethods.ExecuteCommand, ct => SendCommandAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.ExecuteCommand, ct => SendCommandAsync(message, id, ct));
                 return;
 
             case LspMethods.ExpandMacro when _state == State.Running:
-                DispatchRequest(id, LspMethods.ExpandMacro, ct => SendExpandMacroAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.ExpandMacro, ct => SendExpandMacroAsync(message, id, ct));
                 return;
 
             case LspMethods.CodeAction when _state == State.Running:
-                DispatchRequest(id, LspMethods.CodeAction, ct => SendCodeActionsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.CodeAction, ct => SendCodeActionsAsync(message, id, ct));
                 return;
 
             case LspMethods.Diagnostic when _state == State.Running:
                 // The text the ask is about is the one open NOW, on the read loop: the handler starts
                 // on the pool at a time of its own, after edits that came behind the ask.
                 var askedAbout = ExtractPositionUri(message) is { } askedUri ? _documents.ByUri(askedUri) : null;
-                DispatchRequest(id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, askedAbout, ct));
+                DispatchRequest(message, id, LspMethods.Diagnostic, ct => SendDocumentDiagnosticsAsync(message, id, askedAbout, ct));
                 return;
 
             case LspMethods.WorkspaceDiagnostic when _state == State.Running:
-                DispatchRequest(id, LspMethods.WorkspaceDiagnostic, ct => SendWorkspaceDiagnosticsAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.WorkspaceDiagnostic, ct => SendWorkspaceDiagnosticsAsync(message, id, ct));
                 return;
 
             case LspMethods.WillRenameFiles when _state == State.Running:
-                DispatchRequest(id, LspMethods.WillRenameFiles, ct => SendWillRenameFilesAsync(message, id, ct));
+                DispatchRequest(message, id, LspMethods.WillRenameFiles, ct => SendWillRenameFilesAsync(message, id, ct));
                 return;
 
             case LspMethods.ServerStatus when _state == State.Running:
-                DispatchRequest(id, LspMethods.ServerStatus, ct => SendServerStatusAsync(id, ct));
+                DispatchRequest(message, id, LspMethods.ServerStatus, ct => SendServerStatusAsync(id, ct));
                 return;
 
             case LspMethods.Shutdown when _state == State.Running:
@@ -582,8 +582,10 @@ public sealed class LspServer : IDisposable
             : null;
 
     private void DispatchRequest(
-        JsonElement id, string method, Func<CancellationToken, Task> handler, string? interactiveUri = null)
+        JsonRpcMessage message, JsonElement id, string method, Func<CancellationToken, Task> handler, string? interactiveUri = null)
     {
+        // a request on a file of a package whose model is carried holds its read lease while it answers (see AnalysisService.LeaseAsync)
+        var leasePath = ExtractPositionUri(message) is { } leaseUri && DocumentUri.TryToFilePath(leaseUri, out var fromUri) ? fromUri : null;
         var idKey = id.GetRawText();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
         _inFlight[idKey] = cts;
@@ -601,8 +603,15 @@ public sealed class LspServer : IDisposable
 
         _ = Task.Run(async () =>
         {
+            RequestLease? lease = null;
+            CancellationTokenRegistration changing = default;
             try
             {
+                if (leasePath is not null && await _analysis.LeaseAsync(leasePath, cts.Token).ConfigureAwait(false) is { } held)
+                {
+                    lease = held;
+                    changing = held.Changing.Register(() => { try { cts.Cancel(); } catch (ObjectDisposedException) { } });
+                }
                 await handler(cts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested && !_shutdownCts.IsCancellationRequested)
@@ -621,6 +630,8 @@ public sealed class LspServer : IDisposable
             }
             finally
             {
+                changing.Dispose();
+                lease?.Dispose();
                 _inFlight.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, cts));
                 if (interactiveKey is not null)
                     _interactiveRequests.TryRemove(new KeyValuePair<string, CancellationTokenSource>(interactiveKey, cts));

@@ -5,6 +5,8 @@ using Lyric.Core;
 using Lyric.Lsp.Documents;
 using Lyric.Lsp.Protocol;
 using Lyric.Parsing;
+using Lyric.Resolver;
+using Lyric.Sema;
 
 namespace Lyric.Lsp.Analysis;
 
@@ -209,6 +211,13 @@ public sealed class AnalysisService : IDisposable
     /// <para>The TEXT is kept with it: a position from the client has to be turned into an offset
     /// against the text the model was built from, not against the buffer that has moved on.</para>
     /// </summary>
+    /// <summary>Whether the model of a package is kept and an edit of an open buffer is taken in it (<see cref="IncrementalCheck"/>) rather than the
+    /// package compiled again. Off unless <c>LYRIC_LSP_CARRY</c> says <c>1</c> or the owner of the service sets it: the answers are the same, the
+    /// time is not, and a model that is changed in place is held behind a lock that the requests take.</summary>
+    public bool CarryModels { get; init; } = Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY") == "1";
+
+    private readonly ConcurrentDictionary<string, CarriedUnit> _carried = new(DocumentUri.PathComparer);
+
     private readonly ConcurrentDictionary<string, AnalysisSnapshot> _lastGood =
         new(DocumentUri.PathComparer);
 
@@ -890,8 +899,16 @@ public sealed class AnalysisService : IDisposable
         // Off the caller's thread: the compile is synchronous and CPU-bound, and the caller is
         // either the read loop or a test.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var result = await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token)
-            .ConfigureAwait(false);
+        CompileResult? result = null;
+        var inPlace = false;
+        if (CarryModels && trigger is not null && _carried.TryGetValue(unitKey, out var carried)
+            && carried.ManifestStamp == stamps.Manifest && carried.LockStamp == stamps.Lock)
+        {
+            result = await TakeInPlaceAsync(unitKey, carried, roots, captured, options, token).ConfigureAwait(false);
+            inPlace = result is not null;
+        }
+        result ??= await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token).ConfigureAwait(false);
+        if (!inPlace && CarryModels) StoreCarried(unitKey, result, roots, stamps);
 
         token.ThrowIfCancellationRequested();
 
@@ -939,7 +956,7 @@ public sealed class AnalysisService : IDisposable
 
             // Errors do not disqualify a model — unless severe parse recovery truncated the module
             // while we already have a healthier snapshot.
-            if (file.IsValid && result.Model is { } model && RootOf(model, file) is { } moduleAst)
+            if (!inPlace && file.IsValid && result.Model is { } model && RootOf(model, file) is { } moduleAst)
             {
                 var nextSnap = new AnalysisSnapshot(model, result.Sources, file, moduleAst,
                     result.Sources.GetText(file), capturedOpen?.Version ?? 0, ProjectWide: true);
@@ -1328,6 +1345,96 @@ public sealed class AnalysisService : IDisposable
     /// the first root becomes <see cref="SemanticModel.Entry"/>, and an unstable choice there would
     /// make two analyses of one state disagree.</para>
     /// </summary>
+    /// <summary>Keeps the model of an analysis of a whole package for the edits that follow it.</summary>
+    private void StoreCarried(string unitKey, CompileResult result, List<string> roots, (DateTime Manifest, DateTime Lock) stamps)
+    {
+        _carried.TryRemove(unitKey, out _);
+        if (result.Model is not { } model) return;
+        // a program that expands macros is made of trees the macros wrote: an edit is not taken in the model of one
+        if (MacroExpander.Sites(model.Compilation).Count > 0) return;
+        var modules = new Dictionary<string, ModuleSymbol>(DocumentUri.PathComparer);
+        foreach (var path in roots)
+        {
+            var file = DiagnosticMapper.FindFile(result.Sources, path);
+            if (!file.IsValid) return;
+            var module = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == file);
+            if (module is null) return;
+            modules[path] = module;
+        }
+        var entry = model.Compilation.Modules.FirstOrDefault(m => ReferenceEquals(model.Compilation.AstOf(m), model.Entry));
+        if (entry is null) return;
+        _carried[unitKey] = new CarriedUnit(model.Compilation, model.Binding, result.Diagnostics, model.Types, result.Sources, modules,
+            stamps.Manifest, stamps.Lock) { Entry = entry, Seed = result.Seed };
+    }
+
+    /// <summary>
+    /// Takes the buffers that differ from what the carried model was made of in the model, under its write lease: the requests that run are withdrawn,
+    /// the requests that come wait, and the model, its sources and the snapshots of the package's files are replaced together. <c>null</c> when it
+    /// cannot be done — an edit was refused, the roots are not the ones the model has — in which case the model is dropped and the package is compiled
+    /// again, with the snapshots it had.
+    /// </summary>
+    private async Task<CompileResult?> TakeInPlaceAsync(string unitKey, CarriedUnit carried, List<string> roots,
+        Dictionary<string, OpenDocument?> captured, CompilerOptions options, CancellationToken token)
+    {
+        if (roots.Count != carried.Modules.Count || roots.Any(r => !carried.Modules.ContainsKey(r))) { _carried.TryRemove(unitKey, out _); return null; }
+        var texts = new List<(string Path, ModuleSymbol Module, string Text)>();
+        foreach (var path in roots)
+        {
+            string? text;
+            try { text = captured[path]?.Text ?? File.ReadAllText(path); }
+            catch (IOException) { _carried.TryRemove(unitKey, out _); return null; }
+            var module = carried.Modules[path];
+            var file = carried.Compilation.AstOf(module).Span.File;
+            if (carried.Sources.GetText(file) != text) texts.Add((path, module, text));
+        }
+        // nothing differs: the model stands as it is, and what is published is what it says
+        carried.CancelRequests();
+        using var lease = await carried.Lock.WriteAsync(token).ConfigureAwait(false);
+        var refusal = await Task.Run(() =>
+        {
+            foreach (var (_, module, text) in texts)
+            {
+                var r = IncrementalCheck.Apply(carried.Compilation, carried.Binding, carried.Diagnostics, carried.Types, module, text, "lsp");
+                if (!r.Done) return r.Fallback;
+                carried.Types = r.Types;
+            }
+            return null;
+        }, CancellationToken.None).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            await SafeLogAsync("an edit is not taken in the model: " + refusal, MessageType.Log).ConfigureAwait(false);
+            // the model is not one any more: nothing that holds it is answered from
+            _carried.TryRemove(unitKey, out _);
+            foreach (var path in roots) _lastGood.TryRemove(path, out _);
+            return null;
+        }
+        var model = new Compiler.SemanticModel(carried.Compilation, carried.Compilation.AstOf(carried.Entry), carried.Binding, carried.Types);
+        // what the compile says after the check (the values of its sites, the deprecations, the lints) is said again
+        await Task.Run(() => SourceCompiler.FinishAgain(model, carried.Sources, carried.Diagnostics, options, carried.Seed), CancellationToken.None).ConfigureAwait(false);
+        foreach (var path in roots)
+        {
+            var module = carried.Modules[path];
+            var ast = carried.Compilation.AstOf(module);
+            var version = captured[path]?.Version ?? 0;
+            var next = new AnalysisSnapshot(model, carried.Sources, ast.Span.File, ast, carried.Sources.GetText(ast.Span.File), version, ProjectWide: true);
+            StoreLastGood(path, next, carried.Diagnostics, trackSingleFileLru: false);
+        }
+        return new CompileResult(carried.Sources, carried.Diagnostics, null, model);
+    }
+
+    /// <summary>What a request on <paramref name="path"/> holds while it answers: the read lease of the model it reads, and the token that is
+    /// cancelled when the model is about to change. <c>null</c> where no model is carried.</summary>
+    public async Task<RequestLease?> LeaseAsync(string path, CancellationToken token)
+    {
+        if (!CarryModels || !_unitOf.TryGetValue(path, out var unitKey) || !_carried.TryGetValue(unitKey, out var carried)) return null;
+        var lease = await carried.Lock.ReadAsync(token).ConfigureAwait(false);
+        return new RequestLease(lease, carried.RequestsToken);
+    }
+
+    /// <summary>The model carried for the package of <paramref name="path"/>, for tests.</summary>
+    public CarriedUnit? CarriedFor(string path) =>
+        _unitOf.TryGetValue(path, out var unitKey) && _carried.TryGetValue(unitKey, out var carried) ? carried : null;
+
     private List<string> CollectRoots(PackageUnit unit)
     {
         var files = new HashSet<string>(DocumentUri.PathComparer);
