@@ -58,16 +58,22 @@ public sealed partial class CBuild
     /// searches neither the system's headers and libraries nor the macOS SDK.</summary>
     public const string BaselineCpu = "-mcpu=baseline";
 
-    /// <summary>Whether zig is told the target: another one than the host's; for a <paramref name="portable"/>
-    /// build of the host's too — an archive another machine links, built against the headers zig
-    /// carries rather than this system's —, and where zig is built for another architecture than this
-    /// process and would build for its own.</summary>
-    private readonly bool _namesTarget;
+    /// <summary>What tells zig's command line the machine to build for (<see cref="ZigTarget"/>).</summary>
+    private readonly string[] _zigTarget;
+
+    /// <summary>The target by name — a named target comes with its baseline CPU — where it is another
+    /// than the host's; for a <paramref name="portable"/> build of the host's too, an archive another
+    /// machine links, built against the headers zig carries rather than this system's; and where zig
+    /// is built for another architecture than this process and would build for its own. Otherwise
+    /// <see cref="BaselineCpu"/>.</summary>
+    public static string[] ZigTarget(CCompiler compiler, Target target, bool portable = false) =>
+        !target.IsHost || portable || compiler.Architecture is { } arch && arch != target.Arch
+            ? ["-target", target.Triple]
+            : [BaselineCpu];
 
     public CBuild(CCompiler compiler, Target target, BuildProfile profile, string cacheDir, bool portable = false)
     {
-        _namesTarget = !target.IsHost || compiler.Kind == CCompilerKind.Zig
-            && (portable || compiler.Architecture is { } arch && arch != target.Arch);
+        _zigTarget = ZigTarget(compiler, target, portable);
         if (profile.RequiresClang && compiler.Kind != CCompilerKind.Clang)
         {
             throw new CBuildException($"the {profile.Name} profile needs clang; {compiler.Name} ships no sanitizer runtime for it");
@@ -90,9 +96,7 @@ public sealed partial class CBuild
         if (Compiler.Kind == CCompilerKind.Zig)
         {
             driver.Add("cc");
-            // a named target comes with its baseline CPU
-            if (_namesTarget) { driver.Add("-target"); driver.Add(Target.Triple); }
-            else driver.Add(BaselineCpu);
+            driver.AddRange(_zigTarget);
         }
         return driver;
     }

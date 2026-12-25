@@ -169,12 +169,10 @@ static void lyr_app_main_fail(int64_t what, LyrErr **lyr_err) {
 #line 13
     LYR_NODEBUG lyr_ty_app_main_Second *t8 = NULL; LYR_NODEBUG LyrIface t9 = {0};
 #line 13
-    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
-#line 13
     bb0:; t0 = what; t1 = (int64_t)INT64_C(1); t2 = (uint8_t)(t0 == t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = (lyr_ty_app_main_First *)lyr_alloc(&lyr_desc_ty_app_main_First); t4 = (LyrIface){ t3, &lyr_vt_14_std_core_Error_14_app_main_First }; lyr_e = lyr_err_new(t4); goto bb3;
     bb2:; t5 = what; t6 = (int64_t)INT64_C(2); t7 = (uint8_t)(t5 == t6); if (t7) goto bb4; else goto bb5;
 #line 13
-    bb3:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
+    bb3:; *lyr_err = lyr_e; return;
     bb4:; t8 = (lyr_ty_app_main_Second *)lyr_alloc(&lyr_desc_ty_app_main_Second); t9 = (LyrIface){ t8, &lyr_vt_14_std_core_Error_15_app_main_Second }; lyr_e = lyr_err_new(t9); goto bb3;
 #line 12
     bb5:; return;
@@ -339,7 +337,7 @@ static LyrStr * lyr_app_main_loopBreak(LyrErr **lyr_err) {
     bb2:; t4 = i; t5 = (int64_t)INT64_C(1); t6 = LYR_CHECKED_ADD(t4, t5); i = t6;
     t7 = i; t8 = (int64_t)INT64_C(3); t9 = (uint8_t)(t7 == t8); if (t9) goto bb4; else goto bb5;
 #line 58
-    bb3:; LYR_LOOP_POLL(lyr_poll); t12 = (int64_t)INT64_C(25); t13 = lyr_std_core_fstringStart(t12); l1__fstring = t13; t14 = l1__fstring; t15 = (LyrStr *)&lyr_lit5; t16 = t15->len; t18 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t18, t16, t15->len); t17 = (lyr_slice_u8){ (uint8_t *)t15->bytes + t18, t16 - t18 }; lyr_std_core_fstringText(t14, t17); t19 = l1__fstring; t20 = i; lyr_std_core_fstringInt(t19, t20); t21 = l1__fstring; t22 = lyr_std_core_fstringEnd(t21); return t22;
+    bb3:; t12 = (int64_t)INT64_C(25); t13 = lyr_std_core_fstringStart(t12); l1__fstring = t13; t14 = l1__fstring; t15 = (LyrStr *)&lyr_lit5; t16 = t15->len; t18 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t18, t16, t15->len); t17 = (lyr_slice_u8){ (uint8_t *)t15->bytes + t18, t16 - t18 }; lyr_std_core_fstringText(t14, t17); t19 = l1__fstring; t20 = i; lyr_std_core_fstringInt(t19, t20); t21 = l1__fstring; t22 = lyr_std_core_fstringEnd(t21); return t22;
 #line 54
     bb4:; t10 = i; lyr_app_main_failAt(t10, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb7; bb5:; t11 = i; lyr_app_main_failAt(t11, &lyr_e);
 #line 53

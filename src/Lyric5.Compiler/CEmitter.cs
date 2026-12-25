@@ -997,6 +997,10 @@ public sealed partial class CEmitter
         _ => $"LYR_ARR_DATA({Temp(array)}, {CType(element)})",
     };
 
+    /// <summary>The length of an array an access names, from the temp that holds it where the lowering
+    /// read it once before the loop.</summary>
+    private string Length(TempId array, TempId? held) => held is { } temp ? Temp(temp) : Length(array);
+
     /// <summary>The length of an array, a view or an inline array temp.</summary>
     private string Length(TempId array) => TypeOf(array) switch
     {
@@ -2583,7 +2587,8 @@ public sealed partial class CEmitter
         // every LYR_POLL_EVERY passes, counted down in a local of the function (the flag read at
         // every pass cost a loop without a call a tenth of its time).
         var loopHeads = LoopHeads(function);
-        if (loopHeads.Count > 0) _fn.AppendLine("    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;");
+        if (loopHeads.Count > 0 || function.Blocks.Any(b => b.Insts.Any(i => i is StripBlock)))
+            _fn.AppendLine("    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;");
 
         if (function.Blocks.Count > 0 && function.Blocks[0].Id != function.Entry)
             _fn.AppendLine($"    goto bb{function.Entry.Value};");
@@ -2626,7 +2631,9 @@ public sealed partial class CEmitter
             }
             foreach (var inst in block.Insts)
             {
-                Statement(inst.Span, label.Length > 0 ? label + " " + Instruction(inst) : Instruction(inst));
+                var text = Instruction(inst);
+                if (text.Length == 0) continue; // a marker for the passes, no code
+                Statement(inst.Span, label.Length > 0 ? label + " " + text : text);
                 label = "";
             }
             if (block.Terminator is { } terminator)
@@ -2646,26 +2653,13 @@ public sealed partial class CEmitter
     /// so that a function that does not check never reaches past it.</summary>
     private const long StackCheckedFrame = 4096;
 
-    /// <summary>The blocks a jump reaches backward — from a block at or after them in the order the
-    /// function is written: the heads of its loops, where a poll catches every turn.</summary>
+    /// <summary>The heads of the function's loops, where a poll catches every turn: the blocks a jump
+    /// closes a loop at (<see cref="LoopEdges"/>) — except those a strip-mined loop polls for in its
+    /// own instruction, once per block of passes.</summary>
     private static HashSet<int> LoopHeads(IrFunction function)
     {
-        var position = new Dictionary<int, int>();
-        for (var i = 0; i < function.Blocks.Count; i++) position[function.Blocks[i].Id.Value] = i;
-        var heads = new HashSet<int>();
-        for (var i = 0; i < function.Blocks.Count; i++)
-        {
-            IEnumerable<BlockId> targets = function.Blocks[i].Terminator switch
-            {
-                Branch b => [b.Target],
-                CondBranch c => [c.IfTrue, c.IfFalse],
-                Throw t => [t.Landing],
-                ErrorBranch e => [e.OnError, e.Continue],
-                _ => [],
-            };
-            foreach (var target in targets)
-                if (position.TryGetValue(target.Value, out var at) && at <= i) heads.Add(target.Value);
-        }
+        var heads = LoopEdges.Heads(function);
+        heads.RemoveWhere(id => function.Blocks[id].Insts is [CountedLoopHead { Mined: true }, ..]);
         return heads;
     }
 
@@ -2837,6 +2831,10 @@ public sealed partial class CEmitter
         // std.core's blackBox: the value stored, and its address handed to an empty asm that
         // may read and write any memory — Google Benchmark's DoNotOptimize. An aggregate's temp
         // points at its storage: the value is stored there, and that is held.
+        // a strip-mined loop's next block: its end without overflow, and the poll for its passes
+        CountedLoopHead => "",
+        StripBlock s => $"{Temp(s.End)} = LYR_BLOCK_END({Temp(s.Cursor)}, {Temp(s.Last)}); "
+            + $"LYR_POLL_BLOCK(lyr_poll, (uint64_t){Temp(s.End)} - (uint64_t){Temp(s.Cursor)});",
         BlackBox b => Assign(b.Dest, Value(b.Value))
             + $" __asm__ volatile(\"\" : : \"r\"(&{(IsAggregate(TypeOf(b.Dest)) ? Storage(b.Dest) : Temp(b.Dest))}) : \"memory\");",
         // std.ffi's memory: a place at an address C gave, the size C gives a type, where an
@@ -2892,7 +2890,7 @@ public sealed partial class CEmitter
         // An element is a place in the array: a struct element is aliased where it lies,
         // a scalar or a reference read out. The bounds check runs in every profile, except where the
         // lowering proved the index from the shape of a loop.
-        LoadElem e => (e.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array)}); ") + $"{Temp(e.Dest)} = "
+        LoadElem e => (e.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(e.Index)}, {Length(e.Array, e.Length)}); ") + $"{Temp(e.Dest)} = "
             + (IsAggregate(e.Element) ? "&" : "") + $"{Elements(e.Array, e.Element)}[{Temp(e.Index)}];",
         StoreElem s => StoreElement(s),
         ArrayConcat c => $"{Temp(c.Dest)} = lyr_arr_concat(&{ArrayDescriptor(c.Element)}, {Temp(c.Left)}, {Temp(c.Right)});",
@@ -3194,7 +3192,7 @@ public sealed partial class CEmitter
             _ => ((IrArrayType)TypeOf(s.Array)).Element,
         };
         var slot = $"{Elements(s.Array, element)}[{Temp(s.Index)}]";
-        var check = s.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array)}); ";
+        var check = s.InBounds ? "" : $"LYR_CHECK_INDEX({Temp(s.Index)}, {Length(s.Array, s.Length)}); ";
         // Through a view the barrier gets the interior pointer as the place: it takes a place as
         // it is (the note on Store), and the collector understands interior pointers.
         var place = TypeOf(s.Array) is IrSliceType ? $"{Temp(s.Array)}.ptr" : Temp(s.Array);

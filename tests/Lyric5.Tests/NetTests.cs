@@ -104,7 +104,8 @@ public class NetTests
         })!;
         try
         {
-            var first = Line(server);
+            var output = new ProgramOutput(server);
+            var first = output.Line();
             Assert.StartsWith("listening on 127.0.0.1:", first);
             var port = int.Parse(first!["listening on 127.0.0.1:".Length..]);
             var idle = new System.Net.Sockets.TcpClient("127.0.0.1", port);
@@ -121,8 +122,8 @@ public class NetTests
             }
             using var kill = System.Diagnostics.Process.Start("kill", $"-INT {server.Id}")!;
             kill.WaitForExit();
-            Assert.Equal("stopping", Line(server));
-            Assert.Equal("served 3 connections", Line(server));
+            Assert.Equal("stopping", output.Line());
+            Assert.Equal("served 3 connections", output.Line());
             Assert.True(server.WaitForExit(30_000), "the server did not end");
             Assert.Equal(0, server.ExitCode);
             idle.Dispose();
@@ -131,12 +132,5 @@ public class NetTests
         {
             if (!server.HasExited) server.Kill();
         }
-    }
-
-    private static string? Line(System.Diagnostics.Process program)
-    {
-        var read = program.StandardOutput.ReadLineAsync();
-        Assert.True(read.Wait(TimeSpan.FromSeconds(30)), "no line within 30 s");
-        return read.Result;
     }
 }

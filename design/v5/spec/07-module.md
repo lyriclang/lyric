@@ -164,7 +164,7 @@ Ausführung lesbar).
 `edition = "5"` — „in der Sprache dieser Edition geschrieben"; der Compiler beherrscht alle
 Editionen, ein Programm mischt Pakete verschiedener Editionen; eine Edition ändert nur
 **Oberfläche und Defaults** (Syntax, Warnstufen, Prelude), nie ABI oder Typidentität (Rust
-Editions, Go's `go`-Zeile) — *seit 2026-12-23 darf sie auch Typregeln ändern (lesende Sichten, `keep`, Leihe), solange jeder alte Typ an der Paketgrenze auf einen neuen abgebildet ist und die Typidentität gewahrt bleibt (ZS47)*. Der Sinn: Sprache verändern, **ohne dafür einen Major zu brauchen**,
+Editions, Go's `go`-Zeile) — *seit 2026-12-23 darf sie auch Typregeln ändern (lesende Sichten, `keep`, Leihe), solange jeder alte Typ an der Paketgrenze auf einen neuen abgebildet ist und die Typidentität gewahrt bleibt (ZS47); vom Maintainer am 2026-12-24 bestätigt (OP1)*. Der Sinn: Sprache verändern, **ohne dafür einen Major zu brauchen**,
 solange keiner ansteht — 5.0 ist auf absehbare Zeit der letzte Major, nicht für immer (00). 5.0
 hat eine Edition; das Feld existiert ab Tag eins. `lyric fix --edition` migriert. `lyric
 toolchain`-Verb: Bereich 11.
@@ -179,6 +179,8 @@ Edition innerhalb von 5.x; die Regeln stehen hier, die Inhalte in 01, 02, 03, 10
 | ZS48 | **Die Reihenfolge der Versionen.** **5.3 Zahlen und C:** `const`, Wertparameter, SIMD, Gleitkomma-Modi, Jobs mit dem Prüfer `Plain`, Makros, Reflexion, Schalter, dazu das Zusätzliche der C-Grenze (`*T`, `&x` am C-Aufruf, `usize`, opake Typen, `union`, `bits`, `bindgen`). **5.4 Speicher, neue Edition:** lesende Sichten, Leihregeln, `keep`, `&` an Bindungen, Leihsperre, eigener Speicher mit Arenen und beiden Allokator-Wegen, `@NoGc`, Fehler als Wert. **5.5 Geräte:** Ziele ohne GC, Register, `InterruptMutex`, das erste Chip-Paket. Der rohe Speicher (`std.raw`) wandert damit von 5.3 nach 5.4 | Jede Version hat ein Thema; das Brechende kommt erst mit der Edition | Alles in 5.3; Speicher zuerst, SIMD danach | 5.3–5.5 |
 | ZS49 | **Name und Lebensdauer.** Die neue Edition heißt `"5.4"`, nach der Version, die sie einführt (Go); die alte `"5"` lebt bis zum nächsten Major. Ohne Angabe bleibt es `"5"`, künftig mit einer Warnung (`deprecated-edition`, Gruppe `deprecated`, 11 W7); `lyric new` schreibt die neueste; Zusätzliches gibt es in jeder Edition, Fehlerkorrekturen auch; höchstens eine neue Edition je Minor-Version und nur, wenn sich etwas anders nicht lösen lässt | Innerhalb von 5.x bricht nichts, und es gibt einen Zeitpunkt zum Aufräumen | Das Jahr als Name (`"2027"`, Rust); ein Zähler (`"6"`); eine feste Zahl von Versionen oder für immer (Rust) für die alte | 5.4 |
 | ZS56 | **Eine einzelne Datei ohne Paket nimmt die neueste Edition.** Scheitert sie an einer neuen Regel, nennt die Meldung `lyric fix --edition` und `--edition 5` | Neues lernt man an kleinen Beispielen | Die alte Edition als Vorgabe für Einzeldateien | 5.4 |
+
+*Die Zielversionen dieser Zeile (Layout-Zusage, `bits`, `userdata` in 5.3; Wegfall von `@Layout(C)` und Fehler bei fehlendem `userdata` mit Edition 5.4; `FixedList` in 5.5) hat der Maintainer am 2026-12-24 bestätigt (OP2).*
 
 **Vor dem Bau zu beweisen:** zwei Editionen in einem Programm, mit Sichten und Zeigern über die Grenze (ZS47).
 

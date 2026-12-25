@@ -198,9 +198,9 @@ static void lyr_app_main_transfer(lyr_ty_app_main_Account *source, lyr_ty_app_ma
 #line 47
     LYR_NODEBUG lyr_ty_app_main_Account *t7 = NULL; LYR_NODEBUG int64_t t8 = 0; LYR_NODEBUG int64_t t9 = 0;
 #line 47
-    LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t10 = 0;
 #line 47
-    bb0:; t0 = source; t1 = amount; lyr_app_main_Account_withdraw(t0, t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
+    bb0:; t0 = source; t1 = amount; lyr_app_main_Account_withdraw(t0, t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
 #line 49
     bb2:; t2 = target; t3 = amount; lyr_app_main_Account_deposit(t2, t3, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4;
 #line 48
@@ -403,14 +403,14 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 62
     LYR_NODEBUG int64_t t178 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t179 = NULL;
 #line 62
-    LYR_NODEBUG LyrStr *t180 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG LyrStr *t180 = NULL;
 #line 62
     bb0:; t0 = (LyrStr *)&lyr_lit0; t1 = (int64_t)INT64_C(100); t2 = lyr_app_main_Account_new(t0, t1); checking = t2;
     t3 = (LyrStr *)&lyr_lit0; t4 = (int64_t)INT64_C(0); t5 = lyr_app_main_Account_new(t3, t4); savings = t5;
 #line 67
     t6 = checking; t7 = (int64_t)INT64_C(50); lyr_app_main_Account_deposit(t6, t7, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2;
 #line 66
-    bb1:; LYR_LOOP_POLL(lyr_poll); t13 = lyr_e->value;
+    bb1:; t13 = lyr_e->value;
 #line 71
     t14 = ((*(const LyrDesc *const *)t13.vt) == &lyr_desc_ty_app_main_InsufficientFunds); if (t14) goto bb5; else goto bb6;
 #line 68
@@ -430,13 +430,13 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 66
     goto bb11; bb8:; goto bb9;
 #line 64
-    bb9:; LYR_LOOP_POLL(lyr_poll); t64 = (int64_t)INT64_C(47); t65 = lyr_std_core_fstringStart(t64); l6__fstring = t65; t66 = l6__fstring; t67 = (LyrStr *)&lyr_lit6; t68 = t67->len; t70 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t70, t68, t67->len); t69 = (lyr_slice_u8){ (uint8_t *)t67->bytes + t70, t68 - t70 }; lyr_std_core_fstringText(t66, t69); t71 = l6__fstring; t72 = checking; t73 = t72->balance; lyr_std_core_fstringInt(t71, t73); t74 = l6__fstring; t75 = (LyrStr *)&lyr_lit7; t76 = t75->len; t78 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t78, t76, t75->len); t77 = (lyr_slice_u8){ (uint8_t *)t75->bytes + t78, t76 - t78 }; lyr_std_core_fstringText(t74, t77); t79 = l6__fstring; t80 = savings; t81 = t80->balance; lyr_std_core_fstringInt(t79, t81); t82 = l6__fstring; t83 = lyr_std_core_fstringEnd(t82); lyr_std_io_println_string__d598c8ee(t83);
+    bb9:; t64 = (int64_t)INT64_C(47); t65 = lyr_std_core_fstringStart(t64); l6__fstring = t65; t66 = l6__fstring; t67 = (LyrStr *)&lyr_lit6; t68 = t67->len; t70 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t70, t68, t67->len); t69 = (lyr_slice_u8){ (uint8_t *)t67->bytes + t70, t68 - t70 }; lyr_std_core_fstringText(t66, t69); t71 = l6__fstring; t72 = checking; t73 = t72->balance; lyr_std_core_fstringInt(t71, t73); t74 = l6__fstring; t75 = (LyrStr *)&lyr_lit7; t76 = t75->len; t78 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t78, t76, t75->len); t77 = (lyr_slice_u8){ (uint8_t *)t75->bytes + t78, t76 - t78 }; lyr_std_core_fstringText(t74, t77); t79 = l6__fstring; t80 = savings; t81 = t80->balance; lyr_std_core_fstringInt(t79, t81); t82 = l6__fstring; t83 = lyr_std_core_fstringEnd(t82); lyr_std_io_println_string__d598c8ee(t83);
 #line 66
     goto bb10; bb10:; LYR_UNREACHABLE();
 #line 78
     bb11:; t84 = checking; t85 = savings; t86 = (int64_t)INT64_C(70); lyr_app_main_transfer(t84, t85, t86, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb12; goto bb13;
 #line 77
-    bb12:; LYR_LOOP_POLL(lyr_poll); t113 = lyr_e->value;
+    bb12:; t113 = lyr_e->value;
 #line 83
     t114 = ((*(const LyrDesc *const *)t113.vt) == &lyr_desc_ty_app_main_InsufficientFunds); if (t114) goto bb15; else goto bb17;
 #line 79
@@ -447,10 +447,10 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 77
     goto bb18;
 #line 83
-    bb15:; LYR_LOOP_POLL(lyr_poll); lyr_e = NULL; l8_e = t113;
+    bb15:; lyr_e = NULL; l8_e = t113;
     t116 = (int64_t)INT64_C(67); t117 = lyr_std_core_fstringStart(t116); l9__fstring = t117; t118 = l9__fstring; t119 = (LyrStr *)&lyr_lit9; t120 = t119->len; t122 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t122, t120, t119->len); t121 = (lyr_slice_u8){ (uint8_t *)t119->bytes + t122, t120 - t122 }; lyr_std_core_fstringText(t118, t121); t123 = l9__fstring; t124 = l8_e; t125 = ((const lyr_vt_ty_std_core_Error *)t124.vt)->s0(t124); t126 = t125->len; t128 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t128, t126, t125->len); t127 = (lyr_slice_u8){ (uint8_t *)t125->bytes + t128, t126 - t128 }; lyr_std_core_fstringText(t123, t127); t129 = l9__fstring; t130 = (LyrStr *)&lyr_lit10; t131 = t130->len; t133 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t133, t131, t130->len); t132 = (lyr_slice_u8){ (uint8_t *)t130->bytes + t133, t131 - t133 }; lyr_std_core_fstringText(t129, t132); t134 = l9__fstring; t135 = checking; t136 = t135->balance; lyr_std_core_fstringInt(t134, t136); t137 = l9__fstring; t138 = lyr_std_core_fstringEnd(t137); lyr_std_io_println_string__d598c8ee(t138);
 #line 77
-    goto bb18; bb16:; LYR_LOOP_POLL(lyr_poll); goto bb9;
+    goto bb18; bb16:; goto bb9;
 #line 83
     bb17:; t115 = ((*(const LyrDesc *const *)t113.vt) == &lyr_desc_ty_app_main_AccountClosed); if (t115) goto bb15; else goto bb16;
 #line 87
@@ -568,12 +568,12 @@ static void lyr_app_main_Account_withdraw(lyr_ty_app_main_Account *this, int64_t
 #line 37
     LYR_NODEBUG lyr_ty_app_main_Account *t16 = NULL; LYR_NODEBUG int64_t t17 = 0; LYR_NODEBUG int64_t t18 = 0;
 #line 37
-    LYR_NODEBUG int64_t t19 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG int64_t t19 = 0;
 #line 37
     bb0:; t0 = this; t1 = t0->open; t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2; bb1:; t3 = this; t4 = t3->owner; t5 = (lyr_ty_app_main_AccountClosed *)lyr_alloc(&lyr_desc_ty_app_main_AccountClosed); LYR_WRITE_BARRIER(t5, &t5->owner, t4); t6 = (LyrIface){ t5, &lyr_vt_14_std_core_Error_22_app_main_AccountClosed }; lyr_e = lyr_err_new(t6); goto bb3;
     bb2:; t7 = amount; t8 = this; t9 = t8->balance; t10 = (uint8_t)(t7 > t9); if (t10) goto bb4; else goto bb5;
 #line 37
-    bb3:; LYR_LOOP_POLL(lyr_poll); *lyr_err = lyr_e; return;
+    bb3:; *lyr_err = lyr_e; return;
 #line 39
     bb4:; t11 = amount; t12 = this; t13 = t12->balance; t14 = (lyr_ty_app_main_InsufficientFunds *)lyr_alloc(&lyr_desc_ty_app_main_InsufficientFunds); t14->requested = t11; t14->available = t13; t15 = (LyrIface){ t14, &lyr_vt_14_std_core_Error_26_app_main_InsufficientFunds }; lyr_e = lyr_err_new(t15); goto bb3;
 #line 41

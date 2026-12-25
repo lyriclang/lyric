@@ -399,22 +399,8 @@ public sealed class RefactorVariableTests : IAsyncLifetime
         return Start(exe, []);
     }
 
-    private static (int Exit, string Out) Start(string file, string[] arguments)
-    {
-        var info = new System.Diagnostics.ProcessStartInfo(file)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-
-        using var process = System.Diagnostics.Process.Start(info)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEndAsync();
-        Assert.True(process.WaitForExit(TimeSpan.FromMinutes(5)), "the process did not end: " + file);
-        return (process.ExitCode, (output.Result + error.Result).Replace("\r\n", "\n"));
-    }
+    private static (int Exit, string Out) Start(string file, string[] arguments) =>
+        ChildProcess.Run(file, arguments, TimeSpan.FromMinutes(5));
 
     /// <summary>A fact that builds native programs: skipped, and said so, where there is no C compiler.</summary>
     public sealed class NativeFactAttribute : FactAttribute

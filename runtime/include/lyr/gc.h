@@ -188,16 +188,41 @@ LYR_RT_API void lyr_gc_leave_safe(void);
     } while (0)
 #define LYR_GC_LEAVE_SAFE() lyr_gc_leave_safe()
 
+/* A strip-mined loop's poll, once per block of `n` passes: where the counter has fewer than `n`
+ * passes left, a stop is looked for and the counter starts over at what the block leaves of
+ * LYR_POLL_EVERY — never at 0, which the next head's `--` would take round the unsigned range and
+ * not poll for 2^32 passes; the passes of the block itself are counted by that, so between two
+ * looks for a stop there are fewer than LYR_POLL_EVERY passes whatever mix of heads and blocks runs. */
+#define LYR_POLL_BLOCK(countdown, n)                                                     \
+    do {                                                                                 \
+        uint32_t lyr_n_ = (uint32_t)(n);                                                 \
+        if (LYR_GC_SLOW((countdown) <= lyr_n_)) {                                        \
+            (countdown) = lyr_n_ < LYR_POLL_EVERY ? LYR_POLL_EVERY - lyr_n_ : 1u;        \
+            LYR_SAFEPOINT();                                                             \
+        } else {                                                                         \
+            (countdown) -= lyr_n_;                                                       \
+        }                                                                                \
+    } while (0)
+
 #endif
 
 /* The passes of a loop's head between two polls (LYR_LOOP_POLL); under Boehm, which does not poll,
  * the countdown is declared and left alone. */
 #define LYR_POLL_EVERY 1024u
 
+/* A strip-mined loop polls once for each block of passes instead of at every pass: LYR_BLOCK_END
+ * is the end of the block that starts at `cursor` (the smaller of `last` and `cursor` plus
+ * LYR_POLL_EVERY, computed without overflow: where `last - cursor` is more than a block, the sum
+ * is below `last`); LYR_POLL_BLOCK (above, and a no-op under Boehm) polls for its `n` passes
+ * (n is between 1 and LYR_POLL_EVERY). */
+#define LYR_BLOCK_END(cursor, last)                                                      \
+    (((uint64_t)(last) - (uint64_t)(cursor) > LYR_POLL_EVERY) ? (int64_t)((cursor) + LYR_POLL_EVERY) : (last))
+
 #ifdef LYR_GC_BOEHM
 /* Boehm stops the world with signals: no poll, no region. */
 #define LYR_SAFEPOINT() ((void)0)
 #define LYR_LOOP_POLL(countdown) ((void)(countdown))
+#define LYR_POLL_BLOCK(countdown, n) ((void)(countdown), (void)(n))
 #define LYR_GC_ENTER_SAFE() ((void)0)
 #define LYR_GC_LEAVE_SAFE() ((void)0)
 #endif

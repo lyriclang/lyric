@@ -128,7 +128,7 @@ Panik; fallengelassene Koroutine läuft keine (bleibt; das Verb dafür ist Berei
 |---|---|
 | R1 | `interface Resource { fn close(): void throws Error; }` (Name Bereich 10: **`Closeable`**, 10 K1); `close` darf werfen |
 | R2 | die Bindung ist `let`; `close()` läuft bei jedem Ausgang außer Panik; **`using` und `defer` sind eine gemeinsame LIFO-Liste** in Registrierungsreihenfolge |
-| R3 | ein `Resource`-Wert, der weder `using`-gebunden noch gespeichert, zurückgegeben oder weitergereicht wird: **Warnung** „wird nie geschlossen"; das GC-Netz (L1) fängt den Rest |
+| R3 | ein `Resource`-Wert, der weder `using`-gebunden noch gespeichert, zurückgegeben oder weitergereicht wird: **Warnung** „wird nie geschlossen"; das GC-Netz (L1) fängt den Rest *(überholt, Maintainer 2026-12-24, OP10: ohne Rückruf in Lyric, 01 GC4; der GC schließt vergessene Dateien und Verbindungen nicht, er warnt nur im Debug-Bau, GC5, nicht gebaut)* |
 | R4 | Fehler aus `close()` propagieren beim normalen Verlassen; während eines Fehlers werden sie angehängt |
 | R5 | Kopien der Referenz sind Aliasse; Nutzung nach `close` → Laufzeitfehler „closed" (M12) |
 | R6 | `using` auf einem Nicht-`Resource`-Typ: Übersetzungsfehler |

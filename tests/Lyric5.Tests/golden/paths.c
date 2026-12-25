@@ -444,7 +444,7 @@ static int64_t lyr_app_main_inWhile(uint8_t c) {
     LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line 78
     bb0:; t0 = (int64_t)INT64_C(0); i = t0;
-    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t1 = i; t2 = (int64_t)INT64_C(5); t3 = (uint8_t)(t1 < t2); l2__and0 = t3; if (t3) goto bb2; else goto bb3; bb2:; t4 = c; l3__and1 = t4; if (t4) goto bb4; else goto bb5; bb3:; LYR_LOOP_POLL(lyr_poll); t8 = l2__and0; if (t8) goto bb6; else goto bb7; bb4:; t5 = (LyrStr *)&lyr_lit16; lyr_c_lyr_panic_message(t5); LYR_UNREACHABLE(); bb5:; t6 = l3__and1; t7 = (uint8_t)!t6; l2__and0 = t7; goto bb3; bb6:; t9 = i; t10 = (int64_t)INT64_C(1); t11 = LYR_CHECKED_ADD(t9, t10); i = t11; goto bb1;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t1 = i; t2 = (int64_t)INT64_C(5); t3 = (uint8_t)(t1 < t2); l2__and0 = t3; if (t3) goto bb2; else goto bb3; bb2:; t4 = c; l3__and1 = t4; if (t4) goto bb4; else goto bb5; bb3:; t8 = l2__and0; if (t8) goto bb6; else goto bb7; bb4:; t5 = (LyrStr *)&lyr_lit16; lyr_c_lyr_panic_message(t5); LYR_UNREACHABLE(); bb5:; t6 = l3__and1; t7 = (uint8_t)!t6; l2__and0 = t7; goto bb3; bb6:; t9 = i; t10 = (int64_t)INT64_C(1); t11 = LYR_CHECKED_ADD(t9, t10); i = t11; goto bb1;
     bb7:; t12 = i; return t12;
 }
 

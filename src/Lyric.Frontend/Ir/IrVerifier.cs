@@ -803,6 +803,14 @@ public static class IrVerifier
                         Report(block, index, $"errtrace {t.Dest} is {Show(t.Type)}; the program counters are an int[]");
                     RequireDestType(t.Dest, t.Type, "errtrace", block, index);
                     break;
+                case CountedLoopHead:
+                    break;
+                case StripBlock s:
+                    foreach (var operand in new[] { s.Cursor, s.Last })
+                        if (!IrType.Equal(TypeOf(operand), new IrScalarType(IrScalar.I64)))
+                            Report(block, index, $"stripblock {operand} is {Show(TypeOf(operand))}, expected i64");
+                    RequireDestType(s.End, new IrScalarType(IrScalar.I64), "stripblock", block, index);
+                    break;
                 case BlackBox b:
                     if (!IrType.Equal(TypeOf(b.Value), b.Type))
                         Report(block, index, $"blackbox {b.Value} is {Show(TypeOf(b.Value))}, annotated {Show(b.Type)}");

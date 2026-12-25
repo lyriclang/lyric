@@ -133,4 +133,44 @@ public class StdBuildTests
             ("src/main.lyr", CallMain));
         Assert.Equal("42\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    /// <summary>The <c>CC</c> of <c>cEnv()</c> finds what the build's own C finds: a header of a
+    /// system package. With <c>-target</c>, which the wrapper passed for the machine's own target
+    /// too, zig looks into no directory of the system's. The package's own C includes the header as
+    /// the control.</summary>
+    [Fact]
+    public void The_CC_of_cEnv_sees_the_systems_headers()
+    {
+        if (OperatingSystem.IsWindows()) return;   // no system headers beside zig's own, and CC is a .cmd
+        if (OperatingSystem.IsLinux() && !File.Exists("/usr/include/zlib.h")) return;
+        const string script = """
+            import std.build;
+            import std.process { Command };
+
+            fn main(): void {
+                let env = build.cEnv();
+                var cc = "";
+                for (pair in env) {
+                    let (name, value) = pair;
+                    if (name == "CC") {
+                        cc = value;
+                    }
+                }
+                try {
+                    let made = f"{build.outDir()}/system.o";
+                    if (!Command { program = cc, args = ["-c", "vendor/system.c", "-o", made], env = env }.status().success()) {
+                        panic("the CC of cEnv does not compile a file that includes a system header");
+                    }
+                } catch (e) {
+                    panic(e.message());
+                }
+            }
+            """;
+        const string includes = "#include <stdint.h>\n#include <zlib.h>\n";
+        var dir = Package(("lyric.toml", AppManifest + "\n[native]\nsources = [\"native/own.c\"]\n"), ("build.lyr", script),
+            ("vendor/system.c", includes + "int64_t system_value(void) { return ZLIB_VERNUM; }\n"),
+            ("native/own.c", includes + "int64_t value_of(int64_t n) { return ZLIB_VERNUM > 0 ? n + 40 : 0; }\n"),
+            ("src/main.lyr", CallMain));
+        Assert.Equal("42\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
 }
