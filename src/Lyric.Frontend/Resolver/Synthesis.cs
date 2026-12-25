@@ -141,6 +141,38 @@ internal static class Synthesis
         return body is null ? null : head + body + "}\n";
     }
 
+    // The helpers of std.core the written bodies call, by what they stand in. No other block's
+    // body names one, and a 'default()' names the program's own field types.
+    private static readonly string[] DebugHelpers = ["StringBuilder", "debugArray", "debugOptional", "debugSlice"];
+    private static readonly string[] IdentityHelpers = ["same", "hashIdentityInto"];
+
+    /// <summary>The block with every name the compiler chose meaning <c>std.core</c>'s, whatever
+    /// the module, or an import, calls so: the helpers its bodies call, and in its head and bounds
+    /// the interfaces the program did not write there. They are marked as a <c>quote</c> marks a
+    /// free name of its module. What the program wrote — the type, its fields, the types of its
+    /// parameters, a listed interface — keeps the module's meaning.</summary>
+    public static ExtendDecl WithCoreNames(ExtendDecl block, Request request)
+    {
+        const string core = "std.core";
+        var written = request.Node is NamedType { Path: [var listed] } && listed == request.Interface;
+        var helpers = request.Interface == "Debug" ? DebugHelpers : request.ByIdentity ? IdentityHelpers : [];
+
+        var types = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        if (!written) types.UnionWith(block.Interfaces);
+        foreach (var bound in block.Generics.SelectMany(g => g.Constraints))
+            if (!written || bound is not NamedType { Path: [var name] } || name != request.Interface)
+                types.Add(bound);
+        // a method's own parameter is the compiler's, and so is its bound: 'hash<H :: [Hasher]>'
+        types.UnionWith(block.Methods.SelectMany(m => m.Generics).SelectMany(g => g.Constraints));
+
+        return AstRewriter.Rewrite(block, node => node switch
+        {
+            IdentifierExpr id when helpers.Contains(id.Name) => id with { QuotedFrom = core },
+            NamedType type when types.Contains(type) => type with { QuotedFrom = core },
+            _ => null,
+        });
+    }
+
     // --- structs and classes ---------------------------------------------------------------
 
     private static string? StructBody(string iface, string name, string typeText, FieldDecl[] fields,

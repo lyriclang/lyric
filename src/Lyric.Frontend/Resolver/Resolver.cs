@@ -341,7 +341,7 @@ public sealed class Resolver
                     request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
                 var parsed = new Parser(_sm, id, _de).ParseModule();
                 foreach (var synthesized in parsed.Declarations)
-                    if (synthesized is ExtendDecl block) DeclareExtend(module, block);
+                    if (synthesized is ExtendDecl block) DeclareExtend(module, Synthesis.WithCoreNames(block, request));
             }
         }
     }
@@ -421,7 +421,8 @@ public sealed class Resolver
                 request.Node?.Span ?? decl.Span, $"in the '{request.Interface}' synthesized for '{name}'");
             var parsed = new Parser(_sm, id, _de).ParseModule();
             foreach (var synthesized in parsed.Declarations)
-                if (synthesized is ExtendDecl block) DeclareExtend(module, block, implicitly: request.Node is null);
+                if (synthesized is ExtendDecl block)
+                    DeclareExtend(module, Synthesis.WithCoreNames(block, request), implicitly: request.Node is null);
             if (request.Node is not null) taken.Add(request.Node);
         }
         if (taken.Count == 0) return decl;
