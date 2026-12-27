@@ -55,9 +55,9 @@ public static class Semantics
 
     // Warnings describe a program that compiles. Over a broken one the reference tables are
     // partial, and a warning computed from half a table is a guess with a confident tone.
-    private static void Warnings(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types)
+    private static void Warnings(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, bool setLinks = true)
     {
-        compilation.DocLinks = new DocLinks(compilation, binding, types);
+        if (setLinks) compilation.DocLinks = new DocLinks(compilation, binding, types);
         if (de.HasErrors) return;
         var layer = de.Layer;
         de.Layer = WarningLayer;
@@ -98,6 +98,8 @@ public static class Semantics
     public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker, bool warnings = true)
     {
         if (types.NestingExceeded) return;
+        // set here, where an editor holds the model for writing: the warnings read it afterwards, with others reading it too
+        compilation.DocLinks = new DocLinks(compilation, binding, types);
         de.TakeBackLayer(RulesLayer);
         de.TakeBackLayer(ExceptionLayer);
         if (warnings) de.TakeBackLayer(WarningLayer);
@@ -120,7 +122,7 @@ public static class Semantics
         de.TakeBackLayer(WarningLayer);
         var previousFor = de.HomeFor;
         de.HomeFor = HomeByFile(compilation);
-        try { Warnings(compilation, binding, de, types); }
+        try { Warnings(compilation, binding, de, types, setLinks: false); }
         finally { de.HomeFor = previousFor; }
     }
 }

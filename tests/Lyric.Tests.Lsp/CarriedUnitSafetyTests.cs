@@ -269,9 +269,10 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         AnalysisService? service = null;
         var withdrawn = false;
         var begun = 0;
+        var armed = false;
         service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); output.WriteLine($"PUB {Path.GetFileName(p.Uri)} v{p.Version} n={p.Diagnostics.Count}"); return Task.CompletedTask; }, (m, _, _) => { output.WriteLine("LOG " + m); return Task.CompletedTask; }, TimeSpan.Zero) { CarryModels = true, CarryBudget = TimeSpan.MaxValue, InPlaceStage = (stage, token) =>
         {
-            if (stage != "tail-running" || Interlocked.Increment(ref begun) != 1) return;
+            if (stage != "tail-running" || !Volatile.Read(ref armed) || Interlocked.Increment(ref begun) != 1) return;
             // the tail of the first edit holds its read lease; a second edit comes, and has to be let through: the tail is withdrawn
             var next = documents.Set(DocumentUri.FromFilePath(main), 3, Main0.Replace("return f(p);", "let zz = 1;\n    return f(p);"))!;
             service!.Schedule(next);
@@ -281,6 +282,8 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         await Open(service, documents, lib, Lib0, limit.Token);
         await Open(service, documents, main, Main0, limit.Token);
         // the second edit is made by the hook, once the tail of this one begins: only the last is waited for
+        await service.TailOf(main).WaitAsync(limit.Token);
+        Volatile.Write(ref armed, true);
         var first = documents.Set(DocumentUri.FromFilePath(main), 2, Main0.Replace("return f(p);", "return f(p) + 1;"))!;
         service.Schedule(first);
         await service.AwaitReportAsync(first, () => service.FindingsOf(main)?.Version == 3, limit.Token);
@@ -383,7 +386,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         var with = await Run(true);
         var without = await Run(false);
         for (var i = 0; i < with.Count; i++)
-            if (with[i] != without[i]) output.WriteLine("round " + i + "\n carried: " + with[i] + "\n whole:   " + without[i]);
+            if (with[i] != without[i]) { var c = with[i].Split('|'); var w = without[i].Split('|'); for (var k = 0; k < c.Length; k++) if (c[k] != w[k]) output.WriteLine("DIFF round " + i + " part " + k + "\n carried: " + c[k] + "\n whole:   " + w[k]); }
         Assert.Equal(without, with);
     }
 
