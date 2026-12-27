@@ -594,7 +594,8 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
         return made;
     }
 
-    /// Replaces the value under `k` with `f` of it and returns whether `k` was there.
+    /// Replaces the value under `k` with `f` of it and returns whether `k` was there. Where `f`
+    /// removes `k`, or clears the map, what it returns is dropped.
     ///
     /// # Errors
     ///
@@ -605,7 +606,16 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
             return false;
         }
         let slot = this.slots[at]!;
-        this.slots[at] = MapSlot<K, V> { key = slot.key, value = try f(slot.value) };
+        let before = this.changes;
+        let made = try f(slot.value);
+        // 'f' may have changed the map: the key is looked for again, and may be gone
+        var now = at;
+        if (this.changes != before) {
+            now = this.find(slot.key, this.hashOf(slot.key));
+        }
+        if (now >= 0) {
+            this.slots[now] = MapSlot<K, V> { key = slot.key, value = made };
+        }
         return true;
     }
 
@@ -633,8 +643,8 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
     ///
     /// # Panics
     ///
-    /// The next pull panics (`LYR-RT0016`) after a key is inserted or removed, or the map cleared,
-    /// while the iterator walks.
+    /// The next pull panics (`LYR-RT0016`) after a key is inserted or removed, or a map that holds
+    /// keys cleared, while the iterator walks.
     pub fn iter(): MapEntriesIter<K, V, H> {
         return MapEntriesIter<K, V, H> { map = this, at = 0, changes = this.changes };
     }
@@ -649,12 +659,26 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
         return MapValuesIter<K, V, H> { entries = this.iter() };
     }
 
-    /// Removes every key and frees the table.
+    /// Removes every key and its value; the table keeps its room, so filling the map again
+    /// allocates nothing. Clearing an empty map does nothing.
     pub mut fn clear(): void {
-        this.controls = [];
-        this.slots = [];
+        if (this.count == 0) {
+            return;
+        }
+        // only the full slots are written: the cost is a control word a group and a slot a key
+        let empty: ?MapSlot<K, V> = null;
+        var g = 0;
+        while (g < this.controls.length()) {
+            var full = ~this.controls[g] & highBits;
+            while (full != 0) {
+                this.slots[g * 8 + trailingZeros(full) / 8] = empty;
+                full = full & (full -% 1);
+            }
+            this.controls[g] = emptyGroup;
+            g = g + 1;
+        }
+        this.free = this.controls.length() * 7;
         this.count = 0;
-        this.free = 0;
         this.changes = this.changes + 1;
     }
 
@@ -901,8 +925,8 @@ pub class Set<T :: [Hashable], H :: [Hasher] = DefaultHasher> :: Iterable & Cont
     ///
     /// # Panics
     ///
-    /// The next pull panics (`LYR-RT0016`) after a value is inserted or removed, or the set
-    /// cleared, while the iterator walks.
+    /// The next pull panics (`LYR-RT0016`) after a value is inserted or removed, or a set that
+    /// holds values cleared, while the iterator walks.
     pub fn iter(): MapKeysIter<T, bool, H> {
         return MapKeysIter<T, bool, H> {
             entries = MapEntriesIter<T, bool, H> {

@@ -1,6 +1,6 @@
 // std.collections' Map: a Swiss table — what goes in comes out, through
 // growth, deletions and colliding hashes.
-import std.collections { Map };
+import std.collections { Map, Set };
 import std.hash { FixedHasher, Hasher };
 import std.test { assertEq, assertFalse, assertNull, assertPanics, assertTrue };
 
@@ -172,6 +172,12 @@ fn clearAllocatesNothing(): void {
     let full = threadAllocations();
     m.clear();
     assertEq(threadAllocations() - full, 0);
+    let s = Set<int>.new();
+    s.insert(1);
+    let held = threadAllocations();
+    s.clear();
+    s.clear();
+    assertEq(threadAllocations() - held, 0);
 }
 
 @Test
