@@ -210,4 +210,25 @@ public class ProgramTests
         Assert.Equal("LYR-PKG0002", e.Code);
         Assert.Contains("is no toolchain requirement: \"5.1\" or \">=5.1\"", e.Message);
     }
+
+    /// <summary><c>check</c> of a package with programs checks its library too — every module
+    /// under <c>src/</c> —, and says a finding the programs share once.</summary>
+    [Fact]
+    public void A_check_checks_the_library_beside_the_programs()
+    {
+        var broken = Package(("lyric.toml", AppManifest), ("src/main.lyr", Says("app")),
+            ("src/lib.lyr", "pub fn f(): int {\n    return \"no\";\n}\n"));
+        var (exit, _, error) = Run("check", "-C", broken);
+        Assert.Equal(1, exit);
+        Assert.Contains("lib.lyr", error);
+        // '--bin' names one program, checked alone
+        Assert.Equal(0, Run("check", "-C", broken, "--bin", "app").Exit);
+
+        var warned = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "import app { f };\n\nfn main(): int {\n    return f();\n}\n"),
+            ("src/lib.lyr", "/// Two.\npub fn f(): int {\n    let unused = 1;\n    return 2;\n}\n"));
+        (exit, _, error) = Run("check", "-C", warned);
+        Assert.True(exit == 0, error);
+        Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0071"));
+    }
 }
