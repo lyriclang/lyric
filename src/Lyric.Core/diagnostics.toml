@@ -1038,6 +1038,8 @@ explanation = '''
 The escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'` and `\u{…}`, which names a character by its scalar value; `\xNN` writes a byte and belongs to a byte string. Any other letter after the backslash is no escape.
 
 Write one of the escapes, or a raw string `r"…"` when the backslash is meant as itself.
+
+A brace is written `{{` or `}}` in an f-string, and as it is in any other string.
 '''
 wrong = '''
 fn main(): void {
@@ -2999,6 +3001,8 @@ explanation = '''
 One type stands bare, several stand in brackets — the list rule: `throws E`, `throws [A, B]`, `catch (e in [A, B])`. An empty list names nothing: the bare `throws` already means `Error`, `catch (e)` already takes everything, and `_` already matches everything.
 
 Put the types in brackets, or write the bare form.
+
+Types joined by `|` are the same mistake: `throws [A, B]`.
 '''
 wrong = '''
 enum A :: [Error] { X; fn message(): string { return "a"; } }
