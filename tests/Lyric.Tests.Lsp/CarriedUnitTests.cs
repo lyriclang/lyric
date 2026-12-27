@@ -169,7 +169,8 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         var violations = new ConcurrentBag<string>();
         var asked = 0;
         long worst = 0;
-        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        var answered = new int[4];
+        var readers = Enumerable.Range(0, 4).Select(me => Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
             {
@@ -179,6 +180,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
                 Interlocked.Exchange(ref worst, Math.Max(Interlocked.Read(ref worst), clock.ElapsedMilliseconds));
                 if (service.LastGood(lib) is not { } snapshot) continue;
                 Interlocked.Increment(ref asked);
+                Interlocked.Increment(ref answered[me]);
                 if (snapshot.Text != snapshot.Sources.GetText(snapshot.File)) violations.Add("the text of the snapshot is not the text of its sources");
                 foreach (var declaration in snapshot.Root.Declarations)
                 {
@@ -190,9 +192,24 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             }
         })).ToArray();
 
+        // every reader has run, and been answered, before the edits begin and again after the last: a machine that gives its threads to other work
+        // for the length of the edits does not make the test ask nothing, and a reader that an edit kept out for good would show as one that is not
+        // answered after them
+        async Task EachAnsweredOnce()
+        {
+            var seen = answered.Select(Volatile.Read).ToArray();
+            while (Enumerable.Range(0, seen.Length).Any(k => Volatile.Read(ref answered[k]) <= seen[k]))
+                await Task.Delay(5, limit.Token);
+        }
+        async Task EachAnsweredAtAll()
+        {
+            while (answered.Any(a => Volatile.Read(ref a) == 0)) await Task.Delay(5, limit.Token);
+        }
+        await EachAnsweredAtAll();
         var version = 1;
         for (var i = 0; i < 12; i++)
             await Edit(service, documents, lib, ++version, Padded(i % 3 + 1), limit.Token);
+        await EachAnsweredOnce();
         stop.Cancel();
         await Task.WhenAll(readers);
 
