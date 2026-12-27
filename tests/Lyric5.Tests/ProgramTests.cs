@@ -62,6 +62,23 @@ public class ProgramTests
         Assert.Contains("error[LYR-PKG0002]: two programs are named 'app' — src/main.lyr is 'app's", error);
     }
 
+    /// <summary>A <c>[[bin]]</c> named like the package that enters at <c>src/main.lyr</c> says
+    /// what the package says already: one program. Said twice, it is two of a name.</summary>
+    [Fact]
+    public void The_package_s_own_program_may_be_written_as_a_bin()
+    {
+        var dir = Package(("lyric.toml", AppManifest + Bins(("app", "src/main.lyr"))), ("src/main.lyr", Says("app")));
+        var (exit, _, error) = Run("build", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Single(Project.ProgramsOf(dir)!);
+        Assert.Equal("app\n", ProcessRunner.Run(Binary(dir, "app"), [], TimeSpan.FromMinutes(1)).Stdout.Replace("\r\n", "\n"));
+
+        var twice = Package(("lyric.toml", AppManifest + Bins(("app", "src/main.lyr"), ("app", "src/main.lyr"))), ("src/main.lyr", Says("app")));
+        var (refused, _, why) = Run("build", "-C", twice);
+        Assert.Equal(1, refused);
+        Assert.Contains("error[LYR-PKG0002]: two programs are named 'app'", why);
+    }
+
     [Fact]
     public void Build_builds_every_program()
     {
