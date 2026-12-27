@@ -243,6 +243,28 @@ fn aClearOfAFewKeysGivesALargeTableBack(): void {
     assertEq(m.get(3) ?? -1, 4);
 }
 
+/// A large table is given back by 'clear' where its keys were removed one by one, too, and a walk
+/// of the empty map goes on over it.
+@Test
+fn aClearOfAnEmptiedMapGivesALargeTableBack(): void {
+    let m = Map<int, int>.new();
+    for (i in 0..100000) {
+        m.insert(i, i);
+    }
+    for (i in 0..100000) {
+        m.remove(i);
+    }
+    var walked = m.iter();
+    collect();
+    let held = liveBytes();
+    m.clear();
+    collect();
+    assertTrue(held - liveBytes() > 1000000 as uint);
+    assertTrue(walked.next() == null);
+    m.insert(3, 4);
+    assertEq(m.get(3) ?? -1, 4);
+}
+
 /// What a cleared map held is garbage: it keeps its table, not the values that were in it.
 @Test
 fn aClearedMapHoldsNothing(): void {
