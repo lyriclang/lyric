@@ -2,7 +2,7 @@
 // growth, deletions and colliding hashes.
 import std.collections { Map };
 import std.hash { FixedHasher, Hasher };
-import std.test { assertEq, assertFalse, assertNull, assertTrue };
+import std.test { assertEq, assertFalse, assertNull, assertPanics, assertTrue };
 
 struct Point :: [Hashable] {
     x: int,
@@ -154,4 +154,117 @@ fn clearEmptiesIt(): void {
     assertNull(m.get("a"));
     m.insert("a", 2);
     assertEq(m.get("a") ?? -1, 2);
+}
+
+extern "C" fn threadAllocations(): int = "lyr_gc_thread_allocations";
+extern "C" fn collect(): void = "lyr_gc_collect";
+extern "C" fn liveBytes(): uint = "lyr_gc_live_bytes";
+
+@Test
+fn clearAllocatesNothing(): void {
+    let m = Map<int, int>.new();
+    let before = threadAllocations();
+    m.clear();
+    assertEq(threadAllocations() - before, 0);
+    for (i in 0..100) {
+        m.insert(i, i);
+    }
+    let full = threadAllocations();
+    m.clear();
+    assertEq(threadAllocations() - full, 0);
+}
+
+@Test
+fn aClearedMapIsUsedAgain(): void {
+    let m = Map<int, string>.new();
+    for (round in 0..5) {
+        for (i in 0..200) {
+            m.insert(i, f"{round}:{i}");
+        }
+        for (i in 0..100) {
+            let _ = m.remove(i * 2);
+        }
+        assertEq(m.length(), 100);
+        m.clear();
+        assertTrue(m.isEmpty());
+        assertNull(m.get(1));
+        var walked = 0;
+        for (_ in m) {
+            walked += 1;
+        }
+        assertEq(walked, 0);
+    }
+    m.insert(7, "seven");
+    assertEq(m.get(7) ?? "", "seven");
+    assertEq(m.length(), 1);
+}
+
+/// What a cleared map held is garbage: it keeps its table, not the values that were in it.
+@Test
+fn aClearedMapHoldsNothing(): void {
+    let m = Map<int, uint8[]>.new();
+    for (i in 0..1000) {
+        m.insert(i, [0u8] * 10000);
+    }
+    collect();
+    let held = liveBytes();
+    m.clear();
+    collect();
+    assertTrue(held - liveBytes() > 8000000 as uint);
+}
+
+@Test
+fn aWalkedMapThatIsClearedPanics(): void {
+    let p = assertPanics(() => {
+        let m = Map<int, int>.new();
+        m.insert(1, 1);
+        m.insert(2, 2);
+        for (_ in m) {
+            m.clear();
+        }
+    });
+    assertEq(p.code, "LYR-RT0016");
+}
+
+@Test
+fn clearingAnEmptyMapChangesNothing(): void {
+    let m = Map<int, int>.new();
+    var walk = m.iter();
+    m.clear();
+    assertNull(walk.next());
+}
+
+@Test
+fn anUpdateThatClearsTheMapLeavesItEmpty(): void {
+    let m = Map<int, int>.new();
+    m.insert(1, 10);
+    assertTrue(m.update(1, (v) => {
+        m.clear();
+        return v + 1;
+    }));
+    assertEq(m.length(), 0);
+    var walked = 0;
+    for (_ in m) {
+        walked += 1;
+    }
+    assertEq(walked, 0);
+}
+
+@Test
+fn anUpdateThatGrowsTheMapWritesItsKey(): void {
+    let m = Map<int, int>.new();
+    m.insert(1, 10);
+    assertTrue(m.update(1, (v) => {
+        for (i in 2..100) {
+            m.insert(i, i);
+        }
+        return v + 1;
+    }));
+    assertEq(m.get(1) ?? -1, 11);
+    assertEq(m.length(), 99);
+    var sum = 0;
+    for ((_, v) in m) {
+        sum += v;
+    }
+    assertEq(sum, 11 + 4949);
 }
