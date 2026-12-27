@@ -659,10 +659,24 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
         return MapValuesIter<K, V, H> { entries = this.iter() };
     }
 
-    /// Removes every key and its value; the table keeps its room, so filling the map again
-    /// allocates nothing. Clearing an empty map does nothing.
+    /// Removes every key and its value. The table keeps its room, so filling the map again as far
+    /// allocates nothing, unless it is far larger than what it holds — more than eight slots a key,
+    /// and more than 32 slots —: then it is given back. Clearing an empty map does nothing.
     pub mut fn clear(): void {
         if (this.count == 0) {
+            return;
+        }
+        // Emptying costs the groups, giving back costs nothing. A table that grew to its keys holds
+        // more than three a group, so fewer keys than groups means most of its room is unused:
+        // emptying it would cost more than filling it did, and it would stay for good. Four groups
+        // are too little to matter.
+        let groups = this.controls.length();
+        if (groups > 4 && this.count < groups) {
+            this.controls = [];
+            this.slots = [];
+            this.count = 0;
+            this.free = 0;
+            this.changes = this.changes + 1;
             return;
         }
         // only the full slots are written: the cost is a control word a group and a slot a key
