@@ -231,4 +231,20 @@ public class ProgramTests
         Assert.True(exit == 0, error);
         Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0071"));
     }
+
+    /// <summary>A name only a doc link uses is used: <c>lyric doc</c> follows the link through the
+    /// import. An import no code and no link names still is not.</summary>
+    [Fact]
+    public void A_doc_link_uses_its_import()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/parts.lyr", "/// A.\npub struct Gear {}\n\n/// B.\npub struct Wheel {}\n\n/// C.\npub struct Axle {}\n"),
+            ("src/tools.lyr", "/// D.\npub fn turn(): void {}\n"),
+            ("src/main.lyr", "//! Turns with [tools.turn].\n\nimport app.parts { Gear, Wheel, Axle };\nimport app.tools;\n\n"
+                + "/// Drives a [Gear] and its [Wheel].\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Contains("import 'Axle' is never used", error);
+        Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0072"));
+    }
 }
