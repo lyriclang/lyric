@@ -66,6 +66,7 @@ class Watch {
 /// What `Watch.current` holds while the parallel tests run, and once the watchdog took the
 /// running test as past its time.
 let together = -2;
+
 let claimed = -3;
 
 /// How long past the parallel tests' own limit the watchdog waits before it ends the run: their
@@ -463,7 +464,10 @@ fn guard(cases: TestCase[]): void throws Cancelled {
             }
             if (at >= 0 && watch.current.compareAndSet(at, claimed)) {
                 if (stateFile == "") {
-                    sayFailed(cases[at].name, f"timed out after {watch.seconds.load()} s — the run ends here");
+                    sayFailed(
+                        cases[at].name,
+                        f"timed out after {watch.seconds.load()} s — the run ends here"
+                    );
                     flush();
                     _exit(1);
                 }
