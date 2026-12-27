@@ -617,8 +617,38 @@ public sealed partial class TypeChecker
     // remaining type arguments, such as U from the lambda return.
     /// <param name="expected">The expected type of the CALL. Needed for an enum variant alone:
     /// 'let o: Opt&lt;int&gt; = Opt.Some(7);' names the instance only on the left.</param>
+    /// <summary>
+    /// <c>f(line = 3)</c> for <c>f(line: 3)</c>: an argument that assigns to a name nobody can
+    /// assign to — none, a parameter, a <c>let</c> — is a named argument written with the
+    /// initializer's '='. Said once, and checked as the named argument it was meant to be.
+    /// </summary>
+    private CallExpr MeantAsNamed(CallExpr call, SymbolTable scope)
+    {
+        Expr[]? arguments = null;
+        string?[]? names = null;
+        for (var i = 0; i < call.Arguments.Length; i++)
+        {
+            if (call.Arguments[i] is not AssignExpr { Operator: null, Target: IdentifierExpr target } assign
+                || call.ArgumentNames is { } given && i < given.Length && given[i] is not null
+                || NameOf(target, scope) is not (null or ParameterSymbol { IsPlace: false }
+                    or LocalSymbol { IsMutable: false, Declaration: BindingStmt { Initializer: not null } }))
+                continue;
+            arguments ??= [.. call.Arguments];
+            names ??= call.ArgumentNames is { } all ? [.. all] : new string?[call.Arguments.Length];
+            arguments[i] = assign.Value;
+            names[i] = target.Name;
+            var sign = new Span(target.Span.File, target.Span.Start, assign.Value.Span.Start);
+            _de.Report(new Diagnostic("LYR-SEM0119", Severity.Error, assign.Span,
+                $"'{target.Name} = …' assigns; a named argument is written '{target.Name}: …'",
+                [DiagnosticNote.Suggest("name the argument",
+                    new Replacement(sign, $"{target.Name}: ", Applicability.NeedsReview))]));
+        }
+        return arguments is null ? call : call with { Arguments = arguments, ArgumentNames = names };
+    }
+
     private LyrType CheckCall(CallExpr call, SymbolTable scope, LyrType? expected = null)
     {
+        call = MeantAsNamed(call, scope);
         if (call.Callee is MemberExpr calledMember) _callOfCallee[calledMember] = (call, scope);
         // The two calls that are not calls of what their callee names: identity, which the
         // compiler answers itself, and a type name, which means its factory.
@@ -801,7 +831,11 @@ public sealed partial class TypeChecker
 
         if (calleeType is not FnType fn)
         {
-            foreach (var a in call.Arguments) CheckOrphanArgument(a, scope); // type them anyway, to avoid follow-up errors
+            foreach (var a in call.Arguments) // type them anyway, to avoid follow-up errors
+                // where the callee is unknown, so is what a lambda would be given: said once, at the callee
+                if (calleeType.IsError && a is LambdaExpr lambda)
+                    CheckExpr(a, scope, new FnType([.. lambda.Parameters.Select(_ => LyrType.Error)], LyrType.Error));
+                else CheckOrphanArgument(a, scope);
             if (calleeType.IsError) return LyrType.Error;
             return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
         }

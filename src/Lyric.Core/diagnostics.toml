@@ -1038,6 +1038,8 @@ explanation = '''
 The escapes are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'` and `\u{…}`, which names a character by its scalar value; `\xNN` writes a byte and belongs to a byte string. Any other letter after the backslash is no escape.
 
 Write one of the escapes, or a raw string `r"…"` when the backslash is meant as itself.
+
+A brace is written `{{` or `}}` in an f-string, and as it is in any other string.
 '''
 wrong = '''
 fn main(): void {
@@ -2999,6 +3001,8 @@ explanation = '''
 One type stands bare, several stand in brackets — the list rule: `throws E`, `throws [A, B]`, `catch (e in [A, B])`. An empty list names nothing: the bare `throws` already means `Error`, `catch (e)` already takes everything, and `_` already matches everything.
 
 Put the types in brackets, or write the bare form.
+
+Types joined by `|` are the same mistake: `throws [A, B]`.
 '''
 wrong = '''
 enum A :: [Error] { X; fn message(): string { return "a"; } }
@@ -5134,6 +5138,8 @@ explanation = '''
 `as` converts between the numeric types, and between `char` and `uint32` (its scalar value). A `bool` is not a number, and every other conversion is a method: `T.from(v)` or `v.into()` through a `From` conformance. An f-string renders a hole through `Display`; an optional or a type without the conformance does not render.
 
 Use the conversion the types provide, write the test out (`if (b) 1 else 0`), or give the type `:: [Display]` with `fn show(): string`.
+
+A value that has `Debug` and no `Display` renders through `{value:?}`.
 '''
 wrong = '''
 fn main(): void {
@@ -6328,6 +6334,8 @@ explanation = '''
 Inside a type's body, its methods and fields are not in scope as bare names: an instance method is called on a value, `this.get()`, and a field is read as `this.x`. Through the type name only static members are reached (`Point.new()`), and through a value only instance members. A static and a method may share a name with different counts; the count of a call chooses among them, and the one it chooses must be reachable the way the call came. A variant is written `.Leaf` or `Tree.Leaf`.
 
 The rule keeps one way of naming a member, so a bare name always means a local, a parameter or a module-level declaration. Write the receiver, or declare the function `static` if it needs none.
+
+A method called by its bare name inside its type needs `this.`; where a function imported under the same name was meant, the method hides it — import the function under another name, or call it through its module.
 '''
 wrong = '''
 struct Point {
@@ -6448,6 +6456,8 @@ Equality on a user type comes from `Equatable`: `a == b` is `a.equals(b)`. Membe
 Declare the conformance (`:: [Equatable]` with `fn equals`), compare fields that have equality, or declare the value optional if it may be absent.
 
 A generic type that declares `:: [Equatable]` has equality only for the arguments that have it: `Handle<T> :: [Equatable]` compares `Handle<Tex>` once `Tex` is `Equatable` too. The message then names the argument that is missing it.
+
+Where the question about two objects of a class is whether they are the same one, `:: [Identity]` answers it.
 '''
 wrong = '''
 struct Point {
@@ -8082,6 +8092,8 @@ explanation = '''
 Arguments are given by position first and by name after; a name sets the parameter of that name. A name the function's parameters do not have, a parameter set twice, and a positional argument after a named one have no meaning. A trailing block is a positional argument, so it cannot follow named ones either. The variadic (`params`) parameter collects the rest and has no name to be given by, and a function value has no declared parameters to name at all.
 
 Correct the name (the message lists the parameters), drop the duplicate, or put the positional arguments first.
+
+`name = value` is an assignment and no argument by name: a named argument is written `name: value`.
 '''
 wrong = '''
 fn area(width: int, height: int): int { return width * height; }
@@ -8600,6 +8612,8 @@ explanation = '''
 `[x] * n` fills `n` slots. A value element is copied; an element that is or holds an object is cloned into every slot, never shared, because `n` aliases of one object are rarely what is meant. Cloning needs the element type to conform to `Clone`.
 
 Declare `Clone` on the element type, or build the array with `arrayOf(n, (i) => …)`, which makes a fresh element per slot.
+
+`arrayOf` is `std.core`'s and not bound by itself: `import std.core { arrayOf };`.
 '''
 wrong = '''
 class Cell { v: int }
