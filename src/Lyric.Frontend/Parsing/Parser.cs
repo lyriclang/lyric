@@ -248,6 +248,11 @@ public sealed partial class Parser
             if (op == TokenKind.As)
             {
                 _buffer.Advance();
+                if (ParseCastBeforeComparison(left) is { } cast)
+                {
+                    left = cast;
+                    continue;
+                }
                 var type = ParseType();
                 left = new CastExpr(left, type, Span.Union(Whole(left), type.Span));
                 continue;
@@ -369,6 +374,12 @@ public sealed partial class Parser
                 keyword = Span.Union(kw.Span, sign.Span);
             }
             var spelled = _sm.Slice(keyword).ToString();
+            if (kind != TryKind.Propagate && _buffer.Check(TokenKind.LBrace))
+            {
+                ReportTryBlock(keyword, spelled);
+                var block = ParseBlock(valueBlock: true);
+                return new ErrorExpr(Span.Union(kw.Span, block.Span));
+            }
             // To the right of an operator the plain mark is a mark and nothing else: it changes
             // no value, so where it stands changes no grouping. 'try?' and 'try!' are worth
             // something else than what they cover, and so is a 'try' with clauses — WHAT they
@@ -667,6 +678,12 @@ public sealed partial class Parser
                 // of the grammar follows a keyword or ')' — so no program changes meaning. The
                 // one look-alike, a struct initializer 'Name { x = 1 }' in statement position
                 // (§6.8 keeps it out of there), is told apart by its body: 'IDENT =' or '}'.
+                // 'E.M { x = 1, y = 2 }' at the start of a statement: a member takes a trailing
+                // block anywhere, and a list of fields is none
+                case TokenKind.LBrace when operand is MemberExpr && !_allowStructInit && FieldListAhead(0):
+                    operand = ParseRefusedInitializer(operand);
+                    break;
+
                 case TokenKind.LBrace when IsTrailingLambdaAhead(operand):
                 {
                     var lambda = ParseTrailingLambda();
@@ -682,26 +699,40 @@ public sealed partial class Parser
                 // that read as an initializer's, where none may stand (§6.8) — its value would be
                 // dropped. One message, which also says what the second one most likely meant;
                 // the braces are read past, so nothing follows from them.
-                case TokenKind.LBrace when operand is IdentifierExpr named && !_allowStructInit && InitializerBodyAhead(0):
-                {
-                    var open = _buffer.Current;
-                    var field = _buffer.Peek(1).TokenKind == TokenKind.Identifier ? _sm.Slice(_buffer.Peek(1).Span).ToString() : null;
-                    _de.Report("LYR-PAR0055", Severity.Error, Span.Union(named.Span, open.Span),
-                        $"'{named.Name} {{ … }}' reads as an initializer, and an initializer begins no statement — its value would be dropped",
-                        DiagnosticNote.Help(field is null
-                            ? $"a call with a trailing block holds a statement: '{named.Name} {{ …; }}'"
-                            : $"if '{named.Name}' is called with a trailing block, the block's assignment ends with ';': '{named.Name} {{ {field} = …; }}'"));
-                    var behind = AfterGroup(0);
-                    var last = open;
-                    if (behind < 0) { while (!_buffer.AtEnd) last = _buffer.Advance(); }
-                    else { for (var k = 0; k < behind; k++) last = _buffer.Advance(); }
-                    operand = new ErrorExpr(Span.Union(named.Span, last.Span));
+                case TokenKind.LBrace when operand is IdentifierExpr && !_allowStructInit && InitializerBodyAhead(0):
+                    operand = ParseRefusedInitializer(operand);
                     break;
-                }
                 default:
                     return operand;
             }
         }
+    }
+
+    /// <summary>
+    /// <c>x as float &lt; y</c>: a <c>&lt;</c> behind a type begins its arguments. Where none can
+    /// be meant — the type takes none, or a value follows — that is said once, the parentheses
+    /// are the fix, and the <c>&lt;</c> is read as the comparison it was written as. <c>null</c>
+    /// for every other cast, which is read as ever.
+    /// </summary>
+    private CastExpr? ParseCastBeforeComparison(Expr operand)
+    {
+        if (_buffer.Current.TokenKind != TokenKind.Identifier || _buffer.Peek(1).TokenKind != TokenKind.Less)
+            return null;
+        var name = _sm.Slice(_buffer.Current.Span).ToString();
+        var value = _buffer.Peek(2).TokenKind is TokenKind.IntLiteral or TokenKind.FloatLiteral
+            or TokenKind.StringLiteral or TokenKind.CharLiteral or TokenKind.True or TokenKind.False
+            or TokenKind.Minus;
+        if (!value && Lyric.Sema.TypeFacts.FromBuiltinName(name) is null) return null;
+
+        var word = _buffer.Advance().Span;
+        var target = new NamedType([name], [], word) { NameSpan = word };
+        var cast = new CastExpr(operand, target, Span.Union(Whole(operand), word));
+        var written = _sm.Slice(cast.Span).ToString();
+        _de.Report(new Diagnostic("LYR-PAR0011", Severity.Error, _buffer.Current.Span,
+            $"a '<' behind 'as {name}' begins type arguments — to compare, write '({written}) <'",
+            [DiagnosticNote.Suggest("put the cast in parentheses",
+                new Replacement(cast.Span, $"({written})", Applicability.Safe))]));
+        return cast;
     }
 
     // ---------------------------------------------------------------------
@@ -1055,6 +1086,69 @@ public sealed partial class Parser
         return _buffer.Peek(i).TokenKind == TokenKind.LBrace
             && (InitializerBodyAhead(i) || InfoInitializerAhead(i) || withArguments && _buffer.Peek(i + 1).TokenKind == TokenKind.Identifier
                 && _buffer.Peek(i + 2).TokenKind == TokenKind.RBrace);
+    }
+
+    /// <summary>
+    /// The braces of an initializer where none may stand (§6.8), read past with one message. In a
+    /// block's last place the initializer is the block's value, which parentheses say; elsewhere
+    /// it is a value nobody takes, or a trailing block that lost its ';'.
+    /// </summary>
+    private ErrorExpr ParseRefusedInitializer(Expr named)
+    {
+        var open = _buffer.Current;
+        var name = _sm.Slice(named.Span).ToString();
+        var field = _buffer.Peek(1).TokenKind == TokenKind.Identifier ? _sm.Slice(_buffer.Peek(1).Span).ToString() : null;
+        var behind = AfterGroup(0);
+        var last = open;
+        var tail = behind >= 0 && _buffer.Peek(behind).TokenKind == TokenKind.RBrace;
+        var span = Span.Union(named.Span, open.Span);
+        if (behind < 0) { while (!_buffer.AtEnd) last = _buffer.Advance(); }
+        else { for (var k = 0; k < behind; k++) last = _buffer.Advance(); }
+
+        var whole = Span.Union(named.Span, last.Span);
+        DiagnosticNote[] notes = tail && field is not null
+            ? [DiagnosticNote.Suggest("in parentheses it is the block's value",
+                new Replacement(whole, $"({_sm.Slice(whole).ToString()})", Applicability.NeedsReview))]
+            : [DiagnosticNote.Help(field is null
+                ? $"a call with a trailing block holds a statement: '{name} {{ …; }}'"
+                : $"if '{name}' is called with a trailing block, the block's assignment ends with ';': '{name} {{ {field} = …; }}'")];
+        _de.Report(new Diagnostic("LYR-PAR0055", Severity.Error, span, tail && field is not null
+            ? $"'{name} {{ … }}' reads as an initializer, and an initializer begins no statement — write '({name} {{ … }})'"
+            : $"'{name} {{ … }}' reads as an initializer, and an initializer begins no statement — its value would be dropped",
+            notes));
+        return new ErrorExpr(whole);
+    }
+
+    private void ReportTryBlock(Span keyword, string spelled) =>
+        _de.Report("LYR-PAR0002", Severity.Error, keyword,
+            $"'{spelled}' takes an expression, and a block is none — write '{spelled}' before each call in it",
+            DiagnosticNote.Help("a 'try { … } catch (e) { … }' statement handles the errors of a whole block"));
+
+    /// <summary>Whether the braces <paramref name="open"/> tokens ahead hold a list of fields: more
+    /// than one, separated by ',' — which no trailing block writes before a ';' or a '=&gt;'.</summary>
+    private bool FieldListAhead(int open)
+    {
+        if (!InitializerBodyAhead(open)) return false;
+        var depth = 0;
+        for (var i = open + 1; ; i++)
+        {
+            switch (_buffer.Peek(i).TokenKind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace:
+                    depth++;
+                    break;
+                case TokenKind.RParen or TokenKind.RBracket:
+                    depth--;
+                    break;
+                case TokenKind.RBrace when depth > 0:
+                    depth--;
+                    break;
+                case TokenKind.Comma when depth == 0:
+                    return true;
+                case TokenKind.RBrace or TokenKind.Semicolon or TokenKind.FatArrow or TokenKind.Eof:
+                    return false;
+            }
+        }
     }
 
     /// <summary>
@@ -1954,6 +2048,16 @@ public sealed partial class Parser
                         "the length of an inline array is a positive decimal literal");
                 else length = n;
             }
+            else if (!_buffer.Check(TokenKind.RBracket) && LengthAhead() is var taken and > 0)
+            {
+                // 'int[size]', 'int[2 * N]': one message, and the brackets are read to their end
+                var from = _buffer.Current.Span;
+                var to = from;
+                for (var i = 0; i < taken; i++) to = _buffer.Advance().Span;
+                _de.Report("LYR-PAR0043", Severity.Error, Span.Union(from, to),
+                    "the length of an inline array is a positive decimal literal — a name or a computation is none",
+                    DiagnosticNote.Help($"write the number, or '{_sm.Slice(type.Span)}[]' for an array whose length the program decides"));
+            }
             var close = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0004", "expected ']' to close array type");
             type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length };
         }
@@ -1972,6 +2076,73 @@ public sealed partial class Parser
         for (var i = 0; i < levels; i++)
             type = new NullableType(type, Span.Union(qTok.Span, type.Span));
         return type;
+    }
+
+    /// <summary>How many tokens stand before the ']' that closes the brackets the cursor is in,
+    /// where one does before the statement or the declaration goes on; else 0.</summary>
+    private int LengthAhead()
+    {
+        var depth = 0;
+        for (var i = 0; ; i++)
+        {
+            switch (_buffer.Peek(i).TokenKind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket:
+                    depth++;
+                    break;
+                case TokenKind.RBracket when depth == 0:
+                    return i;
+                case TokenKind.RParen when depth == 0:
+                    return 0;
+                case TokenKind.RParen or TokenKind.RBracket:
+                    depth--;
+                    break;
+                case TokenKind.LBrace or TokenKind.RBrace or TokenKind.Semicolon or TokenKind.Equal or TokenKind.Eof:
+                    return 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>[T; n]</c>, another language's array of <c>n</c> elements: read as the <c>T[n]</c> it
+    /// is here, with one message. <c>null</c> where the brackets are not of that shape.
+    /// </summary>
+    private TypeNode? ParseForeignArrayType()
+    {
+        var depth = 0;
+        var semicolon = -1;
+        for (var i = 1; ; i++)
+        {
+            var kind = _buffer.Peek(i).TokenKind;
+            if (kind is TokenKind.LParen or TokenKind.LBracket) depth++;
+            else if (kind is TokenKind.RParen or TokenKind.RBracket && depth > 0) depth--;
+            else if (kind == TokenKind.Semicolon && depth == 0 && semicolon < 0) semicolon = i;
+            else if (kind == TokenKind.RBracket) break;
+            else if (kind is TokenKind.RParen or TokenKind.LBrace or TokenKind.RBrace or TokenKind.Equal or TokenKind.Eof
+                     || kind == TokenKind.Semicolon && depth == 0)
+                return null;
+        }
+        if (semicolon < 0 || _buffer.Peek(semicolon + 1).TokenKind is not (TokenKind.IntLiteral or TokenKind.Identifier)
+            || _buffer.Peek(semicolon + 2).TokenKind != TokenKind.RBracket)
+            return null;
+
+        var open = _buffer.Advance().Span;
+        var element = ParseType();
+        _buffer.Advance(); // ';'
+        var size = _buffer.Advance();
+        var close = _buffer.Advance().Span;
+        var whole = Span.Union(open, close);
+        var elementText = _sm.Slice(element.Span).ToString();
+        if (element is not (NamedType or ArrayType)) elementText = $"({elementText})";
+        var sizeText = _sm.Slice(size.Span).ToString();
+        var written = $"{elementText}[{sizeText}]";
+        int? length = size.TokenKind == TokenKind.IntLiteral && int.TryParse(sizeText.Replace("_", ""), out var n) && n > 0
+            ? n : null;
+        DiagnosticNote[] notes = length is null
+            ? [DiagnosticNote.Help("the length of an inline array is a positive decimal literal")]
+            : [DiagnosticNote.Suggest("write the type", new Replacement(whole, written, Applicability.Safe))];
+        _de.Report(new Diagnostic("LYR-PAR0011", Severity.Error, whole, $"an array of a fixed length is written '{written}'", notes));
+        return new ArrayType(element, whole) { Length = length };
     }
 
     /// <summary>Does a type start here? Asked after a type-level <c>throws</c>, which may stand
@@ -2008,6 +2179,8 @@ public sealed partial class Parser
             }
             case TokenKind.LParen:
                 return ParseParenthesizedType();
+            case TokenKind.LBracket when ParseForeignArrayType() is { } written:
+                return written;
             case TokenKind.Identifier:
             {
                 _buffer.Advance();
