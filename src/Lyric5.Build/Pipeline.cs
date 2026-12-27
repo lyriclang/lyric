@@ -869,6 +869,25 @@ public static class Pipeline
         return CompileSaying(project, error, profile, target) is null ? 1 : 0;
     }
 
+    /// <summary>The library of a package that has programs too — where <c>src/lib.lyr</c> is, every
+    /// module under <c>src/</c>, in one compilation —: what no program imports is checked here.
+    /// Exit 0, or 1 after reporting; 0 for a package without one. <paramref name="program"/> is
+    /// one of the package's, checked before: its scripts have run.</summary>
+    public static int CheckLibraryBeside(Project program, BuildProfile profile, Target target, TextWriter error)
+    {
+        var manifest = program.Manifest!;
+        if (!File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"))) return 0;
+        using var held = OutLock.Take(program.OutDir, error);
+        BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} (its library)");
+        var roots = Directory.EnumerateFiles(manifest.SourceRoot, "*.lyr", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(file => ScriptSource.FromDisk(file, Project.ModulePathOf(manifest, file)!))
+            .ToList();
+        var result = SourceCompiler.CheckProject(roots, OptionsFor(program, profile, target) with { Library = true });
+        BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
+        return result.Render(error) ? 0 : 1;
+    }
+
     /// <summary>The front end on a program's source, nothing rendered: what <c>lyric fix</c> reads.</summary>
     public static CompileResult Check(Project project) =>
         SourceCompiler.Check(SourceOf(project), OptionsFor(project, null, null));
