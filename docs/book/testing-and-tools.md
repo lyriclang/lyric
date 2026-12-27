@@ -84,7 +84,8 @@ caught expected LYR-RT0003
 `@Test` also accepts optional fields:
 
 - `@Test { skip = "needs network" }` — records the test as skipped with the given reason.
-- `@Test { timeout = 10 }` — sets the watchdog deadline in seconds (default is 60s).
+- `@Test { timeout = 10 }` — how long the test may run, in seconds; `0` for no limit. A test
+  without it gets the run's: `--timeout`, else 60.
 - `@Test { parallel = true }` — runs alongside other `parallel` tests on a thread pool after
   sequential tests finish. Keep shared state (working directory, environment variables, global `var`)
   out of `parallel` tests, and note that `subtest(...)` is only allowed in sequential tests.
@@ -114,11 +115,18 @@ own task:
 ```sh
 lyric test
 lyric test -f discount
+lyric test -f discount -f basket --timeout 5
 lyric test --no-run
 lyric test --json
 ```
 
-- `-f <text>` / `--filter <text>` runs only tests whose full name contains `<text>`.
+- `-f <text>` / `--filter <text>` runs only tests whose full name contains `<text>`; given more
+  than once, those that contain one of them. `lyric bench` takes it the same way.
+- `--timeout <seconds>` is the limit of every test that names none of its own, and of each
+  doc-test; `0` for no limit. A test past its limit fails and the others still run. A test cannot
+  be stopped from outside, so the test program ends and starts again for the tests that are left:
+  what a test left in the program's memory is gone then. A test program run by hand (`--no-run`)
+  ends the run there instead.
 - `--no-run` compiles the test binary and prints its path without executing it (useful under a
   debugger).
 - `--json` emits one JSON object per test (`{"type":"test",...}`) and a closing summary line.
