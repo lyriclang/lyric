@@ -245,9 +245,10 @@ public static class SourceCompiler
         // the case an editor cares about most: the text under a cursor is usually mid-edit.
         var model = new SemanticModel(compilation, entry, binding, types);
 
-        // On a faulty AST or an interactive completion/signature query any evaluation/linting is unnecessary.
-        if (diagnostics.HasErrors || options.IdeQuery)
-            return Done(new CompileResult(sources, diagnostics, null, model));
+        // On a faulty AST or an interactive completion/signature query no evaluation is necessary.
+        if (options.IdeQuery) return Done(new CompileResult(sources, diagnostics, null, model));
+        if (diagnostics.HasErrors)
+            return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false));
 
         // 'comptime' sites: a lowering that hoists each into a function of its own
         // — the module's only roots, so it holds what the sites reach —, the IR interpreter over
@@ -728,8 +729,9 @@ public static class SourceCompiler
 
         var model = new SemanticModel(compilation, entry, binding, types);
 
-        if (diagnostics.HasErrors || options.IdeQuery)
-            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+        if (options.IdeQuery) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+        if (diagnostics.HasErrors)
+            return Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
 
         return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
     }
