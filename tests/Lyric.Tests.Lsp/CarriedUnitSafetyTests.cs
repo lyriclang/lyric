@@ -374,7 +374,8 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
                     if (message.TryGetProperty("method", out _) || !message.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number) continue;
                     if (!asked.TryGetValue(id.GetInt32(), out var name)) continue;
                     Assert.False(message.TryGetProperty("error", out var error), name + " after edit " + v + " was answered with an error: " + error);
-                    got[name] = message.TryGetProperty("result", out var result) ? result.GetRawText() : "";
+                    // the number a token answer is given counts the answers made, a request that was run again included: what it says is the data
+                    got[name] = message.TryGetProperty("result", out var result) ? System.Text.RegularExpressions.Regex.Replace(result.GetRawText(), "\"resultId\":\"st\\d+\"", "\"resultId\":\"\"") : "";
                 }
                 // the four of a kind were asked the same thing, and say the same
                 foreach (var kind in new[] { "hover", "tokens", "completion" })
