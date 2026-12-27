@@ -375,7 +375,7 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
                     if (!asked.TryGetValue(id.GetInt32(), out var name)) continue;
                     Assert.False(message.TryGetProperty("error", out var error), name + " after edit " + v + " was answered with an error: " + error);
                     // the number a token answer is given counts the answers made, a request that was run again included: what it says is the data
-                    got[name] = message.TryGetProperty("result", out var result) ? System.Text.RegularExpressions.Regex.Replace(result.GetRawText(), "\"resultId\":\"st\\d+\"", "\"resultId\":\"\"") : "";
+                    got[name] = message.TryGetProperty("result", out var result) ? Said(name, result) : "";
                 }
                 // the four of a kind were asked the same thing, and say the same
                 foreach (var kind in new[] { "hover", "tokens", "completion" })
@@ -389,6 +389,20 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         for (var i = 0; i < with.Count; i++)
             if (with[i] != without[i]) { var c = with[i].Split('|'); var w = without[i].Split('|'); for (var k = 0; k < c.Length; k++) if (c[k] != w[k]) output.WriteLine("DIFF round " + i + " part " + k + "\n carried: " + c[k] + "\n whole:   " + w[k]); }
         Assert.Equal(without, with);
+    }
+
+    // the number a token answer is given counts the answers made, a request that was run again included: what it says is the data;
+    // what a completion offers from modules it does not read (auto-import) is what the workspace index holds when it is asked, which a
+    // whole check fills by its own timing, so it is left out of what the two are compared on
+    private static string Said(string name, JsonElement result)
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(result.GetRawText(), "\"resultId\":\"st\\d+\"", "\"resultId\":\"\"");
+        if (!name.StartsWith("completion", StringComparison.Ordinal)) return text;
+        var items = result.ValueKind == JsonValueKind.Array ? result : result.TryGetProperty("items", out var i) ? i : result;
+        if (items.ValueKind != JsonValueKind.Array) return text;
+        return string.Join("\n", items.EnumerateArray()
+            .Where(x => !(x.TryGetProperty("detail", out var d) && d.GetString() is { } t && t.StartsWith("auto-import", StringComparison.Ordinal)))
+            .Select(x => x.GetRawText()));
     }
 
     [Fact]
