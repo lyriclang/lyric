@@ -268,10 +268,10 @@ public static class SourceCompiler
             if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
             var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
             if (types.ComptimeSites.Count > 0) report?.EndPhase();
-            if (!evaluated) return Done(new CompileResult(sources, diagnostics, null, model));
+            if (!evaluated) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false));
         }
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-        if (diagnostics.HasErrors) return Done(new CompileResult(sources, diagnostics, null, model)); // an 'until' come due
+        if (diagnostics.HasErrors) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime)); // an 'until' come due
         if (!options.Lower) return Done(Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime));
 
         // Lowering limits arrive as LYR-ICE0002 in the same engine and are rendered with file, line and
@@ -553,6 +553,20 @@ public static class SourceCompiler
     /// <summary>The end of an editor's check, where <see cref="CompilerOptions.Lower"/> is off: the
     /// lints' levels over what was said, no IR. What only the lowering finds — a monomorphization
     /// that does not end (<c>LYR-SEM0197</c>) — is the build's to say.</summary>
+    /// <summary>
+    /// The answer of a build that stops behind the check. Its warnings are said as a whole build says
+    /// them (<see cref="LintFilter"/>): without it the stop brings those of std and of the packages and
+    /// the ones '@Allow' and the levels take back, and the one error stands among thousands of them.
+    /// <paramref name="complete"/> says whether every warning was met, which '@Allow' needs.
+    /// </summary>
+    private static CompileResult Stopped(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
+        CompilerOptions options, SourceManager sources, SemanticModel model, ComptimeTable? comptime, bool complete = true)
+    {
+        LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
+                Written(options, sources), complete);
+        return new CompileResult(sources, diagnostics, null, model);
+    }
+
     private static CompileResult Unlowered(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
         CompilerOptions options, SourceManager sources, SemanticModel model, EmbedReader embed, ComptimeTable? comptime)
     {
@@ -751,9 +765,11 @@ public static class SourceCompiler
                 if (types.ComptimeSites.Count > 0) report?.EndPhase();
             }
             times.Mark(PhaseClock.Evaluate);
-            if (!evaluated) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            if (!evaluated)
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false) with { Times = times.Phases };
             WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-            if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases }; // an 'until' come due
+            if (diagnostics.HasErrors) // an 'until' come due
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
             options.Cancellation.ThrowIfCancellationRequested();
             if (!options.Lower)
             {
@@ -765,7 +781,8 @@ public static class SourceCompiler
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
                 optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
             times.Mark(PhaseClock.Lower);
-            if (ir is null) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            if (ir is null)
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
             LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
                     Written(options, sources));
             times.Mark(PhaseClock.Lint);
