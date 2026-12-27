@@ -346,4 +346,19 @@ public class TextRendererTests
         de.Report("X", Severity.Error, new Span(id, 2, 3), "msg");
         Assert.Contains("1 | a␛b = 1\n  |   ^\n", Render(de));
     }
+
+    [Fact]
+    public void A_suggestion_of_a_whole_line_is_said_once_and_without_its_break()
+    {
+        var (_, id, de) = Source("let x = f();");
+        de.Report("LYR-RES0001", Severity.Error, new Span(id, 8, 9), "unknown name 'f'",
+            DiagnosticNote.Suggest("add 'import a { f };'",
+                new Replacement(new Span(id, 0, 0), "import a { f };\n", Applicability.Safe)),
+            DiagnosticNote.Suggest("import it",
+                new Replacement(new Span(id, 0, 0), "import a { f };\n", Applicability.Safe)));
+        var rendered = Render(de);
+        Assert.Contains("help: add 'import a { f };'\n", rendered);
+        Assert.Contains("help: import it: `import a { f };`\n", rendered);
+        Assert.DoesNotContain("␊", rendered);
+    }
 }
