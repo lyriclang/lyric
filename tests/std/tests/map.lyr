@@ -205,6 +205,44 @@ fn aClearedMapIsUsedAgain(): void {
     assertEq(m.length(), 1);
 }
 
+/// Filled and cleared again and again with as many keys, a map keeps its table.
+@Test
+fn aMapRefilledAsBeforeAllocatesNothing(): void {
+    let m = Map<int, int>.new();
+    for (i in 0..1000) {
+        m.insert(i, i);
+    }
+    m.clear();
+    let settled = threadAllocations();
+    for (_ in 0..3) {
+        for (i in 0..1000) {
+            m.insert(i, i);
+        }
+        m.clear();
+    }
+    assertEq(threadAllocations() - settled, 0);
+}
+
+/// A table far larger than what it holds is given back by 'clear'.
+@Test
+fn aClearOfAFewKeysGivesALargeTableBack(): void {
+    let m = Map<int, int>.new();
+    for (i in 0..100000) {
+        m.insert(i, i);
+    }
+    m.clear();
+    collect();
+    let held = liveBytes();
+    for (i in 0..8) {
+        m.insert(i, i);
+    }
+    m.clear();
+    collect();
+    assertTrue(held - liveBytes() > 1000000 as uint);
+    m.insert(3, 4);
+    assertEq(m.get(3) ?? -1, 4);
+}
+
 /// What a cleared map held is garbage: it keeps its table, not the values that were in it.
 @Test
 fn aClearedMapHoldsNothing(): void {
