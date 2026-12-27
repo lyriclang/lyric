@@ -789,8 +789,9 @@ public static class SourceCompiler
     public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed, bool warnings = false)
     {
         using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
-        if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
+        // what the last run's sites said is taken back first: an error of it left standing would end the warning passes at once
         diagnostics.TakeBackLayer(TailLayer);
+        if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
         if (diagnostics.HasErrors) return "the program has errors";
         var embed = EmbedReaderFor(sources, options);
         var times = new PhaseClock();

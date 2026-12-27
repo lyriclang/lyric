@@ -405,6 +405,44 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
             .Select(x => x.GetRawText()));
     }
 
+    private const string Failing = "import app.util { P, f };\nfn boom(a: int): int { return 10 / a; }\nfn main(): int {\n    let zz = 1;\n    let p = P { x = 1 };\n    return f(p) + comptime boom(0);\n}\n";
+
+    private async Task<List<string>> Said(bool carry, string[] texts)
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var published = new List<PublishDiagnosticsParams>();
+        using var service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; }, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
+            { CarryModels = carry, CarryBudget = TimeSpan.MaxValue };
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, texts[0], limit.Token);
+        if (carry) await service.TailOf(main).WaitAsync(limit.Token);
+        for (var i = 1; i < texts.Length; i++)
+        {
+            await Edit(service, documents, main, i + 1, texts[i], limit.Token);
+            if (carry) await service.TailOf(main).WaitAsync(limit.Token);
+        }
+        PublishDiagnosticsParams last;
+        lock (published) last = published.Last(p => p.Uri == DocumentUri.FromFilePath(main));
+        return last.Diagnostics.Select(d => d.Range.Start.Line + ":" + d.Message).OrderBy(x => x, StringComparer.Ordinal).ToList();
+    }
+
+    [Fact]
+    public async Task A_compile_time_site_that_failed_does_not_keep_the_warnings_from_the_next_edit()
+    {
+        // the site fails in the text before and after: what the editor says of the edit is what a fresh check says, the warning too
+        string[] texts = [Failing, Failing + "// a comment\n", Failing.Replace("comptime boom(0)", "comptime boom(1)"), Failing + "// again\n"];
+        for (var n = 1; n <= texts.Length; n++)
+        {
+            var part = texts.Take(n).ToArray();
+            var carried = await Said(true, part);
+            var fresh = await Said(false, part.TakeLast(1).ToArray());
+            output.WriteLine("after " + n + " texts:\n carried: " + string.Join(" | ", carried) + "\n fresh:   " + string.Join(" | ", fresh));
+            Assert.Equal(fresh, carried);
+        }
+    }
+
     [Fact]
     public async Task A_warning_an_edit_did_not_touch_stays_where_it_moved_to_until_what_is_said_after_the_check_replaces_it()
     {
