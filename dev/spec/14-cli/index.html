@@ -293,24 +293,33 @@ A test marked <strong><code>parallel</code></strong> — <code>@Test { parallel 
 after the rest, each in a task of its own on a pool of a thread for each processor (X3: an
 opt-in, since what tests share — the working directory, the environment, a global <code>var</code> — they
 share as threads do). Their lines come in their order; their <code>timeout</code>s are one deadline, the
-longest of them, from their start; and a parallel test has no subtest — <code>subtest</code> fails it, as
-a subtest is reported under the test that runs alone.</li>
+longest of them, from their start — when it passes, each of them still running fails, and one
+that had not begun, a thread being held, runs afterwards (rule 3) —; and a parallel test has no
+subtest — <code>subtest</code> fails it, as a subtest is reported under the test that runs alone.</li>
 <li>After each test has ended, a line: <code>ok</code>, <code>FAIL</code> with the panic or the error below it, or
 <code>skip</code> with the reason — a test's own output comes before its line —; then the count. A
 subtest — <code>std.test.subtest(&quot;name&quot;) { … }</code> — runs in a task of its own and has a line of its
 own, <code>app.tests.math.table/name</code>; one that fails fails its test, and the test goes on.
-A test that outlives its <code>timeout</code> ends the run, with its <code>FAIL</code> line, exit 1: a task gives
-way only where it waits, so nothing stops it short of the end. A failure's further lines —
-the first difference of two values too long to compare by eye — stand under its first.
+A failure's further lines — the first difference of two values too long to compare by eye —
+stand under its first. A test may take the seconds its <code>timeout</code> says, and one that writes none
+the run's: <strong><code>--timeout &lt;seconds&gt;</code></strong>, 60 where the command line names none, <code>0</code> for no limit;
+another value is refused. One that outlives its time fails, with its <code>FAIL</code> line, and the tests
+after it run: a task gives way only where it waits, so nothing stops it short of the end of its
+process — the test program ends and is started again for the tests that are left, which find
+the program's state as at its start, and the count goes on: each chosen test is in it once. A
+program built by <code>--no-run</code> and started by hand has none to start it again, and ends at such a
+test.
 <code>-f &lt;text&gt;</code> (<code>--filter &lt;text&gt;</code>) runs the tests whose name — the module's path and the
-function's, <code>app.tests.math.adds</code> — holds the text.</li>
+function's, <code>app.tests.math.adds</code> — holds the text; given more than once, those whose name
+holds one of the texts.</li>
 <li>The exit is 0 when every test held — or when there is none to run —, and 1 when one failed or
 the program was refused (§1.3).</li>
 <li><strong>Doc-tests</strong>: each <code>```lyric</code> block in a documentation comment — <code>///</code> or <code>//!</code> — of the
 package's modules under <code>src/</code> is a test of its own, after the marked ones, module by module in
 the order of their paths. It is named <code>doc: &lt;module&gt;.&lt;element&gt; (&lt;file&gt;:&lt;line&gt;)</code> — the element
 the comment documents, a member as <code>Type.member</code>, the module alone for <code>//!</code> — and <code>-f</code> and the
-count take it as the others. Its fence says what it must do, as the Book's snippets
+count take it as the others; the run's time (rule 3) is each one's. Its fence says what it must
+do, as the Book's snippets
 (<a href="https://lyriclang.de/dev/book/">Book</a>) do: <code>lyric</code> builds and runs, and prints what an
 <code>```output</code> block right below it says; <code>lyric,no_run</code> builds; <code>lyric,compile_fail=CODE</code> fails
 to build with that code and no other, and says what a <code>```diagnostic</code> block right below it
@@ -334,8 +343,8 @@ package's directory as <code>test</code> runs its program; <code>--target</code>
 of <code>--save</code> and <code>--compare</code> are where the command line names them.</li>
 <li>A line for each: <code>bench app.tests.speed.reads: 412.3 ns/op, 0 allocs/op, 0 B/op, 2483.2 MB/s (290000 runs)</code> — the nanoseconds a run, the allocations a run and their bytes, the megabytes a
 second where the benchmark said its bytes, and the runs measured. <code>-f &lt;text&gt;</code>
-(<code>--filter &lt;text&gt;</code>) runs those whose name holds the text; where none does, or there is none,
-a line says so.</li>
+(<code>--filter &lt;text&gt;</code>) runs those whose name holds the text, given more than once those whose
+name holds one of the texts; where none does, or there is none, a line says so.</li>
 <li><strong><code>--save &lt;file&gt;</code></strong> writes the run's times to the file, a line a benchmark — its name, then the
 nanoseconds, the allocations and the bytes a run, apart by tabs —; <strong><code>--compare &lt;file&gt;</code></strong> reads
 such a file, and the line of a benchmark it has a row for ends with how its time changed:
@@ -403,7 +412,7 @@ program's.</li>
 <tr>
 <td><code>test</code></td>
 <td>—</td>
-<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--timings</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--no-run</code></td>
+<td><code>--profile &lt;name&gt;</code>, <code>--release</code>, <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>, <code>--runtime &lt;static|shared&gt;</code>, <code>--[no-]lto</code>, <code>--[no-]debug-info</code>, <code>--[no-]deny-warnings</code>, <code>--[no-]overflow-checks</code>, <code>--[no-]fast-math</code>, <code>--target &lt;triple&gt;</code>, <code>--cc &lt;compiler&gt;</code>, <code>-C &lt;dir&gt;</code>, <code>--offline</code>, <code>--locked</code>, <code>--verbose, -v</code>, <code>--timings</code>, <code>--quiet, -q</code>, <code>--filter, -f &lt;text&gt;</code>, <code>--timeout &lt;seconds&gt;</code>, <code>--no-run</code></td>
 <td>yes</td>
 <td>yes</td>
 </tr>

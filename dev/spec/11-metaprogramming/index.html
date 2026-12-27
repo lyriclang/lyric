@@ -62,7 +62,7 @@ function that takes no parameters, returns <code>void</code> and is not <code>pr
 is not generic (<code>LYR-SEM0067</code>, as for every attribute but the compiler instructions of rule 7).
 It may throw: an error that leaves it
 fails the test. <code>skip</code> says why the test is not run, <code>timeout</code> how many seconds it may take
-(60 unless it says; 0 for no limit).</li>
+(0 for no limit; unless it says, the run's, 60 by default — <a href="../../spec/14-cli/">14 §3</a> rule 3).</li>
 <li><strong><code>@callerExpr(p)</code></strong> — in the prelude — sits on a parameter: where a call leaves that
 parameter out, it gets the text the call wrote for <code>p</code>, another parameter of the function —
 <code>assertEq(xs.length(), 3)</code> hands the assertion the words <code>xs.length()</code> — as it is written,

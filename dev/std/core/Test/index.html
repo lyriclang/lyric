@@ -171,10 +171,11 @@
 <p class="conforms">Conforms to <code>OnFunction</code>.</p>
 <p>Marks a function as a test, which <code>lyric test</code> runs.</p>
 <p>A test takes no parameters, returns <code>void</code>, is not private and may throw; each runs in a task
-of its own. <code>skip</code> says why one is not run, <code>timeout</code> how many seconds it may take: one that
-outlives them ends the run. The tests run one after another; <code>parallel</code> lets one run beside
-the others that say so, after the rest. What tests share (the working directory, the
-environment, a global <code>var</code>) parallel tests share as threads do.</p>
+of its own. <code>skip</code> says why one is not run, <code>timeout</code> how many seconds it may take, 0 for no
+limit; one that writes none gets the run's (<code>lyric test --timeout</code>, 60 unless it says). A test
+that outlives its time fails, and the rest runs. The tests run one after another; <code>parallel</code>
+lets one run beside the others that say so, after the rest. What tests share (the working
+directory, the environment, a global <code>var</code>) parallel tests share as threads do.</p>
 <h2 id="fields">Fields</h2>
 <section class="member" id="field.skip">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> skip: <span class="ty">string</span> = <span class="str">""</span></code></pre>

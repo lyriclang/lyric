@@ -73,8 +73,10 @@ named below: a text's first line that differs, else the first character.</p>
 <p>Runs the tests one after another, each in a task of its own: a panic or an error that leaves a
 test fails it, and the run goes on. Those marked <code>parallel</code> run after the others, all at once.
 It writes a line for each test once it has ended — what the test printed comes before —, then
-the count. A test that outlives its time ends the run as a failure. Returns the program's exit
-code: 0 when no test failed, 1 when one did.</p>
+the count. A test that outlives its time fails. It cannot be stopped from outside, so the
+program ends, and <code>lyric test</code> starts it again for the tests that are still to run; a program
+run by itself ends the run there. Returns the program's exit code: 0 when no test failed, 1 when
+one did.</p>
 </section>
 <section class="member" id="fn.subtest">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> subtest(name: <span class="ty">string</span>, body: <span class="kw">fn</span>() -&gt; <span class="ty">void</span> <span class="kw">throws</span> <a href="../../std/core/Error/"><span class="ty">Error</span></a>): <span class="ty">void</span></code></pre>

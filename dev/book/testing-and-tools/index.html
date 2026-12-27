@@ -160,7 +160,8 @@ or multi-line output — the exact line or character where they first diverge:</
 <p><code>@Test</code> also accepts optional fields:</p>
 <ul>
 <li><code>@Test { skip = &quot;needs network&quot; }</code> — records the test as skipped with the given reason.</li>
-<li><code>@Test { timeout = 10 }</code> — sets the watchdog deadline in seconds (default is 60s).</li>
+<li><code>@Test { timeout = 10 }</code> — how long the test may run, in seconds; <code>0</code> for no limit. A test
+without it gets the run's: <code>--timeout</code>, else 60.</li>
 <li><code>@Test { parallel = true }</code> — runs alongside other <code>parallel</code> tests on a thread pool after
 sequential tests finish. Keep shared state (working directory, environment variables, global <code>var</code>)
 out of <code>parallel</code> tests, and note that <code>subtest(...)</code> is only allowed in sequential tests.</li>
@@ -182,10 +183,17 @@ fence inside <code>///</code> and <code>//!</code> documentation comments, into 
 own task:</p>
 <div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> test
 <span class="kw">lyric</span> test -f discount
+<span class="kw">lyric</span> test -f discount -f basket --timeout 5
 <span class="kw">lyric</span> test --no-run
 <span class="kw">lyric</span> test --json</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ul>
-<li><code>-f &lt;text&gt;</code> / <code>--filter &lt;text&gt;</code> runs only tests whose full name contains <code>&lt;text&gt;</code>.</li>
+<li><code>-f &lt;text&gt;</code> / <code>--filter &lt;text&gt;</code> runs only tests whose full name contains <code>&lt;text&gt;</code>; given more
+than once, those that contain one of them. <code>lyric bench</code> takes it the same way.</li>
+<li><code>--timeout &lt;seconds&gt;</code> is the limit of every test that names none of its own, and of each
+doc-test; <code>0</code> for no limit. A test past its limit fails and the others still run. A test cannot
+be stopped from outside, so the test program ends and starts again for the tests that are left:
+what a test left in the program's memory is gone then. A test program run by hand (<code>--no-run</code>)
+ends the run there instead.</li>
 <li><code>--no-run</code> compiles the test binary and prints its path without executing it (useful under a
 debugger).</li>
 <li><code>--json</code> emits one JSON object per test (<code>{&quot;type&quot;:&quot;test&quot;,...}</code>) and a closing summary line.</li>
