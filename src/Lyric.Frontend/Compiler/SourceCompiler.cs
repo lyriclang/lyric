@@ -554,6 +554,15 @@ public static class SourceCompiler
     /// <summary>The end of an editor's check, where <see cref="CompilerOptions.Lower"/> is off: the
     /// lints' levels over what was said, no IR. What only the lowering finds — a monomorphization
     /// that does not end (<c>LYR-SEM0197</c>) — is the build's to say.</summary>
+    private static CompileResult Unlowered(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
+        CompilerOptions options, SourceManager sources, SemanticModel model, EmbedReader embed, ComptimeTable? comptime)
+    {
+        LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
+                Written(options, sources));
+        return new CompileResult(sources, diagnostics, null, model)
+            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive };
+    }
+
     /// <summary>
     /// The answer of a build that stops behind the check. Its warnings are said as a whole build says
     /// them (<see cref="LintFilter"/>): without it the stop brings those of std and of the packages and
@@ -566,15 +575,6 @@ public static class SourceCompiler
         LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
                 Written(options, sources), complete);
         return new CompileResult(sources, diagnostics, null, model);
-    }
-
-    private static CompileResult Unlowered(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
-        CompilerOptions options, SourceManager sources, SemanticModel model, EmbedReader embed, ComptimeTable? comptime)
-    {
-        LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
-                Written(options, sources));
-        return new CompileResult(sources, diagnostics, null, model)
-            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive };
     }
 
     /// <summary>
