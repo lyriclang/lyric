@@ -21,10 +21,23 @@ public class PackageProofTests(Xunit.Abstractions.ITestOutputHelper output)
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
 
     /// <summary>The program of the standard library: every module of it, for what the package imports.</summary>
+    private static readonly List<string> StdDirs = [];
+
     private static string StdPackage()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "proof-std");
+        // a directory of its own for every ask: the test classes that open the program run at once, and one that writes the file while another
+        // reads it is an IOException; the directories go when the process does
+        var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "proof-std-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
+        lock (StdDirs)
+        {
+            if (StdDirs.Count == 0)
+                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+                {
+                    lock (StdDirs) foreach (var d in StdDirs) { try { Directory.Delete(d, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+                };
+            StdDirs.Add(dir);
+        }
         var modules = Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "stdlib5"), "*.lyr", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal);
         File.WriteAllText(Path.Combine(dir, "main.lyr"), string.Concat(modules.Select(m => $"import std.{m};\n")) + "fn main(): void { }\n");
