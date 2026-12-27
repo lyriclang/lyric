@@ -244,10 +244,12 @@ fn clearingAnEmptyMapChangesNothing(): void {
 fn anUpdateThatClearsTheMapLeavesItEmpty(): void {
     let m = Map<int, int>.new();
     m.insert(1, 10);
-    assertTrue(m.update(1, (v) => {
-        m.clear();
-        return v + 1;
-    }));
+    assertTrue(
+        m.update(1, (v) => {
+            m.clear();
+            return v + 1;
+        })
+    );
     assertEq(m.length(), 0);
     var walked = 0;
     for (_ in m) {
@@ -260,12 +262,14 @@ fn anUpdateThatClearsTheMapLeavesItEmpty(): void {
 fn anUpdateThatGrowsTheMapWritesItsKey(): void {
     let m = Map<int, int>.new();
     m.insert(1, 10);
-    assertTrue(m.update(1, (v) => {
-        for (i in 2..100) {
-            m.insert(i, i);
-        }
-        return v + 1;
-    }));
+    assertTrue(
+        m.update(1, (v) => {
+            for (i in 2..100) {
+                m.insert(i, i);
+            }
+            return v + 1;
+        })
+    );
     assertEq(m.get(1) ?? -1, 11);
     assertEq(m.length(), 99);
     var sum = 0;
