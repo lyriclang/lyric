@@ -35,6 +35,10 @@ public sealed class Compilation
     /// synthesize.</summary>
     private readonly Dictionary<ModuleSymbol, Module> _loaded = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>What each module's check depends on (the modules its names reach, over and over), as an edit taken in place leaves it: kept from one edit to
+    /// the next and made again for the modules the edit checked, and for those whose list holds one of them. Null until an edit first wants it.</summary>
+    internal Dictionary<string, IReadOnlyCollection<string>>? DependencyTable { get; set; }
+
     public Compilation(SourceManager sm, DiagnosticEngine de, SymbolTable? builtins = null)
     {
         _sm = sm;
