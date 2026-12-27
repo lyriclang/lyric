@@ -394,7 +394,7 @@ fn runApart(cases: TestCase[], chosen: List<int>): bool {
 }
 
 /// Returns `body` with `begun` set once it runs.
-fn marked(body: fn() -> void throws Error, begun: Atomic<int>): fn() -> void throws Error {
+fn marked(body: fn() -> void throws Error, begun: Atomic<int>): (fn() -> void throws Error) {
     return () => {
         begun.store(1);
         try body();
