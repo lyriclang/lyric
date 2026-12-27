@@ -197,13 +197,13 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         // answered after them
         async Task EachAnsweredOnce()
         {
-            var seen = answered.Select(Volatile.Read).ToArray();
+            var seen = Enumerable.Range(0, answered.Length).Select(k => Volatile.Read(ref answered[k])).ToArray();
             while (Enumerable.Range(0, seen.Length).Any(k => Volatile.Read(ref answered[k]) <= seen[k]))
                 await Task.Delay(5, limit.Token);
         }
         async Task EachAnsweredAtAll()
         {
-            while (answered.Any(a => Volatile.Read(ref a) == 0)) await Task.Delay(5, limit.Token);
+            while (Enumerable.Range(0, answered.Length).Any(k => Volatile.Read(ref answered[k]) == 0)) await Task.Delay(5, limit.Token);
         }
         await EachAnsweredAtAll();
         var version = 1;
