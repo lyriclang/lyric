@@ -14,7 +14,9 @@
  *   load     panic [LYR-RT0003]                                (at + lanes past the length)
  *   store    panic [LYR-RT0003]
  *   partial  panic [LYR-RT0003]                                (at past the length)
- *   shuffle  panic [LYR-RT0003]: index 4 out of bounds for length 4 */
+ *   shuffle  panic [LYR-RT0003]: index 4 out of bounds for length 4
+ *   shift    the scalar shift's panic, count 16 on int16
+ *   shifts   the same, count -1 on int32 */
 #include "lyr/lyr.h"
 #include "lyr/simd.h"
 #include "check.h"
@@ -86,6 +88,16 @@ static int64_t program(void) {
     if (strcmp(which, "divmin") == 0) {
         i32x4 a = {{1, INT32_MIN, 1, 1}}, b = {{1, (int32_t)(-one), 1, 1}};
         a = LYR_VEC_DIV_I(a, b);
+        return a.v[0];
+    }
+    if (strcmp(which, "shift") == 0) {
+        i16x4 a = {{1, 2, 3, 4}};
+        a = LYR_VEC_SHL_I(a, 16 * one);
+        return a.v[0];
+    }
+    if (strcmp(which, "shifts") == 0) {
+        i32x4 a = {{1, 2, 3, 4}}, by = {{0, 31, (int32_t)(-one), 2}};
+        a = LYR_VEC_SHR_EACH_I(a, by);
         return a.v[0];
     }
     float data[10] = {0};
@@ -223,6 +235,19 @@ DRAW_FLOAT(double, uint64_t, 0x0000000000000000, 0x8000000000000000, 0x3FF000000
             CHECK(SAME_BITS(splat.v[i], a.v[0]));                                                   \
             CHECK(count_up.v[i] == (T)i);                                                           \
         }                                                                                           \
+        V low_half = LYR_VEC_INTERLEAVE_LOW(a, b), high_half = LYR_VEC_INTERLEAVE_HIGH(a, b);       \
+        for (int i = 0; i < 2 * N; i++) {                                                           \
+            const V *half = i < N ? &low_half : &high_half;                                         \
+            CHECK(memcmp(&half->v[i % N], &(i & 1 ? &b : &a)->v[i / 2], sizeof(T)) == 0);           \
+        }                                                                                           \
+        /* A mask's bits come through every move and every choice unchanged. */                     \
+        V m1 = LYR_VEC_REVERSE(lt), m2 = LYR_VEC_ROTATE(m1, by), m3 = LYR_VEC_SHUFFLE(m2, from);    \
+        V m4 = LYR_VEC_INTERLEAVE_LOW(m3, lt), m5 = LYR_VEC_INTERLEAVE_HIGH(m3, lt);                \
+        V m6 = LYR_VEC_SELECT(m4, m5, lt), m7 = LYR_VEC_AND(m6, m3), m8 = LYR_VEC_OR(m7, m4);       \
+        V m9 = LYR_VEC_XOR(m8, m5), mn = LYR_VEC_NOT(m9);                                           \
+        const V *moved[] = {&m1, &m2, &m3, &m4, &m5, &m6, &m7, &m8, &m9, &mn};                      \
+        for (int k = 0; k < (int)(sizeof moved / sizeof moved[0]); k++)                             \
+            EACH(a) CHECK(ALL_SET(moved[k]->v[i]) || ALL_CLEAR(moved[k]->v[i]));                    \
         /* Load and store at every offset, so most are unaligned. */                                \
         static T memory[3 * 64 + 8];                                                                \
         const int64_t len = N + (int64_t)(next() % 8), at = (int64_t)(next() % (len - N + 1));      \
@@ -326,6 +351,19 @@ HALVES(double, max_double, LYR_FLOAT_MAX(left, right))
             CHECK_OP(T, V, LYR_VEC_ADD_I, __builtin_add_overflow);                                  \
             CHECK_OP(T, V, LYR_VEC_SUB_I, __builtin_sub_overflow);                                  \
             CHECK_OP(T, V, LYR_VEC_MUL_I, __builtin_mul_overflow);                                  \
+            const int width = (int)sizeof(T) * 8;                                                   \
+            const int amount = (int)(next() % width);                                               \
+            V counts;                                                                               \
+            EACH(counts) counts.v[i] = (T)(next() % width);                                         \
+            V left = LYR_VEC_SHL_I(a, amount), right = LYR_VEC_SHR_I(a, amount);                    \
+            V lefts = LYR_VEC_SHL_EACH_I(a, counts), rights = LYR_VEC_SHR_EACH_I(a, counts);        \
+            EACH(a) {                                                                               \
+                const T x = a.v[i], n = counts.v[i];                                                \
+                CHECK(left.v[i] == (T)((uint64_t)x << amount));                                     \
+                CHECK(right.v[i] == (T)(x >> amount));                                              \
+                CHECK(lefts.v[i] == (T)((uint64_t)x << (int)n));                                    \
+                CHECK(rights.v[i] == (T)(x >> (int)n));                                             \
+            }                                                                                       \
             V add = LYR_VEC_ADD_WRAP_I(a, b), sub = LYR_VEC_SUB_WRAP_I(a, b);                       \
             V mul = LYR_VEC_MUL_WRAP_I(a, b), min = LYR_VEC_MIN_I(a, b), max = LYR_VEC_MAX_I(a, b); \
             V both = LYR_VEC_AND(a, b), either = LYR_VEC_OR(a, b), differ = LYR_VEC_XOR(a, b);      \
