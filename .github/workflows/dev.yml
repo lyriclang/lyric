@@ -80,9 +80,12 @@ jobs:
         id: stamp
         run: |
           day=$(date -u +%Y%m%d)
+          # the numbers of the next release, from Directory.Build.props
+          base=$(sed -n 's|.*<DevVersion>\([0-9.]*\)</DevVersion>.*|\1|p' Directory.Build.props)
+          [ -n "$base" ] || { echo "::error::Directory.Build.props has no DevVersion"; exit 1; }
           {
-            echo "version=5.0.0-dev.${day}+${GITHUB_SHA::7}"
-            echo "stem=lyric-5.0.0-dev.${day}-${GITHUB_SHA::7}"
+            echo "version=${base}-dev.${day}+${GITHUB_SHA::7}"
+            echo "stem=lyric-${base}-dev.${day}-${GITHUB_SHA::7}"
             echo "date=$(date -u +%Y-%m-%d)"
             echo "sequence=$(date -u +%s)"
             [ "$GITHUB_REF" = "refs/heads/develop" ] && echo "trial=false" || echo "trial=true"
