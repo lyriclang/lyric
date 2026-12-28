@@ -62,6 +62,23 @@ public class ProgramTests
         Assert.Contains("error[LYR-PKG0002]: two programs are named 'app' — src/main.lyr is 'app's", error);
     }
 
+    /// <summary>A <c>[[bin]]</c> named like the package that enters at <c>src/main.lyr</c> says
+    /// what the package says already: one program. Said twice, it is two of a name.</summary>
+    [Fact]
+    public void The_package_s_own_program_may_be_written_as_a_bin()
+    {
+        var dir = Package(("lyric.toml", AppManifest + Bins(("app", "src/main.lyr"))), ("src/main.lyr", Says("app")));
+        var (exit, _, error) = Run("build", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Single(Project.ProgramsOf(dir)!);
+        Assert.Equal("app\n", ProcessRunner.Run(Binary(dir, "app"), [], TimeSpan.FromMinutes(1)).Stdout.Replace("\r\n", "\n"));
+
+        var twice = Package(("lyric.toml", AppManifest + Bins(("app", "src/main.lyr"), ("app", "src/main.lyr"))), ("src/main.lyr", Says("app")));
+        var (refused, _, why) = Run("build", "-C", twice);
+        Assert.Equal(1, refused);
+        Assert.Contains("error[LYR-PKG0002]: two programs are named 'app'", why);
+    }
+
     [Fact]
     public void Build_builds_every_program()
     {
@@ -192,5 +209,56 @@ public class ProgramTests
         var e = Assert.Throws<ManifestException>(() => Manifest.Read(Path.Combine(dir, "lyric.toml")));
         Assert.Equal("LYR-PKG0002", e.Code);
         Assert.Contains("is no toolchain requirement: \"5.1\" or \">=5.1\"", e.Message);
+    }
+
+    /// <summary><c>check</c> of a package with programs checks its library too — every module
+    /// under <c>src/</c> —, and says a finding the programs share once.</summary>
+    [Fact]
+    public void A_check_checks_the_library_beside_the_programs()
+    {
+        var broken = Package(("lyric.toml", AppManifest), ("src/main.lyr", Says("app")),
+            ("src/lib.lyr", "pub fn f(): int {\n    return \"no\";\n}\n"));
+        var (exit, _, error) = Run("check", "-C", broken);
+        Assert.Equal(1, exit);
+        Assert.Contains("lib.lyr", error);
+        // '--bin' names one program, checked alone
+        Assert.Equal(0, Run("check", "-C", broken, "--bin", "app").Exit);
+
+        var warned = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "import app { f };\n\nfn main(): int {\n    return f();\n}\n"),
+            ("src/lib.lyr", "/// Two.\npub fn f(): int {\n    let unused = 1;\n    return 2;\n}\n"));
+        (exit, _, error) = Run("check", "-C", warned);
+        Assert.True(exit == 0, error);
+        Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0071"));
+    }
+
+    /// <summary>An error of a module that two programs and the library share is said once.</summary>
+    [Fact]
+    public void A_check_says_a_shared_error_once()
+    {
+        var uses = "import app.shared { two };\n\nfn main(): void {\n    let _ = two();\n}\n";
+        var dir = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"other\"\nentry = \"src/other.lyr\"\n"),
+            ("src/shared.lyr", "/// Two.\npub fn two(): int {\n    return \"no\";\n}\n"),
+            ("src/main.lyr", uses), ("src/other.lyr", uses),
+            ("src/lib.lyr", "import app.shared { two };\n\n/// Four.\npub fn four(): int {\n    return two() * 2;\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.Equal(1, exit);
+        Assert.Single(error.Split('\n'), line => line.Contains("error[LYR-"));
+    }
+
+    /// <summary>A name only a doc link uses is used: <c>lyric doc</c> follows the link through the
+    /// import. An import no code and no link names still is not.</summary>
+    [Fact]
+    public void A_doc_link_uses_its_import()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/parts.lyr", "/// A.\npub struct Gear {}\n\n/// B.\npub struct Wheel {}\n\n/// C.\npub struct Axle {}\n"),
+            ("src/tools.lyr", "/// D.\npub fn turn(): void {}\n"),
+            ("src/main.lyr", "//! Turns with [tools.turn].\n\nimport app.parts { Gear, Wheel, Axle };\nimport app.tools;\n\n"
+                + "/// Drives a [Gear] and its [Wheel].\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Contains("import 'Axle' is never used", error);
+        Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0072"));
     }
 }
