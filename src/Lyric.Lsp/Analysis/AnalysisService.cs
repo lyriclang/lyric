@@ -1577,13 +1577,55 @@ public sealed class AnalysisService : IDisposable
             var editedFile = carried.Compilation.AstOf(edited).Span.File;
             before[editedFile] = carried.Sources.GetText(editedFile);
         }
+        // what the warnings and the sites said at places of an edited file stands at places of the old text: it is said again after the check
+        var movedAside = false;
+        void MoveAside()
+        {
+            if (movedAside) return;
+            movedAside = true;
+            foreach (var (_, edited, text) in texts)
+            {
+                var editedFile = carried.Compilation.AstOf(edited).Span.File;
+                // the messages the edit did not touch stay, moved with the text, until what is said after the check replaces them: they do not vanish
+                // at a keystroke and come back seconds later
+                var (start, oldEnd, delta) = ChangedStretch(before[editedFile], text);
+                aside.Move(editedFile, start, oldEnd, delta);
+            }
+        }
+        // what an edit that changed what other modules read says of its own module is said as soon as it is known, and the modules that depend on it
+        // are checked after it: said for one text only, where the other files of the package are as they were
+        void SayEarly()
+        {
+            try
+            {
+                foreach (var path in roots)
+                    if (captured[path] is { } open && !_documents.IsCurrent(open)) return;
+                MoveAside();
+                var early = carried.Diagnostics.SortedSnapshotWith(aside);
+                foreach (var path in roots)
+                {
+                    var file = DiagnosticMapper.FindFile(carried.Sources, path);
+                    if (!file.IsValid) continue;
+                    var opened = captured[path];
+                    _publish(new PublishDiagnosticsParams
+                    {
+                        Uri = opened?.Uri ?? DocumentUri.FromFilePath(path),
+                        Version = opened?.Version,
+                        Diagnostics = DiagnosticMapper.ForFile(carried.Sources, early, file, _toolVersion),
+                    }, token).GetAwaiter().GetResult();
+                }
+                InPlaceStage?.Invoke("early", token);
+            }
+            catch (Exception) { /* what is said after it is the end's to say */ }
+        }
         try
         {
             await Task.Run(() =>
             {
                 foreach (var (_, module, text) in texts)
                 {
-                    var r = IncrementalCheck.Apply(carried.Compilation, carried.Binding, carried.Diagnostics, carried.Types, module, text, "lsp", warnings: false);
+                    var r = IncrementalCheck.Apply(carried.Compilation, carried.Binding, carried.Diagnostics, carried.Types, module, text, "lsp", warnings: false,
+                        afterTheModule: texts.Count == 1 ? SayEarly : null);
                     if (!r.Done) { refusal = r.Fallback; untouched = untouched && r.Kept; return; }
                     untouched = false;
                     carried.Types = r.Types;
@@ -1609,15 +1651,7 @@ public sealed class AnalysisService : IDisposable
         InPlaceStage?.Invoke("applied", token);
         carried.Generation++;
         carried.Types.FreezeModules();
-        // what the warnings and the sites said at places of an edited file stands at places of the old text: it is said again after the check
-        foreach (var (_, edited, text) in texts)
-        {
-            var editedFile = carried.Compilation.AstOf(edited).Span.File;
-            // the messages the edit did not touch stay, moved with the text, until what is said after the check replaces them: they do not vanish
-            // at a keystroke and come back seconds later
-            var (start, oldEnd, delta) = ChangedStretch(before[editedFile], text);
-            aside.Move(editedFile, start, oldEnd, delta);
-        }
+        MoveAside();
         carried.Diagnostics.Reattach(aside);
         var checkedIn = clock.ElapsedMilliseconds;
         clock.Restart();

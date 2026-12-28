@@ -423,6 +423,17 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         }
     }
 
+    /// <summary>What <see cref="SortedSnapshot"/> says with what <paramref name="aside"/> holds put back, as <see cref="Reattach"/> would, without
+    /// putting it back: what an editor says before the check is done.</summary>
+    public IReadOnlyList<Diagnostic> SortedSnapshotWith(Detached aside)
+    {
+        var copy = new List<Diagnostic>(Diagnostics);
+        foreach (var (d, _, _) in aside.Entries)
+            if (!copy.Any(x => Same(x, d))) copy.Add(d);
+        copy.Sort(new DiagnosticsComparer());
+        return copy;
+    }
+
     public IReadOnlyList<Diagnostic> SortedSnapshot()
     {
         var copy = new List<Diagnostic>(Diagnostics);

@@ -434,11 +434,9 @@ public sealed class Compilation
     {
         // a module's tree is not changed once made (an edit gives another tree), and the walk over every module of a program is what a check of
         // the importers of an edited module cost most of
-        if (root is Module whole) return ImportsOfTrees.GetValue(whole, tree => AllImportsOf(tree).ToArray());
+        if (root is Module whole) return TreeImports.Of.GetValue(whole, tree => AllImportsOf(tree).ToArray());
         return AllImportsOf(root);
     }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Module, ImportDecl[]> ImportsOfTrees = new();
 
     private static List<ImportDecl> AllImportsOf(Node root)
     {
@@ -1059,4 +1057,10 @@ public sealed class Compilation
         cancellation.ThrowIfCancellationRequested();
         return new Resolver(this, _sm, _de, cancellation, cachedBinding).Run(only);
     }
+}
+
+/// <summary>What the imports of a module's tree are, found once per tree (<see cref="Compilation.AllImports"/>).</summary>
+internal static class TreeImports
+{
+    public static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Module, ImportDecl[]> Of = new();
 }
