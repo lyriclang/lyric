@@ -99,11 +99,13 @@ public sealed class ScriptSource
     /// <para>The name is required: two scripts without a path would collide silently under the
     /// same one, and only the host knows whether two are the same module.</para>
     /// </summary>
-    public static ScriptSource FromText(string moduleName, string text)
+    /// <param name="displayName">The file a diagnostic names, for text written from one; <c>null</c>
+    /// names the module.</param>
+    public static ScriptSource FromText(string moduleName, string text, string? displayName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
         ArgumentNullException.ThrowIfNull(text);
-        return new ScriptSource(moduleName, moduleName, null, text);
+        return new ScriptSource(displayName ?? moduleName, moduleName, null, text);
     }
 
     /// <summary>
