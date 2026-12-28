@@ -1034,6 +1034,7 @@ public sealed class AnalysisService : IDisposable
                 await SafeLogAsync($"{diagnostic.Code}: {diagnostic.Message}").ConfigureAwait(false);
 
         // what is said after the check of an edit that was taken in the model is said when it is done, apart from the check
+        InPlaceStage?.Invoke("published", token);
         if (prepared is not null && prepared.Carried.TailGeneration != prepared.Generation)
             StartTail(unitKey, prepared, roots, captured, options);
 
@@ -1130,8 +1131,13 @@ public sealed class AnalysisService : IDisposable
         return (start, old.Length - tail, text.Length - old.Length);
     }
 
-    /// <summary>Done when the work after the check of the last edit taken in the model of the package of <paramref name="path"/> is; for tests.</summary>
-    public Task TailOf(string path) => CarriedFor(path)?.Tail ?? Task.CompletedTask;
+    /// <summary>Done when the work after the check of the last edit taken in the model of the package of <paramref name="path"/> is; for tests. The
+    /// check of the edit is waited for first: it begins the work after it when it is done, which can be after its messages were published.</summary>
+    public async Task TailOf(string path)
+    {
+        while (AnalysisPlanned(path)) await Task.Delay(5).ConfigureAwait(false);
+        await (CarriedFor(path)?.Tail ?? Task.CompletedTask).ConfigureAwait(false);
+    }
 
     /// <summary>A document of a package that could not be loaded: its syntax errors only. What
     /// the package would have resolved is not known, so nothing is resolved or checked — the

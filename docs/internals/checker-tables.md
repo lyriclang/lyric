@@ -259,6 +259,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
 | `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
+| `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
 | `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
