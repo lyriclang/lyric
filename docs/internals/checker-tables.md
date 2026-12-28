@@ -73,6 +73,7 @@ classes (below).
 | `_writtenSets` | Cache | yes | memo/identity cache; can be recreated (but then _checkedSets entries must go with it, since the clause object |
 | `_checkedSets` | Cache | yes | report-once dedup |
 | `_bareRefused` | Cache |  | hand-off within one call check. |
+| `_assigningArguments` | Cache |  | hand-off within one call check, empty after it. |
 | `_typeBodies` | Cache |  | pure cache recomputable from _comp.Modules; never invalidated, so it goes stale if modules or types are added |
 | `_typeTests` | Cache |  | helper for narrowing within the same condition |
 | `_askedInterfaces` | Program |  | the consumer crosses modules: interfaces from tests in any module are combined with the expression types of AL |
@@ -829,6 +830,14 @@ As produced by the readers of the code: where the table is declared, key and val
 - Writers: Expr:421 Add (RefuseBare).
 - Readers: Calls:743 (a call whose callee was refused does not go through overload selection).
 - Class: c - hand-off within one call check.
+- Cross-module writes: none.
+
+#### _assigningArguments
+- Declared: Calls, `Dictionary<Expr, Diagnostic>`
+- Key/Value: the value of an argument written `name = value` and read as a named one (node identity) -> the message about the `=`.
+- Writers: MeantAsNamed (add); the argument arrangement removes one it has said with another message.
+- Readers: CheckCall, which reports and removes what is left.
+- Class: c - hand-off within one call check, empty after it.
 - Cross-module writes: none.
 
 #### _typeBodies
