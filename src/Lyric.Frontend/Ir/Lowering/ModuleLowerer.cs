@@ -746,6 +746,12 @@ public static class ModuleLowerer
         // cover up — a malformed body nobody calls — the first verification has already seen.
         Reachability.Prune(result);
 
+        // What an instance moved through C's memory: a fault where its value holds a reference,
+        // which is asked here, every type laid out.
+        foreach (var (moved, span, refusal) in instances.ThroughCMemory)
+            if (result.HoldsReferences(typeTable.Lower(moved, span)))
+                instances.Refused.Add(refusal);
+
         // What the instances may not do: all of it, not the first only — several generic functions
         // may each move the same wrong type.
         if (instances.Refused.Count > 0)
