@@ -31,6 +31,20 @@ public sealed record ChannelIndex(string Channel, long Sequence, IReadOnlyList<C
     /// builds of a day differ only in their build data; <c>null</c> for an empty channel.</summary>
     public ChannelRelease? Newest => Releases.MaxBy(r => r.Number);
 
+    /// <summary>The newest version that has an archive for <paramref name="triple"/>: a version made for some systems first and for another one
+    /// later (the Mac's archive follows) is left to the machines it has an archive for, and they take the newest that does; <c>null</c> where
+    /// none has.</summary>
+    public ChannelRelease? NewestFor(string triple) => Releases.Where(r => r.Archives.ContainsKey(triple)).MaxBy(r => r.Number);
+
+    /// <summary>What a machine of <paramref name="triple"/> takes of the channel: the newest version that has an archive for it
+    /// (<see cref="NewestFor"/>), and the newest version of all where that is newer and has none for it yet.</summary>
+    public (ChannelRelease? Usable, ChannelRelease? Waiting) For(string triple)
+    {
+        var usable = NewestFor(triple);
+        var newest = Newest;
+        return (usable, newest is not null && usable != newest && (usable is null || newest.Number.CompareTo(usable.Number) > 0) ? newest : null);
+    }
+
     public ChannelRelease? Find(string version) => Releases.FirstOrDefault(r => r.Version == version);
 
     /// <summary>The id of the key that signed this index; <c>null</c> for one read unchecked.</summary>

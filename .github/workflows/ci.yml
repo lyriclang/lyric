@@ -20,7 +20,14 @@ on:
   # other run.
   pull_request:
   # The whole set by hand — on develop or main before a tag, or on a branch whose platform code changed.
+  # macOS is not part of it unless asked for: the nightly run and the release have it (a Mac fault is mended in the next version and
+  # holds nothing back).
   workflow_dispatch:
+    inputs:
+      macos:
+        description: The macOS jobs as well (the C toolchain on three runners, the NativeAOT binaries)
+        type: boolean
+        default: false
 
 # THE IR VERIFIER, ON. It is a debug build's by default, and every job here builds
 # --configuration Release -- so until this line the verifier ran on no path that went through
@@ -48,8 +55,9 @@ concurrency:
 
 # WHERE THE PLATFORMS RUN (design/v5/spec/11, review 2026-10-07). A pull request checks on Linux
 # x86-64 — the C toolchain with its sanitizers, one NativeAOT binary, the conformance gate — and
-# builds and tests on Windows too; ARM Linux, Windows and macOS for the C toolchain and the native
-# binaries, and the benchmarks, run on main and develop and in a dispatched run. GitHub gave this repository
+# builds and tests on Windows too; ARM Linux and Windows for the C toolchain and the native
+# binaries, and the benchmarks, run on main and develop and in a dispatched run. macOS runs in none of these
+# unless a dispatched run asks for it: it has its own nightly run and the release's, and what it finds is mended in the next version. GitHub gave this repository
 # about five runners at once, a run here has thirteen jobs, and a job that waits fifteen minutes
 # for a runner is cancelled: about one pull request an hour got through, and main showed red runs
 # with no red test. The price: a fault on one of those platforms shows after the merge, on main —
@@ -189,7 +197,9 @@ jobs:
         # minutes in December 2026 and twice lost a run without a red test to the cap.
         include: >-
           ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
-          && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
+          && (github.event_name == 'workflow_dispatch' && inputs.macos
+              && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
+              || '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}]')
           || '[{"os": "ubuntu-latest"}]') }}
 
     steps:
@@ -303,7 +313,9 @@ jobs:
         # linux-x64, linux-arm64, win-x64 and osx-arm64 built and run, osx-x64 built only.
         include: >-
           ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
-          && '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}, {"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
+          && (github.event_name == 'workflow_dispatch' && inputs.macos
+              && '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}, {"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
+              || '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}]')
           || '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}]') }}
 
     steps:
