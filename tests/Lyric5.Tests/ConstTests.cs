@@ -227,7 +227,7 @@ public class ConstTests
     public void No_length_is_folded_that_the_evaluation_would_not_give(string declarations)
     {
         var errors = Errors(declarations + "\n\nfn f(x: int[n]): void {\n}\n" + Main);
-        Assert.Contains(errors, l => l.Contains("error["));
+        Assert.Contains(errors, l => l.Contains("error[LYR-SEM0244]"));
         Assert.DoesNotContain(errors, l => l.Contains("LYR-ICE"));
     }
 
