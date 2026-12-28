@@ -99,6 +99,8 @@ jobs:
     with:
       version: ${{ needs.stamp.outputs.version }}
       stem: ${{ needs.stamp.outputs.stem }}
+      # the Mac holds nothing back: its archive follows (a toolchain on a Mac takes the newest version that has one)
+      macos: false
 
   index:
     name: Index
@@ -173,6 +175,7 @@ jobs:
       channel: dev
       version: ${{ needs.stamp.outputs.version }}
       public_key: ${{ needs.sign.outputs.public_key }}
+      macos: false
 
   # From develop alone, as below: the two sources do not wait for each other, so that one failing
   # leaves the other current.
@@ -194,6 +197,7 @@ jobs:
     with:
       channel: dev
       version: ${{ needs.stamp.outputs.version }}
+      macos: false
 
   # From develop alone: a run dispatched on a branch tries everything and leaves the channel as it is.
   publish:
