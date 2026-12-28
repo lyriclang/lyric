@@ -44,6 +44,11 @@ public sealed record BindingStmt(bool IsMutable, string Name, TypeNode? Type, Ex
     /// is the word <c>const</c>.</summary>
     public bool IsConst { get; init; }
 
+    /// <summary>The number a constant of a module or a type folds to from the declarations alone,
+    /// filled in by every resolution anew; <c>null</c> where it is none. What a length of another
+    /// module can depend on.</summary>
+    public long? FoldedNumber { get; set; }
+
     /// <summary>The site a <c>const</c>'s initializer is evaluated at, the same object each time it is
     /// asked for: the evaluation is that of <c>comptime e</c>, which the program does not write.
     /// <c>null</c> without an initializer.</summary>

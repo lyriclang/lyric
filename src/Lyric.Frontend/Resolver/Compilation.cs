@@ -693,6 +693,8 @@ public sealed class Compilation
         var old = _asts[module];
         var loaded = _loaded[module];
         if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
+        // a length a name stands for is folded by the resolver, which does not read the new tree
+        if (NamesLength(loaded) || NamesLength(parsed)) return "the module names the length of an inline array";
         // what the reader and the resolver said of the module (no check said it, so no check says it again) stands at places of the old text
         for (var i = 0; i < _de.Count; i++)
             if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && _de.LayerAt(i) != Sema.TypeChecker.CoherenceLayer && (_de.Diagnostics[i].Span.File == old.Span.File
@@ -737,6 +739,8 @@ public sealed class Compilation
 
         var map = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
         if (!Pair(old, fresh, map) || !Pair(loaded, parsed, map)) return "the trees are not alike";
+        foreach (var (before, after) in map)
+            if (before is BindingStmt was && after is BindingStmt now) now.FoldedNumber = was.FoldedNumber;
 
         // the blocks the resolver wrote for the module's types stand in files of their own, whose text is a function of the declarations
         // and so is the same; where they say they were written for is a place in the old text
@@ -894,14 +898,33 @@ public sealed class Compilation
         var also = before.SetEquals(after) ? [] : importers;
         if (also.Count > 0 && InterfaceTexts(loaded) != InterfaceTexts(parsed)) return "an interface the importers may name changed";
 
+        var numbers = ConstantLengths.Numbers(old);
         Redeclare(module, parsed, binding, true, also, documentation);
+        ConstantLengths.FoldModule(this, _de, module);
         for (var i = messages; i < _de.Count; i++)
             if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code))
             {
                 afterTheSwap = "the resolver says something of the new text";
                 break;
             }
+        // another module's length can be made of a number that changed here
+        if (HasNamedLengths && ConstantLengths.Numbers(_asts[module]) != numbers) afterTheSwap = "a constant changed that a length may name";
         return null;
+    }
+
+    /// <summary>Whether any module writes a length by a name.</summary>
+    internal bool HasNamedLengths { get; set; }
+
+    private static bool NamesLength(Module tree)
+    {
+        var pending = new Stack<Node>([tree]);
+        while (pending.Count > 0)
+        {
+            var n = pending.Pop();
+            if (n is ArrayType { LengthName: not null }) return true;
+            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
+        }
+        return false;
     }
 
     private static string PassedOn(Module tree) => string.Join("\n", AllImports(tree).Where(i => i.IsPublic).Select(Sema.NodeText.Skeleton));

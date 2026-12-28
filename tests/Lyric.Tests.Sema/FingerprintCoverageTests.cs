@@ -35,7 +35,7 @@ public class FingerprintCoverageTests
         "EnumDecl.Attributes", "EnumDecl.Generics", "EnumDecl.Interfaces", "EnumDecl.Methods", "EnumDecl.Name", "EnumDecl.Statics", "EnumDecl.Types", "EnumDecl.Variants", "EnumDecl.Visibility",
         "EnumVariant.Attributes", "EnumVariant.Name", "EnumVariant.StructFields", "EnumVariant.TupleFields", "EnumVariant.Value",
         "ExtendDecl.Attributes", "ExtendDecl.Generics", "ExtendDecl.Interfaces", "ExtendDecl.Methods", "ExtendDecl.Statics", "ExtendDecl.Target", "ExtendDecl.Types", "ExtendDecl.Visibility",
-        "BindingStmt.IsConst", "BindingStmt.IsMutable", "BindingStmt.Name", "BindingStmt.Type", "ExternBlock.Visibility", "ExternSpec.Abi", "ExternSpec.Block", "ExternSpec.Symbol",
+        "BindingStmt.FoldedNumber", "BindingStmt.IsConst", "BindingStmt.IsMutable", "BindingStmt.Name", "BindingStmt.Type", "ExternBlock.Visibility", "ExternSpec.Abi", "ExternSpec.Block", "ExternSpec.Symbol",
         "FieldDecl.Attributes", "FieldDecl.Default", "FieldDecl.IsVar", "FieldDecl.Name", "FieldDecl.Type", "FieldDecl.Visibility",
         "FieldTypeByInfo.Info", "FieldTypeByInfo.Owner",
         "FunctionDecl.Attributes", "FunctionDecl.CVariadic", "FunctionDecl.Extern", "FunctionDecl.Generics", "FunctionDecl.IsInline", "FunctionDecl.IsMacro",

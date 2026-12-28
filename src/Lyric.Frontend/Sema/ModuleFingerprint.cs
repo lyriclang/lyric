@@ -329,7 +329,9 @@ public static class ModuleFingerprint
         }
 
         // the value of a 'static let' or a 'const' is taken where it is read, and by the check of the constants that name it: it is part of the interface
-        private string Folded(BindingStmt binding) => binding.Initializer is { } init ? " = " + Structure(init) : "";
+        // ... and of a constant the number too: it stands for one declared elsewhere, and can be a length
+        private string Folded(BindingStmt binding) => binding.Initializer is not { } init ? ""
+            : " = " + Structure(init) + (binding.FoldedNumber is { } number ? " (" + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")" : "");
 
         private void Associated(AssociatedTypeDecl a, string at)
         {

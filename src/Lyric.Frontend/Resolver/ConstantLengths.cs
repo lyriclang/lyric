@@ -44,6 +44,25 @@ internal sealed class ConstantLengths
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
+    /// <summary>Folds the constants of a module declared anew, and the lengths in it.</summary>
+    public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module) =>
+        new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+
+    /// <summary>The numbers of a tree's constants: what a length elsewhere can be made of.</summary>
+    public static string Numbers(Node tree)
+    {
+        var numbers = new List<string>();
+        var pending = new Stack<Node>([tree]);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is BindingStmt { FoldedNumber: { } number } constant) numbers.Add($"{constant.Name}={number}");
+            foreach (var child in AstChildren.Of(node)) pending.Push(child);
+        }
+        numbers.Sort(StringComparer.Ordinal);
+        return string.Join(",", numbers);
+    }
+
     // a stack of its own: a program's nesting is not bounded by this thread's
     private void Walk(Node root, Place outer)
     {
@@ -61,7 +80,12 @@ internal sealed class ConstantLengths
                 if (bindings.Count > 0) place = place with { Locals = new Locals(bindings, place.Locals) };
             }
             else if (node is ArrayType { LengthName: { } named })
+            {
+                _comp.HasNamedLengths = true;
                 Resolve(named, place);
+            }
+            else if (node is BindingStmt { IsConst: true, Initializer: { } initializer } constant && place.Locals is null)
+                constant.FoldedNumber = Value(initializer, place) is (Outcome.Value, var number) ? number : null;
 
             foreach (var child in AstChildren.Of(node)) pending.Push((child, place));
         }
