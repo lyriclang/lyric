@@ -448,6 +448,9 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(x: T): void { let two: T[2] = [x, x]; take(two); }\nfn f(): void { g<string>(\"a\"); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn hook(): extern \"C\" fn(*void) -> void;\nfn g<T>(xs: T[]): void { hook()(xs); }\nfn f(): void { g<string>([\"a\"]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn take(p: *int): void;\nconst limit: int = 4;\nfn f(): void { take(&limit); }", "LYR-SEM0156]: '&' gives no address of this")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs[0..]); }", "LYR-SEM0156]: 'Slice<int32>' is handed to a '*mut'")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nstruct H { var a: int32[] }\nconst held: H = H { a = [1i32] };\nfn f(): void { take(held.a); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

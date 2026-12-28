@@ -935,14 +935,20 @@ public sealed class SemaRules
         }
     }
 
-    /// <summary>An inline array handed to C as a pointer that writes is written where it lies: it
-    /// is a place that may be written.</summary>
+    /// <summary>What C writes through a '*mut' has to stay written. An inline array is written
+    /// where it lies, so it is a place that may be written; an array or a view of a constant would
+    /// be a copy made for the call, and what C writes into it is lost.</summary>
     private void CheckViewArgument(Expr argument)
     {
-        if (_types.ViewArgumentOf(argument) is not true || _types.TypeOf(argument) is not InlineArrayOf inline
-            || WhyNotAPlace(argument) is not { } why) return;
+        if (_types.ViewArgumentOf(argument) is not true) return;
+        var given = _types.TypeOf(argument);
+        var why = ConstantRootOf(argument) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation; copy it into a "
+              + $"'{(given is InlineArrayOf ? "var" : "let")}' first"
+            : given is InlineArrayOf ? WhyNotAPlace(argument) : null;
+        if (why is null) return;
         _de.Report("LYR-SEM0156", Severity.Error, argument.Span,
-            $"'{TypeFacts.Display(inline)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
+            $"'{TypeFacts.Display(given)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
     }
 
     /// <summary><c>&amp;x</c> as a pointer: one that writes needs a place that may be written, one
