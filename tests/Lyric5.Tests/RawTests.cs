@@ -28,6 +28,8 @@ public class RawTests
     [InlineData("", "let l = RawList<string>.new();")]
     [InlineData("", "let l = RawArray<string>.new(1);")]
     [InlineData("", "let a = Arena.new(); let l = a.array<string>(1);")]
+    [InlineData("", "let a = Arena.new(); let l = a.array<string>(0);")]
+    [InlineData("fn make<T>(a: Arena): void { let l = a.array<T>(1); }", "make<string>(Arena.new());")]
     [InlineData("struct P { s: string }", "let l = RawList<P>.new();")]
     [InlineData("class C { x: int }", "let l = RawList<C>.new();")]
     [InlineData("", "let l = RawList<fn() -> int>.new();")]

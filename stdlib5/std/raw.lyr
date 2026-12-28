@@ -455,7 +455,16 @@ pub class Arena :: [Closeable] {
         }
         let at = this.take(length * sizeOf<T>(), alignOf<T>());
         unsafe {
-            return RawArray<T> { data = Ptr<T>.fromAddress(at), count = length, arena = this };
+            let data = Ptr<T>.fromAddress(at);
+            // Never runs: a negative `length` panicked above. It is here because the compiler
+            // refuses a `T` that holds a reference where a value of it is moved through raw
+            // memory, and nothing else in this function moves one — without it an array of
+            // `string` would be refused at its first access instead of where it is asked for.
+            // It goes once a bound on `T` says the same.
+            if (length < 0) {
+                let _ = data[0];
+            }
+            return RawArray<T> { data = data, count = length, arena = this };
         }
     }
 
