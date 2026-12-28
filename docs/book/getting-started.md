@@ -14,7 +14,7 @@ tar -xzf lyric-*-linux-x64.tar.gz -C ~/.local/lyric   # the archive of your plat
 export PATH="$HOME/.local/lyric:$PATH"
 ```
 
-On Windows, `Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"` does the same, and the directory goes on your `PATH`.
+On Windows, `Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"` unpacks it, and the directory goes on your `PATH` (in Windows Settings, "Edit environment variables for your account", the `Path` of your user).
 
 The archive contains the compiler CLI (`lyric`), the standard library (`std`), and the C runtime source. To turn emitted C into native machine code, Lyric uses `zig` (`0.16.0`) by default. Install the pinned `zig` toolchain directly with:
 

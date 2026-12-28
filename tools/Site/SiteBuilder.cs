@@ -288,10 +288,10 @@ public static partial class SiteBuilder
 
             ```powershell
             Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"
-            [Environment]::SetEnvironmentVariable("Path", "$env:Path;$env:LOCALAPPDATA\lyric", "User")
             ```
 
-            The second line puts the directory on your `PATH` for new terminals.
+            Then add that directory to your `PATH`: in Windows Settings, search for "environment variables",
+            choose "Edit environment variables for your account", and add it to the `Path` of your user.
 
             ### C compiler and verification
 
