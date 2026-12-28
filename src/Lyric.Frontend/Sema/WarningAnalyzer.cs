@@ -852,6 +852,13 @@ internal sealed partial class WarningAnalyzer
 
             var ast = _comp.AstOf(module);
             var inFile = _usedByFile.GetValueOrDefault(ast.Span.File);
+            // a name only a doc link uses is used: 'lyric doc' follows the link through the import
+            var linked = LinkedNames(module, ast);
+            if (linked.Count > 0)
+            {
+                linked.UnionWith(inFile ?? []);
+                inFile = linked;
+            }
             var fileSpans = _useSpansByFile.GetValueOrDefault(ast.Span.File);
             // The imports told to go, in source order: of two that bring one module's blocks, the
             // first may go only while the second stays, and the second then has to.
@@ -1104,6 +1111,22 @@ internal sealed partial class WarningAnalyzer
         return i + 1 < items.Count
             ? new Replacement(new Span(file, items[i].Span.Start, items[i + 1].Span.Start), "", Applicability.Safe)
             : new Replacement(new Span(file, items[i - 1].Span.End, items[i].Span.End), "", Applicability.Safe);
+    }
+
+    /// <summary>What the module's scope answers for the first segment of each doc link of
+    /// <paramref name="ast"/> that names something.</summary>
+    private HashSet<Symbol> LinkedNames(ModuleSymbol module, Module ast)
+    {
+        var names = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        var file = ast.Span.File;
+        if (!file.IsValid || !ast.Declarations.Any(d => d is ImportDecl)) return names;
+        var links = _comp.DocLinks ?? new DocLinks(_comp, _binding, _types);
+        var targets = links.OfModuleTextWithSpans(module, ast, _comp.Sources.GetText(file), file)
+            .Where(link => link.Hit?.Symbol is not null).Select(link => link.Target)
+            .Concat(links.Of(module, ast).Where(link => link.Hit?.Symbol is not null).Select(link => link.Target));
+        foreach (var target in targets)
+            if (module.Members.Lookup(target.Split('.')[0]) is { } named) names.Add(named);
+        return names;
     }
 
     private void WarnIfUnusedImport(ModuleSymbol module, string name, Span span,

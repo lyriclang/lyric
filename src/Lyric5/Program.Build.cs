@@ -170,6 +170,9 @@ public static partial class Program
             var exit = 0;
             foreach (var program in programs)
                 exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
+            // the whole package, not one program of it ('--bin', a file): its library too
+            if (file is null && !values.ContainsKey("--bin"))
+                exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
             if (exit == 0) Finished(profile, clock, []);
             return exit;
         }
