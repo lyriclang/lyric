@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p><code>[x] * n</code> fills <code>n</code> slots. A value element is copied; an element that is or holds an object is cloned into every slot, never shared, because <code>n</code> aliases of one object are rarely what is meant. Cloning needs the element type to conform to <code>Clone</code>.</p>
 <p>Declare <code>Clone</code> on the element type, or build the array with <code>arrayOf(n, (i) =&gt; …)</code>, which makes a fresh element per slot.</p>
+<p><code>arrayOf</code> is <code>std.core</code>'s and not bound by itself: <code>import std.core { arrayOf };</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">class</span> <span class="ty">Cell</span> { v: <span class="ty">int</span> }
 

@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>Arguments are given by position first and by name after; a name sets the parameter of that name. A name the function's parameters do not have, a parameter set twice, and a positional argument after a named one have no meaning. A trailing block is a positional argument, so it cannot follow named ones either. The variadic (<code>params</code>) parameter collects the rest and has no name to be given by, and a function value has no declared parameters to name at all.</p>
 <p>Correct the name (the message lists the parameters), drop the duplicate, or put the positional arguments first.</p>
+<p><code>name = value</code> is an assignment and no argument by name: a named argument is written <code>name: value</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> area(width: <span class="ty">int</span>, height: <span class="ty">int</span>): <span class="ty">int</span> { <span class="kw">return</span> width * height; }
 

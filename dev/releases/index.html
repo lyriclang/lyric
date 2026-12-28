@@ -333,6 +333,10 @@ either endless or too large. Chains that do not end are refused at a depth of 12
 of the standard library and of the packages, and the ones <code>@Allow</code> and the lint levels take back,
 and the one error stood among thousands of them.</p>
 </li>
+<li><p><strong>A request the language server fails at is answered:</strong> where a handler threw, the server sent
+nothing, and the editor waited for good. It now answers with an error that names the failure, and
+logs it.</p>
+</li>
 <li><p><strong><code>Map.clear()</code> and <code>Set.clear()</code> allocate nothing:</strong> clearing an empty one allocates nothing, where
 it allocated two arrays; clearing a filled one empties its table and keeps it, so filling it again
 as far does not grow it anew. A table far larger than what it holds — more than eight slots a
@@ -341,6 +345,19 @@ empty map goes on after a <code>clear</code>.</p>
 </li>
 <li><p><strong><code>Map.update</code> with an <code>f</code> that changes the map</strong> writes under <code>k</code> where <code>k</code> then lies; before, a
 map that grew inside <code>f</code> lost the new value.</p>
+</li>
+<li><p>A message names what is meant where it knows it: the import of <code>arrayOf</code>, <code>{value:?}</code> for a type
+with <code>Debug</code>, <code>totalCompare</code> where a comparison answers a number, <code>:: [Identity]</code> for <code>==</code> of two
+objects, <code>.toArray()</code> for a view joined to an array, the imported function a method hides, and
+<code>name:</code> where an argument written <code>name = value</code> assigns nothing.</p>
+</li>
+<li><p>A name suggestion also finds a name of the same words — <code>removeAll</code> for <code>removeDirAll</code>, <code>ofSecs</code>
+for <code>ofSeconds</code> — and no longer offers a short name with another first letter (<code>tan</code> for <code>nan</code>).</p>
+</li>
+<li><p>A lambda handed to a function that does not exist is no longer asked for its parameter types.</p>
+</li>
+<li><p>A variant of one field written <code>E.M { x = 1 }</code> as a block's last expression is one message with
+the parentheses, where it was four that followed from reading the braces as a block.</p>
 </li>
 <li><p><strong>A name of the module no longer reaches into what the compiler writes:</strong> a module with a function
 <code>same</code>, <code>hashIdentityInto</code>, <code>debugArray</code>, <code>debugOptional</code> or <code>debugSlice</code>, or a class <code>StringBuilder</code>, had it

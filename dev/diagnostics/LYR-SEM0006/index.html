@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p><code>as</code> converts between the numeric types, and between <code>char</code> and <code>uint32</code> (its scalar value). A <code>bool</code> is not a number, and every other conversion is a method: <code>T.from(v)</code> or <code>v.into()</code> through a <code>From</code> conformance. An f-string renders a hole through <code>Display</code>; an optional or a type without the conformance does not render.</p>
 <p>Use the conversion the types provide, write the test out (<code>if (b) 1 else 0</code>), or give the type <code>:: [Display]</code> with <code>fn show(): string</code>.</p>
+<p>A value that has <code>Debug</code> and no <code>Display</code> renders through <code>{value:?}</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> b = <span class="kw">true</span>;
