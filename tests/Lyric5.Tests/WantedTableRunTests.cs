@@ -27,7 +27,7 @@ public class WantedTableRunTests
             interface Person :: [Named] { fn age(): int; }
             interface Tagged { fn tag(): int; }
 
-            class Member :: [Person, Tagged] {
+            class Member :: Person & Tagged {
                 fn name(): string { return "ada"; }
                 fn age(): int { return 36; }
                 fn tag(): int { return 7; }
@@ -40,7 +40,7 @@ public class WantedTableRunTests
             fn describe(v: Named): string {
                 return match (v) {
                     t: Tagged => f"tagged {t.tag()}",
-                    n: Named => n.name(),
+                    _ => v.name(),
                 };
             }
 
