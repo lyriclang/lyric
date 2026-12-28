@@ -52,6 +52,7 @@ internal sealed class GlobalTable
 
             foreach (var decl in compilation.AstOf(module).Declarations)
             {
+                CompilerPosition.Check();
                 if (built is not null && !built(decl)) continue;
                 switch (decl)
                 {

@@ -354,6 +354,7 @@ public static class ModuleLowerer
 
         // Globals are collected BEFORE the bodies: a function may read a constant that stands further
         // down in the source. The same two-phase shape as for the FunctionIds.
+        CompilerPosition.Check();
         try
         {
             globals.Collect(compilation, types, typeTable, Built);
@@ -390,6 +391,7 @@ public static class ModuleLowerer
             exportRoots.AddRange(macroRoots);
             for (var i = 0; i < types.ComptimeSites.Count; i++)
             {
+                CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
