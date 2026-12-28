@@ -155,6 +155,7 @@ public static class ModuleLowerer
 
         foreach (var module in compilation.Modules)
         {
+            CompilerPosition.Check();
             foreach (var decl in compilation.AstOf(module).Declarations)
             {
                 if (decl is not FunctionDecl function || !Built(function)) continue;
@@ -308,6 +309,7 @@ public static class ModuleLowerer
             // alone, and the vtable only has to decide WHICH function is called, not what it looks like.
             foreach (var decl in compilation.AstOf(module).Declarations.Where(Built))
             {
+                CompilerPosition.Check();
                 // Classes and enums both carry methods; for the lowering they are the same case, with the
                 // receiver as parameter 0, only the member list sits elsewhere in the AST.
                 var (typeName, members) = decl switch
@@ -1145,6 +1147,7 @@ public static class ModuleLowerer
                                  or TypeSymbolKind.Enum)
                      .OrderBy(t => t.Id.Value))
         {
+            CompilerPosition.Check();
             foreach (var (iface, ifaceId) in interfaces.OrderBy(t => t.Id.Value))
             {
                 // Conformance may be declared OR come from an 'extend T :: [I]'. The vtable row is the

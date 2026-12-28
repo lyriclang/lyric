@@ -187,6 +187,8 @@ public sealed class Interpreter
         {
             var f = stack[^1];
             if (--_budget < 0) throw ComptimeFailure.Budget(_budgetLimit);
+            // a site may run for long: a cancelled check does not wait for it
+            if (((ulong)_budget & (PollEvery - 1)) == 0) CompilerPosition.Check();
             if (f.Pc < f.Block.Insts.Count)
             {
                 var op = f.Block.Insts[f.Pc++];
