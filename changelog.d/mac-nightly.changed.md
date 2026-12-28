@@ -1,0 +1,1 @@
+- **macOS runs at night:** the Mac is checked every night and for every release instead of in every run, and its archives follow those of Windows and Linux into the dev and the stable channel once that check is green. The index keeps the newest version that has an archive for each system, so a Mac always finds one; `tools/Package index --mode add` adds archives to a version.

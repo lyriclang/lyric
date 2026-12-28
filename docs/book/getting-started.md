@@ -4,7 +4,7 @@ This chapter walks through installing the Lyric toolchain, creating a package, a
 
 ## Installing the toolchain
 
-Lyric 5 is in active preview (`5.0 preview`). Rolling development builds for Linux (`x64` and `ARM64`), macOS (`ARM64` and `x64`), and Windows (`x64`) are published on the [Download](../download/) page and in the [`dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev).
+Lyric 5 is in active preview (`5.0 preview`). Rolling development builds for Linux (`x64` and `ARM64`), macOS (`ARM64` and `x64`), and Windows (`x64`) are published on the [Download](../download/) page and in the [`dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev). Windows and Linux are tested in full by every change; macOS is tested as far as possible, nightly and for every release, so its archive can follow the others' by a day. Until it does, `lyric toolchain install dev` on a Mac installs the newest version that has one for it and says that a newer one is not there yet.
 
 Download the archive for your platform and unpack it into a directory on your `PATH`, for example `~/.local/lyric`:
 
