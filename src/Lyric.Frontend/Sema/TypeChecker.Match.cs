@@ -1281,8 +1281,6 @@ public sealed partial class TypeChecker
         _ => (null, EmptySubst)
     };
 
-    // Resolves the first count segments of a pattern path through the scope: modules and imports;
-    // what a module step names is visible from here, or reported.
     /// <summary>The constant a pattern's qualified name is — a type's or a module's —, or <c>null</c>.
     /// A bare name binds, and is never one.</summary>
     private GlobalSymbol? ConstantNamed(VariantPattern v, SymbolTable scope)
@@ -1315,6 +1313,8 @@ public sealed partial class TypeChecker
                 $"constant pattern of type '{TypeFacts.Display(type)}' cannot match '{TypeFacts.Display(scrutinee)}'");
     }
 
+    // Resolves the first count segments of a pattern path through the scope: modules and imports;
+    // what a module step names is visible from here, or reported.
     private Symbol? ResolveNamePath(string[] path, int count, SymbolTable scope, Span span)
     {
         var cur = scope.Lookup(path[0]);

@@ -131,12 +131,6 @@ internal sealed class GlobalTable
         _folded.TryGetValue(symbol, out var folded) ? folded : null;
 
     /// <summary>
-    /// A <c>static let</c> whose initializer is a literal — <c>static let max: int8 = 127;</c> — is
-    /// that literal wherever it is read, and has no slot: no line in the init function, nothing a
-    /// program that never reads it carries. Any other initializer, and every module <c>let</c>,
-    /// keeps its slot and runs in order.
-    /// </summary>
-    /// <summary>
     /// A <c>const</c>: a value, and no variable of the program's. The lowering that evaluates the
     /// sites gives it a slot, which the interpreter fills at the first read — so constants read one
     /// another in any order, and one that reads itself is found; the real lowering writes its value
@@ -150,6 +144,12 @@ internal sealed class GlobalTable
         _defs[^1] = _defs[^1] with { IsConst = true };
     }
 
+    /// <summary>
+    /// A <c>static let</c> whose initializer is a literal — <c>static let max: int8 = 127;</c> — is
+    /// that literal wherever it is read, and has no slot: no line in the init function, nothing a
+    /// program that never reads it carries. Any other initializer, and every module <c>let</c>,
+    /// keeps its slot and runs in order.
+    /// </summary>
     private void AddStatic(GlobalSymbol symbol, BindingStmt binding, ModuleSymbol module, string name,
         TypeResult types, TypeTable typeTable)
     {

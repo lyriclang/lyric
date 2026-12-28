@@ -31,11 +31,14 @@ internal sealed class ConstantLengths
     /// hides a constant of its name further out.</summary>
     private sealed record Locals(Dictionary<string, BindingStmt> Bindings, Locals? Outer)
     {
-        public BindingStmt? Find(string name) => Bindings.GetValueOrDefault(name) ?? Outer?.Find(name);
+        /// <summary>The binding a name means at <paramref name="at"/> in the text, and the blocks
+        /// around its declaration: a block's bindings have their order, as with 'let'.</summary>
+        public (BindingStmt Binding, Locals Holding)? Find(string name, int at) =>
+            Bindings.GetValueOrDefault(name) is { } own && own.Span.End <= at ? (own, this) : Outer?.Find(name, at);
     }
 
-    /// <summary>Where a name stands: the module and the blocks around it.</summary>
-    private readonly record struct Place(ModuleSymbol Module, Locals? Locals);
+    /// <summary>Where a name stands: the module, the blocks around it and the position.</summary>
+    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, int At = int.MaxValue);
 
     /// <summary>A constant found, and where its initializer's names stand.</summary>
     private readonly record struct Found(BindingStmt Binding, Symbol? Symbol, Place Place);
@@ -117,8 +120,9 @@ internal sealed class ConstantLengths
     {
         var written = string.Join('.', named.Path);
         named.Value = null; // a tree compiled before still holds what it was given then
-        var (outcome, value) = Lookup(named.Path, place, out var found);
+        var (outcome, value) = Lookup(named.Path, place with { At = named.Span.Start }, out var found);
         named.Symbol = found?.Symbol;
+        named.Constant = found?.Binding;
         switch (outcome)
         {
             case Outcome.Value or Outcome.Sized when value is > 0 and <= int.MaxValue:
@@ -242,8 +246,8 @@ internal sealed class ConstantLengths
     /// import, or a member of a type any of those names.</summary>
     private Found? Find(string[] path, Place place)
     {
-        if (path.Length == 1 && place.Locals?.Find(path[0]) is { } local)
-            return new Found(local, null, place);
+        if (path.Length == 1 && place.Locals?.Find(path[0], place.At) is var (local, holding))
+            return new Found(local, null, new Place(place.Module, holding, local.Span.Start));
 
         var symbol = Named(place.Module, path[0]);
         for (var i = 1; i < path.Length && symbol is not null; i++)

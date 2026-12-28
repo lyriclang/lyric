@@ -75,6 +75,25 @@ public sealed partial class TypeChecker
         finally { _depth--; }
     }
 
+    /// <summary>Whether the name of a length means, in this scope, the constant its value was
+    /// read from. The values are read before any scope exists; a nearer name of another kind — a
+    /// parameter, a pattern's binding, a type — must never be passed over for a number further
+    /// out.</summary>
+    private static bool MeansTheConstantRead(NamedLength length, SymbolTable scope)
+    {
+        var meant = scope.Lookup(length.Path[0]);
+        while (meant is ImportBindingSymbol import) meant = import.Target;
+        // a signature is read in a scope without the module's names
+        if (meant is null) return true;
+        if (length.Path.Length > 1) return meant is TypeSymbol or ModuleSymbol;
+        return meant switch
+        {
+            LocalSymbol local => ReferenceEquals(local.Declaration, length.Constant),
+            GlobalSymbol global => ReferenceEquals(global, length.Symbol),
+            _ => false,
+        };
+    }
+
     private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope)
     {
         switch (node)
@@ -208,6 +227,10 @@ public sealed partial class TypeChecker
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
             case ArrayType { Length: { } n } ia:
+                if (ia.LengthName is { } length && !MeansTheConstantRead(length, scope))
+                    return Report(length.Span, "LYR-SEM0244",
+                        $"'{string.Join('.', length.Path)}' is no 'const' here: a length means what the name means "
+                        + "in an expression at its place");
                 // the resolver folded the constant; here it is named, so that it is not unused
                 if (ia.LengthName is { } named && scope.Lookup(named.Path[0]) is { } head)
                 {

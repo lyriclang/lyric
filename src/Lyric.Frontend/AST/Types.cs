@@ -56,6 +56,9 @@ public sealed class NamedLength(string[] path, Span span, Span[] pathSpans)
 
     /// <summary>The constant of a module or a type the name is; <c>null</c> for one of a block.</summary>
     public object? Symbol { get; set; }
+
+    /// <summary>The binding the value was read from.</summary>
+    public BindingStmt? Constant { get; set; }
 }
 
 /// <remarks><c>Coroutine&lt;int&gt; throws Exception</c> — throwability as part of the TYPE, so it

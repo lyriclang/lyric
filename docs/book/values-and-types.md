@@ -39,7 +39,7 @@ fn main(): void {
 
 The whole initializer of a `const` runs while compiling, without a written `comptime`, under the same rules: no input or output, and a value the program can hold as a literal. A panic or a call that cannot run is an error at the `const`.
 
-A `const` stands at the top of a module, in the body of a type, in an interface, or in a block. It has no order: it may name a constant declared further down or in another module. Constants that depend on each other in a circle are an error that names the circle. A `const` reads no `let` and no `static let`, and nothing assigns to it. No variable stands for it in the built program: each read is the value, so writing through an array read from a `const` changes a copy of your own, never the constant.
+A `const` stands at the top of a module, in the body of a type, in an interface, or in a block. At the top of a module and in a type it has no order: it may name a constant declared further down or in another module. In a block it is bound from its statement on, as `let` is. Constants that depend on each other in a circle are an error that names the circle. A `const` reads no `let` and no `static let`, and nothing assigns to it. No variable stands for it in the built program: each read is the value, so writing through an array read from a `const` changes a copy of your own, never the constant.
 
 ```lyric
 import std.io { println };
@@ -80,10 +80,10 @@ fn main(): void {
 42 8 4 a square
 ```
 
-- In a generic function, a `const` whose value names a type parameter is computed once for each instance.
+- In a generic function, a `const` whose value names a type parameter is computed once for each instance — also one that stands behind an `if` that returns before it, so it must be computable for every instance the program makes. `sizeOf<T>()` cannot be used there yet: it describes memory, which the evaluation does not have.
 - A `match` compares against a qualified name of a constant, such as `Frame.size`. A bare name in a pattern always binds a new variable.
 - A `const` of a number, a `bool`, a `char` or a `string` can be a pattern. A `match` that tests only constants still needs `_`.
-- A `const` can be the length of an inline array, `T[size]`. Its value may come from any code the compiler can run. A constant whose value depends on a length that names it is an error, which names the circle.
+- A `const` can be the length of an inline array, `T[size]`. The name means what it means in an expression at that place; a nearer name that is no constant is an error. Its value may come from any code the compiler can run. A constant whose value depends on a length that names it is an error, which names the circle.
 - Reading an element or a field of a `const`, its `length()` and a `for` over it copy nothing: its arrays are part of the program. Used as a whole value, a `const` gives a new array, as a literal does.
 - `const` is not a reserved word: a variable or function of that name keeps working.
 

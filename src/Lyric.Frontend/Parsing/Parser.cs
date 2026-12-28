@@ -2037,7 +2037,7 @@ public sealed partial class Parser
             _buffer.Advance();
 
             // 'T[3]' is the inline array: a value of that many
-            // elements. The length is a literal in 5.0; a constant or a parameter is a door.
+            // elements. The length is a number or the name of a constant.
             int? length = null;
             NamedLength? named = null;
             if (LengthNameAhead() is var parts and > 0)
@@ -2095,8 +2095,6 @@ public sealed partial class Parser
         return type;
     }
 
-    /// <summary>How many tokens stand before the ']' that closes the brackets the cursor is in,
-    /// where one does before the statement or the declaration goes on; else 0.</summary>
     /// <summary>The tokens of a name, <c>size</c> or <c>Limits.size</c>, that the brackets hold and
     /// nothing else; 0 where they hold something else.</summary>
     private int LengthNameAhead()
@@ -2109,6 +2107,8 @@ public sealed partial class Parser
         }
     }
 
+    /// <summary>How many tokens stand before the ']' that closes the brackets the cursor is in,
+    /// where one does before the statement or the declaration goes on; else 0.</summary>
     private int LengthAhead()
     {
         var depth = 0;

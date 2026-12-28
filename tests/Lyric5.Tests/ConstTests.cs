@@ -173,6 +173,52 @@ public class ConstTests
     }
 
     /// <summary>No variable stands for a constant, so nothing is set at the program's start.</summary>
+    /// <summary>A length reads its name as an expression at its place does: the constant of the
+    /// place the local was declared at, not of the place that uses it, and only one declared
+    /// before.</summary>
+    [Fact]
+    public void A_length_means_the_name_an_expression_would()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import app.other { size as wide };
+
+            const m = 2;
+            const n = 4;
+
+            fn main(): void {
+                const k = m;
+                if (k > 0) {
+                    const m = 5;
+                    let a: int[k] = [1, 2];
+                    let b: int[m] = [1, 2, 3, 4, 5];
+                    println(f"{a.length()} {b.length()}");
+                }
+                let early: int[n] = [1, 2, 3, 4];
+                const n = 1;
+                let late: int[n] = [1];
+                let c: int[wide] = [1, 2, 3];
+                println(f"{early.length()} {late.length()} {c.length()}");
+            }
+            """), ("src/other.lyr", "pub const size = 3;\n"));
+        Assert.Equal("2 5\n4 1 3\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Theory]
+    [InlineData("fn f(n: int): void {\n    let a: int[n] = [1, 2, 3, 4];\n}")]
+    [InlineData("fn f(): void {\n    for (n in 0..1) {\n        let a: int[n] = [1, 2, 3, 4];\n    }\n}")]
+    [InlineData("fn f(): void {\n    let n = 4;\n    let a: int[n] = [1, 2, 3, 4];\n}")]
+    [InlineData("fn f(x: int): void {\n    match (x) {\n        n => {\n            let a: int[n] = [1, 2, 3, 4];\n        }\n    }\n}")]
+    [InlineData("fn f(): void {\n    let g = (n: int) => {\n        let a: int[n] = [1, 2, 3, 4];\n        return 0;\n    };\n}")]
+    [InlineData("fn f(pair: (int, int)): void {\n    let (n, other) = pair;\n    let a: int[n] = [1, 2, 3, 4];\n}")]
+    [InlineData("fn f<n>(x: n): void {\n    let a: int[n] = [1, 2, 3, 4];\n}")]
+    public void A_nearer_name_that_is_no_constant_is_no_length(string declaration) =>
+        Says("const n = 4;\n\n" + declaration + Main, "error[LYR-SEM0244]");
+
+    [Fact]
+    public void A_length_reads_no_constant_declared_further_down() =>
+        Says("fn main(): void {\n    let a: int[n] = [1, 2];\n    const n = 2;\n}\n", "error[LYR-SEM0244]");
+
     [Fact]
     public void The_C_holds_no_variable_for_a_constant()
     {
