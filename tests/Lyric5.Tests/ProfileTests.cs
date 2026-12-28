@@ -71,6 +71,21 @@ public class ProfileTests
         else Assert.Contains("warning[LYR-PKG0013]: " + said, error);
     }
 
+    /// <summary>The warning is a lint: a level turns it off or makes it an error.</summary>
+    [Theory]
+    [InlineData("", new[] { "-A", "deprecated-setting" }, 0, null)]
+    [InlineData("\n[lints]\nallow = [\"deprecated-setting\"]\n", new string[0], 0, null)]
+    [InlineData("", new[] { "-D", "warnings" }, 1, "error[LYR-PKG0013]")]
+    public void The_old_collectors_warning_takes_a_level(string manifest, string[] options, int code, string? said)
+    {
+        var dir = Package(("lyric.toml", AppManifest + "\n[profile.debug]\ngc = \"boehm\"\n" + manifest),
+            ("src/main.lyr", "fn main(): void {\n}\n"));
+        var (exit, _, error) = Run(["check", "-C", dir, .. options]);
+        Assert.Equal(code, exit);
+        if (said is null) Assert.DoesNotContain("LYR-PKG0013", error);
+        else Assert.Contains(said, error);
+    }
+
     [Fact]
     public void The_gc_flag_chooses_the_collector_for_one_build()
     {
