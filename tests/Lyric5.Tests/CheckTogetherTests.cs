@@ -19,7 +19,8 @@ public class CheckTogetherTests
 
     private static string Says(string dir, out int exit, params string[] more)
     {
-        var (code, _, error) = Run([.. new[] { "check", "-v", "-C", dir }, .. more]);
+        // the raw error: the status lines say how the programs were checked
+        var (code, _, error) = RunRaw([.. new[] { "check", "-v", "-C", dir }, .. more]);
         exit = code;
         return error;
     }
@@ -33,7 +34,7 @@ public class CheckTogetherTests
             ("src/main.lyr", uses), ("src/other.lyr", uses));
         var said = Says(dir, out var exit);
         Assert.True(exit == 0, said);
-        Assert.Contains("app v0.1.0 (2 programs)", said);
+        Assert.True(said.Contains("app v0.1.0 (2 programs)"), said);
         Assert.DoesNotContain("program by program", said);
         Assert.Single(said.Split('\n'), line => line.Contains("LYR-SEM0071"));
     }
@@ -45,7 +46,7 @@ public class CheckTogetherTests
             ("src/lib.lyr", "/// F.\npub fn f(): void {\n}\n"));
         var said = Says(dir, out var exit);
         Assert.True(exit == 0, said);
-        Assert.Contains("(1 program and its library)", said);
+        Assert.True(said.Contains("(1 program and its library)"), said);
         Assert.DoesNotContain("(its library)", said);
     }
 
@@ -56,7 +57,7 @@ public class CheckTogetherTests
             ("src/main.lyr", "fn main(): void {\n}\n"), ("src/other.lyr", "pub fn start(): void {\n}\n"));
         var said = Says(dir, out var exit);
         Assert.Equal(1, exit);
-        Assert.Contains("other.lyr", said);
+        Assert.True(said.Contains("other.lyr"), said);
     }
 
     /// <summary>The second program's conformance is not the first one's: in one compilation it
@@ -69,8 +70,8 @@ public class CheckTogetherTests
             ("src/other.lyr", "import app.apart;\nimport app.gear { Gear };\nimport app.show { say };\n\nfn main(): void {\n    let _ = say(Gear {});\n}\n"));
         var said = Says(dir, out var exit);
         Assert.Equal(1, exit);
-        Assert.Contains("main.lyr", said);
-        Assert.Contains("program by program: the conformance of 'Gear' to 'Show'", said);
+        Assert.True(said.Contains("main.lyr"), said);
+        Assert.True(said.Contains("program by program: the conformance of 'Gear' to 'Show'"), said);
     }
 
     [Theory]
@@ -108,10 +109,10 @@ public class CheckTogetherTests
     {
         var dir = Package(("lyric.toml", TwoPrograms), ("src/gear.lyr", Gear),
             ("src/shout.lyr", "import app.gear { Gear };\n\npub interface Shout {\n    fn shout(): int;\n}\n\nextend Gear :: [Shout] {\n    fn shout(): int {\n        return 1;\n    }\n}\n"),
-            ("src/main.lyr", "import app.gear { Gear };\n\nfn main(): void {\n    let _ = comptime conformances<Gear>().length();\n}\n"),
+            ("src/main.lyr", "import app.gear { Gear };\nimport std.meta { conformances };\n\nfn main(): void {\n    let _ = comptime conformances<Gear>().length();\n}\n"),
             ("src/other.lyr", "import app.shout;\n\nfn main(): void {\n}\n"));
         var said = Says(dir, out var exit);
         Assert.True(exit == 0, said);
-        Assert.Contains("program by program", said);
+        Assert.True(said.Contains("program by program"), said);
     }
 }
