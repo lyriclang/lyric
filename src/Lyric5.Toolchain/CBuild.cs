@@ -113,6 +113,9 @@ public sealed partial class CBuild
         flags.Add(Compiler.Kind == CCompilerKind.Gcc
             ? $"-fdebug-prefix-map={Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory)}=."
             : "-fdebug-compilation-dir=.");
+        // a CodeView record holds the compiler's command line, temporary paths among it: without
+        // it the same unit gives the same object
+        if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc) flags.Add("-gno-codeview-command-line");
         // zig cc turns UBSan on by itself at -O0, with zig's own runtime and report format. The
         // sanitizers belong to their profiles, which compile with clang; debug is plain.
         if (Compiler.Kind == CCompilerKind.Zig) flags.Add("-fno-sanitize=undefined");
@@ -240,7 +243,23 @@ public sealed partial class CBuild
         if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc)
             arguments.AddRange(["-Xclang", "-object-file-name=" + Path.GetFileName(target)]);
         arguments.AddRange(["-c", unit.Source, "-o", partial]);
-        var result = Run(Compiler.Path, arguments, $"compiling {unit.Source} for {Target} ({Profile.Name})", partial);
+        // 'zig cc -c' keeps a second copy of each object in its local cache — the global one unless
+        // said otherwise —, which nothing of Lyric reads: a directory that goes with the run takes
+        // it. zig's libc and compiler runtime stay in the global cache.
+        var local = Compiler.Kind == CCompilerKind.Zig && Environment.GetEnvironmentVariable("ZIG_LOCAL_CACHE_DIR") is null
+            ? Directory.CreateTempSubdirectory("lyric-zig-")
+            : null;
+        ProcessRunner.Result result;
+        try
+        {
+            result = Run(Compiler.Path, arguments, $"compiling {unit.Source} for {Target} ({Profile.Name})", partial,
+                local is null ? null : new Dictionary<string, string> { ["ZIG_LOCAL_CACHE_DIR"] = local.FullName });
+        }
+        finally
+        {
+            try { local?.Delete(recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
         if (result.ExitCode != 0)
         {
             File.Delete(partial);
@@ -671,12 +690,13 @@ public sealed partial class CBuild
     [System.Text.RegularExpressions.GeneratedRegex(@"fatal error: ('[^']+' file not found|[^:\n]+: No such file or directory)")]
     private static partial System.Text.RegularExpressions.Regex MissingHeader();
 
-    private ProcessRunner.Result Run(string tool, IEnumerable<string> arguments, string what, string? partial)
+    private ProcessRunner.Result Run(string tool, IEnumerable<string> arguments, string what, string? partial,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         try
         {
             Said(tool, arguments);
-            return ProcessRunner.Run(tool, arguments, Limit);
+            return ProcessRunner.Run(tool, arguments, Limit, environment: environment);
         }
         catch (TimeoutException)
         {

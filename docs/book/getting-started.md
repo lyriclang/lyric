@@ -136,6 +136,8 @@ Hello, world!
 
 The build pipeline prints its progress to standard error and caches compiled C units aggressively — run `lyric run` again without editing any files and cached units are reused immediately. Pass `-v` to inspect each C unit and command line, or `-q` to suppress progress lines and show only diagnostics and program output.
 
+What a build keeps lies in `out/cache`, and a successful build that made something new, or the first one of a day, prunes it: files no build has used for 14 days go, and past 4 GB the ones used longest ago go first — never one used in the last two days. What the build itself used stays. Deleting `out/` is always safe; the next build makes it again.
+
 When you want to compile without executing, use `lyric build`. By default, `lyric build` uses the `debug` profile and writes the binary under `out/debug/<target>/hello`. For an optimized executable, pass `--profile release` — or `--release` for short:
 
 ```text
