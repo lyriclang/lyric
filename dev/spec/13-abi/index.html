@@ -469,6 +469,12 @@ memory operations, or stands within another <code>unsafe</code> block, marks not
 <ul>
 <li><code>read()</code> is the <code>T</code> at the pointer's address, <code>write(v)</code> puts one there; <code>T</code> is what a field
 of a <code>@Layout(C)</code> struct may be (rule 4, <code>LYR-SEM0099</code>), and the memory's layout is C's.</li>
+<li>In a generic function <code>T</code> is known at each instance, and there an instance is refused
+(<code>LYR-SEM0099</code>) only where a value of <code>T</code> holds a reference the collector follows: it is, or
+holds by value, an object of a class, a <code>string</code>, an array, a view, a function, an interface
+value or a coroutine — the collector does not look into C's memory, and would free what only a
+value there refers to. Another <code>T</code> passes, though no field may be of it: what is written is
+read back whole, and its layout is the implementation's, not C's.</li>
 <li><code>offset(n)</code> is the address <code>n</code> values of <code>T</code> further — before it for a negative <code>n</code>;
 <code>cast&lt;U&gt;()</code> the same address as a <code>Ptr&lt;U&gt;</code>; <code>Ptr.of(&amp;v)</code> returns the <code>Ptr&lt;T&gt;</code> to a place <code>v</code>,
 and <code>Ptr.fromAddress(addr)</code> constructs a pointer from a raw <code>uint</code>.</li>

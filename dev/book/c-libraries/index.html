@@ -163,8 +163,9 @@ lifetimes:</p>
 <li><strong><code>Ptr.of(&amp;place)</code></strong>: takes a pointer to a mutable local <code>var</code>, a <code>var</code> struct field, or an array
 element <code>&amp;xs[i]</code> (must not outlive the storage).</li>
 <li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>. <code>Ptr.of</code>, <code>read</code>, <code>write</code> and <code>alloc</code>
-take only what C holds (<code>LYR-SEM0099</code>): the collector does not look into C's memory. In a generic function the type is
-checked at each instance, and the error names the call that chose it.</li>
+take only what C holds (<code>LYR-SEM0099</code>). In a generic function the type is checked at each instance, and there only a
+type that holds a reference is refused — a class, a <code>string</code>, an array, or a struct, enum or tuple with one inside: the
+collector does not look into C's memory, and would free what it refers to. The error names the call that chose the type.</li>
 <li><strong><code>p.offset(n)</code> / <code>p.cast&lt;U&gt;()</code></strong>: advances by <code>n</code> elements of <code>T</code>, or reinterprets as <code>Ptr&lt;U&gt;</code>.</li>
 <li><strong><code>p.address()</code> / <code>Ptr&lt;T&gt;.fromAddress(addr)</code></strong>: converts to/from a raw <code>uint</code> address (<code>address()</code>
 is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>

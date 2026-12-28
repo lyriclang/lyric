@@ -261,7 +261,9 @@ library <code>.flags(&quot;-mavx2&quot;)</code>. gcc and clang built for the bas
 <li><p><strong>A generic function no longer stores objects in C memory:</strong> <code>alloc&lt;T&gt;</code>, <code>Ptr.of</code>, <code>read</code> and <code>write</code> were held to
 what C holds only where the type was written out. With <code>T = Node</code> through a generic function the program compiled,
 the collector freed the object behind the pointer and the program read whatever took its place. It is now
-<code>LYR-SEM0099</code> at the call that asks for the instance. A program that did this, on purpose or not, no longer compiles.</p>
+<code>LYR-SEM0099</code> at the call that asks for the instance, where the type holds a reference — an object, a string, an
+array, or a value with one inside. A type that holds none passes through a generic function as before. A program that
+stored references this way, on purpose or not, no longer compiles.</p>
 </li>
 <li><p><strong><code>bindgen</code> no longer writes a packed or over-aligned struct as an ordinary one:</strong> <code>#pragma pack</code>,
 <code>__attribute__((packed))</code> and <code>aligned(…)</code> were lost, and the binding read and wrote the fields at other places than
