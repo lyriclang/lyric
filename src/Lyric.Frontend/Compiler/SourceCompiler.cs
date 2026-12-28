@@ -795,8 +795,10 @@ public static class SourceCompiler
                 return unlowered with { Times = times.Phases };
             }
 
+            report?.BeginPhase(Phase.Lower);
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
                 optimize: options.Optimize, libraryRoots: options.LibraryRoots, passes: options.Passes, comptime: comptime);
+            report?.EndPhase();
             times.Mark(PhaseClock.Lower);
             if (ir is null)
                 return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
