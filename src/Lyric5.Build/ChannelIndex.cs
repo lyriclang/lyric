@@ -110,7 +110,36 @@ public sealed record ChannelIndex(string Channel, long Sequence, IReadOnlyList<C
             throw new InvalidDataException($"the index of the channel '{previous.Channel}' stands where '{channel}' was asked for");
         if (sequence <= (previous?.Sequence ?? 0))
             throw new InvalidDataException($"the number {sequence} does not grow from the previous index's {previous?.Sequence ?? 0}");
-        return new ChannelIndex(channel, sequence, [release, .. (previous?.Releases ?? []).Where(r => r.Version != release.Version).Take(Math.Max(keep - 1, 0))]);
+        var older = (previous?.Releases ?? []).Where(r => r.Version != release.Version).ToList();
+        List<ChannelRelease> kept = [release, .. older.Take(Math.Max(keep - 1, 0))];
+        // A system whose archives follow the others' (the Mac's) has none in the newest versions: the newest version that has one stays,
+        // however many came after it, or a machine of that system would find nothing to install.
+        var holders = new List<ChannelRelease>();
+        foreach (var triple in older.Concat([release]).SelectMany(r => r.Archives.Keys).Distinct(StringComparer.Ordinal))
+            if (!kept.Any(r => r.Archives.ContainsKey(triple)) && older.FirstOrDefault(r => r.Archives.ContainsKey(triple)) is { } holder && !holders.Contains(holder))
+                holders.Add(holder);
+        // by number, so that the order of the targets does not decide which of two comes first
+        kept.AddRange(holders.OrderByDescending(r => r.Number));
+        return new ChannelIndex(channel, sequence, kept);
+    }
+
+    /// <summary>The next index of <paramref name="channel"/> with archives added to a version it offers: the archives of
+    /// <paramref name="release"/> join those <paramref name="previous"/> holds for the same version, which is where the archives of a
+    /// system that follow the others come in. Every other version stands as it was.</summary>
+    /// <exception cref="InvalidDataException">The version is not in <paramref name="previous"/>, one of the archives' targets already has
+    /// one there, or <paramref name="sequence"/> does not grow.</exception>
+    public static ChannelIndex Added(ChannelIndex previous, string channel, ChannelRelease release, long sequence)
+    {
+        if (previous.Channel != channel)
+            throw new InvalidDataException($"the index of the channel '{previous.Channel}' stands where '{channel}' was asked for");
+        if (sequence <= previous.Sequence)
+            throw new InvalidDataException($"the number {sequence} does not grow from the previous index's {previous.Sequence}");
+        var held = previous.Find(release.Version) ?? throw new InvalidDataException($"the channel '{channel}' offers no version {release.Version} to add archives to");
+        var archives = new Dictionary<string, ChannelArchive>(held.Archives, StringComparer.Ordinal);
+        foreach (var (triple, archive) in release.Archives)
+            if (!archives.TryAdd(triple, archive))
+                throw new InvalidDataException($"{release.Version} has an archive for {triple} already: {archives[triple].File}");
+        return new ChannelIndex(channel, sequence, [.. previous.Releases.Select(r => r.Version == release.Version ? held with { Archives = archives } : r)]);
     }
 
     /// <summary>The file's bytes, in the form <see cref="Parse"/> reads.</summary>

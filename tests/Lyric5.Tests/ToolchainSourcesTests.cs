@@ -345,6 +345,50 @@ public class ToolchainSourcesTests
     }
 
     [Fact]
+    public void The_newest_version_with_an_archive_for_each_system_stays_however_many_come_after_it()
+    {
+        var all = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-osx-arm64.tar.gz");
+        var linuxOnly = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz");
+        var index = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(all, "5.0.0-dev.20261101+aaaaaaa", "2026-11-01"), 1, keep: 2);
+        foreach (var (build, number) in new[] { ("bbbbbbb", 2L), ("ccccccc", 3L), ("ddddddd", 4L) })
+            index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linuxOnly, $"5.0.0-dev.2026110{number}+{build}", $"2026-11-0{number}"), number, keep: 2);
+        // two kept by number, and the first, the last that has the Mac's archive
+        Assert.Equal(["5.0.0-dev.20261104+ddddddd", "5.0.0-dev.20261103+ccccccc", "5.0.0-dev.20261101+aaaaaaa"], index.Releases.Select(r => r.Version));
+        Assert.Equal("5.0.0-dev.20261101+aaaaaaa", index.NewestFor("aarch64-macos")!.Version);
+    }
+
+    [Fact]
+    public void The_versions_kept_for_their_systems_are_ordered_by_number_whatever_the_order_of_the_systems()
+    {
+        var arm = Archives("lyric-5.0.0-dev.1-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.1-abc-osx-arm64.tar.gz");
+        var intel = Archives("lyric-5.0.0-dev.2-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.2-abc-osx-x64.tar.gz");
+        var linuxOnly = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz");
+        var index = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(arm, "5.0.0-dev.20261101+aaaaaaa", "2026-11-01"), 1, keep: 1);
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(intel, "5.0.0-dev.20261102+bbbbbbb", "2026-11-02"), 2, keep: 5);
+        // the newest alone is kept by number; the other two are each the last for one system
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linuxOnly, "5.0.0-dev.20261103+ccccccc", "2026-11-03"), 3, keep: 1);
+        Assert.Equal(["5.0.0-dev.20261103+ccccccc", "5.0.0-dev.20261102+bbbbbbb", "5.0.0-dev.20261101+aaaaaaa"], index.Releases.Select(r => r.Version));
+    }
+
+    [Fact]
+    public void Archives_added_to_a_version_join_its_own_and_change_nothing_else()
+    {
+        var linux = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz");
+        var mac = Archives("lyric-5.0.0-dev.4-abc-osx-arm64.tar.gz", "lyric-5.0.0-dev.4-abc-osx-x64.tar.gz");
+        var first = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linux, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 10, keep: 10);
+        var index = ChannelIndex.Next(first, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linux, "5.0.0-dev.20261105+eeeeeee", "2026-11-05"), 20, keep: 10);
+        var added = ChannelIndex.Parse(ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 30).ToJson());
+        Assert.Equal(30, added.Sequence);
+        Assert.Equal(["5.0.0-dev.20261105+eeeeeee", "5.0.0-dev.20261104+ddddddd"], added.Releases.Select(r => r.Version));
+        Assert.Equal(["aarch64-macos", "x86_64-linux-gnu", "x86_64-macos"], added.Find("5.0.0-dev.20261104+ddddddd")!.Archives.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["x86_64-linux-gnu"], added.Find("5.0.0-dev.20261105+eeeeeee")!.Archives.Keys);
+        // a version the channel does not offer, a target already there, a number that does not grow
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261103+ccccccc", "2026-11-03"), 30));
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(added, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 40));
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 20));
+    }
+
+    [Fact]
     public void The_channel_goes_on_when_the_numbers_of_a_development_build_change_from_5_0_0_to_5_2_0()
     {
         var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip");

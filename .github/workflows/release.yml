@@ -72,6 +72,8 @@ jobs:
     with:
       version: ${{ needs.stamp.outputs.version }}
       stem: ${{ needs.stamp.outputs.stem }}
+      # Windows and Linux at once; the Mac's archives follow once the nightly run has checked the tag
+      macos: false
 
   index:
     name: Index
@@ -136,6 +138,7 @@ jobs:
       channel: stable
       version: ${{ needs.stamp.outputs.version }}
       public_key: ${{ needs.sign.outputs.public_key }}
+      macos: false
 
   # A dry run goes to staging/: public, named by no index, and nothing else on the mirror changes.
   mirror-upload:
@@ -177,7 +180,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.stamp.outputs.version }}
         run: |
-          printf '%s\n\n' "A dry run of the release pipeline from ${GITHUB_SHA::7}: five archives, their signatures and the channel's index. To be deleted, not published." > "$RUNNER_TEMP/notes.md"
+          printf '%s\n\n' "A dry run of the release pipeline from ${GITHUB_SHA::7}: the archives of Windows and Linux, their signatures and the channel's index. To be deleted, not published." > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/how-to.md" >> "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" \
             --title "dry run: $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

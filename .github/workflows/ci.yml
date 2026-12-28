@@ -20,14 +20,28 @@ on:
   # other run.
   pull_request:
   # The whole set by hand — on develop or main before a tag, or on a branch whose platform code changed.
-  # macOS is not part of it unless asked for: the nightly run and the release have it (a Mac fault is mended in the next version and
-  # holds nothing back).
+  # macOS is not part of it unless asked for: the nightly run and the release have it (a Mac fault is
+  # mended in the next version and holds nothing back).
   workflow_dispatch:
     inputs:
       macos:
         description: The macOS jobs as well (the C toolchain on three runners, the NativeAOT binaries)
         type: boolean
         default: false
+      macos_only:
+        description: Nothing but the macOS jobs (the nightly run's)
+        type: boolean
+        default: false
+  # The macOS jobs of the nightly run, on the commit it names (nightly.yml).
+  workflow_call:
+    inputs:
+      macos_only:
+        type: boolean
+        default: true
+      ref:
+        description: The commit to check out.
+        type: string
+        default: ""
 
 # THE IR VERIFIER, ON. It is a debug build's by default, and every job here builds
 # --configuration Release -- so until this line the verifier ran on no path that went through
@@ -50,14 +64,15 @@ permissions:
 # from develop into main share a branch name and differ in what they check, and a cancelled run is
 # reported as a failed check on the pull request.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # WHERE THE PLATFORMS RUN (design/v5/spec/11, review 2026-10-07). A pull request checks on Linux
 # x86-64 — the C toolchain with its sanitizers, one NativeAOT binary, the conformance gate — and
 # builds and tests on Windows too; ARM Linux and Windows for the C toolchain and the native
 # binaries, and the benchmarks, run on main and develop and in a dispatched run. macOS runs in none of these
-# unless a dispatched run asks for it: it has its own nightly run and the release's, and what it finds is mended in the next version. GitHub gave this repository
+# unless a dispatched run asks for it: it has its own nightly run and the release's, and what it finds is
+# mended in the next version. GitHub gave this repository
 # about five runners at once, a run here has thirteen jobs, and a job that waits fifteen minutes
 # for a runner is cancelled: about one pull request an hour got through, and main showed red runs
 # with no red test. The price: a fault on one of those platforms shows after the merge, on main —
@@ -71,6 +86,7 @@ jobs:
   # and a slow runner carried it past a cap of 45 three times in one day: 60.
   build-and-test:
     name: Build and test (${{ matrix.os }})
+    if: ${{ !inputs.macos_only }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -196,7 +212,9 @@ jobs:
         # — a new class lands in one of them by its name. As one job the rest took 55 of the 60
         # minutes in December 2026 and twice lost a run without a red test to the cap.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(inputs.macos_only
+          && '[{"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
+          || (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && (github.event_name == 'workflow_dispatch' && inputs.macos
               && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
               || '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}]')
@@ -205,6 +223,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up zig
         uses: ./.github/actions/setup-zig
@@ -312,7 +332,9 @@ jobs:
         # Every Tier 1 target on main, develop and by hand, linux-x64 alone otherwise (the head of the file):
         # linux-x64, linux-arm64, win-x64 and osx-arm64 built and run, osx-x64 built only.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(inputs.macos_only
+          && '[{"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
+          || (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && (github.event_name == 'workflow_dispatch' && inputs.macos
               && '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}, {"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
               || '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}]')
@@ -321,6 +343,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # The runner's own .NET 10 where it has one; the download only where it has none —
       # on 2026-10-25 the install script's links answered 409 for hours.
@@ -394,7 +418,7 @@ jobs:
   # waits on the late-ending fix). It runs by hand and on main and develop, and its failure fails no run.
   dap-windows:
     name: lyric dap on Windows (measured)
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.macos_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -460,7 +484,7 @@ jobs:
     # own; nothing is downloaded for it (see the head of this file). M8b's I/O — a file copied, a
     # TCP echo — is reported beside them under no bound (13, S14; run.py passes them by).
     name: Benchmarks
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.macos_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -496,6 +520,7 @@ jobs:
     # (2026-10-03, 777 of 778 cases), and a gate that started a moment before a spec merge checked
     # a compiler against cases it was never meant to meet.
     name: Conformance gate (${{ matrix.profile }})
+    if: ${{ !inputs.macos_only }}
     runs-on: ubuntu-latest
     # One job per profile (design 11 "Review 2026-10-09" CI; M8c S19): both profiles one after the
     # other took 28.7 minutes for 1012 cases (S12d), 27 for 1166 in a pull request's run and more
