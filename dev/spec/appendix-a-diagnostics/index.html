@@ -2815,6 +2815,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>a dependency's build script the root does not trust</td>
 <td>Reported when a dependency has a <code>build.lyr</code> and the root manifest's <code>[trust] build-scripts</code> does not name it. The build stops before any script runs, at the line that declares the dependency.</td>
 </tr>
+<tr>
+<td>LYR-PKG0013</td>
+<td>W</td>
+<td><a href="../../spec/15-project/">15-project</a></td>
+<td>the profile asks for the retired collector</td>
+<td>Reported when the profile a command builds with has <code>gc = &quot;boehm&quot;</code>, from the manifest or from <code>--gc boehm</code>. The build goes on; Lyric 6 has the built-in collector alone.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="a10-bld--the-build">A.10 BLD — The build<a class="heading-anchor" href="#a10-bld--the-build" aria-label="Link to this section">#</a></h2>
@@ -3416,6 +3423,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>deprecation</td>
 <td>warn</td>
 <td>a construct an edition retires</td>
+</tr>
+<tr>
+<td><code>deprecated-setting</code></td>
+<td>LYR-PKG0013</td>
+<td>deprecation</td>
+<td>warn</td>
+<td>the profile asks for the retired collector</td>
 </tr>
 <tr>
 <td><code>exit-code-range</code></td>

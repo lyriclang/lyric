@@ -106,7 +106,7 @@ is refused (<code>LYR-PKG0002</code>).</li>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/6423fca95e2b7b5c86881f912afdd63f302bb5d4/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/08146fc73441ce380bdc3ed5af5a72edeb1403e0/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
@@ -230,7 +230,11 @@ program does is the same either way.</li>
 (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/01-laufzeit.md">01 L1</a>):
 <code>&quot;immix&quot;</code>, its own, or <code>&quot;boehm&quot;</code>, the Boehm–Demers–Weiser collector it began with, kept to
 compare against. What a program does is the same under either; what it costs in time and
-memory is not.</li>
+memory is not.
+<code>&quot;boehm&quot;</code> is deprecated from 5.2: a command that builds with it, from the profile or from
+<code>--gc boehm</code>, warns (<code>LYR-PKG0013</code>, the lint <code>deprecated-setting</code>, <a href="../../spec/16-diagnostics/#5-lints">16 §5</a>)
+and goes on. The next major version has the built-in
+collector alone.</li>
 </ol>
 <h2 id="5-the-native-part">5. The native part<a class="heading-anchor" href="#5-the-native-part" aria-label="Link to this section">#</a></h2>
 <p>C a package brings with it, compiled with the program and linked into it

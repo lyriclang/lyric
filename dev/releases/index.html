@@ -151,6 +151,8 @@ between them, and the length of an array it indexes is read once before the loop
 might call into the collector: <code>out[i] = a[i] + b[i] * 0.5</code> over 4096 floats runs in about a fifth of the time, a short loop inside a long one a little faster, and no benchmark
 slower. Every index check stays, a wrong index panics at the same place, and a stop still waits at most 1024 passes of a loop that calls nothing. <code>..=</code>, a counter that is not an
 <code>int</code>, a loop that calls, allocates or holds another loop, and the debug profile keep the check at every pass.</li>
+<li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
+version has the built-in collector alone.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>
