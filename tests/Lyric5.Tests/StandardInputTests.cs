@@ -189,4 +189,27 @@ public class StandardInputTests
         Assert.True(program.WaitForExit(Patience), "the program waits for its input");
         Assert.Equal(0, program.ExitCode);
     }
+
+    [Fact]
+    public void A_program_without_tasks_reads_on_its_own_thread()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println, stdin };
+
+            fn main(): void throws Error {
+                while (let line = try stdin().readLine()) {
+                    println(line);
+                }
+            }
+            """));
+        Assert.Equal(0, Run("build", "-C", dir).Exit);
+
+        var units = Directory.GetFiles(Path.Combine(dir, "out", "cache", "units"), "*.c").Select(File.ReadAllText).ToList();
+        Assert.NotEmpty(units);
+        Assert.All(units, unit =>
+        {
+            Assert.DoesNotContain("std_thread_Pool", unit);
+            Assert.DoesNotContain("std_thread_CallQueue", unit);
+        });
+    }
 }
