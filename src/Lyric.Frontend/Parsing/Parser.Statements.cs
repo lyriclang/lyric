@@ -91,9 +91,22 @@ public sealed partial class Parser
         // 'try {' is the block form; 'try f();' is an expression statement whose expression is
         // marked.
         TokenKind.Try when _buffer.Peek(1).TokenKind == TokenKind.LBrace => ParseTry(),
+        TokenKind.Try when _buffer.Peek(1).TokenKind is TokenKind.Question or TokenKind.Exclamation
+                           && _buffer.Peek(2).TokenKind == TokenKind.LBrace => ParseTryBlock(),
         TokenKind.Match => ParseMatchStmt(),
         _ => ParseExprStmt(),
     };
+
+    /// <summary><c>try! { … }</c>, a block where an expression belongs: said once, and the block
+    /// read as the block it is.</summary>
+    private Stmt ParseTryBlock()
+    {
+        var kw = _buffer.Advance().Span;
+        var sign = _buffer.Advance().Span;
+        var keyword = Span.Union(kw, sign);
+        ReportTryBlock(keyword, _sm.Slice(keyword).ToString());
+        return ParseBlock();
+    }
 
     /// <summary>'outer: while (…) { … }' — the label names the loop that follows it, and only a
     /// loop. On anything else the label is reported and the statement parsed as written, so one
@@ -728,7 +741,7 @@ public sealed partial class Parser
         {
             type = ParseType();
             // 'catch (e: A, B)' meant the set form: said so, and read as it.
-            if (_buffer.Check(TokenKind.Comma))
+            if (_buffer.Check(TokenKind.Comma) || _buffer.Check(TokenKind.Pipe))
             {
                 set = ParseCaughtList(type, colon: true, colonAt);
                 type = null;
@@ -756,7 +769,8 @@ public sealed partial class Parser
         if (!_buffer.Check(TokenKind.LBracket))
         {
             var first = ParseType();
-            return _buffer.Check(TokenKind.Comma) ? ParseCaughtList(first, colon: false, default) : [first];
+            return _buffer.Check(TokenKind.Comma) || _buffer.Check(TokenKind.Pipe)
+                ? ParseCaughtList(first, colon: false, default) : [first];
         }
         var open = _buffer.Advance();
         var listed = new List<TypeNode>();
@@ -777,7 +791,7 @@ public sealed partial class Parser
     private TypeNode[] ParseCaughtList(TypeNode first, bool colon, Span colonAt)
     {
         var types = new List<TypeNode> { first };
-        while (_buffer.Match(TokenKind.Comma)) types.Add(ParseType());
+        while (_buffer.Match(TokenKind.Comma) || _buffer.Match(TokenKind.Pipe)) types.Add(ParseType());
         var written = string.Join(", ", types.Select(t => _sm.Slice(t.Span).ToString()));
         var all = Span.Union(first.Span, types[^1].Span);
         _de.Report(new Diagnostic("LYR-PAR0049", Severity.Error, all, colon
