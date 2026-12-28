@@ -182,7 +182,10 @@ pub class Stdin :: [Reader] {
 
 /// Runs `call` while the running task alone reads the standard input: two that read at once would
 /// both fill its one buffer. No point of cancellation, as the read is none.
-fn inTurn<T>(turn: LockState, call: fn() -> T throws [IoError, Cancelled]): T throws [IoError, Cancelled] {
+fn inTurn<T>(
+    turn: LockState,
+    call: fn() -> T throws [IoError, Cancelled]
+): T throws [IoError, Cancelled] {
     // the lock as the branch's own condition has it: a program that sets no scheduler keeps none
     if (schedulerRuns()) {
         turn.acquireThrough();

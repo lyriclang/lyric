@@ -348,6 +348,10 @@ internal sealed partial class InstanceTable
     /// <summary>What the instances may not do, found while they were asked for.</summary>
     public List<UnsupportedConstructException> Refused { get; } = new();
 
+    /// <summary>What an instance moves through C's memory that C itself does not hold, each with
+    /// what is said where its value holds a reference — asked once every type has its fields.</summary>
+    public List<(LyrType Moved, Core.Span Span, UnsupportedConstructException Refusal)> ThroughCMemory { get; } = new();
+
     private bool IsFfi(FunctionSymbol symbol, string name) =>
         ReferenceEquals(_compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal(name), symbol);
 
@@ -356,16 +360,17 @@ internal sealed partial class InstanceTable
         && ReferenceEquals(ptr.Members.LookupLocal(name), method);
 
     /// <summary>
-    /// An operation that moves a value into or out of C's memory, held to what C holds at the
-    /// instance: inside a generic body the checker saw a type parameter and could not ask. The
-    /// collector does not look into C's memory, so an object stored there is freed under the
-    /// program (<c>LYR-SEM0099</c>). Said at the call that asked for the outermost instance, which
-    /// is where the type was chosen.
+    /// An operation that moves a value into or out of C's memory, at the instance: inside a generic
+    /// body the checker saw a type parameter and could not ask. The collector does not look into C's
+    /// memory, so an object a value stored there refers to is freed under the program
+    /// (<c>LYR-SEM0099</c>); a value that refers to none is the program's own to keep there, whatever
+    /// C makes of it. Said at the call that asked for the outermost instance, which is where the type
+    /// was chosen.
     /// </summary>
     public void CheckInCMemory(string operation, LyrType moved, Core.Span span)
     {
         if (_compilation is null || TypeChecker.MentionsTypeParam(moved)
-            || TypeChecker.CMemoryFault(_compilation, moved) is not { } fault) return;
+            || TypeChecker.CMemoryFault(_compilation, moved) is null) return;
         var at = span;
         var asked = "";
         if (_current >= 0)
@@ -375,8 +380,9 @@ internal sealed partial class InstanceTable
             at = _pending[outer].Asked;
             asked = $"'{Shorten(_pending[outer].Name)}' is asked for here, and ";
         }
-        Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
-            $"{asked}'{operation}' moves a '{TypeFacts.Display(moved)}', which C does not hold — {fault}", at));
+        ThroughCMemory.Add((moved, span, new UnsupportedConstructException("LYR-SEM0099",
+            $"{asked}'{operation}' moves a '{TypeFacts.Display(moved)}' through C's memory, and its value holds a "
+            + "reference: the collector does not look there, and frees what it refers to", at)));
     }
 
     /// <summary>A request, chained to the instance whose body asks for it.</summary>

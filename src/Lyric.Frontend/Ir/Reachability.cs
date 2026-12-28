@@ -154,6 +154,22 @@ internal static class Reachability
         }
     }
 
+    /// <summary>The function an instruction names, if it names one: what makes that function
+    /// reached. The one list of such instructions — the hoisting pass lowers by it as well.</summary>
+    internal static FunctionId? NamedBy(IrOp op) => op switch
+    {
+        Call call => call.Target,
+        // A closure becomes visible here rather than at the call: 'mkclosure' names the lifted
+        // function, and it is called indirectly later.
+        MakeClosure closure => closure.Target,
+        // A function C calls: its trampoline names it.
+        CCallback callback => callback.Function,
+        // A coroutine body the same way: 'mkcoro' names it, the chain calls it by index at the
+        // first pull.
+        MakeCoroutine coroutine => coroutine.Body,
+        _ => null,
+    };
+
     /// <summary>
     /// Collects transitively what is reachable from the roots.
     /// </summary>
@@ -208,25 +224,12 @@ internal static class Reachability
             foreach (var block in BlocksOf(current, guard))
             {
                 foreach (var op in block.Insts)
-                    switch (op)
-                    {
-                        case Call call: Wurzel(call.Target); break;
-
-                        // A closure becomes visible here rather than at the call: 'mkclosure' names the
-                        // lifted function, and it is called indirectly later.
-                        case MakeClosure closure: Wurzel(closure.Target); break;
-
-                        // A function C calls: its trampoline names it.
-                        case CCallback callback: Wurzel(callback.Function); break;
-
-                        // A coroutine body the same way: 'mkcoro' names it, the chain calls it
-                        // by index at the first pull.
-                        case MakeCoroutine coroutine: Wurzel(coroutine.Body); break;
-
-                        // The only way an interface value arises in CODE. From here on a 'callvirt' can
-                        // hit the methods of this type.
-                        case MakeInterface iface: gehoben.Add(iface.Concrete.Value); break;
-                    }
+                {
+                    Wurzel(NamedBy(op));
+                    // The only way an interface value arises in CODE. From here on a 'callvirt' can
+                    // hit the methods of this type.
+                    if (op is MakeInterface iface) gehoben.Add(iface.Concrete.Value);
+                }
             }
         }
 

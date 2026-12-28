@@ -100,4 +100,65 @@ public class TestHygieneTests
         Assert.False(Directory.Exists(dead));
         Assert.True(Directory.Exists(living));
     }
+
+    private static readonly System.Text.RegularExpressions.Regex ClassHead =
+        new(@"^public (?:sealed |partial |abstract )*class (\w+)", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>The fixtures run the driver with the console redirected, and the console is the
+    /// whole process's: a class that does so runs beside no other that does (the collection
+    /// <c>console</c>), or beside none at all. One outside it took another's output away.</summary>
+    [Fact]
+    public void A_class_that_runs_the_driver_runs_beside_no_other_that_does()
+    {
+        var sources = Path.Combine(Lyric5.Toolchain.RuntimeLayout.FindRoot(AppContext.BaseDirectory), "tests", "Lyric5.Tests");
+        var alone = typeof(TestHygieneTests).Assembly.GetTypes()
+            .SelectMany(type => type.GetCustomAttributesData())
+            .Where(a => a.AttributeType == typeof(CollectionDefinitionAttribute)
+                && a.NamedArguments.Any(n => n.MemberName == "DisableParallelization" && n.TypedValue.Value is true))
+            .Select(a => (string)a.ConstructorArguments[0].Value!)
+            .Append("console")
+            .ToHashSet();
+
+        var outside = new List<string>();
+        var classes = 0;
+        foreach (var file in Directory.GetFiles(sources, "*.cs"))
+        {
+            var text = File.ReadAllText(file);
+            var imported = System.Text.RegularExpressions.Regex.IsMatch(text, @"using static Lyric5\.Tests\.(Package|Toolchain)Fixture;");
+            var heads = ClassHead.Matches(text);
+            for (var i = 0; i < heads.Count; i++)
+            {
+                var end = i + 1 < heads.Count ? heads[i + 1].Index : text.Length;
+                var body = text[heads[i].Index..end];
+                if (!body.Contains("[Fact", StringComparison.Ordinal) && !body.Contains("[Theory", StringComparison.Ordinal)) continue;
+                if (!Drives(body, imported)) continue;
+                classes++;
+                var name = heads[i].Groups[1].Value;
+                var type = typeof(TestHygieneTests).Assembly.GetType("Lyric5.Tests." + name);
+                var collection = type?.GetCustomAttributesData()
+                    .FirstOrDefault(a => a.AttributeType == typeof(CollectionAttribute))?.ConstructorArguments[0].Value as string;
+                if (collection is null || !alone.Contains(collection)) outside.Add(name);
+            }
+        }
+
+        // the reading of the sources found them at all
+        Assert.True(classes > 50, $"only {classes} classes that run the driver");
+        Assert.Empty(outside);
+    }
+
+    /// <summary>Whether a class's text calls one of the fixtures' runs of the driver: by the
+    /// fixture's name, or by the bare name the file imports and the class does not declare
+    /// itself.</summary>
+    private static bool Drives(string body, bool imported)
+    {
+        foreach (var run in new[] { "Run", "RunRaw", "BuildAndRun", "RunToolchain" })
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(body, $@"\b(Package|Toolchain)Fixture\.{run}\(")) return true;
+            if (imported
+                && System.Text.RegularExpressions.Regex.IsMatch(body, $@"(?<![\w.]){run}\(")
+                && !System.Text.RegularExpressions.Regex.IsMatch(body, $@"static [^=;\n]+ {run}(<\w+>)?\("))
+                return true;
+        }
+        return false;
+    }
 }
