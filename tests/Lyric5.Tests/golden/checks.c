@@ -4,15 +4,15 @@
 #include <math.h>
 
 /* prototypes */
-static int64_t lyr_app_main_add(int64_t a, int64_t b);
-static int64_t lyr_app_main_div(int64_t a, int64_t b);
-static int64_t lyr_app_main_rem(int64_t a, int64_t b);
-static int64_t lyr_app_main_neg(int64_t a);
-LYR_NOINLINE int64_t lyr_app_main_main(void);
-void lyr__globals__9ee5f9b5(void);
+static int64_t lyr__app_main_add(int64_t a, int64_t b);
+static int64_t lyr__app_main_div(int64_t a, int64_t b);
+static int64_t lyr__app_main_rem(int64_t a, int64_t b);
+static int64_t lyr__app_main_neg(int64_t a);
+LYR_NOINLINE int64_t lyr__app_main_main(void);
+void lyr___globals__19ee5f9b5(void);
 
 #line 2 "programs/checks.lyr"
-static int64_t lyr_app_main_add(int64_t a, int64_t b) {
+static int64_t lyr__app_main_add(int64_t a, int64_t b) {
 #line 2
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 2
@@ -20,7 +20,7 @@ static int64_t lyr_app_main_add(int64_t a, int64_t b) {
 }
 
 #line 3 "programs/checks.lyr"
-static int64_t lyr_app_main_div(int64_t a, int64_t b) {
+static int64_t lyr__app_main_div(int64_t a, int64_t b) {
 #line 3
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 3
@@ -28,7 +28,7 @@ static int64_t lyr_app_main_div(int64_t a, int64_t b) {
 }
 
 #line 4 "programs/checks.lyr"
-static int64_t lyr_app_main_rem(int64_t a, int64_t b) {
+static int64_t lyr__app_main_rem(int64_t a, int64_t b) {
 #line 4
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 4
@@ -36,7 +36,7 @@ static int64_t lyr_app_main_rem(int64_t a, int64_t b) {
 }
 
 #line 5 "programs/checks.lyr"
-static int64_t lyr_app_main_neg(int64_t a) {
+static int64_t lyr__app_main_neg(int64_t a) {
 #line 5
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line 5
@@ -44,7 +44,7 @@ static int64_t lyr_app_main_neg(int64_t a) {
 }
 
 #line 8 "programs/checks.lyr"
-LYR_NOINLINE int64_t lyr_app_main_main(void) {
+LYR_NOINLINE int64_t lyr__app_main_main(void) {
 #line 8
     LYR_STACK_CHECK(); int64_t v = 0; int64_t bits = 0; LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line 8
@@ -68,21 +68,21 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 8
     LYR_NODEBUG int64_t t31 = 0; LYR_NODEBUG int64_t t32 = 0;
 #line 8
-    bb0:; t0 = (int64_t)INT64_C(40); t1 = (int64_t)INT64_C(2); t2 = lyr_app_main_add(t0, t1); v = t2;
-    t3 = v; t4 = (int64_t)INT64_C(10); t5 = LYR_CHECKED_MUL(t3, t4); t6 = (int64_t)INT64_C(10); t7 = lyr_app_main_div(t5, t6); v = t7;
-    t8 = v; t9 = (int64_t)INT64_C(100); t10 = LYR_CHECKED_ADD(t8, t9); t11 = (int64_t)INT64_C(100); t12 = lyr_app_main_rem(t10, t11); v = t12;
-    t13 = v; t14 = lyr_app_main_neg(t13); t15 = lyr_app_main_neg(t14); t16 = (int64_t)INT64_C(42); t17 = (uint8_t)(t15 != t16); if (t17) goto bb1; else goto bb2; bb1:; t18 = (int64_t)INT64_C(1); return t18;
+    bb0:; t0 = (int64_t)INT64_C(40); t1 = (int64_t)INT64_C(2); t2 = lyr__app_main_add(t0, t1); v = t2;
+    t3 = v; t4 = (int64_t)INT64_C(10); t5 = LYR_CHECKED_MUL(t3, t4); t6 = (int64_t)INT64_C(10); t7 = lyr__app_main_div(t5, t6); v = t7;
+    t8 = v; t9 = (int64_t)INT64_C(100); t10 = LYR_CHECKED_ADD(t8, t9); t11 = (int64_t)INT64_C(100); t12 = lyr__app_main_rem(t10, t11); v = t12;
+    t13 = v; t14 = lyr__app_main_neg(t13); t15 = lyr__app_main_neg(t14); t16 = (int64_t)INT64_C(42); t17 = (uint8_t)(t15 != t16); if (t17) goto bb1; else goto bb2; bb1:; t18 = (int64_t)INT64_C(1); return t18;
     bb2:; t19 = v; t20 = (int64_t)INT64_C(240); t21 = (int64_t)(t19 & t20); t22 = v; t23 = (int64_t)INT64_C(255); t24 = (int64_t)(t22 ^ t23); t25 = (int64_t)INT64_C(15); t26 = (int64_t)(t24 & t25); t27 = (int64_t)(t21 | t26); bits = t27;
     t28 = bits; t29 = (int64_t)INT64_C(37); t30 = (uint8_t)(t28 != t29); if (t30) goto bb3; else goto bb4; bb3:; t31 = (int64_t)INT64_C(2); return t31;
     bb4:; t32 = v; return t32;
 }
 
-void lyr__globals__9ee5f9b5(void) {
+void lyr___globals__19ee5f9b5(void) {
     bb0:;
     return;
 }
 
 
 /* the program */
-static int64_t lyr_entry(void) { lyr__globals__9ee5f9b5(); return lyr_app_main_main(); }
+static int64_t lyr_entry(void) { lyr___globals__19ee5f9b5(); return lyr__app_main_main(); }
 int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }

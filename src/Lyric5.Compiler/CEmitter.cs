@@ -198,6 +198,13 @@ public sealed partial class CEmitter
                 throw new InvalidOperationException(
                     $"the types '{Qualified(_module.Types[seen[TypeToken(i)]])}' and '{Qualified(_module.Types[i])}' "
                     + $"would both be '{TypeToken(i)}' in C");
+        var functions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var function in _module.Functions)
+        {
+            var name = FunctionName(function.Name);
+            if (!functions.TryAdd(name, function.Name) && functions[name] != function.Name)
+                throw new InvalidOperationException($"the functions '{functions[name]}' and '{function.Name}' would both be '{name}' in C");
+        }
         seen.Clear();
         for (var i = 0; i < _globalNames.Length; i++)
             if (!seen.TryAdd(_globalNames[i], i))
@@ -530,23 +537,40 @@ public sealed partial class CEmitter
     // --- names and types -------------------------------------------------------------------------
 
     /// <summary>
-    /// <c>lyr_&lt;module&gt;_&lt;name&gt;</c>: dots become underscores; what C cannot spell (generic
-    /// instances carry their arguments in the name) becomes an underscore with a short hash, so
-    /// two names that differ only there stay apart.
+    /// What a Lyric function is called in C: <c>lyr__&lt;module&gt;_&lt;name&gt;</c>. The two
+    /// underscores are no name of the runtime's and of no name this emitter makes for its own
+    /// (<c>lyr_ty_…</c>, <c>lyr_g_…</c>), so no program's module or function can take one of them:
+    /// <c>main</c> of a module <c>run</c> is not the runtime's <c>lyr_run_main</c>.
     /// </summary>
-    public static string FunctionName(string irName)
+    public static string FunctionName(string irName) => "lyr__" + Token(irName);
+
+    /// <summary>
+    /// A name as one C token that no other name gives: a dot is <c>_</c> and an underscore
+    /// <c>_0</c>, so <c>a_b.c</c> and <c>a.b_c</c> stay two. What C cannot spell (a generic
+    /// instance carries its arguments in the name) is <c>_</c> as well, and such a name ends in
+    /// <c>_1</c> and a hash of the whole of it. In front of one of the digits these escapes use,
+    /// a dot or such a character is <c>_2</c>, and the name is hashed: so <c>_0</c>, <c>_1</c> and
+    /// <c>_2</c> mean one thing each, and the runtime's trace reads each back as one <c>_</c>.
+    /// </summary>
+    private static string Token(string irName)
     {
-        var plain = new StringBuilder("lyr_");
-        var changed = false;
-        foreach (var c in irName)
+        var token = new StringBuilder(irName.Length);
+        var hashed = false;
+        for (var i = 0; i < irName.Length; i++)
         {
-            if (c == '.') plain.Append('_');
-            else if (char.IsAsciiLetterOrDigit(c) || c == '_') plain.Append(c);
-            else { plain.Append('_'); changed = true; }
+            var c = irName[i];
+            if (char.IsAsciiLetterOrDigit(c)) token.Append(c);
+            else if (c == '_') token.Append("_0");
+            else
+            {
+                var digit = i + 1 < irName.Length && irName[i + 1] is '0' or '1' or '2';
+                token.Append(digit ? "_2" : "_");
+                hashed |= digit || c != '.';
+            }
         }
-        if (!changed) return plain.ToString();
+        if (!hashed) return token.ToString();
         var hash = (uint)irName.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
-        return $"{plain}_{hash:x8}";
+        return $"{token}_1{hash:x8}";
     }
 
     /// <summary>
@@ -622,11 +646,6 @@ public sealed partial class CEmitter
     /// and its name there — not by its place in the table, which moves with every global another
     /// module gains.</summary>
     private string GlobalName(int index) => _globalNames[index];
-
-    /// <summary>A name as C spells it, without the <c>lyr_</c> in front: dots are underscores, and
-    /// where a character had to go a short hash of the whole name follows
-    /// (<see cref="FunctionName"/>).</summary>
-    private static string Token(string name) => FunctionName(name)[4..];
 
     /// <summary>A token with its length in front, for a name made of several: the reader of
     /// <c>lyr_fn_ref12_app_main_Box_to_i64</c> knows where the type's name ends, so two different
@@ -797,7 +816,7 @@ public sealed partial class CEmitter
     /// <summary>The name a function's code takes as a function value's target: itself when it
     /// takes an environment, its thunk otherwise (a free function, a lambda without captures).</summary>
     private string CodeOf(IrFunction target) =>
-        TakesEnvironment(target) ? FunctionName(target.Name) : "lyr_thunk_" + FunctionName(target.Name)[4..];
+        TakesEnvironment(target) ? FunctionName(target.Name) : "lyr_thunk_" + Token(target.Name);
 
     /// <summary>Whether the function's parameter 0 is a closure's environment (the lowering
     /// names it so): then the C signature takes it as <c>void *</c> and the body casts.</summary>
@@ -1791,9 +1810,9 @@ public sealed partial class CEmitter
 
     /// <summary>The environment and the runner of a coroutine's body, named after the body — not
     /// after its number among the program's functions.</summary>
-    private string CoroutineEnv(int body) => "lyr_coenv_" + FunctionName(_module.Functions[body].Name)[4..];
+    private string CoroutineEnv(int body) => "lyr_coenv_" + Token(_module.Functions[body].Name);
 
-    private string CoroutineRunner(int body) => "lyr_corun_" + FunctionName(_module.Functions[body].Name)[4..];
+    private string CoroutineRunner(int body) => "lyr_corun_" + Token(_module.Functions[body].Name);
 
     /// <summary>Whether a body needs an environment: it takes arguments, or leaves a result.</summary>
     private static bool HasEnvironment(IrFunction body, IrCoroutineType type) => body.ParamCount > 0 || !IsVoid(type.Result);
@@ -3150,7 +3169,7 @@ public sealed partial class CEmitter
         return $"static {returned} {TrampolineName(target)}({signature}) {{ {body} }}";
     }
 
-    private string TrampolineName(IrFunction target) => "lyr_cb_" + FunctionName(target.Name)[4..];
+    private string TrampolineName(IrFunction target) => "lyr_cb_" + Token(target.Name);
 
     /// <summary>The trampoline of a <c>Callback</c>: one per closure type and userdata place.</summary>
     private string ClosureTrampolineName(CClosureCallback c) => $"lyr_cbc_{Mangle(c.Closure)}_{c.Userdata}";

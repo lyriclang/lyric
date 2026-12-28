@@ -31,6 +31,19 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         return taken;
     }
 
+    /// <summary>Takes back what was said under <paramref name="layer"/> by one of <paramref name="homes"/>: the modules a pass is said again for.</summary>
+    public int TakeBackLayerFor(string layer, IReadOnlySet<string> homes)
+    {
+        var taken = 0;
+        for (var i = _diagnostics.Count - 1; i >= 0; i--)
+            if (_layers[i] == layer && _homes[i].Any(homes.Contains)) { _diagnostics.RemoveAt(i); _homes.RemoveAt(i); _layers.RemoveAt(i); taken++; }
+        return taken;
+    }
+
+    /// <summary>When set, what is reported is kept only if its home is one of these: a pass that runs over the whole program says again what
+    /// it said of some modules, and what it says of the others is what stands.</summary>
+    public IReadOnlySet<string>? OnlyHomes { get; set; }
+
     /// <summary>Takes back what was said under <paramref name="layer"/> at a place of <paramref name="file"/>: what an edit of the file moved.</summary>
     public int TakeBackLayerIn(string layer, FileId file)
     {
@@ -234,6 +247,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
         // twice checks the written node twice, and its one mistake is one.
         // (and the module that says it now is one more that does)
         var home = HomeOf?.Invoke() ?? HomeFor?.Invoke(diagnostic.Span) ?? NoHome;
+        if (OnlyHomes is { } only && !only.Contains(home)) return;
         var said = _diagnostics.FindIndex(d => Same(d, diagnostic));
         if (said >= 0)
         {

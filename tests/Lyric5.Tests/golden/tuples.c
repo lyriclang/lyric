@@ -9,7 +9,7 @@ typedef struct lyr_ty_0tup_i64_str lyr_ty_0tup_i64_str;
 typedef struct lyr_ty_std_core_StringBuilder lyr_ty_std_core_StringBuilder;
 typedef struct lyr_ty_0tup_ty12_0tup_i64_i64_str lyr_ty_0tup_ty12_0tup_i64_i64_str;
 typedef struct lyr_ty_app_main_Holder lyr_ty_app_main_Holder;
-typedef struct lyr_ty_0_env_std_io_flushed__86bc19d2 lyr_ty_0_env_std_io_flushed__86bc19d2;
+typedef struct lyr_ty_0_env_std_io_flushed__186bc19d2 lyr_ty_0_env_std_io_flushed__186bc19d2;
 struct lyr_ty_0tup_i64_i64 {
     int64_t f_0;
     int64_t f_1;
@@ -39,13 +39,13 @@ struct lyr_ty_app_main_Holder {
 _Static_assert(sizeof(lyr_ty_app_main_Holder) == 24, "layout of lyr_ty_app_main_Holder");
 _Static_assert(offsetof(lyr_ty_app_main_Holder, pos) == 8, "layout of lyr_ty_app_main_Holder");
 const LyrDesc lyr_desc_ty_app_main_Holder = { sizeof(lyr_ty_app_main_Holder), 0, 0, 0, NULL, "app.main.Holder", NULL };
-struct lyr_ty_0_env_std_io_flushed__86bc19d2 {
+struct lyr_ty_0_env_std_io_flushed__186bc19d2 {
     LyrObj header;
     int64_t stream;
 };
-_Static_assert(sizeof(lyr_ty_0_env_std_io_flushed__86bc19d2) == 16, "layout of lyr_ty_0_env_std_io_flushed__86bc19d2");
-_Static_assert(offsetof(lyr_ty_0_env_std_io_flushed__86bc19d2, stream) == 8, "layout of lyr_ty_0_env_std_io_flushed__86bc19d2");
-const LyrDesc lyr_desc_ty_0_env_std_io_flushed__86bc19d2 = { sizeof(lyr_ty_0_env_std_io_flushed__86bc19d2), 0, 0, 0, NULL, "<env:std.io.flushed>", NULL };
+_Static_assert(sizeof(lyr_ty_0_env_std_io_flushed__186bc19d2) == 16, "layout of lyr_ty_0_env_std_io_flushed__186bc19d2");
+_Static_assert(offsetof(lyr_ty_0_env_std_io_flushed__186bc19d2, stream) == 8, "layout of lyr_ty_0_env_std_io_flushed__186bc19d2");
+const LyrDesc lyr_desc_ty_0_env_std_io_flushed__186bc19d2 = { sizeof(lyr_ty_0_env_std_io_flushed__186bc19d2), 0, 0, 0, NULL, "<env:std.io.flushed>", NULL };
 typedef struct { lyr_ty_0tup_i64_i64 value; uint8_t has; } lyr_opt_ty12_0tup_i64_i64;
 typedef struct { uint8_t *ptr; int64_t len; } lyr_slice_u8;
 _Static_assert(sizeof(lyr_slice_u8) == 16, "layout of lyr_slice_u8");
@@ -82,31 +82,31 @@ static const LyrStaticStr(7) lyr_lit12 = LYR_STR_INIT("match ");
 static const LyrStaticStr(10) lyr_lit13 = LYR_STR_INIT("optional ");
 
 /* prototypes */
-static lyr_ty_0tup_i64_i64 lyr_app_main_minmax(int64_t a, int64_t b);
-static int64_t lyr_app_main_norm(lyr_ty_0tup_i64_i64 p);
-LYR_NOINLINE int64_t lyr_app_main_main(void);
-static lyr_ty_std_core_StringBuilder * lyr_std_core_fstringStart(int64_t room);
-static LyrStr * lyr_std_core_fstringEnd(lyr_ty_std_core_StringBuilder *out);
-static void lyr_std_core_fstringText(lyr_ty_std_core_StringBuilder *out, lyr_slice_u8 text);
-static void lyr_std_core_fstringInt(lyr_ty_std_core_StringBuilder *out, int64_t value);
-static void lyr_std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *this, lyr_slice_u8 l1_s);
-static void lyr_std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *this, int64_t v);
-static lyr_ty_std_core_StringBuilder * lyr_std_core_StringBuilder_sized(int64_t room);
-static LyrStr * lyr_std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilder *this);
-static void lyr_std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *this, int64_t n);
-static void lyr_std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this, int64_t need);
-void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text);
-static void lyr_std_io_drop(int64_t stream);
-static int64_t lyr_std_io_flushed(int64_t stream);
-static int64_t lyr_std_io_onPool(lyr_fn_to_i64 call);
-void lyr_std_io_println_string__d598c8ee(LyrStr *v);
-uint8_t lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(lyr_slice_u8 this);
-static int64_t lyr_std_io_flushed__lambda2__d4dc4b68(void *lyr_env, LyrErr **lyr_err);
-void lyr__globals__9ee5f9b5(void);
-LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this);
+static lyr_ty_0tup_i64_i64 lyr__app_main_minmax(int64_t a, int64_t b);
+static int64_t lyr__app_main_norm(lyr_ty_0tup_i64_i64 p);
+LYR_NOINLINE int64_t lyr__app_main_main(void);
+static lyr_ty_std_core_StringBuilder * lyr__std_core_fstringStart(int64_t room);
+static LyrStr * lyr__std_core_fstringEnd(lyr_ty_std_core_StringBuilder *out);
+static void lyr__std_core_fstringText(lyr_ty_std_core_StringBuilder *out, lyr_slice_u8 text);
+static void lyr__std_core_fstringInt(lyr_ty_std_core_StringBuilder *out, int64_t value);
+static void lyr__std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *this, lyr_slice_u8 l1_s);
+static void lyr__std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *this, int64_t v);
+static lyr_ty_std_core_StringBuilder * lyr__std_core_StringBuilder_sized(int64_t room);
+static LyrStr * lyr__std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilder *this);
+static void lyr__std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *this, int64_t n);
+static void lyr__std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this, int64_t need);
+void lyr__std_io_put(int64_t l0_stream, lyr_slice_u8 text);
+static void lyr__std_io_drop(int64_t stream);
+static int64_t lyr__std_io_flushed(int64_t stream);
+static int64_t lyr__std_io_onPool(lyr_fn_to_i64 call);
+void lyr__std_io_println_string__1d598c8ee(LyrStr *v);
+uint8_t lyr__std_core__extend__Slice_uint8__isEmpty_16b51423e(lyr_slice_u8 this);
+static int64_t lyr__std_io_flushed__lambda2__1d4dc4b68(void *lyr_env, LyrErr **lyr_err);
+void lyr___globals__19ee5f9b5(void);
+LyrStr * lyr__std_core__extend__string_show_11c50ef57(LyrStr *this);
 
 #line 16 "programs/tuples.lyr"
-static lyr_ty_0tup_i64_i64 lyr_app_main_minmax(int64_t a, int64_t b) {
+static lyr_ty_0tup_i64_i64 lyr__app_main_minmax(int64_t a, int64_t b) {
 #line 16
     LYR_NODEBUG lyr_ty_0tup_i64_i64 l2__if0 = {0}; LYR_NODEBUG lyr_ty_0tup_i64_i64 t3_s = {0};
 #line 16
@@ -122,7 +122,7 @@ static lyr_ty_0tup_i64_i64 lyr_app_main_minmax(int64_t a, int64_t b) {
 }
 
 #line 18 "programs/tuples.lyr"
-static int64_t lyr_app_main_norm(lyr_ty_0tup_i64_i64 p) {
+static int64_t lyr__app_main_norm(lyr_ty_0tup_i64_i64 p) {
 #line 18
     LYR_NODEBUG lyr_ty_0tup_i64_i64 *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line 18
@@ -138,7 +138,7 @@ static int64_t lyr_app_main_norm(lyr_ty_0tup_i64_i64 p) {
 }
 
 #line 21 "programs/tuples.lyr"
-LYR_NOINLINE int64_t lyr_app_main_main(void) {
+LYR_NOINLINE int64_t lyr__app_main_main(void) {
 #line 21
     LYR_STACK_CHECK(); lyr_ty_0tup_i64_str pair = {0}; LYR_NODEBUG lyr_ty_std_core_StringBuilder *l1__fstring = NULL;
 #line 21
@@ -381,70 +381,70 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     LYR_NODEBUG int64_t t252 = 0;
 #line 21
     bb0:; t0_s = (lyr_ty_0tup_i64_str){0}; t0 = &t0_s; t1 = (int64_t)INT64_C(1); t0->f_0 = t1; t2 = (LyrStr *)&lyr_lit0; LYR_WRITE_BARRIER(t0, &t0->f_1, t2); pair = *t0;
-    t3 = (int64_t)INT64_C(46); t4 = lyr_std_core_fstringStart(t3); l1__fstring = t4; t5 = l1__fstring; t6 = (LyrStr *)&lyr_lit1; t7 = t6->len; t9 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t9, t7, t6->len); t8 = (lyr_slice_u8){ (uint8_t *)t6->bytes + t9, t7 - t9 }; lyr_std_core_fstringText(t5, t8); t10 = l1__fstring; t11 = &pair; t12 = t11->f_0; lyr_std_core_fstringInt(t10, t12); t13 = l1__fstring; t14 = (LyrStr *)&lyr_lit2; t15 = t14->len; t17 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t17, t15, t14->len); t16 = (lyr_slice_u8){ (uint8_t *)t14->bytes + t17, t15 - t17 }; lyr_std_core_fstringText(t13, t16); t18 = l1__fstring; t19 = &pair; t20 = t19->f_1; t21 = t20->len; t23 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t23, t21, t20->len); t22 = (lyr_slice_u8){ (uint8_t *)t20->bytes + t23, t21 - t23 }; lyr_std_core_fstringText(t18, t22); t24 = l1__fstring; t25 = lyr_std_core_fstringEnd(t24); lyr_std_io_println_string__d598c8ee(t25);
+    t3 = (int64_t)INT64_C(46); t4 = lyr__std_core_fstringStart(t3); l1__fstring = t4; t5 = l1__fstring; t6 = (LyrStr *)&lyr_lit1; t7 = t6->len; t9 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t9, t7, t6->len); t8 = (lyr_slice_u8){ (uint8_t *)t6->bytes + t9, t7 - t9 }; lyr__std_core_fstringText(t5, t8); t10 = l1__fstring; t11 = &pair; t12 = t11->f_0; lyr__std_core_fstringInt(t10, t12); t13 = l1__fstring; t14 = (LyrStr *)&lyr_lit2; t15 = t14->len; t17 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t17, t15, t14->len); t16 = (lyr_slice_u8){ (uint8_t *)t14->bytes + t17, t15 - t17 }; lyr__std_core_fstringText(t13, t16); t18 = l1__fstring; t19 = &pair; t20 = t19->f_1; t21 = t20->len; t23 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t23, t21, t20->len); t22 = (lyr_slice_u8){ (uint8_t *)t20->bytes + t23, t21 - t23 }; lyr__std_core_fstringText(t18, t22); t24 = l1__fstring; t25 = lyr__std_core_fstringEnd(t24); lyr__std_io_println_string__1d598c8ee(t25);
 #line 24
     t26_s = (lyr_ty_0tup_i64_i64){0}; t26 = &t26_s; t27 = (int64_t)INT64_C(3); t26->f_0 = t27; t28 = (int64_t)INT64_C(4); t26->f_1 = t28; p = *t26;
-    t29 = (int64_t)INT64_C(69); t30 = lyr_std_core_fstringStart(t29); l3__fstring = t30; t31 = l3__fstring; t32 = (LyrStr *)&lyr_lit3; t33 = t32->len; t35 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t35, t33, t32->len); t34 = (lyr_slice_u8){ (uint8_t *)t32->bytes + t35, t33 - t35 }; lyr_std_core_fstringText(t31, t34); t36 = l3__fstring; t37 = &p; t38 = t37->f_0; lyr_std_core_fstringInt(t36, t38); t39 = l3__fstring; t40 = (LyrStr *)&lyr_lit2; t41 = t40->len; t43 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t43, t41, t40->len); t42 = (lyr_slice_u8){ (uint8_t *)t40->bytes + t43, t41 - t43 }; lyr_std_core_fstringText(t39, t42); t44 = l3__fstring; t45 = &p; t46 = t45->f_1; lyr_std_core_fstringInt(t44, t46); t47 = l3__fstring; t48 = (LyrStr *)&lyr_lit2; t49 = t48->len; t51 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t51, t49, t48->len); t50 = (lyr_slice_u8){ (uint8_t *)t48->bytes + t51, t49 - t51 }; lyr_std_core_fstringText(t47, t50); t52 = l3__fstring; t53 = &p; t54 = t53->f_0; lyr_std_core_fstringInt(t52, t54); t55 = l3__fstring; t56 = lyr_std_core_fstringEnd(t55); lyr_std_io_println_string__d598c8ee(t56);
+    t29 = (int64_t)INT64_C(69); t30 = lyr__std_core_fstringStart(t29); l3__fstring = t30; t31 = l3__fstring; t32 = (LyrStr *)&lyr_lit3; t33 = t32->len; t35 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t35, t33, t32->len); t34 = (lyr_slice_u8){ (uint8_t *)t32->bytes + t35, t33 - t35 }; lyr__std_core_fstringText(t31, t34); t36 = l3__fstring; t37 = &p; t38 = t37->f_0; lyr__std_core_fstringInt(t36, t38); t39 = l3__fstring; t40 = (LyrStr *)&lyr_lit2; t41 = t40->len; t43 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t43, t41, t40->len); t42 = (lyr_slice_u8){ (uint8_t *)t40->bytes + t43, t41 - t43 }; lyr__std_core_fstringText(t39, t42); t44 = l3__fstring; t45 = &p; t46 = t45->f_1; lyr__std_core_fstringInt(t44, t46); t47 = l3__fstring; t48 = (LyrStr *)&lyr_lit2; t49 = t48->len; t51 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t51, t49, t48->len); t50 = (lyr_slice_u8){ (uint8_t *)t48->bytes + t51, t49 - t51 }; lyr__std_core_fstringText(t47, t50); t52 = l3__fstring; t53 = &p; t54 = t53->f_0; lyr__std_core_fstringInt(t52, t54); t55 = l3__fstring; t56 = lyr__std_core_fstringEnd(t55); lyr__std_io_println_string__1d598c8ee(t56);
 #line 27
-    t57 = (int64_t)INT64_C(9); t58 = (int64_t)INT64_C(2); t26_s = lyr_app_main_minmax(t57, t58); t59 = &t26_s; t60 = t59->f_0; lo = t60; t61 = t59->f_1; hi = t61;
-    t62 = (int64_t)INT64_C(46); t63 = lyr_std_core_fstringStart(t62); l6__fstring = t63; t64 = l6__fstring; t65 = (LyrStr *)&lyr_lit4; t66 = t65->len; t68 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t68, t66, t65->len); t67 = (lyr_slice_u8){ (uint8_t *)t65->bytes + t68, t66 - t68 }; lyr_std_core_fstringText(t64, t67); t69 = l6__fstring; t70 = lo; lyr_std_core_fstringInt(t69, t70); t71 = l6__fstring; t72 = (LyrStr *)&lyr_lit2; t73 = t72->len; t75 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t75, t73, t72->len); t74 = (lyr_slice_u8){ (uint8_t *)t72->bytes + t75, t73 - t75 }; lyr_std_core_fstringText(t71, t74); t76 = l6__fstring; t77 = hi; lyr_std_core_fstringInt(t76, t77); t78 = l6__fstring; t79 = lyr_std_core_fstringEnd(t78); lyr_std_io_println_string__d598c8ee(t79);
+    t57 = (int64_t)INT64_C(9); t58 = (int64_t)INT64_C(2); t26_s = lyr__app_main_minmax(t57, t58); t59 = &t26_s; t60 = t59->f_0; lo = t60; t61 = t59->f_1; hi = t61;
+    t62 = (int64_t)INT64_C(46); t63 = lyr__std_core_fstringStart(t62); l6__fstring = t63; t64 = l6__fstring; t65 = (LyrStr *)&lyr_lit4; t66 = t65->len; t68 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t68, t66, t65->len); t67 = (lyr_slice_u8){ (uint8_t *)t65->bytes + t68, t66 - t68 }; lyr__std_core_fstringText(t64, t67); t69 = l6__fstring; t70 = lo; lyr__std_core_fstringInt(t69, t70); t71 = l6__fstring; t72 = (LyrStr *)&lyr_lit2; t73 = t72->len; t75 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t75, t73, t72->len); t74 = (lyr_slice_u8){ (uint8_t *)t72->bytes + t75, t73 - t75 }; lyr__std_core_fstringText(t71, t74); t76 = l6__fstring; t77 = hi; lyr__std_core_fstringInt(t76, t77); t78 = l6__fstring; t79 = lyr__std_core_fstringEnd(t78); lyr__std_io_println_string__1d598c8ee(t79);
 #line 30
     t80_s = (lyr_ty_0tup_ty12_0tup_i64_i64_str){0}; t80 = &t80_s; t26_s = (lyr_ty_0tup_i64_i64){0}; t81 = &t26_s; t82 = (int64_t)INT64_C(1); t81->f_0 = t82; t83 = (int64_t)INT64_C(2); t81->f_1 = t83; t80->f_0 = *t81; t84 = (LyrStr *)&lyr_lit5; LYR_WRITE_BARRIER(t80, &t80->f_1, t84); nested = *t80;
-    t85 = (int64_t)INT64_C(48); t86 = lyr_std_core_fstringStart(t85); l8__fstring = t86; t87 = l8__fstring; t88 = (LyrStr *)&lyr_lit6; t89 = t88->len; t91 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t91, t89, t88->len); t90 = (lyr_slice_u8){ (uint8_t *)t88->bytes + t91, t89 - t91 }; lyr_std_core_fstringText(t87, t90); t92 = l8__fstring; t93 = &nested; t94 = &t93->f_0; t95 = t94->f_0; t96 = &nested; t97 = &t96->f_0; t98 = t97->f_1; t99 = (int64_t)INT64_C(2); t100 = LYR_CHECKED_MUL(t98, t99); t101 = LYR_CHECKED_ADD(t95, t100); lyr_std_core_fstringInt(t92, t101); t102 = l8__fstring; t103 = (LyrStr *)&lyr_lit2; t104 = t103->len; t106 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t106, t104, t103->len); t105 = (lyr_slice_u8){ (uint8_t *)t103->bytes + t106, t104 - t106 }; lyr_std_core_fstringText(t102, t105); t107 = l8__fstring; t108 = &nested; t109 = t108->f_1; t110 = t109->len; t112 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t112, t110, t109->len); t111 = (lyr_slice_u8){ (uint8_t *)t109->bytes + t112, t110 - t112 }; lyr_std_core_fstringText(t107, t111); t113 = l8__fstring; t114 = lyr_std_core_fstringEnd(t113); lyr_std_io_println_string__d598c8ee(t114);
+    t85 = (int64_t)INT64_C(48); t86 = lyr__std_core_fstringStart(t85); l8__fstring = t86; t87 = l8__fstring; t88 = (LyrStr *)&lyr_lit6; t89 = t88->len; t91 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t91, t89, t88->len); t90 = (lyr_slice_u8){ (uint8_t *)t88->bytes + t91, t89 - t91 }; lyr__std_core_fstringText(t87, t90); t92 = l8__fstring; t93 = &nested; t94 = &t93->f_0; t95 = t94->f_0; t96 = &nested; t97 = &t96->f_0; t98 = t97->f_1; t99 = (int64_t)INT64_C(2); t100 = LYR_CHECKED_MUL(t98, t99); t101 = LYR_CHECKED_ADD(t95, t100); lyr__std_core_fstringInt(t92, t101); t102 = l8__fstring; t103 = (LyrStr *)&lyr_lit2; t104 = t103->len; t106 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t106, t104, t103->len); t105 = (lyr_slice_u8){ (uint8_t *)t103->bytes + t106, t104 - t106 }; lyr__std_core_fstringText(t102, t105); t107 = l8__fstring; t108 = &nested; t109 = t108->f_1; t110 = t109->len; t112 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t112, t110, t109->len); t111 = (lyr_slice_u8){ (uint8_t *)t109->bytes + t112, t110 - t112 }; lyr__std_core_fstringText(t107, t111); t113 = l8__fstring; t114 = lyr__std_core_fstringEnd(t113); lyr__std_io_println_string__1d598c8ee(t114);
 #line 33
     t26_s = (lyr_ty_0tup_i64_i64){0}; t115 = &t26_s; t116 = (int64_t)INT64_C(3); t115->f_0 = t116; t117 = (int64_t)INT64_C(4); t115->f_1 = t117; t118 = (lyr_ty_app_main_Holder *)lyr_alloc(&lyr_desc_ty_app_main_Holder); t118->pos = *t115; h = t118;
     t119 = h; t26_s = (lyr_ty_0tup_i64_i64){0}; t120 = &t26_s; t121 = (int64_t)INT64_C(5); t120->f_0 = t121; t122 = (int64_t)INT64_C(12); t120->f_1 = t122; t119->pos = *t120;
-    t123 = (int64_t)INT64_C(68); t124 = lyr_std_core_fstringStart(t123); l10__fstring = t124; t125 = l10__fstring; t126 = (LyrStr *)&lyr_lit7; t127 = t126->len; t129 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t129, t127, t126->len); t128 = (lyr_slice_u8){ (uint8_t *)t126->bytes + t129, t127 - t129 }; lyr_std_core_fstringText(t125, t128); t130 = l10__fstring; t131 = h; t132 = &t131->pos; t133 = t132->f_0; lyr_std_core_fstringInt(t130, t133); t134 = l10__fstring; t135 = (LyrStr *)&lyr_lit8; t136 = t135->len; t138 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t138, t136, t135->len); t137 = (lyr_slice_u8){ (uint8_t *)t135->bytes + t138, t136 - t138 }; lyr_std_core_fstringText(t134, t137); t139 = l10__fstring; t140 = h; t141 = &t140->pos; t142 = t141->f_1; lyr_std_core_fstringInt(t139, t142); t143 = l10__fstring; t144 = (LyrStr *)&lyr_lit2; t145 = t144->len; t147 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t147, t145, t144->len); t146 = (lyr_slice_u8){ (uint8_t *)t144->bytes + t147, t145 - t147 }; lyr_std_core_fstringText(t143, t146); t148 = l10__fstring; t149 = h; t150 = &t149->pos; t26_s = *t150; t151 = &t26_s; t152 = lyr_app_main_norm(*t151); lyr_std_core_fstringInt(t148, t152); t153 = l10__fstring; t154 = lyr_std_core_fstringEnd(t153); lyr_std_io_println_string__d598c8ee(t154);
+    t123 = (int64_t)INT64_C(68); t124 = lyr__std_core_fstringStart(t123); l10__fstring = t124; t125 = l10__fstring; t126 = (LyrStr *)&lyr_lit7; t127 = t126->len; t129 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t129, t127, t126->len); t128 = (lyr_slice_u8){ (uint8_t *)t126->bytes + t129, t127 - t129 }; lyr__std_core_fstringText(t125, t128); t130 = l10__fstring; t131 = h; t132 = &t131->pos; t133 = t132->f_0; lyr__std_core_fstringInt(t130, t133); t134 = l10__fstring; t135 = (LyrStr *)&lyr_lit8; t136 = t135->len; t138 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t138, t136, t135->len); t137 = (lyr_slice_u8){ (uint8_t *)t135->bytes + t138, t136 - t138 }; lyr__std_core_fstringText(t134, t137); t139 = l10__fstring; t140 = h; t141 = &t140->pos; t142 = t141->f_1; lyr__std_core_fstringInt(t139, t142); t143 = l10__fstring; t144 = (LyrStr *)&lyr_lit2; t145 = t144->len; t147 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t147, t145, t144->len); t146 = (lyr_slice_u8){ (uint8_t *)t144->bytes + t147, t145 - t147 }; lyr__std_core_fstringText(t143, t146); t148 = l10__fstring; t149 = h; t150 = &t149->pos; t26_s = *t150; t151 = &t26_s; t152 = lyr__app_main_norm(*t151); lyr__std_core_fstringInt(t148, t152); t153 = l10__fstring; t154 = lyr__std_core_fstringEnd(t153); lyr__std_io_println_string__1d598c8ee(t154);
 #line 37
     t26_s = (lyr_ty_0tup_i64_i64){0}; t155 = &t26_s; t156 = (int64_t)INT64_C(1); t155->f_0 = t156; t157 = (int64_t)INT64_C(2); t155->f_1 = t157; t158_s = (lyr_ty_0tup_i64_i64){0}; t158 = &t158_s; t159 = (int64_t)INT64_C(3); t158->f_0 = t159; t160 = (int64_t)INT64_C(4); t158->f_1 = t160; t161 = lyr_alloc_array(&lyr_desc_arr_ty12_0tup_i64_i64, 2); LYR_ARR_DATA(t161, lyr_ty_0tup_i64_i64)[0] = *t155; LYR_ARR_DATA(t161, lyr_ty_0tup_i64_i64)[1] = *t158; arr = t161;
-    t162 = (int64_t)INT64_C(68); t163 = lyr_std_core_fstringStart(t162); l12__fstring = t163; t164 = l12__fstring; t165 = (LyrStr *)&lyr_lit9; t166 = t165->len; t168 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t168, t166, t165->len); t167 = (lyr_slice_u8){ (uint8_t *)t165->bytes + t168, t166 - t168 }; lyr_std_core_fstringText(t164, t167); t169 = l12__fstring; t170 = arr; t171 = (int64_t)INT64_C(1); LYR_CHECK_INDEX(t171, t170->len); t172 = &LYR_ARR_DATA(t170, lyr_ty_0tup_i64_i64)[t171]; t173 = t172->f_0; lyr_std_core_fstringInt(t169, t173); t174 = l12__fstring; t175 = (LyrStr *)&lyr_lit2; t176 = t175->len; t178 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t178, t176, t175->len); t177 = (lyr_slice_u8){ (uint8_t *)t175->bytes + t178, t176 - t178 }; lyr_std_core_fstringText(t174, t177); t179 = l12__fstring; t180 = arr; t181 = t180->len; lyr_std_core_fstringInt(t179, t181); t182 = l12__fstring; t183 = (LyrStr *)&lyr_lit2; t184 = t183->len; t186 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t186, t184, t183->len); t185 = (lyr_slice_u8){ (uint8_t *)t183->bytes + t186, t184 - t186 }; lyr_std_core_fstringText(t182, t185); t187 = l12__fstring; t188 = arr; t189 = (int64_t)INT64_C(0); LYR_CHECK_INDEX(t189, t188->len); t190 = &LYR_ARR_DATA(t188, lyr_ty_0tup_i64_i64)[t189]; t26_s = *t190; t191 = &t26_s; t192 = lyr_app_main_norm(*t191); lyr_std_core_fstringInt(t187, t192); t193 = l12__fstring; t194 = lyr_std_core_fstringEnd(t193); lyr_std_io_println_string__d598c8ee(t194);
+    t162 = (int64_t)INT64_C(68); t163 = lyr__std_core_fstringStart(t162); l12__fstring = t163; t164 = l12__fstring; t165 = (LyrStr *)&lyr_lit9; t166 = t165->len; t168 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t168, t166, t165->len); t167 = (lyr_slice_u8){ (uint8_t *)t165->bytes + t168, t166 - t168 }; lyr__std_core_fstringText(t164, t167); t169 = l12__fstring; t170 = arr; t171 = (int64_t)INT64_C(1); LYR_CHECK_INDEX(t171, t170->len); t172 = &LYR_ARR_DATA(t170, lyr_ty_0tup_i64_i64)[t171]; t173 = t172->f_0; lyr__std_core_fstringInt(t169, t173); t174 = l12__fstring; t175 = (LyrStr *)&lyr_lit2; t176 = t175->len; t178 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t178, t176, t175->len); t177 = (lyr_slice_u8){ (uint8_t *)t175->bytes + t178, t176 - t178 }; lyr__std_core_fstringText(t174, t177); t179 = l12__fstring; t180 = arr; t181 = t180->len; lyr__std_core_fstringInt(t179, t181); t182 = l12__fstring; t183 = (LyrStr *)&lyr_lit2; t184 = t183->len; t186 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t186, t184, t183->len); t185 = (lyr_slice_u8){ (uint8_t *)t183->bytes + t186, t184 - t186 }; lyr__std_core_fstringText(t182, t185); t187 = l12__fstring; t188 = arr; t189 = (int64_t)INT64_C(0); LYR_CHECK_INDEX(t189, t188->len); t190 = &LYR_ARR_DATA(t188, lyr_ty_0tup_i64_i64)[t189]; t26_s = *t190; t191 = &t26_s; t192 = lyr__app_main_norm(*t191); lyr__std_core_fstringInt(t187, t192); t193 = l12__fstring; t194 = lyr__std_core_fstringEnd(t193); lyr__std_io_println_string__1d598c8ee(t194);
 #line 40
     t26_s = (lyr_ty_0tup_i64_i64){0}; t195 = &t26_s; t196 = lo; t195->f_0 = t196; t197 = hi; t195->f_1 = t197; t198 = t195->f_0; t199 = (int64_t)INT64_C(2); t200 = (uint8_t)(t198 == t199); if (t200) goto bb1; else goto bb2; bb1:; t201 = (LyrStr *)&lyr_lit10; l14__match0 = t201; goto bb3; bb2:; t202 = (LyrStr *)&lyr_lit11; l14__match0 = t202; goto bb3; bb3:; t203 = l14__match0; kind = t203;
-    t204 = (LyrStr *)&lyr_lit12; t205 = kind; t206 = lyr_c_lyr_str_concat(t204, t205); t207 = (LyrStr *)&lyr_lit2; t208 = lyr_c_lyr_str_concat(t206, t207); t209 = &nested; t210 = &t209->f_0; t211 = t210->f_0; a = t211; t212 = t210->f_1; b = t212; t213 = t209->f_1; s = t213; t214 = (int64_t)INT64_C(40); t215 = lyr_std_core_fstringStart(t214); l19__fstring = t215; t216 = l19__fstring; t217 = a; t218 = b; t219 = LYR_CHECKED_ADD(t217, t218); lyr_std_core_fstringInt(t216, t219); t220 = l19__fstring; t221 = s; t222 = t221->len; t224 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t224, t222, t221->len); t223 = (lyr_slice_u8){ (uint8_t *)t221->bytes + t224, t222 - t224 }; lyr_std_core_fstringText(t220, t223); t225 = l19__fstring; t226 = lyr_std_core_fstringEnd(t225); l15__match1 = t226; goto bb4; bb4:; t227 = l15__match1; t228 = lyr_c_lyr_str_concat(t208, t227); lyr_std_io_println_string__d598c8ee(t228);
+    t204 = (LyrStr *)&lyr_lit12; t205 = kind; t206 = lyr_c_lyr_str_concat(t204, t205); t207 = (LyrStr *)&lyr_lit2; t208 = lyr_c_lyr_str_concat(t206, t207); t209 = &nested; t210 = &t209->f_0; t211 = t210->f_0; a = t211; t212 = t210->f_1; b = t212; t213 = t209->f_1; s = t213; t214 = (int64_t)INT64_C(40); t215 = lyr__std_core_fstringStart(t214); l19__fstring = t215; t216 = l19__fstring; t217 = a; t218 = b; t219 = LYR_CHECKED_ADD(t217, t218); lyr__std_core_fstringInt(t216, t219); t220 = l19__fstring; t221 = s; t222 = t221->len; t224 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t224, t222, t221->len); t223 = (lyr_slice_u8){ (uint8_t *)t221->bytes + t224, t222 - t224 }; lyr__std_core_fstringText(t220, t223); t225 = l19__fstring; t226 = lyr__std_core_fstringEnd(t225); l15__match1 = t226; goto bb4; bb4:; t227 = l15__match1; t228 = lyr_c_lyr_str_concat(t208, t227); lyr__std_io_println_string__1d598c8ee(t228);
 #line 43
     t26_s = (lyr_ty_0tup_i64_i64){0}; t229 = &t26_s; t230 = (int64_t)INT64_C(1); t229->f_0 = t230; t231 = (int64_t)INT64_C(2); t229->f_1 = t231; t232_s = (lyr_opt_ty12_0tup_i64_i64){ .value = *t229, .has = 1 }; t232 = &t232_s; o = *t232;
-    t233 = (int64_t)INT64_C(29); t234 = lyr_std_core_fstringStart(t233); l21__fstring = t234; t235 = l21__fstring; t236 = (LyrStr *)&lyr_lit13; t237 = t236->len; t239 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t239, t237, t236->len); t238 = (lyr_slice_u8){ (uint8_t *)t236->bytes + t239, t237 - t239 }; lyr_std_core_fstringText(t235, t238); t240 = l21__fstring; t241 = &o; t242 = t241->has; if (t242) goto bb5; else goto bb6; bb5:; t243 = &t241->value; t26_s = *t243; t244 = &t26_s; l22__coalesce2 = *t244; goto bb7; bb6:; t26_s = (lyr_ty_0tup_i64_i64){0}; t245 = &t26_s; t246 = (int64_t)INT64_C(0); t245->f_0 = t246; t247 = (int64_t)INT64_C(0); t245->f_1 = t247; l22__coalesce2 = *t245; goto bb7; bb7:; t248 = &l22__coalesce2; t249 = t248->f_1; lyr_std_core_fstringInt(t240, t249); t250 = l21__fstring; t251 = lyr_std_core_fstringEnd(t250); lyr_std_io_println_string__d598c8ee(t251);
+    t233 = (int64_t)INT64_C(29); t234 = lyr__std_core_fstringStart(t233); l21__fstring = t234; t235 = l21__fstring; t236 = (LyrStr *)&lyr_lit13; t237 = t236->len; t239 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t239, t237, t236->len); t238 = (lyr_slice_u8){ (uint8_t *)t236->bytes + t239, t237 - t239 }; lyr__std_core_fstringText(t235, t238); t240 = l21__fstring; t241 = &o; t242 = t241->has; if (t242) goto bb5; else goto bb6; bb5:; t243 = &t241->value; t26_s = *t243; t244 = &t26_s; l22__coalesce2 = *t244; goto bb7; bb6:; t26_s = (lyr_ty_0tup_i64_i64){0}; t245 = &t26_s; t246 = (int64_t)INT64_C(0); t245->f_0 = t246; t247 = (int64_t)INT64_C(0); t245->f_1 = t247; l22__coalesce2 = *t245; goto bb7; bb7:; t248 = &l22__coalesce2; t249 = t248->f_1; lyr__std_core_fstringInt(t240, t249); t250 = l21__fstring; t251 = lyr__std_core_fstringEnd(t250); lyr__std_io_println_string__1d598c8ee(t251);
     t252 = (int64_t)INT64_C(0); return t252;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static lyr_ty_std_core_StringBuilder * lyr_std_core_fstringStart(int64_t room) {
+static lyr_ty_std_core_StringBuilder * lyr__std_core_fstringStart(int64_t room) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL;
 #line _
-    bb0:; t0 = room; t1 = lyr_std_core_StringBuilder_sized(t0); return t1;
+    bb0:; t0 = room; t1 = lyr__std_core_StringBuilder_sized(t0); return t1;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static LyrStr * lyr_std_core_fstringEnd(lyr_ty_std_core_StringBuilder *out) {
+static LyrStr * lyr__std_core_fstringEnd(lyr_ty_std_core_StringBuilder *out) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrStr *t1 = NULL;
 #line _
-    bb0:; t0 = out; t1 = lyr_std_core_StringBuilder_toString(t0); return t1;
+    bb0:; t0 = out; t1 = lyr__std_core_StringBuilder_toString(t0); return t1;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_fstringText(lyr_ty_std_core_StringBuilder *out, lyr_slice_u8 text) {
+static void lyr__std_core_fstringText(lyr_ty_std_core_StringBuilder *out, lyr_slice_u8 text) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG lyr_slice_u8 t1 = {0};
 #line _
-    bb0:; t0 = out; t1 = text; lyr_std_core_StringBuilder_appendStr(t0, t1);
+    bb0:; t0 = out; t1 = text; lyr__std_core_StringBuilder_appendStr(t0, t1);
 #line _
     return;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_fstringInt(lyr_ty_std_core_StringBuilder *out, int64_t value) {
+static void lyr__std_core_fstringInt(lyr_ty_std_core_StringBuilder *out, int64_t value) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
-    bb0:; t0 = out; t1 = value; lyr_std_core_StringBuilder_putInt(t0, t1);
+    bb0:; t0 = out; t1 = value; lyr__std_core_StringBuilder_putInt(t0, t1);
 #line _
     return;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *this, lyr_slice_u8 l1_s) {
+static void lyr__std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *this, lyr_slice_u8 l1_s) {
 #line _
     LYR_STACK_CHECK(); int64_t n = 0; LYR_NODEBUG int64_t l3__inline0 = 0; lyr_slice_u8 l4_s = {0};
 #line _
@@ -473,7 +473,7 @@ static void lyr_std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *
     l4_s = t0;
 #line _
     t1 = l4_s; t2 = LYR_VIEW_BYTES(t1); t3 = t2.len; l3__inline0 = t3; goto bb1; bb1:; t4 = l3__inline0; n = t4;
-    t5 = this; t6 = n; lyr_std_core_StringBuilder_reserve(t5, t6);
+    t5 = this; t6 = n; lyr__std_core_StringBuilder_reserve(t5, t6);
     t7 = this; t8 = t7->bytes; t9 = this; t10 = t9->count; t11 = l1_s;
 #line _
     bytes = t8; at = t10; l7_s = t11;
@@ -485,7 +485,7 @@ static void lyr_std_core_StringBuilder_appendStr(lyr_ty_std_core_StringBuilder *
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *this, int64_t v) {
+static void lyr__std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *this, int64_t v) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
@@ -497,14 +497,14 @@ static void lyr_std_core_StringBuilder_putInt(lyr_ty_std_core_StringBuilder *thi
 #line _
     LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0;
 #line _
-    bb0:; t0 = this; t1 = (int64_t)INT64_C(20); lyr_std_core_StringBuilder_reserve(t0, t1);
+    bb0:; t0 = this; t1 = (int64_t)INT64_C(20); lyr__std_core_StringBuilder_reserve(t0, t1);
     t2 = this; t3 = this; t4 = t3->count; t5 = this; t6 = t5->bytes; t7 = this; t8 = t7->count; t9 = v; t10 = lyr_c_lyr_bytes_put_int(t6, t8, t9); t11 = LYR_CHECKED_ADD(t4, t10); t2->count = t11;
 #line _
     return;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static lyr_ty_std_core_StringBuilder * lyr_std_core_StringBuilder_sized(int64_t room) {
+static lyr_ty_std_core_StringBuilder * lyr__std_core_StringBuilder_sized(int64_t room) {
 #line _
     uint8_t zero = 0; LYR_NODEBUG uint8_t t0 = 0; LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG LyrArr *t2 = NULL;
 #line _
@@ -517,7 +517,7 @@ static lyr_ty_std_core_StringBuilder * lyr_std_core_StringBuilder_sized(int64_t 
 }
 
 #line _ "stdlib5/std/core.lyr"
-static LyrStr * lyr_std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilder *this) {
+static LyrStr * lyr__std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilder *this) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG LyrArr *t1 = NULL;
 #line _
@@ -527,7 +527,7 @@ static LyrStr * lyr_std_core_StringBuilder_toString(lyr_ty_std_core_StringBuilde
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *this, int64_t n) {
+static void lyr__std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *this, int64_t n) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
@@ -540,7 +540,7 @@ static void lyr_std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *th
     LYR_NODEBUG int64_t t10 = 0; LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line _
     bb0:; t0 = this; t1 = t0->count; t2 = n; t3 = LYR_CHECKED_ADD(t1, t2); t4 = this; t5 = t4->bytes; t6 = t5->len; t7 = (uint8_t)(t3 > t6); if (t7) goto bb1; else goto bb2;
-    bb1:; t8 = this; t9 = this; t10 = t9->count; t11 = n; t12 = LYR_CHECKED_ADD(t10, t11); lyr_std_core_StringBuilder_grow(t8, t12);
+    bb1:; t8 = this; t9 = this; t10 = t9->count; t11 = n; t12 = LYR_CHECKED_ADD(t10, t11); lyr__std_core_StringBuilder_grow(t8, t12);
 #line _
     goto bb2;
 #line _
@@ -548,7 +548,7 @@ static void lyr_std_core_StringBuilder_reserve(lyr_ty_std_core_StringBuilder *th
 }
 
 #line _ "stdlib5/std/core.lyr"
-static void lyr_std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this, int64_t need) {
+static void lyr__std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this, int64_t need) {
 #line _
     LYR_STACK_CHECK(); int64_t room = 0; LYR_NODEBUG int64_t l3__if0 = 0; uint8_t zero = 0; LyrArr *grown = NULL;
 #line _
@@ -591,7 +591,7 @@ static void lyr_std_core_StringBuilder_grow(lyr_ty_std_core_StringBuilder *this,
 }
 
 #line _ "stdlib5/std/io.lyr"
-void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
+void lyr__std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
 #line _
     LYR_STACK_CHECK(); lyr_slice_u8 rest = {0}; int64_t answer = 0; LYR_NODEBUG int64_t l4__inline0 = 0;
 #line _
@@ -616,7 +616,7 @@ void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
     LYR_NODEBUG lyr_slice_u8 t25 = {0}; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
     bb0:; t0 = text; t1 = LYR_VIEW_BYTES(t0); rest = t1;
-    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = rest; t3 = lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(t2); t4 = (uint8_t)!t3; if (t4) goto bb2; else goto bb3;
+    goto bb1; bb1:; LYR_LOOP_POLL(lyr_poll); t2 = rest; t3 = lyr__std_core__extend__Slice_uint8__isEmpty_16b51423e(t2); t4 = (uint8_t)!t3; if (t4) goto bb2; else goto bb3;
     bb2:; t5 = l0_stream; t6 = rest;
 #line _
     l5_stream = t5; from = t6;
@@ -627,7 +627,7 @@ void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
 #line _
     bb4:; t13 = l4__inline0; answer = t13;
     t14 = answer; t15 = (int64_t)INT64_C(32); t16 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t14, t15); t17 = (int64_t)INT64_C(0); t18 = (uint8_t)(t16 != t17); if (t18) goto bb5; else goto bb6;
-    bb5:; t19 = l0_stream; lyr_std_io_drop(t19);
+    bb5:; t19 = l0_stream; lyr__std_io_drop(t19);
 #line _
     goto bb6;
 #line _
@@ -637,7 +637,7 @@ void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text) {
 }
 
 #line _ "stdlib5/std/io.lyr"
-static void lyr_std_io_drop(int64_t stream) {
+static void lyr__std_io_drop(int64_t stream) {
 #line _
     LYR_STACK_CHECK(); int64_t answer = 0; LYR_NODEBUG uint8_t l2__and0 = 0; LYR_NODEBUG uint8_t l3__and1 = 0;
 #line _
@@ -651,7 +651,7 @@ static void lyr_std_io_drop(int64_t stream) {
 #line _
     LYR_NODEBUG uint8_t t15 = 0;
 #line _
-    bb0:; t0 = stream; t1 = lyr_std_io_flushed(t0); answer = t1;
+    bb0:; t0 = stream; t1 = lyr__std_io_flushed(t0); answer = t1;
     t2 = stream; t3 = (int64_t)INT64_C(1); t4 = (uint8_t)(t2 == t3); l3__and1 = t4; if (t4) goto bb1; else goto bb2; bb1:; t5 = answer; t6 = (int64_t)INT64_C(0); t7 = (uint8_t)(t5 < t6); l3__and1 = t7; goto bb2; bb2:; t8 = l3__and1; l2__and0 = t8; if (t8) goto bb3; else goto bb4; bb3:; t9 = answer; t10 = LYR_CHECKED_SUB((int64_t)0, t9); t11 = (int64_t)INT64_C(32); t12 = LYR_CHECKED_SHR(int64_t, uint64_t, 64, t10, t11); t13 = (int64_t)INT64_C(13); t14 = (uint8_t)(t12 == t13); l2__and0 = t14; goto bb4; bb4:; t15 = l2__and0; if (t15) goto bb5; else goto bb6;
     bb5:; lyr_c_lyr_console_gone();
 #line _
@@ -661,17 +661,17 @@ static void lyr_std_io_drop(int64_t stream) {
 }
 
 #line _ "stdlib5/std/io.lyr"
-static int64_t lyr_std_io_flushed(int64_t stream) {
+static int64_t lyr__std_io_flushed(int64_t stream) {
 #line _
-    LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t1 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__186bc19d2 *t1 = NULL;
 #line _
     LYR_NODEBUG lyr_fn_to_i64 t2 = {0}; LYR_NODEBUG int64_t t3 = 0;
 #line _
-    bb0:; t0 = stream; t1 = (lyr_ty_0_env_std_io_flushed__86bc19d2 *)lyr_alloc(&lyr_desc_ty_0_env_std_io_flushed__86bc19d2); t1->stream = t0; t2 = (lyr_fn_to_i64){ lyr_std_io_flushed__lambda2__d4dc4b68, t1 }; t3 = lyr_std_io_onPool(t2); return t3;
+    bb0:; t0 = stream; t1 = (lyr_ty_0_env_std_io_flushed__186bc19d2 *)lyr_alloc(&lyr_desc_ty_0_env_std_io_flushed__186bc19d2); t1->stream = t0; t2 = (lyr_fn_to_i64){ lyr__std_io_flushed__lambda2__1d4dc4b68, t1 }; t3 = lyr__std_io_onPool(t2); return t3;
 }
 
 #line _ "stdlib5/std/io.lyr"
-static int64_t lyr_std_io_onPool(lyr_fn_to_i64 call) {
+static int64_t lyr__std_io_onPool(lyr_fn_to_i64 call) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG uint8_t t0 = 0; LYR_NODEBUG lyr_fn_to_i64 t1 = {0}; LYR_NODEBUG int64_t t2 = 0;
 #line _
@@ -681,26 +681,26 @@ static int64_t lyr_std_io_onPool(lyr_fn_to_i64 call) {
 }
 
 #line _ "stdlib5/std/io.lyr"
-static int64_t lyr_std_io_flushed__lambda2__d4dc4b68(void *lyr_env, LyrErr **lyr_err) {
+static int64_t lyr__std_io_flushed__lambda2__1d4dc4b68(void *lyr_env, LyrErr **lyr_err) {
 #line _
     LYR_STACK_CHECK();
 #line _
-    lyr_ty_0_env_std_io_flushed__86bc19d2 *l0__env_ = (lyr_ty_0_env_std_io_flushed__86bc19d2 *)lyr_env;
+    lyr_ty_0_env_std_io_flushed__186bc19d2 *l0__env_ = (lyr_ty_0_env_std_io_flushed__186bc19d2 *)lyr_env;
 #line _
-    (void)lyr_err; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__86bc19d2 *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
+    (void)lyr_err; LYR_NODEBUG lyr_ty_0_env_std_io_flushed__186bc19d2 *t0 = NULL; LYR_NODEBUG int64_t t1 = 0;
 #line _
     LYR_NODEBUG int64_t t2 = 0;
 #line _
     bb0:; t0 = l0__env_; t1 = t0->stream; t2 = lyr_c_lyr_console_flush(t1); return t2;
 }
 
-void lyr__globals__9ee5f9b5(void) {
+void lyr___globals__19ee5f9b5(void) {
     bb0:;
     return;
 }
 
 #line _ "stdlib5/std/core.lyr"
-LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this) {
+LyrStr * lyr__std_core__extend__string_show_11c50ef57(LyrStr *this) {
 #line _
     LYR_NODEBUG LyrStr *t0 = NULL;
 #line _
@@ -709,7 +709,7 @@ LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this) {
 
 
 /* the program */
-static int64_t lyr_entry(void) { lyr__globals__9ee5f9b5(); return lyr_app_main_main(); }
+static int64_t lyr_entry(void) { lyr___globals__19ee5f9b5(); return lyr__app_main_main(); }
 int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }
 
 /* ==== unit: std.core.<extend>.Slice<uint8> ==== */
@@ -724,10 +724,10 @@ typedef struct { uint8_t *ptr; int64_t len; } lyr_slice_u8;
 _Static_assert(sizeof(lyr_slice_u8) == 16, "layout of lyr_slice_u8");
 
 /* prototypes */
-uint8_t lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(lyr_slice_u8 this);
+uint8_t lyr__std_core__extend__Slice_uint8__isEmpty_16b51423e(lyr_slice_u8 this);
 
 #line _ "stdlib5/std/core.lyr"
-uint8_t lyr_std_core__extend__Slice_uint8__isEmpty_6b51423e(lyr_slice_u8 this) {
+uint8_t lyr__std_core__extend__Slice_uint8__isEmpty_16b51423e(lyr_slice_u8 this) {
 #line _
     LYR_NODEBUG lyr_slice_u8 t0 = {0}; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line _
@@ -752,12 +752,12 @@ _Static_assert(sizeof(lyr_slice_u8) == 16, "layout of lyr_slice_u8");
 static const LyrStaticStr(2) lyr_lit0 = LYR_STR_INIT("\012");
 
 /* prototypes */
-void lyr_std_io_put(int64_t l0_stream, lyr_slice_u8 text);
-void lyr_std_io_println_string__d598c8ee(LyrStr *v);
-LyrStr * lyr_std_core__extend__string_show_1c50ef57(LyrStr *this);
+void lyr__std_io_put(int64_t l0_stream, lyr_slice_u8 text);
+void lyr__std_io_println_string__1d598c8ee(LyrStr *v);
+LyrStr * lyr__std_core__extend__string_show_11c50ef57(LyrStr *this);
 
 #line _ "stdlib5/std/io.lyr"
-void lyr_std_io_println_string__d598c8ee(LyrStr *v) {
+void lyr__std_io_println_string__1d598c8ee(LyrStr *v) {
 #line _
     LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL;
 #line _
@@ -767,8 +767,8 @@ void lyr_std_io_println_string__d598c8ee(LyrStr *v) {
 #line _
     LYR_NODEBUG lyr_slice_u8 t9 = {0}; LYR_NODEBUG int64_t t10 = 0;
 #line _
-    bb0:; t0 = (int64_t)INT64_C(1); t1 = v; t2 = lyr_std_core__extend__string_show_1c50ef57(t1); t3 = t2->len; t5 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 }; lyr_std_io_put(t0, t4);
-    t6 = (int64_t)INT64_C(1); t7 = (LyrStr *)&lyr_lit0; t8 = t7->len; t10 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t10, t8, t7->len); t9 = (lyr_slice_u8){ (uint8_t *)t7->bytes + t10, t8 - t10 }; lyr_std_io_put(t6, t9);
+    bb0:; t0 = (int64_t)INT64_C(1); t1 = v; t2 = lyr__std_core__extend__string_show_11c50ef57(t1); t3 = t2->len; t5 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 }; lyr__std_io_put(t0, t4);
+    t6 = (int64_t)INT64_C(1); t7 = (LyrStr *)&lyr_lit0; t8 = t7->len; t10 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t10, t8, t7->len); t9 = (lyr_slice_u8){ (uint8_t *)t7->bytes + t10, t8 - t10 }; lyr__std_io_put(t6, t9);
 #line _
     return;
 }
