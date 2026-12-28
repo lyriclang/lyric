@@ -1616,7 +1616,8 @@ public sealed class AnalysisService : IDisposable
                 }
                 InPlaceStage?.Invoke("early", token);
             }
-            catch (Exception) { /* what is said after it is the end's to say */ }
+            // what is said at the end stands; what failed is written down, or the first message would stop one day without a word
+            catch (Exception e) { _ = SafeLogAsync("what is said first of an edit failed: " + e.Message, MessageType.Log); }
         }
         try
         {

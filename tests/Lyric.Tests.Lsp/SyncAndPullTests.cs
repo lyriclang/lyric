@@ -30,12 +30,14 @@ public sealed class SyncAndPullTests : IDisposable
     private static string DidOpen(string uri, string text) =>
         JsonSerializer.Serialize(new { textDocument = new { uri, languageId = "lyric", version = 1, text } });
 
-    private static async Task<JsonElement> DiagnosticsFor(ServerHarness harness, string uri)
+    // what an edit says may be said twice (what is said after the check comes after the check): a message of an older text is passed over
+    private static async Task<JsonElement> DiagnosticsFor(ServerHarness harness, string uri, int version = 0)
     {
         for (var attempt = 0; attempt < 16; attempt++)
         {
             var published = await harness.ReceiveNotificationAsync(LspMethods.PublishDiagnostics);
-            if (published.GetProperty("params").GetProperty("uri").GetString() == uri)
+            if (published.GetProperty("params").GetProperty("uri").GetString() == uri
+                && (!published.GetProperty("params").TryGetProperty("version", out var said) || said.ValueKind != JsonValueKind.Number || said.GetInt32() >= version))
                 return published.GetProperty("params").GetProperty("diagnostics");
         }
         throw new InvalidOperationException($"no diagnostics arrived for {uri}");
@@ -60,7 +62,7 @@ public sealed class SyncAndPullTests : IDisposable
                 new { range = new { start = new { line = 1, character = 11 }, end = new { line = 1, character = 12 } }, text = "\"no\"" },
             },
         }));
-        var finding = Assert.Single((await DiagnosticsFor(harness, uri)).EnumerateArray());
+        var finding = Assert.Single((await DiagnosticsFor(harness, uri, 2)).EnumerateArray());
         Assert.Equal("LYR-SEM0001", finding.GetProperty("code").GetString());
 
         await harness.NotifyAsync(LspMethods.DidChange, JsonSerializer.Serialize(new
@@ -72,7 +74,7 @@ public sealed class SyncAndPullTests : IDisposable
                 new { range = new { start = new { line = 1, character = 11 }, end = new { line = 1, character = 12 } }, text = "7" },
             },
         }));
-        Assert.Empty((await DiagnosticsFor(harness, uri)).EnumerateArray());
+        Assert.Empty((await DiagnosticsFor(harness, uri, 3)).EnumerateArray());
     }
 
     [Fact]
