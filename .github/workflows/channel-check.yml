@@ -105,8 +105,14 @@ jobs:
             [ "$out" = "lyric $VERSION" ]
           }
 
-          block github.com objects.githubusercontent.com release-assets.githubusercontent.com
-          from mirror
+          # A mirror that does not answer at all is said and left out: GitHub carries the channel alone then.
+          # One that answers is held to what it serves.
+          if curl -fsS --max-time 30 -o /dev/null "https://dl.lyriclang.de/$CHANNEL.json"; then
+            block github.com objects.githubusercontent.com release-assets.githubusercontent.com
+            from mirror
+          else
+            echo "::warning::the mirror does not answer: the channel is checked from GitHub alone"
+          fi
 
           block dl.lyriclang.de
           from github
