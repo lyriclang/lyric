@@ -714,6 +714,10 @@ public static class ModuleLowerer
             }
         }
 
+        // The narrow pass builds a table's methods for the types made into an interface value alone:
+        // the table of another names stubs, and nothing dispatches through it.
+        if (sitesOnly) impls = [.. impls.Where(row => row.Methods.All(method => !functions[method.Value].Elided))];
+
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,

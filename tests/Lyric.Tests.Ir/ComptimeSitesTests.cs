@@ -56,6 +56,32 @@ public sealed class ComptimeSitesTests
         InitializerReadsOnlyWhatItFilled(result.Ir!);
     }
 
+    /// <summary>A type the sites use and never make into an interface value has no table among
+    /// them: its methods are stubs there, without the receiver a table's methods take.</summary>
+    [Fact]
+    public void A_table_of_a_type_the_sites_do_not_reach_names_no_stub()
+    {
+        Lowered("""
+            interface Show {
+                fn show(): int;
+                fn twice(): int { return this.show() * 2; }
+            }
+
+            struct Outside :: [Show] { x: int, fn show(): int { return this.x; } }
+
+            struct Never :: [Show] { x: int, fn show(): int { return this.x; } }
+
+            fn counted(): int {
+                let held: Show = Outside { x = 3 };
+                return held.twice() + Never { x = 1 }.x;
+            }
+
+            let answer = comptime counted();
+
+            fn main(): void { let _ = answer + Never { x = 1 }.show(); }
+            """);
+    }
+
     /// <summary>What a site runs is found through everything that can name a function: a value of
     /// an interface type, a lambda, a generic type, an extension, a binding's initializer, a
     /// default method and a function passed as a value. A function missed would stop the evaluation with an
