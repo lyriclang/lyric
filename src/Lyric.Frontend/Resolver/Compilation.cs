@@ -1058,6 +1058,8 @@ public sealed class Compilation
             // Already placed, or standing on the stack above us — which is the cycle, and the
             // reason this is an Add-once guard rather than a three-colour walk.
             if (!seen.Add(module)) return;
+            // the imports may stand anywhere in a module, so finding them walks it whole
+            CompilerPosition.Check();
 
             if (CachedImportsOf is not null && IsCached(module) && CachedImportsOf(module) is { } known)
                 foreach (var imported in known) Visit(imported);

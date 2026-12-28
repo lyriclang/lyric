@@ -139,6 +139,10 @@ public sealed class Interpreter
 
     private Frame NewFrame(IrFunction function, Value[] args, TempId? dest)
     {
+        // an empty body run as if it were the function's would give a wrong value, silently
+        if (function.Elided)
+            throw new InternalCompilationException($"comptime: a site runs '{function.Name}', which was not lowered");
+
         var locals = new Value[function.Locals.Count];
         for (var i = 0; i < locals.Length; i++)
             locals[i] = i < function.ParamCount ? args[i] : Zero(function.Locals[i].Type);
@@ -183,6 +187,8 @@ public sealed class Interpreter
         {
             var f = stack[^1];
             if (--_budget < 0) throw ComptimeFailure.Budget(_budgetLimit);
+            // a site may run for long: a cancelled check does not wait for it
+            if (((ulong)_budget & (PollEvery - 1)) == 0) CompilerPosition.Check();
             if (f.Pc < f.Block.Insts.Count)
             {
                 var op = f.Block.Insts[f.Pc++];

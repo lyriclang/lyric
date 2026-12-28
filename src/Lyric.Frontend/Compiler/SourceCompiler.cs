@@ -201,7 +201,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
@@ -378,6 +378,11 @@ public static class SourceCompiler
     /// what the sites reach —, the IR interpreter over it. <paramref name="comptime"/> holds the
     /// values the real lowering writes as constants; <c>null</c> where there is no site. False after
     /// reporting.
+    ///
+    /// <para>First the sites alone are lowered with what they reach
+    /// (<see cref="ComptimeTable.SitesOnly"/>), quietly. Where that has anything to say — a site
+    /// that fails, one of a binding the program never reaches among them —, it is said by nobody:
+    /// everything is lowered and evaluated again, and that run reports.</para>
     /// </summary>
     internal static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine diagnostics, CompilerOptions options, EmbedReader embed,
@@ -385,7 +390,19 @@ public static class SourceCompiler
     {
         comptime = null;
         if (types.ComptimeSites.Count == 0) return true;
-        var hoisting = new ComptimeTable { Hoist = true };
+        var quietly = new DiagnosticEngine(compilation.Sources);
+        if (EvaluateSites(compilation, binding, types, quietly, options, embed, out comptime, sitesOnly: true)
+            && quietly.Count == 0)
+            return true;
+        return EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime, sitesOnly: false);
+    }
+
+    private static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
+        DiagnosticEngine diagnostics, CompilerOptions options, EmbedReader embed,
+        out ComptimeTable? comptime, bool sitesOnly)
+    {
+        comptime = null;
+        var hoisting = new ComptimeTable { Hoist = true, SitesOnly = sitesOnly, BuildFollows = options.Lower };
         var hoisted = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
             optimize: false, libraryRoots: false, passes: options.Passes, comptime: hoisting);
         if (hoisted is null || diagnostics.HasErrors) return false;
@@ -694,7 +711,7 @@ public static class SourceCompiler
         var compilation = Build(null, out var entryModule);
         var entry = compilation.AstOf(entryModule!);
 
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         if (stdSnapshot is not null)
         {
             report?.BeginPhase(Phase.Load, stdCacheHit ? StdCachedDetail : StdDetail);

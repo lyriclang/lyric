@@ -27,6 +27,18 @@ public sealed class ComptimeTable
 
     public bool Hoist { get; init; }
 
+    /// <summary>The hoisting pass asked to lower what the sites and the globals' initializers reach,
+    /// and to leave every other function a stub (<see cref="IrFunction.Elided"/>). It does so where
+    /// that changes nothing: with it, no binding's site is skipped as one the program does not
+    /// reach, since the program's reach is not looked at. Where a binding's initializer does more
+    /// than give its value, or the pass is for a build with no <c>main</c>, that difference would
+    /// show, and everything is lowered.</summary>
+    public bool SitesOnly { get; init; }
+
+    /// <summary>Whether a real lowering follows the hoisting pass: a check and an editor stop at
+    /// the values.</summary>
+    public bool BuildFollows { get; init; }
+
     /// <summary>The sites of module bindings no program reaches: the hoisting
     /// pass fills it, the evaluator leaves them out, and the real pass lowers each as the
     /// expression it holds - into an initializer the pruning drops with its global.</summary>
