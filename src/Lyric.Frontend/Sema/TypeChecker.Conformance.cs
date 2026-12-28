@@ -484,7 +484,11 @@ public sealed partial class TypeChecker
                         if (im.Body is null) // abstract and not implemented
                             _de.Report("LYR-SEM0020", Severity.Error, NodeSpan(node),
                                 $"'{name}' does not implement abstract method '{im.Name}' of interface '{iface.Name}'{implied}",
-                                new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"));
+                                from is not null && im.Name == "debug" && iface.Home is { FullName: "std.core" }
+                                    ? [new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"), DiagnosticNote.Help(
+                                        "'debug' is derived at a type's declaration, never in an 'extend' block, and a type has it "
+                                        + "without being asked — leave 'Debug' out of this list, or write 'debug' here")]
+                                    : [new DiagnosticNote(im.Span, $"'{im.Name}' is declared here")]);
                         else _result.InheritedDefaults.Add(new InheritedDefault(iface, im, implementer, self ?? SelfType(implementer), NodeSpan(node)));
                         continue; // a default method is inherited
                     }

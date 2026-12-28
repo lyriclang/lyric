@@ -9,3 +9,5 @@
 - A help that adds an import says it once, without a visible line break.
 - In a release build a stack trace places an inlined function of the standard library at the line
   that calls it, not at a line of the library under the program's function.
+- A missing `debug` in an `extend` block that lists `Debug` now says that it is derived at the
+  type's declaration alone, and that the type has it without the entry.

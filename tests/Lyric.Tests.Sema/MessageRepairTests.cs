@@ -100,6 +100,25 @@ public class MessageRepairTests
         Assert.Empty(Errors(de));
     }
 
+    // ─── 'Debug' listed in an 'extend' block ─────────────────────────────────
+
+    [Theory]
+    [InlineData("extend E :: [Debug] { }")]
+    [InlineData("extend E :: Equatable & Debug { }")]
+    public void An_extend_block_listing_Debug_is_told_where_it_is_derived(string block)
+    {
+        var de = Check("enum E { A, B }\n" + block);
+        var error = Assert.Single(Errors(de), d => d.Code == "LYR-SEM0020");
+        Assert.Contains(error.Notes!, n => n.Message.Contains("leave 'Debug' out of this list"));
+    }
+
+    [Fact]
+    public void A_type_has_Debug_without_listing_it()
+    {
+        var de = Check("enum E { A, B }\nextend E :: Equatable { }\nfn f() { let _ = E.A.debug(); }");
+        Assert.Empty(Errors(de));
+    }
+
     // ─── comptime over a type parameter ─────────────────────────────────────
 
     private const string Keys = """
