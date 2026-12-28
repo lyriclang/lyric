@@ -20,27 +20,24 @@ public class PackageProofTests(Xunit.Abstractions.ITestOutputHelper output)
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
 
-    /// <summary>The program of the standard library: every module of it, for what the package imports.</summary>
-    private static readonly List<string> StdDirs = [];
-
-    private static string StdPackage()
+    /// <summary>The directory of the program: made once for the process, and written once, so that the test classes that open it at once never write
+    /// a file another reads; the program's path is the same wherever it is asked, as the C it is in says. It goes when the process does.</summary>
+    private static readonly Lazy<string> StdDir = new(() =>
     {
-        // a directory of its own for every ask: the test classes that open the program run at once, and one that writes the file while another
-        // reads it is an IOException; the directories go when the process does
         var dir = Path.Combine(Path.GetTempPath(), "lyric5-tests", "proof-std-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
-        lock (StdDirs)
-        {
-            if (StdDirs.Count == 0)
-                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-                {
-                    lock (StdDirs) foreach (var d in StdDirs) { try { Directory.Delete(d, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-                };
-            StdDirs.Add(dir);
-        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } };
+        return dir;
+    });
+
+    /// <summary>The program of the standard library: every module of it, for what the package imports.</summary>
+    private static string StdPackage()
+    {
+        var dir = StdDir.Value;
         var modules = Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "stdlib5"), "*.lyr", SearchOption.TopDirectoryOnly)
             .Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal);
-        File.WriteAllText(Path.Combine(dir, "main.lyr"), string.Concat(modules.Select(m => $"import std.{m};\n")) + "fn main(): void { }\n");
+        lock (StdDir) if (!File.Exists(Path.Combine(dir, "main.lyr")))
+            File.WriteAllText(Path.Combine(dir, "main.lyr"), string.Concat(modules.Select(m => $"import std.{m};\n")) + "fn main(): void { }\n");
         return dir + "|main";
     }
 
