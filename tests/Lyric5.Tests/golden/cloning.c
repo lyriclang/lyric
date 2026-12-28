@@ -1078,7 +1078,7 @@ extern const LyrDesc lyr_desc_arr_i64;
 LyrArr * lyr__std_core_arrayOf_int__never__1ee22aa54(int64_t n, lyr_fn_i64_to_i64 f);
 int64_t lyr__std_core__extend__int_clone_1535f4ead(int64_t this);
 LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs);
-static int64_t lyr__std_core_cloneArray_int___lambda17__1d350665f(void *lyr_env, int64_t i, LyrErr **lyr_err);
+static int64_t lyr__std_core_cloneArray_int___lambda24__1e59277d9(void *lyr_env, int64_t i, LyrErr **lyr_err);
 
 #line _ "stdlib5/std/core.lyr"
 LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs) {
@@ -1089,11 +1089,11 @@ LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs) {
 #line _
     LYR_NODEBUG LyrArr *t5 = NULL;
 #line _
-    bb0:; t0 = xs; t1 = t0->len; t2 = xs; t3 = (lyr_ty_0_env_std_core_cloneArray_int___12e4e7f9b *)lyr_alloc(&lyr_desc_ty_0_env_std_core_cloneArray_int___12e4e7f9b); LYR_WRITE_BARRIER(t3, &t3->xs, t2); t4 = (lyr_fn_i64_to_i64){ lyr__std_core_cloneArray_int___lambda17__1d350665f, t3 }; t5 = lyr__std_core_arrayOf_int__never__1ee22aa54(t1, t4); return t5;
+    bb0:; t0 = xs; t1 = t0->len; t2 = xs; t3 = (lyr_ty_0_env_std_core_cloneArray_int___12e4e7f9b *)lyr_alloc(&lyr_desc_ty_0_env_std_core_cloneArray_int___12e4e7f9b); LYR_WRITE_BARRIER(t3, &t3->xs, t2); t4 = (lyr_fn_i64_to_i64){ lyr__std_core_cloneArray_int___lambda24__1e59277d9, t3 }; t5 = lyr__std_core_arrayOf_int__never__1ee22aa54(t1, t4); return t5;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static int64_t lyr__std_core_cloneArray_int___lambda17__1d350665f(void *lyr_env, int64_t i, LyrErr **lyr_err) {
+static int64_t lyr__std_core_cloneArray_int___lambda24__1e59277d9(void *lyr_env, int64_t i, LyrErr **lyr_err) {
 #line _
     LYR_STACK_CHECK();
 #line _
@@ -1231,7 +1231,7 @@ static const LyrStaticStr(22) lyr_lit0 = LYR_STR_INIT("negative repeat count");
 /* prototypes */
 LyrArr * lyr__std_core_repeatArray_app_main_Cell__185adea75(LyrArr *xs, int64_t n);
 LyrArr * lyr__std_core_arrayOf_app_main_Cell__never__1e4cfc0c5(int64_t n, lyr_fn_i64_to_ref13_app_main_Cell f);
-static lyr_ty_app_main_Cell * lyr__std_core_repeatArray_app_main_Cell___lambda11__199deebf8(void *lyr_env, int64_t i, LyrErr **lyr_err);
+static lyr_ty_app_main_Cell * lyr__std_core_repeatArray_app_main_Cell___lambda13__119d9a54a(void *lyr_env, int64_t i, LyrErr **lyr_err);
 lyr_ty_app_main_Cell * lyr__std_core__default__Clone_app_main_Cell_clone_195378926(lyr_ty_app_main_Cell *this);
 
 #line _ "stdlib5/std/core.lyr"
@@ -1253,11 +1253,11 @@ LyrArr * lyr__std_core_repeatArray_app_main_Cell__185adea75(LyrArr *xs, int64_t 
     bb1:; t3 = (LyrStr *)&lyr_lit0; lyr_c_lyr_panic_message(t3); LYR_UNREACHABLE();
 #line _
     bb2:; t4 = xs; t5 = t4->len; m = t5;
-    t6 = m; t7 = n; t8 = LYR_CHECKED_MUL(t6, t7); t9 = xs; t10 = m; t11 = (lyr_ty_0_env_std_core_repeatArray_app_main_Cell___1112ca3dc *)lyr_alloc(&lyr_desc_ty_0_env_std_core_repeatArray_app_main_Cell___1112ca3dc); LYR_WRITE_BARRIER(t11, &t11->xs, t9); t11->m = t10; t12 = (lyr_fn_i64_to_ref13_app_main_Cell){ lyr__std_core_repeatArray_app_main_Cell___lambda11__199deebf8, t11 }; t13 = lyr__std_core_arrayOf_app_main_Cell__never__1e4cfc0c5(t8, t12); return t13;
+    t6 = m; t7 = n; t8 = LYR_CHECKED_MUL(t6, t7); t9 = xs; t10 = m; t11 = (lyr_ty_0_env_std_core_repeatArray_app_main_Cell___1112ca3dc *)lyr_alloc(&lyr_desc_ty_0_env_std_core_repeatArray_app_main_Cell___1112ca3dc); LYR_WRITE_BARRIER(t11, &t11->xs, t9); t11->m = t10; t12 = (lyr_fn_i64_to_ref13_app_main_Cell){ lyr__std_core_repeatArray_app_main_Cell___lambda13__119d9a54a, t11 }; t13 = lyr__std_core_arrayOf_app_main_Cell__never__1e4cfc0c5(t8, t12); return t13;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static lyr_ty_app_main_Cell * lyr__std_core_repeatArray_app_main_Cell___lambda11__199deebf8(void *lyr_env, int64_t i, LyrErr **lyr_err) {
+static lyr_ty_app_main_Cell * lyr__std_core_repeatArray_app_main_Cell___lambda13__119d9a54a(void *lyr_env, int64_t i, LyrErr **lyr_err) {
 #line _
     LYR_STACK_CHECK();
 #line _
@@ -1315,7 +1315,7 @@ static const LyrStaticStr(22) lyr_lit0 = LYR_STR_INIT("negative repeat count");
 /* prototypes */
 LyrArr * lyr__std_core_repeatArray_app_main_Holder__10f62b54f(LyrArr *xs, int64_t n);
 LyrArr * lyr__std_core_arrayOf_app_main_Holder__never__1a8c389f7(int64_t n, lyr_fn_i64_to_ty15_app_main_Holder f);
-static lyr_ty_app_main_Holder lyr__std_core_repeatArray_app_main_Holder___lambda12__11ae9f58d(void *lyr_env, int64_t i, LyrErr **lyr_err);
+static lyr_ty_app_main_Holder lyr__std_core_repeatArray_app_main_Holder___lambda14__19aef3c3b(void *lyr_env, int64_t i, LyrErr **lyr_err);
 lyr_ty_app_main_Holder lyr__std_core__default__Clone_app_main_Holder_clone_16db0d498(lyr_ty_app_main_Holder *this);
 
 #line _ "stdlib5/std/core.lyr"
@@ -1337,11 +1337,11 @@ LyrArr * lyr__std_core_repeatArray_app_main_Holder__10f62b54f(LyrArr *xs, int64_
     bb1:; t3 = (LyrStr *)&lyr_lit0; lyr_c_lyr_panic_message(t3); LYR_UNREACHABLE();
 #line _
     bb2:; t4 = xs; t5 = t4->len; m = t5;
-    t6 = m; t7 = n; t8 = LYR_CHECKED_MUL(t6, t7); t9 = xs; t10 = m; t11 = (lyr_ty_0_env_std_core_repeatArray_app_main_Holder___15bbd50d6 *)lyr_alloc(&lyr_desc_ty_0_env_std_core_repeatArray_app_main_Holder___15bbd50d6); LYR_WRITE_BARRIER(t11, &t11->xs, t9); t11->m = t10; t12 = (lyr_fn_i64_to_ty15_app_main_Holder){ lyr__std_core_repeatArray_app_main_Holder___lambda12__11ae9f58d, t11 }; t13 = lyr__std_core_arrayOf_app_main_Holder__never__1a8c389f7(t8, t12); return t13;
+    t6 = m; t7 = n; t8 = LYR_CHECKED_MUL(t6, t7); t9 = xs; t10 = m; t11 = (lyr_ty_0_env_std_core_repeatArray_app_main_Holder___15bbd50d6 *)lyr_alloc(&lyr_desc_ty_0_env_std_core_repeatArray_app_main_Holder___15bbd50d6); LYR_WRITE_BARRIER(t11, &t11->xs, t9); t11->m = t10; t12 = (lyr_fn_i64_to_ty15_app_main_Holder){ lyr__std_core_repeatArray_app_main_Holder___lambda14__19aef3c3b, t11 }; t13 = lyr__std_core_arrayOf_app_main_Holder__never__1a8c389f7(t8, t12); return t13;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static lyr_ty_app_main_Holder lyr__std_core_repeatArray_app_main_Holder___lambda12__11ae9f58d(void *lyr_env, int64_t i, LyrErr **lyr_err) {
+static lyr_ty_app_main_Holder lyr__std_core_repeatArray_app_main_Holder___lambda14__19aef3c3b(void *lyr_env, int64_t i, LyrErr **lyr_err) {
 #line _
     LYR_STACK_CHECK();
 #line _

@@ -1,0 +1,1 @@
+- **The dev channel does without the mirror:** a mirror that does not answer is a warning in the upload and the channel check, no longer a red run; the dev index is built on the one on GitHub, its signature checked, where the mirror gives none, and the `dev` prerelease keeps the archives its index names.
