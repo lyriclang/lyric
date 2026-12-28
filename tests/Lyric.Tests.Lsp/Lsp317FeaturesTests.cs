@@ -204,7 +204,8 @@ public sealed class Lsp317FeaturesTests : IDisposable
         var newUri = DocumentUri.FromFilePath(newPath);
         var mainUri = DocumentUri.FromFilePath(mainPath);
 
-        await using var harness = new ServerHarness();
+        // the second edit is meant to be analysed whole, as the cache of the library is read by a whole analysis: an edit taken in a carried model reads none
+        await using var harness = new ServerHarness(new Lyric.Lsp.LspServerOptions { CarryModels = false });
         await harness.InitializeAsync("""{"textDocument":{"diagnostic":{}}}""");
         await harness.NotifyAsync(LspMethods.DidOpen, JsonSerializer.Serialize(new
         {
