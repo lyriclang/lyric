@@ -5,6 +5,7 @@ namespace Lyric5.Tests;
 /// <summary><c>lyric check</c> of a package with several programs checks them as one compilation,
 /// each module once, and says what they say one by one (spec 14 §1.1): where one compilation would
 /// not, or finds an error, they are checked program by program.</summary>
+[Collection("console")]
 public class CheckTogetherTests
 {
     private static readonly string TwoPrograms = AppManifest + "\n[[bin]]\nname = \"other\"\nentry = \"src/other.lyr\"\n";
