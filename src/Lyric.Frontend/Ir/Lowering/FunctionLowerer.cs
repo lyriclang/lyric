@@ -3445,7 +3445,7 @@ internal sealed class FunctionLowerer
     /// type; <c>null</c> where it names none, and in the lowerings that evaluate.</summary>
     private (IrConstValue Value, IrType Type)? ConstantPath(Expr expr)
     {
-        if (_typeTable.Comptime is not { Values: not null }) return null;
+        if (_typeTable.Comptime is not { Values: not null } || !ReadsConstant(expr)) return null;
         BindingStmt? constant = expr switch
         {
             IdentifierExpr or MemberExpr => _types.RefOf(expr) switch
@@ -3473,13 +3473,29 @@ internal sealed class FunctionLowerer
         return null;
     }
 
+    /// <summary>Whether a chain of fields and elements begins at a constant — asked of the names
+    /// alone, before any of its types is: a body of a macro's round has some not yet known.</summary>
+    private bool ReadsConstant(Expr expr) => expr switch
+    {
+        IdentifierExpr or MemberExpr when _types.RefOf(expr) switch
+        {
+            LocalSymbol { Declaration: BindingStmt { IsConst: true } } => true,
+            ImportBindingSymbol { Target: GlobalSymbol imported } => ConstantBindingOf(imported) is not null,
+            GlobalSymbol global => ConstantBindingOf(global) is not null,
+            _ => false,
+        } => true,
+        MemberExpr member => ReadsConstant(member.Target),
+        IndexExpr indexed => ReadsConstant(indexed.Target),
+        _ => false,
+    };
+
     /// <summary>A temp that reads a constant where it lies in the static data, without a copy:
     /// an array of it, an element of such an array, a field of such an element. Only for what is
     /// read further or holds nothing writable; <c>null</c> where the expression is no such
     /// thing.</summary>
     private TempId? SharedRead(Expr expr)
     {
-        if (_typeTable.Comptime is not { Values: not null }) return null;
+        if (_typeTable.Comptime is not { Values: not null } || !ReadsConstant(expr)) return null;
         if (ConstantPath(expr) is var (value, type))
         {
             if (value is not ArrayConst || type is not (IrArrayType or IrInlineArrayType) || !IsStaticable(type)) return null;
@@ -5356,7 +5372,8 @@ internal sealed class FunctionLowerer
         if (expr.Index is SliceRangeExpr range) return LowerSlice(expr, range);
 
         // an element of a constant's array that holds nothing writable is read where it lies
-        return ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read) && SharedRead(expr.Target) is { } shared
+        return ReadsConstant(expr.Target) && ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read)
+                && SharedRead(expr.Target) is { } shared
             ? LowerElement(expr, shared)
             : LowerElement(expr, null);
     }
@@ -5849,7 +5866,7 @@ internal sealed class FunctionLowerer
         // a member of a round's info: the constant's field, folded
         if (RoundInfoConst(expr) is { } folded) return EmitComptimeValue(folded, TypeOfExpr(expr), expr.Span);
         // a field of a constant: the field's value itself, the rest is not built
-        if (ConstantPath(expr) is var (value, valueType) && IsFrozen(valueType))
+        if (ReadsConstant(expr) && ConstantPath(expr) is var (value, valueType) && IsFrozen(valueType))
             return EmitComptimeValue(value, valueType, expr.Span);
 
         // 'T.zero' (05 §7 rule 2): the interface's constant through a constraint. Under this
@@ -5887,7 +5904,8 @@ internal sealed class FunctionLowerer
         if (expr.IsOptional) return LowerOptionalMember(expr);
 
         // 'table[i].x' of a constant: the element where it lies in the static data
-        var held = IsFrozen(TypeOfExpr(expr)) && SharedRead(expr.Target) is { } shared ? shared : (TempId?)null;
+        var held = ReadsConstant(expr.Target) && IsFrozen(TypeOfExpr(expr)) && SharedRead(expr.Target) is { } shared
+            ? shared : (TempId?)null;
         if (held is { } receiver) _chainReceivers[expr.Target] = receiver;
         try
         {

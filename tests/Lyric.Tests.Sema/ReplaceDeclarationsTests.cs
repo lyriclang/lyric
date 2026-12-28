@@ -118,6 +118,21 @@ public class ReplaceDeclarationsTests
         if (done.Done) Assert.Equal(Said(fresh), Said(carried));
     }
 
+    /// <summary>A length the program computes may be made of any function's body: with one, no edit
+    /// is taken in place.</summary>
+    [Fact]
+    public void A_computed_length_takes_no_edit_in_place()
+    {
+        var program = new (string Name, string Text)[]
+        {
+            ("a", "pub const side = two();\nfn two(): int { return 2; }\n"),
+            ("b", "import app.a { side };\npub fn f(): int { let x: ?int[side] = null; return 1; }\n"),
+        };
+        var carried = Build(program);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), program[0].Text.Replace("return 2;", "return 3;"), "t");
+        Assert.False(done.Done);
+    }
+
     /// <summary>A module that names a length is checked anew with the program; one that only
     /// declares constants takes an edit of a body by itself.</summary>
     [Fact]
