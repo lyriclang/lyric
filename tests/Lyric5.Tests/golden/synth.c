@@ -254,8 +254,8 @@ typedef struct { LyrObj header; lyr_ty_app_main_Pair_string__180f539ca value; } 
 _Static_assert(sizeof(lyr_box_ty_app_main_Pair_string__180f539ca) == 24, "layout of lyr_box_ty_app_main_Pair_string__180f539ca");
 _Static_assert(offsetof(lyr_box_ty_app_main_Pair_string__180f539ca, value) == 8, "layout of lyr_box_ty_app_main_Pair_string__180f539ca");
 extern const LyrItable lyr_itab_ty_app_main_Pair_string__180f539ca[];
-static const uint64_t lyr_refmap_box47[] = { UINT64_C(0x6) };
-const LyrDesc lyr_desc_box_ty_app_main_Pair_string__180f539ca = { sizeof(lyr_box_ty_app_main_Pair_string__180f539ca), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box47, "box<app.main.Pair<string>>", lyr_itab_ty_app_main_Pair_string__180f539ca };
+static const uint64_t lyr_refmap_box52[] = { UINT64_C(0x6) };
+const LyrDesc lyr_desc_box_ty_app_main_Pair_string__180f539ca = { sizeof(lyr_box_ty_app_main_Pair_string__180f539ca), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box52, "box<app.main.Pair<string>>", lyr_itab_ty_app_main_Pair_string__180f539ca };
 typedef struct { LyrObj header; lyr_ty_app_main_E value; } lyr_box_ty_app_main_E;
 _Static_assert(sizeof(lyr_box_ty_app_main_E) == 24, "layout of lyr_box_ty_app_main_E");
 _Static_assert(offsetof(lyr_box_ty_app_main_E, value) == 8, "layout of lyr_box_ty_app_main_E");
@@ -270,8 +270,8 @@ typedef struct { LyrObj header; lyr_ty_app_main_Outer value; } lyr_box_ty_app_ma
 _Static_assert(sizeof(lyr_box_ty_app_main_Outer) == 40, "layout of lyr_box_ty_app_main_Outer");
 _Static_assert(offsetof(lyr_box_ty_app_main_Outer, value) == 8, "layout of lyr_box_ty_app_main_Outer");
 extern const LyrItable lyr_itab_ty_app_main_Outer[];
-static const uint64_t lyr_refmap_box59[] = { UINT64_C(0x4) };
-const LyrDesc lyr_desc_box_ty_app_main_Outer = { sizeof(lyr_box_ty_app_main_Outer), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box59, "box<app.main.Outer>", lyr_itab_ty_app_main_Outer };
+static const uint64_t lyr_refmap_box64[] = { UINT64_C(0x4) };
+const LyrDesc lyr_desc_box_ty_app_main_Outer = { sizeof(lyr_box_ty_app_main_Outer), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box64, "box<app.main.Outer>", lyr_itab_ty_app_main_Outer };
 typedef struct { LyrObj header; lyr_ty_app_main_Inner value; } lyr_box_ty_app_main_Inner;
 _Static_assert(sizeof(lyr_box_ty_app_main_Inner) == 16, "layout of lyr_box_ty_app_main_Inner");
 _Static_assert(offsetof(lyr_box_ty_app_main_Inner, value) == 8, "layout of lyr_box_ty_app_main_Inner");
@@ -286,8 +286,8 @@ typedef struct { LyrObj header; lyr_ty_app_main_D value; } lyr_box_ty_app_main_D
 _Static_assert(sizeof(lyr_box_ty_app_main_D) == 24, "layout of lyr_box_ty_app_main_D");
 _Static_assert(offsetof(lyr_box_ty_app_main_D, value) == 8, "layout of lyr_box_ty_app_main_D");
 extern const LyrItable lyr_itab_ty_app_main_D[];
-static const uint64_t lyr_refmap_box64[] = { UINT64_C(0x4) };
-const LyrDesc lyr_desc_box_ty_app_main_D = { sizeof(lyr_box_ty_app_main_D), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box64, "box<app.main.D>", lyr_itab_ty_app_main_D };
+static const uint64_t lyr_refmap_box69[] = { UINT64_C(0x4) };
+const LyrDesc lyr_desc_box_ty_app_main_D = { sizeof(lyr_box_ty_app_main_D), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box69, "box<app.main.D>", lyr_itab_ty_app_main_D };
 typedef struct { LyrObj header; lyr_ty_app_main_Box_int__1d6d5d265 value; } lyr_box_ty_app_main_Box_int__1d6d5d265;
 _Static_assert(sizeof(lyr_box_ty_app_main_Box_int__1d6d5d265) == 16, "layout of lyr_box_ty_app_main_Box_int__1d6d5d265");
 _Static_assert(offsetof(lyr_box_ty_app_main_Box_int__1d6d5d265, value) == 8, "layout of lyr_box_ty_app_main_Box_int__1d6d5d265");
@@ -4804,7 +4804,7 @@ extern const LyrDesc lyr_desc_arr_i64;
 LyrArr * lyr__std_core_arrayOf_int__never__1ee22aa54(int64_t n, lyr_fn_i64_to_i64 f);
 int64_t lyr__std_core__extend__int_clone_1535f4ead(int64_t this);
 LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs);
-static int64_t lyr__std_core_cloneArray_int___lambda16__1d14e24a2(void *lyr_env, int64_t i, LyrErr **lyr_err);
+static int64_t lyr__std_core_cloneArray_int___lambda21__1e385a8c0(void *lyr_env, int64_t i, LyrErr **lyr_err);
 
 #line _ "stdlib5/std/core.lyr"
 LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs) {
@@ -4815,11 +4815,11 @@ LyrArr * lyr__std_core_cloneArray_int__1c18945da(LyrArr *xs) {
 #line _
     LYR_NODEBUG LyrArr *t5 = NULL;
 #line _
-    bb0:; t0 = xs; t1 = t0->len; t2 = xs; t3 = (lyr_ty_0_env_std_core_cloneArray_int___12e4e7f9b *)lyr_alloc(&lyr_desc_ty_0_env_std_core_cloneArray_int___12e4e7f9b); LYR_WRITE_BARRIER(t3, &t3->xs, t2); t4 = (lyr_fn_i64_to_i64){ lyr__std_core_cloneArray_int___lambda16__1d14e24a2, t3 }; t5 = lyr__std_core_arrayOf_int__never__1ee22aa54(t1, t4); return t5;
+    bb0:; t0 = xs; t1 = t0->len; t2 = xs; t3 = (lyr_ty_0_env_std_core_cloneArray_int___12e4e7f9b *)lyr_alloc(&lyr_desc_ty_0_env_std_core_cloneArray_int___12e4e7f9b); LYR_WRITE_BARRIER(t3, &t3->xs, t2); t4 = (lyr_fn_i64_to_i64){ lyr__std_core_cloneArray_int___lambda21__1e385a8c0, t3 }; t5 = lyr__std_core_arrayOf_int__never__1ee22aa54(t1, t4); return t5;
 }
 
 #line _ "stdlib5/std/core.lyr"
-static int64_t lyr__std_core_cloneArray_int___lambda16__1d14e24a2(void *lyr_env, int64_t i, LyrErr **lyr_err) {
+static int64_t lyr__std_core_cloneArray_int___lambda21__1e385a8c0(void *lyr_env, int64_t i, LyrErr **lyr_err) {
 #line _
     LYR_STACK_CHECK();
 #line _
