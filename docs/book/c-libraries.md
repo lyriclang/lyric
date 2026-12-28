@@ -140,9 +140,54 @@ fn main(): void {
 -1 42
 ```
 
+## Raw pointers: `*T` and `*mut T`
+
+C's pointers are written with a star: `*T` reads, as C's `const T *`, and `*mut T` writes too, as
+`T *`. A `?*T` may be null. No import is needed, and the star binds as `?` does: `*uint8[16]` is a
+pointer to an array, `(*uint8)[16]` an array of pointers.
+
+An array's `asPtr()`, which `import std.ffi` brings, gives a `*mut T`.
+
+A `*mut T` stands wherever a `*T` is expected, and every pointer where a `*void` is. Nothing goes
+the other way by itself.
+
+`p as *mut T` turns a `*T` back into a pointer that writes. Nothing checks that the memory
+may be written, so it is written in an `unsafe` block:
+
+```lyric,no_run
+fn open(r: *int32): *mut int32 {
+    unsafe {
+        return r as *mut int32;
+    }
+}
+
+fn main(): void {
+}
+```
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+extern "C" {
+    fn abs(n: int32): int32;
+    fn strlen(s: *uint8): uint;
+}
+
+fn main(): void {
+    let bytes: uint8[] = [104u8, 105u8, 0u8];
+    let text: *uint8 = bytes.asPtr();
+    println(f"{strlen(text)} {abs(-2)}");
+}
+```
+
+```output
+2 2
+```
+
 ## `unsafe { ... }` and `Ptr<T>`
 
-`Ptr<T>` (`std.ffi.Ptr`) is a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
+`Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
 dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
 `unsafe { ... }` statement block, where you take responsibility for pointer validity, alignment, and
 lifetimes:

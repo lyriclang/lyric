@@ -4684,6 +4684,18 @@ internal sealed class FunctionLowerer
             value = copy;
         }
 
+        // '*mut T' where '*T' is expected, and a pointer where '*void' is: the same address in the
+        // other struct. The sema admitted no other pair of pointers.
+        if (target is IrStructType wantedPointer && source is IrStructType givenPointer && from is not IrOptionalType
+            && wantedPointer.Type != givenPointer.Type
+            && _typeTable.Defs[givenPointer.Type.Value].IsAddress && _typeTable.Defs[wantedPointer.Type.Value].IsAddress)
+        {
+            var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+            _b.Emit(new LoadField(address, value, givenPointer.Type, new FieldId(0), new IrScalarType(IrScalar.U64), span));
+            value = NewPointer(wantedPointer, address, span);
+            from = source = target;
+        }
+
         // Value semantics. The binding point is where a struct value gets a new home; that is where the
         // copy happens, and only there. A freshly built value does not need it: it has no other owner to
         // detach from.
@@ -5745,6 +5757,9 @@ internal sealed class FunctionLowerer
         // 'x as int' for x: int is legal Lyric but yields no meaningful opcode. The lowering elides the
         // identity; the verifier rejects it.
         if (IrType.Equal(from, to)) return operand;
+
+        // '*T as *mut T' is the same address in the other struct.
+        if (HoldsAddress(from) && HoldsAddress(to)) return Coerce(operand, from, to, expr.Span);
 
         var dest = _slots.NewTemp(to);
         _b.Emit(new Lyric.Ir.Convert(dest, from, to, operand, expr.Span));
@@ -8789,12 +8804,23 @@ internal sealed class FunctionLowerer
         var place = LowerExpr(expr.Arguments[0]);
         var addr = _slots.NewTemp(new IrScalarType(IrScalar.U64));
         _b.Emit(new PlaceAddress(addr, place, span));
-        var ptrType = (IrStructType)TypeOfExpr(expr);
-        var ptr = _slots.NewTemp(ptrType);
-        _b.Emit(new NewObject(ptr, ptrType.Type, ptrType, span));
-        _b.Emit(new StoreField(ptr, ptrType.Type, new FieldId(0), addr, span));
-        _fresh.Add(ptr);
-        return ptr;
+        return NewPointer((IrStructType)TypeOfExpr(expr), addr, span);
+    }
+
+    /// <summary>Whether a value of <paramref name="type"/>, optional or not, is one address:
+    /// a pointer.</summary>
+    private bool HoldsAddress(IrType type) =>
+        (type is IrOptionalType option ? option.Inner : type) is IrStructType held
+        && _typeTable.Defs[held.Type.Value].IsAddress;
+
+    /// <summary>A pointer of <paramref name="type"/> at <paramref name="address"/>.</summary>
+    private TempId NewPointer(IrStructType type, TempId address, Span span)
+    {
+        var pointer = _slots.NewTemp(type);
+        _b.Emit(new NewObject(pointer, type.Type, type, span));
+        _b.Emit(new StoreField(pointer, type.Type, new FieldId(0), address, span));
+        _fresh.Add(pointer);
+        return pointer;
     }
 
     /// <summary><c>lib.symbol&lt;F&gt;(name)</c>: the library's <c>address(name)</c>, a <c>?uint</c> —

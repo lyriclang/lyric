@@ -386,6 +386,7 @@ public sealed partial class TypeChecker
         }
         if (coercionSite && to is PrimitiveType pt && LiteralAdaptsTo(expr, pt)) return true; // literal fit
         if (coercionSite && TypeFacts.Widens(from, to)) return true;                           // int8 to int, T1c
+        if (coercionSite && PointerTypes.Widens(from, to)) return true;                         // *mut T to *T, any to *void
         if (ImplementsInterface(from, to)) return true;   // T to I when T :: [I]
         // Every struct, class and enum value is an 'Any' at the transition: the empty
         // interface asks nothing, so nothing has to be declared. A built-in's value

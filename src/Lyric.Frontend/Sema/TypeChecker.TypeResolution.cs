@@ -207,6 +207,13 @@ public sealed partial class TypeChecker
                 return co with { Throws = ResolveThrownSet(written, scope) };
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
+            case PointerType pointer:
+            {
+                var pointee = ResolveType(pointer.Inner, scope);
+                return PointerTypes.Definition(_comp, pointer.Mutable) is { } definition
+                    ? new GenericInstance(definition, [pointee])
+                    : LyrType.Error; // without the library there is no pointer, which was reported
+            }
             case ArrayType { Length: { } n } ia: return new InlineArrayOf(ResolveType(ia.Element, scope), n);
             case ArrayType a: return new ArrayOf(ResolveType(a.Element, scope));
             case TupleType t: return new TupleOf(t.Elements.Select(e => ResolveType(e, scope)).ToArray()) { Labels = t.Labels };

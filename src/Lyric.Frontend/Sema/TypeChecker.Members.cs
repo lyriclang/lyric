@@ -909,7 +909,7 @@ public sealed partial class TypeChecker
             .OfInstance(_comp, _binding, ts, _currentModule)
             .Select(candidate => candidate.Symbol.Name));
         DiagnosticNote[] notes = [.. new[] { hidden, ImportNote(unimported), near }.Where(n => n is not null).Select(n => n!.Value)];
-        _de.Report("LYR-SEM0012", Severity.Error, span, $"'{ts.Name}' has no member '{member}'" + RecordNote(member, ts), notes);
+        _de.Report("LYR-SEM0012", Severity.Error, span, $"'{PointerTypes.Shown(ts)}' has no member '{member}'" + RecordNote(member, ts), notes);
         return (LyrType.Error, null);
     }
 

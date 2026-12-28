@@ -127,7 +127,7 @@ public sealed partial class TypeChecker
                     : "a string crosses into C as a 'CStr' (std.ffi), and C's text comes back as one";
             case PrimitiveType:
                 return null;
-            case GenericInstance g when IsFfiType(compilation, g.Definition, "Ptr"):
+            case GenericInstance g when PointerTypes.IsPointer(g.Definition):
                 return null;
             case NamedRef r when IsFfiType(compilation, r.Symbol, "CStr"):
                 return null;
@@ -202,11 +202,11 @@ public sealed partial class TypeChecker
     private static bool IsFfiType(Compilation compilation, TypeSymbol symbol, string name) =>
         compilation.FindModule(["std", "ffi"])?.Members.LookupLocal(name) is TypeSymbol ffi && ReferenceEquals(symbol, ffi);
 
-    /// <summary>A <c>Ptr&lt;T&gt;</c> or a <c>CStr</c>: what C holds by address.</summary>
+    /// <summary>A raw pointer or a <c>CStr</c>: what C holds by address.</summary>
     private bool IsFfiPointer(LyrType type) => IsFfiPointer(_comp, type);
 
     private static bool IsFfiPointer(Compilation compilation, LyrType type) =>
-        type is GenericInstance g && IsFfiType(compilation, g.Definition, "Ptr")
+        type is GenericInstance g && PointerTypes.IsPointer(g.Definition)
         || type is NamedRef r && IsFfiType(compilation, r.Symbol, "CStr");
 
     /// <summary>The forms <c>@Layout</c> takes: C's own, or an enum's integer type.</summary>
@@ -534,10 +534,10 @@ public sealed partial class TypeChecker
                 });
             case Optional { Inner: var held }:
                 return CDeclarator(held, inner);
-            case GenericInstance g when IsFfiType(g.Definition, "Ptr"):
-                var pointee = g.Arguments is [var target] && CFault(target, CSite.Field) is null && target is not FnType
-                    ? target : LyrType.Void;
-                return CDeclarator(pointee, "*" + inner);
+            case GenericInstance g when PointerTypes.TryRead(g, out var target, out var writes):
+                var pointee = CFault(target, CSite.Field) is null && target is not FnType ? target : LyrType.Void;
+                // 'const' stands behind what it qualifies, so that a pointer to a pointer reads right
+                return CDeclarator(pointee, (writes ? "*" : "const *") + inner);
             case NamedRef r when IsFfiType(r.Symbol, "CStr"):
                 return Named("const char *").Replace("* ", "*");
             case FnType f:

@@ -10,6 +10,10 @@ public sealed record Module(ModulePath? Header, Decl[] Declarations, Span Span) 
     /// <summary>Attributes written before the module header. A file without a header cannot carry
     /// them: at the top of such a file an attribute belongs to the first declaration.</summary>
     public AttributeNode[] Attributes { get; init; } = [];
+
+    /// <summary>Whether a pointer type is written anywhere in the file: what says that the
+    /// library's pointer types must be loaded, which no import need name.</summary>
+    public bool NamesPointers { get; init; }
 }
 public sealed record ModulePath(string[] Segments, Span Span) : Node(Span);
 

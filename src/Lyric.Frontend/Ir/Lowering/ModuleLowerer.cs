@@ -855,6 +855,9 @@ public static class ModuleLowerer
             case NullableType opt:
                 var inner = ResolveLocalAliases(opt.Inner, aliases, binding)!;
                 return ReferenceEquals(inner, opt.Inner) ? node : opt with { Inner = inner };
+            case PointerType pointer:
+                var pointee = ResolveLocalAliases(pointer.Inner, aliases, binding)!;
+                return ReferenceEquals(pointee, pointer.Inner) ? node : pointer with { Inner = pointee };
             case ArrayType arr:
                 var element = ResolveLocalAliases(arr.Element, aliases, binding)!;
                 return ReferenceEquals(element, arr.Element) ? node : arr with { Element = element };
@@ -877,11 +880,11 @@ public static class ModuleLowerer
         var ffi = compilation.FindModule(["std", "ffi"])?.Members;
         bool Is(IrType t, string name) => t is IrStructType s && ffi?.LookupLocal(name) is TypeSymbol wanted
                                           && ReferenceEquals(typeTable.SymbolOfId(s.Type), wanted);
-        if (Is(type, "Ptr")) return new IrCForm(IrCKind.Pointer);
+        if (Is(type, "Ptr") || Is(type, "ReadPtr")) return new IrCForm(IrCKind.Pointer);
         if (Is(type, "CStr")) return new IrCForm(IrCKind.CString);
         if (type is IrOptionalType { Inner: var inner })
         {
-            if (Is(inner, "Ptr")) return new IrCForm(IrCKind.OptionalPointer);
+            if (Is(inner, "Ptr") || Is(inner, "ReadPtr")) return new IrCForm(IrCKind.OptionalPointer);
             if (Is(inner, "CStr")) return new IrCForm(IrCKind.OptionalCString);
             // an address that may be absent: only a C function's pointer crosses so, the checker's
             // table refusing every other optional integer

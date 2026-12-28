@@ -167,6 +167,7 @@ public sealed partial class Parser
     internal const int MaxNesting = 192;
 
     private int _depth;
+    private bool _namesPointers;
 
     /// <summary>
     /// Thrown when the bound is reached and caught in <c>ParseModule</c>, which reports it once.
@@ -515,6 +516,8 @@ public sealed partial class Parser
                 case TokenKind.Fn:
                 case TokenKind.LParen:
                 case TokenKind.RParen:
+                    break;
+                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(offset):
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
@@ -1281,6 +1284,8 @@ public sealed partial class Parser
                     break; // type-like, depth unchanged
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
+                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(i):
+                    break;
                 default: return -1; // ';', '{', a literal or an operator is no type argument
             }
             if (depth == 0) return i + 1; // closed cleanly
@@ -1985,6 +1990,8 @@ public sealed partial class Parser
                     or TokenKind.Fn or TokenKind.Arrow or TokenKind.Less or TokenKind.Greater
                     or TokenKind.Shr or TokenKind.IntLiteral:
                     break; // type-like
+                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(j):
+                    break;
                 default: return false; // ';', a literal or an operator is no lambda tail
             }
         }
@@ -2011,12 +2018,18 @@ public sealed partial class Parser
         // '?T', and since Lyric 5 '??T': an optional of an optional is
         // a type. The lexer hands '??' over as one token, the coalesce operator; in type
         // position it is two levels.
-        var qTok = _buffer.Current;
-        var levels = 0;
+        // '*T' and '*mut T' are prefixes beside '?', applied from the inside out as written.
+        List<(Token At, bool? Pointer)>? prefixes = null;
         while (true)
         {
-            if (_buffer.Match(TokenKind.Question)) levels++;
-            else if (_buffer.Match(TokenKind.QuestionQuestion)) levels += 2;
+            var at = _buffer.Current;
+            if (_buffer.Match(TokenKind.Question)) (prefixes ??= []).Add((at, null));
+            else if (_buffer.Match(TokenKind.QuestionQuestion)) { (prefixes ??= []).Add((at, null)); prefixes.Add((at, null)); }
+            else if (_buffer.Match(TokenKind.Star))
+            {
+                (prefixes ??= []).Add((at, _buffer.Match(TokenKind.Mut)));
+                _namesPointers = true;
+            }
             else break;
         }
 
@@ -2073,8 +2086,12 @@ public sealed partial class Parser
             type = new ThrowingType(type, thrown.Types, Span.Union(type.Span, thrown.Types is [.., var last] ? last.Span : thrown.Span));
         }
 
-        for (var i = 0; i < levels; i++)
-            type = new NullableType(type, Span.Union(qTok.Span, type.Span));
+        for (var i = (prefixes?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var (at, pointer) = prefixes![i];
+            var span = Span.Union(at.Span, type.Span);
+            type = pointer is { } mutable ? new PointerType(type, mutable, span) : new NullableType(type, span);
+        }
         return type;
     }
 
@@ -2149,7 +2166,20 @@ public sealed partial class Parser
     /// alone: <c>Coroutine&lt;int&gt; throws</c> before a ',', a ')' or an '=' throws anything.</summary>
     private bool StartsType() => _buffer.Current.TokenKind
         is TokenKind.Identifier or TokenKind.Fn or TokenKind.LParen or TokenKind.Question
-            or TokenKind.QuestionQuestion;
+            or TokenKind.QuestionQuestion or TokenKind.Star;
+
+    /// <summary>Whether a '*' or the 'mut' behind one at <paramref name="i"/> stands where a type
+    /// begins, so that a lookahead over a type may pass it. After a name or a number a '*' is a
+    /// multiplication.</summary>
+    private bool IsPointerMarkAt(int i)
+    {
+        var before = _buffer.Peek(i - 1).TokenKind;
+        return _buffer.Peek(i).TokenKind == TokenKind.Mut
+            ? before == TokenKind.Star
+            : before is TokenKind.Less or TokenKind.Comma or TokenKind.LParen or TokenKind.Star
+                or TokenKind.Question or TokenKind.QuestionQuestion or TokenKind.Mut or TokenKind.Arrow
+                or TokenKind.Colon;
+    }
 
     /// <param name="returned">Whether the type stands, without parentheses, where a 'throws'
     /// behind it is somebody else's: as the return type of a declaration, of a lambda or of a

@@ -523,6 +523,10 @@ public static class AstChildren
                 yield return n.Inner;
                 break;
 
+            case PointerType n:
+                yield return n.Inner;
+                break;
+
             case ThrowingType n:
                 yield return n.Inner;
                 foreach (var t in n.Thrown) yield return t;

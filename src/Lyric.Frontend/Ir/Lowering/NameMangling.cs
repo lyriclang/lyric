@@ -79,6 +79,7 @@ internal static class NameMangling
             ? named.Path[^1]
             : named.Path[^1] + "<" + string.Join(", ", named.TypeArguments.Select(Written)) + ">",
         NullableType option => "?" + Written(option.Inner),
+        PointerType pointer => (pointer.Mutable ? "*mut " : "*") + Written(pointer.Inner),
         ArrayType array => Written(array.Element) + "[]",
         TupleType tuple => "(" + string.Join(", ", tuple.Elements.Select(Written)) + ")",
         ThrowingType throwing => Written(throwing.Inner) + " throws",

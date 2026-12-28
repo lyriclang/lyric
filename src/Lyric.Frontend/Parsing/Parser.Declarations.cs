@@ -73,7 +73,8 @@ public sealed partial class Parser
         MarkUnparsed(decls);
 
         var end = decls.Count > 0 ? decls[^1].Span : (header?.Span ?? start);
-        return new Module(header, decls.ToArray(), Span.Union(start, end)) { Attributes = moduleAttributes };
+        return new Module(header, decls.ToArray(), Span.Union(start, end))
+            { Attributes = moduleAttributes, NamesPointers = _namesPointers };
     }
 
     /// <summary>

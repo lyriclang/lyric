@@ -352,8 +352,10 @@ internal sealed partial class InstanceTable
         ReferenceEquals(_compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal(name), symbol);
 
     private bool IsFfiPtrMember(FunctionSymbol method, string name) =>
-        _compilation?.FindModule(["std", "ffi"])?.Members.LookupLocal("Ptr") is TypeSymbol ptr
-        && ReferenceEquals(ptr.Members.LookupLocal(name), method);
+        _compilation is { } compilation
+        && ((bool[])[true, false]).Any(writes =>
+            PointerTypes.Definition(compilation, writes)?.Members.LookupLocal(name) is { } member
+            && ReferenceEquals(member, method));
 
     /// <summary>
     /// An operation that moves a value into or out of C's memory, held to what C holds at the

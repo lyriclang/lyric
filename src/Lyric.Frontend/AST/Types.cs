@@ -9,6 +9,10 @@ namespace Lyric.AST;
 public abstract record TypeNode(Span Span) : Node(Span);
 
 public sealed record NullableType(TypeNode Inner, Span Span) : TypeNode(Span);                         // ?T
+
+/// <summary><c>*T</c>, a raw pointer that reads, and <c>*mut T</c>, one that writes too. The star
+/// binds as <c>?</c> does: <c>*uint8[16]</c> points at an array.</summary>
+public sealed record PointerType(TypeNode Inner, bool Mutable, Span Span) : TypeNode(Span);
 /// <remarks><c>a.b.C&lt;...&gt;</c>. <see cref="NameSpan"/> is the LAST path segment — the name
 /// the type's symbol answers for; the segments before it qualify. INVALID (default) on the nodes
 /// <see cref="Lyric.Resolver.BuiltinTypes"/> synthesizes, which stand in no text.</remarks>
