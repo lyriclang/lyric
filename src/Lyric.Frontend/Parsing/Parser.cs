@@ -518,6 +518,8 @@ public sealed partial class Parser
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
+                case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
+                    break;
 
                 // Anything else cannot be a type, so the '<' was a comparison.
                 default:
@@ -1265,6 +1267,12 @@ public sealed partial class Parser
                    && _sm.Slice(_buffer.Peek(offset - 1).Span) is "extern"
                    && _buffer.Peek(offset + 1).TokenKind == TokenKind.Fn;
 
+    /// <summary>Whether the number at <paramref name="offset"/> stands whole between the
+    /// separators of an argument list, as the value in <c>Vec&lt;float32, 8&gt;</c>.</summary>
+    private bool IsValueArgumentAt(int offset) =>
+        _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma
+        && _buffer.Peek(offset + 1).TokenKind is TokenKind.Greater or TokenKind.Shr or TokenKind.Comma;
+
     private int SkipTypeArgs(int start)
     {
         var depth = 0;
@@ -1279,6 +1287,9 @@ public sealed partial class Parser
                     or TokenKind.LBracket or TokenKind.RBracket or TokenKind.Question
                     or TokenKind.LParen or TokenKind.RParen or TokenKind.Fn or TokenKind.Arrow:
                     break; // type-like, depth unchanged
+                // a value argument stands whole between the separators: 'Vec<float32, 8>'
+                case TokenKind.IntLiteral when IsValueArgumentAt(i):
+                    break;
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
                 default: return -1; // ';', '{', a literal or an operator is no type argument
@@ -2383,7 +2394,7 @@ public sealed partial class Parser
                 name = _sm.Slice(_buffer.Advance().Span).ToString();
                 _buffer.Advance();
             }
-            args.Add(ParseType());
+            args.Add(ParseTypeArgument());
             if (name is not null) written ??= new List<string?>(Enumerable.Repeat<string?>(null, args.Count - 1));
             written?.Add(name);
         } while (_buffer.Match(TokenKind.Comma)
@@ -2397,6 +2408,21 @@ public sealed partial class Parser
         closeSpan = _buffer.Expect(TokenKind.Greater, "LYR-PAR0009",
             $"expected '>' to close type arguments, got {Shown(_buffer.Current)}").Span;
         return args.ToArray();
+    }
+
+    /// <summary>A type, or the value of a value parameter.</summary>
+    private TypeNode ParseTypeArgument()
+    {
+        var current = _buffer.Current;
+        if (current.TokenKind == TokenKind.IntLiteral)
+        {
+            var (value, suffix) = LiteralDecoder.DecodeInt(_sm.Slice(current.Span), current.Span, _de);
+            _buffer.Advance();
+            return new ValueTypeNode(new IntLiteralExpr(value, suffix, current.Span), current.Span);
+        }
+
+        var type = ParseType();
+        return type is NamedType named ? named with { IsArgument = true } : type;
     }
 
     private (string Text, Span Span) ExpectMemberName(string after)

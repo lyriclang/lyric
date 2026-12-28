@@ -199,7 +199,10 @@ public static class TypeFacts
             case ArrayOf pa when actual is ArrayOf aa: return Match(pa.Element, aa.Element, map);
             case SliceOf ps when actual is SliceOf sa: return Match(ps.Element, sa.Element, map);
             // An inline array of the same length (the blocks synthesized per length).
-            case InlineArrayOf pi when actual is InlineArrayOf ai && pi.Length == ai.Length:
+            case InlineArrayOf { Param: { } lengthParam } sized when actual is InlineArrayOf { Param: null } concrete:
+                map[lengthParam] = new ValueArg(concrete.Length);
+                return Match(sized.Element, concrete.Element, map);
+            case InlineArrayOf pi when actual is InlineArrayOf ai && pi.Length == ai.Length && ReferenceEquals(pi.Param, ai.Param):
                 return Match(pi.Element, ai.Element, map);
             case Optional po when actual is Optional ao: return Match(po.Inner, ao.Inner, map);
             case TupleOf pt when actual is TupleOf at && pt.Elements.Length == at.Elements.Length:
@@ -236,7 +239,8 @@ public static class TypeFacts
                 && ga.Arguments.Zip(gb.Arguments).All(p => Overlaps(p.First, p.Second));
         if (a is ArrayOf xa && b is ArrayOf xb) return Overlaps(xa.Element, xb.Element);
         if (a is SliceOf sa && b is SliceOf sb) return Overlaps(sa.Element, sb.Element);
-        if (a is InlineArrayOf ia && b is InlineArrayOf ib) return ia.Length == ib.Length && Overlaps(ia.Element, ib.Element);
+        if (a is InlineArrayOf ia && b is InlineArrayOf ib)
+            return (ia.Param is not null || ib.Param is not null || ia.Length == ib.Length) && Overlaps(ia.Element, ib.Element);
         if (a is Optional oa && b is Optional ob) return Overlaps(oa.Inner, ob.Inner);
         if (a is TupleOf ta && b is TupleOf tb)
             return ta.Elements.Length == tb.Elements.Length && ta.Elements.Zip(tb.Elements).All(p => Overlaps(p.First, p.Second));
@@ -328,7 +332,9 @@ public static class TypeFacts
             case SliceOf s: return "Slice<" + Render(s.Element, name) + ">";
             case StringViewType: return "StringView";
             case InlineArrayOf ia:
-                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name)})" : Render(ia.Element, name)) + $"[{ia.Length}]";
+                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name)})" : Render(ia.Element, name))
+                       + $"[{ia.Param?.Name ?? ia.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
+            case ValueArg value: return value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case TupleOf tu:
                 return "(" + string.Join(", ", tu.Elements.Select((e, i) => tu.Labels?[i] is { } l ? l + ": " + Render(e, name) : Render(e, name))) + ")";
             case FnType f:

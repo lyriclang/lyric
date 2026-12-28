@@ -138,6 +138,8 @@ public sealed class Resolver
                 foreach (var child in AstChildren.Of(node)) pending.Push(child);
             }
         }
+        foreach (var (n, at) in _comp.ArgumentLengths)
+            if (!_comp.CachedInlineArrayLengths.Contains(n) && !lengths.ContainsKey(n)) lengths[n] = at;
         foreach (var (n, at) in lengths)
         {
             var text = $$"""
@@ -612,8 +614,12 @@ public sealed class Resolver
         for (var i = 0; i < generics.Length; i++)
         {
             var g = generics[i];
+            if (g.ValueType is { } value && value is not NamedType { Path: ["int"], TypeArguments.Length: 0 })
+                _de.Report("LYR-SEM0245", Severity.Error, value.Span, "a value parameter is an 'int'");
+            if (g.ValueType is not null && (g.Constraints.Length > 0 || g.Default is not null))
+                _de.Report("LYR-SEM0245", Severity.Error, g.Span, "a value parameter has no constraint and no default yet");
             result[i] = _pool is null ? new GenericParamSymbol(g.Name, g.Constraints, g)
-                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
+                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; old.UsedAsLength = false; });
         }
         return result;
     }
@@ -1449,13 +1455,32 @@ public sealed class Resolver
         return $"{head}<{string.Join(", ", args)}>";
     }
 
+    private static Symbol? ValueNamed(string[] path, SymbolTable scope)
+    {
+        var symbol = scope.Lookup(path[0]);
+        for (var i = 0; ; i++)
+        {
+            if (symbol is ImportBindingSymbol import) symbol = import.Target;
+            if (i == path.Length - 1) return symbol is GlobalSymbol ? symbol : null;
+            symbol = symbol switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(path[i + 1]),
+                TypeSymbol type => type.Members.LookupLocal(path[i + 1]),
+                _ => null,
+            };
+        }
+    }
+
     private void BindType(TypeNode type, SymbolTable scope)
     {
         switch (type)
         {
             case NamedType n:
                 var sym = ResolveTypePath(n, scope);
-                if (sym is null)
+                // 'Vec<wide>': an argument may name a value; whether it is a constant is the checker's
+                if (sym is null && n is { IsArgument: true, TypeArguments.Length: 0 } && ValueNamed(n.Path, scope) is { } value)
+                    _binding.Bind(n, value);
+                else if (sym is null)
                 {
                     var nameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
                     var near = TypeSuggestion(n, scope, nameAt);
@@ -1473,7 +1498,15 @@ public sealed class Resolver
                 foreach (var t in th.Thrown) BindType(t, scope);
                 break;
             case FieldTypeByInfo byInfo: BindType(byInfo.Owner, scope); break; // the field is the round's
-            case ArrayType a: BindType(a.Element, scope); break;
+            case ArrayType a:
+                BindType(a.Element, scope);
+                // 'T[N]' of a value parameter: known before any type of the signature is read
+                if (a.LengthName is { Path: [var length] } && scope.Lookup(length) is GenericParamSymbol { ValueType: not null } parameter)
+                {
+                    parameter.UsedAsLength = true;
+                    _binding.Bind(a, parameter);
+                }
+                break;
             case TupleType t: foreach (var e in t.Elements) BindType(e, scope); break;
             case FunctionType f:
                 foreach (var p in f.Parameters) BindType(p, scope);

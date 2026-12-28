@@ -262,6 +262,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
 | `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |
+| `Compilation` | `ArgumentLengths` | Program | | `ConstantLengths` → `SynthesizeInlineArrays` |
 | `Compilation` | `PendingLengths`, `ComputedConstants` | Program | | `ConstantLengths` → `LengthRound` and the check after the sites; a compilation with computed lengths takes no edit in place |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |

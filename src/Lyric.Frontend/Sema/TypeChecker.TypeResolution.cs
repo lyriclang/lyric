@@ -98,7 +98,12 @@ public sealed partial class TypeChecker
     {
         switch (node)
         {
+            case ValueTypeNode { Value: IntLiteralExpr literal }:
+                if (literal.Suffix is not null || literal.Value > long.MaxValue)
+                    return Report(node.Span, "LYR-SEM0245", "a value argument is an 'int'");
+                return new ValueArg((long)literal.Value);
             case NamedType n:
+                if (ConstantArgument(n, scope) is { } constantValue) return constantValue;
                 // The placeholder stands only where an inference fills it — the type arguments of
                 // a call, an initializer, an instantiated function — and those sites take it
                 // before resolving. 'let x: List<_> = …' is not among them (a binding's
@@ -138,6 +143,8 @@ public sealed partial class TypeChecker
                 if (n.Path is ["Self"] && n.TypeArguments.Length == 0 && sym is TypeSymbol { Generics.Length: > 0 } selfType)
                     return new GenericInstance(selfType, selfType.Generics.Select(g => (LyrType)new TypeParamType(g)).ToArray());
                 // 'Self' of a default set in place for a conformer is the conformer
+                if (sym is GenericParamSymbol { ValueType: not null } && !n.IsArgument)
+                    return Report(nNameAt, "LYR-SEM0245", $"'{sym.Name}' is a value parameter, no type");
                 if (sym is GenericParamSymbol gp)
                     return _selfAs is { } selfAs && ReferenceEquals(selfAs.Param, gp) ? selfAs.Type : new TypeParamType(gp);
                 if (ReferenceEquals(sym, _slice)) // Slice<T> becomes the internal SliceOf
@@ -238,6 +245,11 @@ public sealed partial class TypeChecker
                     _result.BindRef(ia, named.Symbol as Symbol ?? head);
                 }
                 return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            case ArrayType { LengthName.Path: [var parameterName] } sized
+                    when (_binding.Resolve(sized) ?? scope.Lookup(parameterName)) is GenericParamSymbol { ValueType: not null } parameter:
+                parameter.UsedAsLength = true;
+                _result.BindRef(sized, parameter);
+                return new InlineArrayOf(ResolveType(sized.Element, scope), 0, parameter);
             case ArrayType a: return new ArrayOf(ResolveType(a.Element, scope));
             case TupleType t: return new TupleOf(t.Elements.Select(e => ResolveType(e, scope)).ToArray()) { Labels = t.Labels };
             case FunctionType f:

@@ -2740,6 +2740,11 @@ internal sealed class FunctionLowerer
                 return closure;
             }
 
+            // a value parameter: the instance says which number it stands for
+            if (meant is GenericParamSymbol { ValueType: not null } value
+                && _substitution.TryGetValue(value, out var given) && given is ValueArg number)
+                return IntConstant(number.Value, expr.Span);
+
             throw NotSupported($"reference to '{expr.Name}' (only parameters, locals and constants)",
                 expr.Span);
         }
@@ -9353,7 +9358,9 @@ internal sealed class FunctionLowerer
         TypeParamType p when _substitution.TryGetValue(p.Param, out var bound) => bound,
         ArrayOf a => new ArrayOf(SubstituteType(a.Element)),
         SliceOf s => new SliceOf(SubstituteType(s.Element)),
-        InlineArrayOf ia => new InlineArrayOf(SubstituteType(ia.Element), ia.Length),
+        InlineArrayOf { Param: { } length } ia when _substitution.TryGetValue(length, out var given) && given is ValueArg value
+            => new InlineArrayOf(SubstituteType(ia.Element), (int)value.Value),
+        InlineArrayOf ia => ia with { Element = SubstituteType(ia.Element) },
         RangeOf r => new RangeOf(SubstituteType(r.Element)),
         Optional o => new Optional(SubstituteType(o.Inner)),
         Sema.TupleOf t => new Sema.TupleOf(t.Elements.Select(SubstituteType).ToArray()) { Labels = t.Labels },

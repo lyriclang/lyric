@@ -344,7 +344,7 @@ public static class ModuleFingerprint
 
         private string GenericsText(GenericParam[] generics) =>
             !Has(FingerprintFactors.Generics) || generics.Length == 0 ? ""
-            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
+            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.ValueType is { } vt ? ": const " + Type(vt) : "") + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
 
         private void Attributes(AttributeNode[] attributes, string at)
         {
@@ -375,6 +375,7 @@ public static class ModuleFingerprint
         private string Type(TypeNode node) => node switch
         {
             NamedType n => NamedTypeText(n),
+            ValueTypeNode n => Structure(n.Value),
             NullableType n => "?" + Type(n.Inner),
             ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
             ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",

@@ -331,6 +331,7 @@ public sealed partial class TypeChecker
             // A type or module name is not a value. As a member TARGET it is legitimate all the same,
             // so no immediate error here; CheckExpr reports it where a value is needed.
             TypeSymbol ts => TypeAsNonValue(ts, id.Span),
+            GenericParamSymbol { ValueType: not null } => LyrType.Int,
             GenericParamSymbol gp => new NonValueType(gp, "type parameter"),
             ModuleSymbol ms => new NonValueType(ms, "module"),
 

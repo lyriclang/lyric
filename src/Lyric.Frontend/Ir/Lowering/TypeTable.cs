@@ -21,7 +21,7 @@ namespace Lyric.Ir.Lowering;
 /// object — it has to be declaration order, and only the AST list guarantees that. A symbol table is a
 /// map, and relying on its enumeration order would hang a layout on an implementation detail.</para>
 /// </summary>
-internal sealed class TypeTable
+internal sealed partial class TypeTable
 {
     private readonly Dictionary<TypeSymbol, TypeId> _assigned = new(ReferenceEqualityComparer.Instance);
     private readonly List<IrTypeDef> _defs = new();
@@ -1246,6 +1246,8 @@ internal sealed class TypeTable
     {
         // T[]. There is no size in the type: the length is a property of the value, and the
         // parser refuses a written one (LYR-PAR0043).
+        if (node is ArrayType sized && ValueLength(sized) is { } counted)
+            return new IrInlineArrayType(ValueOf(Lower(sized.Element, sized.Element.Span)), counted);
         if (node is ArrayType { Length: { } n } inline)
             return new IrInlineArrayType(ValueOf(Lower(inline.Element, inline.Element.Span)), n);
         if (node is ArrayType array)
@@ -1554,6 +1556,8 @@ internal sealed class TypeTable
 
     private LyrType Resolve(TypeNode node, Core.Span span, SymbolTable? fallbackScope = null)
     {
+        if (ValueArgument(node) is { } value) return value;
+
         // A generic alias, as in Lower.
         if (node is NamedType aliasUse && GenericAliasOf(aliasUse, fallbackScope) is { Declaration: TypeAliasDecl generalized } aliasSymbol)
             using (PushSubstitution(AliasArguments(aliasSymbol, aliasUse, span)))
@@ -1632,6 +1636,8 @@ internal sealed class TypeTable
                     WithDefaults(generictype, generic.TypeArguments.Select(argument => Resolve(argument, span, fallbackScope)).ToList(), span).ToArray());
         }
 
+        if (node is ArrayType sized && ValueLength(sized) is { } counted)
+            return new InlineArrayOf(Resolve(sized.Element, span, fallbackScope), counted);
         if (node is ArrayType { Length: { } n } inline) return new InlineArrayOf(Resolve(inline.Element, span, fallbackScope), n);
         if (node is ArrayType array) return new ArrayOf(Resolve(array.Element, span, fallbackScope));
         if (node is NullableType option) return new Optional(Resolve(option.Inner, span, fallbackScope));

@@ -563,7 +563,9 @@ public sealed class AstFormatter
     {
         if (generics.Length == 0) return Doc.Nil;
 
-        var parts = generics.Select(g => Doc.Of(g.Constraints.Length == 0
+        var parts = generics.Select(g => Doc.Of(g.ValueType is { } value
+            ? Doc.Of(Doc.From($"const {g.Name}: "), TypeDoc(value))
+            : g.Constraints.Length == 0
             ? Doc.From(g.Name)
             : Doc.Of(Doc.From($"{g.Name} :: "), BoundsDoc(g.Constraints, null, g.ConstraintsBracketed)),
             g.Default is { } fallback ? Doc.Of(Doc.From(" = "), TypeDoc(fallback)) : Doc.Nil));
@@ -1684,6 +1686,7 @@ public sealed class AstFormatter
     {
         NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames)),
         NullableType n => Doc.Of(Doc.From("?"), TypeDoc(n.Inner)),
+        ValueTypeNode v => Src(v.Span),
         FieldTypeByInfo n => Doc.Of(TypeDoc(n.Owner), Doc.From(".[" + n.Info + "]")),
         ThrowingType n => Doc.Of(TypeDoc(n.Inner), ThrowsDoc(new ThrowsClause(n.Thrown, n.Span))),
         // '(?T)[]', '(fn(..) -> R)[]' and '(Task<T> throws E)[]': without the parentheses the

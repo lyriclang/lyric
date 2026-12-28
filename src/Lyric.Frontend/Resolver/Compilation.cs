@@ -918,6 +918,10 @@ public sealed class Compilation
     /// <summary>Whether any module writes a length by a name.</summary>
     internal bool HasNamedLengths { get; set; }
 
+    /// <summary>The numbers written as value arguments, each with the first place that writes it:
+    /// an inline array of that length needs its blocks.</summary>
+    internal Dictionary<int, Span> ArgumentLengths { get; } = new();
+
     /// <summary>The values the compiler computed for constants a length names, before this
     /// compilation of the same sources.</summary>
     public IReadOnlyDictionary<LengthKey, ComputedLength> KnownLengths { get; init; } =

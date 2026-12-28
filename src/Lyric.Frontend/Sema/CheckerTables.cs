@@ -190,6 +190,7 @@ public static class CheckerTables
         new("Compilation", "KnownLengths", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "PendingLengths", TableClass.Program, false, "the lengths whose constant has still to be computed, written by ConstantLengths; a compilation with any is checked whole again, never edited in place."),
         new("Compilation", "ComputedConstants", TableClass.Program, false, "the constants a length took a computed value from, written by ConstantLengths, compared after the sites are evaluated; no edit is taken in place where it is filled."),
+        new("Compilation", "ArgumentLengths", TableClass.Program, false, "written by ConstantLengths, read by the resolver's synthesis of the T[N] blocks, which it feeds beside the written lengths."),
         new("Compilation", "_preludeSources", TableClass.Cache, false, "computed once from the prelude's imports, lazily, never invalidated."),
         new("Compilation", "DependencyTable", TableClass.Cache, false, "what each module's check depends on, kept by an edit taken in place and made again (IncrementalCheck Renew) for the modules it checked and those whose list holds one of them; null until first wanted."),
         new("Compilation", "_asked", TableClass.Cache, false, "dedup of loader questions inside one load run."),
