@@ -219,4 +219,79 @@ public class CNameTests
         Assert.Contains("lyr_g_app_a_count", c);
         Assert.Contains("lyr_g_app_b_count", c);
     }
+
+    // ─── no program takes a name of another's ──────────────────────────────
+
+    /// <summary>A module called like a part of the runtime: a function was <c>lyr_run_main</c>,
+    /// <c>lyr_str_cmp</c>, … in C, names the runtime has, and the C compiler refused the program.
+    /// A program of one file is the module the file names.</summary>
+    [Theory]
+    [InlineData("str", "cmp")]
+    [InlineData("coro", "set_transfer")]
+    [InlineData("gc", "add_globals")]
+    public void A_file_called_like_a_part_of_the_runtime_builds(string module, string function)
+    {
+        var dir = Package(($"{module}.lyr", $"fn {function}(): int {{ return 7; }}\n\n"
+            + $"fn main(): void {{ assert({function}() == 7); }}\n"));
+        var (exit, _, error) = Run("run", Path.Combine(dir, $"{module}.lyr"));
+
+        Assert.True(exit == 0, error);
+    }
+
+    /// <summary>With nothing else in it: <c>main</c> of <c>run.lyr</c> was <c>lyr_run_main</c>.</summary>
+    [Fact]
+    public void A_file_called_run_builds()
+    {
+        var dir = Package(("run.lyr", "fn main(): void {}\n"));
+        var (exit, _, error) = Run("run", Path.Combine(dir, "run.lyr"));
+
+        Assert.True(exit == 0, error);
+    }
+
+    /// <summary>A package's name stands in front of its modules': <c>task</c> in the main module of
+    /// a package <c>run</c> was <c>lyr_run_main_task</c>.</summary>
+    [Fact]
+    public void A_package_called_run_builds()
+    {
+        var dir = Package(("lyric.toml", "[package]\nname = \"run\"\nversion = \"0.1.0\"\n"), ("src/main.lyr", """
+            fn task(): int { return 7; }
+            fn main(): void { assert(task() == 7); }
+            """));
+        var (exit, _, error) = Run("run", "-C", dir);
+
+        Assert.True(exit == 0, error);
+    }
+
+    /// <summary>A dot and an underscore were one <c>_</c> in C: <c>c</c> of a module <c>a_b</c> and
+    /// <c>b_c</c> of a module <c>a</c> were one function, two types of such names one struct, and
+    /// two bindings one variable.</summary>
+    [Fact]
+    public void A_dot_and_an_underscore_stay_two_in_C()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/a_b.lyr", "pub struct T { pub n: int }\npub let g: int = 1;\npub fn c(): int { return T { n = 2 }.n + g; }\n"),
+            ("src/a.lyr", "pub struct b_T { pub n: int }\npub let b_g: int = 10;\npub fn b_c(): int { return b_T { n = 20 }.n + b_g; }\n"),
+            ("src/main.lyr", "import std.io { println };\nimport app.a;\nimport app.a_b;\n\n"
+                + "fn main(): void { println(f\"{a_b.c()} {a.b_c()}\"); }\n"));
+
+        Assert.Equal("3 30\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>Every function of a program is <c>lyr__…</c> in C, and what the emitter names for
+    /// itself begins with one of a few prefixes: the runtime may have no name that begins so.</summary>
+    [Fact]
+    public void The_runtime_has_no_name_that_begins_as_a_program_s_do()
+    {
+        var runtime = Path.Combine(Path.GetDirectoryName(TestCompiler.Stdlib)!, "runtime");
+        var files = new[] { "src", "include" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(runtime, d), "*.[ch]", SearchOption.AllDirectories));
+        var generated = new Regex(@"\blyr_(_|g_|ty_|desc_ty_|desc_arr_|desc_box_|desc_coro_|vt_|itab_|ifid_|box_|opt_|slice_|inl\d|fn_|coenv_|corun_|thunk_|cb_|cbc_|refmap_|c_|xf_|xb_)\w+");
+        var taken = files.SelectMany(f => generated.Matches(File.ReadAllText(f)).Select(m => $"{Path.GetFileName(f)}: {m.Value}"))
+            // trace.c reads the program's names back, and writes one as its example
+            .Where(n => !n.StartsWith("trace.c: lyr__app_main", StringComparison.Ordinal));
+
+        Assert.Empty(taken);
+        Assert.Equal("lyr__app_main_do_0it", CEmitter.FunctionName("app.main.do_it"));
+        Assert.NotEqual(CEmitter.FunctionName("a_b.c"), CEmitter.FunctionName("a.b_c"));
+    }
 }
+

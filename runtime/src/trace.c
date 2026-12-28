@@ -444,6 +444,23 @@ LYR_PRINTF(4, 5) static size_t append(char *out, size_t capacity, size_t used, c
     return used + ((size_t)n < capacity - used ? (size_t)n : capacity - used - 1);
 }
 
+/* A Lyric function's symbol as the trace shows it: 'lyr__app_main_do_0it' is written
+ * 'lyr_app_main_do_it'. The emitter writes an underscore of a name as '_0', the hash of a name
+ * C cannot spell behind '_1', and '_2' for a dot or such a character in front of 0, 1 or 2. */
+static const char *shown_name(const char *symbol, char *shown, size_t capacity) {
+    if (!starts_with(symbol, "lyr__")) return symbol;
+    size_t used = 0;
+    const char *at = symbol + strlen("lyr__");
+    for (const char *p = "lyr_"; *p && used + 1 < capacity; p++) shown[used++] = *p;
+    while (*at && used + 1 < capacity) {
+        shown[used++] = *at;
+        at += *at == '_' && at[1] >= '0' && at[1] <= '2' ? 2 : 1;
+    }
+    if (*at) return symbol;
+    shown[used] = '\0';
+    return shown;
+}
+
 static size_t note_repeats(char *out, size_t capacity, size_t used, int repeats) {
     if (repeats == 0) return used;
     return append(out, capacity, used, "    ... the frame above repeats %d more time%s\n", repeats, repeats == 1 ? "" : "s");
@@ -553,10 +570,12 @@ static size_t emit(char *out, size_t capacity, uintptr_t fault_pc) {
         }
         used = note_repeats(out, capacity, used, repeats);
         repeats = 0;
-        if (frame->function && frame->file) {
-            used = append(out, capacity, used, "    at %s (%s:%d)\n", frame->function, frame->file, frame->line);
-        } else if (frame->function) {
-            used = append(out, capacity, used, "    at %s\n", frame->function);
+        char shown[1024];
+        const char *function = frame->function ? shown_name(frame->function, shown, sizeof shown) : NULL;
+        if (function && frame->file) {
+            used = append(out, capacity, used, "    at %s (%s:%d)\n", function, frame->file, frame->line);
+        } else if (function) {
+            used = append(out, capacity, used, "    at %s\n", function);
         } else {
             used = append(out, capacity, used, "    at 0x%llx\n", (unsigned long long)frame->pc);
         }
