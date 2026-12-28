@@ -107,7 +107,7 @@ public static class Pipeline
 
     private static ScriptSource SourceOf(Project project) =>
         project.EntryText is { } text
-            ? ScriptSource.FromText(project.Module, text)
+            ? ScriptSource.FromText(project.Module, text, project.EntryPath)
             : ScriptSource.FromDisk(project.Source, project.Module);
 
     private static CompilerOptions OptionsFor(Project project, BuildProfile? profile, Target? target)
