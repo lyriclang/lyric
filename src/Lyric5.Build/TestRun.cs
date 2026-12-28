@@ -172,34 +172,47 @@ public static partial class TestRun
     public static string? RunDocTest(Project project, DocTest test, BuildProfile profile, Target target, CCompiler compiler,
         string version, int timeout = 60)
     {
-        var program = project with { EntryText = test.Program };
-        var said = new StringWriter();
-        // the build's findings are the doc-test's to read, as plain text — not the run's to report,
-        // nor events of the JSON form
-        var style = Lyric.Core.Rendering.RenderStyle.Current;
-        Lyric.Core.Rendering.RenderStyle.Current = style with { Events = null, Color = false };
-        int exit;
-        string? built;
-        try { (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version) { Prune = false }, said); }
-        finally { Lyric.Core.Rendering.RenderStyle.Current = style; }
+        (int Exit, string? Built, string Said) Build(Project program)
+        {
+            var said = new StringWriter();
+            // the build's findings are the doc-test's to read, as plain text — not the run's to
+            // report, nor events of the JSON form
+            var style = Lyric.Core.Rendering.RenderStyle.Current;
+            Lyric.Core.Rendering.RenderStyle.Current = style with { Events = null, Color = false };
+            try
+            {
+                var (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version) { Prune = false }, said);
+                return (exit, built, said.ToString());
+            }
+            finally { Lyric.Core.Rendering.RenderStyle.Current = style; }
+        }
+        var (exit, built, said) = Build(project with { EntryText = test.Program });
+        // what a failure shows of the build names the source file: the same program laid out in
+        // it, built again for its findings alone
+        string Placed()
+        {
+            var source = Path.GetFullPath(Path.Combine(project.Manifest?.Root ?? project.Root, test.File));
+            var again = Build(project with { EntryText = test.InPlace, EntryPath = source });
+            return again.Exit != 0 ? again.Said : said;
+        }
         var snippet = test.Snippet;
         if (snippet.Kind == SnippetKind.Ignore) return null;
         if (snippet.Kind == SnippetKind.CompileFail)
         {
-            var codes = ErrorCode().Matches(said.ToString()).Select(m => m.Groups["code"].Value).Distinct().ToList();
+            var codes = ErrorCode().Matches(said).Select(m => m.Groups["code"].Value).Distinct().ToList();
             if (exit == 0) return $"it builds; it should fail with {snippet.Error}";
-            if (!codes.SequenceEqual([snippet.Error!])) return $"it should fail with {snippet.Error} alone; the build said:\n{said}";
+            if (!codes.SequenceEqual([snippet.Error!])) return $"it should fail with {snippet.Error} alone; the build said:\n{Placed()}";
             if (snippet.Output is { } expected)
             {
                 // the place as the Book writes it, whatever file the program was built from
-                var text = Place().Replace(said.ToString().Replace("\r\n", "\n"), "--> src/main.lyr:${at}").TrimEnd('\n') + "\n";
+                var text = Place().Replace(said.Replace("\r\n", "\n"), "--> src/main.lyr:${at}").TrimEnd('\n') + "\n";
                 if (!expected.Contains(":::", StringComparison.Ordinal))
                     text = StripStdlibSecondary(text);
                 if (expected != text) return $"the diagnostic block says\n{expected}the build said\n{text}";
             }
             return null;
         }
-        if (exit != 0 || built is null) return $"it does not build:\n{said}";
+        if (exit != 0 || built is null) return $"it does not build:\n{Placed()}";
         if (snippet.Kind == SnippetKind.NoRun) return null;
         ProcessRunner.Result ran;
         try
@@ -258,6 +271,8 @@ public static partial class TestRun
             complained = line => events.Output("stderr", line);
             environment["LYRIC_TEST_FORMAT"] = "json";
         }
+        // the discovery's heap, where this build was up to date and gave nothing back itself
+        FrontEndMemory.Release();
         if (!restarts) return ProcessRunner.Stream(built, [], said, complained, at, environment);
 
         var state = Path.Combine(Path.GetTempPath(), $"lyric-test-{Guid.NewGuid():n}.state");

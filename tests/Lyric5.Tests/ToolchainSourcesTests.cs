@@ -322,6 +322,29 @@ public class ToolchainSourcesTests
     }
 
     [Fact]
+    public void A_version_without_the_archive_of_a_system_is_an_index_that_system_reads_and_takes_the_newest_that_has_one()
+    {
+        var all = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip", "lyric-5.0.0-dev.3-abc-osx-arm64.tar.gz", "lyric-5.0.0-dev.3-abc-osx-x64.tar.gz");
+        var withoutMac = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.4-abc-win-x64.zip", "lyric-5.0.0-dev.4-abc-linux-arm64.tar.gz");
+        var first = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(all, "5.0.0-dev.20261105+aaaaaaa", "2026-11-05"), 10, keep: 10);
+        // the newest was made for two systems and the Mac's archive has not followed: what is written is read as any index is
+        var read = ChannelIndex.Parse(ChannelIndex.Next(first, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(withoutMac, "5.0.0-dev.20261106+bbbbbbb", "2026-11-06"), 20, keep: 10).ToJson());
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", read.Newest!.Version);
+
+        var (usable, waiting) = read.For("aarch64-macos");
+        Assert.Equal("5.0.0-dev.20261105+aaaaaaa", usable!.Version);
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", waiting!.Version);
+        // the other systems take the newest, and wait for nothing
+        var (linux, linuxWaiting) = read.For("x86_64-linux-gnu");
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", linux!.Version);
+        Assert.Null(linuxWaiting);
+        // a system no version has an archive for has none to take, and the newest is what it waits for
+        var (none, noneWaiting) = read.For("riscv64-linux-gnu");
+        Assert.Null(none);
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", noneWaiting!.Version);
+    }
+
+    [Fact]
     public void The_next_index_puts_the_new_version_first_and_keeps_as_many_as_asked()
     {
         var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip", "lyric-5.0.0-dev.3-abc-win-x64.zip.minisig", "SHA256SUMS");
