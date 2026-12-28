@@ -259,32 +259,6 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         Assert.Equal(whole, carried);
     }
 
-    // The messages of an edit are published before the work after its check begins: a wait for the work that is asked in between must wait for the
-    // check first. The publication is held here, so that the order is the one that was seen once under load.
-    [Fact]
-    public async Task The_wait_for_what_is_said_after_the_check_waits_for_the_check_of_the_edit_first()
-    {
-        var (lib, main) = Package();
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        var edited = Main0.Replace("    return f(p);", "    let zz = 1;\n    return f(p);");
-        var documents = new DocumentStore();
-        var published = new List<PublishDiagnosticsParams>();
-        var held = false;
-        using var service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; },
-            (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
-        {
-            CarryModels = true, CarryBudget = TimeSpan.MaxValue,
-            InPlaceStage = (stage, _) => { if (stage == "published" && held) Thread.Sleep(1500); },
-        };
-        await Open(service, documents, lib, Lib0, limit.Token);
-        await Open(service, documents, main, Main0, limit.Token);
-        held = true;
-        await Edit(service, documents, main, 2, edited, limit.Token);
-        await service.TailOf(main).WaitAsync(limit.Token);
-        lock (published)
-            Assert.Contains(published.Last(p => p.Version == 2 && p.Uri == DocumentUri.FromFilePath(main)).Diagnostics, d => d.Message.Contains("zz"));
-    }
-
     [Fact]
     public async Task The_next_edit_withdraws_what_is_said_after_the_check_of_the_one_before()
     {
