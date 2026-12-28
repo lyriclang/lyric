@@ -91,6 +91,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>One type stands bare, several stand in brackets — the list rule: <code>throws E</code>, <code>throws [A, B]</code>, <code>catch (e in [A, B])</code>. An empty list names nothing: the bare <code>throws</code> already means <code>Error</code>, <code>catch (e)</code> already takes everything, and <code>_</code> already matches everything.</p>
 <p>Put the types in brackets, or write the bare form.</p>
+<p>Types joined by <code>|</code> are the same mistake: <code>throws [A, B]</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">enum</span> <span class="ty">A</span> :: [<span class="ty">Error</span>] { <span class="ty">X</span>; <span class="kw">fn</span> message(): <span class="ty">string</span> { <span class="kw">return</span> <span class="str">"a"</span>; } }
 <span class="kw">enum</span> <span class="ty">B</span> :: [<span class="ty">Error</span>] { <span class="ty">Y</span>; <span class="kw">fn</span> message(): <span class="ty">string</span> { <span class="kw">return</span> <span class="str">"b"</span>; } }

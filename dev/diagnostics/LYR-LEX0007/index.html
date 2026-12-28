@@ -46,6 +46,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>The escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\0</code>, <code>\\</code>, <code>\&quot;</code>, <code>\'</code> and <code>\u{…}</code>, which names a character by its scalar value; <code>\xNN</code> writes a byte and belongs to a byte string. Any other letter after the backslash is no escape.</p>
 <p>Write one of the escapes, or a raw string <code>r&quot;…&quot;</code> when the backslash is meant as itself.</p>
+<p>A brace is written <code>{{</code> or <code>}}</code> in an f-string, and as it is in any other string.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric">fn main(): void {
     let s = "tab\q";

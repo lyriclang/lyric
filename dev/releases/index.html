@@ -165,7 +165,9 @@ measured on the benchmarks (every program within 6 % of the old time in both dir
 <li><p><strong><code>lyric dap</code> says when lldb-dap ends instead of leaving the editor waiting (lyric#838):</strong> an lldb-dap
 that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
 toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
-answered with why (the exit of lldb-dap) and the session is ended.</p>
+answered with why (the exit of lldb-dap) and the session is ended. The same holds where
+its output cannot be read (a message cut off, or bytes that are none): the adapter says so, stops it and
+ends the session, where before it said nothing.</p>
 </li>
 <li><p><strong>Two builds in one process no longer share their status and C-build state</strong> (lyric#801, lyric#876): the status lines' writer, times and counters, and <code>-v</code>, <code>-j</code> and <code>--no-cache</code>, belong to the build's own flow of execution instead of static fields. The summary of a build could throw <code>Collection was modified</code> (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (<code>u0.c</code>) said its <code>Compiled</code> line into the verbose build of <code>DriverTests</code>, and one build's <code>--no-cache</code> made a concurrent build compile everything again.</p>
 </li>
@@ -337,6 +339,11 @@ took a type its <code>Debug</code> without a word or failed in synthesized code.
 </li>
 <li><p><strong>A missing member behind <code>?.</code> is said once:</strong> <code>seed?.debug()</code> on a type without <code>debug</code> also reported
 <code>'?&lt;error&gt;' is not callable</code> (<code>LYR-SEM0013</code>). Only the missing member (<code>LYR-SEM0012</code>) is reported now.</p>
+</li>
+<li><p>A spelling of another language, or a near miss of Lyric's own, is one message that names the right
+form, where it was a row of errors that followed from each other: <code>throws A | B</code>, <code>int[size]</code>,
+<code>[uint8; 47]</code>, <code>x as float &lt; y</code>, <code>try! { … }</code>, <code>E.M { … }</code> in a block's last place, <code>extern fn</code>
+and <code>@Foreign</code> outside the standard library, and <code>\{</code> in a string.</p>
 </li>
 <li><p><strong>Every <code>--filter</code> counts:</strong> <code>lyric test -f a -f b</code> ran only the tests of the last one, without a
 word about the first; so did <code>lyric bench</code>. Both now run what any filter names.</p>
