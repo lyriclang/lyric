@@ -139,7 +139,7 @@ public static class IncrementalCheck
         }
 
         // the passes that read the whole program, for the modules that were checked again
-        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings);
+        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings, checkedModules);
         return new(types, checkedModules.Count, total, null, said);
     }
 
@@ -181,11 +181,25 @@ public static class IncrementalCheck
         string toolchain, bool kept) =>
         kept ? compilation.DependencyTable ??= ReverseDependencies(compilation, binding, types, toolchain, null) : ReverseDependencies(compilation, binding, types, toolchain, null);
 
+    /// <summary>What each module's check depends on, made from the model as it stands and not kept: for an editor that makes it after it opened a
+    /// package, under a read lease, so that the first edit does not (it stops at its next module when <paramref name="cancellation"/> is). It is
+    /// put in the model by <see cref="KeepDependencies"/> under the write lease.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> MakeDependencies(Compilation compilation, BindingResult binding, TypeResult types,
+        string toolchain, CancellationToken cancellation) => ReverseDependencies(compilation, binding, types, toolchain, null, cancellation);
+
+    /// <summary>Puts what <see cref="MakeDependencies"/> made in the model, unless the model has a table already.</summary>
+    public static void KeepDependencies(Compilation compilation, IReadOnlyDictionary<string, IReadOnlyCollection<string>> table) =>
+        compilation.DependencyTable ??= new Dictionary<string, IReadOnlyCollection<string>>(table);
+
     private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
-        TypeResult types, string toolchain, ISet<string>? only)
+        TypeResult types, string toolchain, ISet<string>? only, CancellationToken cancellation = default)
     {
         var bound = ModuleFingerprint.BoundModules(compilation, binding, only);
         return compilation.Modules.Where(m => only is null || only.Contains(m.FullName))
-            .ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]));
+            .ToDictionary(m => m.FullName, m =>
+            {
+                cancellation.ThrowIfCancellationRequested();
+                return ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]);
+            });
     }
 }
