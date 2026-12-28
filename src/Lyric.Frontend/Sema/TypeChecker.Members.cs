@@ -722,6 +722,14 @@ public sealed partial class TypeChecker
         return ImportSite.Import(_comp.Sources, _comp.AstOf(current), module, Applicability.Safe);
     }
 
+    /// <summary>The import a function of <c>std.core</c> needs that the preamble does not bind, as
+    /// <c>arrayOf</c>; <c>null</c> for a name it has no public function of.</summary>
+    private DiagnosticNote? CoreImport(string name) =>
+        _comp.FindModule(["std", "core"])?.Members.LookupLocal(name) is FunctionSymbol found
+        && _currentModule is { } from && _comp.Visible(found, from) && ImportFix($"std.core {{ {name} }}") is { } write
+            ? DiagnosticNote.Suggest($"write 'import std.core {{ {name} }};'", write)
+            : null;
+
     private DiagnosticNote? ImportNote(string? module) =>
         module is not null && ImportFix(module) is { } write ? DiagnosticNote.Suggest($"write 'import {module};'", write) : null;
 

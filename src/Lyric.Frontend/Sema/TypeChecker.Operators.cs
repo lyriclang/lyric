@@ -411,10 +411,13 @@ public sealed partial class TypeChecker
                 return;
             }
 
+            DiagnosticNote[] identity = _identity is not null && TypeFacts.KindOf(l) == TypeSymbolKind.Class
+                ? [DiagnosticNote.Help("where the question is whether it is the same object, declare the class with ':: [Identity]'")]
+                : [];
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op}' is not defined for '{TypeFacts.Display(l)}' — equality comes from "
                 + $"'Equatable': declare the type with ':: [Equatable]' "
-                + $"and a 'fn equals(o: {TypeFacts.Display(l)}): bool'");
+                + $"and a 'fn equals(o: {TypeFacts.Display(l)}): bool'", identity);
             return;
         }
 
@@ -704,7 +707,8 @@ public sealed partial class TypeChecker
                     $"'[x] * n' with an element of type '{TypeFacts.Display(la.Element)}', which "
                     + (MentionsTypeParam(la.Element) ? "an instance may make an object" : "is or holds an object")
                     + ", clones every slot — declare the element type with ':: [Clone]', or build "
-                    + "the array with 'arrayOf(n, (i) => …)'");
+                    + "the array with std.core's 'arrayOf(n, (i) => …)'",
+                    scope.Lookup("arrayOf") is null ? CoreImport("arrayOf") : null);
             return DesugarToFreeCall(b, "repeatArray", scope, b.Left, b.Right);
         }
         return DesugarArithmetic(b, l, r, scope, _mul, "mul", "*") ?? BadBinary(b, l, r);
