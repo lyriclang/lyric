@@ -290,6 +290,8 @@ second copy of every object in its global cache.</p>
 </li>
 <li><p><strong>An edit of <code>pub import</code> is checked whole:</strong> an edit that changes which modules a module passes on with <code>pub import</code> was taken in place in the editor and left the importers' names as they were; the program is now checked whole for it.</p>
 </li>
+<li><p><strong>Rules after an edit run for the modules that were checked again:</strong> the editor said the rules of the whole program again after every edit (about 1.2 s at a package of 160 modules); it now says them for the modules the edit checked again, and what they said of the others stays. What each module depends on is made after a package is opened, not by the first edit.</p>
+</li>
 <li><p><strong><code>lyric check</code> checks a package's library beside its programs:</strong> with <code>src/lib.lyr</code>, every module
 under <code>src/</code> is checked. It was green while a module no program imports did not compile.</p>
 </li>
