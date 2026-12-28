@@ -307,6 +307,11 @@ that calls it, not at a line of the library under the program's function.</p>
 <li><p>A missing <code>debug</code> in an <code>extend</code> block that lists <code>Debug</code> now says that it is derived at the
 type's declaration alone, and that the type has it without the entry.</p>
 </li>
+<li><p>A <code>float32</code> constant written as arithmetic on literals had a silently wrong value where rounding at
+each step differs from rounding once: <code>16777216.0 + 1.0 + 1.0</code> was <code>16777218.0</code>, and the same sum
+computed at run time is <code>16777216.0</code>. It is rounded at each step now. A value such as <code>1.0 / 60.0</code>
+also no longer ends a build in <code>LYR-ICE0001</code> when the IR is verified.</p>
+</li>
 <li><p><strong>The collector's pause statistics no longer grow with the program:</strong> every pause was kept, 8 bytes
 each, for as long as the process ran — about 7 MB a day at 10 collections a second. The pauses are
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
