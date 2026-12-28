@@ -432,6 +432,16 @@ public sealed class Compilation
     /// including top-level declarations and block-scoped <see cref="ImportStmt"/>s.</summary>
     public static IEnumerable<ImportDecl> AllImports(Node root)
     {
+        // a module's tree is not changed once made (an edit gives another tree), and the walk over every module of a program is what a check of
+        // the importers of an edited module cost most of
+        if (root is Module whole) return ImportsOfTrees.GetValue(whole, tree => AllImportsOf(tree).ToArray());
+        return AllImportsOf(root);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Module, ImportDecl[]> ImportsOfTrees = new();
+
+    private static List<ImportDecl> AllImportsOf(Node root)
+    {
         var list = new List<ImportDecl>();
         var stack = new Stack<Node>();
         var children = new List<Node>();
