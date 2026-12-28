@@ -138,7 +138,7 @@ public static partial class TestRun
         Lyric.Core.Rendering.RenderStyle.Current = style with { Events = null, Color = false };
         int exit;
         string? built;
-        try { (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version), said); }
+        try { (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version) { Prune = false }, said); }
         finally { Lyric.Core.Rendering.RenderStyle.Current = style; }
         var snippet = test.Snippet;
         if (snippet.Kind == SnippetKind.Ignore) return null;
