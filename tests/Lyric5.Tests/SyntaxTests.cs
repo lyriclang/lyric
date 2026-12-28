@@ -175,13 +175,14 @@ public class SyntaxTests
         Assert.Equal("while (x < 3) {\n    x++;\n}", bridge.SourceOfStatements(array, new IrArrayType(type)));
     }
 
-    [Fact]
-    public void A_raw_pointer_type_has_no_form_and_is_named()
+    [Theory]
+    [InlineData("fn f(p: *int32): void {}")]
+    [InlineData("fn f(p: ?*mut uint8, q: *mut *int, r: *uint8[4], s: (*uint8)[4]): void {}")]
+    public void A_raw_pointer_type_survives_the_round_trip(string text)
     {
-        var module = Parse("pointer.lyr", "fn f(p: ?*int32): void {}");
-        var failure = Assert.Throws<ComptimeFailure>(() => RoundTrip(module.Declarations[0]));
-        Assert.Equal("LYR-CT0005", failure.Code);
-        Assert.Contains("no form for a raw pointer type", failure.Message);
+        var (before, after) = RoundTrip(Parse("pointer.lyr", text).Declarations[0]);
+        Assert.Equal(before, after);
+        Assert.Contains("*", after);
     }
 
     [Fact]
