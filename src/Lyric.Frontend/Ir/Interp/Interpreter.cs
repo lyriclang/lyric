@@ -139,6 +139,10 @@ public sealed class Interpreter
 
     private Frame NewFrame(IrFunction function, Value[] args, TempId? dest)
     {
+        // an empty body run as if it were the function's would give a wrong value, silently
+        if (function.Elided)
+            throw new InternalCompilationException($"comptime: a site runs '{function.Name}', which was not lowered");
+
         var locals = new Value[function.Locals.Count];
         for (var i = 0; i < locals.Length; i++)
             locals[i] = i < function.ParamCount ? args[i] : Zero(function.Locals[i].Type);

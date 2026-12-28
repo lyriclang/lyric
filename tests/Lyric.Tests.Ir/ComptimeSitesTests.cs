@@ -1,0 +1,127 @@
+using Lyric.Compiler;
+using Lyric.Core;
+using Lyric.Ir;
+using Lyric.Ir.Interp;
+
+namespace Lyric.Tests.Ir;
+
+/// <summary>The hoisting pass lowers what the <c>comptime</c> sites reach and leaves the rest
+/// stubs: the values are the same, and a stub never runs.</summary>
+public sealed class ComptimeSitesTests
+{
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
+
+    private static CompileResult Lowered(string source)
+    {
+        var result = SourceCompiler.Lower(ScriptSource.FromBuffer(Path.Combine(RepoRoot(), "app.lyr"), source, "app"),
+            new CompilerOptions { StdlibRoot = Path.Combine(RepoRoot(), "stdlib5"), RootPackage = "app" });
+        Assert.True(result.Ir is not null, string.Join('\n', result.Diagnostics.Diagnostics.Select(d => d.Code + " " + d.Message)));
+        return result;
+    }
+
+    /// <summary>The initializer of a module reads no global before it has stored it.</summary>
+    private static void InitializerReadsOnlyWhatItFilled(IrModule module)
+    {
+        var init = module.Functions[module.GlobalInit!.Value.Value];
+        var filled = new HashSet<int>();
+        foreach (var op in init.Blocks.SelectMany(b => b.Insts))
+        {
+            if (op is StoreGlobal stored) filled.Add(stored.Global.Value);
+            if (op is LoadGlobal read)
+                Assert.True(filled.Contains(read.Global.Value), $"'{module.Globals[read.Global.Value].Name}' is read and was never filled");
+        }
+    }
+
+    /// <summary>A binding with a site that only an initializer reads — one that does more than give
+    /// its value, so that it runs whether or not its own binding is read — has its value. Both ways
+    /// through the hoisting pass: the site alone, narrow, and the site inside an operator, whole.</summary>
+    [Theory]
+    [InlineData("comptime (6 * 7)")]
+    [InlineData("comptime 6 * 7")]
+    [InlineData("comptime 41 == 41")]
+    [InlineData("twice(comptime 21)")]
+    public void A_running_initializer_reads_a_filled_binding(string answer)
+    {
+        var result = Lowered($$"""
+            fn twice(value: int): int { return value * 2; }
+
+            fn announced<T>(value: T): T { return value; }
+
+            let answer = {{answer}};
+            let read = announced(answer);
+
+            fn main(): void {}
+            """);
+        InitializerReadsOnlyWhatItFilled(result.Ir!);
+    }
+
+    /// <summary>What a site runs is found through everything that can name a function: a value of
+    /// an interface type, a lambda, a generic type, an extension, a binding's initializer, a
+    /// default method and a function passed as a value. A function missed would stop the evaluation with an
+    /// internal error.</summary>
+    [Fact]
+    public void A_site_reaches_what_it_runs()
+    {
+        var result = Lowered("""
+            interface Shape {
+                fn area(): int;
+                fn twiceTheArea(): int { return this.area() * 2; }
+            }
+
+            struct Square :: [Shape] {
+                side: int,
+                pub fn area(): int { return this.side * this.side; }
+            }
+
+            struct Holder<T> {
+                held: T,
+                pub fn get(): T { return this.held; }
+            }
+
+            extend int {
+                pub fn doubled(): int { return this * 2; }
+            }
+
+            let base: int = seven();
+
+            fn seven(): int { return 7; }
+
+            fn seven2(x: int): int { return 7 * x + x; }
+
+            fn through(shape: Shape): int { return shape.twiceTheArea(); }
+
+            fn apply(f: fn(int) -> int, x: int): int { return f(x); }
+
+            fn all(): int {
+                var total = through(Square { side = 3 });
+                total += apply((x: int) => x + base, 1);
+                total += Holder<int> { held = 5 }.get();
+                total += 4.doubled();
+                total += apply(seven2, 1);
+                if (Square { side = 1 }.area() == 1) {
+                    total += 100;
+                }
+                return total;
+            }
+
+            fn main(): void { let _ = comptime all(); }
+            """);
+
+        var value = Assert.Single(result.ComptimeValues!.Values.OfType<IntConst>(), c => c.Value > 100);
+        Assert.Equal(18UL + 8 + 5 + 8 + 8 + 100, value.Value);
+    }
+
+    /// <summary>A stub has no body: run, it would answer with whatever an empty one gives, so the
+    /// interpreter stops and names it.</summary>
+    [Fact]
+    public void A_stub_never_runs()
+    {
+        var stub = new IrFunction("app.unlowered", new IrScalarType(IrScalar.Void), 0, [], [], []) { Elided = true };
+        var interpreter = new Interpreter(new IrModule([stub]), budget: 100, overflowChecks: true);
+
+        var stopped = Assert.Throws<InternalCompilationException>(() => interpreter.Run(new FunctionId(0)));
+
+        Assert.Contains("app.unlowered", stopped.Message);
+    }
+}
