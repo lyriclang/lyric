@@ -113,11 +113,11 @@ public static partial class DocTests
     /// lines of the two fences.</summary>
     private static string InPlaceOf(string[] lines, string marker, Snippet snippet, string module, string? import)
     {
-        var count = snippet.Code.Length == 0 ? 0 : snippet.Code.Split('\n').Length;
+        string[] code = snippet.Code.Length == 0 ? [] : snippet.Code.Split('\n');
         var fence = snippet.Line - 1;
-        var laid = new string[fence + count + 2];
+        var laid = new string[fence + code.Length + 2];
         Array.Fill(laid, "");
-        for (var k = 1; k <= count && fence + k < lines.Length; k++)
+        for (var k = 1; k <= code.Length && fence + k < lines.Length; k++)
         {
             var line = lines[fence + k];
             var at = line.IndexOf(marker, StringComparison.Ordinal);
@@ -135,16 +135,16 @@ public static partial class DocTests
         // further down moves up to them
         var open = fence;
         var leading = true;
-        for (var k = fence + 1; k <= fence + count; k++)
+        for (var k = 1; k <= code.Length; k++)
         {
-            var code = snippet.Code.Split('\n')[k - fence - 1];
-            if (!code.StartsWith("import ", StringComparison.Ordinal))
-                leading &= code.Trim().Length == 0;
-            else if (leading) open = k;
+            var written = code[k - 1];
+            if (!written.StartsWith("import ", StringComparison.Ordinal))
+                leading &= written.Trim().Length == 0 || written.TrimStart().StartsWith("//", StringComparison.Ordinal);
+            else if (leading) open = fence + k;
             else
             {
-                head += code + " ";
-                laid[k] = "";
+                head += written + " ";
+                laid[fence + k] = "";
             }
         }
         laid[fence] = head;
