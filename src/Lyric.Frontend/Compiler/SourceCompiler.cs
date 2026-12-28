@@ -678,13 +678,16 @@ public static class SourceCompiler
             };
             stdSnapshot?.AttachTo(built);
             entrySymbol = null;
+            var programs = new List<ModuleSymbol>();
             foreach (var (parsed, name) in parsedRoots)
             {
                 var tree = name is not null && trees is not null && trees.TryGetValue(name, out var expandedRoot)
                     ? expandedRoot : parsed.Ast;
                 var added = built.AddModule(tree, name, documentation: parsed.Documentation);
                 entrySymbol ??= added;
+                if (name is not null && options.ProgramEntries?.Contains(name) == true) programs.Add(added);
             }
+            if (programs.Count > 0) (built.Entry, built.Entries) = (programs[0], programs);
             return built;
         }
 
@@ -733,7 +736,19 @@ public static class SourceCompiler
         if (diagnostics.HasErrors)
             return Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
 
-        return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        if (options.ProgramEntries is null)
+            return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+
+        // several programs at once: say first whether one compilation stands for them
+        if (ProgramsTogether.Apart(compilation, binding, listedConformances: false) is { } apart)
+            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases, Apart = apart };
+        var listed = false;
+        if (types.MetaConformances is { } conformances)
+            types.MetaConformances = type => { listed = true; return conformances(type); };
+        var together = Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        return listed && ProgramsTogether.Apart(compilation, binding, listedConformances: true) is { } asked
+            ? together with { Apart = asked }
+            : together;
     }
 
     /// <summary>What a check that went through says after it: the values of the compile-time sites, the deprecations, the lints. The messages are
@@ -781,7 +796,7 @@ public static class SourceCompiler
             }
 
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
-                optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
+                optimize: options.Optimize, libraryRoots: options.LibraryRoots, passes: options.Passes, comptime: comptime);
             times.Mark(PhaseClock.Lower);
             if (ir is null)
                 return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
@@ -949,6 +964,16 @@ public sealed record CompilerOptions
     /// <summary>Whether the compilation is lowered after it checked. An editor's is not: it shows
     /// what the checker and the evaluation say, and the lowering's findings are the build's.</summary>
     public bool Lower { get; init; } = true;
+
+    /// <summary>For <see cref="SourceCompiler.CheckProject"/> of several programs at once
+    /// (<c>lyric check</c>): the modules among the roots that are a program's entry. Each is held
+    /// to the rules of an entry, and <see cref="CompileResult.Apart"/> says where one compilation
+    /// would not say what the programs say one by one.</summary>
+    public IReadOnlyList<string>? ProgramEntries { get; init; }
+
+    /// <summary>Whether <see cref="SourceCompiler.CheckProject"/> lowers from every <c>pub</c>
+    /// function, as a library's does; without, from the programs' <c>main</c>s alone.</summary>
+    public bool LibraryRoots { get; init; } = true;
 
     /// <summary>Whether the build is a library C links (<c>lyric build --lib</c>): the entry module
     /// is the library's root, which has no <c>main</c> to start from — its exports are the roots.</summary>
@@ -1175,6 +1200,10 @@ public sealed record CompileResult(
     /// <summary>What the run took by phase and by module, however it ended; the phases once each,
     /// the modules' parse and check (<c>--timings</c>).</summary>
     public CompileProfile? Profile { get; init; }
+
+    /// <summary>Why the programs of <see cref="CompilerOptions.ProgramEntries"/> are to be checked
+    /// one by one; <c>null</c> where this compilation stands for all of them.</summary>
+    public string? Apart { get; init; }
 
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>

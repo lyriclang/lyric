@@ -370,6 +370,15 @@ public sealed class Compilation
     /// </summary>
     public ModuleSymbol? Entry { get; set; }
 
+    /// <summary>The entry modules of a compilation of several programs (<c>lyric check</c>);
+    /// empty otherwise.</summary>
+    public IReadOnlyList<ModuleSymbol> Entries { get; set; } = [];
+
+    /// <summary>Whether <paramref name="module"/> is where a program of this compilation
+    /// starts.</summary>
+    public bool IsEntry(ModuleSymbol module) =>
+        Entries.Count > 0 ? Entries.Contains(module) : ReferenceEquals(Entry, module);
+
     /// <summary>
     /// The documentation of every module in this compilation, gathered as they are added.
     ///

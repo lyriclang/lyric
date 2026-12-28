@@ -165,13 +165,20 @@ public static partial class Program
         if (check)
         {
             BuildStatus.Toolchain(DisplayVersion(), target, null, BuildStatus.ProfileSummary(profile));
-            // every program said, the first that fails deciding the exit
+            // the whole package, not one program of it ('--bin', a file): in one compilation
+            // where that says the same
+            var whole = file is null && !values.ContainsKey("--bin");
             var exit = 0;
-            foreach (var program in programs)
-                exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
-            // the whole package, not one program of it ('--bin', a file): its library too
-            if (file is null && !values.ContainsKey("--bin"))
-                exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
+            if (whole && Pipeline.CheckTogether(programs, profile, target, DisplayVersion(), Console.Error) is { } together)
+                exit = together;
+            else
+            {
+                // every program said, the first that fails deciding the exit
+                foreach (var program in programs)
+                    exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
+                // the whole package: its library too
+                if (whole) exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
+            }
             if (exit == 0) Finished(profile, clock, []);
             return exit;
         }
