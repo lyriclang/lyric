@@ -350,6 +350,12 @@ public static partial class Program
             }
             if (on || off) profile = set(profile, on);
         }
+        if (profile.Gc == Collector.Boehm)
+        {
+            var asked = values.ContainsKey("--gc") ? "'--gc boehm'" : $"'gc = \"boehm\"' of the profile '{profile.Name}'";
+            Say.Warning(Console.Error, "LYR-PKG0013",
+                $"{asked} is deprecated and goes with Lyric 6 — leave it out for the built-in collector");
+        }
         return profile;
     }
 
