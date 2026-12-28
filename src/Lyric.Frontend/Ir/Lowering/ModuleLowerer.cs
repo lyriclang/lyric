@@ -1054,6 +1054,11 @@ public static class ModuleLowerer
         var interfaces = interned.Where(t => t.Symbol.Kind == TypeSymbolKind.Interface).ToList();
         if (interfaces.Count == 0 && typeTable.FixedInterfaces.Count == 0) return impls;
 
+        // The types a value of is made into an interface value: only theirs are dispatched through.
+        // Every table of such a type is built, not the one of the interface alone — the pruning keeps
+        // them all, and an upcast or a type test reaches them.
+        var held = typeTable.Lifted.Select(l => l.Concrete).ToHashSet();
+
         foreach (var (type, typeId) in interned
                      .Where(t => t.Symbol.Kind is TypeSymbolKind.Class or TypeSymbolKind.Struct
                                  or TypeSymbolKind.Enum)
@@ -1075,6 +1080,9 @@ public static class ModuleLowerer
                 // 'Any' is conformed to by every struct, class and enum, undeclared:
                 // its row is the descriptor alone.
                 var isAny = ReferenceEquals(iface, compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any"));
+                // A table with methods asks for their instances: one nothing dispatches through
+                // would ask for what no code calls. 'Any' and a table without a method ask for none.
+                if (!isAny && !held.Contains(typeId) && typeTable.MethodSlotsOf(ifaceId).Length > 0) continue;
                 LyrType reached = ofInstance is not null ? ofInstance : new NamedRef(type);
                 var ifaceInstance = typeTable.InstanceOf(ifaceId);
                 if (!isAny && !Conformance.Implements(type, iface, binding) && viaExtension.Count == 0)
@@ -1493,6 +1501,8 @@ public static class ModuleLowerer
                 IrEnumType e => e.Type,
                 _ => throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable, $"'{type.Name}' delegates '{iface.Name}' to '{field}', whose type cannot carry an interface value", type.Declaration?.Span ?? default),
             };
+            // the field's value is dispatched through here: its table is wanted
+            typeTable.MarkLifted(concrete, ifaceId);
             foreach (var row in rows)
                 if (row.Type == concrete && row.Interface == ifaceId && slot < row.Methods.Length)
                 {
