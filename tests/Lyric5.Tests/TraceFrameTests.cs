@@ -37,4 +37,30 @@ public class TraceFrameTests
         Assert.Contains("    at lyr_trace_main_main (", trace);
         Assert.DoesNotContain("lyr_arr_repeat", trace);
     }
+
+    /// <summary>The C name of a function writes an underscore its own way; the trace shows the name
+    /// as the program has it.</summary>
+    [Fact]
+    public void A_trace_shows_an_underscore_as_the_program_writes_it()
+    {
+        var dir = Package(("lyric.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n"), ("src/main.lyr", """
+            fn read_at(n: int): int {
+                let xs = [1] * n;
+                return xs.length();
+            }
+
+            fn main(): void {
+                let k = read_at(-1);
+            }
+            """));
+        var (exit, _, error) = Run("build", "-C", dir);
+        Assert.True(exit == 0, error);
+        var host = Lyric5.Toolchain.Target.Host;
+        var ran = Lyric5.Toolchain.ProcessRunner.Run(
+            Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromSeconds(10));
+        var trace = ran.Stderr.Replace("\r\n", "\n");
+
+        Assert.Contains("    at lyr_app_main_read_at (", trace);
+    }
 }
+

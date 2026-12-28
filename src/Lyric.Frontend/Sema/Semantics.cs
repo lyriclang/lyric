@@ -95,12 +95,17 @@ public static class Semantics
     /// says can hang on the body of another (a warning for a function nothing calls any more, the thrown types of a callee, what a
     /// <c>close</c> does), so what they said before is all taken back, whichever module it is said of, and they say it again for every one.</summary>
     /// <param name="warnings">Whether the warnings are said as well; an editor says them apart, after the rest (<see cref="WarningsAgain"/>).</param>
-    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker, bool warnings = true)
+    /// <param name="rechecked">The modules the check was made again for: the rules say again what they say of these, whose text and whose names' declarations
+    /// are what was made again; what they said of the others stands. Null: of every module.</param>
+    public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker, bool warnings = true,
+        IReadOnlyCollection<ModuleSymbol>? rechecked = null)
     {
         if (types.NestingExceeded) return;
         // set here, where an editor holds the model for writing: the warnings read it afterwards, with others reading it too
         compilation.DocLinks = new DocLinks(compilation, binding, types);
-        de.TakeBackLayer(RulesLayer);
+        var scope = rechecked is null ? null : new HashSet<ModuleSymbol>(rechecked, ReferenceEqualityComparer.Instance);
+        var homes = rechecked?.Select(m => m.FullName).ToHashSet(StringComparer.Ordinal);
+        if (homes is null) de.TakeBackLayer(RulesLayer); else de.TakeBackLayerFor(RulesLayer, homes);
         de.TakeBackLayer(ExceptionLayer);
         if (warnings) de.TakeBackLayer(WarningLayer);
         TypeChecker.CoherenceAgain(compilation, binding, de, types);
@@ -108,7 +113,9 @@ public static class Semantics
         de.HomeFor = HomeByFile(compilation);
         try
         {
-            Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true).Run());
+            de.OnlyHomes = homes;
+            try { Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true, scope).Run()); }
+            finally { de.OnlyHomes = null; }
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
             if (warnings) Warnings(compilation, binding, de, types);
         }

@@ -198,6 +198,13 @@ public sealed partial class CEmitter
                 throw new InvalidOperationException(
                     $"the types '{Qualified(_module.Types[seen[TypeToken(i)]])}' and '{Qualified(_module.Types[i])}' "
                     + $"would both be '{TypeToken(i)}' in C");
+        var functions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var function in _module.Functions)
+        {
+            var name = FunctionName(function.Name);
+            if (!functions.TryAdd(name, function.Name) && functions[name] != function.Name)
+                throw new InvalidOperationException($"the functions '{functions[name]}' and '{function.Name}' would both be '{name}' in C");
+        }
         seen.Clear();
         for (var i = 0; i < _globalNames.Length; i++)
             if (!seen.TryAdd(_globalNames[i], i))
@@ -245,9 +252,11 @@ public sealed partial class CEmitter
     /// Splits the program's C into a shared program header (<paramref name="headerInclude"/>),
     /// one translation unit per origin source file, an entry unit holding runtime descriptors,
     /// vtables, globals, <c>main</c>, and exports, plus self-contained generic instance units.
+    /// Whatever outweighs <paramref name="partBudget"/> is cut into parts.
     /// </summary>
     public static UnitSet EmitUnits(IrModule module, SourceManager sources, string? stdlibRoot = null,
-        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h")
+        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h",
+        int partBudget = ModulePartBudget)
     {
         var byFile = new Dictionary<int, List<int>>();
         var entryScope = new List<int>();
@@ -255,7 +264,7 @@ public sealed partial class CEmitter
         {
             var f = module.Functions[i];
             if (InstanceOf(f.Name) is not null) continue;
-            if (f.Name == "<globals>" || f.Name.StartsWith("<globals>.", StringComparison.Ordinal))
+            if (IsGlobals(f))
             {
                 entryScope.Add(i);
                 continue;
@@ -273,13 +282,24 @@ public sealed partial class CEmitter
             }
         }
 
+        // the entry unit's own functions, cut as a module's are: the first part stays with what only
+        // the entry unit writes, the others are units as a module's parts are
+        var entryParts = ModuleParts(module, entryScope.Where(i => !IsGlobals(module.Functions[i])).ToList(), partBudget);
+        if (entryParts.Count > 1)
+        {
+            var moved = entryParts.Skip(1).SelectMany(part => part).ToHashSet();
+            entryScope = entryScope.Where(i => !moved.Contains(i)).ToList();
+        }
+
         // the units the functions are written in, to see which ones no other unit names
-        var parts = byFile.ToDictionary(kv => kv.Key, kv => ModuleParts(module, kv.Value));
+        var parts = byFile.ToDictionary(kv => kv.Key, kv => ModuleParts(module, kv.Value, partBudget));
         var unitOf = new string[module.Functions.Count];
         foreach (var (file, filesParts) in parts)
             for (var k = 0; k < filesParts.Count; k++)
                 foreach (var f in filesParts[k]) unitOf[f] = $"m{file}.{k}";
         foreach (var f in entryScope) unitOf[f] = "entry";
+        for (var k = 1; k < entryParts.Count; k++)
+            foreach (var f in entryParts[k]) unitOf[f] = $"entry.{k}";
         for (var i = 0; i < unitOf.Length; i++) unitOf[i] ??= InstanceOf(module.Functions[i].Name) ?? "?";
         var internals = InternalFunctions(module, i => unitOf[i]);
 
@@ -304,6 +324,12 @@ public sealed partial class CEmitter
             .Select(x => x.Unit)
             .ToList();
 
+        for (var k = 1; k < entryParts.Count; k++)
+        {
+            var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, entryParts[k]) { Internals = internals };
+            moduleUnits.Add(new ModuleUnit($"the program, part {k + 1} of {entryParts.Count}", emitter.ModuleUnitText(headerInclude)));
+        }
+
         var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope) { Internals = internals }.EntryUnitText(headerInclude);
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
@@ -326,12 +352,22 @@ public sealed partial class CEmitter
                 buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
                 buckets[bucket]!.Add(name);
             }
+            var weightOf = module.Functions
+                .Select(f => (Instance: InstanceOf(f.Name), Weight: (long)Weight(f)))
+                .Where(f => f.Instance is not null)
+                .GroupBy(f => f.Instance!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
             instances = new List<Unit>(InstanceBucketCount);
             for (var b = 0; b < InstanceBucketCount; b++)
             {
-                if (buckets[b] is not { } set) continue;
-                var label = $"bucket-{b:D2} ({set.Count} instances)";
-                instances.Add(new Unit($"bucket-{b:D2}", new CEmitter(module, sources, stdlibRoot, set, label, overflowChecks, optimized) { Internals = internals }.Text()));
+                if (buckets[b] is not { } bucket) continue;
+                var cut = InstanceParts(bucket, weightOf, partBudget);
+                for (var k = 0; k < cut.Count; k++)
+                {
+                    var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
+                    var label = $"{name} ({cut[k].Count} instances)";
+                    instances.Add(new Unit(name, new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text()));
+                }
             }
         }
 
@@ -346,7 +382,7 @@ public sealed partial class CEmitter
     /// program's header, so a part needs nothing from its siblings; what each one makes static —
     /// literals, thunks — it makes for itself. Most modules stay far below, and keep one unit.
     /// </summary>
-    internal const int ModulePartBudget = 80_000;
+    public const int ModulePartBudget = 80_000;
 
     /// <summary>The IR statements of a function: its instructions, the jumps that end its blocks,
     /// and the declarations of its temporaries and locals — about the lines of C it becomes.</summary>
@@ -355,17 +391,17 @@ public sealed partial class CEmitter
 
     /// <summary>
     /// The functions of one module's unit (in the order the IR has them), cut into consecutive
-    /// parts of about equal weight once they outweigh <see cref="ModulePartBudget"/>. Read off
+    /// parts of about equal weight once they outweigh <paramref name="budget"/>. Read off
     /// the IR alone, so the same program cuts the same on every machine, and the cache keys of
     /// the parts are as stable as the unit's was. Neighbours in the source stay neighbours: what
     /// calls what within a module is often close by, and the C compiler can inline within a part.
     /// </summary>
-    private static List<List<int>> ModuleParts(IrModule module, List<int> functions)
+    private static List<List<int>> ModuleParts(IrModule module, List<int> functions, int budget)
     {
         var weights = functions.Select(i => (long)Weight(module.Functions[i])).ToList();
         var total = weights.Sum();
-        if (total <= ModulePartBudget) return [functions];
-        var count = (int)((total + ModulePartBudget - 1) / ModulePartBudget);
+        if (total <= budget) return [functions];
+        var count = (int)((total + budget - 1) / budget);
         var parts = new List<List<int>> { new() };
         long done = 0;
         for (var j = 0; j < functions.Count; j++)
@@ -377,6 +413,30 @@ public sealed partial class CEmitter
         }
         return parts;
     }
+
+    /// <summary>The instances of one bucket, in name order, cut where the next one would take a
+    /// part past <paramref name="budget"/>. An instance is never cut: its functions are one unit's
+    /// to each other.</summary>
+    private static List<HashSet<string>> InstanceParts(IEnumerable<string> bucket, IReadOnlyDictionary<string, long> weightOf, int budget)
+    {
+        var parts = new List<HashSet<string>> { new(StringComparer.Ordinal) };
+        long held = 0;
+        foreach (var name in bucket.Order(StringComparer.Ordinal))
+        {
+            var weight = weightOf[name];
+            if (parts[^1].Count > 0 && held + weight > budget)
+            {
+                parts.Add(new(StringComparer.Ordinal));
+                held = 0;
+            }
+            parts[^1].Add(name);
+            held += weight;
+        }
+        return parts;
+    }
+
+    private static bool IsGlobals(IrFunction f) =>
+        f.Name == "<globals>" || f.Name.StartsWith("<globals>.", StringComparison.Ordinal);
 
     private static int InstanceBucket(string name, int bucketCount)
     {
@@ -477,23 +537,40 @@ public sealed partial class CEmitter
     // --- names and types -------------------------------------------------------------------------
 
     /// <summary>
-    /// <c>lyr_&lt;module&gt;_&lt;name&gt;</c>: dots become underscores; what C cannot spell (generic
-    /// instances carry their arguments in the name) becomes an underscore with a short hash, so
-    /// two names that differ only there stay apart.
+    /// What a Lyric function is called in C: <c>lyr__&lt;module&gt;_&lt;name&gt;</c>. The two
+    /// underscores are no name of the runtime's and of no name this emitter makes for its own
+    /// (<c>lyr_ty_…</c>, <c>lyr_g_…</c>), so no program's module or function can take one of them:
+    /// <c>main</c> of a module <c>run</c> is not the runtime's <c>lyr_run_main</c>.
     /// </summary>
-    public static string FunctionName(string irName)
+    public static string FunctionName(string irName) => "lyr__" + Token(irName);
+
+    /// <summary>
+    /// A name as one C token that no other name gives: a dot is <c>_</c> and an underscore
+    /// <c>_0</c>, so <c>a_b.c</c> and <c>a.b_c</c> stay two. What C cannot spell (a generic
+    /// instance carries its arguments in the name) is <c>_</c> as well, and such a name ends in
+    /// <c>_1</c> and a hash of the whole of it. In front of one of the digits these escapes use,
+    /// a dot or such a character is <c>_2</c>, and the name is hashed: so <c>_0</c>, <c>_1</c> and
+    /// <c>_2</c> mean one thing each, and the runtime's trace reads each back as one <c>_</c>.
+    /// </summary>
+    private static string Token(string irName)
     {
-        var plain = new StringBuilder("lyr_");
-        var changed = false;
-        foreach (var c in irName)
+        var token = new StringBuilder(irName.Length);
+        var hashed = false;
+        for (var i = 0; i < irName.Length; i++)
         {
-            if (c == '.') plain.Append('_');
-            else if (char.IsAsciiLetterOrDigit(c) || c == '_') plain.Append(c);
-            else { plain.Append('_'); changed = true; }
+            var c = irName[i];
+            if (char.IsAsciiLetterOrDigit(c)) token.Append(c);
+            else if (c == '_') token.Append("_0");
+            else
+            {
+                var digit = i + 1 < irName.Length && irName[i + 1] is '0' or '1' or '2';
+                token.Append(digit ? "_2" : "_");
+                hashed |= digit || c != '.';
+            }
         }
-        if (!changed) return plain.ToString();
+        if (!hashed) return token.ToString();
         var hash = (uint)irName.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
-        return $"{plain}_{hash:x8}";
+        return $"{token}_1{hash:x8}";
     }
 
     /// <summary>
@@ -569,11 +646,6 @@ public sealed partial class CEmitter
     /// and its name there — not by its place in the table, which moves with every global another
     /// module gains.</summary>
     private string GlobalName(int index) => _globalNames[index];
-
-    /// <summary>A name as C spells it, without the <c>lyr_</c> in front: dots are underscores, and
-    /// where a character had to go a short hash of the whole name follows
-    /// (<see cref="FunctionName"/>).</summary>
-    private static string Token(string name) => FunctionName(name)[4..];
 
     /// <summary>A token with its length in front, for a name made of several: the reader of
     /// <c>lyr_fn_ref12_app_main_Box_to_i64</c> knows where the type's name ends, so two different
@@ -744,7 +816,7 @@ public sealed partial class CEmitter
     /// <summary>The name a function's code takes as a function value's target: itself when it
     /// takes an environment, its thunk otherwise (a free function, a lambda without captures).</summary>
     private string CodeOf(IrFunction target) =>
-        TakesEnvironment(target) ? FunctionName(target.Name) : "lyr_thunk_" + FunctionName(target.Name)[4..];
+        TakesEnvironment(target) ? FunctionName(target.Name) : "lyr_thunk_" + Token(target.Name);
 
     /// <summary>Whether the function's parameter 0 is a closure's environment (the lowering
     /// names it so): then the C signature takes it as <c>void *</c> and the body casts.</summary>
@@ -1753,9 +1825,9 @@ public sealed partial class CEmitter
 
     /// <summary>The environment and the runner of a coroutine's body, named after the body — not
     /// after its number among the program's functions.</summary>
-    private string CoroutineEnv(int body) => "lyr_coenv_" + FunctionName(_module.Functions[body].Name)[4..];
+    private string CoroutineEnv(int body) => "lyr_coenv_" + Token(_module.Functions[body].Name);
 
-    private string CoroutineRunner(int body) => "lyr_corun_" + FunctionName(_module.Functions[body].Name)[4..];
+    private string CoroutineRunner(int body) => "lyr_corun_" + Token(_module.Functions[body].Name);
 
     /// <summary>Whether a body needs an environment: it takes arguments, or leaves a result.</summary>
     private static bool HasEnvironment(IrFunction body, IrCoroutineType type) => body.ParamCount > 0 || !IsVoid(type.Result);
@@ -3112,7 +3184,7 @@ public sealed partial class CEmitter
         return $"static {returned} {TrampolineName(target)}({signature}) {{ {body} }}";
     }
 
-    private string TrampolineName(IrFunction target) => "lyr_cb_" + FunctionName(target.Name)[4..];
+    private string TrampolineName(IrFunction target) => "lyr_cb_" + Token(target.Name);
 
     /// <summary>The trampoline of a <c>Callback</c>: one per closure type and userdata place.</summary>
     private string ClosureTrampolineName(CClosureCallback c) => $"lyr_cbc_{Mangle(c.Closure)}_{c.Userdata}";

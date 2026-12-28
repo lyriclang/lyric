@@ -34,9 +34,14 @@ public sealed class SemaRules
         public bool Used;
     }
 
+    /// <summary>The modules whose declarations are walked; null is every one. What a rule says of a module reads that module's text and the
+    /// declarations of the modules it names (their words, fields, types): those are the modules a check again has made again.</summary>
+    private readonly IReadOnlySet<ModuleSymbol>? _scope;
+
     public SemaRules(Compilation comp, BindingResult binding, TypeResult types, DiagnosticEngine de,
-        bool singleProgram = true)
+        bool singleProgram = true, IReadOnlySet<ModuleSymbol>? scope = null)
     {
+        _scope = scope;
         _comp = comp;
         _binding = binding;
         _types = types;
@@ -46,9 +51,10 @@ public sealed class SemaRules
 
     public void Run()
     {
+        CollectUnderInterface();
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (_comp.IsCached(module) || _scope?.Contains(module) == false) continue;
             foreach (var decl in _comp.AstOf(module).Declarations)
             {
                 CheckDecl(decl);
@@ -89,7 +95,7 @@ public sealed class SemaRules
     {
         foreach (var module in _comp.Modules)
         {
-            if (_comp.IsCached(module)) continue;
+            if (_comp.IsCached(module) || _scope?.Contains(module) == false) continue;
             _surfaceModule = module;
             foreach (var decl in _comp.AstOf(module).Declarations)
                 switch (decl)
@@ -303,6 +309,25 @@ public sealed class SemaRules
         _ => false,
     };
 
+    /// <summary>The methods an interface may fix the signature of, of every module: a repair that adds <c>mut</c> to a method asks whether one does,
+    /// whichever module the method is in and whichever is walked first.</summary>
+    private void CollectUnderInterface()
+    {
+        foreach (var module in _comp.Modules)
+        {
+            if (_comp.IsCached(module)) continue;
+            foreach (var decl in _comp.AstOf(module).Declarations)
+                switch (decl)
+                {
+                    case StructDecl s when s.Interfaces.Length > 0: _underInterface.UnionWith(s.Members.OfType<FunctionDecl>()); break;
+                    case ClassDecl c when c.Interfaces.Length > 0: _underInterface.UnionWith(c.Members.OfType<FunctionDecl>()); break;
+                    case EnumDecl e when e.Interfaces.Length > 0: _underInterface.UnionWith(e.Methods); break;
+                    case InterfaceDecl i: _underInterface.UnionWith(i.Members); break;
+                    case ExtendDecl x when x.Interfaces.Length > 0: _underInterface.UnionWith(x.Methods); break;
+                }
+        }
+    }
+
     private void CheckDecl(Decl decl)
     {
         switch (decl)
@@ -312,22 +337,18 @@ public sealed class SemaRules
                 RunBody(fn);
                 break;
             case StructDecl s:
-                if (s.Interfaces.Length > 0) _underInterface.UnionWith(s.Members.OfType<FunctionDecl>());
                 CheckTypeDecl(s.Members.OfType<FunctionDecl>());
                 CheckMutHasATarget(s.Name, s.Interfaces, s.Members);
                 break;
             case ClassDecl c:
-                if (c.Interfaces.Length > 0) _underInterface.UnionWith(c.Members.OfType<FunctionDecl>());
                 CheckTypeDecl(c.Members.OfType<FunctionDecl>());
                 break;
             case EnumDecl e:
-                if (e.Interfaces.Length > 0) _underInterface.UnionWith(e.Methods);
                 CheckTypeDecl(e.Methods);
                 CheckMutHasATarget(e.Name, e.Interfaces, e.Methods);
                 break;
-            case InterfaceDecl i: _underInterface.UnionWith(i.Members); foreach (var m in i.Members) { CheckSignature(m, true); RunBody(m); } break;
+            case InterfaceDecl i: foreach (var m in i.Members) { CheckSignature(m, true); RunBody(m); } break;
             case ExtendDecl x:
-                if (x.Interfaces.Length > 0) _underInterface.UnionWith(x.Methods);
                 foreach (var m in x.Methods) { CheckSignature(m, true); RunBody(m); }
                 break;
         }
@@ -1073,6 +1094,9 @@ public sealed class SemaRules
                 return WhyNotAPlace(ix.Target);
             case IndexExpr:
                 return "the element is a copy a 'get' handed out, not a place; assign the whole element instead";
+            // a '!' that does nothing (LYR-SEM0240) still gives a value and no place
+            case PostfixExpr { Operator: PostfixOp.ForceUnwrap } unwrap when _types.TypeOf(unwrap.Operand) is not Optional:
+                return "the '!' gives the value and not the place; remove it";
             default:
                 return "the value is a temporary; bind it to a 'var' first";
         }

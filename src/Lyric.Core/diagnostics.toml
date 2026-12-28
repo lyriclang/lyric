@@ -5145,9 +5145,9 @@ fn main(): void {
 title = "a null operator on a value that is never null"
 severity = "error"
 area = "03-types"
-summary = "A force-unwrap `!`, a `??` or a `??=` is applied to a type that is not optional, so the null case it handles cannot happen. A bare type parameter counts as not optional."
+summary = "A `??` or a `??=` is applied to a type that is not optional, so the null case it handles cannot happen, or a force-unwrap `!` to a bare type parameter. A bare type parameter counts as not optional."
 explanation = '''
-`x!`, `x ?? d` and `x ??= d` exist for optionals (`?T`). On a value of a non-optional type they do nothing, and writing one says the author believed the value could be null.
+`x!`, `x ?? d` and `x ??= d` exist for optionals (`?T`). On a value of a non-optional type `??` and `??=` do nothing, and writing one says the author believed the value could be null; a `!` there is a warning (`LYR-SEM0240`). On a bare type parameter all three are refused, as an instantiation may bind it to an optional.
 
 Drop the operator, or make the type optional where null is meant to be possible.
 '''
@@ -12209,5 +12209,37 @@ module;
 fn main(): void {
     import std.fs { exists };
     let _ = exists(".");
+}
+'''
+
+[LYR-SEM0240]
+title = "a force-unwrap of a value that is never null"
+severity = "warning"
+lint = "useless-unwrap"
+group = "style"
+level = "warn"
+area = "03-types"
+summary = "A `!` stands on a value that is never `null` — a name proven present, or a value whose type is not optional — so it does nothing: the expression is the value."
+explanation = '''
+`x!` is the value an optional holds, and panics where it holds none. A value that is never `null` has nothing to check: the expression is `x` itself. The `!` is often left over from a test that now narrows the name, or from a type that was optional once.
+
+Remove the `!`; `lyric fix` does it. On a bare type parameter the mark is refused (`LYR-SEM0005`), as an instantiation may bind the parameter to an optional.
+'''
+wrong = '''
+fn half(x: ?int): int {
+    if (x == null) { return 0; }
+    return x! / 2;
+}
+fn main(): void {
+    let _ = half(4);
+}
+'''
+right = '''
+fn half(x: ?int): int {
+    if (x == null) { return 0; }
+    return x / 2;
+}
+fn main(): void {
+    let _ = half(4);
 }
 '''
