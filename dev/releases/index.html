@@ -277,6 +277,9 @@ as where <code>Work</code> stands first.</p>
 no declaration, a type's conformances the compiler writes for it (<code>struct P :: Equatable</code>) were missing in the model
 until the next edit of declarations, and every edit then checked the modules that use it again.</p>
 </li>
+<li><p><strong>An edit in the editor is answered sooner:</strong> the warnings and the checks of compile-time sites no longer hold up requests
+while the model changes; they are said after the edit, and a warning that stands moves with the text until then.</p>
+</li>
 <li><p><strong>The collector's pause statistics no longer grow with the program:</strong> every pause was kept, 8 bytes
 each, for as long as the process ran — about 7 MB a day at 10 collections a second. The pauses are
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
