@@ -1491,8 +1491,43 @@ public sealed class AnalysisService : IDisposable
         }
         var entry = model.Compilation.Modules.FirstOrDefault(m => model.Compilation.AstOf(m).Span.File == model.Entry.Span.File);
         if (entry is null) { Not("the entry is no module"); return; }
-        _carried[unitKey] = new CarriedUnit(model.Compilation, model.Binding, result.Diagnostics, model.Types, result.Sources, modules,
+        var unit = new CarriedUnit(model.Compilation, model.Binding, result.Diagnostics, model.Types, result.Sources, modules,
             stamps.Manifest, stamps.Lock) { Entry = entry, Seed = result.Seed };
+        _carried[unitKey] = unit;
+        StartDependencies(unitKey, unit);
+    }
+
+    /// <summary>
+    /// What each module's check depends on is made after the package was opened, apart from the edits: under a read lease, withdrawn by the first
+    /// edit (it stops at its next module), and put in the model under the write lease if no edit came meanwhile. The first edit that wants it
+    /// and does not find it makes it itself.
+    /// </summary>
+    private void StartDependencies(string unitKey, CarriedUnit unit)
+    {
+        var generation = unit.Generation;
+        var cts = unit.BeginTail();
+        unit.Tail = Task.Run(async () =>
+        {
+            try
+            {
+                IReadOnlyDictionary<string, IReadOnlyCollection<string>> table;
+                using (await unit.Lock.ReadAsync(cts.Token).ConfigureAwait(false))
+                {
+                    if (unit.Generation != generation) return;
+                    table = IncrementalCheck.MakeDependencies(unit.Compilation, unit.Binding, unit.Types, "lsp", cts.Token);
+                }
+                using (await unit.Lock.WriteAsync(cts.Token).ConfigureAwait(false))
+                {
+                    if (unit.Generation != generation || !_carried.TryGetValue(unitKey, out var now) || !ReferenceEquals(now, unit)) return;
+                    IncrementalCheck.KeepDependencies(unit.Compilation, table);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                await SafeLogAsync("what each module depends on could not be made: " + e.Message, MessageType.Log).ConfigureAwait(false);
+            }
+        }, CancellationToken.None);
     }
 
     /// <summary>
