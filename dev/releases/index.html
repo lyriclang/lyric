@@ -154,6 +154,7 @@ between them, and the length of an array it indexes is read once before the loop
 might call into the collector: <code>out[i] = a[i] + b[i] * 0.5</code> over 4096 floats runs in about a fifth of the time, a short loop inside a long one a little faster, and no benchmark
 slower. Every index check stays, a wrong index panics at the same place, and a stop still waits at most 1024 passes of a loop that calls nothing. <code>..=</code>, a counter that is not an
 <code>int</code>, a loop that calls, allocates or holds another loop, and the debug profile keep the check at every pass.</li>
+<li><strong>Editor: the model of a package is kept between edits:</strong> an edit of an open file is taken in the model of the package instead of the package being checked again, which brings the message of an edit at a large package from about 10 s to about 1 s, with the same messages as a fresh check says. The memory of the server stays flat over the edits (a large package: 175–185 MB heap over 100 edits). <code>LYRIC_LSP_CARRY=0</code> turns it off.</li>
 <li><strong><code>lyric check</code> checks the programs of a package and its library as one compilation:</strong> a module
 several programs import is checked once, and an error in it is said once. Where one compilation
 would not say what the programs say one by one — a conformance that only some of them load and
