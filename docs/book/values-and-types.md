@@ -83,7 +83,8 @@ fn main(): void {
 - In a generic function, a `const` whose value names a type parameter is computed once for each instance.
 - A `match` compares against a qualified name of a constant, such as `Frame.size`. A bare name in a pattern always binds a new variable.
 - A `const` of a number, a `bool`, a `char` or a `string` can be a pattern. A `match` that tests only constants still needs `_`.
-- A `const` can be the length of an inline array. A length is written as a number or as arithmetic over such constants; a constant whose value takes a call cannot be a length yet.
+- A `const` can be the length of an inline array, `T[size]`. Its value may come from any code the compiler can run. A constant whose value depends on a length that names it is an error, which names the circle.
+- Reading an element or a field of a `const`, its `length()` and a `for` over it copy nothing: its arrays are part of the program. Used as a whole value, a `const` gives a new array, as a literal does.
 - `const` is not a reserved word: a variable or function of that name keeps working.
 
 > **Note:** Pure literal expressions—such as `64 * 1024`—are folded at compile time without needing `comptime` and adapt smoothly to the numeric type that expects them, as you will see next.

@@ -117,7 +117,6 @@ public class ConstTests
     [InlineData("let n = 2;", "the length of an inline array is a number or a 'const', and 'n' is none")]
     [InlineData("", "the length of an inline array is a number or a 'const', and 'n' is none")]
     [InlineData("const n = 1 - 1;", "the length of an inline array is a positive number, and 'n' is 0")]
-    [InlineData("const n = two();\n\nfn two(): int {\n    return 2;\n}", "'n' cannot be a length yet")]
     [InlineData("const n = m;\nconst m = n;", "'n' depends on itself")]
     public void A_length_is_a_positive_constant(string declarations, string expected) =>
         Says(declarations + "\n\nfn f(a: int[n]): void {\n}\n" + Main, expected);
@@ -266,6 +265,62 @@ public class ConstTests
             """));
         Assert.Equal("-100 -100 5 40001 7 200\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    /// <summary>A length whose constant only the program computes: taken in a second compilation,
+    /// by a check and by a build, across modules and one through another.</summary>
+    [Fact]
+    public void A_length_names_a_constant_the_program_computes()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", """
+                import std.io { println };
+                import app.other { size };
+
+                const n = f();
+                const m = g();
+
+                fn f(): int {
+                    let a: int[m] = [1, 2];
+                    return a.length() + 1;
+                }
+
+                fn g(): int {
+                    return 2;
+                }
+
+                fn element<T>(x: T): int {
+                    const k = 2;
+                    let a: int[k] = [1, 2];
+                    return a[1];
+                }
+
+                fn main(): void {
+                    let a: int[n] = [1, 2, 3];
+                    let b: int[size] = [0] * 4;
+                    println(f"{n} {m} {a.length()} {b.length()} {element(1)} {element(true)}");
+                }
+                """),
+            ("src/other.lyr", "pub const size = four();\n\nfn four(): int {\n    return 4;\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Equal("3 2 3 4 2 2\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>A constant that needs a length naming itself is a circle, said once with its way —
+    /// no round goes on for ever.</summary>
+    [Theory]
+    [InlineData("const n = f();\n\nfn f(): int {\n    let a: int[n] = [1];\n    return a.length();\n}",
+        "'n' depends on itself: 'n' → 'f' → the length 'n'")]
+    [InlineData("const n = f();\nconst m = g();\n\nfn f(): int {\n    let a: int[m] = [1];\n    return 1;\n}\n\nfn g(): int {\n    let a: int[n] = [1];\n    return 1;\n}",
+        "the length 'n' → 'f' → the length 'm'")]
+    public void A_length_in_a_circle_names_the_circle(string declarations, string expected) =>
+        Says(declarations + Main, expected);
+
+    [Theory]
+    [InlineData("const n = f();\n\nfn f(): int {\n    return 1 / (1 - 1);\n}", "cannot be computed for a length: the evaluation panicked")]
+    [InlineData("const n = f();\n\nfn f(): string {\n    return \"x\";\n}", "the length of an inline array is a number, and 'n' is none")]
+    public void A_computed_length_that_is_none_is_said(string declarations, string expected) =>
+        Says(declarations + "\n\nfn g(x: ?int[n]): void {\n}\n" + Main, expected);
 
     /// <summary>An element, a field, the length and a walk read a constant where it lies: its
     /// arrays are static data of the C, and reading them allocates nothing.</summary>

@@ -3,11 +3,23 @@ using Lyric.Core;
 
 namespace Lyric.Resolver;
 
+/// <summary>Where a constant is declared, as two compilations of the same sources both say it.</summary>
+public readonly record struct LengthKey(string File, int Start);
+
+/// <summary>What the round before found for a constant a length names: its value, or why it has
+/// none.</summary>
+public sealed record ComputedLength(long? Value, string Why = "", string Code = "LYR-SEM0244");
+
+/// <summary>A length whose constant has to be computed by the program: a module's or a type's,
+/// whose value takes more than arithmetic.</summary>
+public sealed record PendingLength(BindingStmt Constant, GlobalSymbol Symbol, NamedLength Named);
+
 /// <summary>
 /// The lengths of <c>T[N]</c> a constant names. A length decides which blocks an inline array gets,
 /// and those are written before anything is checked — so it is folded here, from the declarations
-/// alone: numbers, arithmetic over them and other constants. A constant whose value takes a call is
-/// none yet.
+/// alone: numbers, arithmetic over them and other constants. A module's or a type's constant whose
+/// value takes more is left pending: the compiler computes it and compiles again, knowing it
+/// (<see cref="Compilation.PendingLengths"/>).
 ///
 /// <para>Arithmetic is done on plain <c>int</c>s only, and only where nothing overflows: a value
 /// of another width computes differently, and no type is checked here. So a number is never one
@@ -30,13 +42,14 @@ internal sealed class ConstantLengths
 
     /// <summary><c>Sized</c> is a value of a written integer type: passed on as it is, never
     /// computed with.</summary>
-    private enum Outcome { Value, Sized, NoConstant, Cycle, NotFoldable }
+    private enum Outcome { Value, Sized, NoConstant, Cycle, NotFoldable, Failed }
 
     private static bool IsNumber(Outcome outcome) => outcome is Outcome.Value or Outcome.Sized;
 
     private readonly Compilation _comp;
     private readonly DiagnosticEngine _de;
     private readonly HashSet<BindingStmt> _folding = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BindingStmt> _said = new(ReferenceEqualityComparer.Instance);
 
     private ConstantLengths(Compilation comp, DiagnosticEngine de)
     {
@@ -93,7 +106,8 @@ internal sealed class ConstantLengths
                 Resolve(named, place);
             }
             else if (node is BindingStmt { IsConst: true, Initializer: { } initializer } constant && place.Locals is null)
-                constant.FoldedNumber = Of(constant, initializer, place) is (var outcome, var number) && IsNumber(outcome) ? number : null;
+                constant.FoldedNumber = Known(constant) is { } computed ? computed.Value
+                    : Of(constant, initializer, place) is (var outcome, var number) && IsNumber(outcome) ? number : null;
 
             foreach (var child in AstChildren.Of(node)) pending.Push((child, place));
         }
@@ -102,6 +116,7 @@ internal sealed class ConstantLengths
     private void Resolve(NamedLength named, Place place)
     {
         var written = string.Join('.', named.Path);
+        named.Value = null; // a tree compiled before still holds what it was given then
         var (outcome, value) = Lookup(named.Path, place, out var found);
         named.Symbol = found?.Symbol;
         switch (outcome)
@@ -115,6 +130,13 @@ internal sealed class ConstantLengths
             case Outcome.NoConstant:
                 Say(named, $"the length of an inline array is a number or a 'const', and '{written}' is none");
                 return;
+            case Outcome.NotFoldable when found is { Symbol: GlobalSymbol symbol, Binding: var binding }:
+                _comp.PendingLengths.Add(new PendingLength(binding, symbol, named));
+                return;
+            case Outcome.Failed when Known(found!.Value.Binding) is { } failed:
+                // said once, however many lengths name it
+                if (_said.Add(found.Value.Binding)) _de.Report(failed.Code, Severity.Error, named.Span, failed.Why);
+                return;
             case Outcome.NotFoldable:
                 Say(named, $"'{written}' cannot be a length yet: its value has to be written as a number, "
                     + "or as arithmetic over such constants");
@@ -122,6 +144,12 @@ internal sealed class ConstantLengths
             // a circle of constants is said where they are declared
         }
     }
+
+    private ComputedLength? Known(BindingStmt constant) =>
+        _comp.KnownLengths.GetValueOrDefault(KeyOf(_comp.Sources, constant));
+
+    public static LengthKey KeyOf(SourceManager sources, BindingStmt constant) =>
+        new(sources.GetPath(constant.Span.File), constant.Span.Start);
 
     private void Say(NamedLength named, string message) =>
         _de.Report("LYR-SEM0244", Severity.Error, named.Span, message);
@@ -131,6 +159,12 @@ internal sealed class ConstantLengths
         found = Find(path, place);
         if (found is not { Binding: { IsConst: true, Initializer: { } initializer } binding } constant)
             return (found is { Binding.IsConst: true } ? Outcome.Cycle : Outcome.NoConstant, 0);
+        if (Known(binding) is { } computed)
+        {
+            if (computed.Value is not { } value) return (Outcome.Failed, 0);
+            _comp.ComputedConstants.Add((binding, value));
+            return (Outcome.Value, value);
+        }
         if (!_folding.Add(binding)) return (Outcome.Cycle, 0);
         var result = Of(binding, initializer, constant.Place);
         _folding.Remove(binding);

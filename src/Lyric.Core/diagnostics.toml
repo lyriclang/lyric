@@ -12335,9 +12335,10 @@ severity = "error"
 area = "03-types"
 summary = "The length in 'T[N]' is a number or a 'const' whose value is a positive number."
 explanation = '''
-The length of an inline array is part of its type and is known before anything is checked. It can
-name a 'const' whose value is written as a number or as arithmetic over such constants. A constant
-whose value takes a call cannot be a length yet, and neither can a 'let'.
+The length of an inline array is part of its type. It is a number or names a 'const' with a
+positive integer value; a constant declared in a function body has to be written as a number or as
+arithmetic over such constants, one of a module or a type may be computed by any code the compiler
+can run. A 'let' is no length.
 '''
 wrong = '''
 let size = 4;

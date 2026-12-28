@@ -695,6 +695,8 @@ public sealed class Compilation
         if (parsed.Span.File != old.Span.File) return "the new tree is of another file";
         // a length a name stands for is folded by the resolver, which does not read the new tree
         if (NamesLength(loaded) || NamesLength(parsed)) return "the module names the length of an inline array";
+        // what a computed length is made of may be any function's body
+        if (KnownLengths.Count > 0 || PendingLengths.Count > 0) return "a length is computed by the program";
         // what the reader and the resolver said of the module (no check said it, so no check says it again) stands at places of the old text
         for (var i = 0; i < _de.Count; i++)
             if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && _de.LayerAt(i) != Sema.TypeChecker.CoherenceLayer && (_de.Diagnostics[i].Span.File == old.Span.File
@@ -909,11 +911,23 @@ public sealed class Compilation
             }
         // another module's length can be made of a number that changed here
         if (HasNamedLengths && ConstantLengths.Numbers(_asts[module]) != numbers) afterTheSwap = "a constant changed that a length may name";
+        if (KnownLengths.Count > 0 || PendingLengths.Count > 0) afterTheSwap = "a length is computed by the program";
         return null;
     }
 
     /// <summary>Whether any module writes a length by a name.</summary>
     internal bool HasNamedLengths { get; set; }
+
+    /// <summary>The values the compiler computed for constants a length names, before this
+    /// compilation of the same sources.</summary>
+    public IReadOnlyDictionary<LengthKey, ComputedLength> KnownLengths { get; init; } =
+        new Dictionary<LengthKey, ComputedLength>();
+
+    /// <summary>The lengths whose constant has still to be computed.</summary>
+    public List<PendingLength> PendingLengths { get; } = [];
+
+    /// <summary>The constants a length took a computed value from, with that value.</summary>
+    public List<(BindingStmt Constant, long Value)> ComputedConstants { get; } = [];
 
     private static bool NamesLength(Module tree)
     {

@@ -1,3 +1,4 @@
+using Lyric.AST;
 using Lyric.Core;
 using Lyric.Sema;
 
@@ -44,6 +45,10 @@ public sealed class ComptimeTable
     /// than give its value, or the pass is for a build with no <c>main</c>, that difference would
     /// show, and everything is lowered.</summary>
     public bool SitesOnly { get; init; }
+
+    /// <summary>The only sites to lower: what the constants of a length reach, asked of a program
+    /// that may not check yet outside them.</summary>
+    public IReadOnlySet<ComptimeExpr>? Only { get; init; }
 
     /// <summary>Whether a real lowering follows the hoisting pass: a check and an editor stop at
     /// the values.</summary>

@@ -390,7 +390,7 @@ public static class ModuleLowerer
         {
             // a site that is one per instance is found where the program makes the instance, so
             // the program's own roots stay
-            if (!types.HasPerInstanceSites) exportRoots.Clear();
+            if (comptime.Only is not null || !types.HasPerInstanceSites) exportRoots.Clear();
             else if (entry is { } main) exportRoots.Add(main);
             entry = null; // this pass is no program: nothing of a program's is pruned away
             exportRoots.AddRange(macroRoots);
@@ -401,6 +401,7 @@ public static class ModuleLowerer
                 CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
                 if (types.IsPerInstanceSite(site)) continue; // lowered by the instance that holds it
+                if (comptime.Only is { } only && !only.Contains(site)) continue;
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
                 if (bindings.Holding(site.Span) is { } holder) siteGlobal[i] = holder;
@@ -433,7 +434,7 @@ public static class ModuleLowerer
         // 'comptime' alone: what the sites reach is lowered and the rest holds its id (see
         // ComptimeTable.SitesOnly)
         var sitesOnly = comptime is { Hoist: true, SitesOnly: true, MacroRoots: null, Unexpanded: null }
-                        && !types.HasPerInstanceSites
+                        && (comptime.Only is not null || !types.HasPerInstanceSites)
                         && (!comptime.BuildFollows || (realEntry is not null && siteGlobal.Values.All(globals.IsEffectFree)));
 
         IrFunction? LowerPending(int index)
