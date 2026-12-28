@@ -131,6 +131,9 @@ internal sealed class ConstantLengths
 
     private (Outcome, long) Value(Expr expr, Place place)
     {
+        // a long chain of operators is a deep tree, and this thread's stack is not
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return (Outcome.NotFoldable, 0);
         switch (expr)
         {
             case IntLiteralExpr { Value: <= long.MaxValue } literal:
