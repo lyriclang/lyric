@@ -41,18 +41,18 @@ internal sealed partial class InstanceTable
     private readonly List<Pending> _pending = new();
 
     /// <summary>
-    /// How many instances one module may produce before the lowering calls it a runaway.
+    /// How many instances one module may produce before the lowering gives up.
     ///
-    /// <para>Monomorphization terminates only when the set of instantiations is finite, and a
-    /// program can ask for one that is not: a method returning a type built from its own — an
-    /// interface method answering <c>Iterator&lt;T[]&gt;</c> — demands the instance for the next
-    /// element type, and that one for the one after. Without a cap the compiler does not fail, it
-    /// simply never finishes, which is the worst of the three outcomes.</para>
-    ///
-    /// <para>The number is far above anything a real module reaches; what it buys is a message
-    /// with a name in it instead of a process to kill.</para>
+    /// <para><see cref="MaxDepth"/> ends a runaway that is one long chain. A runaway that branches —
+    /// every instance asking for two more — stays shallow for a long time, and only a count ends it
+    /// before the memory is full. The count says nothing about whether a program ends: it lies far
+    /// above what a finite program asks for (a large one with thousands of tests asks for some tens
+    /// of thousands), and an instance costs the compiler about 2 KB and more with a larger body, so
+    /// the branching runaway is told at about 1 GB.</para>
     /// </summary>
-    private const int MaxInstances = 20_000;
+    public const int DefaultMaxInstances = 500_000;
+
+    private readonly int _maxInstances;
 
     /// <summary>How deep one chain of instances may nest — an instance's body asking for the next —
     /// before the lowering calls it a runaway, as Rust's <c>recursion_limit</c>. <c>grow&lt;T&gt;</c>
@@ -220,10 +220,12 @@ internal sealed partial class InstanceTable
     private readonly FunctionIds _ids;
     private readonly Compilation? _compilation;
 
-    public InstanceTable(FunctionIds ids, Compilation? compilation = null)
+    /// <param name="maxInstances">The count at which the lowering gives up; a test sets a lower one.</param>
+    public InstanceTable(FunctionIds ids, Compilation? compilation = null, int maxInstances = DefaultMaxInstances)
     {
         _ids = ids;
         _compilation = compilation;
+        _maxInstances = maxInstances;
     }
 
     public bool IsEmpty => _pending.Count == 0;
@@ -321,14 +323,15 @@ internal sealed partial class InstanceTable
                 "a function that calls itself with a type built from its own asks for a new instance at every "
                 + "level — give the recursion a type that stays the same");
         }
-        if (_pending.Count < MaxInstances) return;
+        if (_pending.Count < _maxInstances) return;
 
         throw new UnsupportedConstructException(LoweringDiagnostics.Unending,
-            $"the monomorphization does not terminate: {_pending.Count} instances and still "
-            + $"asking for '{name}'",
+            $"the program asks for more than {_maxInstances} instances of its generic functions: either the "
+            + $"instantiation does not end, or the program is too large for one build — the last asked for is '{Shorten(name)}'",
             span,
-            "a method whose result type is built from its own element type demands an instance for the next one, "
-            + "and so on without end — write it as a free function, which is instantiated per use rather than per instance");
+            "it does not end where every instance asks for one with a type built from its own — give the recursion "
+            + "a type that stays the same, or write the method as a free function; a program that is finite and "
+            + "this large has to be split into several");
     }
 
     /// <summary>An instance's name as a chain shows it: without the modules, as the source names it,

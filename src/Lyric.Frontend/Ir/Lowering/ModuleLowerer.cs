@@ -111,13 +111,16 @@ public static class ModuleLowerer
     /// The caller used to lower with <c>verify:false</c> and verify itself just to time the step;
     /// that stopped working the moment one of the two runs had to happen mid-pipeline. The same
     /// shape as the module loader, which also times itself and lets its caller subtract.</param>
+    /// <param name="maxInstances">How many instances of generic functions the module may ask for
+    /// before the lowering gives up; a test sets a lower count.</param>
     public static IrModule? Lower(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine de, bool? verify = null, bool optimize = true, bool libraryRoots = false,
-        IrPasses passes = IrPasses.All, ComptimeTable? comptime = null, LoweringTimings? timings = null)
+        IrPasses passes = IrPasses.All, ComptimeTable? comptime = null, LoweringTimings? timings = null,
+        int maxInstances = InstanceTable.DefaultMaxInstances)
     {
         try
         {
-            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings);
+            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings, maxInstances);
         }
         finally
         {
@@ -127,7 +130,7 @@ public static class ModuleLowerer
 
     private static IrModule? LowerCore(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine de, bool? verify, bool optimize, bool libraryRoots,
-        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings)
+        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings, int maxInstances)
     {
         // Receiver == null means a free function or a 'static fn'. Otherwise the type whose instance is
         // passed as parameter 0.
@@ -403,7 +406,7 @@ public static class ModuleLowerer
 
         var nextId = new FunctionIds(pending.Count);
         var coroutines = new CoroutineTable(nextId);
-        var instances = new InstanceTable(nextId, compilation);
+        var instances = new InstanceTable(nextId, compilation, maxInstances);
         var lambdas = new LambdaTable(nextId);
         var extensions = new ExtensionTable(nextId, compilation.Extensions);
         typeTable.Extensions = extensions;
@@ -448,6 +451,8 @@ public static class ModuleLowerer
                 if (reported.Add((ex.Span, ex.Message)))
                     LoweringDiagnostics.ReportUnsupported(de, ex);
                 failed = true;
+                // Once the instances are used up, every function that asks for one more would say so.
+                if (ex.Code == LoweringDiagnostics.Unending) break;
             }
         }
 
