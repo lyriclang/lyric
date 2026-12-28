@@ -252,9 +252,11 @@ public sealed partial class CEmitter
     /// Splits the program's C into a shared program header (<paramref name="headerInclude"/>),
     /// one translation unit per origin source file, an entry unit holding runtime descriptors,
     /// vtables, globals, <c>main</c>, and exports, plus self-contained generic instance units.
+    /// Whatever outweighs <paramref name="partBudget"/> is cut into parts.
     /// </summary>
     public static UnitSet EmitUnits(IrModule module, SourceManager sources, string? stdlibRoot = null,
-        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h")
+        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h",
+        int partBudget = ModulePartBudget)
     {
         var byFile = new Dictionary<int, List<int>>();
         var entryScope = new List<int>();
@@ -262,7 +264,7 @@ public sealed partial class CEmitter
         {
             var f = module.Functions[i];
             if (InstanceOf(f.Name) is not null) continue;
-            if (f.Name == "<globals>" || f.Name.StartsWith("<globals>.", StringComparison.Ordinal))
+            if (IsGlobals(f))
             {
                 entryScope.Add(i);
                 continue;
@@ -280,13 +282,24 @@ public sealed partial class CEmitter
             }
         }
 
+        // the entry unit's own functions, cut as a module's are: the first part stays with what only
+        // the entry unit writes, the others are units as a module's parts are
+        var entryParts = ModuleParts(module, entryScope.Where(i => !IsGlobals(module.Functions[i])).ToList(), partBudget);
+        if (entryParts.Count > 1)
+        {
+            var moved = entryParts.Skip(1).SelectMany(part => part).ToHashSet();
+            entryScope = entryScope.Where(i => !moved.Contains(i)).ToList();
+        }
+
         // the units the functions are written in, to see which ones no other unit names
-        var parts = byFile.ToDictionary(kv => kv.Key, kv => ModuleParts(module, kv.Value));
+        var parts = byFile.ToDictionary(kv => kv.Key, kv => ModuleParts(module, kv.Value, partBudget));
         var unitOf = new string[module.Functions.Count];
         foreach (var (file, filesParts) in parts)
             for (var k = 0; k < filesParts.Count; k++)
                 foreach (var f in filesParts[k]) unitOf[f] = $"m{file}.{k}";
         foreach (var f in entryScope) unitOf[f] = "entry";
+        for (var k = 1; k < entryParts.Count; k++)
+            foreach (var f in entryParts[k]) unitOf[f] = $"entry.{k}";
         for (var i = 0; i < unitOf.Length; i++) unitOf[i] ??= InstanceOf(module.Functions[i].Name) ?? "?";
         var internals = InternalFunctions(module, i => unitOf[i]);
 
@@ -311,6 +324,12 @@ public sealed partial class CEmitter
             .Select(x => x.Unit)
             .ToList();
 
+        for (var k = 1; k < entryParts.Count; k++)
+        {
+            var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, entryParts[k]) { Internals = internals };
+            moduleUnits.Add(new ModuleUnit($"the program, part {k + 1} of {entryParts.Count}", emitter.ModuleUnitText(headerInclude)));
+        }
+
         var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope) { Internals = internals }.EntryUnitText(headerInclude);
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
@@ -333,12 +352,22 @@ public sealed partial class CEmitter
                 buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
                 buckets[bucket]!.Add(name);
             }
+            var weightOf = module.Functions
+                .Select(f => (Instance: InstanceOf(f.Name), Weight: (long)Weight(f)))
+                .Where(f => f.Instance is not null)
+                .GroupBy(f => f.Instance!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
             instances = new List<Unit>(InstanceBucketCount);
             for (var b = 0; b < InstanceBucketCount; b++)
             {
-                if (buckets[b] is not { } set) continue;
-                var label = $"bucket-{b:D2} ({set.Count} instances)";
-                instances.Add(new Unit($"bucket-{b:D2}", new CEmitter(module, sources, stdlibRoot, set, label, overflowChecks, optimized) { Internals = internals }.Text()));
+                if (buckets[b] is not { } bucket) continue;
+                var cut = InstanceParts(bucket, weightOf, partBudget);
+                for (var k = 0; k < cut.Count; k++)
+                {
+                    var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
+                    var label = $"{name} ({cut[k].Count} instances)";
+                    instances.Add(new Unit(name, new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text()));
+                }
             }
         }
 
@@ -353,7 +382,7 @@ public sealed partial class CEmitter
     /// program's header, so a part needs nothing from its siblings; what each one makes static —
     /// literals, thunks — it makes for itself. Most modules stay far below, and keep one unit.
     /// </summary>
-    internal const int ModulePartBudget = 80_000;
+    public const int ModulePartBudget = 80_000;
 
     /// <summary>The IR statements of a function: its instructions, the jumps that end its blocks,
     /// and the declarations of its temporaries and locals — about the lines of C it becomes.</summary>
@@ -362,17 +391,17 @@ public sealed partial class CEmitter
 
     /// <summary>
     /// The functions of one module's unit (in the order the IR has them), cut into consecutive
-    /// parts of about equal weight once they outweigh <see cref="ModulePartBudget"/>. Read off
+    /// parts of about equal weight once they outweigh <paramref name="budget"/>. Read off
     /// the IR alone, so the same program cuts the same on every machine, and the cache keys of
     /// the parts are as stable as the unit's was. Neighbours in the source stay neighbours: what
     /// calls what within a module is often close by, and the C compiler can inline within a part.
     /// </summary>
-    private static List<List<int>> ModuleParts(IrModule module, List<int> functions)
+    private static List<List<int>> ModuleParts(IrModule module, List<int> functions, int budget)
     {
         var weights = functions.Select(i => (long)Weight(module.Functions[i])).ToList();
         var total = weights.Sum();
-        if (total <= ModulePartBudget) return [functions];
-        var count = (int)((total + ModulePartBudget - 1) / ModulePartBudget);
+        if (total <= budget) return [functions];
+        var count = (int)((total + budget - 1) / budget);
         var parts = new List<List<int>> { new() };
         long done = 0;
         for (var j = 0; j < functions.Count; j++)
@@ -384,6 +413,30 @@ public sealed partial class CEmitter
         }
         return parts;
     }
+
+    /// <summary>The instances of one bucket, in name order, cut where the next one would take a
+    /// part past <paramref name="budget"/>. An instance is never cut: its functions are one unit's
+    /// to each other.</summary>
+    private static List<HashSet<string>> InstanceParts(IEnumerable<string> bucket, IReadOnlyDictionary<string, long> weightOf, int budget)
+    {
+        var parts = new List<HashSet<string>> { new(StringComparer.Ordinal) };
+        long held = 0;
+        foreach (var name in bucket.Order(StringComparer.Ordinal))
+        {
+            var weight = weightOf[name];
+            if (parts[^1].Count > 0 && held + weight > budget)
+            {
+                parts.Add(new(StringComparer.Ordinal));
+                held = 0;
+            }
+            parts[^1].Add(name);
+            held += weight;
+        }
+        return parts;
+    }
+
+    private static bool IsGlobals(IrFunction f) =>
+        f.Name == "<globals>" || f.Name.StartsWith("<globals>.", StringComparison.Ordinal);
 
     private static int InstanceBucket(string name, int bucketCount)
     {

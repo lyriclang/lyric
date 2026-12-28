@@ -57,7 +57,8 @@ public class ToolchainFailureTests
         var started = DateTime.UtcNow;
         var refused = Assert.Throws<CBuildException>(() => build.Compile([new CUnit(Path.Combine(dir, "a.c"), [], []), new CUnit(Path.Combine(dir, "b.c"), [], [])]));
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(45), "the compiler was not stopped at its limit");
-        Assert.Contains($"compiling {Path.Combine(dir, "a.c")} for {Target.Host} (debug) did not finish within 2 s, and was stopped", refused.Message);
+        Assert.Contains($"compiling {Path.Combine(dir, "a.c")} (0 MB) for {Target.Host} (debug) did not finish within 2 s, and was stopped", refused.Message);
+        Assert.Contains("'ccTimeout' in [package]", refused.Message);
         Assert.Contains($"compiling {Path.Combine(dir, "b.c")}", refused.Message);
         Assert.Empty(Directory.Exists(Path.Combine(cache, "obj")) ? Directory.GetFiles(Path.Combine(cache, "obj")) : []);
     }
