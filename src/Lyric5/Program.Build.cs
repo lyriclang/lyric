@@ -208,6 +208,8 @@ public static partial class Program
         Lyric.Core.Rendering.RenderStyle.Current.Events?.Summary();
         BuildStatus.Say("Running", Pipeline.Shown(executable!));
         // in the directory the command stands in: -C's, as if the toolchain had been started there
+        // the program may run for hours: the driver does not hold on to what compiled it
+        FrontEndMemory.Release();
         return ProcessRunner.RunInherited(executable!, programArgs, baseDirectory);
     }
 
