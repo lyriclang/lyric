@@ -259,7 +259,7 @@ public sealed class TextRenderer(SourceManager sources, RenderStyle style)
         {
             output.Write(Paint(new string(' ', gutter + 1) + "=", Blue) + " " + Paint("help:", Bold) + " "
                          + DiagnosticEngine.Printable(note.Message)
-                         + (fix.Text.Length == 0 ? "" : ": `" + DiagnosticEngine.Printable(fix.Text) + "`") + "\n");
+                         + Shown(note.Message, fix.Text) + "\n");
             return;
         }
         output.Write(Paint("help", Cyan) + Paint(": " + DiagnosticEngine.Printable(note.Message), Bold) + "\n");
@@ -276,6 +276,16 @@ public sealed class TextRenderer(SourceManager sources, RenderStyle style)
         // a deletion marks where the text was taken out
         var marks = to > from ? new string('~', to - from) : "-";
         output.Write(Paint(new string(' ', gutter + 1) + "|", Blue) + " " + new string(' ', from) + Paint(marks, Cyan) + "\n");
+    }
+
+    /// <summary>The text of an edit that is not drawn on its line, behind the message: without the line
+    /// break that ends a whole line, its own lines kept, and left out where the message writes it.</summary>
+    private static string Shown(string message, string text)
+    {
+        var written = text.Trim('\r', '\n');
+        return written.Length == 0 || message.Contains(written, StringComparison.Ordinal)
+            ? ""
+            : ": `" + DiagnosticEngine.PrintableLines(written) + "`";
     }
 
     /// <summary>The width of the line numbers: the longest of every line the diagnostic shows.</summary>

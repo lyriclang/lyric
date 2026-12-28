@@ -484,7 +484,11 @@ public sealed partial class TypeChecker
                         if (im.Body is null) // abstract and not implemented
                             _de.Report("LYR-SEM0020", Severity.Error, NodeSpan(node),
                                 $"'{name}' does not implement abstract method '{im.Name}' of interface '{iface.Name}'{implied}",
-                                new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"));
+                                from is not null && im.Name == "debug" && iface.Home is { FullName: "std.core" }
+                                    ? [new DiagnosticNote(im.Span, $"'{im.Name}' is declared here"), DiagnosticNote.Help(
+                                        "'debug' is derived at a type's declaration, never in an 'extend' block, and a type has it "
+                                        + "without being asked — leave 'Debug' out of this list, or write 'debug' here")]
+                                    : [new DiagnosticNote(im.Span, $"'{im.Name}' is declared here")]);
                         else _result.InheritedDefaults.Add(new InheritedDefault(iface, im, implementer, self ?? SelfType(implementer), NodeSpan(node)));
                         continue; // a default method is inherited
                     }
@@ -551,6 +555,8 @@ public sealed partial class TypeChecker
                         {
                             Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
                         });
+                    else if (UnmetBoundOf(impl, at) is { } unmet)
+                        ReportUnmetBound(im, iface, implied, impl, at, unmet, NodeSpan(node));
                     else if (SignatureMismatch(want, im, impl, at) is { } reason)
                         _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(impl.Declaration, NodeSpan(node)),
                             $"'{name}.{im.Name}' does not match interface '{iface.Name}'{implied}: {reason}")
@@ -856,6 +862,46 @@ public sealed partial class TypeChecker
         if (at is GenericInstance gi && gi.Definition.Members.OverloadsLocal(member.Name).Any(m => ReferenceEquals(m, member)))
             return SubstMap(gi);
         return null;
+    }
+
+    /// <summary>The constraint of a block that keeps its member from the target: the block's parameter,
+    /// the interface asked of it, and the target's parameter that stands for it, if one does.
+    /// <c>null</c> where the block gives the member, or is not the target's at all.</summary>
+    private (GenericParamSymbol Block, TypeSymbol Asked, GenericParamSymbol? Own)? UnmetBoundOf(FunctionSymbol impl, LyrType? at)
+    {
+        if (at is null || _comp.Extensions.BlockOf(impl) is not { Generics.Length: > 0 } block
+            || BlockSubstitution(block, at) is not null) return null;
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        if (!TypeFacts.Match(BlockTargetType(block), at, map)) return null;
+        foreach (var g in block.Generics)
+            if (map.TryGetValue(g, out var bound))
+                foreach (var c in g.Constraints)
+                    if (ConstraintInterface(c) is { } asked
+                        && !Satisfies(bound, asked, Substitute(ResolveType(c, block.MethodScope), map)))
+                        return (g, asked, bound is TypeParamType own ? own.Param : null);
+        return null;
+    }
+
+    /// <summary>A listed interface asks a member of every instance, and the block that has it gives it
+    /// under a constraint: the constraint is what the type's declaration lacks.</summary>
+    private void ReportUnmetBound(FunctionDecl wanted, TypeSymbol iface, string implied, FunctionSymbol impl, LyrType? at,
+        (GenericParamSymbol Block, TypeSymbol Asked, GenericParamSymbol? Own) unmet, Span listed)
+    {
+        var parameter = unmet.Own?.Name ?? unmet.Block.Name;
+        var target = TypeFacts.Display(at!);
+        var bound = $"{parameter} :: [{unmet.Asked.Name}]";
+        DiagnosticNote[]? notes = unmet.Own?.Declaration is GenericParam { Constraints.Length: 0 } declared
+            ? [DiagnosticNote.Suggest($"declare the bound on '{parameter}'",
+                new Replacement(new Span(declared.NameSpan.File, declared.NameSpan.End, declared.NameSpan.End),
+                    $" :: [{unmet.Asked.Name}]", Applicability.NeedsReview))]
+            : null;
+        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(impl.Declaration, listed),
+            $"'{target}' has '{wanted.Name}' only where '{bound}', and interface '{iface.Name}'{implied} "
+            + $"asks it of every '{target}' — declare the type's '{parameter}' with that bound")
+        {
+            Labels = wanted.NameSpan.File.IsValid ? [new LabeledSpan(wanted.NameSpan, "interface method declared here")] : null,
+            Notes = notes,
+        });
     }
 
     /// <summary>A candidate's signature at the site's target: from a GENERIC block it speaks in that

@@ -53,7 +53,7 @@ internal static class Flow
         IfStmt f => f.Else is not null && AlwaysExits(f.Then, types) && AlwaysExits(f.Else, types),
         TryStmt t => AlwaysExits(t.Body, types) && t.Catches.All(c => AlwaysExits(c.Body, types)),
         MatchStmt m => (types?.IsMatchExhaustive(m) == true || m.Arms.Any(a => a.Pattern is WildcardPattern))
-                       && m.Arms.All(a => a.Body is Block bl && AlwaysExits(bl, types)),
+                       && m.Arms.All(a => a.Body is Block bl ? AlwaysExits(bl, types) : ArmReturns(a, types)),
 
         // Anything that already satisfies 'AlwaysReturns' leaves the block too.
         _ => AlwaysReturns(s, types),
@@ -111,7 +111,14 @@ internal static class Flow
     private static bool Diverges(Expr cond, Block body, string? label) =>
         cond is BoolLiteralExpr { Value: true } && !Jumps(body, label, nested: false, breaks: true, continues: false);
 
-    private static bool ArmReturns(MatchArm a, TypeResult? types) => a.Body is Block b && AlwaysReturns(b, types);
+    /// <summary>Whether an arm leaves the function: a block on every path, an expression by never
+    /// giving a value — '=> throw e' and '=> panic(…)' as '{ throw e; }'.</summary>
+    private static bool ArmReturns(MatchArm a, TypeResult? types) => a.Body switch
+    {
+        Block b => AlwaysReturns(b, types),
+        Expr e => types?.TypeOf(e) is NeverType,
+        _ => false,
+    };
 
     /// <summary>
     /// Does a jump to THIS loop stand anywhere in <paramref name="node"/>: a plain 'break' or
