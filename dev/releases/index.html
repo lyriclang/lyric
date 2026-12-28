@@ -311,6 +311,10 @@ second copy of every object in its global cache.</p>
 </li>
 <li><p><strong>Editor: the errors of the edited module come first:</strong> an edit that changes what other modules read (a new function, a changed signature) says the messages of its own module at once and the messages of the modules that depend on it after; finding who imports the edited module no longer walks every module, which brings the message of a new function at a large package from about 4 s to about 1 s.</p>
 </li>
+<li><p><code>lyric build</code>, <code>run</code> and <code>test</code> hold much less memory once the program is compiled: the C is
+written a unit at a time, and what compiled the program is given back before the C compiler runs
+and before the program or the tests start.</p>
+</li>
 <li><p><strong><code>lyric check</code> checks a package's library beside its programs:</strong> with <code>src/lib.lyr</code>, every module
 under <code>src/</code> is checked. It was green while a module no program imports did not compile.</p>
 </li>
