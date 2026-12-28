@@ -112,14 +112,24 @@ jobs:
             [ "$out" = "lyric $VERSION" ]
           }
 
-          # A mirror that does not answer at all is said and left out: GitHub carries the channel alone then.
-          # One that answers is held to what it serves.
-          if curl -fsS --max-time 30 -o /dev/null "https://dl.lyriclang.de/$CHANNEL.json"; then
-            block github.com objects.githubusercontent.com release-assets.githubusercontent.com
-            from mirror
-          else
-            echo "::warning::the mirror does not answer: the channel is checked from GitHub alone"
-          fi
+          # A mirror that cannot be reached at all (curl's 6, 7 and 28: no such name, no connection, no
+          # connection in time) is said and left out: GitHub carries the channel alone then. One that
+          # answers, badly or not, is held to what it serves: a 404, a 500 or a certificate gone bad fails.
+          code=0
+          curl -fsS --connect-timeout 20 --max-time 300 -o /dev/null "https://dl.lyriclang.de/$CHANNEL.json" || code=$?
+          case "$code" in
+            0)
+              block github.com objects.githubusercontent.com release-assets.githubusercontent.com
+              from mirror
+              ;;
+            6 | 7 | 28)
+              echo "::warning::the mirror cannot be reached: the channel is checked from GitHub alone"
+              ;;
+            *)
+              echo "::error::the mirror answers wrongly (curl exit $code)"
+              exit 1
+              ;;
+          esac
 
           block dl.lyriclang.de
           from github
