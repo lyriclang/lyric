@@ -108,6 +108,31 @@ public sealed partial class TypeChecker
                 + "call it in an 'unsafe { … }' block");
     }
 
+    /// <summary>Whether <paramref name="argument"/> is an array or a view a C function takes as
+    /// the pointer <paramref name="parameter"/>: one of the pointee's type, or any where the
+    /// pointee is <c>void</c>. A view of a string's bytes only reads.</summary>
+    private bool ViewForPointer(Expr argument, LyrType given, LyrType parameter)
+    {
+        var wanted = parameter is Optional held ? held.Inner : parameter;
+        if (!PointerTypes.TryRead(wanted, out var element, out var writes)) return false;
+        var holds = given switch
+        {
+            ArrayOf a => a.Element,
+            SliceOf s => s.Element,
+            InlineArrayOf ia => ia.Element,
+            StringViewType when !writes => new PrimitiveType(PrimitiveKind.Uint8),
+            _ => null,
+        };
+        if (holds is null
+            || !LyrType.Equal(holds, element) && element is not PrimitiveType { Kind: PrimitiveKind.Void })
+            return false;
+        if (!MentionsTypeParam(holds) && CFault(holds, CSite.Field) is { } fault)
+            _de.Report("LYR-SEM0099", Severity.Error, argument.Span,
+                $"'{TypeFacts.Display(given)}' hands C its elements, and C does not hold a '{TypeFacts.Display(holds)}' — {fault}");
+        _result.MarkViewArgument(argument, writes);
+        return true;
+    }
+
     private static bool HasField(LyrType type, string name) =>
         TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Struct } symbol && !PointerTypes.IsPointer(symbol)
         && symbol.Members.LookupLocal(name) is FieldSymbol;

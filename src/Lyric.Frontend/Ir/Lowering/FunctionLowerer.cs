@@ -8585,6 +8585,11 @@ internal sealed partial class FunctionLowerer
                 args.Add(LowerCStringArg(arguments[i], import.ParamTypes[args.Count], span));
                 continue;
             }
+            if (_types.ViewArgumentOf(arguments[i]) is not null)
+            {
+                args.Add(ViewPointer(arguments[i], import.ParamTypes[args.Count], span));
+                continue;
+            }
             if (shape?.Params[i] is not { Struct: { } structType } flat)
             {
                 // A scalar argument is coerced to the wire type it lands in, as an argument to
@@ -8902,7 +8907,9 @@ internal sealed partial class FunctionLowerer
         for (var i = 0; i < args.Length; i++)
             args[i] = _types.IsCStrArgument(expr.Arguments[i])
                 ? LowerCStringArg(expr.Arguments[i], parameters[i], expr.Span)
-                : LowerExprAs(expr.Arguments[i], parameters[i]);
+                : _types.ViewArgumentOf(expr.Arguments[i]) is not null
+                    ? ViewPointer(expr.Arguments[i], parameters[i], expr.Span)
+                    : LowerExprAs(expr.Arguments[i], parameters[i]);
         var forms = parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation)).ToArray();
         var form = ModuleLowerer.CFormOf(returned, _typeTable, compilation);
         var dest = IsVoid(returned) ? (TempId?)null : _slots.NewTemp(returned);

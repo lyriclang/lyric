@@ -345,6 +345,12 @@ public sealed class TypeResult
     /// userdata — its first or its last —, or <c>null</c> for any other call.</summary>
     public int? CallbackUserdataOf(CallExpr call) =>
         _modules.Of(call).CallbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
+    /// <summary>For an array or a view a C function takes as a pointer to its first element:
+    /// whether that pointer writes; <c>null</c> for any other argument.</summary>
+    public bool? ViewArgumentOf(Expr argument) =>
+        _modules.Of(argument).ViewArguments.TryGetValue(argument, out var writes) ? writes : _parent?.ViewArgumentOf(argument);
+    internal void MarkViewArgument(Expr argument, bool writes) => _modules.Of(argument).ViewArguments[argument] = writes;
+
     internal void SetCallbackUserdata(CallExpr call, int at) => _modules.Of(call).CallbackUserdata[call] = at;
 
     public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);

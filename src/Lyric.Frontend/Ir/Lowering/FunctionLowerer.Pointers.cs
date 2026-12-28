@@ -33,6 +33,21 @@ internal sealed partial class FunctionLowerer
         return NewPointer(pointer, address, span);
     }
 
+    /// <summary>An array or a view handed to a C function's pointer: the address of its first
+    /// element, for the call. An inline array is not copied — C sees it where it lies.</summary>
+    private TempId ViewPointer(Expr argument, IrType parameter, Span span)
+    {
+        var pointer = parameter is IrOptionalType option ? option.Inner : parameter;
+        if (pointer is not IrStructType held) throw Bug($"a view handed to no pointer, for {span}");
+        var elements = LowerExpr(argument);
+        var element = ElementOf(_slots.TypeOfTemp(elements)) ?? throw Bug($"a view of a {_slots.TypeOfTemp(elements)}, for {span}");
+        if (_slots.TypeOfTemp(elements) is IrInlineArrayType) elements = ViewOf(elements, element, span);
+        var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+        _b.Emit(new DataAddress(address, elements, element, span) { NeverNull = true });
+        var made = NewPointer(held, address, span);
+        return parameter is IrOptionalType ? Coerce(made, held, parameter, span) : made;
+    }
+
     private (TempId Place, IrType Element) PlaceAtPointer(Expr pointer, Expr? index, IrType element, Span span)
     {
         var u64 = new IrScalarType(IrScalar.U64);

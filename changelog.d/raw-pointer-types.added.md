@@ -5,3 +5,5 @@
   block: the memory itself, read and written without copying the whole struct.
 - `&x` is the address of `x`: handed to a pointer parameter of a C function without more, and in
   an `unsafe` block wherever a pointer is expected.
+- Where a C function takes a pointer, an array, a view or an inline array may stand; an empty one
+  gives an address, never null.

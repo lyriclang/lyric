@@ -251,6 +251,33 @@ The address is good for as long as what it names is: a pointer to a local must n
 the function, which nothing checks. A variadic argument of a C function has no parameter type to
 say a pointer is meant; `Ptr.of(&x)`, in an `unsafe` block, gives one there.
 
+### Arrays and views
+
+Where a C function takes a pointer, an array, a `Slice<T>` or an inline array `T[N]` of the
+pointee's type may stand: C gets the address of the first element, for the call. A `StringView`
+stands for a `*uint8`, which only reads. An empty one gives an address too, never null; nothing is
+there to read. An inline array handed to a `*mut` has to be a `var`, as C writes it where it lies.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn memset(to: *mut void, byte: int32, count: uint): *mut void;
+    fn memcmp(a: *void, b: *void, count: uint): int32;
+}
+
+fn main(): void {
+    var buffer: uint8[4] = [1u8, 2u8, 3u8, 4u8];
+    let wanted: uint8[] = [7u8, 7u8];
+    memset(buffer, 7i32, 2);
+    println(f"{memcmp(buffer, wanted, 2)} {buffer[0]} {buffer[2]}");
+}
+```
+
+```output
+0 7 3
+```
+
 ## `unsafe { ... }` and `Ptr<T>`
 
 `Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that

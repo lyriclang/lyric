@@ -625,6 +625,8 @@ public sealed class SemaRules
 
     private void WalkExpr(Expr expr)
     {
+        if (expr is CallExpr made)
+            foreach (var argument in made.Arguments) CheckViewArgument(argument);
         switch (expr)
         {
             case AssignExpr a:
@@ -909,6 +911,16 @@ public sealed class SemaRules
             default:
                 return "it is not a place a value is stored in";
         }
+    }
+
+    /// <summary>An inline array handed to C as a pointer that writes is written where it lies: it
+    /// is a place that may be written.</summary>
+    private void CheckViewArgument(Expr argument)
+    {
+        if (_types.ViewArgumentOf(argument) is not true || _types.TypeOf(argument) is not InlineArrayOf inline
+            || WhyNotAPlace(argument) is not { } why) return;
+        _de.Report("LYR-SEM0156", Severity.Error, argument.Span,
+            $"'{TypeFacts.Display(inline)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
     }
 
     /// <summary><c>&amp;x</c> as a pointer: one that writes needs a place that may be written, one

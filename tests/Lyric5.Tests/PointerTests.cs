@@ -320,6 +320,74 @@ public class PointerTests
         Assert.Equal("41 41 41 41 42 11 6 9\n2 1 6 5 41 7 3\n141 7 9\n1284 10 42 10 30 1285 1284\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    private const string Views = """
+        #include <stddef.h>
+        #include <stdint.h>
+        int64_t sum(const int32_t *p, int64_t n) { int64_t s = 0; for (int64_t i = 0; i < n; i++) s = s * 10 + p[i]; return s; }
+        void twice(int32_t *p, int64_t n) { for (int64_t i = 0; i < n; i++) p[i] *= 2; }
+        int64_t usable(const int32_t *p) { return p != NULL && ((uintptr_t)p % _Alignof(int32_t)) == 0; }
+        int64_t usable64(const int64_t *p) { return p != NULL && ((uintptr_t)p % _Alignof(int64_t)) == 0; }
+        int64_t maybe(const int32_t *p) { return p ? 1 : 0; }
+        int64_t nothing(const void *p) { return p != NULL; }
+        int64_t bytes(const uint8_t *p, int64_t n) { int64_t s = 0; for (int64_t i = 0; i < n; i++) s += p[i]; return s; }
+        void put(void *p) { *(uint8_t *)p = 65; }
+        typedef int64_t (*summer)(const int32_t *, int64_t);
+        summer give(void) { return sum; }
+
+        """;
+
+    /// <summary>An array or a view stands where a C function takes a pointer: C reads and writes
+    /// its elements, an inline array where it lies, and an empty one is an aligned address, never
+    /// null.</summary>
+    [Fact]
+    public void Arrays_and_views_reach_c_as_a_pointer_to_their_first_element()
+    {
+        var dir = Package(("lyric.toml", Manifest), ("native/views.c", Views), ("src/main.lyr", """
+            import std.io { println };
+
+            extern "C" {
+                fn sum(p: *int32, n: int): int;
+                fn twice(p: *mut int32, n: int): void;
+                fn usable(p: *int32): int;
+                fn usable64(p: *int): int;
+                fn maybe(p: ?*int32): int;
+                fn nothing(p: *void): int;
+                fn bytes(p: *uint8, n: int): int;
+                fn put(p: *mut void): void;
+                fn give(): extern "C" fn(*int32, int) -> int;
+            }
+
+            struct Holder { var four: int32[4], var none: Slice<int32> }
+
+            fn main(): void {
+                var xs: int32[] = [1i32, 2i32, 3i32];
+                var stack: int32[3] = [4i32, 5i32, 6i32];
+                let fixed: int32[2] = [7i32, 8i32];
+                var h = Holder { four = [1i32, 1i32, 1i32, 2i32], none = [] };
+                let part: Slice<int32> = xs[1..];
+                println(f"{sum(xs, xs.length())} {sum(part, part.length())} {sum(stack, 3)} {sum(fixed, 2)} {sum(h.four, 4)}");
+                twice(xs, 3);
+                twice(part, 1);
+                twice(stack, 3);
+                twice(h.four, 4);
+                println(f"{sum(xs, 3)} {sum(stack, 3)} {sum(h.four, 4)} {give()(xs, 3)}");
+                let empty: int32[] = [];
+                let wide: int[] = [];
+                let end: Slice<int32> = xs[3..];
+                let listed = List<int32>.new();
+                println(f"{usable(empty)} {usable(end)} {usable(xs[1..1])} {usable(h.none)} {usable(listed.asSlice())} {usable64(wide)}");
+                println(f"{maybe(empty)} {maybe(end)} {maybe(null)} {nothing(empty)} {nothing(xs)}");
+                var text: uint8[] = [1u8, 2u8, 3u8];
+                let s = "hi";
+                println(f"{bytes(text, 3)} {bytes(s[0..], 2)}");
+                put(text);
+                println(f"{bytes(text, 3)}");
+            }
+
+            """));
+        Assert.Equal("123 23 456 78 1112\n286 912 2224 286\n1 1 1 1 1 1\n1 1 0 1 1\n6 209\n70\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     [Theory]
     [InlineData("fn f(p: *int): void { let q: *mut int = p; }", "LYR-SEM0001]: cannot assign '*int' to '*mut int'")]
     [InlineData("extern \"C\" fn take(p: *mut void): void;\nfn f(p: *int): void { take(p); }", "LYR-SEM0001]: cannot assign '*int' to '*mut void'")]
@@ -352,6 +420,11 @@ public class PointerTests
     [InlineData("fn f(): void { var x = 0; unsafe { let q = &x; } }", "LYR-PAR0054]: '&' gives an address only where a pointer type is expected")]
     [InlineData("extern \"C\" fn log(fmt: *uint8, ...): void;\nfn f(fmt: *uint8): void { var x = 0; log(fmt, &x); }", "LYR-SEM0157]: '&' gives an address only where a parameter is a pointer")]
     [InlineData("fn f(): void { var s = \"a\"; unsafe { let q: *string = &s; } }", "LYR-SEM0099]: '&' gives the address of a 'string'")]
+    [InlineData("extern \"C\" fn take(p: *mut uint8): void;\nfn f(): void { let x: uint8[2] = [0u8, 0u8]; take(x); }", "LYR-SEM0156]: 'uint8[2]' is handed to a '*mut'")]
+    [InlineData("extern \"C\" fn take(p: *mut uint8): void;\nfn f(s: string): void { take(s[0..]); }", "LYR-SEM0001]: cannot assign 'StringView' to '*mut uint8'")]
+    [InlineData("extern \"C\" fn take(p: *int64): void;\nfn f(xs: int32[]): void { take(xs); }", "LYR-SEM0001]: cannot assign 'int32[]' to '*int")]
+    [InlineData("fn take(p: *uint8): void {}\nfn f(xs: uint8[]): void { take(xs); }", "LYR-SEM0001]: cannot assign 'uint8[]' to '*uint8'")]
+    [InlineData("extern \"C\" fn take(p: *string): void;\nfn f(xs: string[]): void { take(xs); }", "LYR-SEM0099]: 'string[]' hands C its elements")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

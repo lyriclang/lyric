@@ -1333,6 +1333,11 @@ public sealed partial class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
+                // an array or a view where a C function takes a pointer: its first element's
+                // address, for the call
+                if ((decl?.Extern is { Abi: "C" } || fn.IsC) && argTypes[i] is { IsError: false } viewed
+                    && ViewForPointer(a, viewed, fn.Parameters[i]))
+                    continue;
                 // an address handed to C is good for the call; one handed to Lyric is the
                 // program's word that nothing keeps it too long
                 if (a is UnaryExpr { Operator: UnaryOp.Place } && _result.IsAddress(a)

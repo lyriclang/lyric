@@ -119,6 +119,7 @@ public static class CheckerTables
         new("ModuleTables", "LibrarySymbols", TableClass.Module, false, "a."),
         new("ModuleTables", "PointeeFields", TableClass.Module, false, "a."),
         new("ModuleTables", "Addresses", TableClass.Module, false, "a."),
+        new("ModuleTables", "ViewArguments", TableClass.Module, false, "a."),
         new("ModuleTables", "CallerPlace", TableClass.Module, false, "a."),
         new("ModuleTables", "OpenBlockArguments", TableClass.Module, false, "a."),
         new("ModuleTables", "ImplicitInstances", TableClass.Module, false, "a."),

@@ -383,4 +383,9 @@ public sealed record CallCPointer(TempId? Dest, TempId Callee, TempId[] Args, Ir
 
 /// <summary><c>std.ffi</c>'s address of the first element of an array or a slice, a
 /// <c>uint</c>.</summary>
-public sealed record DataAddress(TempId Dest, TempId Value, IrType Element, Span Span) : IrOp(Span);
+public sealed record DataAddress(TempId Dest, TempId Value, IrType Element, Span Span) : IrOp(Span)
+{
+    /// <summary>Whether an array or a view without storage gives an address all the same, one
+    /// nothing is read or written at: what C is handed is never null.</summary>
+    public bool NeverNull { get; init; }
+}
