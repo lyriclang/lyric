@@ -427,6 +427,32 @@ public sealed partial class TypeChecker
             { NameSpan = nameSpan, IsImplicit = implicitly };
     }
 
+    /// <summary>
+    /// <c>E.M { x = 1 }</c> as a block's last expression reads as a trailing block that assigns, which
+    /// no variant takes. Said once, with the parentheses that make it the initializer; <c>null</c> where
+    /// the call is no such thing. With two fields or more the parser says it.
+    /// </summary>
+    private LyrType? FieldReadAsBlock(CallExpr call, SymbolTable scope, SymbolTable calleeScope, LyrType? expected)
+    {
+        if (call.Arguments is not [LambdaExpr { Form: LambdaForm.Trailing, Body: AssignExpr { Operator: null, Target: IdentifierExpr field } assigned } block]
+            || block.Parameters.Any(p => !p.Implicit))
+            return null;
+        var variant = call.Callee switch
+        {
+            ImplicitMemberExpr im => EnumFromExpected(expected)?.def.Members.LookupLocal(im.Name),
+            MemberExpr when NamePath(call.Callee) is { } names => ResolveInitTargetForRewrite(names, calleeScope, call.Span),
+            _ => null,
+        };
+        if (variant is not EnumVariantSymbol { Declaration: EnumVariant { StructFields: not null } }) return null;
+        CheckExpr(assigned.Value, scope);
+        _de.Report(new Diagnostic("LYR-SEM0031", Severity.Error, call.Span,
+            $"'{variant.Name}' takes its fields in braces, and a '{{' in this place is read as a block — "
+            + $"write the variant in parentheses, '({_comp.TextOf(call.Callee.Span)} {{ {field.Name} = … }})'",
+            [DiagnosticNote.Suggest("put it in parentheses",
+                new Replacement(call.Span, $"({_comp.TextOf(call.Span)})", Applicability.Safe))]));
+        return LyrType.Error;
+    }
+
     private Symbol? ResolveInitTargetForRewrite(string[] names, SymbolTable scope, Span span)
     {
         var cur = scope.Lookup(names[0]) ?? ImplicitType(span.File, names[0]);
@@ -700,6 +726,7 @@ public sealed partial class TypeChecker
             _result.DesugarShorthand(call, shorthand);
             return CheckExpr(shorthand, scope, expected);
         }
+        if (FieldReadAsBlock(call, scope, calleeScope, expected) is { } refused) return refused;
         if (ConstructedType(call.Callee, calleeScope) is { } constructed)
             return CheckConstruction(call, constructed, scope, calleeScope, expected);
 

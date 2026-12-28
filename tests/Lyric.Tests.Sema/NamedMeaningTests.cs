@@ -140,4 +140,14 @@ public class NamedMeaningTests
         Assert.Contains("has no parameter 'lin'", error.Message);
         Assert.Contains("'name: …'", error.Message);
     }
+
+    [Theory]
+    [InlineData("1 => { let w = 2; E.M { x = w } }")]
+    [InlineData("1 => { E.M { x = 1 } }")]
+    public void A_variant_of_one_field_in_a_blocks_last_place_is_one_message(string arm)
+    {
+        var error = OnlyError("enum E { M { x: int }, N }\nfn g(k: int): E { return match (k) { " + arm + ", _ => E.N, }; }");
+        Assert.Equal("LYR-SEM0031", error.Code);
+        Assert.StartsWith("(E.M {", Written(error));
+    }
 }
