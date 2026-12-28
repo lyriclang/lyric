@@ -26,7 +26,7 @@ public static class LintFilter
     public static void Apply(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
         Func<AttributeNode, IReadOnlyDictionary<string, string>?> fieldsOf,
         IReadOnlyDictionary<string, LintSettings>? packages, string? root = null, bool warnDeps = false,
-        Func<FileId, bool>? written = null)
+        Func<FileId, bool>? written = null, bool complete = true)
     {
         var core = compilation.FindModule(["std", "core"])?.Members;
         var marks = new (Symbol? Symbol, LintLevel Level, string Name)[]
@@ -45,7 +45,14 @@ public static class LintFilter
                 var target = types.RefOf(attribute);
                 var mark = marks.FirstOrDefault(m => m.Symbol is not null && ReferenceEquals(target, m.Symbol));
                 if (mark.Symbol is null) continue;
-                var selector = fieldsOf(attribute)?.GetValueOrDefault("lint") ?? "";
+                var selector = fieldsOf(attribute)?.GetValueOrDefault("lint");
+                // a build that stopped before the values were computed reads the lint as it is written
+                if (selector is null && !complete)
+                {
+                    selector = Written(attribute);
+                    if (selector is null) continue;
+                }
+                selector ??= "";
                 var extent = node is Module m ? new Span(m.Span.File, 0, int.MaxValue) : node.Span;
                 if (DiagnosticCatalog.Select(selector) is { } named)
                     sites.Add(new Site(extent, selector, named.Lints, named.Specificity, mark.Level, mark.Name, attribute));
@@ -135,12 +142,20 @@ public static class LintFilter
 
         // an '@Allow' in the package's own files that decided nothing, at the level useless-allow has
         // there — never by the '@Allow' itself, or '@Allow("unused")' would take its own back
+        // A build that stopped early has not met every warning, so it cannot say that an '@Allow' took none.
+        if (!complete) return;
         foreach (var site in sites)
             if (site.Level == LintLevel.Allow && !used.Contains(site) && !foreign.Contains(site.Attribute.Span.File)
                 && Decide(new Diagnostic("LYR-SEM0180", Severity.Warning, site.Attribute.Span,
                     $"this '@Allow' takes back nothing: no '{site.Selector}' is met in what it sits on"), site) is { } stale)
                 diagnostics.Report(stale);
     }
+
+    /// <summary>The lint a mark names as a literal, <c>null</c> for one that computes it.</summary>
+    private static string? Written(AttributeNode attribute) =>
+        (attribute.Positional ?? attribute.Fields.FirstOrDefault(f => f.Name == "lint")?.Value) is StringLiteralExpr literal
+            ? literal.Value
+            : null;
 
     /// <summary>The attributes a node carries: every declaration's, and a module header's.</summary>
     private static AttributeNode[] AttributesOf(Node node) => node switch
