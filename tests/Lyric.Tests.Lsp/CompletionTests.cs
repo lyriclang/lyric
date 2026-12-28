@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Lyric.Compiler;
+using Lyric.Lsp;
 using Lyric.Lsp.Analysis;
 using Lyric.Lsp.Documents;
 using Lyric.Lsp.Protocol;
@@ -311,4 +312,28 @@ public sealed class CompletionProtocolTests
         Assert.Equal(JsonValueKind.Null,
             (await harness.ReceiveResponseAsync(id)).GetProperty("result").ValueKind);
     }
+
+    /// <summary>A request whose handler throws is answered with the error: it used to get no answer
+    /// at all, and the editor waited for one.</summary>
+    [Fact]
+    public async Task A_request_that_fails_is_answered_with_an_error()
+    {
+        await using var harness = new ServerHarness(new LspServerOptions
+        {
+            Debounce = TimeSpan.Zero,
+            RequestStage = method => { if (method == LspMethods.Completion) throw new InvalidOperationException("broken on purpose"); },
+        });
+        await harness.InitializeAsync();
+
+        var id = await harness.RequestAsync(LspMethods.Completion, JsonSerializer.Serialize(new
+        {
+            textDocument = new { uri = DocumentUri.FromFilePath(BufferPath()) },
+            position = new { line = 0, character = 0 },
+        }));
+
+        var error = (await harness.ReceiveResponseAsync(id)).GetProperty("error");
+        Assert.Equal(JsonRpcErrorCodes.InternalError, error.GetProperty("code").GetInt32());
+        Assert.Contains("broken on purpose", error.GetProperty("message").GetString());
+    }
 }
+

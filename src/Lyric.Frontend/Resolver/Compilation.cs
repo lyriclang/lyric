@@ -35,6 +35,10 @@ public sealed class Compilation
     /// synthesize.</summary>
     private readonly Dictionary<ModuleSymbol, Module> _loaded = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>What each module's check depends on (the modules its names reach, over and over), as an edit taken in place leaves it: kept from one edit to
+    /// the next and made again for the modules the edit checked, and for those whose list holds one of them. Null until an edit first wants it.</summary>
+    internal Dictionary<string, IReadOnlyCollection<string>>? DependencyTable { get; set; }
+
     public Compilation(SourceManager sm, DiagnosticEngine de, SymbolTable? builtins = null)
     {
         _sm = sm;
@@ -853,7 +857,7 @@ public sealed class Compilation
     /// and the names of their types resolved again. Returns <c>null</c> when it was done, and otherwise why it cannot be (nothing is touched
     /// then): the module is cached, native or of the library; the program has a message of the resolver (the phases over the whole program have
     /// nothing to take back then); the module has functions that are expanded where they are used, or writes the length of an inline array;
-    /// a module passes the module on with <c>pub import</c>; an interface the importers may name changed. <paramref name="afterTheSwap"/>
+    /// a module passes the module on with <c>pub import</c>, or the module passes others on in another way than before; an interface the importers may name changed. <paramref name="afterTheSwap"/>
     /// says why the program must be checked whole when the resolver said something of the new text, which it cannot take back.
     /// </summary>
     public string? TryReplaceDeclarations(ModuleSymbol module, Module parsed, BindingResult binding, Sema.TypeResult types,
@@ -875,6 +879,8 @@ public sealed class Compilation
             && AllImports(_asts[m]).Any(imp => ImportedModules(m, imp).Contains(module))).ToList();
         if (importers.Any(m => AllImports(_asts[m]).Any(imp => imp.IsPublic && ImportedModules(m, imp).Contains(module))))
             return "a module passes the module on";
+        // what the module passes on with `pub import` is what its importers read through it: another set of them is for the importers to resolve again
+        if (PassedOn(loaded) != PassedOn(parsed)) return "the module passes other modules on";
         var before = TopLevelKeys(loaded);
         var after = TopLevelKeys(parsed);
         var also = before.SetEquals(after) ? [] : importers;
@@ -889,6 +895,8 @@ public sealed class Compilation
             }
         return null;
     }
+
+    private static string PassedOn(Module tree) => string.Join("\n", AllImports(tree).Where(i => i.IsPublic).Select(Sema.NodeText.Skeleton));
 
     private static bool WritesInlineArray(Module tree)
     {

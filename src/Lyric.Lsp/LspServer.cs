@@ -42,6 +42,9 @@ public sealed record LspServerOptions
     /// <summary>Whether the model of a package is kept between edits (<see cref="AnalysisService.CarryModels"/>); <c>null</c> leaves it to
     /// <c>LYRIC_LSP_CARRY</c>.</summary>
     public bool? CarryModels { get; init; }
+
+    /// <summary>Called with a request's method before its handler runs; for a test that has one fail.</summary>
+    public Action<string>? RequestStage { get; init; }
 }
 
 /// <summary>
@@ -624,6 +627,7 @@ public sealed class LspServer : IDisposable
                             RequestLease.Current.Value = lease;
                             await lease.AcquireAsync(run.Token).ConfigureAwait(false);
                         }
+                        _options.RequestStage?.Invoke(method);
                         await handler(run.Token).ConfigureAwait(false);
                         break;
                     }
@@ -643,9 +647,13 @@ public sealed class LspServer : IDisposable
             {
                 // Server is shutting down.
             }
-            catch
+            catch (Exception exception)
             {
-                // Connection closed.
+                // A handler that failed still owes its request an answer: without one the editor
+                // waits for it for good. Where the connection is what failed, neither goes out.
+                await SafeSendAsync(() => SendErrorAsync(id, JsonRpcErrorCodes.InternalError,
+                    $"{method} failed: {exception.GetType().Name}: {exception.Message}", CancellationToken.None)).ConfigureAwait(false);
+                await SafeLogAsync($"{method} failed: {exception}").ConfigureAwait(false);
             }
             finally
             {

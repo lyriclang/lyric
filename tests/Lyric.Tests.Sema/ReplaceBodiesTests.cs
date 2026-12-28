@@ -363,6 +363,59 @@ public class ReplaceBodiesTests
         Assert.Equal(Sizes(Build(chain.Select(p => p.Item1 == "lib" ? (p.Item1, edited) : p).ToArray())), Sizes(carried));
     }
 
+    private static string Dependencies(Built b, bool kept) =>
+        string.Join("|", IncrementalCheck.DependenciesOf(b.Comp, b.Binding, b.Types, "t", kept).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}>{string.Join(",", e.Value)}"));
+
+    [Fact]
+    public void A_module_that_stops_passing_another_on_is_said_as_a_whole_check_says_it()
+    {
+        (string, string)[] Basis(string mid) =>
+            [("lib", "pub fn f(a: int): int { return a; }\n"), ("mid", mid), ("use", "import app.mid { f };\npub fn u(): int { return f(1); }\n"), ("other", "pub fn o(): int { return 2; }\n")];
+        var carried = Build(Basis("pub import app.lib { f };\n"));
+        var (refused, _) = Edit(carried, "mid", "import app.lib { f };\n");
+        // the importers read the names through the module: the edit is not taken in place, or what it says is what a whole check says
+        if (refused is null) Assert.Equal(Said(Build(Basis("import app.lib { f };\n"))), Said(carried));
+        else Assert.Contains("passes", refused);
+    }
+
+    [Fact]
+    public void The_dependencies_the_model_keeps_are_those_a_whole_check_has_after_edits_that_change_what_a_module_imports()
+    {
+        (string, string)[] Basis(Dictionary<string, string> t) => [("lib", t["lib"]), ("mid", t["mid"]), ("use", t["use"]), ("other", t["other"])];
+        var texts = new Dictionary<string, string>
+        {
+            ["lib"] = "pub fn f(a: int): int { return a; }\npub fn g(a: int): int { return a; }\n",
+            ["mid"] = "pub import app.lib { f };\n",
+            ["use"] = "pub fn u(): int { return 1; }\n",
+            ["other"] = "pub fn o(): int { return 2; }\n",
+        };
+        var steps = new (string Module, string Text)[]
+        {
+            ("use", "import app.mid { f };\npub fn u(): int { return f(1); }\n"),           // the dependence goes through the re-export
+            ("other", "import app.use { u };\npub fn o(): int { return u(); }\n"),          // a chain: other, use, nothing more
+            ("use", "import app.lib { g };\npub fn u(): int { return g(1); }\n"),          // use takes its import to another module
+            ("other", "pub fn o(): int { return 2; }\n"),                                   // its import taken out
+            ("use", "pub fn u(): int { return 3; }\n"),                                     // and the other's
+        };
+        var carried = Build(Basis(texts));
+        var stale = Dependencies(carried, kept: true);
+        var i = 0;
+        foreach (var (module, text) in steps)
+        {
+            i++;
+            texts[module] = text;
+            var (refused, _) = Edit(carried, module, text);
+            Assert.True(refused is null, $"step {i} refused: {refused}");
+            var fresh = Build(Basis(texts));
+            Assert.Equal(Said(fresh), Said(carried));
+            var whole = Dependencies(fresh, kept: false);
+            var kept = Dependencies(carried, kept: true);
+            Assert.True(whole == kept, $"step {i} ({module}): whole {whole}\n kept  {kept}");
+            // the control: the table as it stood before the edits is not what the program has after the first of them
+            if (i == 1) Assert.NotEqual(stale, whole);
+        }
+    }
+
     // Body edits of a module with the same declarations: what could a body change that another module's check reads? A type written nowhere
     // (a function without a return type, a let without one), a thrown set written nowhere.
     public static IEnumerable<object[]> Derived() =>

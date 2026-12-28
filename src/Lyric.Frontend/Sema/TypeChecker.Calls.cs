@@ -427,6 +427,32 @@ public sealed partial class TypeChecker
             { NameSpan = nameSpan, IsImplicit = implicitly };
     }
 
+    /// <summary>
+    /// <c>E.M { x = 1 }</c> as a block's last expression reads as a trailing block that assigns, which
+    /// no variant takes. Said once, with the parentheses that make it the initializer; <c>null</c> where
+    /// the call is no such thing. With two fields or more the parser says it.
+    /// </summary>
+    private LyrType? FieldReadAsBlock(CallExpr call, SymbolTable scope, SymbolTable calleeScope, LyrType? expected)
+    {
+        if (call.Arguments is not [LambdaExpr { Form: LambdaForm.Trailing, Body: AssignExpr { Operator: null, Target: IdentifierExpr field } assigned } block]
+            || block.Parameters.Any(p => !p.Implicit))
+            return null;
+        var variant = call.Callee switch
+        {
+            ImplicitMemberExpr im => EnumFromExpected(expected)?.def.Members.LookupLocal(im.Name),
+            MemberExpr when NamePath(call.Callee) is { } names => ResolveInitTargetForRewrite(names, calleeScope, call.Span),
+            _ => null,
+        };
+        if (variant is not EnumVariantSymbol { Declaration: EnumVariant { StructFields: not null } }) return null;
+        CheckExpr(assigned.Value, scope);
+        _de.Report(new Diagnostic("LYR-SEM0031", Severity.Error, call.Span,
+            $"'{variant.Name}' takes its fields in braces, and a '{{' in this place is read as a block — "
+            + $"write the variant in parentheses, '({_comp.TextOf(call.Callee.Span)} {{ {field.Name} = … }})'",
+            [DiagnosticNote.Suggest("put it in parentheses",
+                new Replacement(call.Span, $"({_comp.TextOf(call.Span)})", Applicability.Safe))]));
+        return LyrType.Error;
+    }
+
     private Symbol? ResolveInitTargetForRewrite(string[] names, SymbolTable scope, Span span)
     {
         var cur = scope.Lookup(names[0]) ?? ImplicitType(span.File, names[0]);
@@ -617,7 +643,51 @@ public sealed partial class TypeChecker
     // remaining type arguments, such as U from the lambda return.
     /// <param name="expected">The expected type of the CALL. Needed for an enum variant alone:
     /// 'let o: Opt&lt;int&gt; = Opt.Some(7);' names the instance only on the left.</param>
+    /// <summary>
+    /// <c>f(line = 3)</c> for <c>f(line: 3)</c>: an argument that assigns to a name nobody can
+    /// assign to — none, a parameter, a <c>let</c> — is a named argument written with the
+    /// initializer's '='. Said once, and checked as the named argument it was meant to be.
+    /// </summary>
+    private CallExpr MeantAsNamed(CallExpr call, SymbolTable scope)
+    {
+        Expr[]? arguments = null;
+        string?[]? names = null;
+        for (var i = 0; i < call.Arguments.Length; i++)
+        {
+            if (call.Arguments[i] is not AssignExpr { Operator: null, Target: IdentifierExpr target } assign
+                || call.ArgumentNames is { } given && i < given.Length && given[i] is not null
+                || NameOf(target, scope) is not (null or ParameterSymbol { IsPlace: false }
+                    or LocalSymbol { IsMutable: false, Declaration: BindingStmt { Initializer: not null } }))
+                continue;
+            arguments ??= [.. call.Arguments];
+            names ??= call.ArgumentNames is { } all ? [.. all] : new string?[call.Arguments.Length];
+            arguments[i] = assign.Value;
+            names[i] = target.Name;
+            var sign = new Span(target.Span.File, target.Span.Start, assign.Value.Span.Start);
+            // Said once the call has been checked: a callee with no such parameter has the one
+            // message that says both.
+            _assigningArguments[assign.Value] = new Diagnostic("LYR-SEM0119", Severity.Error, assign.Span,
+                $"'{target.Name} = …' assigns; a named argument is written '{target.Name}: …'",
+                [DiagnosticNote.Suggest("name the argument",
+                    new Replacement(sign, $"{target.Name}: ", Applicability.NeedsReview))]);
+        }
+        return arguments is null ? call : call with { Arguments = arguments, ArgumentNames = names };
+    }
+
+    /// <summary>The message of an argument <see cref="MeantAsNamed"/> read as a named one, by the value
+    /// that stays in the call, until the call has been checked.</summary>
+    private readonly Dictionary<Expr, Diagnostic> _assigningArguments = new(ReferenceEqualityComparer.Instance);
+
     private LyrType CheckCall(CallExpr call, SymbolTable scope, LyrType? expected = null)
+    {
+        call = MeantAsNamed(call, scope);
+        var type = CheckCallAsMeant(call, scope, expected);
+        foreach (var argument in call.Arguments)
+            if (_assigningArguments.Remove(argument, out var assigns)) _de.Report(assigns);
+        return type;
+    }
+
+    private LyrType CheckCallAsMeant(CallExpr call, SymbolTable scope, LyrType? expected)
     {
         if (call.Callee is MemberExpr calledMember) _callOfCallee[calledMember] = (call, scope);
         // The two calls that are not calls of what their callee names: identity, which the
@@ -656,6 +726,7 @@ public sealed partial class TypeChecker
             _result.DesugarShorthand(call, shorthand);
             return CheckExpr(shorthand, scope, expected);
         }
+        if (FieldReadAsBlock(call, scope, calleeScope, expected) is { } refused) return refused;
         if (ConstructedType(call.Callee, calleeScope) is { } constructed)
             return CheckConstruction(call, constructed, scope, calleeScope, expected);
 
@@ -801,7 +872,11 @@ public sealed partial class TypeChecker
 
         if (calleeType is not FnType fn)
         {
-            foreach (var a in call.Arguments) CheckOrphanArgument(a, scope); // type them anyway, to avoid follow-up errors
+            foreach (var a in call.Arguments) // type them anyway, to avoid follow-up errors
+                // where the callee is unknown, so is what a lambda would be given: said once, at the callee
+                if (calleeType.IsError && a is LambdaExpr lambda)
+                    CheckExpr(a, scope, new FnType([.. lambda.Parameters.Select(_ => LyrType.Error)], LyrType.Error));
+                else CheckOrphanArgument(a, scope);
             if (calleeType.IsError) return LyrType.Error;
             return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
         }
@@ -1380,9 +1455,11 @@ public sealed partial class TypeChecker
             var index = Array.FindIndex(parameters, p => p.Name == name);
             if (index < 0)
             {
+                var assigned = _assigningArguments.Remove(argument);
                 _de.Report("LYR-SEM0119", Severity.Error, argument.Span,
                     $"'{decl.Name}' has no parameter '{name}' — its parameters are "
-                    + string.Join(", ", parameters.Select(p => $"'{p.Name}'")));
+                    + string.Join(", ", parameters.Select(p => $"'{p.Name}'"))
+                    + (assigned ? ", and a named argument is written 'name: …'" : ""));
                 continue;
             }
             if (variadic && index == parameters.Length - 1)

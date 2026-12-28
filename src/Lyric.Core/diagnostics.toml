@@ -4089,6 +4089,41 @@ fn main(): void {
 }
 '''
 
+[LYR-PKG0013]
+title = "the profile asks for the retired collector"
+severity = "warning"
+lint = "deprecated-setting"
+group = "deprecation"
+level = "warn"
+area = "15-project"
+summary = "Reported when the profile a command builds with has `gc = \"boehm\"`, from the manifest or from `--gc boehm`. The build goes on; Lyric 6 has the built-in collector alone."
+explanation = '''
+Lyric began with the Boehm-Demers-Weiser collector. Its own collector has been the default since 5.0, and `gc = "boehm"` stays so a program that behaves differently can be compared against the old one. It is deprecated from 5.2 and the next major version removes it.
+
+Take `gc` out of the profile, or write `gc = "immix"`. If a program needs the old collector to work, that is a fault in the new one: report it with the program. It is the lint `deprecated-setting`, which `-A` or `[lints]` turns off and `-D warnings` makes an error.
+'''
+wrong = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+
+[profile.debug]
+gc = "boehm"
+//- src/main.lyr
+fn main(): void {
+}
+'''
+right = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+//- src/main.lyr
+fn main(): void {
+}
+'''
+
 [LYR-RES0001]
 title = "a name declared twice in one scope"
 severity = "error"
@@ -5138,6 +5173,8 @@ explanation = '''
 `as` converts between the numeric types, and between `char` and `uint32` (its scalar value). A `bool` is not a number, and every other conversion is a method: `T.from(v)` or `v.into()` through a `From` conformance. An f-string renders a hole through `Display`; an optional or a type without the conformance does not render.
 
 Use the conversion the types provide, write the test out (`if (b) 1 else 0`), or give the type `:: [Display]` with `fn show(): string`.
+
+A value that has `Debug` and no `Display` renders through `{value:?}`.
 '''
 wrong = '''
 fn main(): void {
@@ -6334,6 +6371,8 @@ explanation = '''
 Inside a type's body, its methods and fields are not in scope as bare names: an instance method is called on a value, `this.get()`, and a field is read as `this.x`. Through the type name only static members are reached (`Point.new()`), and through a value only instance members. A static and a method may share a name with different counts; the count of a call chooses among them, and the one it chooses must be reachable the way the call came. A variant is written `.Leaf` or `Tree.Leaf`.
 
 The rule keeps one way of naming a member, so a bare name always means a local, a parameter or a module-level declaration. Write the receiver, or declare the function `static` if it needs none.
+
+A method called by its bare name inside its type needs `this.`; where a function imported under the same name was meant, the method hides it — import the function under another name, or call it through its module.
 '''
 wrong = '''
 struct Point {
@@ -6454,6 +6493,8 @@ Equality on a user type comes from `Equatable`: `a == b` is `a.equals(b)`. Membe
 Declare the conformance (`:: [Equatable]` with `fn equals`), compare fields that have equality, or declare the value optional if it may be absent.
 
 A generic type that declares `:: [Equatable]` has equality only for the arguments that have it: `Handle<T> :: [Equatable]` compares `Handle<Tex>` once `Tex` is `Equatable` too. The message then names the argument that is missing it.
+
+Where the question about two objects of a class is whether they are the same one, `:: [Identity]` answers it.
 '''
 wrong = '''
 struct Point {
@@ -8090,6 +8131,8 @@ explanation = '''
 Arguments are given by position first and by name after; a name sets the parameter of that name. A name the function's parameters do not have, a parameter set twice, and a positional argument after a named one have no meaning. A trailing block is a positional argument, so it cannot follow named ones either. The variadic (`params`) parameter collects the rest and has no name to be given by, and a function value has no declared parameters to name at all.
 
 Correct the name (the message lists the parameters), drop the duplicate, or put the positional arguments first.
+
+`name = value` is an assignment and no argument by name: a named argument is written `name: value`.
 '''
 wrong = '''
 fn area(width: int, height: int): int { return width * height; }
@@ -8608,6 +8651,8 @@ explanation = '''
 `[x] * n` fills `n` slots. A value element is copied; an element that is or holds an object is cloned into every slot, never shared, because `n` aliases of one object are rarely what is meant. Cloning needs the element type to conform to `Clone`.
 
 Declare `Clone` on the element type, or build the array with `arrayOf(n, (i) => …)`, which makes a fresh element per slot.
+
+`arrayOf` is `std.core`'s and not bound by itself: `import std.core { arrayOf };`.
 '''
 wrong = '''
 class Cell { v: int }

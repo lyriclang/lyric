@@ -17,6 +17,28 @@ public sealed record ProfileSpec(string Name, string? Inherits, int? Opt, bool? 
 /// </summary>
 public static partial class Profiles
 {
+    /// <summary>Says what of <paramref name="profile"/> is on its way out — the lint
+    /// <c>deprecated-setting</c>, at the level the command line and the manifest give it —;
+    /// <c>false</c> where that level denies it. <paramref name="collectorByFlag"/>: <c>--gc</c>
+    /// chose the collector.</summary>
+    public static bool SayRetired(BuildProfile profile, Manifest? manifest, LintArgs lints, bool collectorByFlag, TextWriter error)
+    {
+        if (profile.Gc != Collector.Boehm) return true;
+        var own = new Dictionary<string, LintSettings> { [""] = new(lints.Rules, manifest?.Lints ?? []) };
+        var (level, origin) = Pipeline.LintLevelsOf(own, "", profile)[""].LevelOf(DiagnosticCatalog.Entries["LYR-PKG0013"]);
+        if (level == LintLevel.Allow) return true;
+        var asked = collectorByFlag ? "'--gc boehm'" : $"'gc = \"boehm\"' of the profile '{profile.Name}'";
+        var said = $"{asked} is deprecated and goes with Lyric 6 — leave it out for the built-in collector";
+        if (level == LintLevel.Warn)
+        {
+            Say.Warning(error, "LYR-PKG0013", said);
+            return true;
+        }
+        Say.ErrorWithNotes(error, "LYR-PKG0013", said,
+            [new DiagnosticNote($"'deprecated-setting' is denied by {origin ?? "its own level"}")]);
+        return false;
+    }
+
     /// <summary>The fields a profile table may set.</summary>
     public static readonly string[] Fields = ["opt", "debugInfo", "lto", "denyWarnings", "overflowChecks", "fastMath", "gc", "runtime"];
 

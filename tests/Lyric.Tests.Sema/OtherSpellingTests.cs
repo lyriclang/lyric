@@ -144,4 +144,14 @@ public class OtherSpellingTests
         var first = de.Diagnostics.First(d => d.Code == "LYR-LEX0007");
         Assert.Equal(written, Written(first));
     }
+
+    /// <summary>'p.' with the name still to come — what completion asks about — has an empty name, and the
+    /// search for one meant read its first letter.</summary>
+    [Fact]
+    public void A_member_whose_name_is_still_to_come_is_looked_up_for_no_suggestion()
+    {
+        var de = Check("struct P { x: int } fn f(p: P): int { return p.; }");
+        Assert.Contains(de.Diagnostics, d => d.Severity == Severity.Error);
+    }
 }
+

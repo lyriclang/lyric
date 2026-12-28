@@ -82,6 +82,7 @@ public static partial class Program
 
         if (profileDefault is not null) values.TryAdd("--profile", profileDefault);
         if (ProfileOf(values, flags, project.Manifest) is not { } profile) return 2;
+        if (!Profiles.SayRetired(profile, project.Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }
         catch (ArgumentException)

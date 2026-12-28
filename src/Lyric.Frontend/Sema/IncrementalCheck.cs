@@ -90,10 +90,22 @@ public static class IncrementalCheck
             return result;
         }
 
+        // what the model keeps of the dependencies is made again for the modules that were checked, and for those whose own list holds one of them:
+        // their lists went through its mentions. A table that was never made is made when it is first wanted, from what the model is then.
+        void Renew(IEnumerable<ModuleSymbol> rechecked)
+        {
+            if (compilation.DependencyTable is not { } table) return;
+            var gone = rechecked.Select(m => m.FullName).ToHashSet(StringComparer.Ordinal);
+            var again = compilation.Modules.Where(m => gone.Contains(m.FullName) || !table.TryGetValue(m.FullName, out var held) || held.Any(gone.Contains))
+                .Select(m => m.FullName).ToHashSet(StringComparer.Ordinal);
+            foreach (var (name, list) in ReverseDependencies(compilation, binding, types, toolchain, again)) table[name] = list;
+        }
+
         // what said something that points into the module says it again: its lines may have moved
         var first = new List<ModuleSymbol> { module };
         foreach (var home in diagnostics.HomesPointingInto(file)) first.Add(names[home]);
         types = Check(first);
+        Renew(first);
         // what the reader says now is said under the module, so that the next edit takes it back
         var reporting = diagnostics.HomeFor;
         diagnostics.HomeFor = _ => module.FullName;
@@ -106,7 +118,7 @@ public static class IncrementalCheck
             return new(types, checkedModules.Count, total, "the extension blocks of the program changed");
 
         // the dependents of the modules whose interface changed; theirs are checked in turn
-        var reverse = changed.Count > 0 ? ReverseDependencies(compilation, binding, types, toolchain) : null;
+        var reverse = changed.Count > 0 ? (compilation.DependencyTable ??= ReverseDependencies(compilation, binding, types, toolchain, null)) : null;
         while (changed.Count > 0)
         {
             var from = changed.Dequeue();
@@ -121,6 +133,7 @@ public static class IncrementalCheck
                 return new(types, checkedModules.Count, total, "more than half of the modules depend on what changed");
             var prints = dependents.ToDictionary(m => m, m => Print(m, types), ReferenceEqualityComparer.Instance);
             types = Check(dependents);
+            Renew(dependents);
             foreach (var m in dependents)
                 if (Print(m, types) != prints[m]) changed.Enqueue(m);
         }
@@ -162,10 +175,17 @@ public static class IncrementalCheck
                              && (d.Labels ?? []).All(l => l.Span.File != d.Span.File || bodies.Any(b => l.Span.Start >= b.Start && l.Span.End <= b.End)));
     }
 
+    /// <summary>What each module's check depends on, as the model holds it after the edits taken in place (<paramref name="kept"/>: made once and kept from then
+    /// on, so that the edits renew it), or made whole from the model as it stands.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> DependenciesOf(Compilation compilation, BindingResult binding, TypeResult types,
+        string toolchain, bool kept) =>
+        kept ? compilation.DependencyTable ??= ReverseDependencies(compilation, binding, types, toolchain, null) : ReverseDependencies(compilation, binding, types, toolchain, null);
+
     private static Dictionary<string, IReadOnlyCollection<string>> ReverseDependencies(Compilation compilation, BindingResult binding,
-        TypeResult types, string toolchain)
+        TypeResult types, string toolchain, ISet<string>? only)
     {
-        var bound = ModuleFingerprint.BoundModules(compilation, binding);
-        return compilation.Modules.ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]));
+        var bound = ModuleFingerprint.BoundModules(compilation, binding, only);
+        return compilation.Modules.Where(m => only is null || only.Contains(m.FullName))
+            .ToDictionary(m => m.FullName, m => ModuleFingerprint.Dependencies(m, compilation, binding, types, bound[m.FullName]));
     }
 }

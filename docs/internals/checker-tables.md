@@ -73,6 +73,7 @@ classes (below).
 | `_writtenSets` | Cache | yes | memo/identity cache; can be recreated (but then _checkedSets entries must go with it, since the clause object |
 | `_checkedSets` | Cache | yes | report-once dedup |
 | `_bareRefused` | Cache |  | hand-off within one call check. |
+| `_assigningArguments` | Cache |  | hand-off within one call check, empty after it. |
 | `_typeBodies` | Cache |  | pure cache recomputable from _comp.Modules; never invalidated, so it goes stale if modules or types are added |
 | `_typeTests` | Cache |  | helper for narrowing within the same condition |
 | `_askedInterfaces` | Program |  | the consumer crosses modules: interfaces from tests in any module are combined with the expression types of AL |
@@ -259,6 +260,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
 | `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
+| `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
 | `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
@@ -829,6 +831,14 @@ As produced by the readers of the code: where the table is declared, key and val
 - Writers: Expr:421 Add (RefuseBare).
 - Readers: Calls:743 (a call whose callee was refused does not go through overload selection).
 - Class: c - hand-off within one call check.
+- Cross-module writes: none.
+
+#### _assigningArguments
+- Declared: Calls, `Dictionary<Expr, Diagnostic>`
+- Key/Value: the value of an argument written `name = value` and read as a named one (node identity) -> the message about the `=`.
+- Writers: MeantAsNamed (add); the argument arrangement removes one it has said with another message.
+- Readers: CheckCall, which reports and removes what is left.
+- Class: c - hand-off within one call check, empty after it.
 - Cross-module writes: none.
 
 #### _typeBodies
