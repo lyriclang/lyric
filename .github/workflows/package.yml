@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: true
+      only_macos:
+        description: The Mac's two archives alone, for the run that follows the others (the nightly run's).
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +39,9 @@ jobs:
         # The Mac's two archives only where asked for (the input macos): built across the architecture on the ARM runner, the x86-64 one run
         # under Rosetta.
         include: >-
-          ${{ fromJSON(inputs.macos
+          ${{ fromJSON(inputs.only_macos
+          && '[{"rid": "osx-arm64", "os": "macos-latest", "triple": "aarch64-macos"}, {"rid": "osx-x64", "os": "macos-latest", "triple": "x86_64-macos"}]'
+          || inputs.macos
           && '[{"rid": "win-x64", "os": "windows-latest", "triple": "x86_64-windows-gnu"}, {"rid": "linux-x64", "os": "ubuntu-latest", "triple": "x86_64-linux-gnu"}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "triple": "aarch64-linux-gnu"}, {"rid": "osx-arm64", "os": "macos-latest", "triple": "aarch64-macos"}, {"rid": "osx-x64", "os": "macos-latest", "triple": "x86_64-macos"}]'
           || '[{"rid": "win-x64", "os": "windows-latest", "triple": "x86_64-windows-gnu"}, {"rid": "linux-x64", "os": "ubuntu-latest", "triple": "x86_64-linux-gnu"}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "triple": "aarch64-linux-gnu"}]') }}
 

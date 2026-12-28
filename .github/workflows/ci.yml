@@ -28,6 +28,10 @@ on:
         description: The macOS jobs as well (the C toolchain on three runners, the NativeAOT binaries)
         type: boolean
         default: false
+      macos_only:
+        description: Nothing but the macOS jobs (the nightly run's)
+        type: boolean
+        default: false
 
 # THE IR VERIFIER, ON. It is a debug build's by default, and every job here builds
 # --configuration Release -- so until this line the verifier ran on no path that went through
@@ -71,6 +75,7 @@ jobs:
   # and a slow runner carried it past a cap of 45 three times in one day: 60.
   build-and-test:
     name: Build and test (${{ matrix.os }})
+    if: ${{ !inputs.macos_only }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -196,7 +201,9 @@ jobs:
         # — a new class lands in one of them by its name. As one job the rest took 55 of the 60
         # minutes in December 2026 and twice lost a run without a red test to the cap.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(inputs.macos_only
+          && '[{"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
+          || (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && (github.event_name == 'workflow_dispatch' && inputs.macos
               && '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}, {"os": "macos-latest", "third": "1"}, {"os": "macos-latest", "third": "2"}, {"os": "macos-latest", "third": "3"}]'
               || '[{"os": "ubuntu-latest"}, {"os": "ubuntu-24.04-arm"}, {"os": "windows-latest"}]')
@@ -312,7 +319,9 @@ jobs:
         # Every Tier 1 target on main, develop and by hand, linux-x64 alone otherwise (the head of the file):
         # linux-x64, linux-arm64, win-x64 and osx-arm64 built and run, osx-x64 built only.
         include: >-
-          ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(inputs.macos_only
+          && '[{"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
+          || (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
           && (github.event_name == 'workflow_dispatch' && inputs.macos
               && '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}, {"rid": "osx-arm64", "os": "macos-latest", "run": true}, {"rid": "osx-x64", "os": "macos-latest", "run": false}]'
               || '[{"rid": "linux-x64", "os": "ubuntu-latest", "run": true}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "run": true}, {"rid": "win-x64", "os": "windows-latest", "run": true}]')
@@ -394,7 +403,7 @@ jobs:
   # waits on the late-ending fix). It runs by hand and on main and develop, and its failure fails no run.
   dap-windows:
     name: lyric dap on Windows (measured)
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.macos_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -460,7 +469,7 @@ jobs:
     # own; nothing is downloaded for it (see the head of this file). M8b's I/O — a file copied, a
     # TCP echo — is reported beside them under no bound (13, S14; run.py passes them by).
     name: Benchmarks
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.macos_only && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -496,6 +505,7 @@ jobs:
     # (2026-10-03, 777 of 778 cases), and a gate that started a moment before a spec merge checked
     # a compiler against cases it was never meant to meet.
     name: Conformance gate (${{ matrix.profile }})
+    if: ${{ !inputs.macos_only }}
     runs-on: ubuntu-latest
     # One job per profile (design 11 "Review 2026-10-09" CI; M8c S19): both profiles one after the
     # other took 28.7 minutes for 1012 cases (S12d), 27 for 1166 in a pull request's run and more
