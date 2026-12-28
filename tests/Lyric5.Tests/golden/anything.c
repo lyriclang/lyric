@@ -680,11 +680,13 @@ const LyrDesc lyr_desc_ty_std_io_ConsoleReader = { sizeof(lyr_ty_std_io_ConsoleR
 struct lyr_ty_std_thread_CallQueue {
     LyrObj header;
     lyr_ty_std_task_Channel_fn______void__10ae357a2 *calls;
+    lyr_ty_std_thread_Pool *threads;
 };
-_Static_assert(sizeof(lyr_ty_std_thread_CallQueue) == 16, "layout of lyr_ty_std_thread_CallQueue");
+_Static_assert(sizeof(lyr_ty_std_thread_CallQueue) == 24, "layout of lyr_ty_std_thread_CallQueue");
 _Static_assert(offsetof(lyr_ty_std_thread_CallQueue, calls) == 8, "layout of lyr_ty_std_thread_CallQueue");
+_Static_assert(offsetof(lyr_ty_std_thread_CallQueue, threads) == 16, "layout of lyr_ty_std_thread_CallQueue");
 extern const LyrItable lyr_itab_ty_std_thread_CallQueue[];
-static const uint64_t lyr_refmap_ty_std_thread_CallQueue[] = { UINT64_C(0x2) };
+static const uint64_t lyr_refmap_ty_std_thread_CallQueue[] = { UINT64_C(0x6) };
 const LyrDesc lyr_desc_ty_std_thread_CallQueue = { sizeof(lyr_ty_std_thread_CallQueue), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_ty_std_thread_CallQueue, "std.thread.CallQueue", lyr_itab_ty_std_thread_CallQueue };
 struct lyr_ty_std_task_Channel_fn______void__10ae357a2 {
     LyrObj header;

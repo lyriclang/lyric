@@ -366,10 +366,12 @@ const LyrDesc lyr_desc_ty_std_task_Waiting_void__101584d38 = { sizeof(lyr_ty_std
 struct lyr_ty_std_thread_CallQueue {
     LyrObj header;
     lyr_ty_std_task_Channel_fn______void__10ae357a2 *calls;
+    lyr_ty_std_thread_Pool *threads;
 };
-_Static_assert(sizeof(lyr_ty_std_thread_CallQueue) == 16, "layout of lyr_ty_std_thread_CallQueue");
+_Static_assert(sizeof(lyr_ty_std_thread_CallQueue) == 24, "layout of lyr_ty_std_thread_CallQueue");
 _Static_assert(offsetof(lyr_ty_std_thread_CallQueue, calls) == 8, "layout of lyr_ty_std_thread_CallQueue");
-static const uint64_t lyr_refmap_ty_std_thread_CallQueue[] = { UINT64_C(0x2) };
+_Static_assert(offsetof(lyr_ty_std_thread_CallQueue, threads) == 16, "layout of lyr_ty_std_thread_CallQueue");
+static const uint64_t lyr_refmap_ty_std_thread_CallQueue[] = { UINT64_C(0x6) };
 const LyrDesc lyr_desc_ty_std_thread_CallQueue = { sizeof(lyr_ty_std_thread_CallQueue), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_ty_std_thread_CallQueue, "std.thread.CallQueue", NULL };
 struct lyr_ty_std_task_Channel_fn______void__10ae357a2 {
     LyrObj header;
@@ -3846,7 +3848,9 @@ static lyr_ty_std_thread_CallQueue * lyr__std_thread_CallQueue_new(int64_t threa
 #line _
     LYR_NODEBUG lyr_ty_std_task_Channel_fn______void__10ae357a2 *t17 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_std_thread_CallQueue *t18 = NULL; LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
+    LYR_NODEBUG lyr_ty_std_thread_Pool *t18 = NULL; LYR_NODEBUG lyr_ty_std_thread_CallQueue *t19 = NULL;
+#line _
+    LYR_NODEBUG uint32_t lyr_poll = LYR_POLL_EVERY;
 #line _
     bb0:; t0 = (int64_t)INT64_C(0);
 #line _ "stdlib5/std/thread.lyr"
@@ -3858,7 +3862,7 @@ static lyr_ty_std_thread_CallQueue * lyr__std_thread_CallQueue_new(int64_t threa
 #line _
     goto bb3; bb3:; t14 = l3__range0; t15 = (int64_t)INT64_C(1); t16 = LYR_WRAP_ADD(int64_t, uint64_t, t14, t15); l3__range0 = t16; goto bb1;
 #line _
-    bb4:; t17 = calls; t18 = (lyr_ty_std_thread_CallQueue *)lyr_alloc(&lyr_desc_ty_std_thread_CallQueue); LYR_WRITE_BARRIER(t18, &t18->calls, t17); return t18;
+    bb4:; t17 = calls; t18 = pool; t19 = (lyr_ty_std_thread_CallQueue *)lyr_alloc(&lyr_desc_ty_std_thread_CallQueue); LYR_WRITE_BARRIER(t19, &t19->calls, t17); LYR_WRITE_BARRIER(t19, &t19->threads, t18); return t19;
 }
 
 #line _ "stdlib5/std/task.lyr"

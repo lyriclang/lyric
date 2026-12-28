@@ -169,6 +169,8 @@ pub class Pool :: [Closeable] {
 /// threads each in turn.
 class CallQueue {
     calls: Channel<fn() -> void>,
+    /// The threads that take the calls; never closed, they run until the program ends.
+    threads: Pool,
 
     /// Creates `threads` threads that wait for calls, until the program ends.
     static fn new(threads: int): CallQueue {
@@ -182,7 +184,7 @@ class CallQueue {
                 }
             });
         }
-        return CallQueue { calls = calls };
+        return CallQueue { calls = calls, threads = pool };
     }
 
     /// Runs `call` on a thread that is free and returns its answer, the running task parked until
