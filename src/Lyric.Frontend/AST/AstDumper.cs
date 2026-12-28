@@ -209,7 +209,7 @@ public static class AstDumper
                 if (n.Type is not null) Write(n.Type, indent + 1, sb);
                 break;
             case ArrayType n:
-                Line(sb, indent, n.Length is { } len ? $"ArrayType [{len}]" : "ArrayType", n.Span);
+                Line(sb, indent, n.LengthName is { } named ? $"ArrayType [{string.Join('.', named.Path)}]" : n.Length is { } len ? $"ArrayType [{len}]" : "ArrayType", n.Span);
                 Write(n.Element, indent + 1, sb);
                 break;
             case TupleType n:

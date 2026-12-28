@@ -110,6 +110,30 @@ public class ConstTests
         Assert.DoesNotContain(errors, l => l.Contains("LYR-SEM0112") || l.Contains("LYR-ICE"));
     }
 
+    /// <summary>A length is folded before the check: a number, arithmetic over such constants.</summary>
+    [Theory]
+    [InlineData("let n = 2;", "the length of an inline array is a number or a 'const', and 'n' is none")]
+    [InlineData("", "the length of an inline array is a number or a 'const', and 'n' is none")]
+    [InlineData("const n = 1 - 1;", "the length of an inline array is a positive number, and 'n' is 0")]
+    [InlineData("const n = two();\n\nfn two(): int {\n    return 2;\n}", "'n' cannot be a length yet")]
+    [InlineData("const n = m;\nconst m = n;", "'n' depends on itself")]
+    public void A_length_is_a_positive_constant(string declarations, string expected) =>
+        Says(declarations + "\n\nfn f(a: int[n]): void {\n}\n" + Main, expected);
+
+    /// <summary>The names of a length are looked up where it stands: a block's constant before
+    /// the module's, a type's, and one of another module.</summary>
+    [Fact]
+    public void A_length_names_a_constant_of_a_block_a_type_or_a_module()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "import app.other { side };\nimport app.other as other;\n\nconst n = 1;\n\nstruct S {\n    const size = side * 2;\n}\n\n"
+                + "fn main(): void {\n    const n = S.size + other.side;\n    let a: int[n] = [1, 2, 3, 4, 5, 6];\n    let b: int[S.size] = [1, 2, 3, 4];\n    let _ = a.length() + b.length();\n}\n"),
+            ("src/other.lyr", "pub const side = 2;\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("warning", error);
+    }
+
     [Fact]
     public void A_constant_of_another_module_is_read_before_it_is_declared()
     {

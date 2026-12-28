@@ -85,6 +85,7 @@ public sealed class Resolver
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         _blockPhase = 1;
+        ConstantLengths.Fold(_comp, _de);
         if (only is null) SynthesizeInlineArrays();
         _blockPhase = 2;
         EachModule(ResolveImports, resolved);

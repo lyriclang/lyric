@@ -1692,7 +1692,7 @@ public sealed class AstFormatter
             a.Element is NullableType or FunctionType or ThrowingType
                 ? Doc.Of(Doc.From("("), TypeDoc(a.Element), Doc.From(")"))
                 : TypeDoc(a.Element),
-            Doc.From(a.Length is { } len ? $"[{len}]" : "[]")),
+            Doc.From(a.LengthName is { } named ? $"[{string.Join('.', named.Path)}]" : a.Length is { } len ? $"[{len}]" : "[]")),
         TupleType t => Doc.Of(Doc.From("("),
             Doc.Join(Doc.From(", "), t.Elements.Select((e, i) => t.Labels?[i] is { } label
                 ? Doc.Of(Doc.From(label + ": "), TypeDoc(e)) : TypeDoc(e)).ToArray()), Doc.From(")")),

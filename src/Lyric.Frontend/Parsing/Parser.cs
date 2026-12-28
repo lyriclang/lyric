@@ -2039,7 +2039,21 @@ public sealed partial class Parser
             // 'T[3]' is the inline array: a value of that many
             // elements. The length is a literal in 5.0; a constant or a parameter is a door.
             int? length = null;
-            if (_buffer.Check(TokenKind.IntLiteral))
+            NamedLength? named = null;
+            if (LengthNameAhead() is var parts and > 0)
+            {
+                var first = _buffer.Current.Span;
+                var last = first;
+                var path = new List<string>();
+                for (var i = 0; i < parts; i++)
+                {
+                    var token = _buffer.Advance();
+                    last = token.Span;
+                    if (token.TokenKind == TokenKind.Identifier) path.Add(_sm.Slice(token.Span).ToString());
+                }
+                named = new NamedLength([.. path], Span.Union(first, last));
+            }
+            else if (_buffer.Check(TokenKind.IntLiteral))
             {
                 var sizeTok = _buffer.Advance();
                 var text = _sm.Slice(sizeTok.Span).ToString().Replace("_", "");
@@ -2050,16 +2064,16 @@ public sealed partial class Parser
             }
             else if (!_buffer.Check(TokenKind.RBracket) && LengthAhead() is var taken and > 0)
             {
-                // 'int[size]', 'int[2 * N]': one message, and the brackets are read to their end
+                // 'int[2 * N]': one message, and the brackets are read to their end
                 var from = _buffer.Current.Span;
                 var to = from;
                 for (var i = 0; i < taken; i++) to = _buffer.Advance().Span;
                 _de.Report("LYR-PAR0043", Severity.Error, Span.Union(from, to),
-                    "the length of an inline array is a positive decimal literal — a name or a computation is none",
+                    "the length of an inline array is a positive decimal literal or the name of a 'const' — a computation is none",
                     DiagnosticNote.Help($"write the number, or '{_sm.Slice(type.Span)}[]' for an array whose length the program decides"));
             }
             var close = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0004", "expected ']' to close array type");
-            type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length };
+            type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length, LengthName = named };
         }
 
         // 'Coroutine<int> throws Exception'. Binds tighter than '?', so '?Coroutine<int> throws E'
@@ -2080,6 +2094,18 @@ public sealed partial class Parser
 
     /// <summary>How many tokens stand before the ']' that closes the brackets the cursor is in,
     /// where one does before the statement or the declaration goes on; else 0.</summary>
+    /// <summary>The tokens of a name, <c>size</c> or <c>Limits.size</c>, that the brackets hold and
+    /// nothing else; 0 where they hold something else.</summary>
+    private int LengthNameAhead()
+    {
+        for (var i = 0; ; i += 2)
+        {
+            if (_buffer.Peek(i).TokenKind != TokenKind.Identifier) return 0;
+            if (_buffer.Peek(i + 1).TokenKind == TokenKind.RBracket) return i + 1;
+            if (_buffer.Peek(i + 1).TokenKind != TokenKind.Dot) return 0;
+        }
+    }
+
     private int LengthAhead()
     {
         var depth = 0;

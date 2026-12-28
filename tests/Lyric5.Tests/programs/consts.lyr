@@ -23,6 +23,15 @@ fn sizeOf<T :: Sized>(): int {
     return T.size;
 }
 
+const cells = count * 2;
+const count = 2;
+
+fn widths(): int {
+    var buffer: uint8[cells] = [1, 2, 3, 4];
+    buffer[0] = 7;
+    return buffer.length() + buffer[0] as int;
+}
+
 fn kind(n: int): string {
     return match (n) {
         Point.origin => "origin",
@@ -75,7 +84,7 @@ fn main(): void {
     println(f"{sum(squares)} {sum(squares)} {Color.count}");
     let f = () => local + top;
     println(f"{f()}");
-    println(f"{sizeOf<Crate>()} {kind(5)} {kind(2)} {kind(3)}");
+    println(f"{sizeOf<Crate>()} {kind(5)} {kind(2)} {kind(3)} {widths()}");
     let const = 3;
     println(f"{const}");
 }

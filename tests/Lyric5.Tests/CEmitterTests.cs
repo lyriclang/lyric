@@ -190,7 +190,7 @@ public class CEmitterTests
             data.Add("checks", profile, 42, "");
             data.Add("structs", profile, 18, "");
             data.Add("consts", profile, 0,
-                "41 40 82 87 a z\n3 hi 100 100 4\n14 14 2\n123\n4 origin count other\n3\n");
+                "41 40 82 87 a z\n3 hi 100 100 4\n14 14 2\n123\n4 origin count other 11\n3\n");
             data.Add("hello", profile, 0, "Hello, Lyric!\n");
             data.Add("fizzbuzz", profile, 0,
                 "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n");

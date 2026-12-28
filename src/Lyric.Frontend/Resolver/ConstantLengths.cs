@@ -1,0 +1,204 @@
+using Lyric.AST;
+using Lyric.Core;
+
+namespace Lyric.Resolver;
+
+/// <summary>
+/// The lengths of <c>T[N]</c> a constant names. A length decides which blocks an inline array gets,
+/// and those are written before anything is checked — so it is folded here, from the declarations
+/// alone: numbers, arithmetic over them and other constants. A constant whose value takes a call is
+/// none yet.
+/// </summary>
+internal sealed class ConstantLengths
+{
+    /// <summary>The bindings a block declares, the innermost block first. One that is no constant
+    /// hides a constant of its name further out.</summary>
+    private sealed record Locals(Dictionary<string, BindingStmt> Bindings, Locals? Outer)
+    {
+        public BindingStmt? Find(string name) => Bindings.GetValueOrDefault(name) ?? Outer?.Find(name);
+    }
+
+    /// <summary>Where a name stands: the module and the blocks around it.</summary>
+    private readonly record struct Place(ModuleSymbol Module, Locals? Locals);
+
+    /// <summary>A constant found, and where its initializer's names stand.</summary>
+    private readonly record struct Found(BindingStmt Binding, Symbol? Symbol, Place Place);
+
+    private enum Outcome { Value, NoConstant, Cycle, NotFoldable }
+
+    private readonly Compilation _comp;
+    private readonly DiagnosticEngine _de;
+    private readonly HashSet<BindingStmt> _folding = new(ReferenceEqualityComparer.Instance);
+
+    private ConstantLengths(Compilation comp, DiagnosticEngine de)
+    {
+        _comp = comp;
+        _de = de;
+    }
+
+    public static void Fold(Compilation comp, DiagnosticEngine de)
+    {
+        var folder = new ConstantLengths(comp, de);
+        foreach (var module in comp.Modules)
+            if (!comp.IsCached(module))
+                folder.Walk(comp.AstOf(module), new Place(module, null));
+    }
+
+    private void Walk(Node node, Place place)
+    {
+        if (node is Block block)
+        {
+            var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
+            foreach (var statement in block.Statements)
+                if (statement is BindingStmt binding)
+                    bindings[binding.Name] = binding;
+            if (bindings.Count > 0) place = place with { Locals = new Locals(bindings, place.Locals) };
+        }
+        else if (node is ArrayType { LengthName: { } named })
+            Resolve(named, place);
+
+        foreach (var child in AstChildren.Of(node)) Walk(child, place);
+    }
+
+    private void Resolve(NamedLength named, Place place)
+    {
+        var written = string.Join('.', named.Path);
+        var (outcome, value) = Lookup(named.Path, place, out var found);
+        named.Symbol = found?.Symbol;
+        switch (outcome)
+        {
+            case Outcome.Value when value is > 0 and <= int.MaxValue:
+                named.Value = (int)value;
+                return;
+            case Outcome.Value:
+                Say(named, $"the length of an inline array is a positive number, and '{written}' is {value}");
+                return;
+            case Outcome.NoConstant:
+                Say(named, $"the length of an inline array is a number or a 'const', and '{written}' is none");
+                return;
+            case Outcome.NotFoldable:
+                Say(named, $"'{written}' cannot be a length yet: its value has to be written as a number, "
+                    + "or as arithmetic over such constants");
+                return;
+            // a circle of constants is said where they are declared
+        }
+    }
+
+    private void Say(NamedLength named, string message) =>
+        _de.Report("LYR-SEM0244", Severity.Error, named.Span, message);
+
+    private (Outcome, long) Lookup(string[] path, Place place, out Found? found)
+    {
+        found = Find(path, place);
+        if (found is not { Binding: { IsConst: true, Initializer: { } initializer } binding } constant)
+            return (found is { Binding.IsConst: true } ? Outcome.Cycle : Outcome.NoConstant, 0);
+        if (!_folding.Add(binding)) return (Outcome.Cycle, 0);
+        var result = Value(initializer, constant.Place);
+        _folding.Remove(binding);
+        return result;
+    }
+
+    private (Outcome, long) Value(Expr expr, Place place)
+    {
+        switch (expr)
+        {
+            case IntLiteralExpr { Value: <= long.MaxValue } literal:
+                return (Outcome.Value, (long)literal.Value);
+            case UnaryExpr { Operator: UnaryOp.Neg } negation:
+            {
+                var (outcome, value) = Value(negation.Operand, place);
+                return outcome != Outcome.Value ? (outcome, 0) : value == long.MinValue ? (Outcome.NotFoldable, 0) : (Outcome.Value, -value);
+            }
+            case BinaryExpr binary:
+            {
+                var (leftOutcome, left) = Value(binary.Left, place);
+                if (leftOutcome != Outcome.Value) return (leftOutcome, 0);
+                var (rightOutcome, right) = Value(binary.Right, place);
+                if (rightOutcome != Outcome.Value) return (rightOutcome, 0);
+                try
+                {
+                    long? result = binary.Operator switch
+                    {
+                        BinaryOp.Add => checked(left + right),
+                        BinaryOp.Sub => checked(left - right),
+                        BinaryOp.Mul => checked(left * right),
+                        BinaryOp.Div when right != 0 => checked(left / right),
+                        BinaryOp.Rem when right != 0 => checked(left % right),
+                        BinaryOp.Shl when right is >= 0 and < 63 && left >= 0 && left <= long.MaxValue >> (int)right => left << (int)right,
+                        BinaryOp.Shr when right is >= 0 and < 64 => left >> (int)right,
+                        _ => null,
+                    };
+                    return result is { } folded ? (Outcome.Value, folded) : (Outcome.NotFoldable, 0);
+                }
+                catch (OverflowException)
+                {
+                    return (Outcome.NotFoldable, 0);
+                }
+            }
+            case IdentifierExpr or MemberExpr when PathOf(expr) is { } path:
+                return Lookup(path, place, out _);
+            default:
+                return (Outcome.NotFoldable, 0);
+        }
+    }
+
+    private static string[]? PathOf(Expr expr) => expr switch
+    {
+        IdentifierExpr id => [id.Name],
+        MemberExpr { IsOptional: false } member when PathOf(member.Target) is { } head => [.. head, member.Member],
+        _ => null,
+    };
+
+    /// <summary>The binding a name is: a local of a block around, a binding of the module or of an
+    /// import, or a member of a type any of those names.</summary>
+    private Found? Find(string[] path, Place place)
+    {
+        if (path.Length == 1 && place.Locals?.Find(path[0]) is { } local)
+            return new Found(local, null, place);
+
+        var symbol = Named(place.Module, path[0]);
+        for (var i = 1; i < path.Length && symbol is not null; i++)
+        {
+            symbol = symbol switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(path[i]),
+                TypeSymbol type => type.Members.LookupLocal(path[i]),
+                _ => null,
+            };
+            if (symbol is not null && !_comp.Visible(symbol, place.Module)) return null;
+        }
+
+        return symbol is GlobalSymbol global && BindingOf(global) is { } binding
+            ? new Found(binding, global, new Place(global.Home ?? place.Module, null))
+            : null;
+    }
+
+    private static BindingStmt? BindingOf(GlobalSymbol symbol) => symbol.Declaration switch
+    {
+        GlobalBindingDecl global => global.Binding,
+        StaticBindingDecl member => member.Binding,
+        _ => null,
+    };
+
+    /// <summary>What a name is at the top of a module: a declaration of it, or what an import of it
+    /// binds. The imports are not resolved yet, so their targets are read from the tree.</summary>
+    private Symbol? Named(ModuleSymbol module, string name)
+    {
+        if (module.Members.LookupLocal(name) is { } own and not ImportBindingSymbol) return own;
+        foreach (var import in _comp.AstOf(module).Declarations.OfType<ImportDecl>())
+        {
+            var target = _comp.Modules.FirstOrDefault(m => m.FullName == string.Join('.', import.Path));
+            if (target is null) continue;
+            if (import.Clause is ImportSelective selective)
+            {
+                for (var i = 0; i < selective.Names.Length; i++)
+                    if ((selective.Renames?[i] ?? selective.Names[i]) == name
+                        && target.Members.LookupLocal(selective.Names[i]) is { } imported && _comp.Visible(imported, module))
+                        return imported;
+            }
+            else if ((import.Clause is ImportAlias alias ? alias.Alias : import.Path[^1]) == name)
+                return target;
+        }
+        return null;
+    }
+}

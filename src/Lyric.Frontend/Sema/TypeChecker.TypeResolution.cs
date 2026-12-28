@@ -207,7 +207,14 @@ public sealed partial class TypeChecker
                 return co with { Throws = ResolveThrownSet(written, scope) };
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
-            case ArrayType { Length: { } n } ia: return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            case ArrayType { Length: { } n } ia:
+                // the resolver folded the constant; here it is named, so that it is not unused
+                if (ia.LengthName is { } named && scope.Lookup(named.Path[0]) is { } head)
+                {
+                    _binding.MarkQualifier(named.Span.File, head);
+                    _result.BindRef(ia, named.Symbol as Symbol ?? head);
+                }
+                return new InlineArrayOf(ResolveType(ia.Element, scope), n);
             case ArrayType a: return new ArrayOf(ResolveType(a.Element, scope));
             case TupleType t: return new TupleOf(t.Elements.Select(e => ResolveType(e, scope)).ToArray()) { Labels = t.Labels };
             case FunctionType f:

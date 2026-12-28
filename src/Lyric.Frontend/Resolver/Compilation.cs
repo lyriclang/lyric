@@ -912,7 +912,7 @@ public sealed class Compilation
         while (pending.Count > 0)
         {
             var n = pending.Pop();
-            if (n is ArrayType { Length: not null }) return true;
+            if (n is ArrayType { Length: not null } or ArrayType { LengthName: not null }) return true;
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         return false;

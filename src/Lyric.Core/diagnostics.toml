@@ -12328,3 +12328,32 @@ fn main(): void {
     let _ = size;
 }
 '''
+
+[LYR-SEM0244]
+title = "a length that is no constant number"
+severity = "error"
+area = "03-types"
+summary = "The length in 'T[N]' is a number or a 'const' whose value is a positive number."
+explanation = '''
+The length of an inline array is part of its type and is known before anything is checked. It can
+name a 'const' whose value is written as a number or as arithmetic over such constants. A constant
+whose value takes a call cannot be a length yet, and neither can a 'let'.
+'''
+wrong = '''
+let size = 4;
+
+fn main(): void {
+    var buffer: uint8[size] = [0, 0, 0, 0];
+    buffer[0] = 1;
+    let _ = buffer[0];
+}
+'''
+right = '''
+const size = 4;
+
+fn main(): void {
+    var buffer: uint8[size] = [0, 0, 0, 0];
+    buffer[0] = 1;
+    let _ = buffer[0];
+}
+'''

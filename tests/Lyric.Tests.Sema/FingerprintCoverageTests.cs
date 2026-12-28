@@ -79,6 +79,7 @@ public class FingerprintCoverageTests
         ["ImportSelective.Items"] = "the same names as Names and Renames, with their positions",
         ["ImportSelective.NameSpans"] = "positions",
         ["ExternSpec.SymbolSpan"] = "a position",
+        ["ArrayType.LengthName"] = "the value of the constant is the length, and the length is written",
         ["NamedType.QuotedFrom"] = "set only in what a quote writes, which is the build's stage and not the module's interface",
         ["Module.Header"] = "the module's name is the module's own, written as its full name at the head",
         ["BindingStmt.Initializer"] = "the value of a module let is not the interface (the type of one with none written is the one the checker found, and that is written); the value of a static let or a const is written where Folded says it",
