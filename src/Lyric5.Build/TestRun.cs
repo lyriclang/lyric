@@ -29,37 +29,55 @@ public static partial class TestRun
     /// tests it imports need not be <c>pub</c>, only not <c>private</c>.</summary>
     public const string DriverModule = "__tests__";
 
-    /// <summary>Builds the package's tests — those whose name holds <paramref name="filter"/>, where
-    /// one is given — and runs them, what they print passed on as it comes. The answer is the
+    /// <summary>The exit of a test program that wants to be started again: a test outlived its time,
+    /// which only the end of the process stops, and tests are still to run. std.test writes how far
+    /// it came into the file <c>LYRIC_TEST_STATE</c> names and reads it at its start.</summary>
+    private const int RestartExit = 75;
+
+    /// <summary>Whether <paramref name="name"/> is among those <paramref name="filters"/> choose: it
+    /// holds one of them, or there are none.</summary>
+    internal static bool Chosen(string name, IReadOnlyList<string> filters) =>
+        filters.Count == 0 || filters.Any(f => name.Contains(f, StringComparison.Ordinal));
+
+    /// <summary>The filters as a finding names them: <c>'a'</c>, <c>'a' or 'b'</c>.</summary>
+    internal static string Either(IReadOnlyList<string> filters) =>
+        filters.Count == 1 ? $"'{filters[0]}'"
+            : string.Join(", ", filters.Take(filters.Count - 1).Select(f => $"'{f}'")) + $" or '{filters[^1]}'";
+
+    /// <summary>Builds the package's tests — those whose name holds one of
+    /// <paramref name="filters"/>, all where none is given — and runs them, what they print passed
+    /// on as it comes; a test without a timeout of its own gets <paramref name="timeout"/> seconds,
+    /// 60 where the command line names none. The answer is the
     /// program's exit: 0 when every test held, 1 when one failed; a refused program is 1
     /// as well, a build that could not run 2. Without <paramref name="run"/> the program is built and
     /// its path printed, and no doc-test is built: each is a program of its own.</summary>
-    public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version, string? filter,
-        TextWriter output, TextWriter error, bool run = true, System.Diagnostics.Stopwatch? clock = null)
+    public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version,
+        IReadOnlyList<string> filters, TextWriter output, TextWriter error, bool run = true, System.Diagnostics.Stopwatch? clock = null,
+        int? timeout = null)
     {
+        var limit = timeout ?? 60;
         // the scripts first, so that a test may import what they generate
         var (ran, _) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
         if (ran != 0) return ran;
-        var tests = Discover(project, error);
+        var tests = Discover(project, error, limit);
         if (tests is null) return 1;
         var (docs, unread) = DocTestsOf(project);
-        bool Chosen(string name) => filter is null || name.Contains(filter, StringComparison.Ordinal);
-        var chosen = tests.Where(t => Chosen(t.Name)).ToList();
-        var chosenDocs = run ? docs.Where(d => Chosen(d.Name)).ToList() : [];
-        var chosenUnread = unread.Where(u => Chosen(u.Name)).ToList();
+        var chosen = tests.Where(t => Chosen(t.Name, filters)).ToList();
+        var chosenDocs = run ? docs.Where(d => Chosen(d.Name, filters)).ToList() : [];
+        var chosenUnread = unread.Where(u => Chosen(u.Name, filters)).ToList();
         if (chosen.Count == 0 && chosenDocs.Count == 0 && chosenUnread.Count == 0)
         {
             // the JSON form's count says it, with nothing run
             if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } none)
                 none.Raw("{\"type\":\"tests\",\"version\":1,\"passed\":0,\"failed\":0,\"skipped\":0}");
-            else output.WriteLine(tests.Count + docs.Count + unread.Count == 0 ? "no tests" : $"no test's name holds '{filter}'");
+            else output.WriteLine(tests.Count + docs.Count + unread.Count == 0 ? "no tests" : $"no test's name holds {Either(filters)}");
             return 0;
         }
         // a doc-test is a program of its own, built and run here; its outcome joins the others in
         // the one run, so it is counted, named and filtered as they are
         var outcomes = new List<(string, string?)>(chosenUnread.Select(u => (u.Name, (string?)u.Failure)));
         if (target.IsHost)
-            outcomes.AddRange(chosenDocs.Select(d => (d.Name, RunDocTest(project, d, profile, target, compiler, version))));
+            outcomes.AddRange(chosenDocs.Select(d => (d.Name, RunDocTest(project, d, profile, target, compiler, version, limit))));
         var program = project with { EntryText = Driver(chosen, outcomes) };
         if (!run)
         {
@@ -76,7 +94,7 @@ public static partial class TestRun
             }
             return exit;
         }
-        return BuildAndRun(program, profile, target, compiler, version, output, error, clock);
+        return BuildAndRun(program, profile, target, compiler, version, output, error, clock, restarts: true);
     }
 
     /// <summary>The doc-tests of the package's modules under <c>src/</c>, module by module in the
@@ -125,10 +143,11 @@ public static partial class TestRun
         return string.Join('\n', lines).TrimEnd('\n') + "\n";
     }
 
-    /// <summary>A doc-test built — and run, where its snippet runs — beside the package: what is
+    /// <summary>A doc-test built — and run, where its snippet runs, for at most
+    /// <paramref name="timeout"/> seconds, 0 for no limit — beside the package: what is
     /// wrong with it, or <c>null</c> where it does what its fence says.</summary>
     public static string? RunDocTest(Project project, DocTest test, BuildProfile profile, Target target, CCompiler compiler,
-        string version)
+        string version, int timeout = 60)
     {
         var program = project with { EntryText = test.Program };
         var said = new StringWriter();
@@ -159,7 +178,13 @@ public static partial class TestRun
         }
         if (exit != 0 || built is null) return $"it does not build:\n{said}";
         if (snippet.Kind == SnippetKind.NoRun) return null;
-        var ran = ProcessRunner.Run(built, [], TimeSpan.FromMinutes(1), project.Manifest?.Root ?? project.Root);
+        ProcessRunner.Result ran;
+        try
+        {
+            ran = ProcessRunner.Run(built, [], timeout > 0 ? TimeSpan.FromSeconds(timeout) : Timeout.InfiniteTimeSpan,
+                project.Manifest?.Root ?? project.Root);
+        }
+        catch (TimeoutException) { return $"timed out after {timeout} s"; }
         if (snippet.Kind == SnippetKind.ShouldPanic)
         {
             if (ran.ExitCode != 101) return $"it exited with {ran.ExitCode}; expected panic exit code 101:\n{ran.Stderr}";
@@ -177,9 +202,10 @@ public static partial class TestRun
     /// <summary>The program built for <paramref name="target"/> and run — on this machine only; for
     /// another, the binary is built and named, as <c>run</c> does (14 §1.1), exit 2. It runs in the
     /// package's directory, wherever <c>lyric</c> was called:
-    /// a test reads its package's files by their paths in it, as cargo's do.</summary>
+    /// a test reads its package's files by their paths in it, as cargo's do. A test program that
+    /// <paramref name="restarts"/> is started again as long as it asks for it.</summary>
     internal static int BuildAndRun(Project program, BuildProfile profile, Target target, CCompiler compiler, string version,
-        TextWriter output, TextWriter error, System.Diagnostics.Stopwatch? clock = null)
+        TextWriter output, TextWriter error, System.Diagnostics.Stopwatch? clock = null, bool restarts = false)
     {
         var (exit, built) = Pipeline.Build(new BuildRequest(program, profile, target, compiler, version), error);
         if (exit != 0 || built is null) return exit;
@@ -195,18 +221,43 @@ public static partial class TestRun
         }
         if (clock is not null) BuildStatus.Say("Running", Pipeline.Shown(built));
         var at = program.Manifest?.Root ?? program.Root;
-        if (Lyric.Core.Rendering.RenderStyle.Current.Events is not { } events)
-            return ProcessRunner.Stream(built, [], output, error, at);
+        Action<string> said = output.WriteLine, complained = error.WriteLine;
+        var environment = new Dictionary<string, string>();
         // --json (16 §4): the runner writes a line of the form for each test (std.test, asked by the
         // variable), passed on as it is; what else the program writes becomes an 'output' event
-        return ProcessRunner.Stream(built, [],
-            line =>
+        if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } events)
+        {
+            said = line =>
             {
                 if (line.StartsWith("{\"type\":\"test", StringComparison.Ordinal)) events.Raw(line);
                 else events.Output("stdout", line);
-            },
-            line => events.Output("stderr", line),
-            at, new Dictionary<string, string> { ["LYRIC_TEST_FORMAT"] = "json" });
+            };
+            complained = line => events.Output("stderr", line);
+            environment["LYRIC_TEST_FORMAT"] = "json";
+        }
+        if (!restarts) return ProcessRunner.Stream(built, [], said, complained, at, environment);
+
+        var state = Path.Combine(Path.GetTempPath(), $"lyric-test-{Guid.NewGuid():n}.state");
+        environment["LYRIC_TEST_STATE"] = state;
+        try
+        {
+            var reached = "";
+            while (true)
+            {
+                var ran = ProcessRunner.Stream(built, [], said, complained, at, environment);
+                // again only for a program that came further than the one before: a test that exits
+                // with that code of its own leaves no such file
+                if (ran != RestartExit || !File.Exists(state)) return ran;
+                var now = File.ReadAllText(state);
+                if (now == reached) return 1;
+                reached = now;
+            }
+        }
+        finally
+        {
+            try { File.Delete(state); }
+            catch (IOException) { }
+        }
     }
 
     /// <summary>
@@ -214,12 +265,14 @@ public static partial class TestRun
     /// each module's in the order they are written —, after one compilation of every module under
     /// <c>src/</c> and <c>tests/</c>. <c>null</c> after reporting a program the compiler refuses.
     /// </summary>
-    public static IReadOnlyList<TestCase>? Discover(Project project, TextWriter error) =>
+    public static IReadOnlyList<TestCase>? Discover(Project project, TextWriter error, long timeoutDefault = 60) =>
         Marked(project, "Test", error)?.Select(m =>
         {
-            // the attribute's value, evaluated while the package compiled: written or defaulted
+            // the attribute's value, evaluated while the package compiled: written or defaulted. A
+            // timeout the test does not write is the run's
             var skip = m.Fields.GetValueOrDefault("skip") is StringConst { Value: var why } ? why : "";
-            var timeout = m.Fields.GetValueOrDefault("timeout") is IntConst { Value: var seconds } ? (long)seconds : 60;
+            var timeout = m.Attribute.Fields.Any(f => f.Name == "timeout")
+                          && m.Fields.GetValueOrDefault("timeout") is IntConst { Value: var seconds } ? (long)seconds : timeoutDefault;
             var parallel = m.Fields.GetValueOrDefault("parallel") is BoolConst { Value: true };
             return new TestCase(m.Module, m.Function.Name, m.Function.Throws is not null, skip, timeout, parallel);
         }).ToList();

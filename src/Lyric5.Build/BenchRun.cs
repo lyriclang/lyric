@@ -19,12 +19,12 @@ public sealed record BenchCase(string Module, string Function)
 /// </summary>
 public static class BenchRun
 {
-    /// <summary>Builds the package's benchmarks — those whose name holds <paramref name="filter"/>,
-    /// where one is given — and runs them, what they print passed on as it comes;
+    /// <summary>Builds the package's benchmarks — those whose name holds one of
+    /// <paramref name="filters"/>, all where none is given — and runs them, what they print passed on as it comes;
     /// <paramref name="save"/> and <paramref name="compare"/> are the files the program writes and
     /// reads, full paths or empty. The answer is the program's exit: 0, or 1 where a file could not
     /// be read or written; a refused program is 1 as well, a build that could not run 2.</summary>
-    public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version, string? filter,
+    public static int Run(Project project, BuildProfile profile, Target target, CCompiler compiler, string version, IReadOnlyList<string> filters,
         string save, string compare, TextWriter output, TextWriter error, System.Diagnostics.Stopwatch? clock = null)
     {
         // the scripts first, so that a benchmark may import what they generate
@@ -33,10 +33,10 @@ public static class BenchRun
         var marked = TestRun.Marked(project, "Bench", error);
         if (marked is null) return 1;
         var benches = marked.Select(m => new BenchCase(m.Module, m.Function.Name)).ToList();
-        var chosen = filter is null ? benches : benches.Where(b => b.Name.Contains(filter, StringComparison.Ordinal)).ToList();
+        var chosen = benches.Where(b => TestRun.Chosen(b.Name, filters)).ToList();
         if (chosen.Count == 0)
         {
-            output.WriteLine(benches.Count == 0 ? "no benchmarks" : $"no benchmark's name holds '{filter}'");
+            output.WriteLine(benches.Count == 0 ? "no benchmarks" : $"no benchmark's name holds {TestRun.Either(filters)}");
             return 0;
         }
         var program = project with { EntryText = Driver(chosen, save, compare) };

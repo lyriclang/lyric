@@ -116,6 +116,22 @@ public class TestCommandTests
     }
 
     [Fact]
+    public void Several_filters_run_the_tests_that_hold_any_of_them()
+    {
+        var dir = App();
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "adds", "--filter", "holds", "--filter=twice");
+        Assert.True(exit == 0, output + error);
+        Assert.Equal("ok    app.math.twiceDoubles\nok    app.tests.arith.addsTwo\nok    app.tests.arith.holds\n\n"
+                     + "3 tests: 3 passed, 0 failed, 0 skipped\n", output);
+        var (one, said, _) = Run("test", "-C", dir, "-f", "twice", "-fadds");
+        Assert.Equal(0, one);
+        Assert.Contains("2 tests: 2 passed", said);
+        var (none, nothing, _) = Run("test", "-C", dir, "-f", "no", "-f", "nothing", "-f", "never");
+        Assert.Equal(0, none);
+        Assert.Equal("no test's name holds 'no', 'nothing' or 'never'\n", nothing);
+    }
+
+    [Fact]
     public void A_library_has_tests_and_a_package_without_any_says_so()
     {
         // App() has no src/main.lyr: a library.
@@ -195,14 +211,101 @@ public class TestCommandTests
         Assert.Contains("FAIL  app.tests.expects.calm\n      panic [LYR-RT0008]: ended, expected a panic\n", output);
     }
 
+    private const string Spinning = "    var n = 0;\n    while (true) {\n        n = n +% 1;\n    }\n";
+
+    /// <summary>A test past its limit cannot be stopped from outside; the others run all the same,
+    /// in a new process of the test program, and each is counted once.</summary>
     [Fact]
-    public void A_test_that_outlives_its_time_ends_the_run()
+    public void A_test_that_outlives_its_time_fails_and_the_rest_runs()
     {
         var dir = App(("tests/slow.lyr",
-            "@Test { timeout = 1 }\nfn spins(): void {\n    var n = 0;\n    while (true) {\n        n = n +% 1;\n    }\n}\n"));
+            "import std.io { println };\n\n"
+            + "@Test\nfn before(): void {\n    println(\"before ran\");\n}\n\n"
+            + "@Test { timeout = 1 }\nfn spins(): void {\n" + Spinning + "}\n\n"
+            + "@Test\nfn after(): void {\n}\n\n"
+            + "@Test { timeout = 1 }\nfn spinsAgain(): void {\n" + Spinning + "}\n\n"
+            + "@Test\nfn last(): void {\n}\n"));
         var (exit, output, error) = Run("test", "-C", dir, "-f", "slow");
         Assert.True(exit == 1, output + error);
-        Assert.EndsWith("FAIL  app.tests.slow.spins\n      timed out after 1 s — the run ends here\n", output);
+        Assert.Equal("before ran\nok    app.tests.slow.before\nFAIL  app.tests.slow.spins\n      timed out after 1 s\n"
+                     + "ok    app.tests.slow.after\nFAIL  app.tests.slow.spinsAgain\n      timed out after 1 s\n"
+                     + "ok    app.tests.slow.last\n\n5 tests: 3 passed, 2 failed, 0 skipped\n", output);
+    }
+
+    [Fact]
+    public void The_json_form_counts_a_run_that_went_on_after_a_timeout_once()
+    {
+        var dir = App(("tests/slow.lyr",
+            "@Test { skip = \"later\" }\nfn skipped(): void {\n}\n\n"
+            + "@Test { timeout = 1 }\nfn spins(): void {\n" + Spinning + "}\n\n"
+            + "@Test\nfn after(): void {\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "slow", "--json");
+        Assert.True(exit == 1, output + error);
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(lines, l => l.StartsWith("{\"type\":\"tests\""));
+        Assert.Contains("\"passed\":1,\"failed\":1,\"skipped\":1", output);
+        Assert.Equal(3, lines.Count(l => l.StartsWith("{\"type\":\"test\",")));
+    }
+
+    [Fact]
+    public void A_parallel_test_that_outlives_its_time_fails_and_the_others_are_counted()
+    {
+        var dir = App(("tests/together.lyr",
+            "@Test { parallel = true, timeout = 2 }\nfn spins(): void {\n" + Spinning + "}\n\n"
+            + "@Test { parallel = true, timeout = 2 }\nfn holds(): void {\n}\n\n"
+            + "@Test { parallel = true, timeout = 2 }\nfn holdsToo(): void {\n}\n\n"
+            + "@Test\nfn alone(): void {\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "together");
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("FAIL  app.tests.together.spins\n      timed out after 2 s\n", output);
+        Assert.Contains("ok    app.tests.together.holds\n", output);
+        Assert.Contains("ok    app.tests.together.holdsToo\n", output);
+        Assert.Contains("ok    app.tests.together.alone\n", output);
+        Assert.EndsWith("4 tests: 3 passed, 1 failed, 0 skipped\n", output);
+    }
+
+    /// <summary><c>--timeout</c> is what a test without a limit of its own gets; its own goes
+    /// before it, longer or shorter.</summary>
+    [Fact]
+    public void The_timeout_of_the_command_line_is_for_the_tests_that_name_none()
+    {
+        var dir = App(("tests/limits.lyr",
+            "@Test\nfn spins(): void {\n" + Spinning + "}\n\n"
+            + "@Test { timeout = 30 }\nfn patient(): void {\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "limits", "--timeout", "1");
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("FAIL  app.tests.limits.spins\n      timed out after 1 s\n", output);
+        Assert.EndsWith("2 tests: 1 passed, 1 failed, 0 skipped\n", output);
+
+        var own = App(("tests/own.lyr",
+            "import std.task { sleep };\nimport std.time { Duration };\n\n"
+            + "@Test { timeout = 30 }\nfn waits(): void throws Error {\n    try sleep(Duration.ofMillis(1500));\n}\n"));
+        var (kept, said, wrong) = Run("test", "-C", own, "-f", "own", "--timeout=1");
+        Assert.True(kept == 0, said + wrong);
+    }
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    public void A_timeout_that_is_no_number_of_seconds_is_refused(string value)
+    {
+        var (exit, _, error) = Run("test", "-C", App(), "--timeout", value);
+        Assert.Equal(2, exit);
+        Assert.Contains($"'--timeout' takes a number of seconds, 0 for no limit, not '{value}'", error);
+    }
+
+    /// <summary>A doc-test is a test of the run: one past its limit fails, and the run goes on.</summary>
+    [Fact]
+    public void A_doc_test_that_outlives_its_time_fails()
+    {
+        var dir = App(("src/loops.lyr",
+            "/// Loops.\n///\n/// ```lyric\n/// fn main(): void {\n///     var n = 0;\n///     while (true) {\n"
+            + "///         n = n +% 1;\n///     }\n/// }\n/// ```\npub fn loops(): void {\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "loops", "--timeout", "2");
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("timed out after 2 s", output);
+        Assert.EndsWith("1 test: 0 passed, 1 failed, 0 skipped\n", output);
     }
 
     /// <summary>A test's attribute holds values computed while the package compiles:
@@ -219,7 +322,7 @@ public class TestCommandTests
         var (exit, output, error) = Run("test", "-C", dir, "-f", "computed");
         Assert.True(exit == 1, output + error);
         Assert.Contains("skip  app.tests.computed.fetches: needs a network\n", output);
-        Assert.EndsWith("FAIL  app.tests.computed.spins\n      timed out after 1 s — the run ends here\n", output);
+        Assert.Contains("FAIL  app.tests.computed.spins\n      timed out after 1 s\n", output);
     }
 
     /// <summary>Two tests that wait for each other: one after the other, the first would wait
