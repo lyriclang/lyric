@@ -59,6 +59,11 @@ public class IrFunction(string Name, IrType ReturnType, int ParamCount, List<IrL
     /// </summary>
     public bool Throws { get; init; }
 
+    /// <summary>Whether this is a stub: the function's id is taken and its body was not lowered,
+    /// because nothing the hoisting pass runs reaches it. It must never run — the interpreter stops
+    /// with an internal error if it would.</summary>
+    public bool Elided { get; init; }
+
     /// <summary>
     /// Whether parameter 0 is the receiver of a method of a VALUE, a struct or an enum:
     /// <c>this</c> is then a reference

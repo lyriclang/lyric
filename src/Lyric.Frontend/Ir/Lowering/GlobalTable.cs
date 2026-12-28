@@ -52,6 +52,7 @@ internal sealed class GlobalTable
 
             foreach (var decl in compilation.AstOf(module).Declarations)
             {
+                CompilerPosition.Check();
                 if (built is not null && !built(decl)) continue;
                 switch (decl)
                 {
@@ -352,6 +353,10 @@ internal sealed class GlobalTable
             // a constant the compiler computed: what runs is its construction
             case ComptimeExpr:
                 return true;
+            // a comparison around one ('comptime target.os == .Windows'): where nothing reads the
+            // binding its site is not reached, and its initializer has never run
+            case BinaryExpr { Operator: BinaryOp.Eq or BinaryOp.Ne, Left: ComptimeExpr, Right: var other }:
+                return other is ImplicitMemberExpr || EffectFree(other, types, depth + 1);
             case IdentifierExpr id:
                 var bound = types.RefOf(id);
                 if (bound is ImportBindingSymbol import) bound = import.Target;
