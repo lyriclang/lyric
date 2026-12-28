@@ -900,10 +900,11 @@ public static class Pipeline
     /// <summary>
     /// <c>lyric check</c> of several programs of one package, or of one beside the package's
     /// library, as one compilation: each module once, however many programs import it. Exit 0 where
-    /// it found nothing to refuse — the warnings said — or where a build script failed; <c>null</c>
-    /// where the programs are to be checked one by one: one compilation would not say what they say
-    /// (<see cref="CompileResult.Apart"/>), or it found an error, and what each program says of it,
-    /// with what one program's error keeps another from saying, is what they say alone.
+    /// it found nothing to refuse, 1 where the check found an error that is theirs
+    /// (<see cref="CompileResult.Standing"/>) — the findings said —, or a build script's where one
+    /// failed; <c>null</c> where the programs are to be checked one by one: one compilation would not
+    /// say what they say (<see cref="CompileResult.Apart"/>), or it refused what came after the
+    /// check.
     /// </summary>
     public static int? CheckTogether(IReadOnlyList<Project> programs, BuildProfile profile, Target target, string version,
         TextWriter error)
@@ -936,6 +937,12 @@ public static class Pipeline
         {
             BuildStatus.SayVerbose("Checking", $"program by program: {why}");
             return null;
+        }
+        if (result.Standing)
+        {
+            BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
+            result.Render(error);
+            return 1;
         }
         if (result.Diagnostics.HasErrors || result.Ir is null || !SubsetGate.Check(result.Ir, result.Diagnostics)) return null;
         BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));

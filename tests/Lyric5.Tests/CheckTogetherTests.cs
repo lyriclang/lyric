@@ -102,17 +102,52 @@ public class CheckTogetherTests
         Assert.DoesNotContain("program by program", said);
     }
 
-    /// <summary>What <c>conformances</c> answers is what one program sees: a block beside an
-    /// interface only one of them imports keeps them apart.</summary>
+    /// <summary>A conformance is met wherever its block is loaded, imported or not: in one
+    /// compilation the second program would call what it alone does not have.</summary>
     [Fact]
-    public void Asking_for_a_types_conformances_keeps_programs_apart()
+    public void A_conformance_beside_its_interface_keeps_apart_a_program_that_does_not_load_it()
     {
-        var dir = Package(("lyric.toml", TwoPrograms), ("src/gear.lyr", Gear),
-            ("src/shout.lyr", "import app.gear { Gear };\n\npub interface Shout {\n    fn shout(): int;\n}\n\nextend Gear :: [Shout] {\n    fn shout(): int {\n        return 1;\n    }\n}\n"),
-            ("src/main.lyr", "import app.gear { Gear };\nimport std.meta { conformances };\n\nfn main(): void {\n    let _ = comptime conformances<Gear>().length();\n}\n"),
-            ("src/other.lyr", "import app.shout;\n\nfn main(): void {\n}\n"));
+        var dir = Package(("lyric.toml", TwoPrograms),
+            ("src/show.lyr", "pub interface Show {\n    fn show(): int;\n}\n\nextend int :: [Show] {\n    fn show(): int {\n        return this;\n    }\n}\n"),
+            ("src/main.lyr", "import app.show { Show };\n\nfn main(): void {\n    let _ = 3.show();\n}\n"),
+            ("src/other.lyr", "fn main(): void {\n    let _ = 3.show();\n}\n"));
+        var said = Says(dir, out var exit);
+        Assert.True(exit == 1, said);
+        Assert.True(said.Contains("program by program: the conformance of 'int' to 'Show'"), said);
+        Assert.True(said.Contains("other.lyr"), said);
+    }
+
+    private const string Broken = "pub fn two(): int {\n    return \"two\";\n}\n";
+
+    private const string UsesBroken = "import app.shared { two };\n\nfn main(): void {\n    let _ = two();\n}\n";
+
+    [Fact]
+    public void An_error_in_a_shared_module_is_said_once_and_nothing_is_checked_again()
+    {
+        var dir = Package(("lyric.toml", TwoPrograms), ("src/shared.lyr", Broken),
+            // an extension one program alone loads, of a name nothing else has
+            ("src/loud.lyr", "pub extend string {\n    pub fn shout(): string {\n        return this;\n    }\n}\n"),
+            ("src/main.lyr", "import app.loud;\n" + UsesBroken), ("src/other.lyr", UsesBroken));
+        var said = Says(dir, out var exit);
+        Assert.True(exit == 1, said);
+        Assert.DoesNotContain("program by program", said);
+        Assert.DoesNotContain("app v0.1.0 (src", said);
+        Assert.Single(said.Split('\n'), line => line.Contains("error[LYR-"));
+    }
+
+    [Theory]
+    // two extensions of one name, each loaded by one program
+    [InlineData("pub extend Gear {\n    pub fn name(): int {\n        return 1;\n    }\n}\n", "'name', which")]
+    // and one C symbol, exported by each
+    [InlineData("@Export(\"same\")\npub fn exported(): void {\n}\n", "exported as one C symbol")]
+    public void An_error_only_one_compilation_would_make_is_not_said(string declares, string why)
+    {
+        var source = "import app.gear { Gear };\n" + declares + "\n";
+        var dir = Package(("lyric.toml", TwoPrograms), ("src/gear.lyr", Gear), ("src/first.lyr", source), ("src/second.lyr", source),
+            ("src/main.lyr", "import app.first;\n\nfn main(): void {\n}\n"), ("src/other.lyr", "import app.second;\n\nfn main(): void {\n}\n"));
         var said = Says(dir, out var exit);
         Assert.True(exit == 0, said);
-        Assert.True(said.Contains("program by program"), said);
+        Assert.True(said.Contains("program by program: "), said);
+        Assert.True(said.Contains(why), said);
     }
 }

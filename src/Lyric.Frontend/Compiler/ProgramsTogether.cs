@@ -8,13 +8,17 @@ namespace Lyric.Compiler;
 /// Whether several programs of one package can be checked as one compilation (spec 14 §1.1,
 /// <c>lyric check</c>) and say what they say one by one.
 ///
-/// <para>A conformance is the whole program's: it is met wherever its type and its interface are
-/// named, imported or not. In one compilation of several programs, a conformance written in a
-/// module only one of them imports would be met in the others too, and could take away an error of
-/// theirs. That cannot happen where the block stands beside its type or beside its interfaces — a
-/// program that names them imports it — so only a block that stands apart keeps the programs
-/// apart. Where one of them asks which interfaces a type has (<c>conformances&lt;T&gt;()</c>), a
-/// block beside its interface counts too.</para>
+/// <para>What an <c>extend</c> block without an interface adds is seen where its module is
+/// imported, so a block of one program adds nothing to another's code. A conformance is the whole
+/// program's: its methods and its interface are met wherever the block is loaded, imported or
+/// not. In one compilation of several programs, a conformance written in a module only one of them
+/// loads would be met in the others too, and could take away an error of theirs — unless the
+/// block stands beside its type: whoever has a value of the type has loaded it
+/// (<see cref="Apart"/>).</para>
+///
+/// <para>An error of one compilation stands for the programs' only if the programs' modules
+/// together could not have made it (<see cref="ApartWithErrors"/>): two names that no program
+/// sees at once can still collide where all are in one.</para>
 /// </summary>
 internal static class ProgramsTogether
 {
@@ -23,24 +27,59 @@ internal static class ProgramsTogether
         [["std", "string"], ["std", "core"], ["std", "iter"], ["std", "fmt"], ["std", "collections"], ["std", "prelude"]];
 
     /// <summary>Why the programs are checked one by one, or <c>null</c> where one compilation
-    /// says the same.</summary>
-    public static string? Apart(Compilation compilation, BindingResult binding, bool listedConformances)
+    /// finds what each of them finds. Asked before anything is checked.</summary>
+    public static string? Apart(Compilation compilation, BindingResult binding)
     {
         var reached = compilation.Entries.Select(entry => Reached(compilation, entry)).ToList();
         foreach (var block in compilation.Extensions.Blocks)
         {
             if (block.IsImplicit || block.Decl.Interfaces.Length == 0) continue;
             var home = block.Module;
-            if (reached.All(modules => modules.Contains(home))) continue;
-            if (BesideItsType(block)) continue;
-            if (!listedConformances && BesideItsInterfaces(block, binding)) continue;
+            if (BesideItsType(block) || reached.All(modules => modules.Contains(home))) continue;
             var interfaces = string.Join(" & ", block.Decl.Interfaces
                 .Select(node => Conformance.InterfaceOf(node, binding)?.Name ?? "?"));
-            return $"the conformance of '{block.Target?.Name ?? "a type by its shape"}' to '{interfaces}' in "
-                + $"'{home.Name}', which not every program imports";
+            return $"the conformance of '{Named(block)}' to '{interfaces}' in '{home.Name}', which not every program imports";
         }
         return null;
     }
+
+    /// <summary>Why the errors of one compilation may not be the programs', or <c>null</c> where
+    /// they are. Asked where <see cref="Apart"/> said nothing and the check found an error.</summary>
+    public static string? ApartWithErrors(Compilation compilation)
+    {
+        var reached = compilation.Entries.Select(entry => Reached(compilation, entry)).ToList();
+        var blocks = compilation.Extensions.Blocks.Where(b => !b.IsImplicit).ToList();
+
+        // two functions cannot be one C symbol, in one program
+        var exported = new HashSet<string>(StringComparer.Ordinal);
+        var interfaceMembers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in compilation.Modules)
+            foreach (var declaration in compilation.AstOf(module).Declarations)
+                if (declaration is InterfaceDecl contract)
+                    interfaceMembers.UnionWith(contract.Members.Select(m => m.Name));
+                else if (declaration is FunctionDecl function
+                         && function.Attributes.FirstOrDefault(a => a.Path[^1] == "Export") is { } export
+                         && !exported.Add((export.Positional as StringLiteralExpr)?.Value ?? function.Name))
+                    return $"two functions are exported as one C symbol, the one in '{module.Name}' among them";
+
+        foreach (var block in blocks)
+        {
+            if (block.Decl.Interfaces.Length > 0 || BesideItsType(block)) continue;
+            var home = block.Module;
+            if (reached.All(modules => modules.Contains(home))) continue;
+            foreach (var name in NamesOf(block))
+                if (interfaceMembers.Contains(name) || block.Target?.Members.LookupLocal(name) is not null
+                    || blocks.Any(other => !ReferenceEquals(other, block) && NamesOf(other).Contains(name)))
+                    return $"'{name}', which '{home.Name}' adds to '{Named(block)}' and not every program imports, "
+                        + "has a second declaration";
+        }
+        return null;
+    }
+
+    private static string Named(ExtensionBlock block) => block.Target?.Name ?? "a type by its shape";
+
+    private static IEnumerable<string> NamesOf(ExtensionBlock block) =>
+        block.Methods.Select(m => m.Name).Concat(block.Decl.Statics.Select(s => s.Binding.Name));
 
     private static HashSet<ModuleSymbol> Reached(Compilation compilation, ModuleSymbol entry)
     {
@@ -72,18 +111,5 @@ internal static class ProgramsTogether
         var parameters = new HashSet<string>(block.Generics.Select(g => g.Name), StringComparer.Ordinal);
         return written.TypeArguments.All(argument =>
             argument is NamedType { Path.Length: 1, TypeArguments.Length: 0 } plain && parameters.Remove(plain.Path[0]));
-    }
-
-    /// <summary>A block whose interfaces, and theirs, its own module declares.</summary>
-    private static bool BesideItsInterfaces(ExtensionBlock block, BindingResult binding)
-    {
-        var seen = new HashSet<TypeSymbol>(ReferenceEqualityComparer.Instance);
-        bool Here(TypeNode node)
-        {
-            if (Conformance.InterfaceOf(node, binding) is not { } iface) return false;
-            if (!ReferenceEquals(block.Module.Members.LookupLocal(iface.Name), iface)) return false;
-            return !seen.Add(iface) || iface.Declaration is not InterfaceDecl declared || declared.Interfaces.All(Here);
-        }
-        return block.Decl.Interfaces.All(Here);
     }
 }

@@ -723,6 +723,10 @@ public static class SourceCompiler
             entry = compilation.AstOf(entryModule!);
         }
 
+        // several programs at once: say before anything is checked whether one compilation stands for them
+        if (options.ProgramEntries is not null && ProgramsTogether.Apart(compilation, binding) is { } apart)
+            return new CompileResult(sources, diagnostics, null) { Times = times.Phases, Apart = apart };
+
         report?.BeginPhase(Phase.Check, $"{compilation.Modules.Count} modules");
         var types = Semantics.Analyze(compilation, binding, diagnostics, singleProgram: false,
             ideQuery: options.IdeQuery, cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
@@ -734,21 +738,13 @@ public static class SourceCompiler
 
         if (options.IdeQuery) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
         if (diagnostics.HasErrors)
-            return Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
+        {
+            var stopped = Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
+            if (options.ProgramEntries is null) return stopped;
+            return ProgramsTogether.ApartWithErrors(compilation) is { } why ? stopped with { Apart = why } : stopped with { Standing = true };
+        }
 
-        if (options.ProgramEntries is null)
-            return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
-
-        // several programs at once: say first whether one compilation stands for them
-        if (ProgramsTogether.Apart(compilation, binding, listedConformances: false) is { } apart)
-            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases, Apart = apart };
-        var listed = false;
-        if (types.MetaConformances is { } conformances)
-            types.MetaConformances = type => { listed = true; return conformances(type); };
-        var together = Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
-        return listed && ProgramsTogether.Apart(compilation, binding, listedConformances: true) is { } asked
-            ? together with { Apart = asked }
-            : together;
+        return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
     }
 
     /// <summary>What a check that went through says after it: the values of the compile-time sites, the deprecations, the lints. The messages are
@@ -1212,6 +1208,10 @@ public sealed record CompileResult(
     /// <summary>Why the programs of <see cref="CompilerOptions.ProgramEntries"/> are to be checked
     /// one by one; <c>null</c> where this compilation stands for all of them.</summary>
     public string? Apart { get; init; }
+
+    /// <summary>Of a check of several programs at once that found an error: its errors are the
+    /// programs', and none needs to be checked by itself.</summary>
+    public bool Standing { get; init; }
 
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>
