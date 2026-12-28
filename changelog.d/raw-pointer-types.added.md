@@ -8,4 +8,5 @@
 - Where a C function takes a pointer, an array, a view or an inline array may stand; an empty one
   gives an address, never null.
 - `std.syntax.Type` has a variant `Pointer(inner, mutable, span)`, so `quote` and macros take
-  and give pointer types.
+  and give pointer types. `Type` is `@NonExhaustive`: a `match` over it outside `std` already has
+  a `_` arm, and a pointer type lands there.
