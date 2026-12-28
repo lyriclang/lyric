@@ -466,6 +466,60 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         return last.Diagnostics.Select(d => d.Range.Start.Line + ":" + d.Message).OrderBy(x => x, StringComparer.Ordinal).ToList();
     }
 
+    // a signature changes and the module has an error of its own: the function the other module calls takes another argument
+    private const string Changed = "pub struct P { pub x: int }\npub fn f(p: P, n: int): int { return p.x + n; }\npub fn g(p: P): int { return p.x + 1; }\npub fn h(): int { return \"s\"; }\n";
+
+    private async Task<(List<(string Which, List<string> Said)> Published, List<string> LibSaid, List<string> MainSaid)> SaidOfChange(bool carry)
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var documents = new DocumentStore();
+        var published = new List<(string, List<string>)>();
+        using var service = new AnalysisService(documents, (p, _) =>
+            {
+                lock (published) published.Add((p.Uri == DocumentUri.FromFilePath(lib) ? "lib" : "main", p.Diagnostics.Select(d => d.Range.Start.Line + ":" + d.Message).OrderBy(x => x, StringComparer.Ordinal).ToList()));
+                return Task.CompletedTask;
+            }, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
+            { CarryModels = carry, CarryBudget = TimeSpan.MaxValue };
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        if (carry) await service.TailOf(main).WaitAsync(limit.Token);
+        int before;
+        lock (published) before = published.Count;
+        await Edit(service, documents, lib, 2, Changed, limit.Token);
+        // what the dependents say is said when it is published, after the editor's wait for the findings of the edit has returned
+        while (true)
+        {
+            lock (published)
+                if (published.Skip(before).Any(p => p.Item1 == "main" && p.Item2.Count > 0)) break;
+            await Task.Delay(5, limit.Token);
+        }
+        if (carry) await service.TailOf(lib).WaitAsync(limit.Token);
+        lock (published)
+        {
+            var said = published.Skip(before).Select(p => (p.Item1, p.Item2)).ToList();
+            return (said, published.Last(p => p.Item1 == "lib").Item2, published.Last(p => p.Item1 == "main").Item2);
+        }
+    }
+
+    [Fact]
+    public async Task An_edit_that_changes_what_other_modules_read_says_its_own_module_first_and_the_modules_that_depend_on_it_after_it()
+    {
+        var carried = await SaidOfChange(true);
+        var fresh = await SaidOfChange(false);
+        foreach (var (which, said) in carried.Published) output.WriteLine(which + ": " + string.Join(" | ", said));
+        // both errors come, the end is what a fresh check says, and the module's own error was said before the dependent's
+        Assert.NotEmpty(carried.LibSaid);
+        Assert.NotEmpty(carried.MainSaid);
+        Assert.Equal(fresh.LibSaid, carried.LibSaid);
+        Assert.Equal(fresh.MainSaid, carried.MainSaid);
+        var ownFirst = carried.Published.FindIndex(p => p.Which == "lib" && p.Said.Count > 0);
+        var dependentFirst = carried.Published.FindIndex(p => p.Which == "main" && p.Said.Count > 0);
+        Assert.True(ownFirst >= 0 && ownFirst < dependentFirst, "the module's own error comes before the dependent's");
+        // what was said first is what is said at the end of the module
+        Assert.Equal(carried.LibSaid, carried.Published[ownFirst].Said);
+    }
+
     [Fact]
     public async Task A_compile_time_site_that_failed_does_not_keep_the_warnings_from_the_next_edit()
     {
