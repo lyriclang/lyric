@@ -24,6 +24,8 @@ public sealed class SimdRuntimeTests
         { "store", "panic [LYR-RT0003]" },
         { "partial", "panic [LYR-RT0003]" },
         { "shuffle", "panic [LYR-RT0003]: index 4 out of bounds for length 4" },
+        { "shift", "panic [LYR-RT0002]: shift by 16 exceeds the width of 16 bits" },
+        { "shifts", "panic [LYR-RT0002]: shift by -1 exceeds the width of 32 bits" },
     };
 
     [Theory]

@@ -256,6 +256,45 @@
 #define LYR_VEC_XOR(a, b) LYR_VEC_BINARY_(lyr_VU_, a, b, lyr_x_ ^ lyr_y_)
 #define LYR_VEC_NOT(a) LYR_VEC_UNARY_(lyr_VU_, a, ~lyr_x_)
 
+/* Shifts, as the scalar operators: a negative count, or one of the element's width or more,
+ * panics; a right shift of a signed element is arithmetic. The count is one integer for all
+ * elements, of any type, or a vector of them; either way one test comes before the shift. A left
+ * shift computes in unsigned arithmetic. */
+#define LYR_VEC_SHIFT_(V, a, count, op)                                                             \
+    __extension__({                                                                                 \
+        LYR_VEC_SHAPE_(a);                                                                          \
+        LYR_VALUE_TYPE_(a) lyr_a_ = (a), lyr_r_;                                                    \
+        __typeof__(count) lyr_by_ = (count);                                                        \
+        const int lyr_bits_ = (int)sizeof(lyr_E_) * 8;                                              \
+        if (LYR_UNLIKELY((uint64_t)lyr_by_ >= (uint64_t)lyr_bits_))                                 \
+            lyr_panic_shift((int64_t)lyr_by_, lyr_bits_);                                           \
+        LYR_VEC_IN_(V, lyr_x_, lyr_a_);                                                             \
+        LYR_VEC_OUT_(lyr_r_, lyr_x_ op (int)lyr_by_);                                               \
+        lyr_r_;                                                                                     \
+    })
+#define LYR_VEC_SHL_I(a, count) LYR_VEC_SHIFT_(lyr_VU_, a, count, <<)
+#define LYR_VEC_SHR_I(a, count) LYR_VEC_SHIFT_(lyr_V_, a, count, >>)
+
+/* The panic names the first count that is out of range, found on the way out. */
+#define LYR_VEC_SHIFT_EACH_(V, a, counts, op)                                                       \
+    __extension__({                                                                                 \
+        LYR_VEC_SHAPE_(a);                                                                          \
+        LYR_VALUE_TYPE_(a) lyr_a_ = (a), lyr_c_ = (counts), lyr_r_;                                 \
+        const int lyr_bits_ = (int)sizeof(lyr_E_) * 8;                                              \
+        LYR_VEC_IN_(lyr_VU_, lyr_n_, lyr_c_);                                                       \
+        lyr_VU_ lyr_bad_ = (lyr_VU_)(lyr_n_ >= (lyr_U_)lyr_bits_);                                  \
+        if (LYR_UNLIKELY(__builtin_reduce_or(lyr_bad_))) {                                          \
+            int lyr_i_ = 0;                                                                         \
+            while (lyr_i_ < lyr_N_ - 1 && (uint64_t)lyr_c_.v[lyr_i_] < (uint64_t)lyr_bits_) lyr_i_++; \
+            lyr_panic_shift((int64_t)lyr_c_.v[lyr_i_], lyr_bits_);                                  \
+        }                                                                                           \
+        LYR_VEC_IN_(V, lyr_x_, lyr_a_);                                                             \
+        LYR_VEC_OUT_(lyr_r_, lyr_x_ op (V)lyr_n_);                                                  \
+        lyr_r_;                                                                                     \
+    })
+#define LYR_VEC_SHL_EACH_I(a, counts) LYR_VEC_SHIFT_EACH_(lyr_VU_, a, counts, <<)
+#define LYR_VEC_SHR_EACH_I(a, counts) LYR_VEC_SHIFT_EACH_(lyr_V_, a, counts, >>)
+
 /* --- Comparing and choosing -------------------------------------------------------------------- */
 
 #define LYR_VEC_EQ(a, b) LYR_VEC_BINARY_(lyr_V_, a, b, lyr_x_ == lyr_y_)
@@ -380,26 +419,53 @@
 
 /* --- Reordering -------------------------------------------------------------------------------- */
 
+/* Elements are moved as bytes, never as values of their type: a mask's elements are bit patterns,
+ * which in a floating-point type happen to be a NaN. */
+#define LYR_VEC_MOVE_(to, from) __builtin_memcpy(&(to), &(from), sizeof(to))
+
 #define LYR_VEC_REVERSE(a)                                                                          \
-    LYR_VEC_EACH_(a, a, lyr_b_.v[(int)LYR_VEC_LANES_(lyr_a_) - 1 - lyr_i_])
+    __extension__({                                                                                 \
+        LYR_VALUE_TYPE_(a) lyr_c_ = (a), lyr_r_;                                                    \
+        for (int lyr_i_ = 0; lyr_i_ < (int)LYR_VEC_LANES_(lyr_c_); lyr_i_++)                        \
+            LYR_VEC_MOVE_(lyr_r_.v[lyr_i_], lyr_c_.v[(int)LYR_VEC_LANES_(lyr_c_) - 1 - lyr_i_]);   \
+        lyr_r_;                                                                                     \
+    })
+/* The two vectors taken in turns, a0 b0 a1 b1 and so on: its first half and its second. */
+#define LYR_VEC_INTERLEAVE_(a, b, start)                                                            \
+    __extension__({                                                                                 \
+        LYR_VALUE_TYPE_(a) lyr_a_ = (a), lyr_b_ = (b), lyr_r_;                                      \
+        for (int lyr_i_ = 0; lyr_i_ < (int)LYR_VEC_LANES_(lyr_a_); lyr_i_++) {                      \
+            const int lyr_k_ = (start) + lyr_i_;                                                    \
+            LYR_VEC_MOVE_(lyr_r_.v[lyr_i_], (lyr_k_ & 1 ? &lyr_b_ : &lyr_a_)->v[lyr_k_ / 2]);      \
+        }                                                                                           \
+        lyr_r_;                                                                                     \
+    })
+#define LYR_VEC_INTERLEAVE_LOW(a, b) LYR_VEC_INTERLEAVE_(a, b, 0)
+#define LYR_VEC_INTERLEAVE_HIGH(a, b) LYR_VEC_INTERLEAVE_(a, b, (int)LYR_VEC_LANES_(a))
 /* Element i takes element i + n, modulo the length; n may be negative. */
 #define LYR_VEC_ROTATE(a, n)                                                                        \
     __extension__({                                                                                 \
         LYR_VALUE_TYPE_(a) lyr_c_ = (a), lyr_r_;                                                    \
         const uint64_t lyr_by_ = (uint64_t)(int64_t)(n);                                            \
         for (int lyr_i_ = 0; lyr_i_ < (int)LYR_VEC_LANES_(lyr_c_); lyr_i_++)                        \
-            lyr_r_.v[lyr_i_] = lyr_c_.v[(lyr_by_ + (uint64_t)lyr_i_) & (LYR_VEC_LANES_(lyr_c_) - 1)]; \
+            LYR_VEC_MOVE_(lyr_r_.v[lyr_i_], lyr_c_.v[(lyr_by_ + (uint64_t)lyr_i_) & (LYR_VEC_LANES_(lyr_c_) - 1)]); \
         lyr_r_;                                                                                     \
     })
-/* Element i takes element `from.v[i]`, which must be an index into a. */
+/* Element i takes element `from.v[i]`, which must be an index into a. The elements are taken out
+ * of a vector value and put into one, in its unsigned twin: from constant indices the C compiler
+ * then makes the processor's permutation. */
 #define LYR_VEC_SHUFFLE(a, from)                                                                    \
     __extension__({                                                                                 \
+        LYR_VEC_SHAPE_(a);                                                                          \
         LYR_VALUE_TYPE_(a) lyr_c_ = (a), lyr_r_;                                                    \
         LYR_VALUE_TYPE_(from) lyr_f_ = (from);                                                      \
-        for (int lyr_i_ = 0; lyr_i_ < (int)LYR_VEC_LANES_(lyr_c_); lyr_i_++) {                      \
-            LYR_CHECK_INDEX(lyr_f_.v[lyr_i_], LYR_VEC_LANES_(lyr_c_));                              \
-            lyr_r_.v[lyr_i_] = lyr_c_.v[lyr_f_.v[lyr_i_]];                                          \
+        LYR_VEC_IN_(lyr_VU_, lyr_x_, lyr_c_);                                                       \
+        lyr_VU_ lyr_y_ = {0};                                                                       \
+        for (int lyr_i_ = 0; lyr_i_ < lyr_N_; lyr_i_++) {                                           \
+            LYR_CHECK_INDEX(lyr_f_.v[lyr_i_], lyr_N_);                                              \
+            lyr_y_[lyr_i_] = lyr_x_[lyr_f_.v[lyr_i_]];                                              \
         }                                                                                           \
+        LYR_VEC_OUT_(lyr_r_, lyr_y_);                                                               \
         lyr_r_;                                                                                     \
     })
 
