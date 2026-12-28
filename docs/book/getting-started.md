@@ -151,6 +151,15 @@ Hello, world!
 | `debug` (default) | None (`opt 0`) | Included (DWARF / PDB) | Enabled | Everyday development, fast rebuilds, debugging |
 | `release` | Optimized | Stripped or minimal | Enabled | Production binaries and performance measurements |
 
+A large program's C is cut into many units, compiled side by side. One run of the C compiler, and the link, may each take 10 minutes; a package whose builds need longer says so in seconds:
+
+```toml
+[package]
+name = "hello"
+ccTimeout = 1800      # one run of the C compiler
+linkTimeout = 1800    # the link
+```
+
 > **Note:** Integer overflow checks stay enabled in both `debug` and `release` profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in [Values and types](values-and-types.md).
 
 A profile's fields are changed in `lyric.toml`, under `[profile.debug]`, `[profile.release]` or a profile of your own. One of them is deprecated: `gc = "boehm"` (and `--gc boehm`) chooses the collector Lyric began with. Since 5.2 it warns (`LYR-PKG0013`), and Lyric 6 has the built-in collector alone — leave `gc` out.

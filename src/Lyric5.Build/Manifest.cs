@@ -110,6 +110,14 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     /// the root manifest's counts; <c>null</c> for the toolchain's default.</summary>
     public long? ComptimeBudget { get; init; }
 
+    /// <summary><c>ccTimeout</c>: how long one run of the C compiler may take —
+    /// the root manifest's counts; <c>null</c> for the toolchain's limit.</summary>
+    public TimeSpan? CcTimeout { get; init; }
+
+    /// <summary><c>linkTimeout</c>: how long the link may take — the root manifest's counts;
+    /// <c>null</c> for the toolchain's limit.</summary>
+    public TimeSpan? LinkTimeout { get; init; }
+
     /// <summary><c>[lints]</c>: the levels the package gives its lints —
     /// each package's own, for its own files.</summary>
     public IReadOnlyList<LintSettings.Rule> Lints { get; init; } = [];
@@ -172,7 +180,8 @@ public sealed partial record Manifest(string File, string Name, string Version, 
 
     /// <summary>The keys of <c>[package]</c> the toolchain reads, and the ones that describe the
     /// package and change no build — for <c>lyric metadata</c>.</summary>
-    private static readonly string[] PackageKeys = ["name", "version", "edition", "include", "exclude", "toolchain", "comptimeBudget"];
+    private static readonly string[] PackageKeys =
+        ["name", "version", "edition", "include", "exclude", "toolchain", "comptimeBudget", "ccTimeout", "linkTimeout"];
 
     private static readonly string[] DescriptiveStrings = ["description", "license", "repository"];
 
@@ -251,6 +260,8 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             Toolchain = ReadToolchain(package, file),
             TrustedScripts = ReadTrust(document, file),
             ComptimeBudget = ReadComptimeBudget(package, file),
+            CcTimeout = ReadTimeout(package, file, "ccTimeout", "one run of the C compiler"),
+            LinkTimeout = ReadTimeout(package, file, "linkTimeout", "the link"),
             Lints = ReadLints(document, file),
             LibraryKinds = ReadLibrary(document, file),
         };
@@ -343,6 +354,16 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             throw FailAt("LYR-PKG0002", file, ValueSpan(package, "comptimeBudget"),
                 $"'comptimeBudget' is the positive number of steps one 'comptime' site may take, not {Describe(given)}");
         return steps;
+    }
+
+    /// <summary><c>ccTimeout</c>, <c>linkTimeout</c>: whole seconds, at most twenty days.</summary>
+    private static TimeSpan? ReadTimeout(TomlTable package, string file, string key, string what)
+    {
+        if (!package.TryGet(key, out var given)) return null;
+        if (given is not long seconds || seconds is <= 0 or > 20 * 86400)
+            throw FailAt("LYR-PKG0002", file, ValueSpan(package, key),
+                $"'{key}' is the positive number of seconds {what} may take, not {Describe(given)}");
+        return TimeSpan.FromSeconds(seconds);
     }
 
     /// <summary><c>[build-dependencies]</c>: read as <c>[dependencies]</c> is; the name

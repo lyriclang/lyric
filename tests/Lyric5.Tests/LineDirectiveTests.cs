@@ -37,7 +37,7 @@ public class LineDirectiveTests
     public void A_directive_is_written_where_the_line_changes_only()
     {
         var lines = Emitted().Replace("\r","").Split('\n');
-        var from = Array.FindIndex(lines, l => l.EndsWith("lyr_app_main_work(int64_t a, int64_t b) {"));
+        var from = Array.FindIndex(lines, l => l.EndsWith("lyr__app_main_work(int64_t a, int64_t b) {"));
         Assert.True(from >= 0);
         var body = lines.Skip(from).TakeWhile(l => l != "}").ToList();
         var directives = body.Count(l => l.StartsWith("#line"));

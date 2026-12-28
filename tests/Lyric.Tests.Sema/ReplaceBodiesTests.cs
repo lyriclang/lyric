@@ -416,6 +416,35 @@ public class ReplaceBodiesTests
         }
     }
 
+    // The rules say again what they say of the modules that were checked again and leave what they said of the others where it stands: what a
+    // rule says of a module reads another's declaration (a type's word, a function's 'mut'), and such a change checks the module again.
+    private static readonly (string, string)[] RuleBasis =
+    [
+        ("lib", "pub struct T { pub x: int }\npub fn f(a: int): int { return a; }\n"),
+        ("use", "import app.lib { T, f };\npub fn g(t: T): int { return f(t.x); }\n"),
+        ("other", "mut fn bad(): int { return 1; }\npub fn o(): int { return 2; }\n"),
+    ];
+
+    [Theory]
+    [InlineData("lib", "struct T { pub x: int }\npub fn f(a: int): int { return a; }\n", "LYR-SEM0151")]                       // a type another's public function names is no longer public
+    [InlineData("lib", "pub struct T { pub x: int }\npub fn f(a: int): int { return a + 1; }\n", "")]                            // a body: nothing else is said again
+    [InlineData("use", "import app.lib { T, f };\npub fn g(t: T): int { return f(t.x) + 1; }\n", "")]
+    public void The_rules_say_again_for_the_modules_that_were_checked_again_as_a_whole_check_says_them(string module, string text, string code)
+    {
+        var carried = Build(RuleBasis);
+        var (refused, _) = Edit(carried, module, text);
+        Assert.True(refused is null, refused);
+        var fresh = Build(RuleBasis.Select(p => p.Item1 == module ? (p.Item1, text) : p).ToArray());
+        Assert.Equal(Said(fresh), Said(carried));
+        Assert.Contains("LYR-SEM0023", Said(carried));                                            // the module nobody touched still has its message, said once
+        Assert.Equal(1, Said(carried).Split("LYR-SEM0023").Length - 1);
+        if (code != "") Assert.Contains(code, Said(carried));
+        // and the edit back says what the first check said
+        var (back, _) = Edit(carried, module, RuleBasis.Single(p => p.Item1 == module).Item2);
+        Assert.True(back is null, back);
+        Assert.Equal(Said(Build(RuleBasis)), Said(carried));
+    }
+
     // Body edits of a module with the same declarations: what could a body change that another module's check reads? A type written nowhere
     // (a function without a return type, a let without one), a thrown set written nowhere.
     public static IEnumerable<object[]> Derived() =>

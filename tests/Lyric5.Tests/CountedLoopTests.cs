@@ -78,7 +78,7 @@ public class CountedLoopTests
     /// <summary>The C of one function of the program, from its head to its closing brace.</summary>
     private static string Function(string c, string name)
     {
-        var head = Regex.Match(c, $@"^[^\n#]*\blyr_app_main_{name}\([^\n]*\) \{{\r?$", RegexOptions.Multiline);
+        var head = Regex.Match(c, $@"^[^\n#]*\blyr__app_main_{name}\([^\n]*\) \{{\r?$", RegexOptions.Multiline);
         Assert.True(head.Success, $"no function {name}");
         var end = c.IndexOf("\n}", head.Index, StringComparison.Ordinal);
         return c.Substring(head.Index, end - head.Index);
