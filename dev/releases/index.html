@@ -364,6 +364,8 @@ was served.</p>
 initializer that does more than give its value — <code>let read = announced(answer);</code> — got <code>0</code> for
 <code>let answer = comptime (6 * 7);</code> where nothing else read <code>answer</code>.</p>
 </li>
+<li><p><strong>Development builds are numbered 5.2.0-dev.<date>+<sha>:</strong> they were stamped 5.0.0-dev, which sorts below 5.1.1, so a package with <code>toolchain = &quot;5.1.1&quot;</code> took a dev build for too old. The number is <code>DevVersion</code> in <code>Directory.Build.props</code>, read by the Dev build and the release dry run, and a test keeps it larger than the release version. Old pins by day (<code>5.0.0-dev.20261119</code>) take the new builds, and <code>toolchain update</code> moves from the old numbers to the new.</p>
+</li>
 <li><p>A diagnostic of a doc test names the source file, line and column, where it named the
 generated module and counted from the start of the block (<a href="https://github.com/lyriclang/lyric/issues/860">#860</a>).</p>
 </li>
