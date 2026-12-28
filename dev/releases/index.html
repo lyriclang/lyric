@@ -160,6 +160,8 @@ several programs import is checked once, and an error in it is said once. Where 
 would not say what the programs say one by one — a conformance that only some of them load and
 that the others could meet —, it checks program by program, as before. A declaration only one
 program uses is no longer reported as unused by another.</li>
+<li><strong><code>comptime</code> lowers what its sites reach:</strong> to evaluate them the compiler lowered every function of the program and
+then dropped what the sites do not reach. It lowers what they reach.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
 version has the built-in collector alone.</li>
 <li>A <code>!</code> on a value that is never <code>null</code> — a name a test proved present, or a type that is not
@@ -336,6 +338,14 @@ that calls it, not at a line of the library under the program's function.</p>
 </li>
 <li><p>A missing <code>debug</code> in an <code>extend</code> block that lists <code>Debug</code> now says that it is derived at the
 type's declaration alone, and that the type has it without the entry.</p>
+</li>
+<li><p><strong>A cancelled check is seen at the next function:</strong> of an editor's two ways to check, neither told the compiler's
+per-function places about the cancellation, so expanding and evaluating ran to their end before a newer keystroke
+was served.</p>
+</li>
+<li><p><strong>A module binding with a <code>comptime</code> site kept its value only where something read the binding by name:</strong> an
+initializer that does more than give its value — <code>let read = announced(answer);</code> — got <code>0</code> for
+<code>let answer = comptime (6 * 7);</code> where nothing else read <code>answer</code>.</p>
 </li>
 <li><p>A <code>float32</code> constant written as arithmetic on literals had a silently wrong value where rounding at
 each step differs from rounding once: <code>16777216.0 + 1.0 + 1.0</code> was <code>16777218.0</code>, and the same sum
