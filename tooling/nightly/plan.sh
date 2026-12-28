@@ -4,10 +4,10 @@
 # commit, and state: todo (to check), green (checked, its archive still to deliver), or none. A commit that
 # was checked before left an artifact named mac-green-<commit> or mac-red-<commit>: a red one is not
 # checked again until something changes, and so nothing is checked twice. GH_TOKEN and
-# GITHUB_REPOSITORY are set; MIRROR is the mirror's address.
+# GITHUB_REPOSITORY are set; MIRROR is the mirror's address (it may be off: GitHub has the indexes too).
 set -eu
 
-mirror=${MIRROR:-https://dl.lyriclang.de}
+here=$(dirname "$0")
 marked() { # <kind> <commit>: is there an artifact of it that has not expired
   n=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=mac-$1-$2&per_page=1" --jq '[.artifacts[] | select(.expired | not)] | length')
   [ "$n" -gt 0 ]
@@ -21,8 +21,9 @@ state_of() { # <commit> <delivers: yes|no>
 
 # A channel's newest version, if it has no archive for a Mac yet: its version and the commit it was built from.
 lacking() { # <channel> <how to turn the version into a commit>
-  index=$(curl -fsSL --retry 2 --max-time 30 "$mirror/$1.json" 2> /dev/null) || { echo "the index of $1 cannot be fetched" >&2; return 1; }
-  printf '%s' "$index" | jq -r 'first(.versions[]) | select(.archives | has("aarch64-macos") | not) | .version'
+  dir=$(mktemp -d)
+  sh "$here/fetch-index.sh" "$1" "$dir" > /dev/null || { echo "the index of $1 cannot be fetched" >&2; return 1; }
+  jq -r 'first(.versions[]) | select(.archives | has("aarch64-macos") | not) | .version' "$dir/$1.json"
 }
 
 dev=$(lacking dev || true)

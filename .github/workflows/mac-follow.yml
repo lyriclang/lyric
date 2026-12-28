@@ -88,9 +88,9 @@ jobs:
           merge-multiple: true
           path: dist
 
-      # The index the channel serves now, its signature checked by the tool, and no other: a version added to
-      # an index made afresh would drop every other. Where the mirror cannot be reached the stable channel's
-      # index is on GitHub; the dev channel's is not, and the run fails to be tried again the next night.
+      # The index the channel serves now (the mirror's, else GitHub's), its signature checked by the tool,
+      # and no other: a version added to an index made afresh would drop every other. Where neither can
+      # be had the run fails, and is tried again the next night.
       - name: The channel's index with the archives added
         id: index
         env:
@@ -102,14 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir index previous
-          got=
-          if curl -fsSL --retry 2 --max-time 30 -o "previous/$CHANNEL.json" "https://dl.lyriclang.de/$CHANNEL.json" \
-            && curl -fsSL --retry 2 --max-time 30 -o "previous/$CHANNEL.json.minisig" "https://dl.lyriclang.de/$CHANNEL.json.minisig"; then
-            got=1
-          elif [ "$CHANNEL" = stable ] && gh release download channels --repo "$GITHUB_REPOSITORY" --dir previous --pattern 'stable.json*'; then
-            got=1
-          fi
-          [ -n "$got" ] || { echo "::error::no index of the channel $CHANNEL to add to"; exit 1; }
+          sh tooling/nightly/fetch-index.sh "$CHANNEL" previous || { echo "::error::no index of the channel $CHANNEL to add to"; exit 1; }
           echo "previous=$(jq -r .sequence "previous/$CHANNEL.json")" >> "$GITHUB_OUTPUT"
           dotnet run --project tools/Package --configuration Release -- index --channel "$CHANNEL" --version "$VERSION" --date "$DATE" \
             --sequence "$SEQUENCE" --archives dist --out "index/$CHANNEL.json" --keep 10 --mode add --previous "previous/$CHANNEL.json"
@@ -157,12 +150,16 @@ jobs:
     if: needs.stamp.outputs.trial != 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Same number as when the index was made
         env:
           CHANNEL: ${{ inputs.channel }}
           PREVIOUS: ${{ needs.index.outputs.previous }}
         run: |
-          now=$(curl -fsSL --retry 2 --max-time 30 "https://dl.lyriclang.de/$CHANNEL.json" | jq -r .sequence)
+          sh tooling/nightly/fetch-index.sh "$CHANNEL" now > /dev/null
+          now=$(jq -r .sequence "now/$CHANNEL.json")
           [ "$now" = "$PREVIOUS" ] || { echo "::error::the channel moved from $PREVIOUS to $now while the Mac's archives were made"; exit 1; }
 
   mirror-upload:
