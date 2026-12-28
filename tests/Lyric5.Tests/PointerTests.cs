@@ -388,6 +388,24 @@ public class PointerTests
         Assert.Equal("123 23 456 78 1112\n286 912 2224 286\n1 1 1 1 1 1\n1 1 0 1 1\n6 209\n70\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>A view without storage would hand C a null pointer. No program makes one today, so
+    /// C cannot be asked; the guard is read off the C that is written.</summary>
+    [Fact]
+    public void The_address_of_a_view_is_guarded_against_null()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            extern "C" fn take(p: *int32): void;
+
+            fn main(): void {
+                let none: int32[] = [];
+                take(none);
+            }
+            """));
+        var (exit, output, error) = Run("build", "-C", dir, "--emit", "c");
+        Assert.True(exit == 0, error);
+        Assert.Contains("lyr_empty", output);
+    }
+
     [Theory]
     [InlineData("fn f(p: *int): void { let q: *mut int = p; }", "LYR-SEM0001]: cannot assign '*int' to '*mut int'")]
     [InlineData("extern \"C\" fn take(p: *mut void): void;\nfn f(p: *int): void { take(p); }", "LYR-SEM0001]: cannot assign '*int' to '*mut void'")]
