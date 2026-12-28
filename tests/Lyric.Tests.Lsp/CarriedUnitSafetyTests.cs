@@ -416,11 +416,23 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         using var service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; }, (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
             { CarryModels = carry, CarryBudget = TimeSpan.MaxValue };
         await Open(service, documents, lib, Lib0, limit.Token);
+        // what an edit says is said when it is published, which is after the editor's wait for its findings has returned: the publication is waited for
+        async Task Published(int version)
+        {
+            while (true)
+            {
+                lock (published)
+                    if (published.Any(p => p.Version == version && p.Uri == DocumentUri.FromFilePath(main))) return;
+                await Task.Delay(5, limit.Token);
+            }
+        }
         await Open(service, documents, main, texts[0], limit.Token);
+        await Published(1);
         if (carry) await service.TailOf(main).WaitAsync(limit.Token);
         for (var i = 1; i < texts.Length; i++)
         {
             await Edit(service, documents, main, i + 1, texts[i], limit.Token);
+            await Published(i + 1);
             if (carry) await service.TailOf(main).WaitAsync(limit.Token);
         }
         PublishDiagnosticsParams last;
