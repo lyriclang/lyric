@@ -84,7 +84,7 @@ public class DriverTests
         Assert.Contains("\nstatic int64_t lyr_fib_fib(int64_t n)", output);
         // The module bindings first — std.core's float constants are every program's.
         Assert.Contains("int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }", output);
-        Assert.Contains("return lyr_fib_main(); }", output);
+        Assert.Contains("return lyr__fib_main(); }", output);
     }
 
     /// <summary>The program's C is split into an entry unit, one unit per source module, and one

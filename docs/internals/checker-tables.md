@@ -316,7 +316,7 @@ is used as a key between the checker, the hoisting pass and the evaluator:
   `EndsWith("<comptime:i>")` (`ComptimeEvaluator.cs:43-62`) and stores `values[i]`;
 - the real lowering asks `IndexOf(site)` and emits the *value* as a literal (`FunctionLowerer.cs:3181`, `EmitComptimeValue`): the C carries the value, never the index;
 - the hoisted module goes to the interpreter (`optimize:false`, `Hoist = true`, `SourceCompiler.cs:386-388`), not to the emitter, so no name
-  `<comptime:i>` becomes a C symbol (`CEmitter.FunctionName` would turn it into `lyr_<comptime_i>_hash`, but nothing sends it there);
+  `<comptime:i>` becomes a C symbol (`CEmitter.FunctionName` would turn it into `lyr__<comptime_i>` with a hash, but nothing sends it there);
 - `GlobalInitializer.cs:43`, `InactiveUses.cs:30,36`, `SourceCompiler.cs:256, 324, 396, 409, 430, 724` and `TestRun.cs:274` use it only as an index.
 
 What the order does change: the order in which comptime diagnostics are reported (`Evaluate` iterates in index order) and what a budget is spent on first.

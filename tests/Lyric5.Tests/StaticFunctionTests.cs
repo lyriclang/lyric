@@ -68,7 +68,7 @@ public class StaticFunctionTests
         Assert.DoesNotContain("lyr_app_main_label", units.HeaderText);
         // the initializer lives in the entry unit and calls it
         Assert.Contains("lyr_app_main_compute", units.HeaderText);
-        Assert.Contains("lyr_app_main_main", units.HeaderText);
+        Assert.Contains("lyr__app_main_main", units.HeaderText);
         Assert.Contains("lyr_app_main_Thing_name", units.HeaderText);
         // a generic instance lives in a unit of its own and is called from the module's
         Assert.Matches(@"lyr_app_main_twice\w*\(", units.HeaderText);
