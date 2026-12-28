@@ -19,15 +19,27 @@ on:
         description: The commit (or tag) the version was built from.
         required: true
         type: string
+      forced:
+        description: Delivered on the maintainer's word although the check was red; the release says so.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# One delivery to a channel at a time, and none cut short. One that waits for an approval (the stable key's) holds
+# up only the next delivery, never a check; a second one waiting behind it finds nothing left to do (stamp).
+concurrency:
+  group: mac-follow-${{ inputs.channel }}
+  cancel-in-progress: false
 
 jobs:
   stamp:
     name: Stamp
     runs-on: ubuntu-latest
     outputs:
+      needed: ${{ steps.needed.outputs.needed }}
       stem: ${{ steps.stamp.outputs.stem }}
       date: ${{ steps.stamp.outputs.date }}
       sequence: ${{ steps.stamp.outputs.sequence }}
@@ -41,6 +53,26 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # The name of the archives is the version's, as the channel's own run gave it: a '+' becomes a '-'.
+      # A version that has its Mac archives already (an earlier delivery, or one that waited for an approval while
+      # this one was planned) has nothing to deliver. One the channel does not list is an error.
+      - name: Is there anything to add
+        id: needed
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          sh tooling/nightly/fetch-index.sh "$CHANNEL" present > /dev/null || { echo "::error::no index of the channel $CHANNEL"; exit 1; }
+          listed=$(jq -r --arg v "$VERSION" '[.versions[] | select(.version == $v)] | length' "present/$CHANNEL.json")
+          [ "$listed" = 1 ] || { echo "::error::the channel $CHANNEL does not list $VERSION"; exit 1; }
+          missing=$(jq -r --arg v "$VERSION" '.versions[] | select(.version == $v) | .archives | [has("aarch64-macos"), has("x86_64-macos")] | map(select(. | not)) | length' "present/$CHANNEL.json")
+          if [ "$missing" = 0 ]; then
+            echo "::notice::$VERSION has its Mac archives already"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Name, number and pins
         id: stamp
         env:
@@ -63,6 +95,7 @@ jobs:
   package:
     name: Package
     needs: stamp
+    if: needs.stamp.outputs.needed == 'true'
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ inputs.version }}
@@ -192,6 +225,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ inputs.channel }}
           VERSION: ${{ inputs.version }}
+          FORCED: ${{ inputs.forced }}
         run: |
           set -euo pipefail
           cd dist
@@ -203,6 +237,12 @@ jobs:
           fi
           # shellcheck disable=SC2086
           gh release upload "$release" $rest --repo "$GITHUB_REPOSITORY" --clobber
+          if [ "$FORCED" = true ] && [ "$CHANNEL" = stable ]; then
+            body=$(gh release view "$release" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+            gh release edit "$release" --repo "$GITHUB_REPOSITORY" --notes "$body
+
+          The macOS archives were added on the maintainer's word although their check was red: see the run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          fi
           if [ "$CHANNEL" = dev ]; then
             gh release upload dev dev.json dev.json.minisig --repo "$GITHUB_REPOSITORY" --clobber
           else

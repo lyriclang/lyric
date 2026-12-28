@@ -1,32 +1,47 @@
 name: Nightly
 
 # macOS, once a night and only where something changed. Windows and Linux are tested by every run and
-# published at once; the Mac is checked here on the commits that matter and its archives follow the others'
-# into the channel once the check is green (the dev channel's newest version, the stable channel's newest
-# version without a Mac archive) and the newest release branch is only checked. A commit that was seen, green
-# or red, is not checked again: nothing changed, nothing to say. `schedule` runs from the default branch only:
-# until the release carries this file to main, it is started by hand (workflow_dispatch) on develop.
+# published at once; the Mac is checked here on the commits that matter, and its archives follow the others'
+# into the channel once the check is green. The two channels have their own keys, and each key is released to
+# one place only (sign-dev to develop, sign-stable to main and the v5.* tags), so the work is split by branch:
+#
+#   on main      the stable channel's newest version without a Mac archive, and a call of this workflow on develop
+#   on develop   the dev channel's newest version without one, and the newest release branch (checked only)
+#
+# A commit that was seen, green or red, is not checked again: nothing changed, nothing to say. By hand (and
+# only by hand) a red commit is checked once more (recheck), or its archives are delivered whatever the check
+# said (deliver_anyway, the version required): the maintainer decides what a limited fault is worth.
+# `schedule` runs from the default branch only, so until a release carries this file to main, a run on develop
+# is started by hand; the push trigger below only makes GitHub know the file there.
 on:
   schedule:
     - cron: "37 1 * * *"
+  push:
+    branches: [develop]
+    paths: [".github/workflows/nightly.yml"]
   workflow_dispatch:
     inputs:
       issues:
         description: Open or extend an issue where a check is red (a run started by hand only says so)
         type: boolean
         default: false
+      recheck:
+        description: Check a commit again that was seen red (a network or tool fault, a fix that is not on the commit)
+        type: boolean
+        default: false
+      deliver_anyway:
+        description: The version whose Mac archives are delivered whatever its check said (the maintainer's decision)
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-# One at a time, and none cut short.
-concurrency:
-  group: nightly
-  cancel-in-progress: false
-
 jobs:
   plan:
     name: What changed
+    # a push of this file only lets GitHub know it
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,9 +50,11 @@ jobs:
       dev_version: ${{ steps.plan.outputs.dev_version }}
       dev_commit: ${{ steps.plan.outputs.dev_commit }}
       dev_state: ${{ steps.plan.outputs.dev_state }}
+      dev_forced: ${{ steps.plan.outputs.dev_forced }}
       stable_version: ${{ steps.plan.outputs.stable_version }}
       stable_commit: ${{ steps.plan.outputs.stable_commit }}
       stable_state: ${{ steps.plan.outputs.stable_state }}
+      stable_forced: ${{ steps.plan.outputs.stable_forced }}
       release_branch: ${{ steps.plan.outputs.release_branch }}
       release_commit: ${{ steps.plan.outputs.release_commit }}
       release_state: ${{ steps.plan.outputs.release_state }}
@@ -49,8 +66,27 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RECHECK: ${{ inputs.recheck && '1' || '' }}
+          FORCE_VERSION: ${{ inputs.deliver_anyway }}
         run: |
           sh tooling/nightly/plan.sh | tee -a "$GITHUB_OUTPUT"
+
+  # The dev channel and the release branch are develop's: the run on main hands them over, and does not wait
+  # for the stable channel's approval to do it.
+  kick:
+    name: Start the run on develop
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECHECK: ${{ inputs.recheck && '1' || '' }}
+        run: |
+          set -eu
+          gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref develop -f issues=true ${RECHECK:+-f recheck=true}
 
   dev:
     name: develop
@@ -70,6 +106,7 @@ jobs:
       version: ${{ needs.plan.outputs.dev_version }}
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
       skip_check: ${{ needs.plan.outputs.dev_state == 'green' }}
+      forced: ${{ needs.plan.outputs.dev_forced == 'true' }}
 
   release:
     name: ${{ needs.plan.outputs.release_branch }}
@@ -104,3 +141,4 @@ jobs:
       version: ${{ needs.plan.outputs.stable_version }}
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
       skip_check: ${{ needs.plan.outputs.stable_state == 'green' }}
+      forced: ${{ needs.plan.outputs.stable_forced == 'true' }}

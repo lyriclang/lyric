@@ -233,10 +233,17 @@ What CI runs:
 - **macOS** is in none of those. `.github/workflows/nightly.yml` checks it every night on the
   newest dev version and the newest release branch, and only where a commit has not been seen yet:
   a red check is one issue, which a later red check extends. A run started by hand takes it with
-  `gh workflow run ci.yml --ref <branch> -f macos=true`. A change to the runtime, or one whose
-  tests build native programs, is run that way by hand before it merges. `schedule` runs from the
-  default branch only: until a release carries the nightly run to `main` it is started by hand on
-  `develop` (`gh workflow run nightly.yml --ref develop`).
+  `gh workflow run ci.yml --ref <branch> -f macos=true`, which is rarely needed. Before a merge the
+  whole run on Windows and Linux counts (`gh workflow run ci.yml --ref <branch>`), for a change to
+  the runtime or one whose tests build native programs. The nightly run is split by branch, because
+  each channel's signing key is released to one place only: on `main` it takes the stable channel
+  and starts the same run on `develop`, which takes the dev channel and the newest release branch.
+  `schedule` runs from the default branch only, so until a release carries `nightly.yml` to `main`
+  the run on `develop` is started by hand (`gh workflow run nightly.yml --ref develop`, which
+  GitHub knows once a push to `develop` changed the file). By hand the maintainer can also check a
+  red commit once more (`-f recheck=true`) or deliver a version's Mac archives whatever its check
+  said (`-f deliver_anyway=<version>`, the version required): that is the decision for a fault
+  that is limited to the Mac. A delivery to the stable channel says so in the release.
 
 A new test is shown to fail without the change and to pass with it.
 

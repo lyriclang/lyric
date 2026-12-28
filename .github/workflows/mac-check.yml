@@ -30,7 +30,12 @@ on:
         required: true
         type: boolean
       skip_check:
-        description: The commit was checked green before; only deliver.
+        description: The commit was checked green before, or the maintainer delivers whatever the check said; only deliver.
+        required: false
+        type: boolean
+        default: false
+      forced:
+        description: Delivered by the maintainer's word although the check was red; the release says so.
         required: false
         type: boolean
         default: false
@@ -73,24 +78,18 @@ jobs:
           set -eu
           # the run's jobs hold every check of the night: this one's are named for it
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]' > all.json
-          python3 - "$NAME" <<'PY'
-          import json, sys
-          jobs = [json.loads(line) for line in open("all.json") if line.strip()]
-          mine = [j for j in jobs if f"macOS jobs of {sys.argv[1]} / " in j["name"]]
-          json.dump({"jobs": mine}, open("jobs.json", "w"))
-          PY
+          cp all.json jobs.json
           kind=green
           if [ "$RESULT" != success ]; then
             kind=red
             # a check that never ran for want of a runner is no news: it is tried again the next night
-            red=$(python3 -c 'import json; print(sum(1 for j in json.load(open("jobs.json"))["jobs"] if j.get("conclusion") == "failure" and any(s.get("conclusion") == "failure" for s in j.get("steps") or [])))')
-            [ "$red" != 0 ] || kind=none
+            [ -n "$(python3 tooling/nightly/jobs.py jobs.json "$NAME")" ] || kind=none
           fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "$kind" > "mac-$kind-$COMMIT"
           if [ "$kind" = red ]; then
             [ "$ISSUES" = true ] || export DRY_RUN=1
-            sh tooling/nightly/report.sh "macOS check is red on $NAME" "$COMMIT" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" jobs.json
+            sh tooling/nightly/report.sh "macOS check is red on $NAME" "$COMMIT" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" jobs.json "$NAME"
           fi
 
       - name: Mark the commit as seen
@@ -114,3 +113,4 @@ jobs:
       channel: ${{ inputs.channel }}
       version: ${{ inputs.version }}
       ref: ${{ inputs.ref }}
+      forced: ${{ inputs.forced }}

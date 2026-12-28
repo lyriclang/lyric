@@ -114,9 +114,12 @@ public sealed record ChannelIndex(string Channel, long Sequence, IReadOnlyList<C
         List<ChannelRelease> kept = [release, .. older.Take(Math.Max(keep - 1, 0))];
         // A system whose archives follow the others' (the Mac's) has none in the newest versions: the newest version that has one stays,
         // however many came after it, or a machine of that system would find nothing to install.
-        foreach (var triple in older.Concat([release]).SelectMany(r => r.Archives.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-            if (!kept.Any(r => r.Archives.ContainsKey(triple)) && older.FirstOrDefault(r => r.Archives.ContainsKey(triple)) is { } holder && !kept.Contains(holder))
-                kept.Add(holder);
+        var holders = new List<ChannelRelease>();
+        foreach (var triple in older.Concat([release]).SelectMany(r => r.Archives.Keys).Distinct(StringComparer.Ordinal))
+            if (!kept.Any(r => r.Archives.ContainsKey(triple)) && older.FirstOrDefault(r => r.Archives.ContainsKey(triple)) is { } holder && !holders.Contains(holder))
+                holders.Add(holder);
+        // by number, so that the order of the targets does not decide which of two comes first
+        kept.AddRange(holders.OrderByDescending(r => r.Number));
         return new ChannelIndex(channel, sequence, kept);
     }
 

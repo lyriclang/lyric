@@ -358,6 +358,19 @@ public class ToolchainSourcesTests
     }
 
     [Fact]
+    public void The_versions_kept_for_their_systems_are_ordered_by_number_whatever_the_order_of_the_systems()
+    {
+        var arm = Archives("lyric-5.0.0-dev.1-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.1-abc-osx-arm64.tar.gz");
+        var intel = Archives("lyric-5.0.0-dev.2-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.2-abc-osx-x64.tar.gz");
+        var linuxOnly = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz");
+        var index = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(arm, "5.0.0-dev.20261101+aaaaaaa", "2026-11-01"), 1, keep: 1);
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(intel, "5.0.0-dev.20261102+bbbbbbb", "2026-11-02"), 2, keep: 5);
+        // the newest alone is kept by number; the other two are each the last for one system
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linuxOnly, "5.0.0-dev.20261103+ccccccc", "2026-11-03"), 3, keep: 1);
+        Assert.Equal(["5.0.0-dev.20261103+ccccccc", "5.0.0-dev.20261102+bbbbbbb", "5.0.0-dev.20261101+aaaaaaa"], index.Releases.Select(r => r.Version));
+    }
+
+    [Fact]
     public void Archives_added_to_a_version_join_its_own_and_change_nothing_else()
     {
         var linux = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz");

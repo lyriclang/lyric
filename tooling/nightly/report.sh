@@ -1,7 +1,7 @@
 #!/bin/sh
-# What the nightly run says of a red macOS check: report.sh <title> <commit> <run url> <jobs.json>, where
-# jobs.json is the run's jobs as the API gives them. A job that never got a runner, or was cancelled, is
-# not red: only a job that ran a step and failed in it is. One issue stands for a branch's red: an open
+# What the nightly run says of a red macOS check: report.sh <title> <commit> <run url> <jobs.json> [<name of the check>], where
+# jobs.json is the run's jobs as the API gives them (jobs.py). A job that never got a runner is not red; one
+# that ran steps and failed in one is, and so is one cut off by the time limit, which is said as such. One issue stands for a branch's red: an open
 # issue of the title gets a comment, else one is made. DRY_RUN=1 says what would be done and does it not;
 # GH names the command that talks to GitHub (gh), PY the Python (python3).
 set -eu
@@ -10,16 +10,12 @@ title=$1
 commit=$2
 url=$3
 jobs=$4
+name=${5:-}
 gh=${GH:-gh}
 
-red=$(${PY:-python3} -c '
-import json, sys
-jobs = json.load(open(sys.argv[1]))["jobs"]
-for name in sorted({j["name"] for j in jobs if j.get("conclusion") == "failure" and any(s.get("conclusion") == "failure" for s in j.get("steps") or [])}):
-    print(name)
-' "$jobs")
+red=$(${PY:-python3} "$(dirname "$0")/jobs.py" "$jobs" $name | sed -e 's/^failed /failed: /' -e 's/^timeout /the time limit: /')
 if [ -z "$red" ]; then
-  echo "no job failed in a step: nothing is red (a job without a runner is not)"
+  echo "no job failed in a step or ran into the time limit: nothing is red (a job without a runner is not)"
   exit 0
 fi
 body=$(printf 'The macOS check of %s is red.\n\nFailed jobs:\n%s\n\nRun: %s\n' "$commit" "$(printf '%s\n' "$red" | sed 's/^/- /')" "$url")
