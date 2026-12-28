@@ -131,6 +131,7 @@ $ lyric run
      Running out/debug/x86_64-linux-gnu/hello
 Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>The build pipeline prints its progress to standard error and caches compiled C units aggressively — run <code>lyric run</code> again without editing any files and cached units are reused immediately. Pass <code>-v</code> to inspect each C unit and command line, or <code>-q</code> to suppress progress lines and show only diagnostics and program output.</p>
+<p>What a build keeps lies in <code>out/cache</code>, and a successful build that made something new, or the first one of a day, prunes it: files no build has used for 14 days go, and past 4 GB the ones used longest ago go first — never one used in the last two days. What the build itself used stays. Deleting <code>out/</code> is always safe; the next build makes it again.</p>
 <p>When you want to compile without executing, use <code>lyric build</code>. By default, <code>lyric build</code> uses the <code>debug</code> profile and writes the binary under <code>out/debug/&lt;target&gt;/hello</code>. For an optimized executable, pass <code>--profile release</code> — or <code>--release</code> for short:</p>
 <div class="code-block"><pre><code class="language-text">$ lyric build --profile release
 $ ./out/release/x86_64-linux-gnu/hello

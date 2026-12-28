@@ -282,6 +282,10 @@ until the next edit of declarations, and every edit then checked the modules tha
 <li><p><strong>An edit in the editor is answered sooner:</strong> the warnings and the checks of compile-time sites no longer hold up requests
 while the model changes; they are said after the edit, and a warning that stands moves with the text until then.</p>
 </li>
+<li><p><code>out/cache</code> no longer grows without limit: a build that succeeds removes what no build has used for
+14 days, and past 4 GB what was used longest ago (never what was used in the last two days); what it used itself stays. zig no longer keeps a
+second copy of every object in its global cache.</p>
+</li>
 <li><p>A <code>match</code> arm written <code>=&gt; throw</code>, or one that only panics, no longer counts as a path on which the
 function returns no value.</p>
 </li>
