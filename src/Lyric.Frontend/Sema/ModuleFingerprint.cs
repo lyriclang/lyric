@@ -93,14 +93,14 @@ public static class ModuleFingerprint
     }
 
     /// <summary>For each module, the modules the names its text writes are bound to: one pass over the resolver's bindings, by the file a node stands in.</summary>
-    public static Dictionary<string, HashSet<string>> BoundModules(Compilation compilation, BindingResult binding)
+    public static Dictionary<string, HashSet<string>> BoundModules(Compilation compilation, BindingResult binding, ISet<string>? only = null)
     {
         var owner = new Dictionary<FileId, ModuleSymbol>();
         foreach (var m in compilation.Modules) owner[compilation.AstOf(m).Span.File] = m;
-        var bound = compilation.Modules.ToDictionary(m => m.FullName, _ => new HashSet<string>());
+        var bound = compilation.Modules.Where(m => only is null || only.Contains(m.FullName)).ToDictionary(m => m.FullName, _ => new HashSet<string>());
         foreach (var (node, symbol) in binding.AllBindings)
-            if (owner.TryGetValue(node.Span.File, out var home) && TypeResult.DeclaringModule(symbol) is { } target && !ReferenceEquals(target, home))
-                bound[home.FullName].Add(target.FullName);
+            if (owner.TryGetValue(node.Span.File, out var home) && bound.TryGetValue(home.FullName, out var homeBound) && TypeResult.DeclaringModule(symbol) is { } target && !ReferenceEquals(target, home))
+                homeBound.Add(target.FullName);
         return bound;
     }
 
