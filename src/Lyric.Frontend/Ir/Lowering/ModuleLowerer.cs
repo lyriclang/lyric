@@ -286,7 +286,9 @@ public static class ModuleLowerer
                 // one (in Lyric 5 a 'main' elsewhere is an ordinary function). A library C links
                 // starts from nothing of its own.
                 if (function.Name != "main" || compilation.Library) continue;
-                if (compilation.Entry is { } home && !ReferenceEquals(module, home)) continue;
+                if (compilation.Entry is not null && !compilation.IsEntry(module)) continue;
+                // of several programs in one compilation, each 'main' is a root
+                if (compilation.Entries.Count > 1) exportRoots.Add(id);
 
                 if (function.Parameters.Length == 0) { entry = id; continue; }
 
