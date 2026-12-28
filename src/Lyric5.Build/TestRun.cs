@@ -59,12 +59,18 @@ public static partial class TestRun
         // the scripts first, so that a test may import what they generate
         var (ran, _) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
         if (ran != 0) return ran;
-        var tests = Discover(project, error, limit);
+        // the tests as the source says them, where it can: then the package is compiled once, with the tests. A whole run
+        // checks every module, so where the tests leave one out it is compiled to find them, which checks it (-f leaves
+        // those out and says so)
+        var scan = TestScan.Read(project, limit);
+        if (scan is not null && filters.Count == 0 && scan.Unreached(scan.Tests).Count > 0) scan = null;
+        var tests = scan?.Tests ?? Discover(project, error, limit);
         if (tests is null) return 1;
         var (docs, unread) = DocTestsOf(project);
         var chosen = tests.Where(t => Chosen(t.Name, filters)).ToList();
         var chosenDocs = run ? docs.Where(d => Chosen(d.Name, filters)).ToList() : [];
         var chosenUnread = unread.Where(u => Chosen(u.Name, filters)).ToList();
+        if (scan is not null && filters.Count > 0) SayUnchecked(scan.Unreached(chosen), error);
         if (chosen.Count == 0 && chosenDocs.Count == 0 && chosenUnread.Count == 0)
         {
             // the JSON form's count says it, with nothing run
@@ -95,6 +101,22 @@ public static partial class TestRun
             return exit;
         }
         return BuildAndRun(program, profile, target, compiler, version, output, error, clock, restarts: true);
+    }
+
+    /// <summary>What a run of chosen tests did not check: how many modules, their names with
+    /// <c>--verbose</c>, and in the JSON form an <c>unchecked</c> event.</summary>
+    private static void SayUnchecked(IReadOnlyList<string> modules, TextWriter error)
+    {
+        if (modules.Count == 0) return;
+        if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } events)
+        {
+            events.Unchecked(modules);
+            return;
+        }
+        error.WriteLine(modules.Count == 1 ? "1 module no chosen test reaches is not checked"
+            : $"{modules.Count} modules no chosen test reaches are not checked");
+        if (BuildStatus.Verbose)
+            foreach (var module in modules) error.WriteLine($"  {module}");
     }
 
     /// <summary>The doc-tests of the package's modules under <c>src/</c>, module by module in the

@@ -54,6 +54,85 @@ public class TestCommandTests
                      + "3 tests: 3 passed, 0 failed, 0 skipped\n", output);
     }
 
+    /// <summary>A module under src/ that no test imports, and that does not compile.</summary>
+    private const string Broken = "pub fn broken(): int {\n    return \"no\";\n}\n";
+
+    /// <summary>With <c>-f</c> only what the chosen tests reach is checked: the run says how many
+    /// modules that leaves out, and with <c>-v</c> which.</summary>
+    [Fact]
+    public void A_filtered_run_checks_what_its_tests_reach_and_says_what_it_did_not()
+    {
+        var dir = App(("src/broken.lyr", Broken));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "adds");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("ok    app.tests.arith.addsTwo", output);
+        Assert.Contains("1 module no chosen test reaches is not checked", error);
+        Assert.DoesNotContain("app.broken", output + error);
+        (exit, output, error) = Run("test", "-C", dir, "-f", "adds", "-v");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("app.broken", error);
+    }
+
+    /// <summary>Without <c>-f</c> a module no test reaches is checked all the same.</summary>
+    [Fact]
+    public void A_whole_run_refuses_a_module_no_test_reaches()
+    {
+        var (exit, output, error) = Run("test", "-C", App(("src/broken.lyr", Broken)));
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("broken.lyr", error);
+    }
+
+    /// <summary>What only the lowering finds is found in a function no test calls, too: in a module
+    /// a test imports by the build of the tests, in one none imports by the compilation a whole run
+    /// makes of the package.</summary>
+    [Theory]
+    [InlineData("import app.deep { fine };\n\n@Test\nfn holds(): void {\n    fine();\n}\n")]
+    [InlineData("@Test\nfn holds(): void {\n}\n")]
+    public void A_whole_run_reports_what_only_lowering_finds_in_code_no_test_calls(string test)
+    {
+        const string deep = "pub fn fine(): void {\n}\n\nfn grow<T>(x: T, n: int): void {\n    if (n > 0) {\n"
+            + "        grow([x], n - 1);\n    }\n}\n\npub fn uncalled(): void {\n    grow(1, 3);\n}\n";
+        var (exit, output, error) = Run("test", "-C", App(("src/deep.lyr", deep), ("tests/deep.lyr", test)));
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("error[LYR-SEM0197]", error);
+    }
+
+    [Fact]
+    public void A_filter_that_matches_nothing_says_that_nothing_was_checked()
+    {
+        var (exit, output, error) = Run("test", "-C", App(), "-f", "nothing");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("no test's name holds 'nothing'", output);
+        Assert.Contains("2 modules no chosen test reaches are not checked", error);
+    }
+
+    [Fact]
+    public void The_json_form_names_what_a_filtered_run_did_not_check()
+    {
+        var (exit, output, error) = Run("test", "-C", App(("src/broken.lyr", Broken)), "-f", "adds", "--json");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("{\"type\":\"unchecked\",\"version\":1,\"modules\":[\"app.broken\"]}", output + error);
+    }
+
+    /// <summary>What a filtered run reads from the source is what the compiler would say: a renamed
+    /// <c>Test</c>, a computed field, a function an attribute macro takes away.</summary>
+    [Fact]
+    public void A_filtered_run_asks_the_compiler_where_the_source_does_not_say()
+    {
+        var dir = App(
+            ("src/macros.lyr", "import std.syntax { Decl, FnDecl };\n\n"
+                + "pub macro Gone(target: FnDecl): Decl[] {\n    return [];\n}\n"),
+            ("tests/forms.lyr", "import app.macros { Gone };\nimport std.core { Test as Check };\n\n"
+                + "@Check\nfn renamed(): void {\n}\n\n"
+                + "@Check { skip = \"not \" + \"yet\" }\nfn computed(): void {\n}\n\n"
+                + "@Gone\n@Test\nfn dropped(): void {\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "renamed", "-f", "computed", "-f", "dropped");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("ok    app.tests.forms.renamed", output);
+        Assert.Contains("skip  app.tests.forms.computed: not yet", output);
+        Assert.DoesNotContain("dropped", output);
+    }
+
     [Fact]
     public void A_failed_assertion_fails_its_test_and_the_run_goes_on()
     {
