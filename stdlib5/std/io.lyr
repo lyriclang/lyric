@@ -25,8 +25,8 @@
 //! 17
 //! ```
 import std.core { Join, Utf8Error, viewBytes, sliceAddress };
-import std.task { Cancelled, SpinLock, schedulerRuns };
-import std.thread { Pool };
+import std.task { Cancelled, LockState, SpinLock, schedulerRuns };
+import std.thread { CallQueue, Pool };
 
 // ---------------------------------------------------------------------------------------------
 // The console's output: the standard output and the standard error, each buffered in the runtime
@@ -121,7 +121,8 @@ let stdinGuard = SpinLock { };
 
 /// Returns the program's standard input: one for the program, made at the first call. Its reads
 /// go through a buffer of its own, so `readLine`, `lines` and `read` take turns on it without a
-/// byte lost — on the I/O pool where a scheduler runs.
+/// byte lost, also from several tasks: one reads at a time, on a thread of the input's own where
+/// a scheduler runs.
 pub fn stdin(): Stdin {
     stdinGuard.acquire();
     if (theStdin == null) {
@@ -146,6 +147,8 @@ pub fn stderr(): ConsoleWriter {
 /// The standard input (`stdin()`): a `Reader`, and its text a line at a time.
 pub class Stdin :: [Reader] {
     text: TextReader<ConsoleReader>,
+    /// Held by the task that reads.
+    turn: LockState = LockState { },
 
     /// Reads the next line without its end — a `\n` or a `\r\n` —; returns `null` at the end of
     /// the input.
@@ -155,7 +158,8 @@ pub class Stdin :: [Reader] {
     /// Throws `IoError` where the read fails, or `InvalidData` for bytes that are no UTF-8.
     pub mut fn readLine(): ?string throws IoError {
         let text = this.text;
-        return try uncancelled(() => try text.readLine());
+        let turn = this.turn;
+        return try uncancelled(() => try inTurn(turn, () => try text.readLine()));
     }
 
     /// Returns the lines to the end of the input, as `readLine` gives them.
@@ -171,8 +175,21 @@ pub class Stdin :: [Reader] {
     /// Throws `IoError` where the read fails.
     pub mut fn read(into: Slice<uint8>): int throws IoError {
         let source = this.text.source;
-        return try uncancelled(() => try source.read(into));
+        let turn = this.turn;
+        return try uncancelled(() => try inTurn(turn, () => try source.read(into)));
     }
+}
+
+/// Runs `call` while the running task alone reads the standard input: two that read at once would
+/// both fill its one buffer. No point of cancellation, as the read is none.
+fn inTurn<T>(turn: LockState, call: fn() -> T throws [IoError, Cancelled]): T throws [IoError, Cancelled] {
+    // the lock as the branch's own condition has it: a program that sets no scheduler keeps none
+    if (schedulerRuns()) {
+        turn.acquireThrough();
+        defer turn.releaseAlone();
+        return try call();
+    }
+    return try call();
 }
 
 /// The standard input's lines (`stdin().lines()`). Its `Error` is `IoError` alone: the console's
@@ -195,7 +212,7 @@ pub class ConsoleReader :: [Reader] {
         if (into.isEmpty()) {
             return 0;
         }
-        let n = onPool(() => consoleRead(into));
+        let n = onStdin(() => consoleRead(into));
         if (n < 0) {
             throw failure(n, null, "read from the standard input");
         }
@@ -273,21 +290,35 @@ fn failure(answer: int, path: ?string, doing: string): IoError {
 
 // ---------------------------------------------------------------------------------------------
 // The I/O pool: four threads, made at the first call and there until the program ends, as the
-// program's pool for parallelMap is. std.fs's calls and the
-// console's flushes run on it.
+// program's pool for parallelMap is. std.fs's calls, the console's flushes and std.net's name
+// resolution run on it, each on a thread that is free. A read of the standard input waits for as
+// long as nobody types, so it has a thread of its own.
 // ---------------------------------------------------------------------------------------------
 
 @Allow("global-var-without-sync")
-var ioPool: ?Pool = null;
+var ioPool: ?CallQueue = null;
+
+@Allow("global-var-without-sync")
+var stdinThread: ?Pool = null;
 
 let ioPoolGuard = SpinLock { };
 
-fn pool(): Pool {
+fn pool(): CallQueue {
     ioPoolGuard.acquire();
     if (ioPool == null) {
-        ioPool = Pool.new(4);
+        ioPool = CallQueue.new(4);
     }
     let p = ioPool!;
+    ioPoolGuard.release();
+    return p;
+}
+
+fn inputThread(): Pool {
+    ioPoolGuard.acquire();
+    if (stdinThread == null) {
+        stdinThread = Pool.new(1);
+    }
+    let p = stdinThread!;
     ioPoolGuard.release();
     return p;
 }
@@ -299,17 +330,25 @@ fn onPool(call: fn() -> int): int {
     // the question as the branch's own condition: the compiler leaves the yes branch out of a
     // program that sets no scheduler, which then keeps nothing of the pool (SchedulerFree)
     if (schedulerRuns()) {
-        let task = pool().spawn(call);
+        return pool().run(call);
+    }
+    return call();
+}
+
+/// Runs a read of the standard input as `onPool` runs a call, on the input's thread.
+fn onStdin(call: fn() -> int): int {
+    if (schedulerRuns()) {
+        let task = inputThread().spawn(call);
         return try! task.awaitThrough();
     }
     return call();
 }
 
 /// Runs a call on a stream that is never cancelled and passes on only its `IoError`s. A file's
-/// calls and the console's run on the pool above and end in bounded time — no point of
-/// cancellation —, so the `Cancelled` that a default or a buffer over them declares,
-/// for any reader it might wrap, cannot come from them. std.fs and `Stdin` keep `throws IoError`
-/// through this.
+/// calls and the console's run on the threads above and are no point of cancellation — a file's
+/// call ends in bounded time, and a read of the standard input ends when input or its end comes,
+/// not before —, so the `Cancelled` that a default or a buffer over them declares, for any reader
+/// it might wrap, cannot come from them. std.fs and `Stdin` keep `throws IoError` through this.
 ///
 /// # Panics
 ///
