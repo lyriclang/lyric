@@ -300,7 +300,7 @@ public sealed partial class TypeChecker
         var sym = NameOf(id, scope); // 'Ordering.Less' through the prelude; 'debugArray(xs)', the compiler's, through std.core
         if (sym is null)
             return Report(id.Span, "LYR-SEM0002", $"unknown identifier '{id.Name}'",
-                NameSuggestion.Note(id.Name, NamesIn(scope, typesOnly: false), id.Span));
+                CoreImport(id.Name) ?? NameSuggestion.Note(id.Name, NamesIn(scope, typesOnly: false), id.Span));
         _result.BindRef(id, sym);
         if (_narrowed.TryGetValue(sym, out var narrowed)) return narrowed; // ?T is T inside the narrowed region
         // A selective import (import std.io.console { println }) binds to a shell; the target is what
@@ -390,10 +390,10 @@ public sealed partial class TypeChecker
             return found switch
             {
                 FieldSymbol or EnumVariantSymbol when TypeBodyOf(holder) is { } owner
-                    => RefuseBare(id, found, owner, called),
+                    => RefuseBare(id, found, owner, called, holder),
                 FunctionSymbol when holder.OverloadsLocal(id.Name) is { Count: > 0 } set
                                     && set.All(f => !f.IsStatic) && MethodOwner(set[0], holder) is { } owner
-                    => RefuseBare(id, set[0], owner, called),
+                    => RefuseBare(id, set[0], owner, called, holder),
                 _ => null,
             };
         }
@@ -407,7 +407,7 @@ public sealed partial class TypeChecker
         if (chosen.IsStatic || _compilerWritten.Contains(id)) return null;
         for (var holder = scope; holder is not null; holder = holder.Parent)
             if (holder.LookupLocal(id.Name) is not null)
-                return MethodOwner(chosen, holder) is { } owner ? RefuseBare(id, chosen, owner, called) : null;
+                return MethodOwner(chosen, holder) is { } owner ? RefuseBare(id, chosen, owner, called, holder) : null;
         return null;
     }
 
@@ -415,7 +415,7 @@ public sealed partial class TypeChecker
     /// name after it.</summary>
     private readonly HashSet<Node> _bareRefused = new(ReferenceEqualityComparer.Instance);
 
-    private LyrType RefuseBare(IdentifierExpr id, Symbol member, string owner, bool called)
+    private LyrType RefuseBare(IdentifierExpr id, Symbol member, string owner, bool called, SymbolTable holder)
     {
         _result.BindRef(id, member);
         _bareRefused.Add(id);
@@ -438,7 +438,29 @@ public sealed partial class TypeChecker
         DiagnosticNote? receiver = _currentThis is not null && (called || member is FieldSymbol) && id.Span.File.IsValid
             ? DiagnosticNote.Suggest($"write 'this.{name}'", new Replacement(new Span(id.Span.File, id.Span.Start, id.Span.Start), "this.", Applicability.NeedsReview))
             : null;
+        // A function imported under the name is what a bare call most likely means: the method
+        // hides it here, and another name, or its module's, reaches it.
+        if (member is FunctionSymbol && HiddenImport(name, holder) is { } module)
+        {
+            _de.Report("LYR-SEM0055", Severity.Error, id.Span,
+                $"'{name}' is {what} of {owner} here, which hides the function imported from '{module}' — "
+                + $"import that under another name, or call it through its module",
+                DiagnosticNote.Help($"'import {module} {{ {name} as other{char.ToUpperInvariant(name[0])}{name[1..]} }};', or 'import {module};' "
+                    + $"and '{module[(module.LastIndexOf('.') + 1)..]}.{name}(…)'"),
+                receiver ?? DiagnosticNote.Help(how));
+            return LyrType.Error;
+        }
         return Report(id.Span, "LYR-SEM0055", $"'{name}' is {what} of {owner} and needs a receiver — {how}", receiver);
+    }
+
+    /// <summary>The module of a function an import binds by <paramref name="name"/> outside
+    /// <paramref name="holder"/>.</summary>
+    private string? HiddenImport(string name, SymbolTable holder)
+    {
+        for (var outer = holder.Parent; outer is not null; outer = outer.Parent)
+            if (outer.LookupLocal(name) is ImportBindingSymbol { Target: FunctionSymbol target })
+                return _comp.Modules.FirstOrDefault(m => _comp.AstOf(m).Span.File == target.Declaration?.Span.File)?.FullName;
+        return null;
     }
 
     /// <summary>The type a method found bare belongs to, as a diagnostic names it — the type
@@ -735,6 +757,18 @@ public sealed partial class TypeChecker
         // Through 'showTo' into the builder: no string of its own.
         RendersInAHole(hole, type) ? Piece("fstringShown", hole.Span, output(), hole.Expr) : null;
 
+    /// <summary>The form that renders a value through <c>Debug</c>, where it has that and no
+    /// <c>Display</c>.</summary>
+    private DiagnosticNote[] DebugForm(InterpHole hole, LyrType type)
+    {
+        if (hole.FormatSpec is not null || _debug is not { } debug || !(CanConform(type) || IsShape(type))
+            || !Satisfies(type, debug, new NamedRef(debug)) || !hole.Expr.Span.File.IsValid)
+            return [];
+        var end = new Span(hole.Expr.Span.File, hole.Expr.Span.End, hole.Expr.Span.End);
+        return [DiagnosticNote.Suggest($"'{TypeFacts.Display(type)}' has 'Debug', which ':?' renders it by",
+            new Replacement(end, ":?", Applicability.NeedsReview))];
+    }
+
     /// <summary>Whether a value that is no scalar renders in a hole — through <c>Display</c>, and
     /// without a spec, which <c>Display</c> does not read — else refused, the conformance named.</summary>
     private bool RendersInAHole(InterpHole hole, LyrType type)
@@ -750,7 +784,7 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0006", Severity.Error, hole.Expr.Span,
                 $"'{TypeFacts.Display(type)}' does not render in an f-string — a value renders "
                 + "through 'Display': give the type the conformance ':: [Display]' with a "
-                + "'fn show(): string', or narrow and convert it explicitly");
+                + "'fn show(): string', or narrow and convert it explicitly", DebugForm(hole, type));
             return false;
         }
         if (hole.FormatSpec is { } spec)
@@ -813,7 +847,7 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0006", Severity.Error, hole.Expr.Span,
                 $"'{TypeFacts.Display(type)}' does not render in an f-string — a value renders "
                 + "through 'Display': give the type the conformance ':: [Display]' with a "
-                + "'fn show(): string', or narrow and convert it explicitly");
+                + "'fn show(): string', or narrow and convert it explicitly", DebugForm(hole, type));
             return null;
         }
 

@@ -61,6 +61,7 @@ public static class CheckerTables
         new("TypeChecker", "_writtenSets", TableClass.Cache, true, "memo/identity cache; can be recreated (but then _checkedSets entries must go with it, since the clause …"),
         new("TypeChecker", "_checkedSets", TableClass.Cache, true, "report-once dedup"),
         new("TypeChecker", "_bareRefused", TableClass.Cache, false, "hand-off within one call check."),
+        new("TypeChecker", "_assigningArguments", TableClass.Cache, false, "hand-off within one call check, empty after it."),
         new("TypeChecker", "_typeBodies", TableClass.Cache, false, "pure cache recomputable from _comp.Modules; never invalidated, so it goes stale if modules or types are …"),
         new("TypeChecker", "_typeTests", TableClass.Cache, false, "helper for narrowing within the same condition"),
         new("TypeChecker", "_exportSymbols", TableClass.Cache, false, "the claims of ExportSymbols, by symbol; rebuilt from the result when a run goes on with one."),
