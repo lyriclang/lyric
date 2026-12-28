@@ -176,6 +176,15 @@ public class SyntaxTests
     }
 
     [Fact]
+    public void A_raw_pointer_type_has_no_form_and_is_named()
+    {
+        var module = Parse("pointer.lyr", "fn f(p: ?*int32): void {}");
+        var failure = Assert.Throws<ComptimeFailure>(() => RoundTrip(module.Declarations[0]));
+        Assert.Equal("LYR-CT0005", failure.Code);
+        Assert.Contains("no form for a raw pointer type", failure.Message);
+    }
+
+    [Fact]
     public void A_text_that_is_no_syntax_is_a_panic()
     {
         var bridge = Fixture.Value.Bridge;

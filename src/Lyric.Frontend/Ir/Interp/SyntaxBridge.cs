@@ -355,6 +355,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         StructInitExpr => "an initializer over infos",
         ErrorExpr or ErrorStmt or ErrorDecl or ErrorPattern or ErrorType => "a node the parser could not read",
         BindingStmt { LocalFunction: true } or GlobalBindingDecl { Binding.LocalFunction: true } => "a local function",
+        PointerType => "a raw pointer type",
         _ => "a " + n.GetType().Name,
     };
 

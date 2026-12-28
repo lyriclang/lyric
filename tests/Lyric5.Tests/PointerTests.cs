@@ -425,6 +425,10 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *int64): void;\nfn f(xs: int32[]): void { take(xs); }", "LYR-SEM0001]: cannot assign 'int32[]' to '*int")]
     [InlineData("fn take(p: *uint8): void {}\nfn f(xs: uint8[]): void { take(xs); }", "LYR-SEM0001]: cannot assign 'uint8[]' to '*uint8'")]
     [InlineData("extern \"C\" fn take(p: *string): void;\nfn f(xs: string[]): void { take(xs); }", "LYR-SEM0099]: 'string[]' hands C its elements")]
+    [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(xs: T[]): void { take(xs); }\nfn f(): void { g<string>([\"a\"]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
+    [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(xs: Slice<T>): void { take(xs); }\nfn f(): void { g<string>([\"a\"][0..]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
+    [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(x: T): void { let two: T[2] = [x, x]; take(two); }\nfn f(): void { g<string>(\"a\"); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
+    [InlineData("extern \"C\" fn hook(): extern \"C\" fn(*void) -> void;\nfn g<T>(xs: T[]): void { hook()(xs); }\nfn f(): void { g<string>([\"a\"]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

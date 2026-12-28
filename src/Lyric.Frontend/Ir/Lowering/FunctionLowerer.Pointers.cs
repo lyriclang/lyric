@@ -39,6 +39,16 @@ internal sealed partial class FunctionLowerer
     {
         var pointer = parameter is IrOptionalType option ? option.Inner : parameter;
         if (pointer is not IrStructType held) throw Bug($"a view handed to no pointer, for {span}");
+        // inside a generic body the checker saw a type parameter and could not ask whether C
+        // holds the elements
+        var given = SubstituteType(_types.TypeOf(argument)) switch
+        {
+            ArrayOf a => a.Element,
+            SliceOf v => v.Element,
+            InlineArrayOf ia => ia.Element,
+            _ => null,
+        };
+        if (given is not null) _instances.CheckInCMemory("a view", given, span);
         var elements = LowerExpr(argument);
         var element = ElementOf(_slots.TypeOfTemp(elements)) ?? throw Bug($"a view of a {_slots.TypeOfTemp(elements)}, for {span}");
         if (_slots.TypeOfTemp(elements) is IrInlineArrayType) elements = ViewOf(elements, element, span);
