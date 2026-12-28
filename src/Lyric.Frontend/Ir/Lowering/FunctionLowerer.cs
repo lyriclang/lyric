@@ -2860,7 +2860,7 @@ internal sealed partial class FunctionLowerer
 
     private TempId LowerUnary(UnaryExpr expr)
     {
-        if (expr.Operator is UnaryOp.Place) return LowerPlace(expr.Operand);
+        if (expr.Operator is UnaryOp.Place) return _types.IsAddress(expr) ? LowerAddress(expr) : LowerPlace(expr.Operand);
 
         // '++x[k]' on a type's own index carries its write, 'x.setIndex(k, …)': a call
         // stored on the node as an operator's is, and not the operator — so before the next test.
@@ -4545,7 +4545,7 @@ internal sealed partial class FunctionLowerer
 
         // A marked argument (03 §2.3a) is its place, whatever the path to the call wrote down as
         // the parameter's type: the sema let the mark through to a place parameter only.
-        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark) return LowerPlace(mark.Operand);
+        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark && !_types.IsAddress(mark)) return LowerPlace(mark.Operand);
 
         if (expr is NullLiteralExpr)
         {

@@ -3155,14 +3155,14 @@ fn main(): void {
 '''
 
 [LYR-PAR0054]
-title = "'&' outside an argument"
+title = "'&' where no address is meant"
 severity = "error"
 area = "08-expressions"
-summary = "The mark `&` stands before an operand that is not an argument of a call — in a binding, an operation, a returned value."
+summary = "The mark `&` stands before an operand that is no argument of a call and no address: outside an `unsafe` block, or where no pointer type is expected."
 explanation = '''
-`&x` passes the place `x` to a parameter that takes a place, `fn bump(&n: int)`. There is no address as a value in Lyric, so the mark stands at an argument and nowhere else.
+`&x` passes the place `x` to a parameter that takes a place, `fn bump(&n: int)`, or to a pointer parameter. As a value of its own it is the address of `x`, which only an `unsafe` block has, and only where a pointer type says what is meant: `let p: *mut int = &x;`.
 
-Remove the `&`, or pass the place to a function that takes one.
+Remove the `&`, pass the place to a function that takes one, or write the pointer's type inside an `unsafe` block.
 '''
 wrong = '''
 fn main(): void {

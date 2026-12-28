@@ -218,6 +218,39 @@ A field is written where it is declared `var`, as anywhere else. A member of the
 `read`, `write`, `offset`, `cast`, `address`, or one an `extend` adds — comes before a field of the
 same name: that field is `p[0].offset`. A method of the struct is called as `p[0].sum()`.
 
+### Addresses
+
+`&x` handed to a pointer parameter of a C function is the address of `x`, for the call — no
+`unsafe` block is needed. In an `unsafe` block `&x` is also a pointer wherever one is expected: a
+binding with a type, a field, a return, a Lyric function's parameter. A `var` gives a `*mut T`; a
+`let`, a parameter or a field not declared `var` gives a `*T` only.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn frexp(x: float64, exponent: *mut int32): float64;
+}
+
+fn main(): void {
+    var exponent: int32 = 0i32;
+    let fraction = frexp(8.0, &exponent);
+    unsafe {
+        let p: *mut int32 = &exponent;
+        p[0] += 10i32;
+    }
+    println(f"{fraction} {exponent}");
+}
+```
+
+```output
+0.5 14
+```
+
+The address is good for as long as what it names is: a pointer to a local must not be kept beyond
+the function, which nothing checks. A variadic argument of a C function has no parameter type to
+say a pointer is meant; `Ptr.of(&x)`, in an `unsafe` block, gives one there.
+
 ## `unsafe { ... }` and `Ptr<T>`
 
 `Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that

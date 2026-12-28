@@ -56,6 +56,58 @@ public sealed partial class TypeChecker
                 $"{operation} reaches into a '{TypeFacts.Display(moved)}', which C does not hold — {fault}");
     }
 
+    /// <summary>The marks that stand as a call's argument, where one without a pointer to take
+    /// it is a place handed to a value parameter.</summary>
+    private readonly HashSet<Expr> _argumentMarks = new(ReferenceEqualityComparer.Instance);
+
+    private static bool PointerExpected(LyrType expected) =>
+        PointerTypes.TryRead(expected is Optional held ? held.Inner : expected, out _, out _);
+
+    /// <summary><c>&amp;x</c> as the argument of a parameter that is no place parameter: the
+    /// address of <c>x</c> where the parameter is a pointer.</summary>
+    private LyrType CheckMarked(UnaryExpr mark, SymbolTable scope, FnType fn, FunctionDecl? decl, int i, LyrType? expected)
+    {
+        if (i < fn.Parameters.Length && PointerExpected(fn.Parameters[i]))
+            return CheckExpr(mark, scope, fn.Parameters[i]);
+        if (decl is { CVariadic: not null } && i >= decl.Parameters.Length)
+        {
+            _result.SetType(mark, LyrType.Error);
+            CheckExpr(mark.Operand, scope);
+            return Report(mark.Span, "LYR-SEM0157",
+                "'&' gives an address only where a parameter is a pointer, and a variadic argument has no parameter — "
+                + "'Ptr.of(&x)' in an 'unsafe { … }' block gives one");
+        }
+
+        return CheckExpr(mark, scope, expected);
+    }
+
+    /// <summary><c>&amp;x</c> where a pointer is expected: a pointer to <c>x</c>, writing where
+    /// the expected one writes. Whether <c>x</c> is a place that allows it is asked once
+    /// writability is known.</summary>
+    private LyrType CheckAddress(UnaryExpr mark, SymbolTable scope, LyrType expected)
+    {
+        PointerTypes.TryRead(expected is Optional held ? held.Inner : expected, out var element, out var writes);
+        var open = element is PrimitiveType { Kind: PrimitiveKind.Void } || MentionsTypeParam(element);
+        var operand = CheckExpr(mark.Operand, scope, open ? null : element);
+        if (operand.IsError || PointerTypes.Definition(_comp, writes) is not { } definition) return LyrType.Error;
+        _result.MarkAddress(mark);
+        if (!MentionsTypeParam(operand) && CFault(operand, CSite.Field) is { } fault)
+            _de.Report("LYR-SEM0099", Severity.Error, mark.Span,
+                $"'&' gives the address of a '{TypeFacts.Display(operand)}', which C does not hold — {fault}");
+        // one outside a call's arguments stands in an 'unsafe' block, or the parser refused it
+        if (!_argumentMarks.Contains(mark)) AddressInUnsafe(mark.Span);
+        return new GenericInstance(definition, [operand]);
+    }
+
+    private void AddressInUnsafe(Span span)
+    {
+        for (var i = 0; i < _unsafeOperations.Count; i++) _unsafeOperations[i]++;
+        if (_unsafeDepth == 0)
+            _de.Report("LYR-SEM0233", Severity.Error, span,
+                "an address a Lyric function takes may outlive what it names, which the compiler cannot check: "
+                + "call it in an 'unsafe { … }' block");
+    }
+
     private static bool HasField(LyrType type, string name) =>
         TypeFacts.SymbolOf(type) is { Kind: TypeSymbolKind.Struct } symbol && !PointerTypes.IsPointer(symbol)
         && symbol.Members.LookupLocal(name) is FieldSymbol;

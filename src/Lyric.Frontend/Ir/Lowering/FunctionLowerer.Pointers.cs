@@ -22,6 +22,17 @@ internal sealed partial class FunctionLowerer
         return PlaceAtPointer(expr.Target, expr.Index, LowerType(pointee, expr.Span), expr.Span);
     }
 
+    /// <summary><c>&amp;x</c> as a pointer: the address of the place.</summary>
+    private TempId LowerAddress(UnaryExpr mark)
+    {
+        var span = mark.Span;
+        _instances.CheckInCMemory("&", SubstituteType(_types.TypeOf(mark.Operand)), span);
+        var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+        _b.Emit(new PlaceAddress(address, LowerPlace(mark.Operand), span));
+        if (TypeOfExpr(mark) is not IrStructType pointer) throw Bug($"an address that is no pointer, for {span}");
+        return NewPointer(pointer, address, span);
+    }
+
     private (TempId Place, IrType Element) PlaceAtPointer(Expr pointer, Expr? index, IrType element, Span span)
     {
         var u64 = new IrScalarType(IrScalar.U64);

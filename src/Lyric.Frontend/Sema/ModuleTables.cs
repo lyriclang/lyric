@@ -140,6 +140,9 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     public readonly HashSet<CallExpr> LibrarySymbols = new(ReferenceEqualityComparer.Instance);
     /// <summary>The member accesses <c>p.x</c> that reach a field of what a pointer points at.</summary>
     public readonly HashSet<MemberExpr> PointeeFields = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The marks <c>&amp;x</c> that are the address of <c>x</c>, a pointer, and not a
+    /// place handed to a place parameter.</summary>
+    public readonly HashSet<Expr> Addresses = new(ReferenceEqualityComparer.Instance);
     /// <summary>The parameters <c>@callerLine</c> or <c>@callerFile</c> sits on, each with
     /// what of the call's place it takes.</summary>
     public readonly Dictionary<Param, CallerPlace> CallerPlace = new(ReferenceEqualityComparer.Instance);

@@ -355,6 +355,14 @@ public sealed class TypeResult
         _modules.Of(member).PointeeFields.Contains(member) || (_parent?.IsPointeeField(member) ?? false);
     internal void MarkPointeeField(MemberExpr member) => _modules.Of(member).PointeeFields.Add(member);
 
+    /// <summary>Whether <c>&amp;x</c> is the address of <c>x</c> as a pointer.</summary>
+    public bool IsAddress(Expr mark) => _modules.Of(mark).Addresses.Contains(mark) || (_parent?.IsAddress(mark) ?? false);
+    internal void MarkAddress(Expr mark) => _modules.Of(mark).Addresses.Add(mark);
+
+    /// <summary>Every <c>&amp;x</c> of the program that is an address.</summary>
+    internal IEnumerable<Expr> AddressMarks =>
+        _modules.InOrder().SelectMany(t => t.Addresses).Concat(_parent?.AddressMarks ?? []);
+
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>
     public string? CallerExprOf(Param parameter) =>

@@ -125,6 +125,8 @@ public sealed partial class TypeChecker
             case ThisExpr t:
                 if (_currentThis is not null) return _currentThis;
                 return Report(t.Span, "LYR-SEM0008", "'this' is only valid inside a method");
+            case UnaryExpr { Operator: UnaryOp.Place } mark when expected is not null && PointerExpected(expected):
+                return CheckAddress(mark, scope, expected);
             case UnaryExpr u: return CheckUnary(u, scope);
             case PostfixExpr p: return CheckPostfix(p, scope);
             // '[x] * 64' where a 'T[64]' is expected builds the inline array at compile time:

@@ -27,6 +27,7 @@ public sealed partial class Parser
 
     /// <summary>Set while the FIRST primary of a match-arm guard is parsed: a '(' there opens a
     /// group, not a lambda, because the arm's '=>' follows the guard.</summary>
+    private int _unsafeBlocks; // how many 'unsafe { … }' enclose what is parsed
     private bool _guardHead;
 
     /// <summary>Set while a match-arm guard is parsed, outside any delimiter: a bare name before
@@ -412,12 +413,18 @@ public sealed partial class Parser
             return new TryExpr(marked, Span.Union(kw.Span, end))
                 { KeywordSpan = keyword, Kind = kind, Catches = catches.ToArray(), Reach = reach };
         }
-        // '&x' marks the argument of a place parameter and stands nowhere else:
-        // there is no address as a value. ParseArguments takes the mark before it gets here; one
-        // that arrives is read past, so it gives one message and the rest still parses.
+        // '&x' marks the argument of a place parameter; ParseArguments takes the mark before it
+        // gets here. Elsewhere it is an address, which only an 'unsafe' block has — the checker
+        // asks what expects it. One outside is read past, so it gives one message and the rest
+        // still parses.
         if (op is TokenKind.Amp)
         {
             var mark = _buffer.Advance();
+            if (_unsafeBlocks > 0)
+            {
+                var place = ParsePrefix();
+                return new UnaryExpr(UnaryOp.Place, place, Span.Union(mark.Span, Whole(place)));
+            }
             _de.Report("LYR-PAR0054", Severity.Error, mark.Span,
                 "'&' marks the argument of a place parameter and stands nowhere else — there is no address as a value");
             return ParsePrefix(atStart);

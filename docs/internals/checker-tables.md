@@ -58,6 +58,7 @@ classes (below).
 | `_expanding` | Cache |  | recursion guard, empty between calls. |
 | `_cyclic` | Cache | yes | report-once dedup |
 | `_reportedThrows` | Cache | yes | report-once dedup |
+| `_argumentMarks` | Cache |  | the address marks that are arguments of a call; filled when the call is met, read while its arguments are checked. |
 | `_operatorTarget` | Cache |  | hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong to |
 | `_typedReceiver` | Cache |  | same hand-off pattern as _operatorTarget; fresh nodes. |
 | `_calleePosition` | Cache |  | per-node mark set immediately before CheckExpr(callee) and consulted during that check |
@@ -261,7 +262,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
-| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
+| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome`, `PointerHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
 | `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
@@ -712,6 +713,13 @@ As produced by the readers of the code: where the table is declared, key and val
 - Readers: TR:199.
 - Class: c - report-once dedup. Entry persists, so a dropped-and-rechecked module would not re-emit the diagnostic unless the entry is dropped. Note the Add happens even when `_de` is muted (the report is then swallowed and later resolutions return Error silently).
 - Cross-module writes: CROSS-MODULE WRITE: TR:199 - `FnTypeOf(f)` (Expr:508, resolves the declaration's parameter/return type nodes against `_comp.Builtins`) is called at every call site, so a call in module A resolves the signature type nodes of a function declared in module B and writes B's TypeNode into the set.
+
+#### _argumentMarks
+
+- Class: c.
+- Writers: `CheckCall` adds every `&x` among a call's arguments.
+- Readers: `CheckUnary` and `CheckAddress`, while those arguments are checked, to tell an argument from an `&x` that stands elsewhere.
+- Cross-module writes: none; the nodes are those of the code being checked.
 
 #### _operatorTarget
 - Declared: cs:49, `Dictionary<MemberExpr, (LyrType Type, Symbol Symbol)>`

@@ -218,6 +218,108 @@ public class PointerTests
             BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    private const string Addresses = """
+        #include <stdarg.h>
+        #include <stdint.h>
+        typedef struct { int32_t x; int32_t y; } P;
+        void set(int32_t *out) { *out = 41; }
+        int32_t get(const int32_t *in) { return *in + 1; }
+        void swap_p(P *p) { int32_t t = p->x; p->x = p->y; p->y = t; }
+        int32_t sum_p(const P *p) { return p->x + p->y; }
+        void maybe(int32_t *out) { if (out) *out += 100; }
+        void fill(void *out) { *(int32_t *)out = 7; }
+        void chain(int32_t **pp) { **pp += 1000; }
+        int32_t first(const uint8_t *b) { return b[0]; }
+
+        """;
+
+    /// <summary>'&amp;x' is the address of 'x': C reads and writes a local, a parameter, a field, an
+    /// element, a module binding — a constant one too — without an 'unsafe' block, and Lyric takes
+    /// it as a pointer within one.</summary>
+    [Fact]
+    public void The_address_of_a_place_reaches_c_and_is_a_pointer()
+    {
+        var dir = Package(("lyric.toml", Manifest), ("native/addresses.c", Addresses), ("src/main.lyr", """
+            import std.io { println };
+
+            @Layout(C)
+            struct P { var x: int32, var y: int32 }
+
+            struct Box { var p: P, var n: int32 }
+
+            class Obj { var n: int32 = 3i32, fixed: int32 = 8i32 }
+
+            extern "C" {
+                fn set(out: *mut int32): void;
+                fn get(input: *int32): int32;
+                fn swap_p(p: *mut P): void;
+                fn sum_p(p: *P): int32;
+                fn maybe(out: ?*mut int32): void;
+                fn fill(out: *mut void): void;
+                fn chain(pp: *mut *mut int32): void;
+                fn first(b: *uint8): int32;
+            }
+
+            var global: int32 = 1i32;
+            let fixed: int32 = 5i32;
+
+            fn twice(p: *mut int32): void {
+                unsafe { p[0] *= 2i32; }
+            }
+
+            fn peek<T>(p: *T): T {
+                unsafe { return p[0]; }
+            }
+
+            fn read(p: *int32): int32 { return get(p); }
+
+            fn main(): void {
+                var a: int32 = 0i32;
+                let b: int32 = 10i32;
+                var p = P { x = 1i32, y = 2i32 };
+                let q = P { x = 3i32, y = 4i32 };
+                var box = Box { p = P { x = 5i32, y = 6i32 }, n = 0i32 };
+                let obj = Obj {};
+                let xs: int32[] = [1i32, 2i32];
+                var bytes: uint8[4] = [9u8, 8u8, 7u8, 6u8];
+
+                set(&a);
+                set(&box.n);
+                set(&xs[1]);
+                set(&global);
+                println(f"{a} {box.n} {xs[1]} {global} {get(&a)} {get(&b)} {get(&fixed)} {get(&obj.fixed)}");
+                swap_p(&p);
+                swap_p(&box.p);
+                set(&obj.n);
+                println(f"{p.x} {p.y} {box.p.x} {box.p.y} {obj.n} {sum_p(&q)} {sum_p(&p)}");
+                maybe(&a);
+                fill(&box.n);
+                println(f"{a} {box.n} {first(&bytes[0])}");
+
+                var copy = q;
+                unsafe {
+                    let w: *mut int32 = &a;
+                    let r: *int32 = &b;
+                    var slot: ?*mut int32 = &a;
+                    slot = &box.n;
+                    let h = Holder { at = &global };
+                    w[0] += 1i32;
+                    twice(&a);
+                    h.at[0] += 1i32;
+                    var target: *mut int32 = &a;
+                    chain(&target);
+                    let ps: *mut P = &copy;
+                    ps.x = 30i32;
+                    println(f"{a} {r[0]} {global} {peek(&b)} {copy.x} {read(&a)} {peek(&a)}");
+                }
+            }
+
+            struct Holder { at: *mut int32 }
+
+            """));
+        Assert.Equal("41 41 41 41 42 11 6 9\n2 1 6 5 41 7 3\n141 7 9\n1284 10 42 10 30 1285 1284\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     [Theory]
     [InlineData("fn f(p: *int): void { let q: *mut int = p; }", "LYR-SEM0001]: cannot assign '*int' to '*mut int'")]
     [InlineData("extern \"C\" fn take(p: *mut void): void;\nfn f(p: *int): void { take(p); }", "LYR-SEM0001]: cannot assign '*int' to '*mut void'")]
@@ -243,6 +345,13 @@ public class PointerTests
     [InlineData("@Layout(C)\nstruct S { offset: int }\nfn f(p: *S): void { unsafe { let n: int = p.offset; } }", "LYR-SEM0001]: cannot assign 'fn(int) -> *S' to 'int'")]
     [InlineData("@Layout(C)\nstruct S { var offset: int }\nfn f(p: *mut S): void { unsafe { p.offset = 1; } }", "LYR-SEM0019]: cannot assign to this target — 'offset' of '*mut S' is the pointer's own method")]
     [InlineData("@Layout(C)\nstruct S { x: int }\nfn f(p: ?*S): void { unsafe { let n = p?.x; } }", "LYR-SEM0012]: '?.' does not reach a field through a pointer")]
+    [InlineData("extern \"C\" fn set(out: *mut int): void;\nfn f(): void { let x = 0; set(&x); }", "LYR-SEM0156]: '&' gives a '*mut int' here, which writes")]
+    [InlineData("extern \"C\" fn set(out: *mut int): void;\nfn make(): int { return 1; }\nfn f(): void { set(&make()); }", "LYR-SEM0156]")]
+    [InlineData("fn take(p: *mut int): void {}\nfn f(): void { var x = 0; take(&x); }", "LYR-SEM0233]: an address a Lyric function takes")]
+    [InlineData("fn f(): void { var x = 0; let q = &x; }", "LYR-PAR0054]: '&' marks the argument")]
+    [InlineData("fn f(): void { var x = 0; unsafe { let q = &x; } }", "LYR-PAR0054]: '&' gives an address only where a pointer type is expected")]
+    [InlineData("extern \"C\" fn log(fmt: *uint8, ...): void;\nfn f(fmt: *uint8): void { var x = 0; log(fmt, &x); }", "LYR-SEM0157]: '&' gives an address only where a parameter is a pointer")]
+    [InlineData("fn f(): void { var s = \"a\"; unsafe { let q: *string = &s; } }", "LYR-SEM0099]: '&' gives the address of a 'string'")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

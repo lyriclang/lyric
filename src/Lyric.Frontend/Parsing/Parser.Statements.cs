@@ -320,7 +320,10 @@ public sealed partial class Parser
     private Stmt ParseUnsafe()
     {
         var word = _buffer.Advance().Span;
-        var block = ParseBlock();
+        _unsafeBlocks++;
+        Block block;
+        try { block = ParseBlock(); }
+        finally { _unsafeBlocks--; }
         return block with { Unsafe = word, Span = Span.Union(word, block.Span) };
     }
 
