@@ -57,9 +57,17 @@ public class BuildCacheTests
     }
 
     [Fact]
+    public void What_was_used_in_the_last_two_days_never_goes_for_the_size()
+    {
+        var dir = Cache(("units/a.c", 100, 3), ("units/b.c", 100, 1), ("units/c.c", 100, 0));
+        Prune(dir, maxBytes: 10);
+        Assert.Equal(["units/b.c", "units/c.c"], Files(dir));
+    }
+
+    [Fact]
     public void What_the_build_used_stays_whatever_its_size_and_age()
     {
-        var dir = Cache(("units/a.c", 100, 90), ("units/b.c", 100, 1));
+        var dir = Cache(("units/a.c", 100, 90), ("units/b.c", 100, 3));
         Prune(dir, maxBytes: 10, "units/a.c");
         Assert.Equal(["units/a.c"], Files(dir));
     }

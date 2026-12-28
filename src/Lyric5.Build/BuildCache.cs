@@ -7,8 +7,10 @@ namespace Lyric5.Build;
 /// content, so every changed state of a program adds files and no build replaces one. An entry is
 /// a file — <c>x.units</c> with the files named after it is one —, and all the prune knows of it is
 /// when a build last used it and how large it is: what no build used for <see cref="MaxAge"/>
-/// goes, and past <see cref="MaxBytes"/> the least recently used goes first. What the build that
-/// prunes used stays, whatever its size. Every reader takes a missing file as one to make again.
+/// goes, and past <see cref="MaxBytes"/> the least recently used goes first, though nothing used
+/// within <see cref="Working"/>: the profiles and tests a package is worked on with do not push each
+/// other out. What the build that prunes used stays, whatever its size. Every reader takes a missing
+/// file as one to make again.
 ///
 /// <para>The use is written down in <c>out/cache/used</c>, not on the files: a link compares the
 /// times of its inputs. It is written, and the cache read and pruned, only when a build used a
@@ -23,6 +25,9 @@ public static class BuildCache
 
     /// <summary>The size past which the entries used longest ago go.</summary>
     public const long MaxBytes = 4L << 30;
+
+    /// <summary>How long after its last use an entry never goes for the size.</summary>
+    public static readonly TimeSpan Working = TimeSpan.FromDays(2);
 
     /// <summary>How long a noted use stands before the next one is written down.</summary>
     public static readonly TimeSpan Noted = TimeSpan.FromDays(1);
@@ -52,9 +57,10 @@ public static class BuildCache
     {
         var marks = Marks(cacheDir);
         var since = (now - Noted).Ticks;
-        var unnoted = used.Where(file => Relative(cacheDir, file) is { } path && marks.GetValueOrDefault(path) < since).ToList();
+        // only what is not noted is looked for on disk: a build that changes nothing reads the ledger
+        var unnoted = used.Where(file => Relative(cacheDir, file) is { } path && marks.GetValueOrDefault(path) < since && File.Exists(file)).ToList();
         if (unnoted.Count == 0) return;
-        if (prune) Prune(cacheDir, used, now, MaxAge, MaxBytes);
+        if (prune) Prune(cacheDir, used.Where(File.Exists).ToList(), now, MaxAge, MaxBytes);
         else Mark(cacheDir, unnoted, now);
     }
 
@@ -83,10 +89,11 @@ public static class BuildCache
 
         var total = entries.Values.Sum(e => e.Size);
         var oldest = (now - maxAge).Ticks;
+        var working = (now - Working).Ticks;
         foreach (var entry in entries.Values.Where(e => !kept.Contains(e.Name))
                      .OrderBy(e => e.Used).ThenBy(e => e.Name, StringComparer.Ordinal))
         {
-            if (entry.Used >= oldest && total <= maxBytes) break;
+            if (entry.Used >= oldest && (total <= maxBytes || entry.Used >= working)) break;
             foreach (var (_, file) in entry.Files)
             {
                 try
