@@ -12245,3 +12245,86 @@ fn main(): void {
     let _ = half(4);
 }
 '''
+
+[LYR-SEM0241]
+title = "a constant that reads a binding the program sets"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The value of a `const` names a `let`, a `var` or a `static let`, which is set when the program starts."
+explanation = '''
+A `const` is a value of the translation: its whole initializer is evaluated when the program is compiled. It reads other constants and calls functions, but no binding of the program, not even one whose value is a literal — whether a name may stand where a value of the translation is asked for depends on how it is declared, not on what it holds.
+
+Declare the binding `const` too, or make the value that is read a parameter of the function that needs it.
+'''
+wrong = '''
+import std.io { println };
+
+let base = 40;
+const answer = base + 2;
+
+fn main(): void {
+    println(f"{answer}");
+}
+'''
+right = '''
+import std.io { println };
+
+const base = 40;
+const answer = base + 2;
+
+fn main(): void {
+    println(f"{answer}");
+}
+'''
+
+[LYR-SEM0242]
+title = "a constant that depends on itself"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The value of a `const` needs that same constant, directly or through other constants and functions."
+explanation = '''
+Constants have no order: one may name a constant declared later, or in a module it imports. What they may not do is go round in a circle, as no value of the circle could be computed first. The message names the chain.
+
+Break the chain: give one of the constants a value that does not need the others.
+'''
+wrong = '''
+const width = height + 1;
+const height = width * 2;
+
+fn main(): void {
+    let _ = width;
+}
+'''
+right = '''
+const width = 3;
+const height = width * 2;
+
+fn main(): void {
+    let _ = height;
+}
+'''
+
+[LYR-SEM0243]
+title = "a constant without a value"
+severity = "error"
+area = "11-metaprogramming"
+summary = "A `const` has no initializer."
+explanation = '''
+A `const` is its value: there is no later point at which one could be given, as there is for a local `let`. Only an interface declares a constant without a value, for its conformers to give.
+
+Write the value after `=`.
+'''
+wrong = '''
+const size: int;
+
+fn main(): void {
+    let _ = size;
+}
+'''
+right = '''
+const size: int = 32;
+
+fn main(): void {
+    let _ = size;
+}
+'''

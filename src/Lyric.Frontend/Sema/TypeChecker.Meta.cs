@@ -164,7 +164,7 @@ public sealed partial class TypeChecker
     /// and the value has to be one the lowering can write as a literal (<see cref="NoConstant"/>).
     /// A nested <c>comptime</c> is evaluated as part of the outer one.
     /// </summary>
-    private LyrType CheckComptime(ComptimeExpr ct, SymbolTable scope, LyrType? expected)
+    private LyrType CheckComptime(ComptimeExpr ct, SymbolTable scope, LyrType? expected, string? constant = null)
     {
         var type = CheckExpr(ct.Inner, scope, expected);
         if (type.IsError) return type;
@@ -180,7 +180,8 @@ public sealed partial class TypeChecker
 
         if (NoConstant(type, new HashSet<string>(StringComparer.Ordinal)) is { } why)
             return Report(ct.Span, "LYR-SEM0100",
-                "a 'comptime' expression has to produce a value the compiled module can hold as a literal — "
+                $"{(constant is null ? "a 'comptime' expression has to produce" : $"the constant '{constant}' has to be")} "
+                + "a value the compiled module can hold as a literal — "
                 + "a scalar, a string, or an array, a struct, an enum, a tuple, an optional or a 'Box' of such — "
                 + $"and this one is '{TypeFacts.Display(type)}': {why}");
 
@@ -227,6 +228,9 @@ public sealed partial class TypeChecker
                     pure = false;
                     Report(parameter.Span, "LYR-SEM0100", $"a 'comptime' expression is evaluated once, and '{parameter.Name}' "
                         + "is a type known only per instance — ask it outside 'comptime'");
+                    return;
+                // a local constant is a value, not a local of the run
+                case IdentifierExpr id when _result.RefOf(id) is LocalSymbol { Declaration: BindingStmt { IsConst: true } }:
                     return;
                 case IdentifierExpr id when _result.RefOf(id) is (LocalSymbol or ParameterSymbol) and var local && !Own(local):
                     pure = false;

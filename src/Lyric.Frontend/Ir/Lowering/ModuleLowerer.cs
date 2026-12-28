@@ -391,7 +391,8 @@ public static class ModuleLowerer
             entry = null;
             exportRoots.Clear();
             exportRoots.AddRange(macroRoots);
-            var bindings = BindingSpans.Of(globals.Pending.Select(e => (e.Binding.Span, e.Symbol)));
+            // a constant's site is evaluated whether or not the program reads it
+            var bindings = BindingSpans.Of(globals.Pending.Where(e => !e.Binding.IsConst).Select(e => (e.Binding.Span, e.Symbol)));
             for (var i = 0; i < types.ComptimeSites.Count; i++)
             {
                 CompilerPosition.Check();

@@ -41,6 +41,7 @@ public static class ComptimeEvaluator
         var values = new Dictionary<int, IrConstValue>();
         var failed = false;
         var hoistedAt = SiteFunctions(hoisted);
+        var cycles = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
@@ -58,8 +59,9 @@ public static class ComptimeEvaluator
             }
             catch (ComptimeFailure failure)
             {
-                Report(diagnostics, failure, sites[i].Span);
                 failed = true;
+                if (failure.CycleOf is { } cycle ? cycles.Add(cycle) : !interpreter.SaidByAConstant(failure))
+                    Report(diagnostics, failure, sites[i].Span);
             }
         }
         return failed ? null : values;
@@ -129,11 +131,13 @@ public static class ComptimeEvaluator
             _ => failure.Message,
         };
         // a global is filled at its first access: then the stack holds its filling
-        if (failure.Trace.Any(t => t.Function.Contains("<global", StringComparison.Ordinal)))
+        if (failure.CycleOf is null && failure.Trace.Any(t => t.Function.Contains("<global", StringComparison.Ordinal)))
             message += " — while filling a global the evaluation reads";
         // The site's own function stands at the bottom and is the site: the frames above it are
         // where the evaluation went.
-        var frames = failure.Trace.Where(t => !t.Function.Contains("<comptime:", StringComparison.Ordinal)).ToList();
+        // A cycle's chain names its constants; the functions between them are the way through.
+        var frames = failure.Trace.Where(t => !t.Function.Contains("<comptime:", StringComparison.Ordinal)
+            && !(failure.CycleOf is not null && t.Function.StartsWith("<global:", StringComparison.Ordinal))).ToList();
         var notes = frames.Take(ShownFrames)
             .Select(t => new DiagnosticNote(t.At, $"in '{DemangleFunctionName(t.Function)}'"))
             .ToList();

@@ -44,6 +44,8 @@ public static class CheckerTables
         new("TypeChecker", "_witnessWordsSaid", TableClass.Cache, true, "report-once dedup for a diagnostic"),
         new("TypeChecker", "_globals", TableClass.Module, false, "key symbol declared in the module being processed, written only in that module's …"),
         new("TypeChecker", "_expanding", TableClass.Cache, false, "recursion guard, empty between calls."),
+        new("TypeChecker", "_constants", TableClass.Module, true, "written by CollectConstants for the modules this run checks, before any check; read on demand from any of them, which is why a constant needs no order."),
+        new("TypeChecker", "_constStack", TableClass.Cache, false, "the constants being checked, popped in finally, empty between calls."),
         new("TypeChecker", "_cyclic", TableClass.Cache, true, "report-once dedup"),
         new("TypeChecker", "_reportedThrows", TableClass.Cache, true, "report-once dedup"),
         new("TypeChecker", "_operatorTarget", TableClass.Cache, false, "hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong …"),

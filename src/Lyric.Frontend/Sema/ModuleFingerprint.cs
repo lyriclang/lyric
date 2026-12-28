@@ -227,7 +227,7 @@ public static class ModuleFingerprint
                     Extend(x, at);
                     break;
                 case GlobalBindingDecl g when Seen(g.Visibility) && Has(FingerprintFactors.Bindings):
-                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g, g.Binding)}");
+                    Line($"{at}{Vis(g.Visibility)}{(g.Binding.IsConst ? "const" : g.Binding.IsMutable ? "var" : "let")} {g.Name}: {BindingType(g, g.Binding)}{(g.Binding.IsConst ? Folded(g.Binding) : "")}");
                     Attributes(g.Attributes, at + "  ");
                     break;
             }
@@ -275,7 +275,7 @@ public static class ModuleFingerprint
 
         private void Static(StaticBindingDecl st, string at)
         {
-            Line($"{at}{Vis(st.Visibility)}static let {st.Name}: {BindingType(st, st.Binding)}{Folded(st)}");
+            Line($"{at}{Vis(st.Visibility)}{(st.Binding.IsConst ? "const" : "static let")} {st.Name}: {BindingType(st, st.Binding)}{Folded(st.Binding)}");
             if (Has(FingerprintFactors.Generics)) Attributes(st.Attributes, at + "  ");
         }
 
@@ -328,8 +328,8 @@ public static class ModuleFingerprint
             foreach (var st in i.Statics) Static(st, at + "  ");
         }
 
-        // the value of a 'static let' is folded where it is read, and read by the check of the constants that name it: it is part of the interface
-        private string Folded(StaticBindingDecl st) => st.Binding.Initializer is { } init ? " = " + Structure(init) : "";
+        // the value of a 'static let' or a 'const' is taken where it is read, and by the check of the constants that name it: it is part of the interface
+        private string Folded(BindingStmt binding) => binding.Initializer is { } init ? " = " + Structure(init) : "";
 
         private void Associated(AssociatedTypeDecl a, string at)
         {

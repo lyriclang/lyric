@@ -117,6 +117,12 @@ public sealed partial class TypeChecker
     /// initializer is a constant, <see cref="CheckConstantInitializer"/>.</param>
     private void CheckStaticBinding(StaticBindingDecl sb, SymbolTable scope, bool perInstance = false)
     {
+        if (sb.Binding.IsConst)
+        {
+            if (scope.LookupLocal(sb.Binding.Name) is GlobalSymbol constant) TypeOfConstant(constant, sb.Binding.NameSpan);
+            return;
+        }
+
         var outerThis = _currentThis;
         _currentThis = null;
 

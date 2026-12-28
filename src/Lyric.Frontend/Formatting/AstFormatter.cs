@@ -430,7 +430,7 @@ public sealed class AstFormatter
                 InterfaceListDoc(d.Interfaces, bracketed: d.InterfacesBracketed)),
             InOrder(d.Types, d.Methods, d.Statics), d.Span),
         GlobalBindingDecl d => Doc.Of(Pub(d.Visibility), StmtDoc(d.Binding)),
-        StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From("static "), StmtDoc(d.Binding)),
+        StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From(d.Binding.IsConst ? "" : "static "), StmtDoc(d.Binding)),
         TypeAliasDecl d => Doc.Of(Pub(d.Visibility),
             Doc.From($"{(d.IsOpaque ? "opaque " : "")}type {d.Name}"), GenericsDoc(d.Generics), Doc.From(" = "),
             TypeDoc(d.Aliased), Doc.From(";")),
@@ -882,7 +882,7 @@ public sealed class AstFormatter
             return new Doc.Concat(head);
         }
 
-        var keyword = binding.Cleanup is not null ? "using let " : binding.IsMutable ? "var " : "let ";
+        var keyword = binding.IsConst ? "const " : binding.Cleanup is not null ? "using let " : binding.IsMutable ? "var " : "let ";
         var parts = new List<Doc> { Doc.From(keyword), Doc.From(binding.Name) };
         if (binding.Type is { } type)
         {

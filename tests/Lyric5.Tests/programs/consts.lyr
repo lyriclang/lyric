@@ -1,0 +1,59 @@
+import std.io { println };
+
+pub const top = base + 1;
+const base = twice(20);
+const names = ["a", "b"];
+const point = Point { x = 1, y = 2 };
+const greeting: string = "hi";
+const limit: int8 = 100;
+const pair = (limit, greeting);
+const maybe: ?int = 4;
+const squares = build(4);
+
+struct Point {
+    var x: int,
+    var y: int,
+    const origin = 5;
+}
+
+enum Color {
+    Red,
+    Green;
+
+    const count = 2;
+}
+
+fn build(n: int): int[] {
+    var out = [0, 0, 0, 0];
+    for (i in 0..n) {
+        out[i] = i * i;
+    }
+    return out;
+}
+
+fn twice(x: int): int {
+    return x * 2;
+}
+
+fn sum(xs: int[]): int {
+    var total = 0;
+    for (x in xs) {
+        total += x;
+    }
+    xs[0] = 100;
+    return total;
+}
+
+fn main(): void {
+    const local = top * 2;
+    const other = local + Point.origin;
+    var copy = names;
+    copy[0] = "z";
+    println(f"{top} {base} {local} {other} {names[0]} {copy[0]}");
+    println(f"{point.x + point.y} {greeting} {limit} {pair.0} {maybe ?? 0}");
+    println(f"{sum(squares)} {sum(squares)} {Color.count}");
+    let f = () => local + top;
+    println(f"{f()}");
+    let const = 3;
+    println(f"{const}");
+}

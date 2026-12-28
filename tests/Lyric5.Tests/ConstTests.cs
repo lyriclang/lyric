@@ -1,0 +1,112 @@
+using Lyric5.Compiler;
+using static Lyric5.Tests.PackageFixture;
+
+namespace Lyric5.Tests;
+
+/// <summary><c>const</c>: a value of the translation, without an order, without a variable in C.</summary>
+[Collection("console")]
+public class ConstTests
+{
+    private static string[] Errors(string main)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 1, $"exit {exit}\n{error}");
+        return error.Split('\n');
+    }
+
+    private static void Says(string main, string expected)
+    {
+        var errors = Errors(main);
+        Assert.Contains(errors, l => l.Contains(expected));
+        Assert.DoesNotContain(errors, l => l.Contains("LYR-ICE"));
+    }
+
+    private const string Main = "\nfn main(): void {\n}\n";
+
+    [Fact]
+    public void Constants_in_a_circle_name_the_circle()
+    {
+        Says("const a = b;\nconst b = c + 1;\nconst c = a;" + Main, "'a' depends on itself: 'a' → 'b' → 'c' → 'a'");
+        Says("const a: int = a;" + Main, "'a' depends on itself: 'a' → 'a'");
+    }
+
+    /// <summary>The circle runs through a function, where no name in an initializer shows it: the
+    /// evaluation finds it, and says it once.</summary>
+    [Fact]
+    public void A_circle_through_a_function_is_said_once()
+    {
+        var errors = Errors("const a = f();\nconst b = a;\n\nfn f(): int {\n    return b;\n}\n" + Main);
+        Assert.Single(errors, l => l.Contains("error[LYR-SEM0242]"));
+        Assert.Contains(errors, l => l.Contains("depends on itself"));
+    }
+
+    /// <summary>A constant that stops is said at its own line, once, however many read it.</summary>
+    [Fact]
+    public void A_panic_is_said_at_the_constant_that_stops()
+    {
+        var errors = Errors("const a = c + 1;\nconst c = 10 / (3 - 3);" + Main);
+        Assert.Single(errors, l => l.Contains("error[LYR-CT0001]"));
+        Assert.Contains(errors, l => l.Contains("main.lyr:2:"));
+        Assert.DoesNotContain(errors, l => l.Contains("main.lyr:1:"));
+    }
+
+    [Fact]
+    public void A_call_into_the_world_is_refused()
+    {
+        Says("import std.io { println };\n\nconst a = f();\n\nfn f(): int {\n    println(\"x\");\n    return 1;\n}\n" + Main,
+            "error[LYR-CT0003]");
+    }
+
+    [Theory]
+    [InlineData("let x = 1;\nconst a = x;", "a 'const' reads no 'let' — 'x'")]
+    [InlineData("var x = 1;\nconst a = x;", "a 'const' reads no 'let' — 'x'")]
+    [InlineData("struct S {\n    static let x = 1;\n}\n\nconst a = S.x;", "a 'const' reads no 'static let' — 'x'")]
+    [InlineData("const a = f();\n\nfn f(): int {\n    return 1;\n}\n\nfn g(): void {\n    let x = 1;\n    const b = x;\n}", "'x' is a local of the enclosing function")]
+    public void A_constant_reads_no_binding_of_the_program(string declarations, string expected) =>
+        Says(declarations + Main, expected);
+
+    [Theory]
+    [InlineData("const a = [1, 2];", "a[0] = 9;")]
+    [InlineData("const a = 3;", "a = 4;")]
+    [InlineData("struct P {\n    var x: int,\n}\n\nconst a = P { x = 1 };", "a.x = 2;")]
+    [InlineData("struct P {\n    const a = [1];\n}", "P.a[0] = 2;")]
+    [InlineData("", "const a = [1];\n    a[0] = 2;")]
+    public void A_constant_is_not_written(string declarations, string write) =>
+        Says(declarations + "\n\nfn main(): void {\n    " + write + "\n}\n", "is a 'const', a value of the translation");
+
+    [Fact]
+    public void A_constant_has_a_value() => Says("const a: int;" + Main, "the constant 'a' has no value");
+
+    [Fact]
+    public void A_class_object_is_no_constant() =>
+        Says("class C {\n    var x: int = 0,\n}\n\nconst a = C {};" + Main, "the constant 'a' has to be a value");
+
+    /// <summary>One module's constant read by another, declared after it there, and only a
+    /// <c>pub</c> one from another package's module.</summary>
+    [Fact]
+    public void A_constant_of_another_module_is_read_before_it_is_declared()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "import std.io { println };\nimport app.other { total };\n\nconst twice = total * 2;\n\nfn main(): void {\n    println(f\"{twice}\");\n}\n"),
+            ("src/other.lyr", "pub const total = part + 1;\nconst part = 20;\n"));
+        var (exit, output, error) = Run("run", "-C", dir);
+        Assert.True(exit == 0, error);
+        Assert.Equal("42\n", output.Replace("\r\n", "\n"));
+    }
+
+    /// <summary>No variable stands for a constant, so nothing is set at the program's start.</summary>
+    [Fact]
+    public void The_C_holds_no_variable_for_a_constant()
+    {
+        var result = TestCompiler.Lower("programs/consts.lyr",
+            File.ReadAllText(Path.Combine(CEmitterTests.Programs, "consts.lyr")));
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ok && result.Ir is not null, rendered.ToString());
+        Assert.DoesNotContain(result.Ir!.Globals, g => g.Module.Length > 0 && !g.Module.StartsWith("std.", StringComparison.Ordinal));
+        var c = CEmitter.Join(CEmitterTests.EmitC("consts"));
+        Assert.DoesNotContain("lyr_g_consts", c);
+        Assert.DoesNotMatch(@"lyr_g_\w*(top|base|names|greeting|limit|squares)\b", c);
+    }
+}

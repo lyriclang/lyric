@@ -1716,6 +1716,9 @@ internal sealed class FunctionLowerer
 
     private bool LowerBinding(BindingStmt binding)
     {
+        // a local constant has no variable: each read is its value
+        if (binding.IsConst) return true;
+
         if (_types.RefOf(binding) is not LocalSymbol local)
             throw Bug($"binding '{binding.Name}' was not bound by the type checker");
 
@@ -2668,6 +2671,9 @@ internal sealed class FunctionLowerer
         // A parameter of the CALLEE, named in a default that is being lowered at this call
         // site: the argument materialized for it.
         if (symbol is ParameterSymbol && _argumentOverrides.TryGetValue(symbol, out var passed)) return passed;
+
+        if (symbol is LocalSymbol { Declaration: BindingStmt { IsConst: true } local } constant)
+            return Narrow(expr, LowerConstant(local, constant.Type, expr.Span), LowerValueType(constant.Type, expr.Span));
 
         // A module 'let' has no frame slot but a global one.
         if (TryLowerGlobalIdentifier(expr) is { } global) return global;
@@ -5451,7 +5457,8 @@ internal sealed class FunctionLowerer
             MemberExpr m when UnwrapImport(_types.RefOf(m.Target)) is ModuleSymbol => _types.RefOf(m),
             _ => null,
         };
-        return UnwrapImport(symbol) as GlobalSymbol;
+        // a constant is a value, no place
+        return UnwrapImport(symbol) is GlobalSymbol global && ConstantBindingOf(global) is null ? global : null;
 
         static Symbol? UnwrapImport(Symbol? s) => s is ImportBindingSymbol import ? import.Target : s;
     }
@@ -5492,7 +5499,7 @@ internal sealed class FunctionLowerer
         if (symbol is ImportBindingSymbol import) symbol = import.Target;
         if (symbol is not GlobalSymbol global) return null;
         // A module 'let' narrows like a local (03 §3.2): the read unwraps what the test proved.
-        var type = _globals.FoldedOf(global) is not null ? LowerType(_types.TypeOfGlobal(global), expr.Span)
+        var type = _globals.FoldedOf(global) is not null || ConstantBindingOf(global) is not null ? LowerType(_types.TypeOfGlobal(global), expr.Span)
             : _globals.ConstantOf(global)?.Type ?? _globals.ValueOf(global)?.Type ?? _globals.Resolve(global, expr.Span).Type;
         return Narrow(expr, LowerGlobalRead(global, expr.Span), type);
     }
@@ -5505,6 +5512,9 @@ internal sealed class FunctionLowerer
     /// this function's substitution holds the parameters already.</param>
     private TempId LowerGlobalRead(GlobalSymbol symbol, Span span, LyrType? through = null)
     {
+        // A 'const' is its value where it is read; only the evaluating lowering has a slot for it.
+        if (ConstantBindingOf(symbol) is { } declared && _typeTable.Comptime is not { Hoist: true })
+            return LowerConstant(declared, _types.TypeOfGlobal(symbol), span);
         // A constant of a generic type is one per instance: its initializer, lowered
         // here under the instance the read names.
         if (_globals.FoldedOf(symbol) is { } folded) return LowerFoldedConstant(symbol, folded, through, span);
@@ -5517,6 +5527,19 @@ internal sealed class FunctionLowerer
         _b.Emit(new LoadGlobal(dest, id, type, span));
         return dest;
     }
+
+    private static BindingStmt? ConstantBindingOf(GlobalSymbol symbol) => symbol.Declaration switch
+    {
+        GlobalBindingDecl { Binding: { IsConst: true } binding } => binding,
+        StaticBindingDecl { Binding: { IsConst: true } binding } => binding,
+        _ => null,
+    };
+
+    /// <summary>A constant's value, built here: the evaluated one, and where nothing has been
+    /// evaluated — the evaluating lowering's local ones, a lowering without values — its initializer.</summary>
+    private TempId LowerConstant(BindingStmt constant, LyrType declared, Span span) =>
+        // the site has the initializer's type; a declared '?T' or a wider integer is reached from it
+        LowerExprAs(constant.ConstSite ?? constant.Initializer!, LowerValueType(declared, span));
 
     /// <summary>How deep a folded constant's value reads folded constants. The sema refuses one
     /// that names itself; what it cannot see — a chain through a constraint that never ends —
