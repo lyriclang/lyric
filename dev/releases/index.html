@@ -168,6 +168,7 @@ program uses is no longer reported as unused by another.</li>
 then dropped what the sites do not reach. It lowers what they reach.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
 version has the built-in collector alone.</li>
+<li><strong>The Mac no longer holds back the dev channel:</strong> the macOS jobs are out of the normal CI runs and of the dev flow, so Windows and Linux archives are indexed, signed, trial-installed and published without them (a dispatched CI run takes them with the input <code>macos</code>). A toolchain on a Mac installs, and updates to, the newest version that has an archive for it, and says that a newer one has none yet; before, a version without a Mac archive stopped <code>toolchain install dev</code> with an error.</li>
 <li>A <code>!</code> on a value that is never <code>null</code> — a name a test proved present, or a type that is not
 optional — is a warning (<code>LYR-SEM0240</code>, <code>useless-unwrap</code>) with a fix that removes it, where it was
 an error. The expression is the value. <code>??</code> and <code>??=</code> there stay errors, and so does <code>!</code> on a bare
