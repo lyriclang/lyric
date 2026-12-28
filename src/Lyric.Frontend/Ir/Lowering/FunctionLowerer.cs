@@ -4216,6 +4216,24 @@ internal sealed class FunctionLowerer
             // A variant of an enum: tag test, then 'enumas' narrows, after which every payload
             // field is an ordinary 'ldfld' with the variant's layout — and each field's pattern
             // is compiled recursively, so 'Neg(Neg(x))' and 'Add(Lit(0), r)' are nothing special.
+            // a constant's name compares its value, as a literal pattern does
+            case VariantPattern when _types.RefOf(pattern) is GlobalSymbol constant:
+            {
+                if (valueType is IrOptionalType optional)
+                    value = UnwrapPresent(value, optional, onFail, assumeMatch, pattern.Span);
+                if (assumeMatch) return;
+
+                var scalar = valueType is IrOptionalType o ? o.Inner : valueType;
+                var given = LowerValueType(_types.TypeOfGlobal(constant), pattern.Span);
+                var expected = Coerce(LowerGlobalRead(constant, pattern.Span), given, scalar, pattern.Span);
+                var matches = _slots.NewTemp(BoolType);
+                _b.Emit(new BinOp(matches, IrBinKind.Eq, BoolType, value, expected, pattern.Span));
+                var matched = _b.NewBlock();
+                _b.Seal(new CondBranch(matches, matched, onFail(), pattern.Span));
+                _b.SwitchTo(matched);
+                return;
+            }
+
             case VariantPattern variant when _types.RefOf(pattern) is EnumVariantSymbol:
             {
                 var variantType = EmitVariantTest(variant.Path[^1], ref value, ref valueType,

@@ -580,11 +580,19 @@ public sealed partial class TypeChecker
                     {
                         _de.Report("LYR-SEM0020", Severity.Error, NodeSpan(node),
                             $"'{name}' does not answer the static '{st.Binding.Name}' of interface '{iface.Name}'{implied} — "
-                            + $"declare 'static let {st.Binding.Name}' on it",
+                            + $"declare '{(st.Binding.IsConst ? "const" : "static let")} {st.Binding.Name}' on it",
                             new DiagnosticNote(st.Span, $"'{st.Binding.Name}' is declared here"));
                         continue;
                     }
                     CheckWitnessWord(answer, implementer, iface, name, NodeSpan(node));
+                    // a 'const' of the interface is known while translating, and a 'static let' is not
+                    if (st.Binding.IsConst && !IsConstant(answer))
+                        _de.Report(new Diagnostic("LYR-SEM0042", Severity.Error, DeclNameSpan(answer.Declaration, NodeSpan(node)),
+                            $"'{name}.{st.Binding.Name}' does not match interface '{iface.Name}'{implied}: it is a 'static let', "
+                            + $"and the interface declares a 'const' — declare 'const {st.Binding.Name}'")
+                        {
+                            Labels = st.Binding.NameSpan.File.IsValid ? [new LabeledSpan(st.Binding.NameSpan, "interface constant declared here")] : null,
+                        });
                     var wanted = Substitute(GlobalTypeOf(promised), WithSelf(subst, iface, self ?? SelfType(implementer)));
                     var answered = GlobalTypeOf(answer);
                     if (!ContainsError(wanted) && !answered.IsError && !LyrType.Equal(wanted, answered))
@@ -615,7 +623,7 @@ public sealed partial class TypeChecker
         var (written, how) = witness switch
         {
             FunctionSymbol fn => (fn.Visibility, $"{(fn.IsStatic ? "static " : "")}{(fn.IsMut ? "mut " : "")}fn {fn.Name}"),
-            GlobalSymbol constant => (constant.Visibility, $"static let {constant.Name}"),
+            GlobalSymbol constant => (constant.Visibility, $"{(IsConstant(constant) ? "const" : "static let")} {constant.Name}"),
             _ => (Visibility.Public, ""),
         };
         var needed = implementer.Visibility < iface.Visibility ? implementer.Visibility : iface.Visibility;

@@ -282,8 +282,10 @@ public sealed partial class TypeChecker
 
     /// <summary>A pattern that tests one value and nothing else, as its text: a unit variant,
     /// a literal, <c>null</c>. Anything with a binding or a payload is not one.</summary>
-    private static string? ExactKey(Pattern pattern) => pattern switch
+    private string? ExactKey(Pattern pattern) => pattern switch
     {
+        // a constant's value is not known to the check, so two of them are never one
+        VariantPattern v when _result.RefOf(v) is GlobalSymbol => null,
         VariantPattern { TupleElements: null, StructFields: null } v => "." + v.Path[^1],
         LiteralPattern { Literal: NullLiteralExpr } => "null",
         LiteralPattern { Literal: IntLiteralExpr n } => n.Value.ToString(),
@@ -1016,6 +1018,14 @@ public sealed partial class TypeChecker
 
     private void BindVariantPattern(VariantPattern v, LyrType scrutinee, SymbolTable scope, bool mutable = false)
     {
+        // 'Limits.most', 'config.name': a qualified name of a constant compares, as a literal does
+        if (ConstantNamed(v, scope) is { } constant
+            && !(EnumDefOf(scrutinee) is { } matched && VariantOf(matched, v.Path[^1]) is not null))
+        {
+            BindConstantPattern(v, constant, scrutinee, scope);
+            return;
+        }
+
         if (EnumDefOf(scrutinee) is { } enumTs)
         {
             // A qualified path (Shape.Circle) has to point at EXACTLY this enum, or at an alias
@@ -1273,6 +1283,38 @@ public sealed partial class TypeChecker
 
     // Resolves the first count segments of a pattern path through the scope: modules and imports;
     // what a module step names is visible from here, or reported.
+    /// <summary>The constant a pattern's qualified name is — a type's or a module's —, or <c>null</c>.
+    /// A bare name binds, and is never one.</summary>
+    private GlobalSymbol? ConstantNamed(VariantPattern v, SymbolTable scope)
+    {
+        if (v.Path.Length < 2 || v.IsImplicit || v.TupleElements is not null || v.StructFields is not null) return null;
+        var name = v.Path[^1];
+        var named = ResolveNamePath(v.Path, v.Path.Length - 1, scope, v.Span) switch
+        {
+            ModuleSymbol module => module.Members.LookupLocal(name),
+            TypeSymbol type => StaticOf(type, name, seen: true),
+            _ => null,
+        };
+        if (named is ImportBindingSymbol binding) named = binding.Target;
+        if (named is not GlobalSymbol constant || !IsConstant(constant)) return null;
+        Reach(constant, v.Span);
+        return constant;
+    }
+
+    private void BindConstantPattern(VariantPattern v, GlobalSymbol constant, LyrType scrutinee, SymbolTable scope)
+    {
+        if (scope.Lookup(v.Path[0]) is { } head) _binding.MarkQualifier(v.Span.File, head);
+        _result.BindRef(v, constant);
+        var type = TypeOfGlobalReference(constant, v.Span);
+        if (type.IsError || scrutinee.IsError) return;
+        if (type is not PrimitiveType)
+            Report(v.Span, "LYR-SEM0029",
+                $"a constant pattern compares a number, a char, a bool or a string; '{constant.Name}' is a '{TypeFacts.Display(type)}'");
+        else if (!LyrType.Equal(type, scrutinee) && !TypeFacts.Widens(type, scrutinee))
+            Report(v.Span, "LYR-SEM0029",
+                $"constant pattern of type '{TypeFacts.Display(type)}' cannot match '{TypeFacts.Display(scrutinee)}'");
+    }
+
     private Symbol? ResolveNamePath(string[] path, int count, SymbolTable scope, Span span)
     {
         var cur = scope.Lookup(path[0]);

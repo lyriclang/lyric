@@ -257,10 +257,11 @@ public sealed partial class TypeChecker
     /// of its own. A value here would be nobody's.</summary>
     private void CheckInterfaceStatic(StaticBindingDecl sb, TypeSymbol iface)
     {
+        var word = sb.Binding.IsConst ? "const" : "static let";
         if (sb.Binding.Initializer is not null)
             _de.Report("LYR-SEM0127", Severity.Error, sb.Span,
                 $"'{sb.Binding.Name}' is a static member of an interface and declares only — every conforming "
-                + $"type answers it with a 'static let' of its own, reached as 'T.{sb.Binding.Name}'; drop the value");
+                + $"type answers it with a '{word}' of its own, reached as 'T.{sb.Binding.Name}'; drop the value");
         var type = sb.Binding.Type is { } written
             ? ResolveType(written, iface.Members)
             : Report(sb.Span, "LYR-SEM0010", $"'{sb.Binding.Name}' needs a type — the one its conformers answer with");

@@ -84,6 +84,32 @@ public class ConstTests
 
     /// <summary>One module's constant read by another, declared after it there, and only a
     /// <c>pub</c> one from another package's module.</summary>
+    [Theory]
+    [InlineData("struct A :: Sized {\n    static let size = 1;\n}", "the interface declares a 'const' — declare 'const size'")]
+    [InlineData("struct A :: Sized {\n}", "declare 'const size' on it")]
+    public void A_constant_of_an_interface_is_answered_by_a_constant(string answer, string expected) =>
+        Says("interface Sized {\n    const size: int;\n}\n\n" + answer + Main, expected);
+
+    [Fact]
+    public void A_constant_of_an_interface_has_no_value_there() =>
+        Says("interface Sized {\n    const size: int = 1;\n}" + Main, "answers it with a 'const' of its own");
+
+    [Theory]
+    [InlineData("const name = \"a\";", "constant pattern of type 'string' cannot match 'int'")]
+    [InlineData("const name = [1];", "a constant pattern compares a number, a char, a bool or a string")]
+    public void A_constant_pattern_compares_a_value_of_the_matched_type(string constant, string expected) =>
+        Says("struct S {\n    " + constant + "\n}\n\nfn main(): void {\n    let x = 1;\n    match (x) {\n        S.name => {},\n        _ => {},\n    }\n}\n", expected);
+
+    /// <summary>A constant pattern tests one value the check does not know: it covers nothing,
+    /// and two of them are never taken for one.</summary>
+    [Fact]
+    public void A_constant_pattern_covers_nothing_and_shadows_nothing()
+    {
+        var errors = Errors("struct A {\n    const yes = true;\n}\nstruct B {\n    const yes = false;\n}\n\nfn main(): void {\n    let x = true;\n    match (x) {\n        A.yes => {},\n        B.yes => {},\n    }\n}\n");
+        Assert.Contains(errors, l => l.Contains("LYR-SEM0050"));
+        Assert.DoesNotContain(errors, l => l.Contains("LYR-SEM0112") || l.Contains("LYR-ICE"));
+    }
+
     [Fact]
     public void A_constant_of_another_module_is_read_before_it_is_declared()
     {

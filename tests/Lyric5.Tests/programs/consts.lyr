@@ -10,6 +10,27 @@ const pair = (limit, greeting);
 const maybe: ?int = 4;
 const squares = build(4);
 
+interface Sized {
+    const size: int;
+}
+
+struct Crate :: Sized {
+    var x: int,
+    const size = 4;
+}
+
+fn sizeOf<T :: Sized>(): int {
+    return T.size;
+}
+
+fn kind(n: int): string {
+    return match (n) {
+        Point.origin => "origin",
+        Color.count => "count",
+        _ => "other",
+    };
+}
+
 struct Point {
     var x: int,
     var y: int,
@@ -54,6 +75,7 @@ fn main(): void {
     println(f"{sum(squares)} {sum(squares)} {Color.count}");
     let f = () => local + top;
     println(f"{f()}");
+    println(f"{sizeOf<Crate>()} {kind(5)} {kind(2)} {kind(3)}");
     let const = 3;
     println(f"{const}");
 }
