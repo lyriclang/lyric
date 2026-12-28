@@ -1,3 +1,4 @@
+using Lyric.Ir;
 using Lyric5.Compiler;
 using static Lyric5.Tests.PackageFixture;
 
@@ -72,6 +73,7 @@ public class ConstTests
     [InlineData("struct P {\n    var x: int,\n}\n\nconst a = P { x = 1 };", "a.x = 2;")]
     [InlineData("struct P {\n    const a = [1];\n}", "P.a[0] = 2;")]
     [InlineData("", "const a = [1];\n    a[0] = 2;")]
+    [InlineData("struct P {\n    var x: int,\n\n    mut fn bump(): void {\n        this.x += 1;\n    }\n}\n\nconst a = [P { x = 1 }];", "a[0].bump();")]
     public void A_constant_is_not_written(string declarations, string write) =>
         Says(declarations + "\n\nfn main(): void {\n    " + write + "\n}\n", "is a 'const', a value of the translation");
 
@@ -184,6 +186,197 @@ public class ConstTests
         var c = CEmitter.Join(CEmitterTests.EmitC("consts"));
         Assert.DoesNotContain("lyr_g_consts", c);
         Assert.DoesNotMatch(@"lyr_g_\w*(top|base|names|greeting|limit|squares)\b", c);
+    }
+
+    /// <summary>A length is folded before anything is checked, and the constant's value is what
+    /// the program evaluates: the two are one number.</summary>
+    [Theory]
+    [InlineData("7 / 2")]
+    [InlineData("-7 / 2 + 10")]
+    [InlineData("-7 % 3 + 5")]
+    [InlineData("(-16 >> 2) + 10")]
+    [InlineData("(1 << 62) >> 60")]
+    [InlineData("9223372036854775807 - 9223372036854775000")]
+    [InlineData("-(3 - 5) * 4")]
+    public void A_folded_length_is_the_value_of_the_constant(string written)
+    {
+        var result = TestCompiler.Lower("main.lyr",
+            $"const n = {written};\n\nfn value(): int {{\n    return n;\n}}\n\n"
+            + "fn main(): void {\n    let folded: ?int[n] = null;\n    let v = value();\n}\n");
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ok && result.Ir is not null, rendered.ToString());
+        var functions = result.Ir!.Functions;
+        var length = functions.Single(f => f.Name.EndsWith("main", StringComparison.Ordinal)).Locals
+            .Select(l => l.Type).OfType<IrOptionalType>().Select(o => o.Inner).OfType<IrInlineArrayType>().Single().Length;
+        var value = functions.Single(f => f.Name.EndsWith("value", StringComparison.Ordinal))
+            .Blocks.SelectMany(block => block.Insts).OfType<Const>().Select(c => c.Value).OfType<IntConst>().Single();
+        Assert.Equal((ulong)length, value.Value);
+    }
+
+    /// <summary>Where the folding could differ from the evaluation — a narrower type, an overflow,
+    /// a division by zero, a number that is no integer — it gives no length.</summary>
+    [Theory]
+    [InlineData("const a: uint8 = 200;\nconst n: uint8 = a + 100;")]
+    [InlineData("const a: int8 = 100;\nconst n = a * 2;")]
+    [InlineData("const n = 200u8 + 100u8;")]
+    [InlineData("const n: float = 4;")]
+    [InlineData("const n = 9223372036854775807 + 1;")]
+    [InlineData("const n = 1 / 0;")]
+    [InlineData("const n = (-9223372036854775807 - 1) / -1;")]
+    public void No_length_is_folded_that_the_evaluation_would_not_give(string declarations)
+    {
+        var errors = Errors(declarations + "\n\nfn f(x: int[n]): void {\n}\n" + Main);
+        Assert.Contains(errors, l => l.Contains("error["));
+        Assert.DoesNotContain(errors, l => l.Contains("LYR-ICE"));
+    }
+
+    /// <summary>A number of a written width is a length as it stands.</summary>
+    [Fact]
+    public void A_constant_of_a_narrow_integer_type_is_a_length()
+    {
+        var result = TestCompiler.Lower("main.lyr",
+            "const a: uint8 = 4;\nconst n: uint16 = a;\n\nfn f(x: int[n]): void {\n}\n" + Main);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ok, rendered.ToString());
+    }
+
+    /// <summary>An element, a field, the length and a walk read a constant where it lies: its
+    /// arrays are static data of the C, and reading them allocates nothing.</summary>
+    [Fact]
+    public void Reading_a_constant_allocates_nothing()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            extern "C" fn lyr_gc_thread_allocations(): int;
+
+            struct Point {
+                x: int,
+                name: string,
+            }
+
+            struct Table {
+                values: int[],
+                size: int[3],
+            }
+
+            enum Shape {
+                Empty,
+                Circle(float),
+                Named(string),
+            }
+
+            const primes = [2, 3, 5, 7];
+            const points = [Point { x = 1, name = "a" }, Point { x = 2, name = "bb" }];
+            const table = Table { values = [10, 20, 30], size = [1, 2, 3] };
+            const shapes = [Shape.Empty, Shape.Circle(1.5), Shape.Named("n")];
+            const grid = [[1, 2], [3, 4]];
+            const fixed: int[3] = [7, 8, 9];
+            const many: (?int)[] = [1, 2];
+
+            fn read(): int {
+                var sum = 0;
+                for (i in 0..primes.length()) {
+                    sum += primes[i];
+                }
+                for (p in primes) {
+                    sum += p;
+                }
+                for (p in points) {
+                    sum += p.x + p.name.length();
+                }
+                sum += points[1].x + points[^1].name.length();
+                sum += table.values[1] + table.size[2] + table.values.length();
+                for (v in table.values) {
+                    sum += v;
+                }
+                for (s in shapes) {
+                    match (s) {
+                        .Empty => { sum += 1; },
+                        .Circle(r) => { sum += r as int; },
+                        .Named(n) => { sum += n.length(); },
+                    }
+                }
+                sum += grid[1][0] + grid[0].length() + fixed[2] + fixed.length();
+                if (!primes.isEmpty()) {
+                    sum += primes[^1];
+                }
+                sum += many[1] ?? 0;
+                return sum;
+            }
+
+            fn main(): void {
+                let before = lyr_gc_thread_allocations();
+                var total = 0;
+                for (_ in 0..100) {
+                    total += read();
+                }
+                let after = lyr_gc_thread_allocations();
+                println(f"{total} {after - before}");
+            }
+            """));
+        Assert.Equal("15900 0\n", BuildAndRun(dir, "app", "build", "-C", dir));
+        var c = string.Concat(Directory.GetFiles(Path.Combine(dir, "out", "cache", "units"), "*.c").Select(File.ReadAllText));
+        Assert.Contains("_Alignas(16) int64_t data[4]; } const", c);
+        Assert.Contains("_Alignas(16) lyr_ty_app_main_Point data[2]; } const", c);
+    }
+
+    /// <summary>What a binding, a slice or a parameter takes from a constant is its own: writing it
+    /// leaves the constant as it was.</summary>
+    [Fact]
+    public void What_is_taken_from_a_constant_is_written_without_changing_it()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Row {
+                var x: int,
+                var v: int[2],
+
+                mut fn bump(): void {
+                    this.x += 100;
+                }
+            }
+
+            const primes = [2, 3, 5, 7];
+            const grid = [[1, 2], [3, 4]];
+            const rows = [Row { x = 1, v = [2, 3] }, Row { x = 4, v = [5, 6] }];
+
+            fn change(given: Row): int {
+                var r = given;
+                r.bump();
+                r.v[0] = 50;
+                return r.x + r.v[0];
+            }
+
+            fn main(): void {
+                var mine = primes;
+                mine[0] = 99;
+                var view = primes[..];
+                view[1] = 98;
+                var row = grid[0];
+                row[0] = 97;
+                for (r in grid) {
+                    r[1] = 0;
+                }
+                var a = rows[0];
+                a.bump();
+                a.v[0] = 96;
+                var w = rows[1].v;
+                w[0] = 95;
+                let changed = change(rows[0]);
+                for (r in rows) {
+                    var taken = r;
+                    taken.bump();
+                    taken.v[1] = 0;
+                }
+                println(f"{mine[0]} {view[1]} {row[0]} {a.x} {a.v[0]} {w[0]} {changed}");
+                println(f"{primes[0]} {primes[1]} {grid[0]} {rows[0].x} {rows[0].v[0]} {rows[0].v[1]} {rows[1].v[0]}");
+            }
+            """));
+        Assert.Equal("99 98 97 101 96 95 151\n2 3 [1, 2] 1 2 3 5\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
     /// <summary><c>std.syntax</c> has no form for a constant yet: a macro that writes one is told

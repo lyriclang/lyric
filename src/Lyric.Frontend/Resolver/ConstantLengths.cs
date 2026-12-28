@@ -8,6 +8,10 @@ namespace Lyric.Resolver;
 /// and those are written before anything is checked — so it is folded here, from the declarations
 /// alone: numbers, arithmetic over them and other constants. A constant whose value takes a call is
 /// none yet.
+///
+/// <para>Arithmetic is done on plain <c>int</c>s only, and only where nothing overflows: a value
+/// of another width computes differently, and no type is checked here. So a number is never one
+/// the program's own evaluation would not give.</para>
 /// </summary>
 internal sealed class ConstantLengths
 {
@@ -24,7 +28,11 @@ internal sealed class ConstantLengths
     /// <summary>A constant found, and where its initializer's names stand.</summary>
     private readonly record struct Found(BindingStmt Binding, Symbol? Symbol, Place Place);
 
-    private enum Outcome { Value, NoConstant, Cycle, NotFoldable }
+    /// <summary><c>Sized</c> is a value of a written integer type: passed on as it is, never
+    /// computed with.</summary>
+    private enum Outcome { Value, Sized, NoConstant, Cycle, NotFoldable }
+
+    private static bool IsNumber(Outcome outcome) => outcome is Outcome.Value or Outcome.Sized;
 
     private readonly Compilation _comp;
     private readonly DiagnosticEngine _de;
@@ -85,7 +93,7 @@ internal sealed class ConstantLengths
                 Resolve(named, place);
             }
             else if (node is BindingStmt { IsConst: true, Initializer: { } initializer } constant && place.Locals is null)
-                constant.FoldedNumber = Value(initializer, place) is (Outcome.Value, var number) ? number : null;
+                constant.FoldedNumber = Of(constant, initializer, place) is (var outcome, var number) && IsNumber(outcome) ? number : null;
 
             foreach (var child in AstChildren.Of(node)) pending.Push((child, place));
         }
@@ -98,10 +106,10 @@ internal sealed class ConstantLengths
         named.Symbol = found?.Symbol;
         switch (outcome)
         {
-            case Outcome.Value when value is > 0 and <= int.MaxValue:
+            case Outcome.Value or Outcome.Sized when value is > 0 and <= int.MaxValue:
                 named.Value = (int)value;
                 return;
-            case Outcome.Value:
+            case Outcome.Value or Outcome.Sized:
                 Say(named, $"the length of an inline array is a positive number, and '{written}' is {value}");
                 return;
             case Outcome.NoConstant:
@@ -124,10 +132,23 @@ internal sealed class ConstantLengths
         if (found is not { Binding: { IsConst: true, Initializer: { } initializer } binding } constant)
             return (found is { Binding.IsConst: true } ? Outcome.Cycle : Outcome.NoConstant, 0);
         if (!_folding.Add(binding)) return (Outcome.Cycle, 0);
-        var result = Value(initializer, constant.Place);
+        var result = Of(binding, initializer, constant.Place);
         _folding.Remove(binding);
         return result;
     }
+
+    /// <summary>A constant's value under the type it is declared with.</summary>
+    private (Outcome, long) Of(BindingStmt constant, Expr initializer, Place place)
+    {
+        var (outcome, value) = Value(initializer, place);
+        if (constant.Type is null || !IsNumber(outcome)) return (outcome, value);
+        return constant.Type is NamedType { Path: [var name], TypeArguments.Length: 0 } && IsIntegerName(name)
+            ? (name is "int" or "int64" ? outcome : Outcome.Sized, value)
+            : (Outcome.NotFoldable, 0);
+    }
+
+    private static bool IsIntegerName(string name) =>
+        name is "int" or "int8" or "int16" or "int32" or "int64" or "uint" or "uint8" or "uint16" or "uint32" or "uint64";
 
     private (Outcome, long) Value(Expr expr, Place place)
     {
@@ -137,18 +158,18 @@ internal sealed class ConstantLengths
         switch (expr)
         {
             case IntLiteralExpr { Value: <= long.MaxValue } literal:
-                return (Outcome.Value, (long)literal.Value);
+                return (literal.Suffix is null ? Outcome.Value : Outcome.Sized, (long)literal.Value);
             case UnaryExpr { Operator: UnaryOp.Neg } negation:
             {
                 var (outcome, value) = Value(negation.Operand, place);
-                return outcome != Outcome.Value ? (outcome, 0) : value == long.MinValue ? (Outcome.NotFoldable, 0) : (Outcome.Value, -value);
+                return outcome != Outcome.Value ? (outcome == Outcome.Sized ? Outcome.NotFoldable : outcome, 0) : value == long.MinValue ? (Outcome.NotFoldable, 0) : (Outcome.Value, -value);
             }
             case BinaryExpr binary:
             {
                 var (leftOutcome, left) = Value(binary.Left, place);
-                if (leftOutcome != Outcome.Value) return (leftOutcome, 0);
+                if (leftOutcome != Outcome.Value) return (leftOutcome == Outcome.Sized ? Outcome.NotFoldable : leftOutcome, 0);
                 var (rightOutcome, right) = Value(binary.Right, place);
-                if (rightOutcome != Outcome.Value) return (rightOutcome, 0);
+                if (rightOutcome != Outcome.Value) return (rightOutcome == Outcome.Sized ? Outcome.NotFoldable : rightOutcome, 0);
                 try
                 {
                     long? result = binary.Operator switch

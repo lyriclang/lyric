@@ -1134,7 +1134,11 @@ public sealed class SemaRules
         var bound = _types.RefOf(callee);
         if (bound is ImportBindingSymbol import) bound = import.Target;
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } method }) return;
-        if (WhyNotAPlace(callee.Target) is not { } reason) return;
+        // an element of a constant's array is a place to WhyNotAPlace, and a constant's is none
+        var reason = ConstantRootOf(callee.Target) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation"
+            : WhyNotAPlace(callee.Target);
+        if (reason is null) return;
 
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
             $"cannot call 'mut fn {method.Name}' on this receiver — {reason}", Repair(callee.Target))

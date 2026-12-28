@@ -897,18 +897,21 @@ public static class IrVerifier
                     IrInlineArrayType i => (i.Element, i.Length),
                     _ => (null, null),
                 };
-                if (element is not IrScalarType elementScalar)
+                // a shared one is the static object itself, only read, and holds any value
+                if (element is null || element is not IrScalarType && !c.Shared)
                 {
                     Report(block, index, $"array const of type {Show(c.Type)}, which is no array of scalars");
                     return;
                 }
                 if (length is { } n && n != array.Elements.Length)
                     Report(block, index, $"array const of {array.Elements.Length} element(s) for {Show(c.Type)}");
+                if (element is not IrScalarType elementScalar) return;
                 for (var i = 0; i < array.Elements.Length; i++)
                     CheckScalarConst(array.Elements[i], elementScalar, $"element {i}: ", block, index);
                 return;
             }
 
+            if (c.Shared) Report(block, index, "a shared const that is no array");
             if (c.Type is not IrScalarType scalar)
             {
                 Report(block, index, $"const type {Show(c.Type)} is not a scalar");

@@ -2001,7 +2001,9 @@ internal sealed class FunctionLowerer
         var element = ElementOf(sequenceType)
                       ?? throw Bug($"an index loop over a '{TypeFacts.Display(_types.TypeOf(stmt.Iterable))}'");
         var sequence = _slots.DeclareSynthetic("each", sequenceType);
-        _b.Emit(new StoreLocal(sequence, LowerExprAs(stmt.Iterable, sequenceType), span));
+        // over a constant's array whose elements hold nothing writable, without a copy of it
+        var walked = sequenceType is IrArrayType && IsFrozen(element) ? SharedRead(stmt.Iterable) : null;
+        _b.Emit(new StoreLocal(sequence, walked ?? LowerExprAs(stmt.Iterable, sequenceType), span));
         var whole = _slots.NewTemp(sequenceType);
         _b.Emit(new LoadLocal(whole, sequence, sequenceType, span));
         var length = _slots.NewTemp(i64);
@@ -3438,6 +3440,114 @@ internal sealed class FunctionLowerer
                 throw Bug($"a comptime value {value.GetType().Name} for the type {type}");
         }
     }
+
+    /// <summary>The value of the constant an expression names, or of a field of it, with its
+    /// type; <c>null</c> where it names none, and in the lowerings that evaluate.</summary>
+    private (IrConstValue Value, IrType Type)? ConstantPath(Expr expr)
+    {
+        if (_typeTable.Comptime is not { Values: not null }) return null;
+        BindingStmt? constant = expr switch
+        {
+            IdentifierExpr or MemberExpr => _types.RefOf(expr) switch
+            {
+                LocalSymbol { Declaration: BindingStmt { IsConst: true } local } => local,
+                ImportBindingSymbol { Target: GlobalSymbol imported } => ConstantBindingOf(imported),
+                GlobalSymbol global => ConstantBindingOf(global),
+                _ => null,
+            },
+            _ => null,
+        };
+        if (constant is not null)
+        {
+            if (constant.ConstSite is not ComptimeExpr site || ComptimeValue(site) is not { } value) return null;
+            // a declared '?T' or a wider integer is made of the value where it is read
+            var type = TypeOfExpr(site);
+            return type.Equals(TypeOfExpr(expr)) ? (value, type) : null;
+        }
+        if (expr is MemberExpr { IsOptional: false } member && ConstantPath(member.Target) is (StructConst held, IrStructType st))
+        {
+            var def = _typeTable.Defs[st.Type.Value];
+            var at = Array.IndexOf(def.FieldNames, member.Member);
+            if (at >= 0) return (held.Fields[at], def.FieldTypes[at]);
+        }
+        return null;
+    }
+
+    /// <summary>A temp that reads a constant where it lies in the static data, without a copy:
+    /// an array of it, an element of such an array, a field of such an element. Only for what is
+    /// read further or holds nothing writable; <c>null</c> where the expression is no such
+    /// thing.</summary>
+    private TempId? SharedRead(Expr expr)
+    {
+        if (_typeTable.Comptime is not { Values: not null }) return null;
+        if (ConstantPath(expr) is var (value, type))
+        {
+            if (value is not ArrayConst || type is not (IrArrayType or IrInlineArrayType) || !IsStaticable(type)) return null;
+            var shared = _slots.NewTemp(type);
+            _b.Emit(new Const(shared, type, value, expr.Span, Shared: true));
+            return shared;
+        }
+        switch (expr)
+        {
+            case IndexExpr { Index: not SliceRangeExpr } indexed when _types.OperatorCallOf(indexed) is null
+                    && _types.RangeThroughViewOf(indexed) is null && ElementOf(TypeOfExpr(indexed.Target)) is { } element
+                    && element is IrArrayType or IrInlineArrayType or IrStructType:
+                return SharedRead(indexed.Target) is { } array ? LowerElement(indexed, array) : null;
+            case MemberExpr { IsOptional: false } member when _types.RefOf(member) is null or FieldSymbol
+                    && TypeOfExpr(member) is IrArrayType or IrInlineArrayType or IrStructType
+                    && SharedRead(member.Target) is { } owner:
+                _chainReceivers[member.Target] = owner;
+                try
+                {
+                    var (obj, type_, field, fieldType) = ResolveFieldAccess(member);
+                    var dest = _slots.NewTemp(fieldType);
+                    _b.Emit(new LoadField(dest, obj, type_, field, fieldType, member.Span));
+                    return dest;
+                }
+                finally { _chainReceivers.Remove(member.Target); }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Whether a value of the type holds nothing a write could reach: no array, object,
+    /// view or function.</summary>
+    private bool IsFrozen(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind != IrScalar.CFn,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.All(IsFrozen),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(IsFrozen)),
+        IrOptionalType o => IsFrozen(o.Inner),
+        IrInlineArrayType a => IsFrozen(a.Element),
+        _ => false,
+    };
+
+    /// <summary>Whether a value of the type can be written as C's static data: not an object, and
+    /// not an enum whose payloads hold references beside a field narrower than a word.</summary>
+    private bool IsStaticable(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind != IrScalar.CFn,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.All(IsStaticable),
+        IrArrayType a => IsStaticable(a.Element),
+        IrInlineArrayType a => IsStaticable(a.Element),
+        IrOptionalType o => IsStaticable(o.Inner),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants is var variants
+            && variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(IsStaticable))
+            && (!variants.Any(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).Any(HoldsReference))
+                || variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(f =>
+                    f is IrArrayType || f is IrScalarType { Kind: IrScalar.I64 or IrScalar.U64 or IrScalar.F64 or IrScalar.String }))),
+        _ => false,
+    };
+
+    private bool HoldsReference(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind == IrScalar.String,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.Any(HoldsReference),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants.Any(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).Any(HoldsReference)),
+        IrOptionalType o => HoldsReference(o.Inner),
+        IrInlineArrayType a => HoldsReference(a.Element),
+        _ => true,
+    };
 
     /// <summary>Whether an array's elements are C's static data: scalars and strings, which a
     /// literal in the data names (a string by its static object).</summary>
@@ -5245,10 +5355,26 @@ internal sealed class FunctionLowerer
             return LowerSlice(throughView, viewRange);
         if (expr.Index is SliceRangeExpr range) return LowerSlice(expr, range);
 
-        var (array, index, element) = ResolveIndexAccess(expr);
-        var dest = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr), HeldLength(expr)));
-        return dest;
+        // an element of a constant's array that holds nothing writable is read where it lies
+        return ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read) && SharedRead(expr.Target) is { } shared
+            ? LowerElement(expr, shared)
+            : LowerElement(expr, null);
+    }
+
+    private TempId LowerElement(IndexExpr expr, TempId? receiver)
+    {
+        if (receiver is { } held) _chainReceivers[expr.Target] = held;
+        try
+        {
+            var (array, index, element) = ResolveIndexAccess(expr);
+            var dest = _slots.NewTemp(element);
+            _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr), HeldLength(expr)));
+            return dest;
+        }
+        finally
+        {
+            if (receiver is not null) _chainReceivers.Remove(expr.Target);
+        }
     }
 
     /// <summary>The shared part of reading and writing. <c>[i]</c> is built in on arrays and views;
@@ -5330,7 +5456,10 @@ internal sealed class FunctionLowerer
 
     private TempId LowerArrayLength(Expr array, Span span)
     {
-        var value = LowerExpr(array);
+        // a constant's length is a number
+        if (ConstantPath(array) is ({ } constant, _) && constant is ArrayConst known)
+            return EmitConst(new IntConst((ulong)known.Elements.Length), new IrScalarType(IrScalar.I64), span);
+        var value = SharedRead(array) ?? LowerExpr(array);
         var dest = _slots.NewTemp(new IrScalarType(IrScalar.I64));
         _b.Emit(new ArrayLen(dest, value, span));
         return dest;
@@ -5719,6 +5848,9 @@ internal sealed class FunctionLowerer
     {
         // a member of a round's info: the constant's field, folded
         if (RoundInfoConst(expr) is { } folded) return EmitComptimeValue(folded, TypeOfExpr(expr), expr.Span);
+        // a field of a constant: the field's value itself, the rest is not built
+        if (ConstantPath(expr) is var (value, valueType) && IsFrozen(valueType))
+            return EmitComptimeValue(value, valueType, expr.Span);
 
         // 'T.zero' (05 §7 rule 2): the interface's constant through a constraint. Under this
         // instance's substitution T is a type, and the read is that type's own constant.
@@ -5754,10 +5886,20 @@ internal sealed class FunctionLowerer
         // 'a?.b' accesses only when 'a' has a value.
         if (expr.IsOptional) return LowerOptionalMember(expr);
 
-        var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
-        var dest = _slots.NewTemp(fieldType);
-        _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
-        return dest;
+        // 'table[i].x' of a constant: the element where it lies in the static data
+        var held = IsFrozen(TypeOfExpr(expr)) && SharedRead(expr.Target) is { } shared ? shared : (TempId?)null;
+        if (held is { } receiver) _chainReceivers[expr.Target] = receiver;
+        try
+        {
+            var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
+            var dest = _slots.NewTemp(fieldType);
+            _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
+            return dest;
+        }
+        finally
+        {
+            if (held is not null) _chainReceivers.Remove(expr.Target);
+        }
     }
 
     /// <summary>The shared part of reading and writing: evaluate the object and determine the type, the
@@ -7666,6 +7808,11 @@ internal sealed class FunctionLowerer
         if (expr.Callee is MemberExpr { Member: "length", IsOptional: false } length
             && TypeOfExpr(length.Target) is IrArrayType or IrSliceType or IrInlineArrayType)
             return LowerArrayLength(length.Target, expr.Span);
+
+        // whether a constant's array is empty is known, and its method would be given a copy
+        if (expr.Callee is MemberExpr { Member: "isEmpty", IsOptional: false } empty && expr.Arguments.Length == 0
+            && ConstantPath(empty.Target) is (ArrayConst wholeConst, IrArrayType or IrInlineArrayType))
+            return EmitConst(new BoolConst(wholeConst.Elements.Length == 0), BoolType, expr.Span);
 
         // 'xs.isEmpty()' and 'xs.toArray()' on an inline array are built in beside 'length()'
         // (03 §5.3 rule 6): no block gives them, and the sema bound them to nothing.
