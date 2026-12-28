@@ -447,6 +447,7 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(xs: Slice<T>): void { take(xs); }\nfn f(): void { g<string>([\"a\"][0..]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(x: T): void { let two: T[2] = [x, x]; take(two); }\nfn f(): void { g<string>(\"a\"); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn hook(): extern \"C\" fn(*void) -> void;\nfn g<T>(xs: T[]): void { hook()(xs); }\nfn f(): void { g<string>([\"a\"]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
+    [InlineData("extern \"C\" fn take(p: *int): void;\nconst limit: int = 4;\nfn f(): void { take(&limit); }", "LYR-SEM0156]: '&' gives no address of this")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

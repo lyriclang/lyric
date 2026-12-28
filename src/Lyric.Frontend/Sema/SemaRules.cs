@@ -967,6 +967,10 @@ public sealed class SemaRules
             expr = member;
         }
 
+        // a constant is a value of the translation, and there is no place to point at
+        if (ConstantRootOf(expr) is { } constantName)
+            return $"'{constantName}' is a 'const', a value of the translation";
+
         const string temporary = "the value is a temporary; bind it first";
         switch (expr)
         {
