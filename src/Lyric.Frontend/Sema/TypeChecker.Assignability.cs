@@ -131,6 +131,18 @@ public sealed partial class TypeChecker
         if ((from is SliceOf sl && to is ArrayOf ar && LyrType.Equal(sl.Element, ar.Element))
             || (from is InlineArrayOf ia && to is ArrayOf iar && LyrType.Equal(ia.Element, iar.Element)))
             return [Written("copy into a heap array with '.toArray()'", expr, ".toArray()")];
+        // 'b - a' as a comparison: the sign says in other languages what an 'Ordering' says here
+        if (TypeFacts.IsNumeric(from) && to is NamedRef ordering
+            && ReferenceEquals(ordering.Symbol, _comp.FindModule(["std", "core"])?.Members.LookupLocal("Ordering")))
+        {
+            if (expr is not BinaryExpr { Operator: BinaryOp.Sub } difference || !expr.Span.File.IsValid)
+                return [DiagnosticNote.Help("a comparison answers an 'Ordering', which 'x.totalCompare(y)' of two numbers is")];
+            var left = difference.Left is IdentifierExpr or MemberExpr or CallExpr or IndexExpr
+                ? _comp.TextOf(difference.Left.Span) : $"({_comp.TextOf(difference.Left.Span)})";
+            var compared = $"{left}.totalCompare({_comp.TextOf(difference.Right.Span)})";
+            return [DiagnosticNote.Suggest($"a comparison answers an 'Ordering', which '{compared}' is",
+                new Replacement(expr.Span, compared, Applicability.NeedsReview))];
+        }
         if (TypeFacts.IsNumeric(from) && TypeFacts.IsNumeric(to))
             return [Written($"cast explicitly with 'as {toText}'", expr, $" as {toText}")];
         return [];

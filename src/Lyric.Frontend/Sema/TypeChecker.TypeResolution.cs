@@ -699,8 +699,21 @@ public sealed partial class TypeChecker
                 => " — the operands of an operator have one type; convert with 'as' (an integer widens only at an assignment, an argument or a return)",
             _ => "",
         };
+        // '+' joins two arrays; a view is copied into one first
+        var view = b.Operator != BinaryOp.Add ? null
+            : l is ArrayOf left && ViewedElement(r) is { } rightElement && LyrType.Equal(left.Element, rightElement) ? b.Right
+            : r is ArrayOf right && ViewedElement(l) is { } leftElement && LyrType.Equal(right.Element, leftElement) ? b.Left
+            : null;
         _de.Report("LYR-SEM0003", Severity.Error, b.Span,
-            $"operator '{OperatorText(b.Operator)}' is not applicable to '{TypeFacts.Display(l)}' and '{TypeFacts.Display(r)}'{hint}");
+            $"operator '{OperatorText(b.Operator)}' is not applicable to '{TypeFacts.Display(l)}' and '{TypeFacts.Display(r)}'{hint}",
+            view is null ? [] : [Written("'+' joins two arrays — copy the view into one with '.toArray()'", view, ".toArray()")]);
         return LyrType.Error;
+
+        static LyrType? ViewedElement(LyrType type) => type switch
+        {
+            SliceOf slice => slice.Element,
+            InlineArrayOf inline => inline.Element,
+            _ => null,
+        };
     }
 }
