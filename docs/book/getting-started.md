@@ -161,7 +161,7 @@ During editing, `lyric check` runs parsing, name resolution, type checking, lint
 lyric check
 ```
 
-In a package, `lyric check` takes every program and the library (`src/lib.lyr`) at once, each module checked one time however many programs import it. It checks program by program instead where one compilation would not say the same: after a finding, and where an `extend` block that stands beside neither its type nor its interface is imported by only some of the programs — a conformance holds for a whole program, so it may not reach the others. `-v` says which block that is.
+In a package, `lyric check` takes every program and the library (`src/lib.lyr`) at once, each module checked one time however many programs import it; an error is said once. It checks program by program instead where one compilation would not say the same. That is so where an `extend` block with an interface that stands beside neither its type nor its interface is imported by only some programs — a conformance holds for a whole program —, where a method of a conformance beside its interface is called without its module, and, after an error, where putting the programs together could have made it (two declarations of a name, or of an `@Export` symbol, that no program holds both of). `-v` says which.
 
 To see where a check or a build spends its time, add `--timings` (it works on `lyric check`, `lyric build` and `lyric test`): after the usual output you get the time of each phase — parsing, loading the imports, name resolution, type checking, compile-time evaluation, lowering, and for a build the C compiler and the linker —, how many modules were checked, and the slowest modules with their parse and check times. With `--json` the same arrives as one `timings` event.
 
