@@ -77,8 +77,8 @@ set. Not safe across threads.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <a href="../../../std/collections/MapKeysIter/"><span class="ty">MapKeysIter</span></a>&lt;<span class="ty">T</span>, <span class="ty">bool</span>, <span class="ty">H</span>&gt;</code></pre>
 <p>Returns an iterator over the values, in no order of the set's own.</p>
 <h4 id="panics">Panics</h4>
-<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a value is inserted or removed, or the set
-cleared, while the iterator walks.</p>
+<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a value is inserted or removed, or a set that
+holds values cleared, while the iterator walks.</p>
 </section>
 <section class="member" id="method.new">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">fn</span> new(): <span class="ty">Set</span>&lt;<span class="ty">T</span>, <a href="../../../std/hash/DefaultHasher/"><span class="ty">DefaultHasher</span></a>&gt;</code></pre>

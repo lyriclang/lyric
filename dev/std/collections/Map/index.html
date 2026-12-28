@@ -90,7 +90,8 @@ its key and value side by side, so a hit reads one. Not safe across threads.</p>
 </section>
 <section class="member" id="method.update">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> update&lt;<span class="ty">E</span> :: [<a href="../../../std/core/Error/"><span class="ty">Error</span></a>]&gt;(k: <span class="ty">K</span>, f: <span class="kw">fn</span>(<span class="ty">V</span>) -&gt; <span class="ty">V</span> <span class="kw">throws</span> <span class="ty">E</span>): <span class="ty">bool</span> <span class="kw">throws</span> <span class="ty">E</span></code></pre>
-<p>Replaces the value under <code>k</code> with <code>f</code> of it and returns whether <code>k</code> was there.</p>
+<p>Replaces the value under <code>k</code> with <code>f</code> of it and returns whether <code>k</code> was there. Where <code>f</code>
+removes <code>k</code>, or clears the map, what it returns is dropped.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what <code>f</code> throws; the value is then unchanged.</p>
 </section>
@@ -104,8 +105,8 @@ its key and value side by side, so a hit reads one. Not safe across threads.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> iter(): <a href="../../../std/collections/MapEntriesIter/"><span class="ty">MapEntriesIter</span></a>&lt;<span class="ty">K</span>, <span class="ty">V</span>, <span class="ty">H</span>&gt;</code></pre>
 <p>Returns an iterator over the entries, <code>(K, V)</code>, in no order of the map's own.</p>
 <h4 id="panics">Panics</h4>
-<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a key is inserted or removed, or the map cleared,
-while the iterator walks.</p>
+<p>The next pull panics (<a href="../../../diagnostics/LYR-RT0016/"><code>LYR-RT0016</code></a>) after a key is inserted or removed, or a map that holds
+keys cleared, while the iterator walks.</p>
 </section>
 <section class="member" id="method.keys">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> keys(): <a href="../../../std/collections/MapKeysIter/"><span class="ty">MapKeysIter</span></a>&lt;<span class="ty">K</span>, <span class="ty">V</span>, <span class="ty">H</span>&gt;</code></pre>
@@ -117,7 +118,9 @@ while the iterator walks.</p>
 </section>
 <section class="member" id="method.clear">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">mut</span> <span class="kw">fn</span> clear(): <span class="ty">void</span></code></pre>
-<p>Removes every key and frees the table.</p>
+<p>Removes every key and its value. The table keeps its room, so filling the map again as far
+allocates nothing, unless it is far larger than what it holds — more than eight slots a key,
+and more than 32 slots —: then it is given back, by a map that is empty already too.</p>
 </section>
 <section class="member" id="method.index">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> index(k: <span class="ty">K</span>): ?<span class="ty">V</span></code></pre>
