@@ -242,6 +242,31 @@ public class ConstTests
         Assert.True(result.Ok, rendered.ToString());
     }
 
+    /// <summary>A constant of a written width is a value of that width wherever it is read.</summary>
+    [Fact]
+    public void A_constant_keeps_its_written_width()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct S {
+                v: int8,
+            }
+
+            const a: int8 = -100;
+            const b: int = a;
+            const c: ?int8 = 5;
+            const d: uint16 = 40000 + 1;
+            const s = S { v = 7 };
+
+            fn main(): void {
+                const local: uint8 = 200;
+                println(f"{a} {b} {c ?? 0} {d} {s.v} {local}");
+            }
+            """));
+        Assert.Equal("-100 -100 5 40001 7 200\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     /// <summary>An element, a field, the length and a walk read a constant where it lies: its
     /// arrays are static data of the C, and reading them allocates nothing.</summary>
     [Fact]

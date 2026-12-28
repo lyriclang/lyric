@@ -134,7 +134,10 @@ public sealed partial class TypeChecker
         quiet = _de.ErrorCount - quiet;
         if (declared is not null)
         {
-            if (!init.IsError) CheckAssignable(site.Inner, init, declared, binding.Span);
+            if (init.IsError) return declared;
+            CheckAssignable(site.Inner, init, declared, binding.Span);
+            // a literal takes the written width: the site's value is that one, not the literal's own
+            _result.SetType(site, _result.TypeOf(site.Inner));
             return declared;
         }
 
