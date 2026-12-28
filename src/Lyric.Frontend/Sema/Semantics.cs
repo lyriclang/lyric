@@ -97,19 +97,25 @@ public static class Semantics
     /// <param name="warnings">Whether the warnings are said as well; an editor says them apart, after the rest (<see cref="WarningsAgain"/>).</param>
     public static void AfterTheCheckAgain(Compilation compilation, BindingResult binding, DiagnosticEngine de, TypeResult types, TypeChecker checker, bool warnings = true)
     {
+        var lap = System.Diagnostics.Stopwatch.StartNew();
+        void Lap(string what) { IncrementalCheck.Profile?.Invoke("  after: " + what, lap.ElapsedMilliseconds); lap.Restart(); }
         if (types.NestingExceeded) return;
         // set here, where an editor holds the model for writing: the warnings read it afterwards, with others reading it too
         compilation.DocLinks = new DocLinks(compilation, binding, types);
         de.TakeBackLayer(RulesLayer);
         de.TakeBackLayer(ExceptionLayer);
         if (warnings) de.TakeBackLayer(WarningLayer);
+        Lap("doclinks+takeback");
         TypeChecker.CoherenceAgain(compilation, binding, de, types);
+        Lap("coherence");
         var previousFor = de.HomeFor;
         de.HomeFor = HomeByFile(compilation);
         try
         {
             Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true).Run());
+            Lap("rules");
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
+            Lap("exceptions");
             if (warnings) Warnings(compilation, binding, de, types);
         }
         finally { de.HomeFor = previousFor; }
