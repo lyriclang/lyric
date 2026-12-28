@@ -75,13 +75,30 @@ public sealed partial class TypeChecker
         {
             case PostfixOp.ForceUnwrap:
                 if (t is Optional o) return o.Inner;
-                _de.Report("LYR-SEM0005", Severity.Error, p.Span, $"cannot force-unwrap non-nullable '{TypeFacts.Display(t)}'");
+                ReportUnwrapOfValue(p, t);
                 return t;
             default: // Inc and Dec
                 if (!TypeFacts.IsInteger(t)) BadIncrement(p.Span, t);
                 else if (!WriteThroughIndex(p.Operand, p, scope)) return LyrType.Error;
                 return t;
         }
+    }
+
+    /// <summary>
+    /// A <c>!</c> on what is no optional. On a value that is never null the mark does nothing and is
+    /// a warning; the fix takes it away. A bare type parameter is opaque — an instantiation may bind
+    /// it to an optional, so the mark is refused, as on <c>null</c> itself.
+    /// </summary>
+    private void ReportUnwrapOfValue(PostfixExpr p, LyrType t)
+    {
+        if (t is TypeParamType or AssocOf or NullType or NeverType or NonValueType)
+        {
+            _de.Report("LYR-SEM0005", Severity.Error, p.Span, $"cannot force-unwrap non-nullable '{TypeFacts.Display(t)}'");
+            return;
+        }
+        var mark = new Span(p.Span.File, p.Span.End - 1, p.Span.End);
+        _de.Report("LYR-SEM0240", Severity.Warning, mark, $"'!' does nothing here: a '{TypeFacts.Display(t)}' is never null",
+            notes: [DiagnosticNote.Suggest("remove the '!'", new Replacement(mark, "", Applicability.Safe))]);
     }
 
     private LyrType CheckBinary(BinaryExpr b, SymbolTable scope)

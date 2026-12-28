@@ -163,9 +163,12 @@ public class SemaTests
     }
 
     [Fact]
-    public void Force_unwrap_non_nullable_is_rejected()
+    public void Force_unwrap_non_nullable_is_warned_about_and_yields_the_value()
     {
-        Assert.Contains(LastInit("fn t(p: int) { let x = p!; }").de.Diagnostics, d => d.Code == "LYR-SEM0005");
+        var (type, de) = LastInit("fn t(p: int) { let x = p!; }");
+        AssertType(LyrType.Int, type);
+        Assert.False(de.HasErrors);
+        Assert.Equal(Severity.Warning, Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0240").Severity);
     }
 
     // --- ④ Casts ---

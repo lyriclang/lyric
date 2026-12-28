@@ -137,6 +137,7 @@ public static partial class Program
         }
 
         if (ProfileOf(values, flags, library?.Manifest ?? programs[0].Manifest) is not { } profile) return 2;
+        if (!Profiles.SayRetired(profile, library?.Manifest ?? programs[0].Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
 
         if (library is not null)
         {
@@ -169,6 +170,9 @@ public static partial class Program
             var exit = 0;
             foreach (var program in programs)
                 exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
+            // the whole package, not one program of it ('--bin', a file): its library too
+            if (file is null && !values.ContainsKey("--bin"))
+                exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
             if (exit == 0) Finished(profile, clock, []);
             return exit;
         }
@@ -245,6 +249,7 @@ public static partial class Program
             return manifestRefused.Exit;
         }
         if (ProfileOf(values, flags, project.Manifest) is not { } profile) return 2;
+        if (!Profiles.SayRetired(profile, project.Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }
         catch (ArgumentException)

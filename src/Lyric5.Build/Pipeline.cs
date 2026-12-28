@@ -856,12 +856,7 @@ public static class Pipeline
     public static int CheckLibrary(LibraryException library, TextWriter error, BuildProfile? profile = null, LintArgs? lints = null)
     {
         var manifest = library.Manifest;
-        var roots = Directory.Exists(manifest.SourceRoot)
-            ? Directory.EnumerateFiles(manifest.SourceRoot, "*.lyr", SearchOption.AllDirectories)
-                .Order(StringComparer.Ordinal)
-                .Select(file => ScriptSource.FromDisk(file, Project.ModulePathOf(manifest, file)!))
-                .ToList()
-            : [];
+        var roots = SourcesOf(manifest);
         // the library's packages at their own levels, the command line's in front of the library's
         var levels = library.Graph.Packages.ToDictionary(p => p.Key,
             p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
@@ -896,6 +891,22 @@ public static class Pipeline
         return CompileSaying(project, error, profile, target) is null ? 1 : 0;
     }
 
+    /// <summary>The library of a package that has programs too — where <c>src/lib.lyr</c> is, every
+    /// module under <c>src/</c>, in one compilation —: what no program imports is checked here.
+    /// Exit 0, or 1 after reporting; 0 for a package without one. <paramref name="program"/> is
+    /// one of the package's, checked before: its scripts have run.</summary>
+    public static int CheckLibraryBeside(Project program, BuildProfile profile, Target target, TextWriter error)
+    {
+        var manifest = program.Manifest!;
+        if (!File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"))) return 0;
+        using var held = OutLock.Take(program.OutDir, error);
+        BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} (its library)");
+        var roots = SourcesOf(manifest);
+        var result = SourceCompiler.CheckProject(roots, OptionsFor(program, profile, target) with { Library = true });
+        BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
+        return result.Render(error) ? 0 : 1;
+    }
+
     /// <summary>The front end on a program's source, nothing rendered: what <c>lyric fix</c> reads.</summary>
     public static CompileResult Check(Project project) =>
         SourceCompiler.Check(SourceOf(project), OptionsFor(project, null, null));
@@ -912,12 +923,7 @@ public static class Pipeline
     /// library's, nothing rendered: what <c>lyric doc</c> reads.</summary>
     public static CompileResult CheckPackage(Manifest manifest, PackageGraph graph, LintArgs? lints = null)
     {
-        var roots = Directory.Exists(manifest.SourceRoot)
-            ? Directory.EnumerateFiles(manifest.SourceRoot, "*.lyr", SearchOption.AllDirectories)
-                .Order(StringComparer.Ordinal)
-                .Select(file => ScriptSource.FromDisk(file, Project.ModulePathOf(manifest, file)!))
-                .ToList()
-            : [];
+        var roots = SourcesOf(manifest);
         var levels = graph.Packages.ToDictionary(p => p.Key,
             p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
         return SourceCompiler.CheckProject(roots, new CompilerOptions
@@ -930,6 +936,14 @@ public static class Pipeline
             WarnDeps = (lints ?? LintArgs.None).WarnDeps,
         });
     }
+
+    /// <summary>Every module under a package's <c>src/</c>.</summary>
+    private static List<ScriptSource> SourcesOf(Manifest manifest) => Directory.Exists(manifest.SourceRoot)
+        ? Directory.EnumerateFiles(manifest.SourceRoot, "*.lyr", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(file => ScriptSource.FromDisk(file, Project.ModulePathOf(manifest, file)!))
+            .ToList()
+        : [];
 
     internal static void AddTree(List<string> parts, string root)
     {

@@ -55,6 +55,37 @@ public class ProfileTests
         Assert.Equal(Collector.Immix, Profiles.Resolve(manifest, "debug").Gc);
     }
 
+    /// <summary>Choosing the collector Lyric began with warns; the own one does not, a flag that
+    /// takes a manifest's choice back with it.</summary>
+    [Theory]
+    [InlineData("[profile.debug]\ngc = \"boehm\"\n", new string[0], "'gc = \"boehm\"' of the profile 'debug' is deprecated")]
+    [InlineData("", new[] { "--gc", "boehm" }, "'--gc boehm' is deprecated")]
+    [InlineData("", new string[0], null)]
+    [InlineData("[profile.debug]\ngc = \"boehm\"\n", new[] { "--gc", "immix" }, null)]
+    public void Asking_for_the_old_collector_warns(string manifest, string[] options, string? said)
+    {
+        var dir = Package(("lyric.toml", AppManifest + manifest), ("src/main.lyr", "fn main(): void {\n}\n"));
+        var (exit, _, error) = Run(["check", "-C", dir, .. options]);
+        Assert.True(exit == 0, error);
+        if (said is null) Assert.DoesNotContain("LYR-PKG0013", error);
+        else Assert.Contains("warning[LYR-PKG0013]: " + said, error);
+    }
+
+    /// <summary>The warning is a lint: a level turns it off or makes it an error.</summary>
+    [Theory]
+    [InlineData("", new[] { "-A", "deprecated-setting" }, 0, null)]
+    [InlineData("\n[lints]\nallow = [\"deprecated-setting\"]\n", new string[0], 0, null)]
+    [InlineData("", new[] { "-D", "warnings" }, 1, "error[LYR-PKG0013]")]
+    public void The_old_collectors_warning_takes_a_level(string manifest, string[] options, int code, string? said)
+    {
+        var dir = Package(("lyric.toml", AppManifest + "\n[profile.debug]\ngc = \"boehm\"\n" + manifest),
+            ("src/main.lyr", "fn main(): void {\n}\n"));
+        var (exit, _, error) = Run(["check", "-C", dir, .. options]);
+        Assert.Equal(code, exit);
+        if (said is null) Assert.DoesNotContain("LYR-PKG0013", error);
+        else Assert.Contains(said, error);
+    }
+
     [Fact]
     public void The_gc_flag_chooses_the_collector_for_one_build()
     {

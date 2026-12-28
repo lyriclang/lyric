@@ -93,6 +93,84 @@ public class OptionalOperatorsOnPlainValuesTests
         Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0059");
     }
 
+    // ------------------------------------------------------------------ a '!' that does nothing
+
+    [Theory]
+    [InlineData("fn f(n: int): int { return n!; }")]
+    [InlineData("fn f(x: ?int): int { if (x == null) { return 0; } return x!; }")]
+    [InlineData("class C { pub var n: int = 0 } fn f(c: C): int { return c!.n; }")]
+    [InlineData("fn f(xs: int[]): int { return xs![0]; }")]
+    public void A_bang_on_a_value_that_is_never_null_is_a_warning_whose_fix_removes_it(string function)
+    {
+        var source = function + "\nfn main(): void { }";
+        var de = Check(source);
+
+        Assert.False(de.HasErrors, Codes(de));
+        var warning = Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0240");
+        var replacement = Assert.Single(warning.Notes!, n => n.Fix is not null).Fix!.Value;
+        Assert.Equal(Applicability.Safe, replacement.Applicability);
+        var fixed_ = source[..replacement.Span.Start] + replacement.Text + source[replacement.Span.End..];
+        Assert.DoesNotContain('!', fixed_);
+        var repaired = Check(fixed_);
+        Assert.False(repaired.HasErrors, Codes(repaired));
+        Assert.DoesNotContain(repaired.Diagnostics, d => d.Code == "LYR-SEM0240");
+    }
+
+    [Fact]
+    public void Nothing_is_written_through_a_bang_that_does_nothing()
+    {
+        var de = Check("""
+            struct S { pub var n: int = 0, }
+            class C { pub var n: int = 0 }
+            fn main(): void {
+                var s = S {};
+                s!.n = 1;
+                let c = C {};
+                c!.n = 1;
+            }
+            """);
+
+        var error = Assert.Single(de.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("LYR-SEM0019", error.Code);
+        Assert.Contains("remove it", error.Message);
+    }
+
+    [Theory]
+    [InlineData("fn probe<T>(x: T): T { return x!; }")]
+    [InlineData("fn probe<T>(x: ?T): int { if (x == null) { return 0; } let y = x!; return 1; }")]
+    public void A_bang_on_a_bare_type_parameter_stays_refused(string function)
+    {
+        var de = Check(function + "\nfn main(): void { }");
+
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0005");
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-SEM0240");
+    }
+
+    [Fact]
+    public void A_bang_on_a_generic_type_that_is_never_null_is_a_warning()
+    {
+        var de = Check("""
+            class Cell<T> { pub var value: ?T = null }
+            fn probe<T>(c: Cell<T>): Cell<T> { return c!; }
+            fn main(): void { }
+            """);
+
+        Assert.False(de.HasErrors, Codes(de));
+        Assert.Contains(de.Diagnostics, d => d.Code == "LYR-SEM0240");
+    }
+
+    [Fact]
+    public void A_bang_that_takes_one_level_of_two_says_nothing()
+    {
+        var de = Check("""
+            fn f(x: ??int): int { if (x == null) { return 0; } return x!; }
+            fn main(): void { }
+            """);
+
+        Assert.False(de.HasErrors, Codes(de));
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-SEM0240");
+    }
+
     // ------------------------------------------------------------------ still accepted
 
     [Fact]

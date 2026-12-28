@@ -4819,6 +4819,9 @@ internal sealed class FunctionLowerer
     private TempId LowerForceUnwrap(Expr operand, Span span)
     {
         var value = LowerExpr(operand);
+        // A '!' on what the checker found never null is the value itself (LYR-SEM0240). Asked of the
+        // checker's type and not of the lowered one, which may show an optional it does not.
+        if (_types.TypeOf(operand) is not Optional) return value;
         if (TypeOfExpr(operand) is not IrOptionalType option)
             throw NotSupported("'!' on a non-optional", span, LoweringDiagnostics.NeverNull);
 

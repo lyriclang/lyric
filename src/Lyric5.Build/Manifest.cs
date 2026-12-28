@@ -424,7 +424,8 @@ public sealed partial record Manifest(string File, string Name, string Version, 
 
     /// <summary><c>[[bin]]</c>: each program a name and an entry — a module of the package, a
     /// <c>.lyr</c> file under <c>src/</c>. One name per program: the package's own,
-    /// for <c>src/main.lyr</c>, included.</summary>
+    /// for <c>src/main.lyr</c>, included. An entry that says just that program again is taken
+    /// once and adds none.</summary>
     private static List<Binary> ReadBinaries(TomlTable document, string file, string package)
     {
         var binaries = new List<Binary>();
@@ -433,6 +434,8 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             throw FailAt("LYR-PKG0002", file, KeySpan(document, "bin"), "[[bin]] is an array of tables: [[bin]] name = \"tool\" entry = \"src/tool.lyr\"");
         var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!;
         var source = System.IO.Path.Combine(root, "src");
+        var main = System.IO.Path.Combine(source, "main.lyr");
+        var restated = false;
         foreach (TomlTable table in tables)
         {
             foreach (var key in table.Keys)
@@ -449,8 +452,13 @@ public sealed partial record Manifest(string File, string Name, string Version, 
                 || !full.EndsWith(".lyr", StringComparison.Ordinal))
                 throw FailAt("LYR-PKG0002", file, ValueSpan(table, "entry"),
                     $"[[bin]] '{name}' enters at '{entry}', which is no module of the package: a .lyr file under src/");
-            if (binaries.Any(b => b.Name == name)
-                || (name == package && System.IO.File.Exists(System.IO.Path.Combine(source, "main.lyr"))))
+            // the package's own program written out: its name and its entry are the ones it has
+            if (name == package && full == main && !restated && System.IO.File.Exists(main))
+            {
+                restated = true;
+                continue;
+            }
+            if (binaries.Any(b => b.Name == name) || (name == package && System.IO.File.Exists(main)))
                 throw FailAt("LYR-PKG0002", file, ValueSpan(table, "name"),
                     $"two programs are named '{name}'" + (name == package ? $" — src/main.lyr is '{package}'s" : ""));
             binaries.Add(new Binary(name, full, table.Line));
