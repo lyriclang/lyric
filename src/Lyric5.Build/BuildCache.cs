@@ -11,7 +11,10 @@ namespace Lyric5.Build;
 /// prunes used stays, whatever its size. Every reader takes a missing file as one to make again.
 ///
 /// <para>The use is written down in <c>out/cache/used</c>, not on the files: a link compares the
-/// times of its inputs. Callers hold the lock on <c>out/</c>.</para>
+/// times of its inputs. It is written, and the cache read and pruned, only when a build used a
+/// file whose last noted use is older than <see cref="Noted"/> or that has none — a new one —:
+/// a build that changes nothing a day after the last one writes nothing and reads one file.
+/// Callers hold the lock on <c>out/</c>.</para>
 /// </summary>
 public static class BuildCache
 {
@@ -21,15 +24,16 @@ public static class BuildCache
     /// <summary>The size past which the entries used longest ago go.</summary>
     public const long MaxBytes = 4L << 30;
 
+    /// <summary>How long a noted use stands before the next one is written down.</summary>
+    public static readonly TimeSpan Noted = TimeSpan.FromDays(1);
+
     private const string Ledger = "used";
 
     /// <summary>What the front end writes and reads itself, by name: not the build's to remove.</summary>
     private const string Bindings = "bindings/";
 
     /// <summary>Writes down that <paramref name="files"/> of <paramref name="cacheDir"/> were used
-    /// now; a path outside it is passed over.</summary>
-    public static void Mark(string cacheDir, IEnumerable<string> files) => Mark(cacheDir, files, DateTime.UtcNow);
-
+    /// at <paramref name="now"/>; a path outside it is passed over.</summary>
     public static void Mark(string cacheDir, IEnumerable<string> files, DateTime now)
     {
         var lines = files.Select(file => Relative(cacheDir, file)).OfType<string>()
@@ -38,11 +42,24 @@ public static class BuildCache
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Marks <paramref name="used"/> and removes what <see cref="MaxAge"/> and
-    /// <see cref="MaxBytes"/> no longer keep. A file that cannot be removed stays.</summary>
-    public static void Prune(string cacheDir, IReadOnlyCollection<string> used) =>
-        Prune(cacheDir, used, DateTime.UtcNow, MaxAge, MaxBytes);
+    /// <summary>What a build does with the cache once it holds: notes that it used
+    /// <paramref name="used"/> and, with <paramref name="prune"/>, removes what is kept no
+    /// longer — only where one of them is not noted within <see cref="Noted"/>.</summary>
+    public static void Keep(string cacheDir, IReadOnlyCollection<string> used, bool prune) =>
+        Keep(cacheDir, used, prune, DateTime.UtcNow);
 
+    public static void Keep(string cacheDir, IReadOnlyCollection<string> used, bool prune, DateTime now)
+    {
+        var marks = Marks(cacheDir);
+        var since = (now - Noted).Ticks;
+        var unnoted = used.Where(file => Relative(cacheDir, file) is { } path && marks.GetValueOrDefault(path) < since).ToList();
+        if (unnoted.Count == 0) return;
+        if (prune) Prune(cacheDir, used, now, MaxAge, MaxBytes);
+        else Mark(cacheDir, unnoted, now);
+    }
+
+    /// <summary>Marks <paramref name="used"/> and removes what <paramref name="maxAge"/> and
+    /// <paramref name="maxBytes"/> no longer keep. A file that cannot be removed stays.</summary>
     public static void Prune(string cacheDir, IReadOnlyCollection<string> used, DateTime now, TimeSpan maxAge, long maxBytes)
     {
         if (!Directory.Exists(cacheDir)) return;

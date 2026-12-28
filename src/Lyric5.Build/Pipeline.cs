@@ -430,9 +430,7 @@ public static class Pipeline
                 Path.Combine(hdrDir, "prog.h"), .. sources, .. objects, .. native.Archives, .. native.Dylibs.Select(d => d.Linked)];
             void Keep()
             {
-                var there = used.Where(File.Exists).ToList();
-                if (request.Prune) BuildCache.Prune(cacheDir, there);
-                else BuildCache.Mark(cacheDir, there);
+                BuildCache.Keep(cacheDir, used.Where(File.Exists).ToList(), request.Prune);
             }
             // whose each input of the link is, for a link that fails (spec 15 §5.2 rule 12)
             var owners = new Dictionary<string, string>(native.FileOwners) { [archive] = "the runtime" };

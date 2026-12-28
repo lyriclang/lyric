@@ -81,6 +81,21 @@ public class BuildCacheTests
     }
 
     [Fact]
+    public void A_use_noted_within_the_day_writes_nothing_and_prunes_nothing()
+    {
+        var dir = Cache(("units/a.c", 10, 90), ("units/old.c", 10, 90));
+        BuildCache.Mark(dir, [Path.Combine(dir, "units/a.c")], Now - TimeSpan.FromHours(2));
+        var ledger = File.ReadAllText(Path.Combine(dir, "used"));
+        BuildCache.Keep(dir, [Path.Combine(dir, "units/a.c")], prune: true, Now);
+        Assert.Equal(["units/a.c", "units/old.c"], Files(dir));
+        Assert.Equal(ledger, File.ReadAllText(Path.Combine(dir, "used")));
+
+        // a day later the same build notes the use, and prunes
+        BuildCache.Keep(dir, [Path.Combine(dir, "units/a.c")], prune: true, Now + TimeSpan.FromDays(1));
+        Assert.Equal(["units/a.c"], Files(dir));
+    }
+
+    [Fact]
     public void A_build_removes_what_is_stale_and_the_next_compiles_nothing()
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", "fn main(): void { let _ = 1; }\n"));
@@ -91,6 +106,8 @@ public class BuildCacheTests
         File.WriteAllText(stale, "");
         File.SetLastWriteTimeUtc(stale, DateTime.UtcNow - TimeSpan.FromDays(30));
 
+        // a change: what it compiles is not noted yet, so this build prunes
+        File.WriteAllText(Path.Combine(dir, "src", "main.lyr"), "fn main(): void { let _ = 2; }\n");
         (exit, _, error) = Run("build", "-C", dir, "-v");
         Assert.True(exit == 0, error);
         Assert.False(File.Exists(stale));
