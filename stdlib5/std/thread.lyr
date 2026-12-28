@@ -164,6 +164,41 @@ pub class Pool :: [Closeable] {
     }
 }
 
+/// Threads that take calls from one queue: a call goes to a thread that is free, so one that
+/// blocks holds up no other. std.io's I/O pool. It is not a `Pool`, whose `spawn` promises its
+/// threads each in turn.
+class CallQueue {
+    calls: Channel<fn() -> void>,
+    /// The threads that take the calls; never closed, they run until the program ends.
+    threads: Pool,
+
+    /// Creates `threads` threads that wait for calls, until the program ends.
+    static fn new(threads: int): CallQueue {
+        let calls = Channel<fn() -> void>.new();
+        let pool = Pool.new(threads);
+        for (_ in 0..threads) {
+            // one on each thread, each thread in turn
+            let _ = pool.spawn(() => {
+                while (let call = try! calls.recv()) {
+                    call();
+                }
+            });
+        }
+        return CallQueue { calls = calls, threads = pool };
+    }
+
+    /// Runs `call` on a thread that is free and returns its answer, the running task parked until
+    /// then. No point of cancellation.
+    mut fn run(call: fn() -> int): int {
+        let task = Task<int> { };
+        this.calls.offer(() => {
+            task.value = call();
+            task.finish();
+        });
+        return try! task.awaitThrough();
+    }
+}
+
 /// A thread of a pool. It runs until the pool is closed and none of the pool's tasks on it is left;
 /// then its `finished` closes.
 class Worker {
