@@ -355,6 +355,8 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         StructInitExpr => "an initializer over infos",
         ErrorExpr or ErrorStmt or ErrorDecl or ErrorPattern or ErrorType => "a node the parser could not read",
         BindingStmt { LocalFunction: true } or GlobalBindingDecl { Binding.LocalFunction: true } => "a local function",
+        BindingStmt { IsConst: true } or GlobalBindingDecl { Binding.IsConst: true } or StaticBindingDecl { Binding.IsConst: true } => "a 'const'",
+        ArrayType { LengthName: not null } => "a length written as a name",
         _ => "a " + n.GetType().Name,
     };
 
@@ -493,7 +495,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         {
             case ExprStmt e: return Variant(t, "Expr", et => Expr(e.Expr, et), sp);
             case TailExprStmt e: return Variant(t, "Tail", et => Expr(e.Expr, et), sp);
-            case BindingStmt b when !b.LocalFunction:
+            case BindingStmt b when !b.LocalFunction && !b.IsConst:
                 return Variant(t, "Let", B(b.IsMutable), Id(b.Name, b.NameSpan), OptType(b.Type), OptExpr(b.Initializer), B(b.Cleanup is not null), sp);
             case DestructuringStmt d:
                 return Variant(t, "LetPattern", B(d.IsMutable), pt => Pattern(d.Pattern, pt), OptType(d.Type), et => Expr(d.Initializer, et), OptBlock(null), sp);
@@ -562,6 +564,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 return Variant(t, "Named", Strings(nt.Path), Types(nt.TypeArguments),
                     Strings(nt.ArgumentNames is { } names ? names.Select(x => x ?? "") : []), OptS(nt.QuotedFrom ?? _quoteModule), sp);
             case NullableType o: return Variant(t, "Optional", Boxed(bt => Type(o.Inner, bt)), sp);
+            case ArrayType { LengthName: not null } named: throw NoForm(named);
             case ArrayType a: return Variant(t, "Array", Boxed(bt => Type(a.Element, bt)), OptOf(a.Length is not null, _ => Value.Int(a.Length!.Value)), sp);
             case TupleType tu: return Variant(t, "Tuple", Types(tu.Elements), Strings(tu.Labels is { } labels ? labels.Select(x => x ?? "") : []), sp);
             case FunctionType f:
@@ -596,7 +599,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
     private Value Assoc(AssociatedTypeDecl a, IrType t) =>
         Struct(t, ("name", Label(a.Name, a.NameSpan)), ("type", OptType(a.Type)), ("bounds", Types(a.Bounds)), ("span", Sp(a.Span)));
 
-    private Value Let(VisibilityWord visibility, bool isStatic, BindingStmt b, AttributeNode[] attributes, Span span, IrType t) => Struct(t,
+    private Value Let(VisibilityWord visibility, bool isStatic, BindingStmt b, AttributeNode[] attributes, Span span, IrType t) => b.IsConst ? throw NoForm(b) : Struct(t,
         ("visibility", vt => Visibility(visibility, vt)), ("isVar", B(b.IsMutable)), ("isStatic", B(isStatic)), ("name", Id(b.Name, b.NameSpan)),
         ("type", OptType(b.Type)), ("init", OptExpr(b.Initializer)), ("attributes", Attributes(attributes)), ("span", Sp(span)));
 
@@ -620,7 +623,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             (StructDecl s, "StructDecl") => TypeDecl(s.Visibility, s.Name, s.NameSpan, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, s.Span, t),
             (ClassDecl c, "ClassDecl") => TypeDecl(c.Visibility, c.Name, c.NameSpan, c.Generics, c.Interfaces, c.Delegates, c.Members, c.Attributes, c.Span, t),
             (EnumDecl, "EnumDecl") or (InterfaceDecl, "InterfaceDecl") or (ExtendDecl, "ExtendDecl") => PayloadOf(Decl(d, EnumTypeOf(t))),
-            (GlobalBindingDecl g, "LetDecl") => Let(g.Visibility, false, g.Binding, g.Attributes, g.Span, t),
+            (GlobalBindingDecl g, "LetDecl") when !g.Binding.IsConst => Let(g.Visibility, false, g.Binding, g.Attributes, g.Span, t),
             _ => null,
         };
     }
@@ -663,9 +666,9 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                     ("target", tt => Type(x.Target, tt)), ("interfaces", Types(x.Interfaces)), ("types", Arr(x.Types, Assoc)),
                     ("statics", Arr(x.Statics, Static)), ("methods", Arr(x.Methods, Fn)),
                     ("attributes", Attributes(x.Attributes)), ("span", Sp(x.Span))));
-            case GlobalBindingDecl g when !g.Binding.LocalFunction:
+            case GlobalBindingDecl g when !g.Binding.LocalFunction && !g.Binding.IsConst:
                 return Variant(t, "Let", lt => Let(g.Visibility, false, g.Binding, g.Attributes, g.Span, lt));
-            case StaticBindingDecl s: return Variant(t, "Let", lt => Static(s, lt));
+            case StaticBindingDecl s when !s.Binding.IsConst: return Variant(t, "Let", lt => Static(s, lt));
             case FieldDecl f: return Variant(t, "Field", ft => Field(f, ft));
             case AssociatedTypeDecl a: return Variant(t, "AssocType", at => Assoc(a, at));
             case TypeAliasDecl a:

@@ -185,4 +185,30 @@ public class ConstTests
         Assert.DoesNotContain("lyr_g_consts", c);
         Assert.DoesNotMatch(@"lyr_g_\w*(top|base|names|greeting|limit|squares)\b", c);
     }
+
+    /// <summary><c>std.syntax</c> has no form for a constant yet: a macro that writes one is told
+    /// so, and does not make a <c>let</c>.</summary>
+    [Fact]
+    public void A_macro_does_not_write_a_constant_as_a_let()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/macros.lyr", """
+                import std.syntax { Expr, Stmt };
+
+                pub macro one(e: Expr): Expr {
+                    let body: Stmt[] = quote { const a = 1; };
+                    return e;
+                }
+                """),
+            ("src/main.lyr", """
+                import app.macros { one };
+
+                fn main(): void {
+                    let n = one!(2);
+                }
+                """));
+        var (exit, _, error) = Run("build", "-C", dir);
+        Assert.True(exit == 1, error);
+        Assert.Contains("std.syntax has no form for a 'const' yet", error);
+    }
 }

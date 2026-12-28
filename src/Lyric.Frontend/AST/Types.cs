@@ -45,9 +45,12 @@ public sealed record ArrayType(TypeNode Element, Span Span) : TypeNode(Span)
 
 /// <summary>A length written as a name. Its value is the program's and not the text's, so it is
 /// filled in by every resolution anew.</summary>
-public sealed class NamedLength(string[] path, Span span)
+public sealed class NamedLength(string[] path, Span span, Span[] pathSpans)
 {
     public string[] Path { get; } = path;
+
+    /// <summary>Where each name of the path stands.</summary>
+    public Span[] PathSpans { get; } = pathSpans;
     public Span Span { get; } = span;
     public int? Value { get; set; }
 

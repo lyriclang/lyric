@@ -2045,13 +2045,16 @@ public sealed partial class Parser
                 var first = _buffer.Current.Span;
                 var last = first;
                 var path = new List<string>();
+                var spans = new List<Span>();
                 for (var i = 0; i < parts; i++)
                 {
                     var token = _buffer.Advance();
                     last = token.Span;
-                    if (token.TokenKind == TokenKind.Identifier) path.Add(_sm.Slice(token.Span).ToString());
+                    if (token.TokenKind != TokenKind.Identifier) continue;
+                    path.Add(_sm.Slice(token.Span).ToString());
+                    spans.Add(token.Span);
                 }
-                named = new NamedLength([.. path], Span.Union(first, last));
+                named = new NamedLength([.. path], Span.Union(first, last), [.. spans]);
             }
             else if (_buffer.Check(TokenKind.IntLiteral))
             {

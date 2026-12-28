@@ -69,6 +69,9 @@ internal static class ExtractVariable
         if (at < 0)
             return Outcome.Refused("it is not inside a statement: a default value, a global or a field has no statement to put a variable before");
 
+        if (path[at] is BindingStmt { IsConst: true })
+            return Outcome.Refused("it is part of a 'const', which reads no 'let'");
+
         var statement = (Stmt)path[at];
         var block = (Block)path[at - 1];
         var down = path.Skip(at).ToList();
