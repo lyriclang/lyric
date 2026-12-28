@@ -245,9 +245,10 @@ public static class SourceCompiler
         // the case an editor cares about most: the text under a cursor is usually mid-edit.
         var model = new SemanticModel(compilation, entry, binding, types);
 
-        // On a faulty AST or an interactive completion/signature query any evaluation/linting is unnecessary.
-        if (diagnostics.HasErrors || options.IdeQuery)
-            return Done(new CompileResult(sources, diagnostics, null, model));
+        // On a faulty AST or an interactive completion/signature query no evaluation is necessary.
+        if (options.IdeQuery) return Done(new CompileResult(sources, diagnostics, null, model));
+        if (diagnostics.HasErrors)
+            return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false));
 
         // 'comptime' sites: a lowering that hoists each into a function of its own
         // — the module's only roots, so it holds what the sites reach —, the IR interpreter over
@@ -268,10 +269,10 @@ public static class SourceCompiler
             if (types.ComptimeSites.Count > 0) report?.BeginPhase(Phase.Check, SitesDetail);
             var evaluated = EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime);
             if (types.ComptimeSites.Count > 0) report?.EndPhase();
-            if (!evaluated) return Done(new CompileResult(sources, diagnostics, null, model));
+            if (!evaluated) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false));
         }
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-        if (diagnostics.HasErrors) return Done(new CompileResult(sources, diagnostics, null, model)); // an 'until' come due
+        if (diagnostics.HasErrors) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime)); // an 'until' come due
         if (!options.Lower) return Done(Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime));
 
         // Lowering limits arrive as LYR-ICE0002 in the same engine and are rendered with file, line and
@@ -563,6 +564,20 @@ public static class SourceCompiler
     }
 
     /// <summary>
+    /// The answer of a build that stops behind the check. Its warnings are said as a whole build says
+    /// them (<see cref="LintFilter"/>): without it the stop brings those of std and of the packages and
+    /// the ones '@Allow' and the levels take back, and the one error stands among thousands of them.
+    /// <paramref name="complete"/> says whether every warning was met, which '@Allow' needs.
+    /// </summary>
+    private static CompileResult Stopped(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
+        CompilerOptions options, SourceManager sources, SemanticModel model, ComptimeTable? comptime, bool complete = true)
+    {
+        LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
+                Written(options, sources), complete);
+        return new CompileResult(sources, diagnostics, null, model);
+    }
+
+    /// <summary>
     /// Everything <see cref="Check(ScriptSource, CompilerOptions?)"/> does, over every root of a
     /// project at once: ONE compilation, one source manager, one model.
     ///
@@ -714,8 +729,9 @@ public static class SourceCompiler
 
         var model = new SemanticModel(compilation, entry, binding, types);
 
-        if (diagnostics.HasErrors || options.IdeQuery)
-            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+        if (options.IdeQuery) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+        if (diagnostics.HasErrors)
+            return Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
 
         return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
     }
@@ -751,9 +767,11 @@ public static class SourceCompiler
                 if (types.ComptimeSites.Count > 0) report?.EndPhase();
             }
             times.Mark(PhaseClock.Evaluate);
-            if (!evaluated) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            if (!evaluated)
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false) with { Times = times.Phases };
             WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
-            if (diagnostics.HasErrors) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases }; // an 'until' come due
+            if (diagnostics.HasErrors) // an 'until' come due
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
             options.Cancellation.ThrowIfCancellationRequested();
             if (!options.Lower)
             {
@@ -765,7 +783,8 @@ public static class SourceCompiler
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
                 optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
             times.Mark(PhaseClock.Lower);
-            if (ir is null) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
+            if (ir is null)
+                return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
             LintFilter.Apply(compilation, types, diagnostics, StringFieldsOf(types, comptime), options.LintLevels, options.RootPackage, options.WarnDeps,
                     Written(options, sources));
             times.Mark(PhaseClock.Lint);
@@ -776,19 +795,25 @@ public static class SourceCompiler
         finally { diagnostics.Layer = layer; }
     }
 
-    private const string TailLayer = "tail";
+    /// <summary>The layer what a check says after it (the sites, the deprecations, the lints) is said under.</summary>
+    public const string TailLayer = "tail";
 
     /// <summary>
     /// What <see cref="Finish"/> says, said again over a model that an edit was taken in: the old messages are taken back, and the sites and the lints
     /// are gone over once more. For the editor's check, which does not lower.
     /// </summary>
-    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed)
+    /// <param name="warnings">Whether the warnings are said first (<see cref="Semantics.WarningsAgain"/>): an editor that took the edit in place says them here.</param>
+    /// <remarks>Stops where <see cref="CompilerOptions.Cancellation"/> is cancelled, at the next function, site or module, and says nothing of it: the diagnostics
+    /// are what it had said until then, which is why an editor gives it a copy (<see cref="DiagnosticEngine.Fork"/>).</remarks>
+    public static string FinishAgain(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics, CompilerOptions options, PackageSeed? seed, bool warnings = false)
     {
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
+        // what the last run's sites said is taken back first: an error of it left standing would end the warning passes at once
         diagnostics.TakeBackLayer(TailLayer);
+        if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
         if (diagnostics.HasErrors) return "the program has errors";
         var embed = EmbedReaderFor(sources, options);
         var times = new PhaseClock();
-        using var positionScope = CompilerPosition.Scope(sources);
         Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = false }, seed?.Std, null, times, embed);
         return string.Join(", ", times.Phases.Select(p => $"{p.Phase} {p.Time.TotalMilliseconds:F0} ms"));
     }

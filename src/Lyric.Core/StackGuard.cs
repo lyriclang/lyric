@@ -53,6 +53,7 @@ public static class CompilerPosition
     [ThreadStatic] private static string? _phase;
     [ThreadStatic] private static string? _name;
     [ThreadStatic] private static Span _at;
+    [ThreadStatic] private static CancellationToken _cancel;
 
     /// <summary>A compilation begins: the places that follow are in these sources.</summary>
     public static void Begin(SourceManager sources)
@@ -66,21 +67,27 @@ public static class CompilerPosition
     /// it does there ("checking", "lowering").</summary>
     public static void At(string phase, string name, Span at)
     {
+        _cancel.ThrowIfCancellationRequested();
         _phase = phase;
         _name = name;
         _at = at;
     }
 
     /// <summary>Begins a compiler-position scope that clears the active place when disposed.</summary>
-    public static IDisposable Scope(SourceManager sources)
+    public static IDisposable Scope(SourceManager sources, CancellationToken cancellation = default)
     {
         Begin(sources);
+        _cancel = cancellation;
         return new ResetScope();
     }
 
+    /// <summary>Stops the work of this thread where a token of its scope was cancelled: the places where the compiler goes on to the next
+    /// function, site or module ask it.</summary>
+    public static void Check() => _cancel.ThrowIfCancellationRequested();
+
     private sealed class ResetScope : IDisposable
     {
-        public void Dispose() => End();
+        public void Dispose() { End(); _cancel = default; }
     }
 
     /// <summary>The front end is done: what fails after it — the C compiler, the link — is at no

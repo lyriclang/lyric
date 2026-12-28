@@ -10781,14 +10781,16 @@ summary = "A type delegates an interface to a field whose type is another interf
 retired = "A field of a child interface forwards through the parent's table, and a generic member is forwarded per use, on the field's own member; nothing refuses either."
 
 [LYR-SEM0197]
-title = "the monomorphization does not terminate"
+title = "the monomorphization does not end, or is too large"
 severity = "error"
 area = "03-types"
-summary = "The set of generic instances a program asks for is not finite: each instance asks for a further one — a function that calls itself with a type built from its own (`grow(W<T> { v = x })`), a method whose result type is built from its own element type (`Wrap<T>.deeper(): Wrap<Wrap<T>>` called on its own result). Refused at a chain 128 deep, or past 20 000 instances."
+summary = "A program asks for generic instances without end: each instance asks for a further one — a function that calls itself with a type built from its own (`grow(W<T> { v = x })`), a method whose result type is built from its own element type (`Wrap<T>.deeper(): Wrap<Wrap<T>>` called on its own result). Refused at a chain 128 deep, or past 500 000 instances, which a finite program too large for one build reaches as well."
 explanation = '''
 Lyric compiles generic code by monomorphization: one copy per set of type arguments. That ends only when the program asks for finitely many instances. A function that calls itself with a type built from its own — `grow<T>` calling `grow<W<T>>` — asks for a new instance at every level, whatever the values decide at run time; so does a method of a generic type that returns an instance built from its own element type and is called on what it returns.
 
-The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 20 000 instances; past either it stops with this error, the chain's first and last links in the message. Give the recursion a type that stays the same — `grow(x, n - 1)`, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.
+The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 500 000 instances; past either it stops with this error. A chain that ran to the depth is named by its first and last links. The count ends an instantiation that branches — every instance asking for two more — and stays shallow for long; a finite program that asks for more than that is refused too and has to be split into several.
+
+Give the recursion a type that stays the same — `grow(x, n - 1)`, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.
 '''
 example = '''
 $ lyric build
