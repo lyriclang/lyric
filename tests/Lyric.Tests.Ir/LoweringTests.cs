@@ -1267,4 +1267,19 @@ public class LoweringTests
         // no unwrap is checked: the one 'OptGet' reads the narrowed name
         Assert.DoesNotContain(ops, op => op is OptGet { Checked: true });
     }
+
+    /// <summary>A statement match whose arms each leave — by 'return', by 'throw' — ends the
+    /// function: no path falls off it, and the verifier agrees.</summary>
+    [Fact]
+    public void A_match_that_returns_or_throws_in_every_arm_ends_the_function()
+    {
+        var module = LowerWithStdlib("""
+            class Bad :: [Error] { pub fn message(): string { return "b"; } }
+            enum Value { Number(int), Other }
+            fn bare(v: Value): int throws Bad { match (v) { .Number(n) => { return n; } _ => throw Bad {}, } }
+            fn main(): void { let _ = try! bare(Value.Number(1)); }
+            """);
+
+        Assert.Single(module.Functions, f => f.Name.EndsWith(".bare", StringComparison.Ordinal));
+    }
 }

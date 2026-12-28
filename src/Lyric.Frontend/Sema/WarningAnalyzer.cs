@@ -675,11 +675,44 @@ internal sealed partial class WarningAnalyzer
             // Only a declaration whose name is its own span can take it: a pattern's other forms stay advice.
             var spelled = node is BindingStmt or ForInStmt or CatchClause or BindingPattern or TypePattern;
             _de.Report("LYR-SEM0071", Severity.Warning, span, message,
-                spelled
+                // 'if (let _ = …)' would match 'null' as well: the block would run where it did not
+                node is BindingPattern binder && OptionalTest(binder) is { } test
+                    ? DiagnosticNote.Suggest("write '!= null' when the value is not used — '_' would match 'null' too",
+                        new Replacement(test.Span, $"{Operand(test.Initializer)} != null", Applicability.NeedsReview))
+                    : spelled
                     ? DiagnosticNote.Suggest("name it '_' when the value is deliberately unused",
                         new Replacement(node is TypePattern tp ? tp.NameSpan : span, "_", Applicability.NeedsReview))
                     : DiagnosticNote.Help("name it '_' when the value is deliberately unused"));
         }
+    }
+
+    /// <summary>The <c>let</c> condition a binder is the whole pattern of, where what it takes is
+    /// optional: the test is for a value, which an underscore does not make.</summary>
+    private LetCondExpr? OptionalTest(BindingPattern binder)
+    {
+        if (_conditions is null)
+        {
+            _conditions = new Dictionary<Node, LetCondExpr>(ReferenceEqualityComparer.Instance);
+            foreach (var module in _comp.Modules) Collect(_comp.AstOf(module));
+        }
+        return _conditions.TryGetValue(binder, out var condition) && _types.TypeOf(condition.Initializer) is Optional
+            ? condition
+            : null;
+
+        void Collect(Node node)
+        {
+            if (node is LetCondExpr { Pattern: BindingPattern pattern } condition) _conditions[pattern] = condition;
+            foreach (var child in AstChildren.Of(node)) Collect(child);
+        }
+    }
+
+    private Dictionary<Node, LetCondExpr>? _conditions;
+
+    /// <summary>An expression as the left side of '!=', in parentheses where it binds less tightly.</summary>
+    private string Operand(Expr expr)
+    {
+        var text = _comp.Sources.GetText(expr.Span.File)[expr.Span.Start..expr.Span.End];
+        return expr is IdentifierExpr or CallExpr or MemberExpr or IndexExpr or ThisExpr ? text : $"({text})";
     }
 
     /// <summary>

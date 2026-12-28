@@ -89,6 +89,9 @@ public sealed class Lexer
 
     #endregion
 
+    /// <summary>Whether a word is a keyword, which no name may be.</summary>
+    internal static bool IsKeyword(string word) => Keywords.ContainsKey(word);
+
     private static readonly Dictionary<string, TokenKind> Keywords = new()
     {
         { "module", TokenKind.Module },

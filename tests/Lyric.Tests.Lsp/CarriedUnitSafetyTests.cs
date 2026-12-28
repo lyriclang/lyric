@@ -443,6 +443,24 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         }
     }
 
+    // the warning of the checker stands where the check has an error: a build says it filtered by the allows, the second arm of the allowed function not at all
+    private const string Allowed = "import app.util { P, f };\n@Allow(\"LYR-SEM0112\")\nfn quiet(x: int): int {\n    return match (x) { _ => 1, 2 => 2 };\n}\nfn loud(x: int): int {\n    return match (x) { _ => 1, 2 => 2 };\n}\nfn main(): int {\n    let n: int = \"text\";\n    let p = P { x = 1 };\n    return f(p);\n}\n";
+
+    [Fact]
+    public async Task A_program_with_an_error_says_its_warnings_as_a_fresh_check_does_what_an_allow_takes_back_included()
+    {
+        // the program has an error before and after every edit: the warnings of the whole check are filtered by the allows and the levels as a build says them
+        string[] texts = [Allowed, Allowed + "// a comment\n", Allowed + "// a comment\n// another\n"];
+        for (var n = 1; n <= texts.Length; n++)
+        {
+            var part = texts.Take(n).ToArray();
+            var carried = await Said(true, part);
+            var fresh = await Said(false, part.TakeLast(1).ToArray());
+            output.WriteLine("after " + n + " texts:\n carried: " + string.Join(" | ", carried) + "\n fresh:   " + string.Join(" | ", fresh));
+            Assert.Equal(fresh, carried);
+        }
+    }
+
     [Fact]
     public async Task A_warning_an_edit_did_not_touch_stays_where_it_moved_to_until_what_is_said_after_the_check_replaces_it()
     {
