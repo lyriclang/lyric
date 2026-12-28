@@ -33,9 +33,12 @@ public sealed record IncrementalResult(TypeResult Types, int Checked, int Total,
 public static class IncrementalCheck
 {
     /// <param name="newText">The text of the edited module's file.</param>
+    /// <param name="afterTheModule">Called where the edited module changed what others read, when what is said of it and of the modules checked with it
+    /// is what the end will say, and the modules that depend on it are still to be checked (they say what they say after it). Not called otherwise.</param>
     /// <param name="toolchain">What the fingerprints are salted with (any one string, the same for the run).</param>
     public static IncrementalResult Apply(Compilation compilation, BindingResult binding, DiagnosticEngine diagnostics, TypeResult types,
-        ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null, bool warnings = true)
+        ModuleSymbol module, string newText, string toolchain, Func<ModuleSymbol, TypeResult, string>? fingerprint = null, bool warnings = true,
+        Action? afterTheModule = null)
     {
         // a test says what a changed interface does by saying what the fingerprint is
         string Print(ModuleSymbol m, TypeResult t) => fingerprint?.Invoke(m, t) ?? ModuleFingerprint.Of(m, binding, t, toolchain);
@@ -117,6 +120,17 @@ public static class IncrementalCheck
         if (ModuleFingerprint.Registry(compilation, binding, types, toolchain, module) != registryBefore)
             return new(types, checkedModules.Count, total, "the extension blocks of the program changed");
 
+        // an interface that changed is the dependents' to check, which takes its time: what is said of the modules checked so far is said first, as
+        // the passes after the check say it, and what the dependents say comes after it. The later passes take back and say again what they say of
+        // their own modules only, so that the end is what one pass over all of them says.
+        var early = false;
+        if (changed.Count > 0)
+        {
+            Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings, first);
+            early = true;
+            afterTheModule?.Invoke();
+        }
+
         // the dependents of the modules whose interface changed; theirs are checked in turn
         var reverse = changed.Count > 0 ? (compilation.DependencyTable ??= ReverseDependencies(compilation, binding, types, toolchain, null)) : null;
         while (changed.Count > 0)
@@ -138,8 +152,11 @@ public static class IncrementalCheck
                 if (Print(m, types) != prints[m]) changed.Enqueue(m);
         }
 
-        // the passes that read the whole program, for the modules that were checked again
-        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings, checkedModules);
+        // the passes that read the whole program, for the modules that were checked again: for the dependents' part, what was said of the first set stands
+        if (first.Count == checkedModules.Count && early)
+            return new(types, checkedModules.Count, total, null, said);
+        Semantics.AfterTheCheckAgain(compilation, binding, diagnostics, types, lastChecker!, warnings,
+            early ? checkedModules.Except(first, ReferenceEqualityComparer.Instance).Cast<ModuleSymbol>().ToList() : checkedModules);
         return new(types, checkedModules.Count, total, null, said);
     }
 
