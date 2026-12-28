@@ -381,6 +381,15 @@ took a type its <code>Debug</code> without a word or failed in synthesized code.
 <li><p><strong>A missing member behind <code>?.</code> is said once:</strong> <code>seed?.debug()</code> on a type without <code>debug</code> also reported
 <code>'?&lt;error&gt;' is not callable</code> (<code>LYR-SEM0013</code>). Only the missing member (<code>LYR-SEM0012</code>) is reported now.</p>
 </li>
+<li><p><strong>A module or a package may be called like a part of the runtime:</strong> <code>fn main</code> in <code>run.lyr</code> did
+not build, and neither did <code>cmp</code> in <code>str.lyr</code>, <code>set_transfer</code> in <code>coro.lyr</code> or <code>task</code> in the main
+module of a package <code>run</code> — in C they were <code>lyr_run_main</code>, <code>lyr_str_cmp</code>, …, names the runtime
+has. A Lyric function is <code>lyr__…</code> in C now, a prefix no name of the runtime's has. A panic's
+trace names it as before.</p>
+</li>
+<li><p><strong>A dot and an underscore stay two in C:</strong> <code>c</code> in a module <code>a_b</code> and <code>b_c</code> in a module <code>a</code> were
+one C function, and two types of such names stopped the compiler with an internal error.</p>
+</li>
 <li><p>A spelling of another language, or a near miss of Lyric's own, is one message that names the right
 form, where it was a row of errors that followed from each other: <code>throws A | B</code>, <code>int[size]</code>,
 <code>[uint8; 47]</code>, <code>x as float &lt; y</code>, <code>try! { … }</code>, <code>E.M { … }</code> in a block's last place, <code>extern fn</code>
