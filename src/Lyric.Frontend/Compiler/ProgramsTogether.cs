@@ -1,4 +1,5 @@
 using Lyric.AST;
+using Lyric.Core;
 using Lyric.Resolver;
 using Lyric.Sema;
 
@@ -20,9 +21,9 @@ namespace Lyric.Compiler;
 /// it has. Any other block that not every program loads keeps the programs apart
 /// (<see cref="Apart"/>).</para>
 ///
-/// <para>An error of one compilation stands for the programs' only if the programs' modules
-/// together could not have made it (<see cref="ApartWithErrors"/>): two names that no program
-/// sees at once can still collide where all are in one.</para>
+/// <para>An error of one compilation stands for the programs' unless it is one the programs'
+/// modules together could have made (<see cref="ApartWithErrors"/>): two declarations no program
+/// holds both of can still collide where all are in one.</para>
 /// </summary>
 internal static class ProgramsTogether
 {
@@ -30,14 +31,22 @@ internal static class ProgramsTogether
     private static readonly string[][] Always =
         [["std", "string"], ["std", "core"], ["std", "iter"], ["std", "fmt"], ["std", "collections"], ["std", "prelude"]];
 
+    /// <summary>The findings that are about two declarations together: a name twice on a type, a
+    /// conformance twice, a C symbol twice.</summary>
+    private static readonly string[] OfTwo = ["LYR-SEM0121", "LYR-SEM0133", "LYR-SEM0099"];
+
     /// <summary>Why the programs are checked one by one, or <c>null</c> where one compilation may
     /// find what each of them finds. Asked before anything is checked.</summary>
     public static string? Apart(Compilation compilation, BindingResult binding)
     {
         var reached = Reached(compilation);
         foreach (var block in SomePrograms(compilation, reached))
-            if (block.Decl.Interfaces.Length > 0 && !BesideItsInterfaces(block, binding))
-                return Why(block, binding);
+        {
+            if (block.Decl.Interfaces.Length > 0 && !BesideItsInterfaces(block, binding)) return Why(block, binding);
+            // a conformance may be answered by a constant of any block the compilation holds
+            if (block.Decl.Interfaces.Length == 0 && block.Decl.Statics.Length > 0)
+                return $"the constants '{block.Module.Name}' adds to '{Named(block)}', which not every program imports";
+        }
         return null;
     }
 
@@ -75,31 +84,9 @@ internal static class ProgramsTogether
 
     /// <summary>Why the errors of one compilation may not be the programs', or <c>null</c> where
     /// they are. Asked where the check found an error.</summary>
-    public static string? ApartWithErrors(Compilation compilation)
-    {
-        // two functions cannot be one C symbol, in one program
-        var exported = new HashSet<string>(StringComparer.Ordinal);
-        var interfaceMembers = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var module in compilation.Modules)
-            foreach (var declaration in compilation.AstOf(module).Declarations)
-                if (declaration is InterfaceDecl contract)
-                    interfaceMembers.UnionWith(contract.Members.Select(m => m.Name));
-                else if (declaration is FunctionDecl function
-                         && function.Attributes.FirstOrDefault(a => a.Path[^1] == "Export") is { } export
-                         && !exported.Add((export.Positional as StringLiteralExpr)?.Value ?? function.Name))
-                    return $"two functions are exported as one C symbol, the one in '{module.Name}' among them";
-
-        var blocks = compilation.Extensions.Blocks.Where(b => !b.IsImplicit).ToList();
-        foreach (var block in SomePrograms(compilation, Reached(compilation)))
-            foreach (var name in NamesOf(block))
-                // a conformance's methods are its interface's: only another declaration on the type stands against them
-                if (block.Target?.Members.LookupLocal(name) is not null
-                    || block.Decl.Interfaces.Length == 0 && interfaceMembers.Contains(name)
-                    || blocks.Any(other => !ReferenceEquals(other, block) && MayMeet(block, other) && NamesOf(other).Contains(name)))
-                    return $"'{name}', which '{block.Module.Name}' adds to '{Named(block)}' and not every program imports, "
-                        + "has a second declaration";
-        return null;
-    }
+    public static string? ApartWithErrors(IEnumerable<Diagnostic> findings) =>
+        findings.Where(finding => finding.Severity == Severity.Error && OfTwo.Contains(finding.Code))
+            .Select(finding => $"'{finding.Code}' may come from putting the programs together").FirstOrDefault();
 
     /// <summary>The blocks some program does not load, those beside their type aside: their
     /// values come with them.</summary>
@@ -115,12 +102,6 @@ internal static class ProgramsTogether
     }
 
     private static string Named(ExtensionBlock block) => block.Target?.Name ?? "a type by its shape";
-
-    private static IEnumerable<string> NamesOf(ExtensionBlock block) =>
-        block.Methods.Select(m => m.Name).Concat(block.Decl.Statics.Select(s => s.Binding.Name));
-
-    private static bool MayMeet(ExtensionBlock one, ExtensionBlock other) =>
-        one.Target is null || other.Target is null || one.IsBlanketTarget || other.IsBlanketTarget || ReferenceEquals(one.Target, other.Target);
 
     /// <summary>Whether what stands before the dot may be of the block's target; <c>true</c> where
     /// that is not plain.</summary>

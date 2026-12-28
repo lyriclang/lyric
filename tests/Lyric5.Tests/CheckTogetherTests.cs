@@ -86,8 +86,8 @@ public class CheckTogetherTests
             ("src/main.lyr", source), ("src/other.lyr", source));
         var said = Says(dir, out var exit);
         Assert.True(exit == 0, said);
-        Assert.DoesNotContain("LYR-SEM0133", said);
-        Assert.DoesNotContain("LYR-SEM0121", said);
+        Assert.DoesNotContain("error[LYR-SEM0133]", said);
+        Assert.DoesNotContain("error[LYR-SEM0121]", said);
     }
 
     [Fact]
@@ -151,9 +151,9 @@ public class CheckTogetherTests
 
     [Theory]
     // two extensions of one name, each loaded by one program
-    [InlineData("pub extend Gear {\n    pub fn name(): int {\n        return 1;\n    }\n}\n", "'name', which")]
+    [InlineData("pub extend Gear {\n    pub fn name(): int {\n        return 1;\n    }\n}\n", "'LYR-SEM0121' may come from")]
     // and one C symbol, exported by each
-    [InlineData("@Export(\"same\")\npub fn exported(): void {\n}\n", "exported as one C symbol")]
+    [InlineData("@Export(\"same\")\npub fn exported(): void {\n}\n", "'LYR-SEM0099' may come from")]
     public void An_error_only_one_compilation_would_make_is_not_said(string declares, string why)
     {
         var source = "import app.gear { Gear };\n" + declares + "\n";

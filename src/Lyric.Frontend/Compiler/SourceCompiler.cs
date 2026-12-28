@@ -741,7 +741,7 @@ public static class SourceCompiler
         {
             var stopped = Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
             if (options.ProgramEntries is null) return stopped;
-            return (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) ?? ProgramsTogether.ApartWithErrors(compilation)) is { } why
+            return (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) ?? ProgramsTogether.ApartWithErrors(diagnostics.Diagnostics)) is { } why
                 ? stopped with { Apart = why }
                 : stopped with { Standing = true };
         }
