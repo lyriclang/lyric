@@ -399,6 +399,30 @@ public class LoweringTests
         Assert.Equal((double)(float)0.1, value.Value);
     }
 
+    /// <summary>A constant the checker folded is the value the program would have computed: rounded to
+    /// float32, and at each step, not once at the end.</summary>
+    [Theory]
+    [InlineData("1.0 / 60.0", (double)(1.0f / 60.0f))]
+    [InlineData("16777216.0 + 1.0 + 1.0", 16777216.0)]
+    [InlineData("-(1.0 / 3.0)", (double)(-(1.0f / 3.0f)))]
+    [InlineData("0.1 + 0.2 + 0.3", (double)(0.1f + 0.2f + 0.3f))]
+    public void A_folded_float32_constant_is_rounded_where_it_arises(string written, double expected)
+    {
+        var fn = Single("fn f(): float32 { return " + written + "; }");
+
+        var constant = Assert.Single(fn.Blocks.SelectMany(b => b.Insts).OfType<Const>());
+        Assert.Equal(expected, Assert.IsType<FloatConst>(constant.Value).Value);
+    }
+
+    [Fact]
+    public void A_folded_float_constant_keeps_its_precision()
+    {
+        var fn = Single("fn f(): float { return 16777216.0 + 1.0 + 1.0; }");
+
+        var constant = Assert.Single(fn.Blocks.SelectMany(b => b.Insts).OfType<Const>());
+        Assert.Equal(16777218.0, Assert.IsType<FloatConst>(constant.Value).Value);
+    }
+
     [Fact]
     public void Short_circuit_routes_the_value_through_a_synthetic_local()
     {
