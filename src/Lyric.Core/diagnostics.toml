@@ -6043,6 +6043,8 @@ explanation = '''
 An implementation stands in for the interface's member wherever the interface is used, so it has the member's signature as the interface reads it for the conforming type — `Self` and associated types replaced by their answers. It may throw less than the member declares, never more.
 
 Write the implementation with the signature the interface declares.
+
+A member an `extend` block gives a generic type only under a bound does not implement an interface that asks it of every instance: declare the type's parameter with that bound.
 '''
 wrong = '''
 interface Sized { fn size(): int; }
@@ -6797,6 +6799,8 @@ explanation = '''
 A name nobody reads is usually a mistake: a value computed and forgotten, or a typo in a later use. Parameters, binders named `_`, and shorthand field patterns such as `Rect { w, h }` are exempt.
 
 Use the value, or name the binding `_` when it is deliberately unused. `@Allow` or `[lints] allow` in the manifest take the warning back where it is intended.
+
+Where the name of `if (let v = find())` or `while (let v = next())` only stood for the test of an optional, compare with `null` instead: `if (find() != null)`. `_` would match `null` too.
 '''
 wrong = '''
 fn main(): void {

@@ -222,6 +222,12 @@ public sealed partial class TypeChecker
                     Report(perInstance.Span, "LYR-SEM0100", "a 'comptime' expression is evaluated once, and this "
                         + "call is of a type known only per instance — call it outside 'comptime'");
                     return;
+                // 'T.key()', 'Self.key()': which one is called is each instance's own
+                case IdentifierExpr parameter when _result.RefOf(parameter) is GenericParamSymbol:
+                    pure = false;
+                    Report(parameter.Span, "LYR-SEM0100", $"a 'comptime' expression is evaluated once, and '{parameter.Name}' "
+                        + "is a type known only per instance — ask it outside 'comptime'");
+                    return;
                 case IdentifierExpr id when _result.RefOf(id) is (LocalSymbol or ParameterSymbol) and var local && !Own(local):
                     pure = false;
                     Report(id.Span, "LYR-SEM0100", $"'{id.Name}' is a local of the enclosing function and "
