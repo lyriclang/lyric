@@ -21,6 +21,12 @@ public sealed record BuildRequest(Project Project, BuildProfile Profile, Target 
 /// </summary>
 public static class Pipeline
 {
+    /// <summary>How much C a unit holds before it is cut; <c>LYRIC_PART_BUDGET</c> makes it
+    /// small, so a test cuts a small program.</summary>
+    private static int PartBudget =>
+        int.TryParse(Environment.GetEnvironmentVariable("LYRIC_PART_BUDGET"), out var budget) && budget > 0
+            ? budget : CEmitter.ModulePartBudget;
+
     /// <summary>Where <c>lyric5</c> finds the seed of the Lyric 5 standard library: beside itself.</summary>
     public static string StdlibRoot => Path.Combine(AppContext.BaseDirectory, "stdlib5");
 
@@ -327,7 +333,7 @@ public static class Pipeline
             using (var emitting = BuildStatus.Begin("Emitting", "the C"))
             {
                 var units = CEmitter.EmitUnits(result.Ir!, result.Sources, StdlibRoot,
-                    request.Profile.OverflowChecks, request.Profile.Opt >= 1);
+                    request.Profile.OverflowChecks, request.Profile.Opt >= 1, partBudget: PartBudget);
                 hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, units.HeaderText)));
                 WriteOnce(Path.Combine(hdrDir, "prog.h"), units.HeaderText);
 
@@ -384,7 +390,11 @@ public static class Pipeline
                 : RuntimeArchive.For(request.Compiler, request.Target, profile, request.ToolchainVersion);
             // what fails from here on is the C side's, at no declaration of the program
             Lyric.Core.CompilerPosition.End();
-            var build = new CBuild(request.Compiler, request.Target, profile, cacheDir);
+            var build = new CBuild(request.Compiler, request.Target, profile, cacheDir)
+            {
+                Limit = project.Manifest?.CcTimeout ?? CBuild.DefaultLimit,
+                LinkLimit = project.Manifest?.LinkTimeout ?? CBuild.DefaultLimit,
+            };
             var runtimeRoot = RuntimeArchive.SourceRoot()!;
             // The program's units carry what the profile asks of the program alone (fast-math), and
             // every unit names its paths by the packages' names, not by where they lie.

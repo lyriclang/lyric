@@ -240,7 +240,7 @@ public sealed partial class CBuild
         if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc)
             arguments.AddRange(["-Xclang", "-object-file-name=" + Path.GetFileName(target)]);
         arguments.AddRange(["-c", unit.Source, "-o", partial]);
-        var result = Run(Compiler.Path, arguments, $"compiling {unit.Source} for {Target} ({Profile.Name})", partial);
+        var result = Run(Compiler.Path, arguments, $"compiling {unit.Source} ({new FileInfo(unit.Source).Length / 1e6:0.#} MB) for {Target} ({Profile.Name})", partial);
         if (result.ExitCode != 0)
         {
             File.Delete(partial);
@@ -587,14 +587,14 @@ public sealed partial class CBuild
     private ProcessRunner.Result RunLong(List<string> arguments, string directory, string what)
     {
         if (Command(arguments).Length <= LongestCommandLine)
-            return Run(Compiler.Path, arguments, what, null);
+            return Linked(arguments, what);
         var driver = Driver().Count;
         var rspDir = UserCache.IsUncPath(directory) ? _cacheDir : directory;
         var responseFile = Path.Combine(rspDir, $".link-{Guid.NewGuid():N}.rsp");
         File.WriteAllLines(responseFile, arguments.Skip(driver).Select(ResponseFileArgument));
         try
         {
-            return Run(Compiler.Path, [.. arguments.Take(driver), "@" + responseFile], what, null);
+            return Linked([.. arguments.Take(driver), "@" + responseFile], what);
         }
         finally
         {
@@ -640,7 +640,17 @@ public sealed partial class CBuild
     /// is stopped: long enough for the largest unit on a slow machine — the standard library's
     /// tests took more than five minutes on a macOS runner in debug —, short enough that a hung
     /// compiler ends.</summary>
-    public TimeSpan Limit { get; init; } = TimeSpan.FromMinutes(10);
+    public TimeSpan Limit { get; init; } = DefaultLimit;
+
+    /// <summary>How long the link may take.</summary>
+    public TimeSpan LinkLimit { get; init; } = DefaultLimit;
+
+    /// <summary>What a run of the C compiler or the linker may take where the manifest says
+    /// nothing.</summary>
+    public static readonly TimeSpan DefaultLimit = TimeSpan.FromMinutes(10);
+
+    private ProcessRunner.Result Linked(IEnumerable<string> arguments, string what) =>
+        Run(Compiler.Path, arguments, what, null, LinkLimit, "linkTimeout");
 
     /// <summary>Runs <paramref name="tool"/> within <see cref="Limit"/>: one that does not finish is
     /// the environment's failure (a machine under load, a unit too large), said with what it did and
@@ -671,17 +681,20 @@ public sealed partial class CBuild
     [System.Text.RegularExpressions.GeneratedRegex(@"fatal error: ('[^']+' file not found|[^:\n]+: No such file or directory)")]
     private static partial System.Text.RegularExpressions.Regex MissingHeader();
 
-    private ProcessRunner.Result Run(string tool, IEnumerable<string> arguments, string what, string? partial)
+    private ProcessRunner.Result Run(string tool, IEnumerable<string> arguments, string what, string? partial) =>
+        Run(tool, arguments, what, partial, Limit, "ccTimeout");
+
+    private ProcessRunner.Result Run(string tool, IEnumerable<string> arguments, string what, string? partial, TimeSpan limit, string setting)
     {
         try
         {
             Said(tool, arguments);
-            return ProcessRunner.Run(tool, arguments, Limit);
+            return ProcessRunner.Run(tool, arguments, limit);
         }
         catch (TimeoutException)
         {
             if (partial is not null) File.Delete(partial);
-            throw new CBuildException($"{what} did not finish within {Limit.TotalSeconds:0} s, and was stopped:\n{tool} {string.Join(' ', arguments)}");
+            throw new CBuildException($"{what} did not finish within {limit.TotalSeconds:0} s, and was stopped — '{setting}' in [package] of lyric.toml gives it longer:\n{tool} {string.Join(' ', arguments)}");
         }
     }
 

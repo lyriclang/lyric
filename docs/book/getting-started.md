@@ -149,6 +149,15 @@ Hello, world!
 | `debug` (default) | None (`opt 0`) | Included (DWARF / PDB) | Enabled | Everyday development, fast rebuilds, debugging |
 | `release` | Optimized | Stripped or minimal | Enabled | Production binaries and performance measurements |
 
+A large program's C is cut into many units, compiled side by side. One run of the C compiler, and the link, may each take 10 minutes; a package whose builds need longer says so in seconds:
+
+```toml
+[package]
+name = "hello"
+ccTimeout = 1800      # one run of the C compiler
+linkTimeout = 1800    # the link
+```
+
 > **Note:** Integer overflow checks stay enabled in both `debug` and `release` profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in [Values and types](values-and-types.md).
 
 During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
