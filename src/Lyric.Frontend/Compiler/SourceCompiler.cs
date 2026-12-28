@@ -201,7 +201,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
@@ -708,7 +708,7 @@ public static class SourceCompiler
         var compilation = Build(null, out var entryModule);
         var entry = compilation.AstOf(entryModule!);
 
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         if (stdSnapshot is not null)
         {
             report?.BeginPhase(Phase.Load, stdCacheHit ? StdCachedDetail : StdDetail);

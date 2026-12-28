@@ -144,6 +144,54 @@ public sealed class ComptimeSitesTests
         Assert.DoesNotContain(Checked(lower: false), d => d.Severity == Severity.Error);
     }
 
+    /// <summary>A check cancelled while its sites are evaluated stops inside the evaluation, at the
+    /// next function, not behind it: an editor's next keystroke does not wait for the pass. Both
+    /// ways an editor checks.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cancelled_check_stops_inside_the_sites(bool project)
+    {
+        using var stop = new CancellationTokenSource();
+        var progress = new CancelAtTheSites(stop);
+        var source = ScriptSource.FromBuffer(Path.Combine(RepoRoot(), "app.lyr"),
+            "let answer = comptime (6 * 7);\n\nfn main(): void {}\n", "app");
+        var options = new CompilerOptions
+        {
+            StdlibRoot = Path.Combine(RepoRoot(), "stdlib5"), RootPackage = "app",
+            Lower = false, Progress = progress, Cancellation = stop.Token,
+        };
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            project ? SourceCompiler.CheckProject([source], options) : SourceCompiler.Check(source, options));
+
+        Assert.True(progress.Began);
+        Assert.False(progress.Ended, "the evaluation ran to its end before the cancellation was seen");
+    }
+
+    /// <summary>Cancels as the evaluation of the sites begins.</summary>
+    private sealed class CancelAtTheSites(CancellationTokenSource stop) : ICompilerProgress
+    {
+        public bool Began { get; private set; }
+        public bool Ended { get; private set; }
+
+        public void BeginPhase(Phase phase, string detail = "")
+        {
+            if (detail != SourceCompiler.SitesDetail) return;
+            Began = true;
+            stop.Cancel();
+        }
+
+        public void EndPhase(TimeSpan? elapsedOverride = null)
+        {
+            if (Began) Ended = true;
+        }
+
+        public void UpdateDetail(string detail) { }
+
+        public void ReportPhase(Phase phase, string detail, TimeSpan elapsed) { }
+    }
+
     /// <summary>A stub has no body: run, it would answer with whatever an empty one gives, so the
     /// interpreter stops and names it.</summary>
     [Fact]
