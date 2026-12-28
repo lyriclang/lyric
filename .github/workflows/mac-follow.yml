@@ -52,7 +52,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The name of the archives is the version's, as the channel's own run gave it: a '+' becomes a '-'.
       # A version that has its Mac archives already (an earlier delivery, or one that waited for an approval while
       # this one was planned) has nothing to deliver. One the channel does not list is an error.
       - name: Is there anything to add
@@ -73,6 +72,7 @@ jobs:
             echo "needed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The name of the archives is the version's, as the channel's own run gave it: a '+' becomes a '-'.
       - name: Name, number and pins
         id: stamp
         env:

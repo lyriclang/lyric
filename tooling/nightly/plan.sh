@@ -12,17 +12,7 @@ set -eu
 here=$(dirname "$0")
 repo=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
 
-marked() { # <kind> <commit>: is there an artifact of it, of this repository's, that has not expired
-  n=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=mac-$1-$2&per_page=100" \
-    --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == $repo)] | length")
-  [ "$n" -gt 0 ]
-}
-state_of() { # <commit> <delivers: yes|no>
-  if marked red "$1"; then [ -n "${RECHECK:-}" ] && echo todo || echo none
-  elif marked green "$1"; then [ "$2" = yes ] && echo green || echo none
-  else echo todo
-  fi
-}
+. "$here/marks.sh"
 
 # The version of a channel (the newest, or the one asked for) if it has no archive for a Mac yet.
 lacking() { # <channel> [version]
