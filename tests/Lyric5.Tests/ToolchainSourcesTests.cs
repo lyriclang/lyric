@@ -389,6 +389,31 @@ public class ToolchainSourcesTests
     }
 
     [Fact]
+    public void The_channel_goes_on_when_the_numbers_of_a_development_build_change_from_5_0_0_to_5_2_0()
+    {
+        var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip");
+        const string old = "5.0.0-dev.20261227+aaaaaaa", renamed = "5.2.0-dev.20261228+bbbbbbb";
+        var before = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(directory, old, "2026-12-27"), 10, keep: 10);
+        // the index read back from the channel, the one the next build takes as its predecessor
+        var previous = ChannelIndex.Parse(before.ToJson());
+        var after = ChannelIndex.Parse(ChannelIndex.Next(previous, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(directory, renamed, "2026-12-28"), 20, keep: 10).ToJson());
+        Assert.Equal([renamed, old], after.Releases.Select(r => r.Version));
+        Assert.Equal(renamed, after.Newest!.Version);
+        Assert.Equal(renamed, after.For("x86_64-linux-gnu").Usable!.Version);
+
+        // what is installed is updated to the new numbers, and an old pin by day takes the new build
+        Assert.True(SemVer.IsNewer(renamed, old));
+        Assert.False(SemVer.IsNewer(old, renamed));
+        Assert.True(ToolchainCheck.Satisfies(renamed, new SemVer(5, 0, 0, "dev.20261119")));
+        Assert.True(ToolchainCheck.Satisfies(renamed, new SemVer(5, 1, 0, null)));
+        // a build of a day before the change is still older than any build after it, whatever its day
+        Assert.True(SemVer.IsNewer("5.2.0-dev.20260101+ccccccc", "5.0.0-dev.20261231+ddddddd"));
+        // both are development builds: the channel is the same one
+        Assert.Equal(ChannelIndex.Dev, ToolchainHome.ChannelOf(renamed));
+        Assert.Equal(ChannelIndex.Dev, ToolchainHome.ChannelOf(old));
+    }
+
+    [Fact]
     public void The_next_index_puts_the_new_version_first_and_keeps_as_many_as_asked()
     {
         var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip", "lyric-5.0.0-dev.3-abc-win-x64.zip.minisig", "SHA256SUMS");
