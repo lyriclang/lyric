@@ -155,7 +155,8 @@ a static library's also <code>linkArgs</code>, what a C program links beside it
 <li><strong><code>test</code></strong>: a test of <code>lyric test</code> as it ends — <code>name</code>, <code>outcome</code> (<code>passed</code>, <code>failed</code>, <code>skipped</code>), and
 where there is one a <code>message</code> (why it was skipped, what ended it) and the <code>panic</code>'s code. <strong><code>tests</code></strong>:
 the run's count — <code>passed</code>, <code>failed</code>, <code>skipped</code>. <strong><code>output</code></strong>: a line the program wrote that is no event
-— <code>stream</code> (<code>stdout</code>, <code>stderr</code>) and <code>text</code>.</li>
+— <code>stream</code> (<code>stdout</code>, <code>stderr</code>) and <code>text</code>. <strong><code>unchecked</code></strong> (from 5.2): the modules of the package
+a <code>lyric test -f</code> run left unchecked (<a href="../../spec/14-cli/">14 §3</a>) — <code>modules</code>, their paths.</li>
 <li><strong><code>fix</code></strong>: a change <code>lyric fix</code> made (§6) — <code>path</code>, the <code>line</code> and <code>column</code> where it begins, the <code>code</code>
 of the finding it answers, and the <code>text</code> put in.
 <strong><code>timings</code></strong> (<code>--timings</code>, <a href="../../spec/14-cli/">14 §1.1</a>): once, before the summary — <code>phases</code>, an object of

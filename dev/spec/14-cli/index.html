@@ -311,7 +311,12 @@ program built by <code>--no-run</code> and started by hand has none to start it 
 test.
 <code>-f &lt;text&gt;</code> (<code>--filter &lt;text&gt;</code>) runs the tests whose name — the module's path and the
 function's, <code>app.tests.math.adds</code> — holds the text; given more than once, those whose name
-holds one of the texts.</li>
+holds one of the texts. With <code>-f</code>, a module of the package that no chosen test imports,
+directly or through others — a <code>@Test</code> by its module's imports, a doc-test (rule 5) by its
+program's —, <strong>may</strong> be left unchecked (from 5.2): what is wrong in it then does not refuse the
+run. A run that leaves modules out says how many — <code>--verbose</code> names them, and
+<code>--json</code> has an <code>unchecked</code> event (<a href="../../spec/16-diagnostics/">16 §4</a>). Without <code>-f</code> every module of the
+package is checked.</li>
 <li>The exit is 0 when every test held — or when there is none to run —, and 1 when one failed or
 the program was refused (§1.3).</li>
 <li><strong>Doc-tests</strong>: each <code>```lyric</code> block in a documentation comment — <code>///</code> or <code>//!</code> — of the
