@@ -59,7 +59,9 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
 - **`lyric dap` says when lldb-dap ends instead of leaving the editor waiting (lyric#838):** an lldb-dap
   that ended after its first moments — on Windows, LLVM's, when it is asked to import the script of the
   toolchain and dies — left the editor waiting 180 s for an answer. Each request still open is now
-  answered with why (the exit of lldb-dap) and the session is ended.
+  answered with why (the exit of lldb-dap) and the session is ended. The same holds where
+  its output cannot be read (a message cut off, or bytes that are none): the adapter says so, stops it and
+  ends the session, where before it said nothing.
 - **Two builds in one process no longer share their status and C-build state** (lyric#801, lyric#876): the status lines' writer, times and counters, and `-v`, `-j` and `--no-cache`, belong to the build's own flow of execution instead of static fields. The summary of a build could throw `Collection was modified` (an internal error in the tests) while a worker ended a step; it reads the times under the lock now. A C-unit compile of another test (`u0.c`) said its `Compiled` line into the verbose build of `DriverTests`, and one build's `--no-cache` made a concurrent build compile everything again.
 - **`lyric dap` on Windows shows the source where the program stops, and a string as its text:** a PDB names a file of the package as `C:\app\src\main.lyr`, a file that is nowhere; the adapter now writes the package's place into the frames, breakpoints and breakpoint events it passes on, so the editor opens the file. A string showed `""` because a PDB has no `bytes` member of `LyrStr` and no `data` member of `LyrArr` (DWARF has); the display script now reads the text and the elements behind `len`. Linux and macOS are unchanged.
 

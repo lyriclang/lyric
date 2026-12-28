@@ -197,7 +197,8 @@ public sealed partial class TypeChecker
             return;
         }
 
-        if (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out var floatVal))
+        if (HasPureFloatLiteral(expr)
+            && TryEvalPureFloat(expr, target.Kind == PrimitiveKind.Float32, out var floatVal))
         {
             RetypePureTree(expr);
             if (expr is BinaryExpr || expr is UnaryExpr { Operator: UnaryOp.Neg, Operand: not FloatLiteralExpr })
@@ -662,13 +663,13 @@ public sealed partial class TypeChecker
             && expr is BinaryExpr { Operator: BinaryOp.Shl or BinaryOp.Shr, Left: var shifted, Right: var count }
             && !TryEvalPureInt(count, out _))
             return LiteralAdaptsTo(shifted, target);
-        if (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out _) && TypeFacts.IsFloat(target)) return true;
+        if (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, single: false, out _) && TypeFacts.IsFloat(target)) return true;
         return false;
     }
 
     private static bool IsUntypedNumericExpr(Expr expr) =>
         TryEvalPureInt(expr, out _)
-        || (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, out _))
+        || (HasPureFloatLiteral(expr) && TryEvalPureFloat(expr, single: false, out _))
         || (expr is BinaryExpr { Operator: BinaryOp.Shl or BinaryOp.Shr, Left: var shifted } && IsUntypedNumericExpr(shifted));
 
     private static bool BigIntFits(BigInteger value, PrimitiveKind target)
@@ -726,34 +727,41 @@ public sealed partial class TypeChecker
         _ => false,
     };
 
-    private static bool TryEvalPureFloat(Expr expr, out double value)
+    /// <summary>
+    /// What the program would have computed: <paramref name="single"/> rounds every value to
+    /// <c>float32</c> where it arises, since a sum of three rounded once at the end is not the sum
+    /// rounded at each step.
+    /// </summary>
+    private static bool TryEvalPureFloat(Expr expr, bool single, out double value)
     {
         switch (expr)
         {
             case FloatLiteralExpr { Suffix: null } f:
-                value = f.Value;
+                value = Held(f.Value);
                 return true;
             case IntLiteralExpr { Suffix: null } n:
-                value = (double)n.Value;
+                value = Held((double)n.Value);
                 return true;
-            case UnaryExpr { Operator: UnaryOp.Neg, Operand: var inner } when TryEvalPureFloat(inner, out var v):
+            case UnaryExpr { Operator: UnaryOp.Neg, Operand: var inner } when TryEvalPureFloat(inner, single, out var v):
                 value = -v;
                 return true;
             case BinaryExpr { Operator: var op, Left: var left, Right: var right }
                 when op is BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div or BinaryOp.Rem
-                    && TryEvalPureFloat(left, out var lv) && TryEvalPureFloat(right, out var rv):
-                value = op switch
+                    && TryEvalPureFloat(left, single, out var lv) && TryEvalPureFloat(right, single, out var rv):
+                value = Held(op switch
                 {
                     BinaryOp.Add => lv + rv,
                     BinaryOp.Sub => lv - rv,
                     BinaryOp.Mul => lv * rv,
                     BinaryOp.Div => lv / rv,
                     _ => lv % rv,
-                };
+                });
                 return true;
         }
         value = 0;
         return false;
+
+        double Held(double exact) => single ? (float)exact : exact;
     }
 
 }

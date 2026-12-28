@@ -10,7 +10,12 @@ namespace Lyric5.Build;
 
 /// <summary>What a build is asked for: the project, the profile, the target, the C compiler, and
 /// the toolchain version every cache key carries.</summary>
-public sealed record BuildRequest(Project Project, BuildProfile Profile, Target Target, CCompiler Compiler, string ToolchainVersion);
+public sealed record BuildRequest(Project Project, BuildProfile Profile, Target Target, CCompiler Compiler, string ToolchainVersion)
+{
+    /// <summary>Whether the build prunes <c>out/cache</c> when it succeeds (<see cref="BuildCache"/>):
+    /// not a doc-test's, of which one run builds many.</summary>
+    public bool Prune { get; init; } = true;
+}
 
 /// <summary>
 /// From a <c>.lyr</c> to a binary: the front end, the subset gate, the C
@@ -293,7 +298,8 @@ public static class Pipeline
         var hdrRecord = manifest + ".hdr";
         var shownRecord = manifest + ".shown";
         if (File.Exists(manifest) && (!EmbedsHold(embeds) || !File.Exists(hdrRecord)
-            || !File.Exists(Path.Combine(File.ReadAllText(hdrRecord).Trim(), "prog.h"))))
+            || !File.Exists(Path.Combine(File.ReadAllText(hdrRecord).Trim(), "prog.h"))
+            || !File.ReadAllLines(manifest).Where(line => line.Length > 0).All(File.Exists)))
             File.Delete(manifest);
         // What the front end said is kept beside the units and said again by a build that finds
         // them: an up-to-date build says the warnings the one that made it said.
@@ -429,6 +435,13 @@ public static class Pipeline
             if (read is not { } native) return (1, null);
             var libraries = native.Libraries;
             var objects = build.Compile([.. units, .. native.Units], project.BinaryName);
+            // what of out/cache this build stands on, for the prune after it
+            List<string> used = [manifest, embeds, said, names, header, hdrRecord, shownRecord,
+                Path.Combine(hdrDir, "prog.h"), .. sources, .. objects, .. native.Archives, .. native.Dylibs.Select(d => d.Linked)];
+            void Keep()
+            {
+                BuildCache.Keep(cacheDir, used, request.Prune);
+            }
             // whose each input of the link is, for a link that fails (spec 15 §5.2 rule 12)
             var owners = new Dictionary<string, string>(native.FileOwners) { [archive] = "the runtime" };
             for (var i = 0; i < objects.Count; i++) owners[objects[i]] = i < units.Count ? "the program" : native.UnitOwners[i - units.Count];
@@ -451,8 +464,9 @@ public static class Pipeline
                 if (libraryKind == LibraryKind.Static)
                 {
                     var runtime = RuntimeArchive.Objects(request.Compiler, request.Target, profile, request.ToolchainVersion);
-                    File.Copy(build.Archive([.. objects, .. runtime], Path.Combine(cacheDir, "lib", $"lib{project.Name}.a"), native.Archives),
-                        file, overwrite: true);
+                    var archived = build.Archive([.. objects, .. runtime], Path.Combine(cacheDir, "lib", $"lib{project.Name}.a"), native.Archives);
+                    used.Add(archived);
+                    File.Copy(archived, file, overwrite: true);
                 }
                 else build.LinkShared([.. objects, .. prebuilt, archive], file, libraries, linkPaths);
                 File.Copy(header, project.HeaderFile(profile, request.Target), overwrite: true);
@@ -473,6 +487,7 @@ public static class Pipeline
                         .. native.Frameworks.SelectMany(f => new[] { "-framework", f }),
                         .. build.RuntimeLinkArgs]);
                 }
+                Keep();
                 return (0, file);
             }
             var executable = project.Executable(profile, request.Target);
@@ -491,6 +506,8 @@ public static class Pipeline
             }
             if (File.Exists(names)) File.Copy(names, NamesOf(executable), overwrite: true);
             PutBeside(beside, executable);
+            used.Add(record);
+            Keep();
             return (0, executable);
         }
         catch (CBuildException failure)

@@ -179,8 +179,44 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         initialize["arguments"] = arguments;
     }
 
-    /// <summary>lldb-dap's messages, on their way to the editor.</summary>
+    /// <summary>lldb-dap's messages, on their way to the editor, and however they end — the end of its
+    /// output or a read that throws — the open requests answered and the session ended: the task this runs
+    /// in is awaited only once the editor lets go, so a failure left in it would leave the editor waiting.</summary>
     private async Task FromLldbAsync(CancellationToken cancellationToken)
+    {
+        string? unread = null;
+        try { await PassOnAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested) { unread = e.Message; }
+
+        // the editor may still be waiting: say why, to each request it has not answered, and to the
+        // editor that the session is over, instead of leaving it to time out
+        if (_process is not { } ended || _disconnecting || cancellationToken.IsCancellationRequested) return;
+        var exited = ended.WaitForExit(TimeSpan.FromSeconds(2));
+        var said = exited
+            ? EndedMessage(ended.StartInfo.FileName, ended.ExitCode).Replace("ended as it started", "ended")
+            : unread is null
+                ? $"lldb-dap at '{ended.StartInfo.FileName}' stopped answering and was left"
+                : $"lldb-dap at '{ended.StartInfo.FileName}' could not be read and was stopped: {unread}";
+        // one whose output cannot be read is of no further use, and would outlive the session
+        if (!exited && unread is not null)
+        {
+            try { ended.Kill(entireProcessTree: true); }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        _lldbEnded = said;
+        foreach (var number in _pending.Keys.OrderBy(k => k))
+            if (_pending.TryRemove(number, out var request))
+                await AnswerAsync(request, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
+        await WriteAsync(_client, new JsonObject
+        {
+            ["seq"] = Interlocked.Increment(ref _ownSeq),
+            ["type"] = "event",
+            ["event"] = "terminated",
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>lldb-dap's messages passed to the editor until its output ends.</summary>
+    private async Task PassOnAsync(CancellationToken cancellationToken)
     {
         while (await ReadAsync(_lldb!, cancellationToken).ConfigureAwait(false) is { } message)
         {
@@ -195,26 +231,6 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
                 && message["body"] is JsonObject moved && moved["breakpoint"] is JsonObject changed && changed["source"] is JsonObject changedSource)
                 RewriteSource(changedSource);
             await WriteAsync(_client, message, cancellationToken).ConfigureAwait(false);
-        }
-
-        // lldb-dap's output ended while the editor may still be waiting: say why, to each request it
-        // has not answered, and to the editor that the session is over, instead of leaving it to time out
-        if (_process is { } ended && !_disconnecting && !cancellationToken.IsCancellationRequested)
-        {
-            var exited = ended.WaitForExit(TimeSpan.FromSeconds(2));
-            var said = exited
-                ? EndedMessage(_process.StartInfo.FileName, ended.ExitCode)
-                : $"lldb-dap at '{_process.StartInfo.FileName}' stopped answering and was left";
-            _lldbEnded = said.Replace("ended as it started", "ended");
-            foreach (var number in _pending.Keys.OrderBy(k => k))
-                if (_pending.TryRemove(number, out var request))
-                    await AnswerAsync(request, null, cancellationToken, _lldbEnded).ConfigureAwait(false);
-            await WriteAsync(_client, new JsonObject
-            {
-                ["seq"] = Interlocked.Increment(ref _ownSeq),
-                ["type"] = "event",
-                ["event"] = "terminated",
-            }, cancellationToken).ConfigureAwait(false);
         }
     }
 
