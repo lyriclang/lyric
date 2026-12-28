@@ -27,26 +27,60 @@
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Download" data-pagefind-meta="area:Download">
 <h1>Download</h1>
-<p>Lyric 5 is in <strong>5.0 preview (<code>dev</code>)</strong>. Rolling development builds are published for Linux,
-macOS, and Windows from every change on <code>main</code> — see <a href="../releases/">Releases</a> and
-<a href="https://github.com/lyriclang/lyric/releases">GitHub Releases</a>.</p>
+<p>Lyric 5 is released as <strong>stable</strong> versions, tagged <code>vX.Y.Z</code> on
+<a href="https://github.com/lyriclang/lyric/releases">GitHub Releases</a>, and built continuously as the
+<strong><code>dev</code></strong> channel, from every change on <code>develop</code>: see <a href="../releases/">Releases</a>. Windows and Linux
+are tested in full by every change; macOS is tested as far as possible, nightly and for every
+release, and its archive follows those of the other systems, usually within a day. Until it is
+there, <code>lyric toolchain install</code> on a Mac takes the newest version that has one for it and says
+that a newer one is not there yet.</p>
 <h2 id="installing">Installing<a class="heading-anchor" href="#installing" aria-label="Link to this section">#</a></h2>
-<p>Take the archive for your platform from
-<a href="https://github.com/lyriclang/lyric/releases/tag/dev">the <code>dev</code> prerelease on GitHub</a>
-and unpack it where you keep tools.</p>
-<h3 id="linux-x64-and-arm64">Linux (x64 and ARM64)<a class="heading-anchor" href="#linux-x64-and-arm64" aria-label="Link to this section">#</a></h3>
+<p>Take the archive for your system from the newest
+<a href="https://github.com/lyriclang/lyric/releases/latest">stable release</a>, or, for a development build,
+from <a href="https://github.com/lyriclang/lyric/releases/tag/dev">the <code>dev</code> prerelease</a>, and unpack it
+where you keep tools. The archives are named <code>lyric-&lt;version&gt;-&lt;system&gt;</code>:</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Archive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux, x64</td>
+<td><code>lyric-&lt;version&gt;-linux-x64.tar.gz</code></td>
+</tr>
+<tr>
+<td>Linux, ARM64</td>
+<td><code>lyric-&lt;version&gt;-linux-arm64.tar.gz</code></td>
+</tr>
+<tr>
+<td>macOS, Apple Silicon</td>
+<td><code>lyric-&lt;version&gt;-osx-arm64.tar.gz</code></td>
+</tr>
+<tr>
+<td>macOS, Intel</td>
+<td><code>lyric-&lt;version&gt;-osx-x64.tar.gz</code></td>
+</tr>
+<tr>
+<td>Windows, x64</td>
+<td><code>lyric-&lt;version&gt;-win-x64.zip</code></td>
+</tr>
+</tbody>
+</table>
+<p>An archive holds the toolchain at its top level, with no folder around it: the <code>lyric</code> command
+beside <code>stdlib5/</code> and <code>runtime/</code>. So unpack it into a directory of its own and put that
+directory on your <code>PATH</code>. Each archive has a <code>.minisig</code> signature beside it; the release lists
+how to check one by hand.</p>
+<h3 id="linux-and-macos">Linux and macOS<a class="heading-anchor" href="#linux-and-macos" aria-label="Link to this section">#</a></h3>
 <div class="code-block"><pre><code class="language-sh"><span class="kw">mkdir</span> -p ~/.local/lyric
-<span class="kw">tar</span> -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+<span class="kw">tar</span> -xzf lyric-*-linux-x64.tar.gz -C ~/.local/lyric   <span class="com"># the archive of your system</span>
 <span class="kw">export</span> PATH=<span class="str">"$HOME/.local/lyric:$PATH"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
-<p>For ARM64 (<code>aarch64</code>), use <code>lyric-5.0.0-dev.*-linux-arm64.tar.gz</code>.</p>
-<h3 id="macos-apple-silicon-and-intel">macOS (Apple Silicon and Intel)<a class="heading-anchor" href="#macos-apple-silicon-and-intel" aria-label="Link to this section">#</a></h3>
-<div class="code-block"><pre><code class="language-sh"><span class="kw">mkdir</span> -p ~/.local/lyric
-<span class="kw">tar</span> -xzf lyric-5.0.0-dev.*-macos-arm64.tar.gz -C ~/.local/lyric
-<span class="kw">export</span> PATH=<span class="str">"$HOME/.local/lyric:$PATH"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
-<p>For Intel Macs, use <code>lyric-5.0.0-dev.*-macos-x64.tar.gz</code>.</p>
 <h3 id="windows-x64">Windows (x64)<a class="heading-anchor" href="#windows-x64" aria-label="Link to this section">#</a></h3>
-<p>Download <code>lyric-5.0.0-dev.*-windows-x64.zip</code>, extract it, and add the directory to <code>PATH</code>:</p>
-<div class="code-block"><pre><code class="language-text">Expand-Archive lyric-5.0.0-dev.*-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-powershell">Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Then add that directory to your <code>PATH</code>: in Windows Settings, search for &quot;environment variables&quot;,
+choose &quot;Edit environment variables for your account&quot;, and add it to the <code>Path</code> of your user.</p>
 <h3 id="c-compiler-and-verification">C compiler and verification<a class="heading-anchor" href="#c-compiler-and-verification" aria-label="Link to this section">#</a></h3>
 <p>Lyric compiles programs through C into native binaries. Install the pinned <code>zig</code> C compiler
 with <code>lyric toolchain install zig</code> (or ensure <code>zig</code>, <code>clang</code>, or <code>gcc</code> is on <code>PATH</code>, or
@@ -56,10 +90,10 @@ set <code>LYRIC_CC</code>), then verify your installation:</p>
 <h2 id="managing-toolchains">Managing toolchains<a class="heading-anchor" href="#managing-toolchains" aria-label="Link to this section">#</a></h2>
 <p><code>lyric toolchain</code> manages side-by-side toolchain installations under <code>~/.lyric</code> (or
 <code>LYRIC_HOME</code>), verifying signatures and hashes before activating them:</p>
-<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install dev          <span class="com"># or stable, or a version such as 5.0.0</span>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> toolchain install stable       <span class="com"># or dev, or a version number</span>
 <span class="kw">lyric</span> toolchain install zig          <span class="com"># installs the pinned Zig C compiler</span>
 <span class="kw">lyric</span> toolchain list                 <span class="com"># installed toolchains (--available for channels)</span>
-<span class="kw">lyric</span> toolchain default 5.0.0        <span class="com"># sets the default toolchain</span>
+<span class="kw">lyric</span> toolchain default &lt;version&gt;    <span class="com"># sets the default toolchain</span>
 <span class="kw">lyric</span> toolchain update               <span class="com"># installs the newest build on the active channel</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>Pin a package's minimum toolchain in <code>lyric.toml</code>:</p>
 <div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
@@ -87,8 +121,7 @@ LSP-capable editor (such as Neovim or Helix) at <code>lyric lsp</code>:</li>
 <p class="aside-title">On this page</p>
 <ul>
 <li class="level-2"><a href="#installing">Installing</a></li>
-<li class="level-3"><a href="#linux-x64-and-arm64">Linux (x64 and ARM64)</a></li>
-<li class="level-3"><a href="#macos-apple-silicon-and-intel">macOS (Apple Silicon and Intel)</a></li>
+<li class="level-3"><a href="#linux-and-macos">Linux and macOS</a></li>
 <li class="level-3"><a href="#windows-x64">Windows (x64)</a></li>
 <li class="level-3"><a href="#c-compiler-and-verification">C compiler and verification</a></li>
 <li class="level-2"><a href="#managing-toolchains">Managing toolchains</a></li>
