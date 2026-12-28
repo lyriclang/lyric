@@ -184,6 +184,7 @@ public static class CheckerTables
         new("Compilation", "_cachedInlineArrayLengths", TableClass.Program, false, "the array lengths the cached modules already have blocks for; fixed after attach, spans all cached modules."),
         new("Compilation", "InlineArrayBlocks", TableClass.Program, true, "the T[N] blocks live in std.core but are demanded by T[N] written in any module (Resolver SynthesizeInlineArrays); read by the checker only, not by lowering."),
         new("Compilation", "_preludeSources", TableClass.Cache, false, "computed once from the prelude's imports, lazily, never invalidated."),
+        new("Compilation", "DependencyTable", TableClass.Cache, false, "what each module's check depends on, kept by an edit taken in place and made again (IncrementalCheck Renew) for the modules it checked and those whose list holds one of them; null until first wanted."),
         new("Compilation", "_asked", TableClass.Cache, false, "dedup of loader questions inside one load run."),
         new("Compilation", "PackageDependencies", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "KnownPackages", TableClass.Constant, false, "set at construction, never written."),
