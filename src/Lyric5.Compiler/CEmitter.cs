@@ -983,21 +983,6 @@ public sealed partial class CEmitter
     private static bool IsReference(IrType type) =>
         type is IrRefType or IrArrayType or IrCoroutineType or IrScalarType { Kind: IrScalar.String } || IsNiche(type);
 
-    /// <summary>Whether a value of the type holds a reference anywhere: itself, or in a struct
-    /// or an optional it holds by value.</summary>
-    private bool HoldsReferences(IrType type) => type switch
-    {
-        IrStructType s => _module.Types[s.Type.Value].FieldTypes.Any(HoldsReferences),
-        IrEnumType e => _module.Types[e.Type.Value].Variants
-            .Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences)),
-        IrOptionalType o when !IsNiche(o) && !IsCFnNiche(o) => HoldsReferences(o.Inner),
-        IrSliceType => true, // its pointer, into the array's elements
-        IrFunctionType => true, // its environment
-        IrInterfaceType => true, // its data word
-        IrInlineArrayType ia => HoldsReferences(ia.Element),
-        _ => IsReference(type),
-    };
-
     /// <summary>
     /// The pointer-sized words of an object that are references, as word indices: a reference
     /// field's own word, and through a struct or an optional held by value the words of what it
@@ -1026,7 +1011,7 @@ public sealed partial class CEmitter
             for (var i = 0; i < inline.Length; i++)
                 ReferenceWords(inline.Element, offset + i * LayoutOf(inline.Element).Size, words, ref ambiguous);
         else if (type is IrStructType inner) ReferenceWords(_module.Types[inner.Type.Value], offset, words, ref ambiguous);
-        else if (type is IrEnumType) ambiguous |= HoldsReferences(type);
+        else if (type is IrEnumType) ambiguous |= _module.HoldsReferences(type);
         else if (type is IrOptionalType optional) ReferenceWords(optional.Inner, offset, words, ref ambiguous);
     }
 
@@ -1895,7 +1880,7 @@ public sealed partial class CEmitter
     /// <summary>A store into a slot of a fresh object, through the barrier as a field write goes.</summary>
     private string StoreInto(string place, string slot, IrType type, string value) =>
         IsReference(type) ? $"LYR_WRITE_BARRIER({place}, &{slot}, {value});"
-        : HoldsReferences(type) ? $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {value});"
+        : _module.HoldsReferences(type) ? $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {value});"
         : $"{slot} = {value};";
 
     /// <summary>A coroutine over its environment: the arguments stored, then the runtime's
@@ -2094,7 +2079,7 @@ public sealed partial class CEmitter
     /// </summary>
     private bool IsWordEnum(int index) =>
         _module.Types[index] is { IsEnum: true, Variants: var vs }
-        && vs.Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences));
+        && vs.Any(v => Payload(_module.Types[v.Value]).Any(_module.HoldsReferences));
 
     private void DefineEnum(int index, IrTypeDef def, Action<IrType> require)
     {
@@ -3237,7 +3222,7 @@ public sealed partial class CEmitter
         var slot = $"{place}->{Field(f.Type, f.Field)}";
         var type = _module.Types[f.Type.Value].FieldTypes[f.Field.Value];
         if (IsReference(type)) return $"LYR_WRITE_BARRIER({place}, &{slot}, {Value(f.Value)});";
-        if (HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(f.Value)});";
+        if (_module.HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(f.Value)});";
         return $"{slot} = {Value(f.Value)};";
     }
 
@@ -3249,7 +3234,7 @@ public sealed partial class CEmitter
         var place = Temp(s.Place);
         var type = ((IrPlaceType)TypeOf(s.Place)).Value;
         if (IsReference(type)) return $"LYR_WRITE_BARRIER({place}, {place}, {Value(s.Value)});";
-        if (HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, {place}, {Value(s.Value)});";
+        if (_module.HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, {place}, {Value(s.Value)});";
         return $"*{place} = {Value(s.Value)};";
     }
 
@@ -3269,7 +3254,7 @@ public sealed partial class CEmitter
         // it is (the note on Store), and the collector understands interior pointers.
         var place = TypeOf(s.Array) is IrSliceType ? $"{Temp(s.Array)}.ptr" : Temp(s.Array);
         if (IsReference(element)) return $"{check}LYR_WRITE_BARRIER({place}, &{slot}, {Value(s.Value)});";
-        if (HoldsReferences(element)) return $"{check}LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(s.Value)});";
+        if (_module.HoldsReferences(element)) return $"{check}LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(s.Value)});";
         return $"{check}{slot} = {Value(s.Value)};";
     }
 
