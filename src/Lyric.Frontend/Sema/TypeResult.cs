@@ -350,6 +350,11 @@ public sealed class TypeResult
     public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
     internal void SetLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Add(call);
 
+    /// <summary>Whether <c>p.x</c> is the field <c>x</c> of what the pointer <c>p</c> points at.</summary>
+    public bool IsPointeeField(MemberExpr member) =>
+        _modules.Of(member).PointeeFields.Contains(member) || (_parent?.IsPointeeField(member) ?? false);
+    internal void MarkPointeeField(MemberExpr member) => _modules.Of(member).PointeeFields.Add(member);
+
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>
     public string? CallerExprOf(Param parameter) =>

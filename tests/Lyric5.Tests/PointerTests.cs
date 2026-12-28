@@ -132,6 +132,92 @@ public class PointerTests
         Assert.Equal("3565 5 5 6 6\n5 6 5 6 true 1 0\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    private const string Places = """
+        #include <stdint.h>
+        typedef struct { int32_t x; int32_t y; } Q;
+        typedef struct P { int32_t x; int32_t y; Q q; int32_t a[3]; int32_t offset; int32_t (*twice)(int32_t); struct P *next; } P;
+        static int32_t tw(int32_t v) { return 2 * v; }
+        static P ps[3] = {{1,2,{10,11},{7,8,9},100,tw,0},{3,4,{12,13},{4,5,6},101,tw,0},{5,6,{14,15},{1,2,3},102,tw,0}};
+        static int32_t ns[4] = {10,20,30,40};
+        P *points(void) { ps[0].next = &ps[1]; return ps; }
+        P *mid(void) { return &ps[1]; }
+        int32_t *numbers(void) { return ns; }
+        int64_t sum(void) { int64_t s = 0; for (int i = 0; i < 3; i++) s = s * 1000 + ps[i].x + ps[i].q.y + ps[i].a[1] + ps[i].offset; return s; }
+        int64_t nsum(void) { return ns[0] * 1000000 + ns[1] * 10000 + ns[2] * 100 + ns[3]; }
+
+        """;
+
+    /// <summary>'p[i]' and 'p.x' are places where the memory lies: C sums what Lyric wrote into
+    /// an element and a field of it, a copy taken out stays one, and a field that is a function
+    /// pointer is called.</summary>
+    [Fact]
+    public void An_element_and_a_field_through_a_pointer_are_the_memory_itself()
+    {
+        var dir = Package(("lyric.toml", Manifest), ("native/places.c", Places), ("src/main.lyr", """
+            import std.io { println };
+
+            @Layout(C)
+            struct Q { var x: int32, var y: int32 }
+
+            @Layout(C)
+            struct P { var x: int32, var y: int32, var q: Q, var a: int32[3], var offset: int32, var twice: extern "C" fn(int32) -> int32, var next: ?*mut P }
+
+            extern "C" {
+                fn points(): *mut P;
+                fn mid(): *P;
+                fn numbers(): *mut int32;
+                fn sum(): int;
+                fn nsum(): int;
+            }
+
+            fn at<T>(p: *T, i: int): T {
+                unsafe { return p[i]; }
+            }
+
+            fn set<T>(p: *mut T, i: int, v: T): void {
+                unsafe { p[i] = v; }
+            }
+
+            fn bump(&n: int32): void { n += 1i32; }
+
+            fn main(): void {
+                let p = points();
+                let m = mid();
+                let n = numbers();
+                println(f"{sum()} {nsum()}");
+                unsafe {
+                    println(f"{p.x} {p[1].y} {p[2].q.x} {p.a[2]} {p[0].offset} {m[-1].x} {m.q.y} {m[1].x}");
+                    p.x = 50i32;
+                    p[1].q.y += 7i32;
+                    p[2].a[1] = 60i32;
+                    p[0].offset++;
+                    p.q = Q { x = 1i32, y = 2i32 };
+                    var copy = p[1];
+                    copy.x = 999i32;
+                    println(f"{copy.x} {p[1].x} {p.twice(21i32)} {p[0].twice(4i32)}");
+                    if (let next = p.next) {
+                        next.y = 44i32;
+                        println(f"{next.x} {p[1].y}");
+                    }
+                    n[0] = 11i32;
+                    n[1] += 2i32;
+                    n[2]++;
+                    n[3] = n[0] + n[1];
+                    bump(&n[0]);
+                    bump(&p[2].x);
+                    set(n, 2, at(n, 2) * 2i32);
+                    let back: *int32 = n;
+                    println(f"{back[0]} {at(m, 0).x} {p.offset(1).x}");
+                }
+                println(f"{sum()} {nsum()}");
+            }
+
+            """));
+        Assert.Equal(
+            "120122124 10203040\n1 4 14 9 100 1 13 5\n999 3 42 8\n3 44\n12 3 3\n161129183 12226233\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     [Theory]
     [InlineData("fn f(p: *int): void { let q: *mut int = p; }", "LYR-SEM0001]: cannot assign '*int' to '*mut int'")]
     [InlineData("extern \"C\" fn take(p: *mut void): void;\nfn f(p: *int): void { take(p); }", "LYR-SEM0001]: cannot assign '*int' to '*mut void'")]
@@ -144,6 +230,19 @@ public class PointerTests
     [InlineData("fn f(p: *int): void { let v: *void = p; let q: *mut void = v; }", "LYR-SEM0001]: cannot assign '*void' to '*mut void'")]
     [InlineData("fn f(p: *void): void { unsafe { let q = p as *mut int; } }", "LYR-SEM0006]: cannot cast '*void' to '*mut int' — 'as' only makes")]
     [InlineData("fn f(p: *int): void { let v: *void = p; unsafe { v.cast<int>().write(1); } }", "LYR-SEM0012]: '*T' has no member 'write'")]
+    [InlineData("fn f(p: *int): void { unsafe { p[0] = 1; } }", "LYR-SEM0019]: cannot assign to this target — '*int' only reads")]
+    [InlineData("@Layout(C)\nstruct S { var x: int }\nfn f(p: *S): void { unsafe { p.x = 1; } }", "LYR-SEM0019]: cannot assign to this target — '*S' only reads")]
+    [InlineData("@Layout(C)\nstruct S { x: int }\nfn f(p: *mut S): void { unsafe { p.x = 1; } }", "LYR-SEM0019]: cannot assign to this target — field 'x' of 'S' is not declared 'var'")]
+    [InlineData("fn f(p: *int): int { return p[0]; }", "LYR-SEM0233]: '[…]' of '*int' holds to")]
+    [InlineData("@Layout(C)\nstruct S { x: int }\nfn f(p: *S): int { return p.x; }", "LYR-SEM0233]: '.x' of '*S' holds to")]
+    [InlineData("fn f(p: *void): void { unsafe { let v = p[0]; } }", "LYR-SEM0007]: '*void' points at nothing in particular")]
+    [InlineData("fn f(p: *string): void { unsafe { let v = p[0]; } }", "LYR-SEM0099]: '[…]' of '*string' reaches into a 'string'")]
+    [InlineData("fn s<T>(p: *T): void { unsafe { let v = p[0]; } }\nfn f(p: *string): void { s(p); }", "LYR-SEM0099]: 's<string>' is asked for here, and 'p[i]' moves a 'string'")]
+    [InlineData("@Layout(C)\nstruct S { var x: int }\nextend S { mut fn grow(): void { this.x += 1; } }\nfn f(p: *S): void { unsafe { p[0].grow(); } }", "LYR-SEM0019]: cannot call 'mut fn grow' on this receiver — '*S' only reads")]
+    [InlineData("@Layout(C)\nstruct S { var x: int }\nfn g(&x: int): void {}\nfn f(p: *S): void { unsafe { g(&p[0].x); } }", "LYR-SEM0156]")]
+    [InlineData("@Layout(C)\nstruct S { offset: int }\nfn f(p: *S): void { unsafe { let n: int = p.offset; } }", "LYR-SEM0001]: cannot assign 'fn(int) -> *S' to 'int'")]
+    [InlineData("@Layout(C)\nstruct S { var offset: int }\nfn f(p: *mut S): void { unsafe { p.offset = 1; } }", "LYR-SEM0019]: cannot assign to this target — 'offset' of '*mut S' is the pointer's own method")]
+    [InlineData("@Layout(C)\nstruct S { x: int }\nfn f(p: ?*S): void { unsafe { let n = p?.x; } }", "LYR-SEM0012]: '?.' does not reach a field through a pointer")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

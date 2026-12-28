@@ -100,7 +100,7 @@ public sealed partial class TypeChecker
                     ? " — C calls a function by its address alone: a function by its name, or a lambda that captures "
                       + "nothing and throws nothing, of the same signature"
                 : "";
-            var notes = ConversionHelp(expr, from, to, fromText, toText);
+            DiagnosticNote[] notes = [.. ConversionHelp(expr, from, to, fromText, toText), .. FieldBehindMethod(expr)];
             var labels = paramSpan is { File.IsValid: true } ps && paramName is not null
                 ? new[] { new LabeledSpan(ps, $"parameter '{paramName}' expects '{toText}' here") }
                 : _expectedAt is { File.IsValid: true } at

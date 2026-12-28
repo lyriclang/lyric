@@ -27,7 +27,7 @@ namespace Lyric.Ir.Lowering;
 /// <see cref="UnsupportedConstructException"/>. Internal inconsistencies stay separate and keep
 /// throwing <see cref="InternalCompilationException"/>.</para>
 /// </summary>
-internal sealed class FunctionLowerer
+internal sealed partial class FunctionLowerer
 {
     private static readonly IrType VoidType = new IrScalarType(IrScalar.Void);
     private static readonly IrType BoolType = new IrScalarType(IrScalar.Bool);
@@ -711,6 +711,8 @@ internal sealed class FunctionLowerer
                 var (obj, type, field, fieldType) = ResolveFieldAccess(member);
                 return Address(fieldType, dest => new AddrField(dest, obj, type, field, fieldType, span));
             }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+                return PointeePlace(indexed).Place;
             case IndexExpr indexed:
             {
                 var (array, index, element) = ResolveIndexAccess(indexed);
@@ -762,6 +764,11 @@ internal sealed class FunctionLowerer
                     _b.Emit(new LoadElem(loaded, array, index, element, span));
                     return loaded;
                 }, value => _b.Emit(new StoreElem(array, index, value, span)));
+            }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+            {
+                var (place, element) = PointeePlace(indexed);
+                return (element, () => LoadFrom(place, element, span), value => _b.Emit(new StorePlace(place, value, span)));
             }
             // An index of a type's own: 'index' reads, the stored 'setIndex' writes,
             // the receiver and the key evaluated once for the two.
@@ -3745,6 +3752,7 @@ internal sealed class FunctionLowerer
     /// </summary>
     private TempId LowerElementAssign(IndexExpr indexed, AssignExpr expr)
     {
+        if (IsPointerIndex(indexed)) return LowerPointeeAssign(indexed, expr);
         var (array, index, element) = ResolveIndexAccess(indexed);
 
         if (expr.Operator is null)
@@ -5199,6 +5207,11 @@ internal sealed class FunctionLowerer
         if (_types.RangeThroughViewOf(expr) is { Index: SliceRangeExpr viewRange } throughView)
             return LowerSlice(throughView, viewRange);
         if (expr.Index is SliceRangeExpr range) return LowerSlice(expr, range);
+        if (IsPointerIndex(expr))
+        {
+            var (place, pointee) = PointeePlace(expr);
+            return LoadFrom(place, pointee, expr.Span);
+        }
 
         var (array, index, element) = ResolveIndexAccess(expr);
         var dest = _slots.NewTemp(element);
@@ -5702,6 +5715,8 @@ internal sealed class FunctionLowerer
     /// field index and the field type.</summary>
     private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolveFieldAccess(MemberExpr expr)
     {
+        if (_types.IsPointeeField(expr)) return ResolvePointeeField(expr);
+
         // The receiver may be an instance of a generic type ('Box<int>'). It then decides the layout
         // rather than the definition — 'Box<int>' and 'Box<string>' have different field types at the
         // same position.

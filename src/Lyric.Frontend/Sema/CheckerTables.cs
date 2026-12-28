@@ -116,6 +116,7 @@ public static class CheckerTables
         new("ModuleTables", "CCallbacks", TableClass.Module, false, "a."),
         new("ModuleTables", "CallbackUserdata", TableClass.Module, false, "a."),
         new("ModuleTables", "LibrarySymbols", TableClass.Module, false, "a."),
+        new("ModuleTables", "PointeeFields", TableClass.Module, false, "a."),
         new("ModuleTables", "CallerPlace", TableClass.Module, false, "a."),
         new("ModuleTables", "OpenBlockArguments", TableClass.Module, false, "a."),
         new("ModuleTables", "ImplicitInstances", TableClass.Module, false, "a."),

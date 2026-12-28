@@ -1051,6 +1051,9 @@ public sealed partial class TypeChecker
             return DesugarIndex(ix, ix, "index", [ix.Index], scope);
         }
 
+        if (PointerTypes.TryRead(target, out var pointee, out _))
+            return CheckPointerIndex(ix, target, pointee, scope);
+
         CheckIndexValue(ix.Index, target, scope);
         return target switch
         {

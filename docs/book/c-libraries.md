@@ -185,6 +185,39 @@ fn main(): void {
 2 2
 ```
 
+### Elements and fields
+
+In an `unsafe` block `p[i]` is the `i`th value from where `p` points, and `p.x` the field `x` of
+the struct there. Both are the memory itself: a field is read or written without the whole struct
+being copied, and through a `*T` nothing is written. A negative `i` is before `p`; nothing checks
+that any of it is there.
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+@Layout(C)
+struct Point { var x: int32, var y: int32 }
+
+fn main(): void {
+    let points: Point[] = [Point { x = 1i32, y = 2i32 }, Point { x = 3i32, y = 4i32 }];
+    let p: *mut Point = points.asPtr();
+    unsafe {
+        p.x = 10i32;
+        p[1].y += 1i32;
+        println(f"{p.x} {p[1].x} {p[1].y}");
+    }
+}
+```
+
+```output
+10 3 5
+```
+
+A field is written where it is declared `var`, as anywhere else. A member of the pointer itself —
+`read`, `write`, `offset`, `cast`, `address`, or one an `extend` adds — comes before a field of the
+same name: that field is `p[0].offset`. A method of the struct is called as `p[0].sum()`.
+
 ## `unsafe { ... }` and `Ptr<T>`
 
 `Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that

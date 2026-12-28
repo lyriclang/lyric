@@ -138,6 +138,8 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     /// <summary><c>std.ffi</c>'s <c>lib.symbol&lt;F&gt;(name)</c> with <c>F</c> a C function's type:
     /// the lowering reads the symbol's address, which a value of <c>F</c> is.</summary>
     public readonly HashSet<CallExpr> LibrarySymbols = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The member accesses <c>p.x</c> that reach a field of what a pointer points at.</summary>
+    public readonly HashSet<MemberExpr> PointeeFields = new(ReferenceEqualityComparer.Instance);
     /// <summary>The parameters <c>@callerLine</c> or <c>@callerFile</c> sits on, each with
     /// what of the call's place it takes.</summary>
     public readonly Dictionary<Param, CallerPlace> CallerPlace = new(ReferenceEqualityComparer.Instance);
