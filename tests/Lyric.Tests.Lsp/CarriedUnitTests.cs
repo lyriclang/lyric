@@ -106,6 +106,83 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    /// <summary>The seeds of the series of edits that are compared with a fresh analysis: one that stays, so that a failure is found again, and
+    /// one that changes with every run and is written to the log, so that the kinds of edit meet in other orders over time.</summary>
+    /// <remarks><c>LYRIC_CARRY_SEEDS</c> adds that many more seeds (1, 2, …) for a longer search.</remarks>
+    public static IEnumerable<object[]> EditSeeds()
+    {
+        yield return [20261228];
+        yield return [(int)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond % 100000)];
+        if (int.TryParse(Environment.GetEnvironmentVariable("LYRIC_CARRY_SEEDS"), out var more))
+            for (var i = 1; i <= more; i++) yield return [i];
+    }
+
+    // the kinds of an edit of the two files of the package: the text after the edit is the file as it was written, with what the kind adds
+    private static readonly (string Name, bool InLib, Func<string, int, string> Make)[] EditKinds =
+    [
+        ("a comment in the library", true, (t, n) => t + $"\n// typed {n}\n"),
+        ("a private function in the library", true, (t, n) => t + $"\nfn zz{n}(): int {{ return {n}; }}\n"),
+        ("a pub function in the library", true, (t, n) => t + $"\npub fn zz{n}(): int {{ return {n}; }}\n"),
+        ("a body in the library", true, (t, n) => t.Replace("return p.x + 1;", $"return p.x + {n};")),
+        ("a signature in the library the other module calls", true, (t, n) => t.Replace("pub fn f(p: P): int { return p.x; }", "pub fn f(p: P, n: int): int { return p.x + n; }")),
+        ("an error in the library", true, (t, n) => t + $"\npub fn zzBad{n}(): int {{ return \"s\"; }}\n"),
+        ("a compile-time site that fails in the library", true, (t, n) => t + $"\nfn zzBoom(a: int): int {{ return 10 / a; }}\nfn zzSite{n}(): int {{ return comptime zzBoom(0); }}\n"),
+        ("an import of main in the library, a cycle", true, (t, n) => "import app.main { main };\n" + t),
+        ("a comment in main", false, (t, n) => t + $"\n// typed {n}\n"),
+        ("a body in main", false, (t, n) => t.Replace("return f(p);", $"return f(p) + {n};")),
+        ("a wrong call in main", false, (t, n) => t.Replace("return f(p);", "return f(p, 2);")),
+        ("a compile-time site that fails in main", false, (t, n) => t + $"\nfn zzBoom(a: int): int {{ return 10 / a; }}\nfn zzSite{n}(): int {{ return comptime zzBoom(0); }}\n"),
+        ("a syntax error in main", false, (t, n) => t + "\nfn zzBad(: int {\n"),
+        ("the library as it was", true, (t, n) => Lib0),
+        ("main as it was", false, (t, n) => Main0),
+    ];
+
+    [Theory]
+    [MemberData(nameof(EditSeeds))]
+    public async Task A_series_of_edits_of_a_seed_says_after_each_what_a_fresh_analysis_says_the_warnings_and_the_sites_included(int seed)
+    {
+        output.WriteLine($"seed {seed}");
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var random = new Random(seed);
+        var documents = new DocumentStore();
+        using var carried = Service(documents, carry: true);
+        var versions = new Dictionary<string, int> { [lib] = 1, [main] = 1 };
+        var texts = new Dictionary<string, string> { [lib] = Lib0, [main] = Main0 };
+        foreach (var path in new[] { lib, main })
+        {
+            var doc = documents.Set(DocumentUri.FromFilePath(path), 1, texts[path])!;
+            carried.Schedule(doc);
+            await carried.AwaitReportAsync(doc, () => carried.FindingsOf(path)?.Version == 1, limit.Token);
+        }
+        var started = Stopwatch.StartNew();
+        for (var step = 1; step <= 12 && started.Elapsed < TimeSpan.FromMinutes(3); step++)
+        {
+            var kind = EditKinds[random.Next(EditKinds.Length)];
+            var path = kind.InLib ? lib : main;
+            var original = kind.InLib ? Lib0 : Main0;
+            var text = kind.Make(original, step);
+            await Edit(carried, documents, path, ++versions[path], text, limit.Token);
+            texts[path] = text;
+            foreach (var root in new[] { lib, main }) await carried.TailOf(root).WaitAsync(limit.Token);
+
+            var freshDocuments = new DocumentStore();
+            using var fresh = Service(freshDocuments, carry: false);
+            foreach (var other in new[] { lib, main })
+            {
+                var doc = freshDocuments.Set(DocumentUri.FromFilePath(other), 1, texts[other])!;
+                fresh.Schedule(doc);
+                await fresh.AwaitReportAsync(doc, () => fresh.FindingsOf(other)?.Version == 1, limit.Token);
+            }
+            foreach (var other in new[] { lib, main })
+            {
+                var said = Said(carried, other);
+                output.WriteLine($"{step}: {kind.Name} -> {Path.GetFileName(other)}: {string.Join(" | ", said)}");
+                Assert.Equal(Said(fresh, other), said);
+            }
+        }
+    }
+
     [Fact]
     public async Task A_package_in_which_two_edits_in_a_row_take_longer_than_the_budget_is_not_carried_any_more_and_says_the_same()
     {

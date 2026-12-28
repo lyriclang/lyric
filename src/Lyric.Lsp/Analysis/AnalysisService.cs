@@ -200,12 +200,12 @@ public sealed class AnalysisService : IDisposable
     }
 
     /// <summary>Whether the model of a package is kept and an edit of an open buffer is taken in it (<see cref="IncrementalCheck"/>) rather than the
-    /// package compiled again. Off unless <c>LYRIC_LSP_CARRY</c> says <c>1</c> or the owner of the service sets it: the answers are the same, the
+    /// package compiled again. On unless <c>LYRIC_LSP_CARRY</c> says <c>0</c> or the owner of the service sets it: the answers are the same, the
     /// time is not, and a model that is changed in place is held behind a lock that the requests take.</summary>
     public bool CarryModels { get; init; } = CarryByEnvironment;
 
-    /// <summary>Whether <c>LYRIC_LSP_CARRY</c> says that models are kept.</summary>
-    public static bool CarryByEnvironment => Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY") == "1";
+    /// <summary>Whether models are kept: unless <c>LYRIC_LSP_CARRY</c> says <c>0</c>.</summary>
+    public static bool CarryByEnvironment => Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY") != "0";
 
     /// <summary>
     /// How long an edit may take in a carried model, under its write lease: the check of the edit, not what is said after it (the warnings, the
@@ -1616,7 +1616,8 @@ public sealed class AnalysisService : IDisposable
                 }
                 InPlaceStage?.Invoke("early", token);
             }
-            catch (Exception) { /* what is said after it is the end's to say */ }
+            // what is said at the end stands; what failed is written down, or the first message would stop one day without a word
+            catch (Exception e) { _ = SafeLogAsync("what is said first of an edit failed: " + e.Message, MessageType.Log); }
         }
         try
         {
