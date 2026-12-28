@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>An implementation stands in for the interface's member wherever the interface is used, so it has the member's signature as the interface reads it for the conforming type — <code>Self</code> and associated types replaced by their answers. It may throw less than the member declares, never more.</p>
 <p>Write the implementation with the signature the interface declares.</p>
+<p>A member an <code>extend</code> block gives a generic type only under a bound does not implement an interface that asks it of every instance: declare the type's parameter with that bound.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">interface</span> <span class="ty">Sized</span> { <span class="kw">fn</span> size(): <span class="ty">int</span>; }
 

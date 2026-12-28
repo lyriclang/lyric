@@ -254,6 +254,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>A name nobody reads is usually a mistake: a value computed and forgotten, or a typo in a later use. Parameters, binders named <code>_</code>, and shorthand field patterns such as <code>Rect { w, h }</code> are exempt.</p>
 <p>Use the value, or name the binding <code>_</code> when it is deliberately unused. <code>@Allow</code> or <code>[lints] allow</code> in the manifest take the warning back where it is intended.</p>
+<p>Where the name of <code>if (let v = find())</code> or <code>while (let v = next())</code> only stood for the test of an optional, compare with <code>null</code> instead: <code>if (find() != null)</code>. <code>_</code> would match <code>null</code> too.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> count = <span class="num">3</span>;

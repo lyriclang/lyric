@@ -280,6 +280,27 @@ until the next edit of declarations, and every edit then checked the modules tha
 <li><p><strong>An edit in the editor is answered sooner:</strong> the warnings and the checks of compile-time sites no longer hold up requests
 while the model changes; they are said after the edit, and a warning that stands moves with the text until then.</p>
 </li>
+<li><p>A <code>match</code> arm written <code>=&gt; throw</code>, or one that only panics, no longer counts as a path on which the
+function returns no value.</p>
+</li>
+<li><p>An interface inherited by a generic type that only a conditional <code>extend</code> block satisfies is
+reported as the missing bound, with a fix, not as a signature that differs from itself.</p>
+</li>
+<li><p>A <code>comptime</code> expression that asks a type parameter (<code>comptime T.key()</code>) is reported as an error
+where it used to crash the compiler.</p>
+</li>
+<li><p>A name suggestion is never a keyword.</p>
+</li>
+<li><p>An unused binding of <code>if let</code> or <code>while let</code> suggests the comparison with <code>null</code>.</p>
+</li>
+<li><p>A help that adds an import says it once, without a visible line break.</p>
+</li>
+<li><p>In a release build a stack trace places an inlined function of the standard library at the line
+that calls it, not at a line of the library under the program's function.</p>
+</li>
+<li><p>A missing <code>debug</code> in an <code>extend</code> block that lists <code>Debug</code> now says that it is derived at the
+type's declaration alone, and that the type has it without the entry.</p>
+</li>
 <li><p><strong>The collector's pause statistics no longer grow with the program:</strong> every pause was kept, 8 bytes
 each, for as long as the process ran — about 7 MB a day at 10 collections a second. The pauses are
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
