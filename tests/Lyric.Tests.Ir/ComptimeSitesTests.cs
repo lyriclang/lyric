@@ -112,6 +112,38 @@ public sealed class ComptimeSitesTests
         Assert.Equal(18UL + 8 + 5 + 8 + 8 + 100, value.Value);
     }
 
+    /// <summary>A lowering refusal in a function no site runs is said by a check that lowers the
+    /// program, as <c>lyric check</c> and a build do. One that lowers for the sites alone, as an
+    /// editor's, says it no more than it does of a program without a site.</summary>
+    [Theory]
+    [InlineData("let answer = comptime (6 * 7);")]
+    [InlineData("")]
+    public void A_refusal_in_a_function_no_site_runs_is_the_programs_lowering_to_say(string site)
+    {
+        var source = $$"""
+            struct Wrap<T> { held: T, }
+
+            fn deeper<T>(x: T, n: int): void {
+                if (n > 0) {
+                    deeper(Wrap<T> { held = x }, n - 1);
+                }
+            }
+
+            fn unused(): void { deeper(1, 3); }
+
+            {{site}}
+
+            fn main(): void {}
+            """;
+        IReadOnlyList<Diagnostic> Checked(bool lower) => SourceCompiler.Check(
+            ScriptSource.FromBuffer(Path.Combine(RepoRoot(), "app.lyr"), source, "app"),
+            new CompilerOptions { StdlibRoot = Path.Combine(RepoRoot(), "stdlib5"), RootPackage = "app", Lower = lower })
+            .Diagnostics.Diagnostics;
+
+        Assert.Contains(Checked(lower: true), d => d.Code == "LYR-SEM0197");
+        Assert.DoesNotContain(Checked(lower: false), d => d.Severity == Severity.Error);
+    }
+
     /// <summary>A stub has no body: run, it would answer with whatever an empty one gives, so the
     /// interpreter stops and names it.</summary>
     [Fact]
