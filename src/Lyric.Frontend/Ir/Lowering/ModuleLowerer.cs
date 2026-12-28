@@ -391,15 +391,14 @@ public static class ModuleLowerer
             entry = null;
             exportRoots.Clear();
             exportRoots.AddRange(macroRoots);
+            var bindings = BindingSpans.Of(globals.Pending.Select(e => (e.Binding.Span, e.Symbol)));
             for (var i = 0; i < types.ComptimeSites.Count; i++)
             {
                 CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
-                foreach (var (symbol, bindingStmt, _) in globals.Pending)
-                    if (bindingStmt.Span.File == site.Span.File && bindingStmt.Span.Start <= site.Span.Start && site.Span.End <= bindingStmt.Span.End)
-                        siteGlobal[i] = symbol;
+                if (bindings.Holding(site.Span) is { } holder) siteGlobal[i] = holder;
                 var decl = new FunctionDecl(Visibility: VisibilityWord.Pub, IsMut: false, IsStatic: false, Name: name,
                     Generics: [], Parameters: [], ReturnType: null, Throws: null,
                     Body: new Block([new ReturnStmt(site.Inner, site.Span)], site.Span), Span: site.Span)

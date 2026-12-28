@@ -40,13 +40,13 @@ public static class ComptimeEvaluator
         var sites = types.ComptimeSites;
         var values = new Dictionary<int, IrConstValue>();
         var failed = false;
+        var hoistedAt = SiteFunctions(hoisted);
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
             CompilerPosition.Check();
-            var name = ComptimeTable.FunctionName(i);
-            var index = hoisted.Functions.FindIndex(f => f.Name.EndsWith(name, StringComparison.Ordinal));
-            if (index < 0) throw new InternalCompilationException($"comptime: site {i} was not hoisted");
+            if (!hoistedAt.TryGetValue(ComptimeTable.FunctionName(i), out var index))
+                throw new InternalCompilationException($"comptime: site {i} was not hoisted");
             try
             {
                 interpreter.Refill(standard?.Invoke(i) == true ? DefaultBudget : null);
@@ -63,6 +63,20 @@ public static class ComptimeEvaluator
             }
         }
         return failed ? null : values;
+    }
+
+    /// <summary>Where each site's function stands in <paramref name="hoisted"/>, by its name
+    /// (<see cref="ComptimeTable.FunctionName"/>): the module's name may stand before it.</summary>
+    private static Dictionary<string, int> SiteFunctions(IrModule hoisted)
+    {
+        var found = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < hoisted.Functions.Count; i++)
+        {
+            var name = hoisted.Functions[i].Name;
+            var at = name.LastIndexOf("<comptime:", StringComparison.Ordinal);
+            if (at >= 0 && name[^1] == '>') found.TryAdd(name[at..], i);
+        }
+        return found;
     }
 
     /// <summary>A site's value as the constant the real lowering writes.
