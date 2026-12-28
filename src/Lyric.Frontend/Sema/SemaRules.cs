@@ -1071,6 +1071,9 @@ public sealed class SemaRules
                 return WhyNotAPlace(ix.Target);
             case IndexExpr:
                 return "the element is a copy a 'get' handed out, not a place; assign the whole element instead";
+            // a '!' that does nothing (LYR-SEM0240) still gives a value and no place
+            case PostfixExpr { Operator: PostfixOp.ForceUnwrap } unwrap when _types.TypeOf(unwrap.Operand) is not Optional:
+                return "the '!' gives the value and not the place; remove it";
             default:
                 return "the value is a temporary; bind it to a 'var' first";
         }

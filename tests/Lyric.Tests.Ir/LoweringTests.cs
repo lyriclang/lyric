@@ -1257,4 +1257,14 @@ public class LoweringTests
             """);
         Assert.NotNull(ir);
     }
+
+    [Fact]
+    public void A_bang_that_does_nothing_lowers_to_the_value_without_a_test()
+    {
+        var f = Single("fn f(x: ?int, n: int): int { if (x == null) { return n!; } return x!; }");
+        var ops = f.Blocks.SelectMany(b => b.Insts).ToList();
+
+        // no unwrap is checked: the one 'OptGet' reads the narrowed name
+        Assert.DoesNotContain(ops, op => op is OptGet { Checked: true });
+    }
 }
