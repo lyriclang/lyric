@@ -106,6 +106,23 @@ public class TestCommandTests
         Assert.Contains("2 modules no chosen test reaches are not checked", error);
     }
 
+    /// <summary>A doc-test is a program of its own: what it imports is checked with it. The block of
+    /// a <c>//!</c> comment imports nothing, so its module is not.</summary>
+    [Fact]
+    public void A_filtered_run_counts_what_its_doc_tests_import_as_checked()
+    {
+        var dir = App(
+            ("src/deep.lyr", "/// Doubles.\n///\n/// ```lyric\n/// let _ = twice(2);\n/// ```\n"
+                + "pub fn twice(x: int): int {\n    return x * 2;\n}\n"),
+            ("src/alone.lyr", "//! A module.\n//!\n//! ```lyric\n//! let _ = 1;\n//! ```\n\npub fn one(): int {\n    return 1;\n}\n"));
+        var (exit, output, error) = Run("test", "-C", dir, "-f", "doc: app.", "-v");
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("2 tests: 2 passed", output);
+        Assert.Contains("3 modules no chosen test reaches are not checked", error);
+        Assert.Contains("  app.alone", error);
+        Assert.DoesNotContain("  app.deep", error);
+    }
+
     [Fact]
     public void The_json_form_names_what_a_filtered_run_did_not_check()
     {

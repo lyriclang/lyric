@@ -70,7 +70,8 @@ public static partial class TestRun
         var chosen = tests.Where(t => Chosen(t.Name, filters)).ToList();
         var chosenDocs = run ? docs.Where(d => Chosen(d.Name, filters)).ToList() : [];
         var chosenUnread = unread.Where(u => Chosen(u.Name, filters)).ToList();
-        if (scan is not null && filters.Count > 0) SayUnchecked(scan.Unreached(chosen), error);
+        // a doc-test is built here for this machine only, and what it imports is checked with it
+        if (scan is not null && filters.Count > 0) SayUnchecked(scan.Unreached(chosen, target.IsHost ? chosenDocs : []), error);
         if (chosen.Count == 0 && chosenDocs.Count == 0 && chosenUnread.Count == 0)
         {
             // the JSON form's count says it, with nothing run

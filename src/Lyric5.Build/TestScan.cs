@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Lyric.AST;
 using Lyric.Core;
 using Lyric.Parsing;
+using Lyric5.Doc;
 
 namespace Lyric5.Build;
 
@@ -25,12 +26,13 @@ internal sealed partial class TestScan
     /// module's in the order they are written.</summary>
     public IReadOnlyList<TestCase> Tests { get; }
 
-    /// <summary>The package's modules that importing those of <paramref name="tests"/> does not
-    /// load, in the order of their paths.</summary>
-    public IReadOnlyList<string> Unreached(IEnumerable<TestCase> tests)
+    /// <summary>The package's modules that neither importing those of <paramref name="tests"/> nor
+    /// the programs of <paramref name="docs"/> loads, in the order of their paths.</summary>
+    public IReadOnlyList<string> Unreached(IEnumerable<TestCase> tests, IEnumerable<DocTest>? docs = null)
     {
         var reached = new HashSet<string>(StringComparer.Ordinal);
         var open = new Stack<string>(tests.Select(t => t.Module));
+        foreach (var doc in docs ?? []) Imported(doc, open);
         while (open.TryPop(out var name))
         {
             if (!_modules.TryGetValue(name, out var module) || !reached.Add(name)) continue;
@@ -38,6 +40,19 @@ internal sealed partial class TestScan
                 Loaded(import, open);
         }
         return _modules.Keys.Where(m => !reached.Contains(m)).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The package's modules a doc-test's program imports. Its module is one of them only
+    /// where the program says so. A program that is to fail, is left out or does not parse vouches
+    /// for none.</summary>
+    private void Imported(DocTest doc, Stack<string> found)
+    {
+        if (doc.Snippet.Kind is SnippetKind.CompileFail or SnippetKind.Ignore) return;
+        var sources = new SourceManager();
+        var diagnostics = new DiagnosticEngine(sources);
+        var program = ParsedModule.Parse(sources, sources.AddVirtual(doc.Name, doc.Program), diagnostics).Ast;
+        if (diagnostics.HasErrors) return;
+        foreach (var import in program.Declarations.OfType<ImportDecl>()) Loaded(import, found);
     }
 
     /// <summary>The package's modules <paramref name="import"/> certainly loads. A name it takes
