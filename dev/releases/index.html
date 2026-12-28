@@ -349,6 +349,9 @@ was served.</p>
 initializer that does more than give its value — <code>let read = announced(answer);</code> — got <code>0</code> for
 <code>let answer = comptime (6 * 7);</code> where nothing else read <code>answer</code>.</p>
 </li>
+<li><p>A diagnostic of a doc test names the source file, line and column, where it named the
+generated module and counted from the start of the block (<a href="https://github.com/lyriclang/lyric/issues/860">#860</a>).</p>
+</li>
 <li><p>A <code>float32</code> constant written as arithmetic on literals had a silently wrong value where rounding at
 each step differs from rounding once: <code>16777216.0 + 1.0 + 1.0</code> was <code>16777218.0</code>, and the same sum
 computed at run time is <code>16777216.0</code>. It is rounded at each step now. A value such as <code>1.0 / 60.0</code>
