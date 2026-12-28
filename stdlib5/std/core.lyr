@@ -1,6 +1,7 @@
 //! The core of the standard library, bound in every module without an import.
 //!
-//! It holds the preamble ([panic], [assert], [Error], [Result], [Box], the ranges, [arrayOf]),
+//! It holds the preamble ([panic], [assert], [Error], [Result], [Box], the ranges),
+//! [arrayOf] — which is imported where it is used, `import std.core { arrayOf };` —,
 //! the attributes, the operator interfaces ([Equatable], [Ordered], [Hashable], [Index],
 //! [Display], [Debug], [Clone]), the number tower ([Num], [Integer], [Float]) with [Parse], the
 //! members of `string`, `char` and the arrays and views, the format language behind f-strings,

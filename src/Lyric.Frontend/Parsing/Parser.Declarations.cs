@@ -310,6 +310,10 @@ public sealed partial class Parser
                     return _buffer.Peek(2).TokenKind == TokenKind.LBrace
                         ? ParseExternBlock(isPublic, start, attributes)
                         : Attach(ParseExternDecl(isPublic, start), attributes, "an extern declaration");
+                // 'extern fn', the standard library's '@Foreign("lib") extern fn' among it: a
+                // program names the ABI. Read as 'extern "C"', said once.
+                if (AtContextual("extern") && _buffer.Peek(1).TokenKind == TokenKind.Fn)
+                    return ParseExternWithoutAbi(isPublic, start, attributes);
                 // 'opaque type X = int;' — contextual like 'type' itself: neither word is a
                 // keyword, so neither is taken from anyone's identifiers.
                 if (AtContextual("opaque") && PeekContextual(1, "type"))
@@ -563,6 +567,21 @@ public sealed partial class Parser
         return ParseFunctionDecl(isPublic, start, spec: spec);
     }
 
+    private Decl ParseExternWithoutAbi(VisibilityWord isPublic, Span start, AttributeNode[] attributes)
+    {
+        var kw = _buffer.Advance().Span; // 'extern'
+        var foreign = attributes.Any(a => a.Path is [.., "Foreign"]);
+        var written = foreign ? Span.Union(attributes[0].Span, kw) : kw;
+        _de.Report(new Diagnostic("LYR-PAR0025", Severity.Error, written,
+            "a function of a C library is declared 'extern \"C\" fn'"
+            + (foreign ? " — '@Foreign' is the standard library's own" : ""),
+            [DiagnosticNote.Suggest("name the ABI", new Replacement(written, "extern \"C\"",
+                foreign ? Applicability.NeedsReview : Applicability.Safe))]));
+        var spec = new ExternSpec("C", null, kw) { AbiSpan = kw };
+        var declaration = ParseFunctionDecl(isPublic, start, spec: spec);
+        return foreign ? declaration : Attach(declaration, attributes, "an extern declaration");
+    }
+
     /// <summary>The functions of an <c>extern</c> block after its first, which
     /// <see cref="ParseTopLevelDecl"/> returned; taken by the list it is read into.</summary>
     private readonly Queue<FunctionDecl> _blockMembers = new();
@@ -732,10 +751,10 @@ public sealed partial class Parser
         if (_buffer.Check(TokenKind.LBracket)) return ParseThrownList(keyword);
 
         var first = ParseType();
-        if (!_buffer.Check(TokenKind.Comma)) return new ThrowsClause([first], Span.Union(keyword, first.Span));
+        if (!_buffer.Check(TokenKind.Comma) && !_buffer.Check(TokenKind.Pipe)) return new ThrowsClause([first], Span.Union(keyword, first.Span));
 
         var types = new List<TypeNode> { first };
-        while (_buffer.Match(TokenKind.Comma)) types.Add(ParseType());
+        while (_buffer.Match(TokenKind.Comma) || _buffer.Match(TokenKind.Pipe)) types.Add(ParseType());
         var all = Span.Union(first.Span, types[^1].Span);
         var thrown = string.Join(", ", types.Select(t => _sm.Slice(t.Span).ToString()));
         _de.Report(new Diagnostic("LYR-PAR0049", Severity.Error, all,

@@ -259,6 +259,32 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         Assert.Equal(whole, carried);
     }
 
+    // The messages of an edit are published before the work after its check begins: a wait for the work that is asked in between must wait for the
+    // check first. The publication is held here, so that the order is the one that was seen once under load.
+    [Fact]
+    public async Task The_wait_for_what_is_said_after_the_check_waits_for_the_check_of_the_edit_first()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var edited = Main0.Replace("    return f(p);", "    let zz = 1;\n    return f(p);");
+        var documents = new DocumentStore();
+        var published = new List<PublishDiagnosticsParams>();
+        var held = false;
+        using var service = new AnalysisService(documents, (p, _) => { lock (published) published.Add(p); return Task.CompletedTask; },
+            (_, _, _) => Task.CompletedTask, TimeSpan.Zero)
+        {
+            CarryModels = true, CarryBudget = TimeSpan.MaxValue,
+            InPlaceStage = (stage, _) => { if (stage == "published" && held) Thread.Sleep(1500); },
+        };
+        await Open(service, documents, lib, Lib0, limit.Token);
+        await Open(service, documents, main, Main0, limit.Token);
+        held = true;
+        await Edit(service, documents, main, 2, edited, limit.Token);
+        await service.TailOf(main).WaitAsync(limit.Token);
+        lock (published)
+            Assert.Contains(published.Last(p => p.Version == 2 && p.Uri == DocumentUri.FromFilePath(main)).Diagnostics, d => d.Message.Contains("zz"));
+    }
+
     [Fact]
     public async Task The_next_edit_withdraws_what_is_said_after_the_check_of_the_one_before()
     {
@@ -433,6 +459,24 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
     {
         // the site fails in the text before and after: what the editor says of the edit is what a fresh check says, the warning too
         string[] texts = [Failing, Failing + "// a comment\n", Failing.Replace("comptime boom(0)", "comptime boom(1)"), Failing + "// again\n"];
+        for (var n = 1; n <= texts.Length; n++)
+        {
+            var part = texts.Take(n).ToArray();
+            var carried = await Said(true, part);
+            var fresh = await Said(false, part.TakeLast(1).ToArray());
+            output.WriteLine("after " + n + " texts:\n carried: " + string.Join(" | ", carried) + "\n fresh:   " + string.Join(" | ", fresh));
+            Assert.Equal(fresh, carried);
+        }
+    }
+
+    // the warning of the checker stands where the check has an error: a build says it filtered by the allows, the second arm of the allowed function not at all
+    private const string Allowed = "import app.util { P, f };\n@Allow(\"LYR-SEM0112\")\nfn quiet(x: int): int {\n    return match (x) { _ => 1, 2 => 2 };\n}\nfn loud(x: int): int {\n    return match (x) { _ => 1, 2 => 2 };\n}\nfn main(): int {\n    let n: int = \"text\";\n    let p = P { x = 1 };\n    return f(p);\n}\n";
+
+    [Fact]
+    public async Task A_program_with_an_error_says_its_warnings_as_a_fresh_check_does_what_an_allow_takes_back_included()
+    {
+        // the program has an error before and after every edit: the warnings of the whole check are filtered by the allows and the levels as a build says them
+        string[] texts = [Allowed, Allowed + "// a comment\n", Allowed + "// a comment\n// another\n"];
         for (var n = 1; n <= texts.Length; n++)
         {
             var part = texts.Take(n).ToArray();

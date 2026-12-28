@@ -39,6 +39,11 @@ namespace Lyric.Ir;
 /// the right file, but the frame it names is the caller's — the same trade every optimizing
 /// compiler makes, and the cheaper half of inline debug info.</para>
 ///
+/// <para>A function of the standard library spliced into the program's own takes the CALL'S span
+/// instead: a trace would otherwise name the program's function at a line of the library, where
+/// the program's reader has nothing to look up — an assertion's place is where it is
+/// written.</para>
+///
 /// <para>The pass relies on definite assignment: a callee local is written before it is read, so
 /// reusing its caller slot across loop iterations cannot expose a stale value. The sema
 /// guarantees that for written code; the lowering's synthetic locals hold it by construction.</para>
@@ -102,6 +107,11 @@ internal static class Inliner
 
         return changed;
     }
+
+    /// <summary>Whether a function is the standard library's: <c>std</c> is its root and no
+    /// program's.</summary>
+    private static bool IsStandard(IrFunction function) =>
+        function.Name.StartsWith("std.", StringComparison.Ordinal);
 
     /// <summary>The caller's local a value method's receiver argument loads, where that load stands
     /// in the same block before the call; <c>null</c> otherwise.</summary>
@@ -196,27 +206,32 @@ internal static class Inliner
         LocalId MapLocal(LocalId id) => locals[id.Value];
         BlockId MapBlock(BlockId id) => new(blockBase + id.Value);
 
+        var atCall = IsStandard(callee) && !IsStandard(caller);
+        Span Placed(Span own) => atCall ? call.Span : own;
+
         foreach (var source in callee.Blocks)
         {
             var insts = new List<IrOp>(source.Insts.Count);
-            foreach (var op in source.Insts) insts.Add(IrShape.Rewrite(op, MapTemp, MapLocal));
+            foreach (var op in source.Insts)
+                insts.Add(IrShape.Rewrite(op, MapTemp, MapLocal) with { Span = Placed(op.Span) });
 
             var copy = new IrBlock(MapBlock(source.Id), insts);
             switch (source.Terminator)
             {
                 case Return { Value: { } value } r when resultLocal is { } result:
-                    insts.Add(new StoreLocal(result, MapTemp(value), r.Span));
-                    copy.Terminator = new Branch(continuationId, r.Span);
+                    insts.Add(new StoreLocal(result, MapTemp(value), Placed(r.Span)));
+                    copy.Terminator = new Branch(continuationId, Placed(r.Span));
                     break;
 
                 // A discarded result (dest is null) is dropped here, exactly as the call
                 // dropped it; a void return carries nothing.
                 case Return r:
-                    copy.Terminator = new Branch(continuationId, r.Span);
+                    copy.Terminator = new Branch(continuationId, Placed(r.Span));
                     break;
 
                 case { } terminator:
-                    copy.Terminator = IrShape.Rewrite(terminator, MapTemp, MapBlock);
+                    copy.Terminator = IrShape.Rewrite(terminator, MapTemp, MapBlock)
+                        with { Span = Placed(terminator.Span) };
                     break;
 
                 default:

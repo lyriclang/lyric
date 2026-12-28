@@ -27,8 +27,13 @@ public static class NamingConvention
     public static bool Conforms(string name, NameForm form) => form == NameForm.Pascal ? Pascal(name) : Camel(name);
 
     /// <summary>The name in the form: <paramref name="name"/> itself where it already follows it.</summary>
-    public static string Suggest(string name, NameForm form) =>
-        Conforms(name, form) ? name : form == NameForm.Pascal ? ToPascal(name) : ToCamel(name);
+    public static string Suggest(string name, NameForm form)
+    {
+        if (Conforms(name, form)) return name;
+        var better = form == NameForm.Pascal ? ToPascal(name) : ToCamel(name);
+        // 'as_' would be 'as': a keyword is no name, and there is nothing to offer then
+        return Lexing.Lexer.IsKeyword(better) ? name : better;
+    }
 
     private static string Bare(string name) => name.TrimStart('_');
 

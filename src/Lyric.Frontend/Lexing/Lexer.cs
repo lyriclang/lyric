@@ -89,6 +89,9 @@ public sealed class Lexer
 
     #endregion
 
+    /// <summary>Whether a word is a keyword, which no name may be.</summary>
+    internal static bool IsKeyword(string word) => Keywords.ContainsKey(word);
+
     private static readonly Dictionary<string, TokenKind> Keywords = new()
     {
         { "module", TokenKind.Module },
@@ -818,7 +821,7 @@ public sealed class Lexer
         }
     }
 
-    private void ConsumeEscapeSequence(bool inBytes = false)
+    private void ConsumeEscapeSequence(bool inBytes = false, bool inFString = false)
     {
         _pos++; //Consume '\'
         if (Current is '\0' or '\n') return;
@@ -848,8 +851,13 @@ public sealed class Lexer
                 var width = char.IsHighSurrogate(Current) && char.IsLowSurrogate(PeekAt(1)) ? 2 : 1;
                 var esc = _source.Substring(_pos, width);
                 var message = $"invalid escape sequence '\\{esc}'";
-                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error,
-                    new Span(_file, _pos - 1, _pos + width), message));
+                var span = new Span(_file, _pos - 1, _pos + width);
+                DiagnosticNote[]? notes = esc is not ("{" or "}") ? null
+                    : inFString ? [DiagnosticNote.Suggest($"write '{esc}{esc}' for a brace in an f-string",
+                        new Replacement(span, esc + esc, Applicability.NeedsReview))]
+                    : [DiagnosticNote.Suggest("a brace needs no escape",
+                        new Replacement(span, esc, Applicability.NeedsReview))];
+                _diagnostics.Report(new Diagnostic("LYR-LEX0007", Severity.Error, span, message, notes));
                 _pos += width;
                 return;
         }
@@ -989,7 +997,7 @@ public sealed class Lexer
                 if (PeekAt(1) == '{') { _pos += 2; continue; }
                 break;
             }
-            if (Current == '\\' && !raw) ConsumeEscapeSequence();
+            if (Current == '\\' && !raw) ConsumeEscapeSequence(inFString: true);
             else _pos++;
         }
 

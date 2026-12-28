@@ -826,7 +826,13 @@ public static class SourceCompiler
         // what the last run's sites said is taken back first: an error of it left standing would end the warning passes at once
         diagnostics.TakeBackLayer(TailLayer);
         if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
-        if (diagnostics.HasErrors) return "the program has errors";
+        if (diagnostics.HasErrors)
+        {
+            // what a build that stops at the check says: its warnings as the allows and the levels leave them
+            LintFilter.Apply(model.Compilation, model.Types, diagnostics, StringFieldsOf(model.Types, null), options.LintLevels, options.RootPackage, options.WarnDeps,
+                Written(options, sources), complete: false);
+            return "the program has errors";
+        }
         var embed = EmbedReaderFor(sources, options);
         var times = new PhaseClock();
         Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = false }, seed?.Std, null, times, embed);

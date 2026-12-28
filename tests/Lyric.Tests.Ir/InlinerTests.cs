@@ -212,4 +212,23 @@ public class InlinerTests
         var multiply = Ops(Main(module)).OfType<BinOp>().Single(b => b.Kind == IrBinKind.Mul);
         Assert.Equal(source.IndexOf("n * 2", StringComparison.Ordinal), multiply.Span.Start);
     }
+
+    [Fact]
+    public void A_spliced_function_of_the_standard_library_takes_the_calls_place()
+    {
+        const string source = """
+            import std.test { assertEq };
+            fn main(): int { assertEq(1, 2); return 0; }
+            """;
+        var module = Optimized(source);
+        var main = Main(module);
+
+        // A trace names main: it has to name a line of main's file with it.
+        Assert.DoesNotContain(Ops(main).OfType<Call>(),
+            c => module.Functions[c.Target.Value].Name.StartsWith("std.test.assertEq", StringComparison.Ordinal));
+        var file = Ops(main).First().Span.File;
+        // a default argument is a constant written where the parameter is; a constant is in no trace
+        Assert.All(Ops(main).Where(op => op is not Const), op => Assert.Equal(file, op.Span.File));
+        Assert.All(main.Blocks, block => Assert.Equal(file, block.Terminator!.Span.File));
+    }
 }

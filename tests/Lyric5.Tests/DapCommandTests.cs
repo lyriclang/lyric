@@ -41,7 +41,8 @@ public class DapCommandTests
             start.Environment["LLDBDAP_LOG"] = _log;
             foreach (var (name, value) in environment) start.Environment[name] = value;
             _process = Process.Start(start)!;
-            _ = Task.Run(Read);
+            // a thread of its own: the loop blocks, and on a loaded runner a pool thread may come late
+            new Thread(Read) { IsBackground = true }.Start();
         }
 
         public int Send(string command, JsonObject? arguments = null)
@@ -374,6 +375,38 @@ public class DapCommandTests
         var answer = dap.Response(dap.Send("initialize", new JsonObject { ["adapterID"] = "lyric" }));
         Assert.False((bool?)answer["success"]);
         Assert.Equal($"lldb-dap at '{standIn}' ended (exit 3)", (string?)answer["message"]);
+        Assert.NotNull(dap.Until(m => (string?)m["event"] == "terminated", "the end of the session"));
+    }
+
+    /// <summary>
+    /// A read of lldb-dap's output that THROWS — a header that is none, or a message cut off —
+    /// ends the session like the end of the output does: the open request is answered with why and
+    /// the editor is told the session is over. A stand-in that writes either after 0.8 s: the first
+    /// stays running and is stopped, the second exits with 3.
+    /// </summary>
+    [Theory]
+    [InlineData("nonsense\\n", 60000)]
+    [InlineData("Content-Length: 100\\n\\nabc", 0)]
+    public void An_lldb_dap_whose_output_cannot_be_read_is_said_and_the_session_ended(string written, int stays)
+    {
+        var dir = TestDirectories.Fresh("lyric5-dap-unread-");
+        var source = Path.Combine(dir, "unread.c");
+        File.WriteAllText(source, "#include <stdio.h>\n#ifdef _WIN32\n#include <windows.h>\n#define lyr_sleep(ms) Sleep(ms)\n"
+            + "#else\n#include <unistd.h>\n#define lyr_sleep(ms) usleep((ms) * 1000)\n#endif\n"
+            + "int main(void) {\n    lyr_sleep(800);\n    fputs(\"" + written + "\", stdout);\n    fflush(stdout);\n"
+            + "    lyr_sleep(" + stays + ");\n    return 3;\n}\n");
+        var compiler = Lyric5.Toolchain.CCompiler.Locate() ?? throw new InvalidOperationException("no C compiler");
+        var standIn = Path.Combine(dir, "lldb-dap" + Lyric5.Toolchain.Target.Host.ExecutableSuffix);
+        string[] compile = [source, "-o", standIn];
+        var built = Lyric5.Toolchain.ProcessRunner.Run(compiler.Path, compiler.Kind == Lyric5.Toolchain.CCompilerKind.Zig ? ["cc", .. compile] : compile, TimeSpan.FromMinutes(10));
+        Assert.True(built.ExitCode == 0, built.Stderr);
+
+        using var dap = new Session(("LYRIC_LLDB_DAP", standIn));
+        var answer = dap.Response(dap.Send("initialize", new JsonObject { ["adapterID"] = "lyric" }));
+        Assert.False((bool?)answer["success"]);
+        var why = (string)answer["message"]!;
+        if (stays == 0) Assert.Equal($"lldb-dap at '{standIn}' ended (exit 3)", why);
+        else Assert.StartsWith($"lldb-dap at '{standIn}' could not be read and was stopped: ", why);
         Assert.NotNull(dap.Until(m => (string?)m["event"] == "terminated", "the end of the session"));
     }
 }

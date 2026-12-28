@@ -1,0 +1,147 @@
+using Lyric.Core;
+using Lyric.Parsing;
+using Lyric.Resolver;
+using Lyric.Sema;
+using Xunit;
+
+namespace Lyric.Tests.Sema;
+
+/// <summary>
+/// What another language writes, or a near miss of Lyric's own spelling: one message at the place,
+/// which says how it is written, and nothing that follows from it.
+/// </summary>
+public class OtherSpellingTests
+{
+    private static DiagnosticEngine Check(string source)
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        var comp = new Compilation(sm, de) { ModuleLoader = Library.Loader(sm, de) };
+        var id = sm.AddVirtual("test.lyr", source);
+        comp.AddModule(new Parser(sm, id, de).ParseModule());
+        var binding = comp.Resolve();
+        Semantics.Analyze(comp, binding, de);
+        return de;
+    }
+
+    /// <summary>The one error of a program, with everything that would follow from it held back.</summary>
+    private static Diagnostic OnlyError(string source)
+    {
+        var de = Check(source);
+        return Assert.Single(de.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    private static string? Written(Diagnostic diagnostic) =>
+        diagnostic.Notes?.Select(n => n.Fix?.Text).FirstOrDefault(t => t is not null);
+
+    private const string Errors = """
+        class EA :: [Error] { pub fn message(): string { return "a"; } }
+        class EB :: [Error] { pub fn message(): string { return "b"; } }
+
+        """;
+
+    [Theory]
+    [InlineData("fn f(n: int): int throws EA | EB { if (n == 0) { throw EA {}; } return n; }")]
+    [InlineData("fn f() { try { throw EA {}; } catch (e: EA | EB) { } }")]
+    public void Types_joined_by_a_bar_are_told_to_be_a_list(string program)
+    {
+        var error = OnlyError(Errors + program);
+        Assert.Equal("LYR-PAR0049", error.Code);
+        Assert.Contains("[EA, EB]", error.Message);
+    }
+
+    [Theory]
+    [InlineData("let size = 4; let b: int[size] = [0] * size;")]
+    [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;")]
+    public void A_name_as_an_array_length_is_one_message(string statement)
+    {
+        var error = OnlyError("fn f() { " + statement + " }");
+        Assert.Equal("LYR-PAR0043", error.Code);
+    }
+
+    [Theory]
+    [InlineData("[uint8; 47]", "uint8[47]")]
+    [InlineData("[?int; 3]", "(?int)[3]")]
+    [InlineData("[[uint8; 2]; 3]", null)]
+    public void An_array_written_with_a_semicolon_is_told_its_type(string type, string? written)
+    {
+        var de = Check("struct Box { pub var a: " + type + ", }");
+        var errors = de.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.All(errors, e => Assert.Equal("LYR-PAR0011", e.Code));
+        if (written is null) return;
+        Assert.Equal(written, Written(Assert.Single(errors)));
+    }
+
+    [Theory]
+    [InlineData("x as float < 0.01 && x > 0.5", "(x as float)")]
+    [InlineData("x as float < y", "(x as float)")]
+    [InlineData("n as int8 < 3", "(n as int8)")]
+    public void A_comparison_behind_a_cast_is_told_its_parentheses(string condition, string written)
+    {
+        var error = OnlyError("fn f(x: float32, y: float, n: int) { if (" + condition + ") { } }");
+        Assert.Equal("LYR-PAR0011", error.Code);
+        Assert.Equal(written, Written(error));
+    }
+
+    [Fact]
+    public void A_cast_to_a_generic_type_keeps_its_arguments()
+    {
+        var de = Check("struct Cell<T> { var v: T }\nfn f(c: Cell<int>) { let _ = c as Cell<int>; }");
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-PAR0011");
+    }
+
+    [Theory]
+    [InlineData("try! { g(); g(); }")]
+    [InlineData("try? { g(); }")]
+    [InlineData("let a = try! { g(); };")]
+    public void A_block_behind_try_is_one_message(string statement)
+    {
+        var error = OnlyError(Errors + "fn g() throws EA { throw EA {}; }\nfn f() { " + statement + " }");
+        Assert.Equal("LYR-PAR0002", error.Code);
+        Assert.Contains("before each call", error.Message);
+    }
+
+    private const string Variant = "enum E { M { x: int, y: int }, N }\n";
+
+    [Theory]
+    [InlineData("1 => { let w = 2; E.M { x = w, y = 1 } }")]
+    [InlineData("1 => { E.M { x = 1, y = 2 } }")]
+    public void A_variant_with_fields_in_a_blocks_last_place_is_told_its_parentheses(string arm)
+    {
+        var error = OnlyError(Variant + "fn g(k: int): E { return match (k) { " + arm + ", _ => E.N, }; }");
+        Assert.Equal("LYR-PAR0055", error.Code);
+        Assert.StartsWith("(E.M {", Written(error));
+    }
+
+    [Fact]
+    public void A_members_trailing_block_stays_one()
+    {
+        var de = Check("""
+            class Box { pub var total: int = 0
+                pub fn run(block: fn(int) -> void) { block(1); }
+            }
+            fn f(b: Box) { b.run { b.total = it; }; b.run { total, _ => b.total = total; }; }
+            """);
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-PAR0055");
+    }
+
+    [Theory]
+    [InlineData("@Foreign(\"lyrrt\") extern fn lyr_count(): int;")]
+    [InlineData("extern fn lyr_count(): int;")]
+    public void An_extern_function_without_an_abi_is_told_to_name_it(string declaration)
+    {
+        var error = OnlyError(declaration + "\nfn main(): void { }");
+        Assert.Equal("LYR-PAR0025", error.Code);
+        Assert.Contains("extern \"C\" fn", error.Message);
+    }
+
+    [Theory]
+    [InlineData("f\"import m \\{ {a} \\};\"", "{{")]
+    [InlineData("\"a \\{ b\"", "{")]
+    public void A_brace_behind_a_backslash_is_told_how_a_brace_is_written(string literal, string written)
+    {
+        var de = Check("fn f(a: int) { let _ = " + literal + "; }");
+        var first = de.Diagnostics.First(d => d.Code == "LYR-LEX0007");
+        Assert.Equal(written, Written(first));
+    }
+}
