@@ -288,6 +288,15 @@ second copy of every object in its global cache.</p>
 </li>
 <li><p><strong>An edit of <code>pub import</code> is checked whole:</strong> an edit that changes which modules a module passes on with <code>pub import</code> was taken in place in the editor and left the importers' names as they were; the program is now checked whole for it.</p>
 </li>
+<li><p><strong><code>lyric check</code> checks a package's library beside its programs:</strong> with <code>src/lib.lyr</code>, every module
+under <code>src/</code> is checked. It was green while a module no program imports did not compile.</p>
+</li>
+<li><p><strong>A <code>[[bin]]</code> named like the package that enters at <code>src/main.lyr</code></strong> is that program written out,
+not a second one of its name.</p>
+</li>
+<li><p><strong>A doc link uses the import it names:</strong> an import only <code>[Name]</code> in a comment uses is no longer
+reported as never used (<code>LYR-SEM0072</code>).</p>
+</li>
 <li><p>A <code>match</code> arm written <code>=&gt; throw</code>, or one that only panics, no longer counts as a path on which the
 function returns no value.</p>
 </li>

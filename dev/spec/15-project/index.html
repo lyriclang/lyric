@@ -80,7 +80,9 @@ selector that names nothing, or stands in two of them, is refused (<code>LYR-PKG
 (<a href="../../spec/14-cli/">14 §1.2</a>), and each <code>[[bin]]</code>: <code>name = &quot;tool&quot;</code> — a lowercase letter, then
 letters, digits, <code>_</code> and <code>-</code> —, its binary's, and <code>entry = &quot;src/tool.lyr&quot;</code>, a module of the
 package under <code>src/</code> (<code>LYR-PKG0002</code>, as for an entry that is no file and for two programs of
-one name; another key is <code>LYR-PKG0003</code>). Without any program, the package is a library (P2).
+one name; another key is <code>LYR-PKG0003</code>). Without any program, the package is a library (P2). A
+<code>[[bin]]</code> whose name is the package's and whose entry is <code>src/main.lyr</code> is that program,
+written out: it adds none. Written twice, it is two programs of one name (<code>LYR-PKG0002</code>).
 A package's <strong>root module</strong> is its <code>src/lib.lyr</code> (<a href="../../spec/04-modules/">04 §2</a> rule 1a), what
 <code>import geo { … }</code> names; it is no program, and a package may hold both.
 <code>lyric build</code> builds every program; <code>run</code> and <code>--emit</code> the one <code>--bin</code> names, else
@@ -104,7 +106,7 @@ is refused (<code>LYR-PKG0002</code>).</li>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/4ff4630616746be6833cfd9f325d1d87beed777d/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/6423fca95e2b7b5c86881f912afdd63f302bb5d4/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
