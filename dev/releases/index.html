@@ -286,6 +286,8 @@ while the model changes; they are said after the edit, and a warning that stands
 14 days, and past 4 GB what was used longest ago (never what was used in the last two days); what it used itself stays. zig no longer keeps a
 second copy of every object in its global cache.</p>
 </li>
+<li><p><strong>An edit of <code>pub import</code> is checked whole:</strong> an edit that changes which modules a module passes on with <code>pub import</code> was taken in place in the editor and left the importers' names as they were; the program is now checked whole for it.</p>
+</li>
 <li><p>A <code>match</code> arm written <code>=&gt; throw</code>, or one that only panics, no longer counts as a path on which the
 function returns no value.</p>
 </li>
