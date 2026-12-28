@@ -35,6 +35,10 @@
 //! [RawList.asPtr] gives the pointer itself. Reading through it needs `unsafe`, checks no bounds
 //! and takes no loan: the pointer dangles after `close`, after a `push` that grew the list, and
 //! after an arena's `reset`.
+//!
+//! A struct that is read or written through that pointer where its type is named — `p[i].x`,
+//! `p.read()` — needs `@Layout(C)`, as any struct behind a raw pointer does. The owners
+//! themselves take a struct without it.
 import std.core { Closeable, sizeOf, alignOf };
 import std.ffi { Ptr, alloc, free, copyBytes };
 import std.task { atomicLoad, atomicStore, atomicCompareAndSet, atomicFetchAndAdd };
