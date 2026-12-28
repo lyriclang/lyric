@@ -232,6 +232,20 @@ public class ProgramTests
         Assert.Single(error.Split('\n'), line => line.Contains("LYR-SEM0071"));
     }
 
+    /// <summary>An error of a module that two programs and the library share is said once.</summary>
+    [Fact]
+    public void A_check_says_a_shared_error_once()
+    {
+        var uses = "import app.shared { two };\n\nfn main(): void {\n    let _ = two();\n}\n";
+        var dir = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"other\"\nentry = \"src/other.lyr\"\n"),
+            ("src/shared.lyr", "/// Two.\npub fn two(): int {\n    return \"no\";\n}\n"),
+            ("src/main.lyr", uses), ("src/other.lyr", uses),
+            ("src/lib.lyr", "import app.shared { two };\n\n/// Four.\npub fn four(): int {\n    return two() * 2;\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.Equal(1, exit);
+        Assert.Single(error.Split('\n'), line => line.Contains("error[LYR-"));
+    }
+
     /// <summary>A name only a doc link uses is used: <c>lyric doc</c> follows the link through the
     /// import. An import no code and no link names still is not.</summary>
     [Fact]
