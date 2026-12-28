@@ -1,0 +1,43 @@
+// Raw memory with an owner: std.raw, a preview. Arrays, lists and arenas in C's heap, which the
+// collector neither scans nor frees, and which `using let` gives back.
+import std.io { println };
+import std.raw { Arena, RawList };
+
+struct Particle { var x: float, var y: float, var dx: float, var dy: float, var age: int }
+
+fn main(): void {
+    using let particles = RawList<Particle>.new();
+    for (i in 0..1000) {
+        particles.push(Particle { x = i as float, y = 0.0, dx = 1.0, dy = 0.5, age = 0 });
+    }
+
+    // every element as a place: one loan for the whole run, no copy
+    for (_ in 0..100) {
+        particles.forEach { &p => {
+            p.x += p.dx;
+            p.y += p.dy;
+            p.age += 1;
+        } };
+    }
+
+    // one element, changed where it lies
+    particles.update(0) { &p => p.age = 0; };
+    let first = particles.get(0);
+    println(f"first: x {first.x}, y {first.y}, age {first.age}");
+
+    // memory for one round of work, given back in one step
+    using let scratch = Arena.new();
+    var total = 0;
+    for (round in 0..3) {
+        {
+            using let squares = scratch.array<int>(100);
+            for (i in 0..squares.length()) {
+                squares.set(i, (i + round) * (i + round));
+            }
+            squares.forEach { &n => total += n; };
+        }
+        // every array of the arena is closed, so it may start over
+        scratch.reset();
+    }
+    println(f"total: {total}");
+}

@@ -1,0 +1,344 @@
+// std.raw: arrays, lists and arenas in C's heap, and the loans that keep their memory where a
+// body reads it.
+import std.raw { Arena, RawArray, RawList };
+import std.core { alignOf };
+import std.test { assertEq, assertNull, assertPanics, assertThrows, assertTrue };
+import std.thread { Thread };
+
+struct Point { var x: float, var y: float }
+
+struct Nothing { }
+
+enum Shade { Dark, Light }
+
+struct Mixed { var flag: bool, var n: int32, var wide: float, var shade: Shade, var pair: (int8, int) }
+
+struct Stop :: [Error] {
+    fn message(): string {
+        return "stop";
+    }
+}
+
+fn stop(): void throws Stop {
+    throw Stop { };
+}
+
+@Test
+fn aListGrowsAndKeepsItsValues(): void {
+    using let l = RawList<int>.new();
+    for (i in 0..1000) {
+        l.push(i);
+    }
+    assertEq(l.length(), 1000);
+    var sum = 0;
+    l.forEach { &n => sum += n; };
+    assertEq(sum, 499500);
+    assertEq(l.get(999), 999);
+    l.set(999, -1);
+    assertEq(l.pop() ?? 0, -1);
+    assertEq(l.length(), 999);
+}
+
+@Test
+fn anEmptyListPopsNothing(): void {
+    using let l = RawList<int>.new();
+    assertNull(l.pop());
+}
+
+@Test
+fn placesAreWrittenThrough(): void {
+    using let l = RawList<Point>.new();
+    l.push(Point { x = 1.0, y = 2.0 });
+    let seen = l.update(0) { &p => {
+        p.x += 10.0;
+        return p.x;
+    } };
+    assertEq(seen, 11.0);
+    l.forEach { &p => p.y = p.x * 2.0; };
+    assertEq(l.get(0).y, 22.0);
+}
+
+@Test
+fn everyKindOfPlainValueIsKept(): void {
+    using let a = RawArray<Mixed>.new(3);
+    assertTrue(!a.get(1).flag);
+    a.set(1, Mixed { flag = true, n = 7, wide = 0.5, shade = Shade.Light, pair = (-3, 9) });
+    let back = a.get(1);
+    assertEq(back.n as int, 7);
+    assertEq(back.wide, 0.5);
+    assertTrue(match (back.shade) { .Light => true, _ => false });
+    assertEq(back.pair.1, 9);
+    assertTrue(match (a.get(0).shade) { .Dark => true, _ => false });
+}
+
+@Test
+fn indicesOutOfRangePanicAndLeaveNoLoan(): void {
+    using let l = RawList<int>.new();
+    l.push(1);
+    assertPanics(() => {
+        let _ = l.get(1);
+    });
+    assertPanics(() => {
+        l.set(-1, 0);
+    });
+    assertPanics(() => {
+        l.update(5) { &n => n = 0; };
+    });
+    l.push(2);
+    assertEq(l.length(), 2);
+}
+
+@Test
+fn aBodyCannotChangeTheLengthOrClose(): void {
+    let l = RawList<int>.new();
+    l.push(1);
+    assertPanics(() => {
+        l.forEach { &n => l.push(n); };
+    });
+    // the panic ran no defer: the list stays on loan
+    assertEq(l.get(0), 1);
+    assertPanics(() => {
+        l.push(2);
+    });
+    assertPanics(() => {
+        l.close();
+    });
+    let m = RawList<int>.new();
+    m.push(1);
+    assertPanics(() => {
+        m.update(0) { &n => m.close(); };
+    });
+    assertPanics(() => {
+        m.close();
+    });
+    let k = RawList<int>.new();
+    k.push(1);
+    assertPanics(() => {
+        k.forEach { &n => {
+            let _ = k.pop();
+        } };
+    });
+}
+
+@Test
+fn aBodyThatPanicsLeavesTheLoanOpen(): void {
+    let a = RawArray<int>.new(2);
+    assertPanics(() => {
+        a.forEach { &n => panic("in the body"); };
+    });
+    a.set(0, 5);
+    assertEq(a.get(0), 5);
+    assertPanics(() => {
+        a.close();
+    });
+    let b = RawArray<int>.new(2);
+    assertPanics(() => {
+        b.update(0) { &n => panic("in the body"); };
+    });
+    assertPanics(() => {
+        b.close();
+    });
+}
+
+@Test
+fn aBodyThatThrowsGivesItsLoanBack(): void {
+    let l = RawList<int>.new();
+    l.push(1);
+    assertThrows(() => {
+        try l.forEach { &n => try stop(); };
+    });
+    assertThrows(() => {
+        try l.update(0) { &n => try stop(); };
+    });
+    l.push(2);
+    l.close();
+}
+
+@Test
+fn whatIsClosedIsReadNoMore(): void {
+    let l = RawList<int>.new();
+    l.push(1);
+    l.close();
+    l.close();
+    assertEq(l.length(), 0);
+    assertPanics(() => {
+        let _ = l.get(0);
+    });
+    assertPanics(() => {
+        l.set(0, 1);
+    });
+    assertPanics(() => {
+        l.push(1);
+    });
+    assertPanics(() => {
+        let _ = l.pop();
+    });
+    assertPanics(() => {
+        l.forEach { &n => n = 0; };
+    });
+    assertPanics(() => {
+        l.update(0) { &n => n = 0; };
+    });
+    assertPanics(() => {
+        let _ = l.asPtr();
+    });
+    let a = RawArray<int>.new(4);
+    a.close();
+    a.close();
+    assertPanics(() => {
+        let _ = a.get(0);
+    });
+}
+
+@Test
+fn anArenaIsOnLoanWhileAnArrayIsOpen(): void {
+    let arena = Arena.new(128);
+    let a = arena.array<int>(4);
+    let b = arena.array<int>(4);
+    assertEq(arena.openArrays(), 2);
+    assertPanics(() => {
+        arena.reset();
+    });
+    assertPanics(() => {
+        arena.close();
+    });
+    a.set(3, 1);
+    b.set(0, 2);
+    assertEq(a.get(3), 1);
+    assertEq(b.get(0), 2);
+    a.close();
+    b.close();
+    b.close();
+    assertEq(arena.openArrays(), 0);
+    arena.reset();
+    let c = arena.array<int>(4);
+    assertEq(c.get(3), 0);
+    c.close();
+    arena.close();
+    arena.close();
+    assertPanics(() => {
+        let _ = arena.array<int>(1);
+    });
+    assertPanics(() => {
+        arena.reset();
+    });
+    assertPanics(() => {
+        let _ = c.get(0);
+    });
+}
+
+@Test
+fn anArenaTakesMoreThanItsRoom(): void {
+    using let arena = Arena.new(64);
+    using let small = arena.array<int>(2);
+    using let large = arena.array<int>(10000);
+    using let after = arena.array<int>(2);
+    small.set(1, 1);
+    large.set(9999, 2);
+    after.set(0, 3);
+    assertEq(small.get(1) + large.get(9999) + after.get(0), 6);
+}
+
+@Test
+fn anArenaResetAfterGrowingGivesZeros(): void {
+    using let arena = Arena.new(64);
+    for (round in 0..3) {
+        let a = arena.array<int>(1000);
+        assertEq(a.get(999), 0);
+        a.set(999, 5);
+        a.close();
+        arena.reset();
+    }
+}
+
+@Test
+fn anArenaAddressIsAlignedForItsType(): void {
+    using let arena = Arena.new(256);
+    for (i in 0..20) {
+        using let odd = arena.array<uint8>(i % 3 + 1);
+        using let wide = arena.array<float>(2);
+        using let mixed = arena.array<Mixed>(1);
+        assertEq((wide.asPtr().address() as int) % alignOf<float>(), 0);
+        assertEq((mixed.asPtr().address() as int) % alignOf<Mixed>(), 0);
+    }
+}
+
+@Test
+fn elementsOfNoSizeAreCounted(): void {
+    using let l = RawList<Nothing>.new();
+    for (i in 0..100) {
+        l.push(Nothing { });
+    }
+    assertEq(l.length(), 100);
+    let _ = l.get(99);
+    using let a = RawArray<Nothing>.new(0);
+    assertEq(a.length(), 0);
+    using let arena = Arena.new(16);
+    using let n = arena.array<Nothing>(1000);
+    let _ = n.get(999);
+}
+
+@Test
+fn twoThreadsClosingFreeOnce(): void throws Error {
+    for (round in 0..100) {
+        let a = RawArray<int>.new(64);
+        let arena = Arena.new(64);
+        let b = arena.array<int>(8);
+        let other = Thread.spawn(() => {
+            a.close();
+            b.close();
+        });
+        a.close();
+        b.close();
+        try other.await();
+        assertEq(arena.openArrays(), 0);
+        arena.close();
+    }
+}
+
+@Test
+fn anotherThreadCannotCloseWhatABodyHolds(): void throws Error {
+    let a = RawArray<int>.new(8);
+    a.forEach { &n => {
+        let other = Thread.spawn(() => {
+            a.close();
+        });
+        let p = assertPanics(() => {
+            try other.await();
+        });
+        assertTrue(p.message.contains("loans are open"), p.message);
+        n = 1;
+    } };
+    assertEq(a.get(7), 1);
+    a.close();
+}
+
+@Test
+fn readersOnManyThreadsNeverSeeFreedMemory(): void throws Error {
+    for (round in 0..50) {
+        let l = RawList<int>.new();
+        for (_ in 0..64) {
+            l.push(7);
+        }
+        let reader = Thread.spawn(() => {
+            for (_ in 0..1000) {
+                if (l.length() == 0) {
+                    return;
+                }
+                let v = l.get(0);
+                if (v != 7) {
+                    panic("read memory that was freed");
+                }
+            }
+        });
+        // a panic of this close — the reader holds a loan — is the other side of the race
+        let closer = Thread.spawn(() => {
+            l.close();
+        });
+        while (!reader.isDone() || !closer.isDone()) { }
+        match (reader.status()) {
+            .Panicked(p) => assertTrue(!p.message.contains("freed"), p.message),
+            _ => { },
+        }
+    }
+}
