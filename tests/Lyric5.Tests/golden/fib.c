@@ -4,13 +4,13 @@
 #include <math.h>
 
 /* prototypes */
-static int64_t lyr_app_main_fib(int64_t n);
-static int64_t lyr_app_main_fibIter(int64_t n);
-LYR_NOINLINE int64_t lyr_app_main_main(void);
-void lyr__globals__9ee5f9b5(void);
+static int64_t lyr__app_main_fib(int64_t n);
+static int64_t lyr__app_main_fibIter(int64_t n);
+LYR_NOINLINE int64_t lyr__app_main_main(void);
+void lyr___globals__19ee5f9b5(void);
 
 #line 3 "programs/fib.lyr"
-static int64_t lyr_app_main_fib(int64_t n) {
+static int64_t lyr__app_main_fib(int64_t n) {
 #line 3
     LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0;
 #line 3
@@ -21,11 +21,11 @@ static int64_t lyr_app_main_fib(int64_t n) {
     LYR_NODEBUG int64_t t11 = 0; LYR_NODEBUG int64_t t12 = 0;
 #line 3
     bb0:; t0 = n; t1 = (int64_t)INT64_C(2); t2 = (uint8_t)(t0 < t1); if (t2) goto bb1; else goto bb2; bb1:; t3 = n; return t3;
-    bb2:; t4 = n; t5 = (int64_t)INT64_C(1); t6 = LYR_CHECKED_SUB(t4, t5); t7 = lyr_app_main_fib(t6); t8 = n; t9 = (int64_t)INT64_C(2); t10 = LYR_CHECKED_SUB(t8, t9); t11 = lyr_app_main_fib(t10); t12 = LYR_CHECKED_ADD(t7, t11); return t12;
+    bb2:; t4 = n; t5 = (int64_t)INT64_C(1); t6 = LYR_CHECKED_SUB(t4, t5); t7 = lyr__app_main_fib(t6); t8 = n; t9 = (int64_t)INT64_C(2); t10 = LYR_CHECKED_SUB(t8, t9); t11 = lyr__app_main_fib(t10); t12 = LYR_CHECKED_ADD(t7, t11); return t12;
 }
 
 #line 8 "programs/fib.lyr"
-static int64_t lyr_app_main_fibIter(int64_t n) {
+static int64_t lyr__app_main_fibIter(int64_t n) {
 #line 8
     int64_t a = 0; int64_t b = 0; LYR_NODEBUG int64_t l3__range0 = 0; LYR_NODEBUG int64_t l4__last1 = 0;
 #line 8
@@ -54,7 +54,7 @@ static int64_t lyr_app_main_fibIter(int64_t n) {
 }
 
 #line 19 "programs/fib.lyr"
-LYR_NOINLINE int64_t lyr_app_main_main(void) {
+LYR_NOINLINE int64_t lyr__app_main_main(void) {
 #line 19
     LYR_STACK_CHECK(); LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0; LYR_NODEBUG int64_t t2 = 0;
 #line 19
@@ -62,16 +62,16 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
 #line 19
     LYR_NODEBUG int64_t t7 = 0;
 #line 19
-    bb0:; t0 = (int64_t)INT64_C(10); t1 = lyr_app_main_fib(t0); t2 = (int64_t)INT64_C(10); t3 = lyr_app_main_fibIter(t2); t4 = (uint8_t)(t1 != t3); if (t4) goto bb1; else goto bb2; bb1:; t5 = (int64_t)INT64_C(1); return t5;
-    bb2:; t6 = (int64_t)INT64_C(10); t7 = lyr_app_main_fib(t6); return t7;
+    bb0:; t0 = (int64_t)INT64_C(10); t1 = lyr__app_main_fib(t0); t2 = (int64_t)INT64_C(10); t3 = lyr__app_main_fibIter(t2); t4 = (uint8_t)(t1 != t3); if (t4) goto bb1; else goto bb2; bb1:; t5 = (int64_t)INT64_C(1); return t5;
+    bb2:; t6 = (int64_t)INT64_C(10); t7 = lyr__app_main_fib(t6); return t7;
 }
 
-void lyr__globals__9ee5f9b5(void) {
+void lyr___globals__19ee5f9b5(void) {
     bb0:;
     return;
 }
 
 
 /* the program */
-static int64_t lyr_entry(void) { lyr__globals__9ee5f9b5(); return lyr_app_main_main(); }
+static int64_t lyr_entry(void) { lyr___globals__19ee5f9b5(); return lyr__app_main_main(); }
 int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }

@@ -4,11 +4,11 @@
 #include <math.h>
 
 /* prototypes */
-LYR_NOINLINE int64_t lyr_app_main_main(void);
-void lyr__globals__9ee5f9b5(void);
+LYR_NOINLINE int64_t lyr__app_main_main(void);
+void lyr___globals__19ee5f9b5(void);
 
 #line 4 "programs/count.lyr"
-LYR_NOINLINE int64_t lyr_app_main_main(void) {
+LYR_NOINLINE int64_t lyr__app_main_main(void) {
 #line 4
     int64_t total = 0; LYR_NODEBUG int64_t l1__range0 = 0; LYR_NODEBUG int64_t l2__last1 = 0; int64_t i = 0;
 #line 4
@@ -62,12 +62,12 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     goto bb10;
 }
 
-void lyr__globals__9ee5f9b5(void) {
+void lyr___globals__19ee5f9b5(void) {
     bb0:;
     return;
 }
 
 
 /* the program */
-static int64_t lyr_entry(void) { lyr__globals__9ee5f9b5(); return lyr_app_main_main(); }
+static int64_t lyr_entry(void) { lyr___globals__19ee5f9b5(); return lyr__app_main_main(); }
 int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }

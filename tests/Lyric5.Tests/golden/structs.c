@@ -16,12 +16,12 @@ struct lyr_ty_app_main_Segment {
 };
 
 /* prototypes */
-static lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx);
-LYR_NOINLINE int64_t lyr_app_main_main(void);
-void lyr__globals__9ee5f9b5(void);
+static lyr_ty_app_main_Point lyr__app_main_shift(lyr_ty_app_main_Point p, int64_t dx);
+LYR_NOINLINE int64_t lyr__app_main_main(void);
+void lyr___globals__19ee5f9b5(void);
 
 #line 7 "programs/structs.lyr"
-static lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t dx) {
+static lyr_ty_app_main_Point lyr__app_main_shift(lyr_ty_app_main_Point p, int64_t dx) {
 #line 7
     lyr_ty_app_main_Point q = {0}; LYR_NODEBUG lyr_ty_app_main_Point t1_s = {0};
 #line 7
@@ -39,7 +39,7 @@ static lyr_ty_app_main_Point lyr_app_main_shift(lyr_ty_app_main_Point p, int64_t
 }
 
 #line 13 "programs/structs.lyr"
-LYR_NOINLINE int64_t lyr_app_main_main(void) {
+LYR_NOINLINE int64_t lyr__app_main_main(void) {
 #line 13
     LYR_STACK_CHECK(); lyr_ty_app_main_Point p = {0}; lyr_ty_app_main_Segment s = {0};
 #line 13
@@ -72,18 +72,18 @@ LYR_NOINLINE int64_t lyr_app_main_main(void) {
     LYR_NODEBUG int64_t t26 = 0; LYR_NODEBUG int64_t t27 = 0;
 #line 13
     bb0:; t0 = (int64_t)INT64_C(1); t1 = (int64_t)INT64_C(2); t2_s = (lyr_ty_app_main_Point){0}; t2 = &t2_s; t2->x = t0; t2->y = t1; p = *t2;
-    t3 = &p; t2_s = *t3; t4 = &t2_s; t5 = &p; t6_s = *t5; t6 = &t6_s; t7 = (int64_t)INT64_C(10); t6_s = lyr_app_main_shift(*t6, t7); t8 = &t6_s; t9_s = (lyr_ty_app_main_Segment){0}; t9 = &t9_s; t9->a = *t4; t9->b = *t8; s = *t9;
+    t3 = &p; t2_s = *t3; t4 = &t2_s; t5 = &p; t6_s = *t5; t6 = &t6_s; t7 = (int64_t)INT64_C(10); t6_s = lyr__app_main_shift(*t6, t7); t8 = &t6_s; t9_s = (lyr_ty_app_main_Segment){0}; t9 = &t9_s; t9->a = *t4; t9->b = *t8; s = *t9;
     t10 = &p; t11 = (int64_t)INT64_C(5); t10->y = t11;
     t12 = &s; t13 = &t12->a; t14 = t13->y; t15 = (int64_t)INT64_C(2); t16 = (uint8_t)(t14 != t15); if (t16) goto bb1; else goto bb2; bb1:; t17 = (int64_t)INT64_C(1); return t17;
     bb2:; t18 = &s; t19 = &t18->b; t20 = t19->x; t21 = &s; t22 = &t21->a; t23 = t22->y; t24 = LYR_CHECKED_ADD(t20, t23); t25 = &p; t26 = t25->y; t27 = LYR_CHECKED_ADD(t24, t26); return t27;
 }
 
-void lyr__globals__9ee5f9b5(void) {
+void lyr___globals__19ee5f9b5(void) {
     bb0:;
     return;
 }
 
 
 /* the program */
-static int64_t lyr_entry(void) { lyr__globals__9ee5f9b5(); return lyr_app_main_main(); }
+static int64_t lyr_entry(void) { lyr___globals__19ee5f9b5(); return lyr__app_main_main(); }
 int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }

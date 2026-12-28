@@ -48,14 +48,14 @@ public class StaticFunctionTests
         var c = CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, TestCompiler.Stdlib));
 
         // called from the module's own unit alone: by a closure, by the initializer, by a method
-        Assert.Contains("static int64_t lyr_app_main_helper(", c);
-        Assert.Contains("static int64_t lyr_app_main_compute(", c);
-        Assert.Matches(@"static \w+ ?\* ?lyr_app_main_label\(", c);
+        Assert.Contains("static int64_t lyr__app_main_helper(", c);
+        Assert.Contains("static int64_t lyr__app_main_compute(", c);
+        Assert.Matches(@"static \w+ ?\* ?lyr__app_main_label\(", c);
         // the entry and the interface table's method are named by code the unit does not hold
         Assert.DoesNotContain("static LYR_NOINLINE", c);
-        Assert.DoesNotMatch(@"static [^\n(]*lyr_app_main_Thing_name\(", c);
+        Assert.DoesNotMatch(@"static [^\n(]*lyr__app_main_Thing_name\(", c);
         // a generic instance is a unit of its own, and the module calls it
-        Assert.DoesNotMatch(@"static [^\n(]*lyr_app_main_twice\w*\(", c);
+        Assert.DoesNotMatch(@"static [^\n(]*lyr__app_main_twice\w*\(", c);
     }
 
     [Fact]
@@ -64,17 +64,17 @@ public class StaticFunctionTests
         var result = Lowered();
         var units = CEmitter.EmitUnits(result.Ir!, result.Sources, TestCompiler.Stdlib);
 
-        Assert.DoesNotContain("lyr_app_main_helper", units.HeaderText);
-        Assert.DoesNotContain("lyr_app_main_label", units.HeaderText);
+        Assert.DoesNotContain("lyr__app_main_helper", units.HeaderText);
+        Assert.DoesNotContain("lyr__app_main_label", units.HeaderText);
         // the initializer lives in the entry unit and calls it
-        Assert.Contains("lyr_app_main_compute", units.HeaderText);
+        Assert.Contains("lyr__app_main_compute", units.HeaderText);
         Assert.Contains("lyr__app_main_main", units.HeaderText);
-        Assert.Contains("lyr_app_main_Thing_name", units.HeaderText);
+        Assert.Contains("lyr__app_main_Thing_name", units.HeaderText);
         // a generic instance lives in a unit of its own and is called from the module's
-        Assert.Matches(@"lyr_app_main_twice\w*\(", units.HeaderText);
+        Assert.Matches(@"lyr__app_main_twice\w*\(", units.HeaderText);
 
-        var module = Assert.Single(units.Modules, m => m.Text.Contains("lyr_app_main_helper(")).Text;
-        Assert.Contains("static int64_t lyr_app_main_helper(", module);
-        Assert.DoesNotMatch(@"static [^\n(]*lyr_app_main_compute\(", module);
+        var module = Assert.Single(units.Modules, m => m.Text.Contains("lyr__app_main_helper(")).Text;
+        Assert.Contains("static int64_t lyr__app_main_helper(", module);
+        Assert.DoesNotMatch(@"static [^\n(]*lyr__app_main_compute\(", module);
     }
 }

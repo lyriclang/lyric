@@ -81,7 +81,7 @@ public class DriverTests
         var (exit, output, err) = Run("build", Program_("fib.lyr"), "--emit", "c");
         Assert.True(exit == 0, err);
         // Only its own unit names it, so it is static (StaticFunctionTests has the rule).
-        Assert.Contains("\nstatic int64_t lyr_fib_fib(int64_t n)", output);
+        Assert.Contains("\nstatic int64_t lyr__fib_fib(int64_t n)", output);
         // The module bindings first — std.core's float constants are every program's.
         Assert.Contains("int main(int argc, char **argv) { return lyr_run_main(argc, argv, lyr_entry); }", output);
         Assert.Contains("return lyr__fib_main(); }", output);
@@ -230,7 +230,7 @@ public class DriverTests
     {
         var (exit, output, err) = Run("build", Program_("hello.lyr"), "--emit", "c");
         Assert.True(exit == 0, err);
-        Assert.Contains("lyr_std_io_println_string_", output);
+        Assert.Contains("lyr__std_io_println_string_", output);
         // std calls its runtime as any C function: under its symbol, declared, no wrapper
         Assert.Contains("__asm__(LYR_C_SYMBOL(\"lyr_console_put\"))", output);
         Assert.Contains("= lyr_c_lyr_console_put(", output);
