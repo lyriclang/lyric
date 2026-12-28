@@ -787,7 +787,7 @@ set must be <strong>finite</strong> (T19): a chain of instances, each body askin
 at a depth of 128 (<code>LYR-SEM0197</code>), the message naming the chain by its first links and its
 last — <code>fn grow&lt;T&gt;(x: T, n: int)</code> that calls <code>grow(W&lt;T&gt; { v = x }, n - 1)</code> asks for
 <code>grow&lt;W&lt;T&gt;&gt;</code> at every level and is refused, whatever <code>n</code> is at run time; a program that asks
-for more than 20 000 instances is refused alike.</li>
+for more than 500 000 instances is refused alike, whether they end or not.</li>
 <li>A type parameter may carry a <strong>default</strong> (T18): <code>interface Add&lt;Rhs = Self&gt; { … }</code>,
 <code>class Map&lt;K, V, H = DefaultHasher&gt;</code>. A use that writes fewer arguments takes the defaults
 for the trailing ones, resolved where the type is declared — <code>Self</code> there is the conforming

@@ -2030,8 +2030,8 @@ code is no longer reported, and its number is not given again.</p>
 <td>LYR-SEM0197</td>
 <td>E</td>
 <td><a href="../../spec/03-types/">03-types</a></td>
-<td>the monomorphization does not terminate</td>
-<td>The set of generic instances a program asks for is not finite: each instance asks for a further one — a function that calls itself with a type built from its own (<code>grow(W&lt;T&gt; { v = x })</code>), a method whose result type is built from its own element type (<code>Wrap&lt;T&gt;.deeper(): Wrap&lt;Wrap&lt;T&gt;&gt;</code> called on its own result). Refused at a chain 128 deep, or past 20 000 instances.</td>
+<td>the monomorphization does not end, or is too large</td>
+<td>A program asks for generic instances without end: each instance asks for a further one — a function that calls itself with a type built from its own (<code>grow(W&lt;T&gt; { v = x })</code>), a method whose result type is built from its own element type (<code>Wrap&lt;T&gt;.deeper(): Wrap&lt;Wrap&lt;T&gt;&gt;</code> called on its own result). Refused at a chain 128 deep, or past 500 000 instances, which a finite program too large for one build reaches as well.</td>
 </tr>
 <tr>
 <td>LYR-SEM0198</td>

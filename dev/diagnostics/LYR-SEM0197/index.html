@@ -248,12 +248,13 @@
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Diagnostics" data-pagefind-meta="area:Diagnostics">
 <h1>LYR-SEM0197</h1>
-<p class="code-title">the monomorphization does not terminate</p>
+<p class="code-title">the monomorphization does not end, or is too large</p>
 <p class="meta">error · <a href="../../spec/03-types/">spec 03-types</a></p>
-<p>The set of generic instances a program asks for is not finite: each instance asks for a further one — a function that calls itself with a type built from its own (<code>grow(W&lt;T&gt; { v = x })</code>), a method whose result type is built from its own element type (<code>Wrap&lt;T&gt;.deeper(): Wrap&lt;Wrap&lt;T&gt;&gt;</code> called on its own result). Refused at a chain 128 deep, or past 20 000 instances.</p>
+<p>A program asks for generic instances without end: each instance asks for a further one — a function that calls itself with a type built from its own (<code>grow(W&lt;T&gt; { v = x })</code>), a method whose result type is built from its own element type (<code>Wrap&lt;T&gt;.deeper(): Wrap&lt;Wrap&lt;T&gt;&gt;</code> called on its own result). Refused at a chain 128 deep, or past 500 000 instances, which a finite program too large for one build reaches as well.</p>
 <h2 id="explanation">Explanation</h2>
 <p>Lyric compiles generic code by monomorphization: one copy per set of type arguments. That ends only when the program asks for finitely many instances. A function that calls itself with a type built from its own — <code>grow&lt;T&gt;</code> calling <code>grow&lt;W&lt;T&gt;&gt;</code> — asks for a new instance at every level, whatever the values decide at run time; so does a method of a generic type that returns an instance built from its own element type and is called on what it returns.</p>
-<p>The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 20 000 instances; past either it stops with this error, the chain's first and last links in the message. Give the recursion a type that stays the same — <code>grow(x, n - 1)</code>, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.</p>
+<p>The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 500 000 instances; past either it stops with this error. A chain that ran to the depth is named by its first and last links. The count ends an instantiation that branches — every instance asking for two more — and stays shallow for long; a finite program that asks for more than that is refused too and has to be split into several.</p>
+<p>Give the recursion a type that stays the same — <code>grow(x, n - 1)</code>, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.</p>
 <h2 id="example">Example</h2>
 <pre><code>$ lyric build
 error[LYR-SEM0197]: the instantiation does not end: a chain of 128 instances, each body asking for the next — grow&lt;int&gt; → grow&lt;W&lt;int&gt;&gt; → grow&lt;W&lt;W&lt;int&gt;&gt;&gt; → … 126 more … → grow&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W&lt;W…&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;&gt;
