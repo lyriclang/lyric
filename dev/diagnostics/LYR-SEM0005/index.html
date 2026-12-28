@@ -244,15 +244,16 @@
 <li><a href="../../diagnostics/LYR-SEM0237/">LYR-SEM0237</a></li>
 <li><a href="../../diagnostics/LYR-SEM0238/">LYR-SEM0238</a></li>
 <li><a href="../../diagnostics/LYR-SEM0239/">LYR-SEM0239</a></li>
+<li><a href="../../diagnostics/LYR-SEM0240/">LYR-SEM0240</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:Diagnostics" data-pagefind-meta="area:Diagnostics">
 <h1>LYR-SEM0005</h1>
 <p class="code-title">a null operator on a value that is never null</p>
 <p class="meta">error · <a href="../../spec/03-types/">spec 03-types</a></p>
-<p>A force-unwrap <code>!</code>, a <code>??</code> or a <code>??=</code> is applied to a type that is not optional, so the null case it handles cannot happen. A bare type parameter counts as not optional.</p>
+<p>A <code>??</code> or a <code>??=</code> is applied to a type that is not optional, so the null case it handles cannot happen, or a force-unwrap <code>!</code> to a bare type parameter. A bare type parameter counts as not optional.</p>
 <h2 id="explanation">Explanation</h2>
-<p><code>x!</code>, <code>x ?? d</code> and <code>x ??= d</code> exist for optionals (<code>?T</code>). On a value of a non-optional type they do nothing, and writing one says the author believed the value could be null.</p>
+<p><code>x!</code>, <code>x ?? d</code> and <code>x ??= d</code> exist for optionals (<code>?T</code>). On a value of a non-optional type <code>??</code> and <code>??=</code> do nothing, and writing one says the author believed the value could be null; a <code>!</code> there is a warning (<code>LYR-SEM0240</code>). On a bare type parameter all three are refused, as an instantiation may bind it to an optional.</p>
 <p>Drop the operator, or make the type optional where null is meant to be possible.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {

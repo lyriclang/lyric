@@ -140,6 +140,9 @@ three lines: write it on three. The rule is in the specification, <code>14-cli.m
 <code>lyric toolchain remov</code> <code>did you mean 'remove'?</code>. Where nothing is near, the message stays as it was.</li>
 <li><strong>A bare <code>lyric</code> says a few lines, not sixty:</strong> the version, the eight verbs a day's work starts with, and where the rest
 is. <code>lyric help</code> and <code>lyric --help</code> still print every verb and option.</li>
+<li><strong>Large release builds:</strong> generic instances and the entry unit of a large program are cut into units by size, as
+modules are, so the C compiler works on them side by side; <code>ccTimeout</code> and <code>linkTimeout</code> in <code>[package]</code> of
+<code>lyric.toml</code> set what one compile and the link may take (10 minutes without them).</li>
 <li><strong>On Windows <code>Zone.local()</code> is the system's zone, not UTC:</strong> where <code>TZ</code> is not set, it takes the offsets and the days
 the clocks change from the system, so <code>Instant.now().toDateTime(Zone.local())</code> shows the wall clock. The zone is named
 <code>Local</code> and holds this year's rule; a date of a year with other rules can be off by the difference. A <code>TZ</code> that names
@@ -153,6 +156,10 @@ slower. Every index check stays, a wrong index panics at the same place, and a s
 <code>int</code>, a loop that calls, allocates or holds another loop, and the debug profile keep the check at every pass.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
 version has the built-in collector alone.</li>
+<li>A <code>!</code> on a value that is never <code>null</code> — a name a test proved present, or a type that is not
+optional — is a warning (<code>LYR-SEM0240</code>, <code>useless-unwrap</code>) with a fix that removes it, where it was
+an error. The expression is the value. <code>??</code> and <code>??=</code> there stay errors, and so does <code>!</code> on a bare
+type parameter.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="heading-anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 <ul>

@@ -792,7 +792,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/03-types/">03-types</a></td>
 <td>a null operator on a value that is never null</td>
-<td>A force-unwrap <code>!</code>, a <code>??</code> or a <code>??=</code> is applied to a type that is not optional, so the null case it handles cannot happen. A bare type parameter counts as not optional.</td>
+<td>A <code>??</code> or a <code>??=</code> is applied to a type that is not optional, so the null case it handles cannot happen, or a force-unwrap <code>!</code> to a bare type parameter. A bare type parameter counts as not optional.</td>
 </tr>
 <tr>
 <td>LYR-SEM0006</td>
@@ -2327,6 +2327,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>an import forbidden by '@ForbidImport'</td>
 <td>An <code>import</code> brings in a module or submodule forbidden by <code>@ForbidImport</code> on the module header.</td>
 </tr>
+<tr>
+<td>LYR-SEM0240</td>
+<td>W</td>
+<td><a href="../../spec/03-types/">03-types</a></td>
+<td>a force-unwrap of a value that is never null</td>
+<td>A <code>!</code> stands on a value that is never <code>null</code> — a name proven present, or a value whose type is not optional — so it does nothing: the expression is the value.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="a5-mac--macros">A.5 MAC — Macros<a class="heading-anchor" href="#a5-mac--macros" aria-label="Link to this section">#</a></h2>
@@ -3703,6 +3710,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>style</td>
 <td>warn</td>
 <td>a 'try' mark over nothing that can throw</td>
+</tr>
+<tr>
+<td><code>useless-unwrap</code></td>
+<td>LYR-SEM0240</td>
+<td>style</td>
+<td>warn</td>
+<td>a force-unwrap of a value that is never null</td>
 </tr>
 <tr>
 <td><code>visibility-leak</code></td>

@@ -101,12 +101,16 @@ that meets it, where the one started does not (<a href="../../spec/14-cli/">14 ย
 (<a href="../../spec/11-metaprogramming/">11 ยง2</a> rule 5), for the whole program but the standard library where
 it stands in the root manifest; a dependency's changes no build. A number that is not positive, or another value,
 is refused (<code>LYR-PKG0002</code>).</li>
+<li><strong><code>ccTimeout = 1800</code></strong> and <strong><code>linkTimeout = 1800</code></strong> in <code>[package]</code> are the seconds one run of
+the C compiler, and the link, may take; the root manifest's hold for the whole build, a
+dependency's change no build. Without them the toolchain's own limit stands. A number that is
+not positive, or another value, is refused (<code>LYR-PKG0002</code>).</li>
 </ol>
 <h2 id="2-dependencies">2. Dependencies<a class="heading-anchor" href="#2-dependencies" aria-label="Link to this section">#</a></h2>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/08146fc73441ce380bdc3ed5af5a72edeb1403e0/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/dd61b1e31da457d5df8097929262a11400945f3e/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,

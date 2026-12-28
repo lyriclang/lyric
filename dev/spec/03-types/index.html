@@ -370,8 +370,11 @@ is evaluated only when <code>a</code> holds nothing. The operator is right-assoc
 that is never <code>null</code> it is refused (<code>LYR-SEM0005</code>).</li>
 <li><code>a ??= b</code> assigns <code>b</code> to <code>a</code> when <code>a</code> holds nothing, and evaluates <code>b</code> only then.</li>
 <li><code>x!</code> is the value of <code>x</code>, one level down, and <strong>panics</strong> with <code>LYR-RT0004</code> when <code>x</code> holds
-nothing (<a href="../../spec/13-abi/">13 §1.4</a>). On a type that is never <code>null</code> it is refused
-(<code>LYR-SEM0005</code>).</li>
+nothing (<a href="../../spec/13-abi/">13 §1.4</a>). On a value that is never <code>null</code> — a name proven present
+(§3.2), or a value whose type is not optional — the <code>!</code> does nothing: <code>x!</code> is the value of
+<code>x</code> (the value and not the place <code>x</code>: nothing is written through it), and the <code>!</code> draws a
+warning (<code>LYR-SEM0240</code>, the lint <code>useless-unwrap</code>) whose fix removes it. On an expression of a bare type parameter there is no <code>!</code> (§3.2 rule 2): an instantiation
+may bind the parameter to an optional, so it is refused (<code>LYR-SEM0005</code>).</li>
 <li><code>a?.m</code> reads the member <code>m</code> of the value of <code>a</code> when there is one, and is <code>null</code> otherwise.
 Chains <strong>flatten</strong>: the result is an optional of the member's type, and when the member's
 type is itself an optional, it is that type — <code>a?.b?.c</code> can be absent in one way only and

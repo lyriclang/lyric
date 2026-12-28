@@ -163,6 +163,11 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 </tr>
 </tbody>
 </table>
+<p>A large program's C is cut into many units, compiled side by side. One run of the C compiler, and the link, may each take 10 minutes; a package whose builds need longer says so in seconds:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[package]</span>
+<span class="ty">name</span> = <span class="str">"hello"</span>
+<span class="ty">ccTimeout</span> = <span class="num">1800</span>      <span class="com"># one run of the C compiler</span>
+<span class="ty">linkTimeout</span> = <span class="num">1800</span>    <span class="com"># the link</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <blockquote>
 <p><strong>Note:</strong> Integer overflow checks stay enabled in both <code>debug</code> and <code>release</code> profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in <a href="../../book/values-and-types/">Values and types</a>.</p>
 </blockquote>
