@@ -153,6 +153,8 @@ Hello, world!
 
 > **Note:** Integer overflow checks stay enabled in both `debug` and `release` profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in [Values and types](values-and-types.md).
 
+A profile's fields are changed in `lyric.toml`, under `[profile.debug]`, `[profile.release]` or a profile of your own. One of them is deprecated: `gc = "boehm"` (and `--gc boehm`) chooses the collector Lyric began with. Since 5.2 it warns (`LYR-PKG0013`), and Lyric 6 has the built-in collector alone — leave `gc` out.
+
 During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
 
 ```sh

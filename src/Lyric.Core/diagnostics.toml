@@ -4089,6 +4089,41 @@ fn main(): void {
 }
 '''
 
+[LYR-PKG0013]
+title = "the profile asks for the retired collector"
+severity = "warning"
+lint = "deprecated-setting"
+group = "deprecation"
+level = "warn"
+area = "15-project"
+summary = "Reported when the profile a command builds with has `gc = \"boehm\"`, from the manifest or from `--gc boehm`. The build goes on; Lyric 6 has the built-in collector alone."
+explanation = '''
+Lyric began with the Boehm-Demers-Weiser collector. Its own collector has been the default since 5.0, and `gc = "boehm"` stays so a program that behaves differently can be compared against the old one. It is deprecated from 5.2 and the next major version removes it.
+
+Take `gc` out of the profile, or write `gc = "immix"`. If a program needs the old collector to work, that is a fault in the new one: report it with the program. It is the lint `deprecated-setting`, which `-A` or `[lints]` turns off and `-D warnings` makes an error.
+'''
+wrong = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+
+[profile.debug]
+gc = "boehm"
+//- src/main.lyr
+fn main(): void {
+}
+'''
+right = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+//- src/main.lyr
+fn main(): void {
+}
+'''
+
 [LYR-RES0001]
 title = "a name declared twice in one scope"
 severity = "error"

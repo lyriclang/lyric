@@ -137,6 +137,7 @@ public static partial class Program
         }
 
         if (ProfileOf(values, flags, library?.Manifest ?? programs[0].Manifest) is not { } profile) return 2;
+        if (!Profiles.SayRetired(profile, library?.Manifest ?? programs[0].Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
 
         if (library is not null)
         {
@@ -248,6 +249,7 @@ public static partial class Program
             return manifestRefused.Exit;
         }
         if (ProfileOf(values, flags, project.Manifest) is not { } profile) return 2;
+        if (!Profiles.SayRetired(profile, project.Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }
         catch (ArgumentException)
