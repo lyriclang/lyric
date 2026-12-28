@@ -45,6 +45,7 @@ public static class ComptimeEvaluator
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
+            if (types.IsPerInstanceSite(sites[i])) continue; // EvaluateInstances
             CompilerPosition.Check();
             if (!hoistedAt.TryGetValue(ComptimeTable.FunctionName(i), out var index))
                 throw new InternalCompilationException($"comptime: site {i} was not hoisted");
@@ -62,6 +63,42 @@ public static class ComptimeEvaluator
                 failed = true;
                 if (failure.CycleOf is { } cycle ? cycles.Add(cycle) : !interpreter.SaidByAConstant(failure))
                     Report(diagnostics, failure, sites[i].Span);
+            }
+        }
+        return failed ? null : values;
+    }
+
+    /// <summary>The sites that are one per instance, evaluated once for each instance the hoisting
+    /// pass lowered; <c>null</c> where one was reported.</summary>
+    public static IReadOnlyDictionary<(int Site, string Instance), IrConstValue>? EvaluateInstances(IrModule hoisted,
+        TypeResult types, DiagnosticEngine diagnostics, IReadOnlyDictionary<(int Site, string Instance), FunctionId> requested,
+        long budget, bool overflowChecks, EmbedReader? embed = null, BuildFacts? build = null, bool quiet = false)
+    {
+        var values = new Dictionary<(int Site, string Instance), IrConstValue>();
+        if (requested.Count == 0) return values;
+        var interpreter = new Interpreter(hoisted, budget, overflowChecks, embed, build);
+        var hoistedAt = SiteFunctions(hoisted);
+        var failed = false;
+        var said = new HashSet<(int Site, string Message)>();
+        foreach (var (at, _) in requested.OrderBy(r => r.Key.Site).ThenBy(r => r.Key.Instance, StringComparer.Ordinal))
+        {
+            CompilerPosition.Check();
+            if (!hoistedAt.TryGetValue(ComptimeTable.FunctionName(at.Site, at.Instance), out var index))
+                throw new InternalCompilationException($"comptime: site {at.Site} of '{at.Instance}' was not hoisted");
+            try
+            {
+                interpreter.Refill(null);
+                values[at] = Constant(interpreter.Run(new FunctionId(index)), hoisted.Functions[index].ReturnType, hoisted);
+            }
+            catch (ComptimeFailure failure) when (quiet && failure.Code == "LYR-CT0002")
+            {
+                // the editor's budget, not the program's
+            }
+            catch (ComptimeFailure failure)
+            {
+                failed = true;
+                // one fault of the source, however many instances meet it
+                if (said.Add((at.Site, failure.Message))) Report(diagnostics, failure, types.ComptimeSites[at.Site].Span);
             }
         }
         return failed ? null : values;

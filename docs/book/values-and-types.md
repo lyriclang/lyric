@@ -6,16 +6,18 @@ This chapter introduces Lyric's fundamental types: bindings and compile-time con
 
 ## Bindings and constants
 
-Lyric has two binding keywords (`let` and `var`) and a `comptime` modifier for expressions evaluated while the compiler runs. Unlike C or Rust, Lyric does not use a separate `const` keyword: an immutable `let` binding paired with a literal expression or `comptime` serves as a constant.
+Lyric has three kinds of binding: `let`, `var` and `const`.
 
 | Construct | Mutable? | Evaluated when? | Typical use |
 |---|---|---|---|
-| `let x = expr;` | No | Run time (or constant-folded if pure literals) | Default local and module-level values |
+| `let x = expr;` | No | Run time | Default local and module-level values |
 | `var x = expr;` | Yes | Run time | Counters, accumulators, and mutable locals |
-| `let x = comptime expr;` | No | Compile time | Lookup tables, build-target checks, validated constants |
+| `const x = expr;` | No | While compiling | Limits, sizes, lookup tables, array lengths |
 
 ```lyric
 import std.io { println };
+
+const tableSize = square(8);
 
 fn square(n: int): int {
     return n * n;
@@ -25,7 +27,6 @@ fn main(): void {
     let limit = 10;
     var count = 0;
     count += limit;
-    let tableSize = comptime square(8);
     println(f"{limit} {count} {tableSize}");
 }
 ```
@@ -33,6 +34,57 @@ fn main(): void {
 ```output
 10 10 64
 ```
+
+### `const`
+
+The whole initializer of a `const` runs while compiling, without a written `comptime`, under the same rules: no input or output, and a value the program can hold as a literal. A panic or a call that cannot run is an error at the `const`.
+
+A `const` stands at the top of a module, in the body of a type, in an interface, or in a block. It has no order: it may name a constant declared further down or in another module. Constants that depend on each other in a circle are an error that names the circle. A `const` reads no `let` and no `static let`, and nothing assigns to it. No variable stands for it in the built program: each read is the value, so writing through an array read from a `const` changes a copy of your own, never the constant.
+
+```lyric
+import std.io { println };
+
+const total = part * 2;
+const part = 21;
+
+interface Sized {
+    const size: int;
+}
+
+struct Frame :: [Sized] {
+    var id: int,
+    const size = 4;
+    const cells = Frame.size * Frame.size;
+}
+
+fn bytes<T :: [Sized]>(): int {
+    const doubled = T.size * 2;
+    return doubled;
+}
+
+fn describe(n: int): string {
+    return match (n) {
+        Frame.size => "one frame",
+        Frame.cells => "a square",
+        _ => "something else",
+    };
+}
+
+fn main(): void {
+    let buffer: int[Frame.size] = [1, 2, 3, 4];
+    println(f"{total} {bytes<Frame>()} {buffer.length()} {describe(16)}");
+}
+```
+
+```output
+42 8 4 a square
+```
+
+- In a generic function, a `const` whose value names a type parameter is computed once for each instance.
+- A `match` compares against a qualified name of a constant, such as `Frame.size`. A bare name in a pattern always binds a new variable.
+- A `const` of a number, a `bool`, a `char` or a `string` can be a pattern. A `match` that tests only constants still needs `_`.
+- A `const` can be the length of an inline array. A length is written as a number or as arithmetic over such constants; a constant whose value takes a call cannot be a length yet.
+- `const` is not a reserved word: a variable or function of that name keeps working.
 
 > **Note:** Pure literal expressions—such as `64 * 1024`—are folded at compile time without needing `comptime` and adapt smoothly to the numeric type that expects them, as you will see next.
 

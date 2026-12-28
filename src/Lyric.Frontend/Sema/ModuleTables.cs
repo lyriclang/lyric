@@ -104,6 +104,7 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     public readonly HashSet<FunctionDecl> MetaDefaults = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<CallExpr, ModuleSymbol> MetaFrom = new(ReferenceEqualityComparer.Instance);
     public readonly HashSet<ComptimeExpr> MetaSites = new(ReferenceEqualityComparer.Instance);
+    public readonly HashSet<ComptimeExpr> PerInstanceSites = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<ForInStmt, MetaRound[]> MetaRounds = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<FieldByInfoExpr, MemberExpr> FieldMembers = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<LocalSymbol, MetaField> KnownFields = new(ReferenceEqualityComparer.Instance);

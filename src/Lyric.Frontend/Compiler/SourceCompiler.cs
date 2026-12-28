@@ -428,11 +428,14 @@ public static class SourceCompiler
             embed, options.Build, include: i => !when.ContainsKey(i) && !inactive.Covers(types.ComptimeSites[i].Span) && !(hoisting.Skipped?.Contains(i) ?? false),
             standard: Standard, quiet: quiet);
         if (rest is null) return false;
+        var instances = ComptimeEvaluator.EvaluateInstances(hoisted, types, diagnostics, hoisting.InstanceSites,
+            budget, options.OverflowChecks, embed, options.Build, quiet: quiet);
+        if (instances is null) return false;
         var values = new Dictionary<int, IrConstValue>(rest);
         foreach (var (site, value) in chosen) values[site] = value;
         InactiveUses.Check(compilation, binding, types, diagnostics, inactive, values);
         if (diagnostics.HasErrors) return false;
-        comptime = new ComptimeTable { Values = values, Inactive = inactive, Skipped = hoisting.Skipped };
+        comptime = new ComptimeTable { Values = values, InstanceValues = instances, Inactive = inactive, Skipped = hoisting.Skipped };
         return true;
     }
 

@@ -109,7 +109,7 @@ public sealed partial class TypeChecker
 
     /// <summary>A constant's type: the written one, else its value's; the value checked and its site
     /// recorded.</summary>
-    private LyrType CheckConstantBinding(BindingStmt binding, SymbolTable scope)
+    private LyrType CheckConstantBinding(BindingStmt binding, SymbolTable scope, bool ofBlock = false)
     {
         var declared = binding.Type is { } written ? ValueTypeAt(ResolveType(written, scope), written.Span) : null;
         if (binding.ConstSite is not { } site)
@@ -123,7 +123,7 @@ public sealed partial class TypeChecker
         LyrType init;
         try
         {
-            init = CheckComptime(site, scope, declared, binding.Name);
+            init = CheckComptime(site, scope, declared, binding.Name, mayBePerInstance: ofBlock);
             _result.SetType(site, init);
         }
         finally

@@ -388,8 +388,11 @@ public static class ModuleLowerer
         var siteGlobal = new Dictionary<int, GlobalSymbol>();
         if (comptime is { Hoist: true })
         {
-            entry = null;
-            exportRoots.Clear();
+            // a site that is one per instance is found where the program makes the instance, so
+            // the program's own roots stay
+            if (!types.HasPerInstanceSites) exportRoots.Clear();
+            else if (entry is { } main) exportRoots.Add(main);
+            entry = null; // this pass is no program: nothing of a program's is pruned away
             exportRoots.AddRange(macroRoots);
             // a constant's site is evaluated whether or not the program reads it
             var bindings = BindingSpans.Of(globals.Pending.Where(e => !e.Binding.IsConst).Select(e => (e.Binding.Span, e.Symbol)));
@@ -397,6 +400,7 @@ public static class ModuleLowerer
             {
                 CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
+                if (types.IsPerInstanceSite(site)) continue; // lowered by the instance that holds it
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
                 if (bindings.Holding(site.Span) is { } holder) siteGlobal[i] = holder;
@@ -429,6 +433,7 @@ public static class ModuleLowerer
         // 'comptime' alone: what the sites reach is lowered and the rest holds its id (see
         // ComptimeTable.SitesOnly)
         var sitesOnly = comptime is { Hoist: true, SitesOnly: true, MacroRoots: null, Unexpanded: null }
+                        && !types.HasPerInstanceSites
                         && (!comptime.BuildFollows || (realEntry is not null && siteGlobal.Values.All(globals.IsEffectFree)));
 
         IrFunction? LowerPending(int index)
@@ -718,6 +723,7 @@ public static class ModuleLowerer
         // the table of another names stubs, and nothing dispatches through it.
         if (sitesOnly) impls = [.. impls.Where(row => row.Methods.All(method => !functions[method.Value].Elided))];
 
+        if (comptime is { Hoist: true }) exportRoots.AddRange(comptime.InstanceSites.Values);
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,
@@ -806,6 +812,7 @@ public static class ModuleLowerer
         {
             var roots = new List<FunctionId>(realRoots);
             roots.AddRange(macroRoots);
+            roots.AddRange(comptime.InstanceSites.Values);
             foreach (var (site, function) in siteFunction)
                 if (!siteGlobal.ContainsKey(site)) roots.Add(new FunctionId(function));
             // an initializer that does more than give its value runs whether or not its binding is
@@ -831,6 +838,7 @@ public static class ModuleLowerer
                 if (!touched.Contains(globals.IdOf(symbol).Value)) skipped.Add(site);
             comptime.Skipped = skipped;
             var kept = new List<FunctionId>(macroRoots);
+            kept.AddRange(comptime.InstanceSites.Values);
             foreach (var (site, function) in siteFunction)
                 if (!skipped.Contains(site)) kept.Add(new FunctionId(function));
             foreach (var (global, init) in initializerOf)

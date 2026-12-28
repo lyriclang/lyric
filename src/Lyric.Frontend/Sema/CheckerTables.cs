@@ -159,6 +159,7 @@ public static class CheckerTables
         new("ModuleTables", "InlineLambdas", TableClass.Module, false, "a."),
         new("ModuleTables", "MetaFrom", TableClass.Module, false, "for source-written queries the value equals the module containing the …"),
         new("ModuleTables", "MetaSites", TableClass.Module, false, "a."),
+        new("ModuleTables", "PerInstanceSites", TableClass.Module, false, "a."),
         new("ModuleTables", "MetaRounds", TableClass.Module, false, "decisive test passes (key and reparsed nodes are in module M's function); depends on B's declarations for …"),
         new("ModuleTables", "FieldMembers", TableClass.Module, false, "a (the key node is in a round body of the checked function)."),
         new("ModuleTables", "KnownFields", TableClass.Module, false, "symbol belongs to the function being checked (reparsed copy)"),

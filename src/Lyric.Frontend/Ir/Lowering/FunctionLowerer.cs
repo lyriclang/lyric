@@ -1717,7 +1717,11 @@ internal sealed class FunctionLowerer
     private bool LowerBinding(BindingStmt binding)
     {
         // a local constant has no variable: each read is its value
-        if (binding.IsConst) return true;
+        if (binding.IsConst)
+        {
+            RequestInstanceSite(binding);
+            return true;
+        }
 
         if (_types.RefOf(binding) is not LocalSymbol local)
             throw Bug($"binding '{binding.Name}' was not bound by the type checker");
@@ -3328,6 +3332,32 @@ internal sealed class FunctionLowerer
     private TempId? LowerComptime(ComptimeExpr expr) =>
         ComptimeValue(expr) is { } constant ? EmitComptimeValue(constant, TypeOfExpr(expr), expr.Span) : LowerExpr(expr.Inner);
 
+    /// <summary>This instance as its type arguments say it, the same in the evaluating and the
+    /// real lowering.</summary>
+    private string InstanceKey() => string.Join(", ", _substitution
+        .Select(p => $"{p.Key.Name}={InstanceNames.Of(p.Value, _typeTable.Compilation)}")
+        .Order(StringComparer.Ordinal));
+
+    /// <summary>In the evaluating lowering, the function that computes a block's constant which is
+    /// one per instance, for this instance: lowered under its type arguments, once.</summary>
+    private void RequestInstanceSite(BindingStmt constant)
+    {
+        if (_typeTable.Comptime is not { Hoist: true } table || constant.ConstSite is not { } site
+            || !_types.IsPerInstanceSite(site)) return;
+        var at = (_types.ComptimeSites.IndexOf(site), InstanceKey());
+        if (table.InstanceSites.ContainsKey(at)) return;
+        table.InstanceSites[at] = default; // a site that asks for itself finds it taken
+        var name = ComptimeTable.FunctionName(at.Item1, at.Item2);
+        var decl = new FunctionDecl(Visibility: VisibilityWord.Pub, IsMut: false, IsStatic: false, Name: name,
+            Generics: [], Parameters: [], ReturnType: null, Throws: null,
+            Body: new Block([new ReturnStmt(site.Inner, site.Span)], site.Span), Span: site.Span)
+            { NameSpan = site.Span };
+        var result = LowerType(_types.TypeOf(site), site.Span);
+        table.InstanceSites[at] = _lambdas.RegisterBuilt(_ => new FunctionLowerer(decl, name, _types, _functions, _imports,
+            _typeTable, _substitution, _globals, _lambdas, _instances, _receiver, _ownerInstance,
+            returnTypeOverride: result).Run());
+    }
+
     /// <summary>A site's value from the evaluator; <c>null</c> in the hoisting pass and in a check,
     /// where the site is the expression it holds.</summary>
     private IrConstValue? ComptimeValue(ComptimeExpr site)
@@ -3337,6 +3367,9 @@ internal sealed class FunctionLowerer
             return MetaAnswer(asked, query);
         if (_typeTable.Comptime is not { Values: { } values } table) return null;
         var index = _types.ComptimeSites.IndexOf(site);
+        if (_types.IsPerInstanceSite(site))
+            return table.InstanceValues?.GetValueOrDefault((index, InstanceKey()))
+                   ?? throw Bug($"comptime site at {site.Span} has no value for this instance");
         // a module binding's site the program does not reach was not evaluated,
         // and its binding gets no initializer (GlobalInitializer.Build): nothing lowers it
         if (index >= 0 && table.Skipped is { } skipped && skipped.Contains(index))

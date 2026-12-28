@@ -134,15 +134,41 @@ public class ConstTests
         Assert.DoesNotContain("warning", error);
     }
 
+    private const string Sizes = "interface Sized {\n    const size: int;\n}\n\nstruct A :: Sized {\n    var x: int,\n    const size = 4;\n}\n\nstruct B :: Sized {\n    var x: int,\n    const size = 7;\n}\n\n";
+
+    /// <summary>A block's constant that names a type parameter is evaluated for each instance,
+    /// also where it reaches the parameter through an earlier constant or a call.</summary>
+    [Fact]
+    public void A_constant_of_a_generic_function_is_one_per_instance()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", "import std.io { println };\n\n" + Sizes
+            + "fn twice<T :: Sized>(): int {\n    const n = T.size * 2;\n    const m = n + 1;\n    return m;\n}\n\n"
+            + "fn size<T :: Sized>(): int {\n    return T.size;\n}\n\n"
+            + "fn called<T :: Sized>(): int {\n    const s = size<T>() + 100;\n    return s;\n}\n\n"
+            + "fn main(): void {\n    println(f\"{twice<A>()} {twice<B>()} {twice<A>()} {called<A>()} {called<B>()}\");\n}\n"));
+        Assert.Equal("9 15 9 104 107\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Fact]
+    public void A_constant_that_stops_for_one_instance_is_said_at_its_line()
+    {
+        var errors = Errors(Sizes + "fn f<T :: Sized>(): int {\n    const n = 10 / (T.size - 4);\n    return n;\n}\n\nfn main(): void {\n    let _ = f<A>() + f<B>();\n}\n");
+        Assert.Single(errors, l => l.Contains("error[LYR-CT0001]"));
+        Assert.DoesNotContain(errors, l => l.Contains("LYR-ICE"));
+    }
+
+    /// <summary>A member constant of a generic type is not one per instance yet.</summary>
+    [Fact]
+    public void A_member_constant_names_no_type_parameter() =>
+        Says(Sizes + "struct Box<T :: Sized> {\n    var x: int,\n    const n = T.size;\n}\n" + Main, "is a type known only per instance");
+
     [Fact]
     public void A_constant_of_another_module_is_read_before_it_is_declared()
     {
         var dir = Package(("lyric.toml", AppManifest),
             ("src/main.lyr", "import std.io { println };\nimport app.other { total };\n\nconst twice = total * 2;\n\nfn main(): void {\n    println(f\"{twice}\");\n}\n"),
             ("src/other.lyr", "pub const total = part + 1;\nconst part = 20;\n"));
-        var (exit, output, error) = Run("run", "-C", dir);
-        Assert.True(exit == 0, error);
-        Assert.Equal("42\n", output.Replace("\r\n", "\n"));
+        Assert.Equal("42\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
     /// <summary>No variable stands for a constant, so nothing is set at the program's start.</summary>

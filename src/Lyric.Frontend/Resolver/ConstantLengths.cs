@@ -44,20 +44,27 @@ internal sealed class ConstantLengths
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
-    private void Walk(Node node, Place place)
+    // a stack of its own: a program's nesting is not bounded by this thread's
+    private void Walk(Node root, Place outer)
     {
-        if (node is Block block)
+        var pending = new Stack<(Node, Place)>();
+        pending.Push((root, outer));
+        while (pending.Count > 0)
         {
-            var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
-            foreach (var statement in block.Statements)
-                if (statement is BindingStmt binding)
-                    bindings[binding.Name] = binding;
-            if (bindings.Count > 0) place = place with { Locals = new Locals(bindings, place.Locals) };
-        }
-        else if (node is ArrayType { LengthName: { } named })
-            Resolve(named, place);
+            var (node, place) = pending.Pop();
+            if (node is Block block)
+            {
+                var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
+                foreach (var statement in block.Statements)
+                    if (statement is BindingStmt binding)
+                        bindings[binding.Name] = binding;
+                if (bindings.Count > 0) place = place with { Locals = new Locals(bindings, place.Locals) };
+            }
+            else if (node is ArrayType { LengthName: { } named })
+                Resolve(named, place);
 
-        foreach (var child in AstChildren.Of(node)) Walk(child, place);
+            foreach (var child in AstChildren.Of(node)) pending.Push((child, place));
+        }
     }
 
     private void Resolve(NamedLength named, Place place)

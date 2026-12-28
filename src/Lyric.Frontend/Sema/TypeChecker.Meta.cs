@@ -164,7 +164,8 @@ public sealed partial class TypeChecker
     /// and the value has to be one the lowering can write as a literal (<see cref="NoConstant"/>).
     /// A nested <c>comptime</c> is evaluated as part of the outer one.
     /// </summary>
-    private LyrType CheckComptime(ComptimeExpr ct, SymbolTable scope, LyrType? expected, string? constant = null)
+    private LyrType CheckComptime(ComptimeExpr ct, SymbolTable scope, LyrType? expected, string? constant = null,
+        bool mayBePerInstance = false)
     {
         var type = CheckExpr(ct.Inner, scope, expected);
         if (type.IsError) return type;
@@ -191,6 +192,8 @@ public sealed partial class TypeChecker
         var ownNodes = SubtreeNodes(ct.Inner);
         bool Own(Symbol symbol) => symbol.Declaration is { } d && ownNodes.Contains(d);
         var pure = true;
+        // a block's constant may name the type parameters around it: it is one per instance
+        var perInstanceValue = mayBePerInstance && MentionsTypeParam(type);
         void Walk(Node? node)
         {
             switch (node)
@@ -210,7 +213,7 @@ public sealed partial class TypeChecker
                     if (_metaPending.Contains(round)) pure = false;
                     return;
                 // a question to std.meta about a type known per instance, inside a larger site
-                case CallExpr metaCall when IsMetaQuery(TargetSymbol(metaCall.Callee))
+                case CallExpr metaCall when !mayBePerInstance && IsMetaQuery(TargetSymbol(metaCall.Callee))
                                             && _result.TypeArgumentsOf(metaCall).Any(MentionsTypeParam):
                     pure = false;
                     Report(metaCall.Span, "LYR-SEM0100", "a 'comptime' expression is evaluated once, and this asks "
@@ -219,18 +222,30 @@ public sealed partial class TypeChecker
                 // any other call whose instance the enclosing instance decides: 'sizeOf<T>()', a
                 // generic helper asked about 'T' — the site is lowered once, with no 'T' to set
                 case CallExpr perInstance when _result.TypeArgumentsOf(perInstance).Any(MentionsTypeParam):
+                    if (mayBePerInstance)
+                    {
+                        perInstanceValue = true;
+                        foreach (var child in AstChildren.Of(perInstance)) Walk(child);
+                        return;
+                    }
                     pure = false;
                     Report(perInstance.Span, "LYR-SEM0100", "a 'comptime' expression is evaluated once, and this "
                         + "call is of a type known only per instance — call it outside 'comptime'");
                     return;
                 // 'T.key()', 'Self.key()': which one is called is each instance's own
                 case IdentifierExpr parameter when _result.RefOf(parameter) is GenericParamSymbol:
+                    if (mayBePerInstance)
+                    {
+                        perInstanceValue = true;
+                        return;
+                    }
                     pure = false;
                     Report(parameter.Span, "LYR-SEM0100", $"a 'comptime' expression is evaluated once, and '{parameter.Name}' "
                         + "is a type known only per instance — ask it outside 'comptime'");
                     return;
                 // a local constant is a value, not a local of the run
-                case IdentifierExpr id when _result.RefOf(id) is LocalSymbol { Declaration: BindingStmt { IsConst: true } }:
+                case IdentifierExpr id when _result.RefOf(id) is LocalSymbol { Declaration: BindingStmt { IsConst: true } read }:
+                    if (read.ConstSite is { } earlier && _result.IsPerInstanceSite(earlier)) perInstanceValue = true;
                     return;
                 case IdentifierExpr id when _result.RefOf(id) is (LocalSymbol or ParameterSymbol) and var local && !Own(local):
                     pure = false;
@@ -248,6 +263,7 @@ public sealed partial class TypeChecker
             }
         }
         Walk(ct.Inner);
+        if (pure && perInstanceValue) _result.MarkPerInstanceSite(ct);
 
         // once: a hole of an f-string is checked twice — a site listed twice ran twice and
         // reported its error twice

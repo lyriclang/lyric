@@ -454,7 +454,7 @@ public sealed partial class TypeChecker
         // a local constant: a value of the translation, bound like a 'let'
         if (bnd.IsConst)
         {
-            DeclareLocal(new LocalSymbol(bnd.Name, CheckConstantBinding(bnd, scope), false, bnd), bnd, scope);
+            DeclareLocal(new LocalSymbol(bnd.Name, CheckConstantBinding(bnd, scope, ofBlock: true), false, bnd), bnd, scope);
             return;
         }
 
