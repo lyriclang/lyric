@@ -189,6 +189,7 @@ public static class CheckerTables
         new("Compilation", "_asked", TableClass.Cache, false, "dedup of loader questions inside one load run."),
         new("Compilation", "PackageDependencies", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "KnownPackages", TableClass.Constant, false, "set at construction, never written."),
+        new("Compilation", "Entries", TableClass.Constant, false, "the programs of a check of several at once; set where the compilation is built, never written."),
         new("Compilation", "WellKnownModules", TableClass.Constant, false, "static initializer."),
         new("Compilation", "CancelledHome", TableClass.Constant, false, "static initializer."),
         new("ExtensionRegistry", "_blocks", TableClass.Program, true, "every block of the program in one position-indexed list; Resolver adds per module but inline-array blocks are made in core for other modules, and Withdraw (checker) removes implicit blocks program-wide."),

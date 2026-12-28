@@ -907,6 +907,59 @@ public static class Pipeline
         return result.Render(error) ? 0 : 1;
     }
 
+    /// <summary>
+    /// <c>lyric check</c> of several programs of one package, or of one beside the package's
+    /// library, as one compilation: each module once, however many programs import it. Exit 0 where
+    /// it found nothing to refuse, 1 where the check found an error that is theirs
+    /// (<see cref="CompileResult.Standing"/>) — the findings said —, or a build script's where one
+    /// failed; <c>null</c> where the programs are to be checked one by one: one compilation would not
+    /// say what they say (<see cref="CompileResult.Apart"/>), or it refused what came after the
+    /// check.
+    /// </summary>
+    public static int? CheckTogether(IReadOnlyList<Project> programs, BuildProfile profile, Target target, string version,
+        TextWriter error)
+    {
+        var first = programs[0];
+        var manifest = first.Manifest!;
+        var library = File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"));
+        var entries = programs.Select(p => p.Module).ToList();
+        if ((programs.Count < 2 && !library) || entries.Distinct(StringComparer.Ordinal).Count() != entries.Count) return null;
+
+        using var held = OutLock.Take(first.OutDir, error);
+        if (CCompiler.Locate() is { } compiler)
+            foreach (var program in programs)
+            {
+                var (ran, directives) = BuildScripts.Run(program, target, profile, compiler, version, error);
+                if (directives is null) return ran;
+            }
+        BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} ({programs.Count} program{(programs.Count == 1 ? "" : "s")}"
+            + $"{(library ? " and its library" : "")})");
+        // the library's modules hold the programs' entries; without it, the entries are the roots
+        var roots = library ? SourcesOf(manifest) : programs.Select(SourceOf).ToList();
+        CompileResult result;
+        using (var phases = new StatusProgress())
+            result = SourceCompiler.CheckProject(roots, OptionsFor(first, profile, target) with
+            {
+                ProgramEntries = entries, LibraryRoots = library, Progress = phases,
+            });
+        ReportProfile(result);
+        if (result.Apart is { } why)
+        {
+            BuildStatus.SayVerbose("Checking", $"program by program: {why}");
+            return null;
+        }
+        if (result.Standing)
+        {
+            BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
+            result.Render(error);
+            return 1;
+        }
+        if (result.Diagnostics.HasErrors || result.Ir is null || !SubsetGate.Check(result.Ir, result.Diagnostics)) return null;
+        BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
+        result.Render(error);
+        return 0;
+    }
+
     /// <summary>The front end on a program's source, nothing rendered: what <c>lyric fix</c> reads.</summary>
     public static CompileResult Check(Project project) =>
         SourceCompiler.Check(SourceOf(project), OptionsFor(project, null, null));
