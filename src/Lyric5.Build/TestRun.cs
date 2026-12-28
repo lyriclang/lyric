@@ -248,6 +248,8 @@ public static partial class TestRun
             complained = line => events.Output("stderr", line);
             environment["LYRIC_TEST_FORMAT"] = "json";
         }
+        // the discovery's heap, where this build was up to date and gave nothing back itself
+        FrontEndMemory.Release();
         if (!restarts) return ProcessRunner.Stream(built, [], said, complained, at, environment);
 
         var state = Path.Combine(Path.GetTempPath(), $"lyric-test-{Guid.NewGuid():n}.state");
