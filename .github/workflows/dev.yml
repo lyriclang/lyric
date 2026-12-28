@@ -243,7 +243,8 @@ jobs:
           gh release upload dev $rest --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload dev dev.json dev.json.minisig --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit dev --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes" --prerelease
-          # What the index still names stays, the Mac's last archive among it: its archives come later than the others'.
+          # What the index still names stays, the Mac's last archive among it: the Mac's archives
+          # come later than the others'.
           jq -r '.versions[].archives[].file | ., . + ".minisig"' dev.json > "$RUNNER_TEMP/named"
           gh release view dev --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while read -r asset; do
             [ -e "$asset" ] || grep -qxF -e "$asset" "$RUNNER_TEMP/named" || gh release delete-asset dev "$asset" --repo "$GITHUB_REPOSITORY" --yes

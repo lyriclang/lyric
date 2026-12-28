@@ -25,6 +25,11 @@ on:
         required: false
         type: boolean
         default: false
+      ref:
+        description: The commit to build; the caller's own where none is given.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -36,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Mac's two archives only where asked for (the input macos): built across the architecture on the ARM runner, the x86-64 one run
-        # under Rosetta.
+        # The Mac's two archives only where asked for (the input macos): built across the architecture on
+        # the ARM runner, the x86-64 one run under Rosetta.
         include: >-
           ${{ fromJSON(inputs.only_macos
           && '[{"rid": "osx-arm64", "os": "macos-latest", "triple": "aarch64-macos"}, {"rid": "osx-x64", "os": "macos-latest", "triple": "x86_64-macos"}]'
@@ -55,6 +60,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # The runner's own .NET 10 where it has one; the download only where it has none —
       # on 2026-10-25 the install script's links answered 409 for hours.

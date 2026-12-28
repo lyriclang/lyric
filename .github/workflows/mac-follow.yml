@@ -1,0 +1,223 @@
+name: Mac follows
+
+# The Mac's two archives of a version Windows and Linux already have, added to the channel: built from the
+# version's own commit, put into the channel's index beside the others, the new index signed, installed on a
+# Mac the way a user installs it, and only then uploaded. The channel offered the version before; a Mac took
+# the newest version that had an archive for it until this one. Nothing is published unsigned or untried.
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: dev or stable.
+        required: true
+        type: string
+      version:
+        description: The version as the channel's index names it.
+        required: true
+        type: string
+      ref:
+        description: The commit (or tag) the version was built from.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stamp:
+    name: Stamp
+    runs-on: ubuntu-latest
+    outputs:
+      stem: ${{ steps.stamp.outputs.stem }}
+      date: ${{ steps.stamp.outputs.date }}
+      sequence: ${{ steps.stamp.outputs.sequence }}
+      trial: ${{ steps.stamp.outputs.trial }}
+      minisign_version: ${{ steps.stamp.outputs.minisign_version }}
+      minisign_sha256: ${{ steps.stamp.outputs.minisign_sha256 }}
+      public_key: ${{ steps.stamp.outputs.public_key }}
+      known_hosts: ${{ steps.stamp.outputs.known_hosts }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The name of the archives is the version's, as the channel's own run gave it: a '+' becomes a '-'.
+      - name: Name, number and pins
+        id: stamp
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          case "$CHANNEL" in dev | stable) ;; *) echo "::error::the channel is dev or stable"; exit 1 ;; esac
+          {
+            echo "stem=lyric-${VERSION//+/-}"
+            echo "date=$(date -u +%Y-%m-%d)"
+            echo "sequence=$(date -u +%s)"
+            # a run on a branch other than develop and main tries everything and changes nothing
+            case "$GITHUB_REF" in refs/heads/develop | refs/heads/main) echo "trial=false" ;; *) echo "trial=true" ;; esac
+            echo "minisign_version=$(sed -n 's/^version = //p' tooling/minisign-version)"
+            echo "minisign_sha256=$(sed -n 's/^linux = //p' tooling/minisign-version)"
+            echo "public_key=$(sed -n 2p "tooling/release-keys/$CHANNEL.pub")"
+            echo "known_hosts=$(cat tooling/mirror/known_hosts)"
+          } >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package
+    needs: stamp
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ inputs.version }}
+      stem: ${{ needs.stamp.outputs.stem }}
+      only_macos: true
+      ref: ${{ inputs.ref }}
+
+  index:
+    name: Index
+    needs: [stamp, package]
+    runs-on: ubuntu-latest
+    outputs:
+      previous: ${{ steps.index.outputs.previous }}
+    steps:
+      # the tool is the one of the run, not of the commit the archives come from: that may be an old tag
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: The archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      # The index the channel serves now, its signature checked by the tool, and no other: a version added to
+      # an index made afresh would drop every other. Where the mirror cannot be reached the stable channel's
+      # index is on GitHub; the dev channel's is not, and the run fails to be tried again the next night.
+      - name: The channel's index with the archives added
+        id: index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+          DATE: ${{ needs.stamp.outputs.date }}
+          SEQUENCE: ${{ needs.stamp.outputs.sequence }}
+        run: |
+          set -euo pipefail
+          mkdir index previous
+          got=
+          if curl -fsSL --retry 2 --max-time 30 -o "previous/$CHANNEL.json" "https://dl.lyriclang.de/$CHANNEL.json" \
+            && curl -fsSL --retry 2 --max-time 30 -o "previous/$CHANNEL.json.minisig" "https://dl.lyriclang.de/$CHANNEL.json.minisig"; then
+            got=1
+          elif [ "$CHANNEL" = stable ] && gh release download channels --repo "$GITHUB_REPOSITORY" --dir previous --pattern 'stable.json*'; then
+            got=1
+          fi
+          [ -n "$got" ] || { echo "::error::no index of the channel $CHANNEL to add to"; exit 1; }
+          echo "previous=$(jq -r .sequence "previous/$CHANNEL.json")" >> "$GITHUB_OUTPUT"
+          dotnet run --project tools/Package --configuration Release -- index --channel "$CHANNEL" --version "$VERSION" --date "$DATE" \
+            --sequence "$SEQUENCE" --archives dist --out "index/$CHANNEL.json" --keep 10 --mode add --previous "previous/$CHANNEL.json"
+          # the sums of every archive of the version, the others' too: the file is replaced as a whole
+          jq -r --arg v "$VERSION" '.versions[] | select(.version == $v) | .archives[] | "\(.sha256)  \(.file)"' \
+            "index/$CHANNEL.json" | sort -k2 > index/SHA256SUMS
+          cat "index/$CHANNEL.json" index/SHA256SUMS
+
+      - name: Upload the index
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: index
+          path: index/*
+          retention-days: 7
+
+  sign:
+    name: Sign
+    needs: [stamp, index]
+    uses: ./.github/workflows/sign.yml
+    # an environment's secrets reach a called workflow only through this
+    secrets: inherit
+    with:
+      environment: ${{ needs.stamp.outputs.trial != 'true' && format('sign-{0}', inputs.channel) || '' }}
+      public_key: ${{ needs.stamp.outputs.trial != 'true' && needs.stamp.outputs.public_key || '' }}
+      trial: ${{ needs.stamp.outputs.trial == 'true' }}
+      minisign_version: ${{ needs.stamp.outputs.minisign_version }}
+      minisign_sha256: ${{ needs.stamp.outputs.minisign_sha256 }}
+
+  install-trial:
+    name: Install trial
+    needs: [stamp, sign]
+    uses: ./.github/workflows/install-trial.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      public_key: ${{ needs.sign.outputs.public_key }}
+      macos: false
+      only_macos: true
+
+  # The index was made from the one the mirror served then; a run of the channel's own that published since
+  # made another, and this one would take its versions back. The run is lost and tried again the next night.
+  still-current:
+    name: The channel has not moved
+    needs: [stamp, index, install-trial]
+    if: needs.stamp.outputs.trial != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Same number as when the index was made
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          PREVIOUS: ${{ needs.index.outputs.previous }}
+        run: |
+          now=$(curl -fsSL --retry 2 --max-time 30 "https://dl.lyriclang.de/$CHANNEL.json" | jq -r .sequence)
+          [ "$now" = "$PREVIOUS" ] || { echo "::error::the channel moved from $PREVIOUS to $now while the Mac's archives were made"; exit 1; }
+
+  mirror-upload:
+    name: Mirror
+    needs: [stamp, still-current]
+    uses: ./.github/workflows/mirror-upload.yml
+    # an environment's secrets reach a called workflow only through this
+    secrets: inherit
+    with:
+      target: ${{ inputs.channel }}
+      known_hosts: ${{ needs.stamp.outputs.known_hosts }}
+
+  # The archives go up beside the others, the index last, so that at no moment does GitHub's index name an
+  # archive that is not there. Nothing is deleted.
+  publish:
+    name: Publish
+    needs: [stamp, still-current]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download what was signed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          rest=$(ls | grep -vxF -e "$CHANNEL.json" -e "$CHANNEL.json.minisig")
+          if [ "$CHANNEL" = dev ]; then
+            release=dev
+          else
+            release="v$VERSION"
+          fi
+          # shellcheck disable=SC2086
+          gh release upload "$release" $rest --repo "$GITHUB_REPOSITORY" --clobber
+          if [ "$CHANNEL" = dev ]; then
+            gh release upload dev dev.json dev.json.minisig --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release upload channels stable.json stable.json.minisig --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+  channel-check:
+    name: Channel check
+    needs: [stamp, publish, mirror-upload]
+    uses: ./.github/workflows/channel-check.yml
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      macos: false
+      only_macos: true
