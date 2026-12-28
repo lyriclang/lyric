@@ -854,6 +854,7 @@ is the system's (POSIX opens it; the read says <code>IsDirectory</code>).</li>
 does nothing. A <code>File</code> that nothing closes is warned about (06 §7.4).</li>
 <li><strong>The I/O pool.</strong> A file's calls run on a few threads of the program's own, started at the
 first call: the running task is parked meanwhile and its thread runs the other tasks. A call
+goes to a thread that is free: one that blocks holds up no other while a thread is free. A call
 on a file ends in a bounded time and is no wait in the sense of <a href="../../spec/10-concurrency/">10 §1</a>
 rule 7: in a cancelled task it runs to its end, and the cancellation is thrown at the task's
 next wait. <em>(Informative.)</em> Ending early would hand the caller back a buffer the pool still
@@ -937,8 +938,11 @@ line someone waits for — flushes, as a C program does.</li>
 through a buffer of its own, with <strong><code>readLine()</code></strong> — the next line without its end, <code>\n</code> or
 <code>\r\n</code>, and <code>null</code> at the end of the input — and <strong><code>lines()</code></strong>, an iterator of them with
 <code>Error = IoError</code>. A <code>read</code> takes what a line's read left in the buffer first. The console's
-read runs on the I/O pool as a file's call does (§Files rule 5), so <code>readLine</code>, <code>read</code> and
-<code>lines()</code> — a <code>StdinLinesIter</code> of its own — throw <code>IoError</code> alone.</li>
+read runs on a thread of its own, the running task parked meanwhile as for a file's call
+(§Files rule 5): it ends when input or its end comes, however long that takes, and holds up no
+call of the I/O pool. It is no wait either, so <code>readLine</code>, <code>read</code> and <code>lines()</code> — a
+<code>StdinLinesIter</code> of its own — throw <code>IoError</code> alone. Tasks that read at once take turns, one
+read at a time: each line goes to one of them, whole.</li>
 <li><strong><code>stdout()</code></strong> and <strong><code>stderr()</code></strong> are <code>Writer</code>s over the buffers <code>print</code> and <code>eprint</code> write into,
 so what the two write keeps its order. Their <code>flush()</code> throws what the system says — a pipe
 nobody reads is <code>BrokenPipe</code>; the console is not <code>Closeable</code>.</li>
@@ -1182,8 +1186,9 @@ with the parent's streams and waits.</li>
 <li><em>(Informative.)</em> On POSIX a child's end comes as SIGCHLD, which the runtime keeps for itself
 (10 Q9). A child starts with SIGPIPE at its default although the program ignores it: an ignored
 signal would outlive the exec. On Windows (M8b S12b) a child gets its arguments on one command
-line, quoted as the C runtime reads them back, and inherits its three handles alone; its pipes'
-calls block, and run on the I/O pool as a file's do (§Files rule 5).</li>
+line, quoted as the C runtime reads them back, and inherits its three handles alone; the
+parent's ends of its pipes are overlapped, so a task that waits at one is parked until the
+request completes, and no thread of the I/O pool is held.</li>
 </ol>
 <h2 id="characters">Characters<a class="heading-anchor" href="#characters" aria-label="Link to this section">#</a></h2>
 <p>A <code>char</code> is a Unicode scalar value (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/10-stdlib.md">design 10 S4, S5</a>; M8c S1). What it is,

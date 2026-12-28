@@ -116,7 +116,8 @@ before a prompt waits for its answer, or where the program's next lines take lon
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdin(): <a href="../../std/io/Stdin/"><span class="ty">Stdin</span></a></code></pre>
 <p>Returns the program's standard input: one for the program, made at the first call. Its reads
 go through a buffer of its own, so <code>readLine</code>, <code>lines</code> and <code>read</code> take turns on it without a
-byte lost — on the I/O pool where a scheduler runs.</p>
+byte lost, also from several tasks: one reads at a time, on a thread of the input's own where
+a scheduler runs.</p>
 </section>
 <section class="member" id="fn.stdout">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> stdout(): <a href="../../std/io/ConsoleWriter/"><span class="ty">ConsoleWriter</span></a></code></pre>

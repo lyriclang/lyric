@@ -317,6 +317,11 @@ second copy of every object in its global cache.</p>
 </li>
 <li><p><strong>Editor: the errors of the edited module come first:</strong> an edit that changes what other modules read (a new function, a changed signature) says the messages of its own module at once and the messages of the modules that depend on it after; finding who imports the edited module no longer walks every module, which brings the message of a new function at a large package from about 4 s to about 1 s.</p>
 </li>
+<li><p>A task that waits for a line of the standard input no longer holds up file calls. The input is
+read on a thread of its own, and a call on the I/O pool goes to a thread that is free.</p>
+</li>
+<li><p>Tasks that read the standard input at the same time no longer garble each other's lines.</p>
+</li>
 <li><p><code>lyric build</code>, <code>run</code> and <code>test</code> hold much less memory once the program is compiled: the C is
 written a unit at a time, and what compiled the program is given back before the C compiler runs
 and before the program or the tests start.</p>
