@@ -113,8 +113,22 @@ public class CheckTogetherTests
             ("src/other.lyr", "fn main(): void {\n    let _ = 3.show();\n}\n"));
         var said = Says(dir, out var exit);
         Assert.True(exit == 1, said);
-        Assert.True(said.Contains("program by program: the conformance of 'int' to 'Show'"), said);
+        Assert.True(said.Contains("program by program: 'show' of the conformance of 'int' to 'Show'"), said);
         Assert.True(said.Contains("other.lyr"), said);
+    }
+
+    /// <summary>Where the method is called only by code that loads its block, one compilation
+    /// says the same — a method of the same name on another type is not the block's.</summary>
+    [Fact]
+    public void A_conformance_beside_its_interface_that_is_called_where_it_is_loaded_keeps_the_programs_together()
+    {
+        var dir = Package(("lyric.toml", TwoPrograms), ("src/gear.lyr", Gear),
+            ("src/shout.lyr", "import app.gear { Gear };\n\npub interface Shout {\n    fn shout(): int;\n}\n\nextend Gear :: [Shout] {\n    fn shout(): int {\n        return 1;\n    }\n}\n"),
+            ("src/main.lyr", "import app.gear { Gear };\nimport app.shout;\n\nfn main(): void {\n    let _ = Gear {}.shout();\n}\n"),
+            ("src/other.lyr", "struct Horn {\n    pub fn shout(): int {\n        return 2;\n    }\n}\n\nfn main(): void {\n    let _ = Horn {}.shout();\n}\n"));
+        var said = Says(dir, out var exit);
+        Assert.True(exit == 0, said);
+        Assert.DoesNotContain("program by program", said);
     }
 
     private const string Broken = "pub fn two(): int {\n    return \"two\";\n}\n";

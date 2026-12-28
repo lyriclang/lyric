@@ -741,10 +741,23 @@ public static class SourceCompiler
         {
             var stopped = Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
             if (options.ProgramEntries is null) return stopped;
-            return ProgramsTogether.ApartWithErrors(compilation) is { } why ? stopped with { Apart = why } : stopped with { Standing = true };
+            return (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) ?? ProgramsTogether.ApartWithErrors(compilation)) is { } why
+                ? stopped with { Apart = why }
+                : stopped with { Standing = true };
         }
 
-        return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        if (options.ProgramEntries is null)
+            return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+
+        if (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) is { } borrowed)
+            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases, Apart = borrowed };
+        var listed = false;
+        if (types.MetaConformances is { } conformances)
+            types.MetaConformances = type => { listed = true; return conformances(type); };
+        var together = Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        return listed && ProgramsTogether.Borrowed(compilation, binding, types, listed: true) is { } asked
+            ? together with { Apart = asked }
+            : together;
     }
 
     /// <summary>What a check that went through says after it: the values of the compile-time sites, the deprecations, the lints. The messages are
