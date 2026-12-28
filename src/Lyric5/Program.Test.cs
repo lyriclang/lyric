@@ -15,9 +15,18 @@ public static partial class Program
     /// and prints its path instead: what a debugger launches.
     /// </summary>
     private static int Test(string[] args, LintArgs lints) =>
-        Package(args, "test", "tests", null, lints, (project, profile, target, compiler, values, flags, clock) =>
-            TestRun.Run(project, profile, target, compiler, DisplayVersion(), values.GetValueOrDefault("-f"), Console.Out, Console.Error,
-                run: !flags.Contains("--no-run"), clock: clock));
+        Package(args, "test", "tests", null, lints, (project, profile, target, compiler, parsed, clock) =>
+        {
+            int? timeout = null;
+            if (parsed.Values.TryGetValue("--timeout", out var given))
+            {
+                if (!int.TryParse(given, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+                    return Unknown($"'--timeout' takes a number of seconds, 0 for no limit, not '{given}'");
+                timeout = seconds;
+            }
+            return TestRun.Run(project, profile, target, compiler, DisplayVersion(), parsed.Every("-f"), Console.Out, Console.Error,
+                run: !parsed.Flags.Contains("--no-run"), clock: clock, timeout: timeout);
+        });
 
     /// <summary>
     /// <c>lyric bench</c>: the package's benchmarks — every function it marks <c>@Bench</c>, under
@@ -27,10 +36,10 @@ public static partial class Program
     /// how they changed. The program's exit is the command's.
     /// </summary>
     private static int Bench(string[] args, LintArgs lints) =>
-        Package(args, "bench", "benchmarks", "release", lints, (project, profile, target, compiler, values, _, clock) =>
-            BenchRun.Run(project, profile, target, compiler, DisplayVersion(), values.GetValueOrDefault("-f"),
-                values.TryGetValue("--save", out var save) ? Path.GetFullPath(save) : "",
-                values.TryGetValue("--compare", out var compare) ? Path.GetFullPath(compare) : "",
+        Package(args, "bench", "benchmarks", "release", lints, (project, profile, target, compiler, parsed, clock) =>
+            BenchRun.Run(project, profile, target, compiler, DisplayVersion(), parsed.Every("-f"),
+                parsed.Values.TryGetValue("--save", out var save) ? Path.GetFullPath(save) : "",
+                parsed.Values.TryGetValue("--compare", out var compare) ? Path.GetFullPath(compare) : "",
                 Console.Out, Console.Error, clock));
 
     /// <summary>A verb over the package of the nearest <c>lyric.toml</c> — <c>test</c>, <c>bench</c>:
@@ -39,7 +48,7 @@ public static partial class Program
     /// unless <c>--target</c> names another, as <c>build</c> and <c>run</c> take it —, and the
     /// compiler found; then <paramref name="run"/>.</summary>
     private static int Package(string[] args, string verb, string what, string? profileDefault,
-        LintArgs lints, Func<Project, BuildProfile, Target, CCompiler, Dictionary<string, string>, HashSet<string>, System.Diagnostics.Stopwatch, int> run)
+        LintArgs lints, Func<Project, BuildProfile, Target, CCompiler, Parsed, System.Diagnostics.Stopwatch, int> run)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (Verbs.Read(Verbs.Find(verb)!, args, Unknown, out var unread) is not { } parsed) return unread;
@@ -81,6 +90,6 @@ public static partial class Program
         }
         if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
         BuildStatus.Toolchain(DisplayVersion(), target, NoteOf(compiler, values.GetValueOrDefault("--cc")), BuildStatus.ProfileSummary(profile));
-        return run(project, profile, target, compiler, values, flags, clock);
+        return run(project, profile, target, compiler, parsed, clock);
     }
 }

@@ -43,9 +43,17 @@ pub struct TestCase {
     pub parallel: bool = false,
 }
 
-/// Ends the process at once — no handler runs, and nothing flushes what the console holds, so the
-/// watchdog flushes first. The watchdog's way out of a test that does not stop.
+/// Ends the process at once — no handler runs, and nothing flushes what the console holds, so
+/// whoever calls it flushes first. The way out where a test does not stop.
 extern "C" fn _exit(status: int32): void;
+
+/// The exit of a test program that wrote down how far it came for `lyric test` to start it again:
+/// a test outlived its time, and the tests after it are still to run.
+let restartExit: int32 = 75;
+
+/// The file `lyric test` names for that: what a process of the test program leaves to the next.
+/// Empty where the program runs by itself, and then a test past its time ends the run.
+let stateFile = env("LYRIC_TEST_STATE") ?? "";
 
 /// The running test, for the watchdog on a thread of its own: which — `together` while the
 /// parallel ones run —, until when it may run — 0 while none does —, and how many seconds that is.
@@ -55,8 +63,27 @@ class Watch {
     seconds: Atomic<int> = Atomic<int>.new(0),
 }
 
-/// What `Watch.current` holds while the parallel tests run.
+/// What `Watch.current` holds while the parallel tests run, and once the watchdog took the
+/// running test as past its time.
 let together = -2;
+
+let claimed = -3;
+
+/// How long past the parallel tests' own limit the watchdog waits before it ends the run: their
+/// limit is the run's to see to, which reports each of them.
+let grace = 10;
+
+/// The tests counted so far, over the processes of one run: `from` is the first index no process
+/// before this one ran in order, `done` the parallel tests already reported.
+class Tally {
+    var from: int = 0,
+    var passed: int = 0,
+    var failed: int = 0,
+    var skipped: int = 0,
+    done: List<int> = List<int>.new(),
+}
+
+let tally = Tally { };
 
 /// What the running test's subtests left: the name they are reported under, and how many
 /// failed; `apart` is 1 while the parallel tests run, which have none.
@@ -159,23 +186,28 @@ fn quoted(out: StringBuilder, s: string): void {
 /// Runs the tests one after another, each in a task of its own: a panic or an error that leaves a
 /// test fails it, and the run goes on. Those marked `parallel` run after the others, all at once.
 /// It writes a line for each test once it has ended — what the test printed comes before —, then
-/// the count. A test that outlives its time ends the run as a failure. Returns the program's exit
-/// code: 0 when no test failed, 1 when one did.
+/// the count. A test that outlives its time fails. It cannot be stopped from outside, so the
+/// program ends, and `lyric test` starts it again for the tests that are still to run; a program
+/// run by itself ends the run there. Returns the program's exit code: 0 when no test failed, 1 when
+/// one did.
 pub fn run(cases: TestCase[]): int {
+    resume();
     let _ = Thread.spawn(() => try guard(cases));
-    var passed = 0;
-    var failed = 0;
-    var skipped = 0;
     let apart = List<int>.new();
     for (i in 0..cases.length()) {
         let c = cases[i];
-        if (c.skip != "") {
-            saySkipped(c.name, c.skip);
-            skipped += 1;
+        if (c.skip == "" && c.parallel) {
+            if (!tally.done.contains(i)) {
+                apart.push(i);
+            }
             continue;
         }
-        if (c.parallel) {
-            apart.push(i);
+        if (i < tally.from) {
+            continue;
+        }
+        if (c.skip != "") {
+            saySkipped(c.name, c.skip);
+            tally.skipped += 1;
             continue;
         }
         subtests.parent = c.name;
@@ -184,23 +216,39 @@ pub fn run(cases: TestCase[]): int {
         watch.seconds.store(c.timeout);
         watch.deadline.store(deadlineAfter(c.timeout));
         let held = outcome(c.name, c.body);
+        if (!watch.current.compareAndSet(i, -1)) {
+            // the watchdog was first: the test is past its time, and it ends the program
+            while (true) {
+                try? sleep(Duration.ofMillis(100));
+            }
+        }
         watch.deadline.store(0);
         if (held && subtests.failed == 0) {
             sayPassed(c.name);
-            passed += 1;
+            tally.passed += 1;
         } else {
             if (held) {
                 let noun = if (subtests.failed == 1) "subtest" else "subtests";
                 sayFailed(c.name, f"{subtests.failed} {noun} failed");
             }
-            failed += 1;
+            tally.failed += 1;
         }
     }
-    if (!apart.isEmpty()) {
-        let wrong = runApart(cases, apart);
-        passed += apart.length() - wrong;
-        failed += wrong;
+    let held = apart.isEmpty() || runApart(cases, apart);
+    let exit = sayCount();
+    if (!held) {
+        // tests past their time still hold their threads
+        flush();
+        _exit(exit as int32);
     }
+    return exit;
+}
+
+/// Writes the count of the run's tests and returns the run's exit code.
+fn sayCount(): int {
+    let passed = tally.passed;
+    let failed = tally.failed;
+    let skipped = tally.skipped;
     let count = passed + failed + skipped;
     let noun = if (count == 1) "test" else "tests";
     if (asJson) {
@@ -219,11 +267,60 @@ pub fn run(cases: TestCase[]): int {
     return if (failed > 0) 1 else 0;
 }
 
+/// Takes over what a process before this one left: the counts and how far it came. The file holds
+/// the numbers `from passed failed skipped`, then the parallel tests reported, apart by spaces.
+fn resume(): void {
+    if (stateFile == "") {
+        return;
+    }
+    let text = try? readText(stateFile);
+    if (let t = text) {
+        let numbers = List<int>.new();
+        for (word in t.split(' ')) {
+            let number = try? int.parse(word.toString());
+            if (let n = number) {
+                numbers.push(n);
+            }
+        }
+        if (numbers.length() < 4) {
+            return;
+        }
+        tally.from = numbers[0];
+        tally.passed = numbers[1];
+        tally.failed = numbers[2];
+        tally.skipped = numbers[3];
+        for (k in 4..numbers.length()) {
+            tally.done.push(numbers[k]);
+        }
+    }
+}
+
+/// Writes the counts for the next process and ends this one; where the file cannot be written the
+/// run ends here, as it does with none.
+fn restart(): never {
+    let out = StringBuilder.new();
+    out.appendStr(f"{tally.from} {tally.passed} {tally.failed} {tally.skipped}");
+    for (i in tally.done) {
+        out.appendStr(f" {i}");
+    }
+    var written = true;
+    try {
+        writeText(stateFile, out.toString());
+    } catch (e) {
+        println(f"error: {e.message()}");
+        written = false;
+    }
+    flush();
+    _exit(if (written) restartExit else 1);
+    unreachable("the process has ended");
+}
+
 /// Runs the tests marked `parallel`, after the others: each a task on a pool of a thread for each
 /// processor, all at once; their lines in their order, each once it has ended. One deadline covers
 /// them all — the longest of their timeouts, from their start; none where one of them has none.
-/// Returns the number that failed.
-fn runApart(cases: TestCase[], chosen: List<int>): int {
+/// Those that are past it fail; those still waiting for a thread one of them holds run in the next
+/// process. Returns whether the program can end as usual: no test holds a thread any more.
+fn runApart(cases: TestCase[], chosen: List<int>): bool {
     var longest = 0;
     var unbounded = false;
     for (i in chosen) {
@@ -236,30 +333,73 @@ fn runApart(cases: TestCase[], chosen: List<int>): int {
         }
     }
     subtests.apart.store(1);
+    let deadline = if (unbounded) 0 else deadlineAfter(longest);
     watch.current.store(together);
     watch.seconds.store(longest);
-    watch.deadline.store(if (unbounded) 0 else deadlineAfter(longest));
+    watch.deadline.store(if (unbounded) 0 else deadlineAfter(longest + grace));
     let pool = Pool.new(cpuCount());
-    let head = pool.spawn(cases[chosen[0]].body);
+    let begun = List<Atomic<int>>.new();
+    for (_ in 0..chosen.length()) {
+        begun.push(Atomic<int>.new(0));
+    }
+    let head = pool.spawn(marked(cases[chosen[0]].body, begun[0]));
     let tasks = filled(chosen.length(), head);
     for (k in 1..chosen.length()) {
-        tasks[k] = pool.spawn(cases[chosen[k]].body);
+        tasks[k] = pool.spawn(marked(cases[chosen[k]].body, begun[k]));
     }
-    var failed = 0;
+    var held = 0;
+    let waiting = List<int>.new();
     for (k in 0..chosen.length()) {
-        let name = cases[chosen[k]].name;
+        let i = chosen[k];
+        let name = cases[i].name;
         var task = tasks[k];
-        task.join();
-        if (reported(name, task.status())) {
-            sayPassed(name);
+        if (deadline == 0) {
+            task.join();
+        }
+        while (!task.isDone() && monotonicNanos() < deadline) {
+            try? sleep(Duration.ofMillis(1));
+        }
+        if (task.isDone()) {
+            if (reported(name, task.status())) {
+                sayPassed(name);
+                tally.passed += 1;
+            } else {
+                tally.failed += 1;
+            }
+            tally.done.push(i);
+        } else if (begun[k].load() == 1) {
+            sayFailed(name, f"timed out after {longest} s");
+            tally.failed += 1;
+            tally.done.push(i);
+            held += 1;
         } else {
-            failed += 1;
+            waiting.push(i);
         }
     }
     watch.deadline.store(0);
-    subtests.apart.store(0);
-    try? pool.close();
-    return failed;
+    if (held == 0 && waiting.isEmpty()) {
+        subtests.apart.store(0);
+        try? pool.close();
+        return true;
+    }
+    // no test at all came to a thread: another process would fare no better
+    if (!waiting.isEmpty() && stateFile != "" && waiting.length() < chosen.length()) {
+        tally.from = cases.length();
+        restart();
+    }
+    for (i in waiting) {
+        sayFailed(cases[i].name, "not run: the tests before it hold the threads");
+        tally.failed += 1;
+    }
+    return false;
+}
+
+/// Returns `body` with `begun` set once it runs.
+fn marked(body: fn() -> void throws Error, begun: Atomic<int>): (fn() -> void throws Error) {
+    return () => {
+        begun.store(1);
+        try body();
+    };
 }
 
 /// Returns the monotonic time `seconds` from now, when a test given them has outlived them; 0 for
@@ -304,18 +444,38 @@ fn indented(message: string): string {
 }
 
 /// Runs the watchdog: on a thread of its own, it checks every tenth of a second whether the
-/// running test has outlived its time. One that has ends the run — it cannot be stopped from
-/// outside, since a task gives way only where it waits.
+/// running test has outlived its time. A task gives way only where it waits, so one that has
+/// cannot be stopped from outside: the process ends, for the next to go on with the tests after
+/// it where there is one.
 fn guard(cases: TestCase[]): void throws Cancelled {
     while (true) {
         try sleep(Duration.ofMillis(100));
+        // the test first, then its deadline: what is read of the deadline is its own or a later one
+        let at = watch.current.load();
         let deadline = watch.deadline.load();
         if (deadline > 0 && monotonicNanos() > deadline) {
-            let at = watch.current.load();
-            let name = if (at >= 0) cases[at].name else "the parallel tests";
-            sayFailed(name, f"timed out after {watch.seconds.load()} s — the run ends here");
-            flush();
-            _exit(1);
+            if (at == together) {
+                sayFailed(
+                    "the parallel tests",
+                    f"timed out after {watch.seconds.load()} s — the run ends here"
+                );
+                flush();
+                _exit(1);
+            }
+            if (at >= 0 && watch.current.compareAndSet(at, claimed)) {
+                if (stateFile == "") {
+                    sayFailed(
+                        cases[at].name,
+                        f"timed out after {watch.seconds.load()} s — the run ends here"
+                    );
+                    flush();
+                    _exit(1);
+                }
+                sayFailed(cases[at].name, f"timed out after {watch.seconds.load()} s");
+                tally.failed += 1;
+                tally.from = at + 1;
+                restart();
+            }
         }
     }
 }

@@ -3,8 +3,9 @@ using System.Text;
 namespace Lyric5;
 
 /// <summary>An option of a verb: its name, a second spelling, the value it takes — a placeholder, or
-/// <c>null</c> for a flag —, whether a <c>--no-</c> form turns it off, and what it does.</summary>
-internal sealed record Opt(string Name, string? Value, string Help, string? Alias = null, bool Negatable = false)
+/// <c>null</c> for a flag —, whether a <c>--no-</c> form turns it off, what it does, and whether every
+/// value counts where it is given more than once, instead of the last.</summary>
+internal sealed record Opt(string Name, string? Value, string Help, string? Alias = null, bool Negatable = false, bool Repeats = false)
 {
     /// <summary>How the option is written in a help line: <c>--[no-]lto</c>, <c>-f, --filter &lt;text&gt;</c>.</summary>
     public string Written =>
@@ -18,8 +19,13 @@ internal sealed record Opt(string Name, string? Value, string Help, string? Alia
 internal sealed record VerbSpec(string Name, string Words, string Summary, Opt[] Options, bool Lints = false, bool Json = false);
 
 /// <summary>What a command line said to a verb: the values of its options by their names, the flags
-/// it set, its words, and what stands after a <c>--</c>.</summary>
-internal sealed record Parsed(Dictionary<string, string> Values, HashSet<string> Flags, List<string> Words, string[]? Rest);
+/// it set, its words, and what stands after a <c>--</c>; of an option that repeats, every value in
+/// the order given.</summary>
+internal sealed record Parsed(Dictionary<string, string> Values, HashSet<string> Flags, List<string> Words, string[]? Rest,
+    List<(string Name, string Value)> Repeated)
+{
+    public IReadOnlyList<string> Every(string name) => [.. Repeated.Where(r => r.Name == name).Select(r => r.Value)];
+}
 
 /// <summary>
 /// The verbs and their options as data (spec 14 §5): the one table the command line is read by,
@@ -70,10 +76,11 @@ internal static class Verbs
         new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Checking, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",
-            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Timings, Quiet, new("-f", "<text>", "only the tests whose name holds <text>", Alias: "--filter"),
+            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Timings, Quiet, new("-f", "<text>", "only the tests whose name holds <text>; given more than once, those that hold one of them", Alias: "--filter", Repeats: true),
+             new("--timeout", "<seconds>", "how long a test may run that names no timeout of its own: one past it fails, and the rest runs (default 60, 0 for no limit)"),
              new("--no-run", null, "build the tests and run none: the binary's path is printed")], Lints: true, Json: true),
         new("bench", "", "build the package's benchmarks in the release profile and run them",
-            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>", Alias: "--filter"),
+            [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>; given more than once, those that hold one of them", Alias: "--filter", Repeats: true),
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
             [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
@@ -154,7 +161,13 @@ internal static class Verbs
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
         var words = new List<string>();
+        var repeated = new List<(string, string)>();
         string[]? rest = null;
+        void Take(Opt option, string value)
+        {
+            values[option.Name] = value;
+            if (option.Repeats) repeated.Add((option.Name, value));
+        }
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
@@ -174,7 +187,7 @@ internal static class Verbs
             if (option is null && !arg.StartsWith("--", StringComparison.Ordinal) && arg.Length > 2
                 && verb.Options.FirstOrDefault(o => o.Value is not null && (o.Name == arg[..2] || o.Alias == arg[..2])) is { } attached)
             {
-                values[attached.Name] = arg[2..];
+                Take(attached, arg[2..]);
                 continue;
             }
             if (option is null && name == arg && name.StartsWith("--no-", StringComparison.Ordinal)
@@ -206,7 +219,7 @@ internal static class Verbs
                 exit = refuse($"'{option.Name}' needs a value");
                 return null;
             }
-            values[option.Name] = value;
+            Take(option, value);
         }
         if (flags.Remove("--release"))
         {
@@ -217,7 +230,7 @@ internal static class Verbs
             }
             values["--profile"] = "release";
         }
-        return new Parsed(values, flags, words, rest);
+        return new Parsed(values, flags, words, rest, repeated);
     }
 
     /// <summary>The verbs a day's work starts with, and one line for each: what a bare

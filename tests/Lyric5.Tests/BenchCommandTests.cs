@@ -53,6 +53,18 @@ public class BenchCommandTests
     }
 
     [Fact]
+    public void Several_filters_run_the_benchmarks_that_hold_any_of_them()
+    {
+        var dir = App(("tests/speed.lyr", SpeedBenches));
+        var (exit, output, error) = Run("bench", "-C", dir, "-f", "adds", "--filter", "makes");
+        Assert.True(exit == 0, output + error);
+        var lines = Lines(output);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("bench app.tests.speed.adds: ", lines[0]);
+        Assert.StartsWith("bench app.tests.speed.makes: ", lines[1]);
+    }
+
+    [Fact]
     public void A_saved_run_is_compared_with_the_next()
     {
         var dir = App(("tests/speed.lyr", SpeedBenches));
