@@ -28,6 +28,8 @@ internal static class NameSuggestion
 
     public static string? For(string written, IEnumerable<string> candidates)
     {
+        // 'p.' with nothing after the dot yet, which an editor asks about at every keystroke
+        if (written.Length == 0) return null;
         var names = candidates as IReadOnlyCollection<string> ?? candidates.ToList();
         var (typo, tie) = Typo(written, names);
         return tie ? null : typo ?? SameWords(written, names);
