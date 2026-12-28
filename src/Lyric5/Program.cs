@@ -313,7 +313,7 @@ public static partial class Program
 
     /// <summary>
     /// The version a person reads: the informational version, which a dev build stamps as
-    /// <c>5.0.0-dev.&lt;date&gt;+&lt;sha&gt;</c>. A local build carries the SDK's full source revision
+    /// <c>&lt;DevVersion&gt;-dev.&lt;date&gt;+&lt;sha&gt;</c>. A local build carries the SDK's full source revision
     /// after the '+'; it is shortened to the seven characters a commit is usually named by.
     /// </summary>
     public static string DisplayVersion()

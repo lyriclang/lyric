@@ -43,7 +43,9 @@ jobs:
               dry_run=false
               ;;
             refs/heads/main)
-              version="5.0.0-dev.$(date -u +%Y%m%d)"
+              base=$(sed -n 's|.*<DevVersion>\([0-9.]*\)</DevVersion>.*|\1|p' Directory.Build.props)
+              [ -n "$base" ] || { echo "::error::Directory.Build.props has no DevVersion"; exit 1; }
+              version="${base}-dev.$(date -u +%Y%m%d)"
               dry_run=true
               ;;
             *)

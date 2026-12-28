@@ -29,6 +29,15 @@
       attribute, so they cannot drift apart unnoticed.
     -->
     <Version>5.1.1</Version>
+
+    <!--
+      The numbers a development build carries: the next release's, so that a build from develop is
+      newer than the last release and older than the next one (5.2.0-dev.<date>+<sha> sorts between
+      5.1.1 and 5.2.0). dev.yml and release.yml's dry run read it from here. It has to be larger than
+      <Version>: after a release raises that, this is raised past it (a test says so), or the dev
+      builds would be taken for older than the release and a package pinned to it would not run on them.
+    -->
+    <DevVersion>5.2.0</DevVersion>
   </PropertyGroup>
 
   <!--
