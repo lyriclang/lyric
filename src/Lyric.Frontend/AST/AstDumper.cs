@@ -203,6 +203,10 @@ public static class AstDumper
                     else Write(n.TypeArguments[i], indent + 1, sb);
                 }
                 break;
+            case NamedArgumentNode n:
+                Line(sb, indent, $"NamedArgument {n.Name}", n.Span);
+                Write(n.Value, indent + 1, sb);
+                break;
             case ValueTypeNode n:
                 Line(sb, indent, "ValueArgument", n.Span);
                 Write(n.Value, indent + 1, sb);

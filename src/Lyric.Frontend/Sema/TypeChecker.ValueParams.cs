@@ -60,6 +60,43 @@ public sealed partial class TypeChecker
             UnifyInfer(inline.Element, CheckExpr(literal.Elements[0], scope, null), map, literal.Elements[0].Span);
     }
 
+    /// <summary>The written arguments in the order of the parameters: a named one stands at its
+    /// parameter, and what is not written is a placeholder.</summary>
+    private TypeNode[] InOrder(string owner, GenericParamSymbol[] generics, TypeNode[] written, Span at)
+    {
+        if (!written.Any(a => a is NamedArgumentNode)) return written;
+        var slots = new TypeNode?[generics.Length];
+        var next = 0;
+        var named = false;
+        foreach (var argument in written)
+        {
+            if (argument is not NamedArgumentNode { Name: var name } given)
+            {
+                if (named)
+                    _de.Report("LYR-SEM0245", Severity.Error, argument.Span, "an argument without a name stands before the named ones");
+                else if (next < slots.Length) slots[next++] = argument;
+                continue;
+            }
+            named = true;
+            var i = Array.FindIndex(generics, g => g.Name == name && g.ValueType is not null);
+            if (i < 0)
+                _de.Report("LYR-SEM0245", Severity.Error, given.Span, $"'{owner}' has no value parameter '{name}'");
+            else if (slots[i] is not null)
+                _de.Report("LYR-SEM0245", Severity.Error, given.Span, $"the value of '{name}' is given twice");
+            else slots[i] = given.Value;
+        }
+        return slots.Select(slot => slot ?? new NamedType(["_"], [], at) { NameSpan = at, IsArgument = true }).ToArray();
+    }
+
+    // a written type keeps the names beside its arguments: those of value parameters travel with them from here
+    private static TypeNode[] WithValueNames(GenericParamSymbol[] generics, NamedType written)
+    {
+        if (written.ArgumentNames is not { } names) return written.TypeArguments;
+        return written.TypeArguments.Select((a, i) =>
+            names[i] is { } name && generics.Any(g => g.Name == name && g.ValueType is not null)
+                ? new NamedArgumentNode(name, a, a.Span) : a).ToArray();
+    }
+
     /// <summary>A value parameter takes a value and a type parameter a type.</summary>
     private bool CheckValueArgument(GenericParamSymbol parameter, LyrType argument, Span at)
     {

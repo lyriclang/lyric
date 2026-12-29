@@ -520,6 +520,8 @@ public sealed partial class Parser
                     break;
                 case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
                     break;
+                case TokenKind.Equal when offset > 1 && IsArgumentNameAt(offset):
+                    break;
 
                 // Anything else cannot be a type, so the '<' was a comparison.
                 default:
@@ -615,7 +617,7 @@ public sealed partial class Parser
                 // give nothing: a factory 'empty<T>(): List<T>' has none.
                 case TokenKind.Less when LooksLikeCallTypeArguments():
                 {
-                    var typeArguments = ParseTypeArguments(out _);
+                    var typeArguments = ParseExpressionTypeArguments(out _);
                     _buffer.Expect(TokenKind.LParen, "LYR-PAR0008",
                         "expected '(' after type arguments");
                     var typedArgs = ParseArguments(out var typedNames, out var typedSpreads);
@@ -1252,7 +1254,7 @@ public sealed partial class Parser
             nameSpan = segment.Span;
         }
 
-        var typeArgs = ParseTypeArguments(out var close);
+        var typeArgs = ParseExpressionTypeArguments(out var close);
         return new TypePathExpr(path.ToArray(), typeArgs, Span.Union(first.Span, close))
             { NameSpan = nameSpan };
     }
@@ -1270,7 +1272,7 @@ public sealed partial class Parser
     /// <summary>Whether the number at <paramref name="offset"/> stands whole between the
     /// separators of an argument list, as the value in <c>Vec&lt;float32, 8&gt;</c>.</summary>
     private bool IsValueArgumentAt(int offset) =>
-        _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma
+        _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma or TokenKind.Equal
         && _buffer.Peek(offset + 1).TokenKind is TokenKind.Greater or TokenKind.Shr or TokenKind.Comma;
 
     private int SkipTypeArgs(int start)
@@ -1288,6 +1290,7 @@ public sealed partial class Parser
                     or TokenKind.LParen or TokenKind.RParen or TokenKind.Fn or TokenKind.Arrow:
                     break; // type-like, depth unchanged
                 // a value argument stands whole between the separators: 'Vec<float32, 8>'
+                case TokenKind.Equal when i > 1 && IsArgumentNameAt(i):
                 case TokenKind.IntLiteral when IsValueArgumentAt(i):
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
@@ -1317,7 +1320,7 @@ public sealed partial class Parser
         TypeNode[] typeArgs = [];
         if (_buffer.Check(TokenKind.Less))
         {
-            typeArgs = ParseTypeArguments(out _);
+            typeArgs = ParseExpressionTypeArguments(out _);
 
             // 'Ev<int>.Hit { … }': the variant stands BEHIND the enum's arguments.
             while (_buffer.Match(TokenKind.Dot))
@@ -2410,6 +2413,20 @@ public sealed partial class Parser
             $"expected '>' to close type arguments, got {Shown(_buffer.Current)}").Span;
         return args.ToArray();
     }
+
+    // the arguments of a call, an initializer or an instantiation: a name travels with its argument
+    private TypeNode[] ParseExpressionTypeArguments(out Span closeSpan)
+    {
+        var args = ParseTypeArguments(out closeSpan, out var names);
+        for (var i = 0; i < args.Length; i++)
+            if (names?[i] is { } name) args[i] = new NamedArgumentNode(name, args[i], args[i].Span);
+        return args;
+    }
+
+    // 'N =' after '<' or ',': the name of an argument
+    private bool IsArgumentNameAt(int offset) =>
+        _buffer.Peek(offset - 1).TokenKind == TokenKind.Identifier
+        && _buffer.Peek(offset - 2).TokenKind is TokenKind.Less or TokenKind.Comma;
 
     /// <summary>A type, or the value of a value parameter.</summary>
     private TypeNode ParseTypeArgument()

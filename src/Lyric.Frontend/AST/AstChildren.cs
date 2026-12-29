@@ -541,6 +541,10 @@ public static class AstChildren
                 yield return v.Value;
                 break;
 
+            case NamedArgumentNode named:
+                yield return named.Value;
+                break;
+
             case ArrayType a:
                 yield return a.Element;
                 break;

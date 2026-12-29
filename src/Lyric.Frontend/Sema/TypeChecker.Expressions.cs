@@ -1443,30 +1443,31 @@ public sealed partial class TypeChecker
         }
         else if (ts.Generics.Length > 0 || si.TypeArguments.Length > 0)
         {
+            var siArguments = InOrder(ts.Name, ts.Generics, si.TypeArguments, si.NameSpan);
             // Written arguments beat the context, as they do for an enum variant: 'Box<int> { … }'
             // says itself which instance is meant, and that holds where there is no context at all.
             LyrType[] args;
-            if (si.TypeArguments.Any(IsPlaceholder))
-                args = FillPlaceholders(si, ts, expected, scope, out prechecked);
-            else if (si.TypeArguments.Length > 0)
+            if (siArguments.Any(IsPlaceholder))
+                args = FillPlaceholders(si, siArguments, ts, expected, scope, out prechecked);
+            else if (siArguments.Length > 0)
             {
-                var resolvedArgs = si.TypeArguments.Select(a => ResolveType(a, scope)).ToArray();
-                CheckNeverArguments(ts.Generics, resolvedArgs, si.TypeArguments);
+                var resolvedArgs = siArguments.Select(a => ResolveType(a, scope)).ToArray();
+                CheckNeverArguments(ts.Generics, resolvedArgs, siArguments);
                 args = FillDefaults(ts, resolvedArgs);
             }
             else if (InstanceFromExpected(expected, ts) is { } fromContext)
                 args = fromContext.Arguments;
             else
-                args = FillPlaceholders(si, ts, expected, scope, out prechecked);
+                args = FillPlaceholders(si, siArguments, ts, expected, scope, out prechecked);
 
             // arguments the context gave were refused where the context names them: the
             // annotation's error is the one, and the initializer that takes them says nothing more
-            if (args.Length != ts.Generics.Length && si.TypeArguments.Length == 0 && InstanceFromExpected(expected, ts) is not null)
+            if (args.Length != ts.Generics.Length && siArguments.Length == 0 && InstanceFromExpected(expected, ts) is not null)
                 return LyrType.Error;
             if (args.Length != ts.Generics.Length)
             {
                 var siNameAt = si.NameSpan.File.IsValid ? si.NameSpan : si.Span;
-                var arityAt = si.TypeArguments.Length > 0 ? TypeArgsSpan(si.TypeArguments, siNameAt) : siNameAt;
+                var arityAt = siArguments.Length > 0 ? TypeArgsSpan(siArguments, siNameAt) : siNameAt;
                 _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, arityAt,
                     $"generic type '{ts.Name}' expects {ts.Generics.Length} type argument(s), got "
                     + $"{args.Length} — write them ('{ts.Name}<…> {{ … }}') or use it where the type "
@@ -1480,7 +1481,7 @@ public sealed partial class TypeChecker
             }
             var gi = new GenericInstance(ts, args);
             subst = SubstMap(gi);
-            CheckConstraints(ts.Generics, args, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: si.TypeArguments);
+            CheckConstraints(ts.Generics, args, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: siArguments);
             result = gi;
         }
         else
@@ -1531,13 +1532,13 @@ public sealed partial class TypeChecker
     /// </summary>
     /// <param name="prechecked">The values checked on the way, so the caller checks none twice;
     /// <c>null</c> when the context answered.</param>
-    private LyrType[] FillPlaceholders(StructInitExpr si, TypeSymbol ts, LyrType? expected,
+    private LyrType[] FillPlaceholders(StructInitExpr si, TypeNode[] arguments, TypeSymbol ts, LyrType? expected,
         SymbolTable scope, out Dictionary<StructInitField, LyrType>? prechecked)
     {
         prechecked = null;
-        var written = si.TypeArguments.Length == 0
+        var written = arguments.Length == 0
             ? new LyrType?[ts.Generics.Length]
-            : si.TypeArguments.Select(a => IsPlaceholder(a) ? null : ResolveType(a, scope)).ToArray();
+            : arguments.Select(a => IsPlaceholder(a) ? null : ResolveType(a, scope)).ToArray();
         if (written.Length != ts.Generics.Length)
             return written.Select(a => a ?? LyrType.Error).ToArray(); // the count is reported by the caller
 
@@ -1573,9 +1574,9 @@ public sealed partial class TypeChecker
             else
             {
                 if (_de.Diagnostics.Count == reported)
-                    _de.Report("LYR-SEM0060", Severity.Error, si.TypeArguments.Length > i ? si.TypeArguments[i].Span : si.Span,
+                    _de.Report("LYR-SEM0060", Severity.Error, arguments.Length > i ? arguments[i].Span : si.Span,
                         $"cannot infer type argument '{ts.Generics[i].Name}' for '{ts.Name}' — no field "
-                        + (si.TypeArguments.Length > 0 ? "value determines it; write it"
+                        + (arguments.Length > 0 ? "value determines it; write it"
                             : $"value determines it; write it: '{ts.Name}<…> {{ … }}'"));
                 filled[i] = LyrType.Error;
             }
@@ -1690,8 +1691,9 @@ public sealed partial class TypeChecker
 
         _result.BindRef(tp, ts);
 
-        var resolvedArgs = tp.TypeArguments.Select(a => ResolveType(a, scope)).ToArray();
-        CheckNeverArguments(ts.Generics, resolvedArgs, tp.TypeArguments);
+        var tpArguments = InOrder(ts.Name, ts.Generics, tp.TypeArguments, tp.NameSpan);
+        var resolvedArgs = tpArguments.Select(a => ResolveType(a, scope)).ToArray();
+        CheckNeverArguments(ts.Generics, resolvedArgs, tpArguments);
         var args = FillDefaults(ts, resolvedArgs);
         if (args.Length != ts.Generics.Length)
         {
@@ -1705,7 +1707,7 @@ public sealed partial class TypeChecker
             return new NonValueType(ts, "type");
         }
 
-        CheckConstraints(ts.Generics, args, tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span, writtenArgs: tp.TypeArguments);
+        CheckConstraints(ts.Generics, args, tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span, writtenArgs: tpArguments);
         return new NonValueType(ts, "type", new GenericInstance(ts, args));
     }
 
@@ -1757,14 +1759,15 @@ public sealed partial class TypeChecker
                 $"'{fs.Name}' is an instance method and needs a receiver — call it on a value, "
                 + $"or declare it 'static fn {fs.Name}(…)'");
 
-        if (tp.TypeArguments.Length != fs.Generics.Length)
+        var written = InOrder(fs.Name, fs.Generics, tp.TypeArguments, tp.NameSpan);
+        if (written.Length != fs.Generics.Length)
         {
-            foreach (var a in tp.TypeArguments) if (!IsPlaceholder(a)) ResolveType(a, scope);
+            foreach (var a in written) if (!IsPlaceholder(a)) ResolveType(a, scope);
             var tpNameAt = tp.NameSpan.File.IsValid ? tp.NameSpan : tp.Span;
-            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(tp.TypeArguments, tpNameAt),
+            _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(written, tpNameAt),
                 fs.Generics.Length == 0
                     ? $"'{fs.Name}' is not generic and takes no type arguments"
-                    : $"generic function '{fs.Name}' expects {fs.Generics.Length} type argument(s), got {tp.TypeArguments.Length}")
+                    : $"generic function '{fs.Name}' expects {fs.Generics.Length} type argument(s), got {written.Length}")
             {
                 Labels = fs.Generics.Length > 0
                     ? GenericParamDeclLabel(fs.Generics)
@@ -1778,10 +1781,10 @@ public sealed partial class TypeChecker
         var declared = FnTypeOf(fs);
         var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < fs.Generics.Length; i++)
-            if (!IsPlaceholder(tp.TypeArguments[i]))
+            if (!IsPlaceholder(written[i]))
             {
-                map[fs.Generics[i]] = ResolveType(tp.TypeArguments[i], scope);
-                if (map[fs.Generics[i]] is NeverType) CheckNeverArgument(fs.Generics[i], tp.TypeArguments[i].Span);
+                map[fs.Generics[i]] = ResolveType(written[i], scope);
+                if (map[fs.Generics[i]] is NeverType) CheckNeverArgument(fs.Generics[i], written[i].Span);
             }
 
         // What is written binds first (the rule of the call); the expected function type fills
@@ -1908,7 +1911,8 @@ public sealed partial class TypeChecker
         // meant, and that holds where there is no context at all ('let e = …').
         if (si.TypeArguments.Length > 0 && enumTs.Generics.Length > 0)
         {
-            var written = si.TypeArguments.Select(a => ResolveType(a, scope)).ToArray();
+            var siArguments = InOrder(enumTs.Name, enumTs.Generics, si.TypeArguments, si.NameSpan);
+            var written = siArguments.Select(a => ResolveType(a, scope)).ToArray();
             if (written.Length != enumTs.Generics.Length)
                 _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, TypeArgsSpan(si.TypeArguments, si.NameSpan),
                     $"generic enum '{enumTs.Name}' expects {enumTs.Generics.Length} type "
@@ -1918,7 +1922,7 @@ public sealed partial class TypeChecker
                 });
             else
             {
-                CheckConstraints(enumTs.Generics, written, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: si.TypeArguments);
+                CheckConstraints(enumTs.Generics, written, si.NameSpan.File.IsValid ? si.NameSpan : si.Span, writtenArgs: siArguments);
                 instance = new GenericInstance(enumTs, written);
             }
         }
