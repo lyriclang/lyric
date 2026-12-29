@@ -166,6 +166,7 @@ that the others could meet —, it checks program by program, as before. A decla
 program uses is no longer reported as unused by another.</li>
 <li><strong><code>comptime</code> lowers what its sites reach:</strong> to evaluate them the compiler lowered every function of the program and
 then dropped what the sites do not reach. It lowers what they reach.</li>
+<li><strong>Development builds are numbered 5.3.0-dev.<date>+<sha>:</strong> <code>DevVersion</code> moves past the release 5.2, so that the conformance gate on <code>develop</code> runs the cases that name 5.3.0 with <code>since:</code>.</li>
 <li><strong>The dev channel does without the mirror:</strong> a mirror that does not answer is a warning in the upload and the channel check, no longer a red run; the dev index is built on the one on GitHub, its signature checked, where the mirror gives none, and the <code>dev</code> prerelease keeps the archives its index names.</li>
 <li><strong>Windows and Linux in full, macOS as far as possible:</strong> the README, the Download page and the Book say that macOS is tested nightly and for every release, and that its archive follows the others. The Download page now names the real archives (<code>lyric-&lt;version&gt;-osx-arm64.tar.gz</code>, <code>-win-x64.zip</code> and so on), puts the stable releases first and no longer calls Lyric 5 a preview.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
@@ -370,6 +371,8 @@ was served.</p>
 <li><p><strong>A module binding with a <code>comptime</code> site kept its value only where something read the binding by name:</strong> an
 initializer that does more than give its value — <code>let read = announced(answer);</code> — got <code>0</code> for
 <code>let answer = comptime (6 * 7);</code> where nothing else read <code>answer</code>.</p>
+</li>
+<li><p><strong>The conformance gate runs as the next release:</strong> it took the version from the built binary, <code>&lt;Version&gt;</code>, so every case that names the next release with <code>since:</code> was skipped (nine, in both profiles, with a green gate). It reads <code>DevVersion</code> from <code>Directory.Build.props</code> now, and says the number of cases <code>since:</code>/<code>until:</code> skip as a warning on the run.</p>
 </li>
 <li><p><strong>Development builds are numbered 5.2.0-dev.<date>+<sha>:</strong> they were stamped 5.0.0-dev, which sorts below 5.1.1, so a package with <code>toolchain = &quot;5.1.1&quot;</code> took a dev build for too old. The number is <code>DevVersion</code> in <code>Directory.Build.props</code>, read by the Dev build and the release dry run, and a test keeps it larger than the release version. Old pins by day (<code>5.0.0-dev.20261119</code>) take the new builds, and <code>toolchain update</code> moves from the old numbers to the new.</p>
 </li>
