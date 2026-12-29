@@ -12392,3 +12392,55 @@ fn main(): void {
 }
 '''
 
+[LYR-SEM0246]
+title = "a borrowed view does not go where it outlives the call"
+severity = "error"
+area = "03-types"
+summary = "In edition 5.4 a view a function is handed is borrowed: it is not kept in a class field, an array element, a variable of the module, an interface value or a 'keep' parameter."
+explanation = '''
+The caller lends a `Slice<T>` for the length of the call. Kept beyond it, the view would show storage its owner has meanwhile changed or given back.
+
+A function that keeps what it is given says so with `keep` before the parameter's name; its caller then hands a view that may be kept. Where only a copy is wanted, copy the elements into an array of your own.
+'''
+wrong = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+edition = "5.4"
+//- src/main.lyr
+class Store {
+    var held: Slice<int>,
+}
+
+fn put(store: Store, xs: Slice<int>): void {
+    store.held = xs;
+}
+
+fn main(): void {
+    let numbers = [1, 2, 3];
+    let store = Store { held = numbers[0..1] };
+    put(store, numbers[0..]);
+}
+'''
+right = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+edition = "5.4"
+//- src/main.lyr
+class Store {
+    var held: Slice<int>,
+}
+
+fn put(store: Store, keep xs: Slice<int>): void {
+    store.held = xs;
+}
+
+fn main(): void {
+    let numbers = [1, 2, 3];
+    let store = Store { held = numbers[0..1] };
+    put(store, numbers[0..]);
+}
+'''

@@ -47,6 +47,7 @@ public static class Semantics
             // Marked propagation and coverage; whether an element covers a thrown type is
             // the checker's conformance question, asked where the site stands.
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
+            Layered(de, BorrowLayer, () => new BorrowAnalyzer(compilation, binding, types, de).Run());
             cancellation.ThrowIfCancellationRequested();
             Warnings(compilation, binding, de, types);
         }
@@ -69,6 +70,7 @@ public static class Semantics
     public const string WarningLayer = "warnings";
     private const string RulesLayer = "rules";
     private const string ExceptionLayer = "exceptions";
+    private const string BorrowLayer = "borrows";
 
     private static void Layered(DiagnosticEngine de, string layer, Action run)
     {
@@ -107,6 +109,7 @@ public static class Semantics
         var homes = rechecked?.Select(m => m.FullName).ToHashSet(StringComparer.Ordinal);
         if (homes is null) de.TakeBackLayer(RulesLayer); else de.TakeBackLayerFor(RulesLayer, homes);
         de.TakeBackLayer(ExceptionLayer);
+        de.TakeBackLayer(BorrowLayer);
         if (warnings) de.TakeBackLayer(WarningLayer);
         TypeChecker.CoherenceAgain(compilation, binding, de, types);
         var previousFor = de.HomeFor;
@@ -117,6 +120,7 @@ public static class Semantics
             try { Layered(de, RulesLayer, () => new SemaRules(compilation, binding, types, de, singleProgram: true, scope).Run()); }
             finally { de.OnlyHomes = null; }
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
+            Layered(de, BorrowLayer, () => new BorrowAnalyzer(compilation, binding, types, de).Run());
             if (warnings) Warnings(compilation, binding, de, types);
         }
         finally { de.HomeFor = previousFor; }
