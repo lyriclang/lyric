@@ -81,11 +81,22 @@ public sealed partial class TypeChecker
     /// out.</summary>
     private static bool MeansTheConstantRead(NamedLength length, SymbolTable scope)
     {
-        var meant = scope.Lookup(length.Path[0]);
-        while (meant is ImportBindingSymbol import) meant = import.Target;
+        static Symbol? Behind(Symbol? symbol)
+        {
+            while (symbol is ImportBindingSymbol import) symbol = import.Target;
+            return symbol;
+        }
+
+        var meant = Behind(scope.Lookup(length.Path[0]));
         // a signature is read in a scope without the module's names
         if (meant is null) return true;
-        if (length.Path.Length > 1) return meant is TypeSymbol or ModuleSymbol;
+        for (var i = 1; i < length.Path.Length; i++)
+            meant = Behind(meant switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(length.Path[i]),
+                TypeSymbol type => type.Members.LookupLocal(length.Path[i]),
+                _ => null,
+            });
         return meant switch
         {
             LocalSymbol local => ReferenceEquals(local.Declaration, length.Constant),
