@@ -6202,10 +6202,13 @@ internal sealed class FunctionLowerer
     /// parameter: <c>T :: [Mul&lt;int, T&gt;]</c>. In an instance that <c>T</c> is settled, and
     /// the entry is <c>Mul&lt;int, Vec2&gt;</c> — resolving the node as written would look for a
     /// type called <c>T</c> and report "this type argument is not supported".</para></summary>
-    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span)
+    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span, LyrType? self = null)
     {
         if (_substitution.Count == 0) return _typeTable.InterfaceOf(constraint, span);
-        using var scope = _typeTable.PushSubstitution(NamedSubstitution());
+        var names = NamedSubstitution();
+        // 'Add' in a bound is 'Add<Self>': Self is the constrained type.
+        if (self is not null) names["Self"] = self;
+        using var scope = _typeTable.PushSubstitution(names);
         return _typeTable.InterfaceOf(constraint, span);
     }
 
@@ -6221,8 +6224,11 @@ internal sealed class FunctionLowerer
     private FunctionSymbol? BlockMemberFor(TypeSymbol owner, MemberExpr member, LyrType concrete) =>
         _types.RefOf(member) is FunctionSymbol promised
         && TypeTable.InterfaceOwning(promised) is { } iface
+        // Without the instance a scalar's own arithmetic and a block's 'add' of another operand
+        // are one name: the bound says which was meant.
         && (_types.ConformanceImpl(owner, iface, member.Member,
-                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked) : null, concrete)
+                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked)
+                    : iface.Generics.Length > 0 ? ConstraintInstance(member, iface, member.Span) : null, concrete)
             ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)) is { } settled
         && _typeTable.BlockOf(settled) is not null
             ? settled
@@ -6353,7 +6359,7 @@ internal sealed class FunctionLowerer
             return asked;
         foreach (var constraint in parameter.Constraints)
             if (ReferenceEquals(_typeTable.ConstraintInterface(constraint), iface))
-                return _typeTable.InstanceOf(LiftTargetOf(constraint, span).Type);
+                return _typeTable.InstanceOf(LiftTargetOf(constraint, span, _substitution.GetValueOrDefault(parameter)).Type);
         return null;
     }
 

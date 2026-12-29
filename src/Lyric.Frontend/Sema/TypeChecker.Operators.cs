@@ -314,7 +314,7 @@ public sealed partial class TypeChecker
             return Satisfies(container, contains, new GenericInstance(contains, [element])) ? element : null;
         if (TypeSymbolOf(container) is not { } ts) return null;
         var ofInstance = container is GenericInstance gi ? SubstMap(gi) : EmptySubst;
-        foreach (var (instance, _) in ConformancesTo(ts, contains, ofInstance))
+        foreach (var (instance, _, _) in ConformancesTo(ts, contains, ofInstance))
             if (instance is GenericInstance { Arguments: [var x] }) return x;
         return null;
     }
@@ -327,7 +327,7 @@ public sealed partial class TypeChecker
     {
         if (target is not (NamedRef or GenericInstance) || TypeSymbolOf(target) is not { } ts) return null;
         var ofInstance = target is GenericInstance gi ? SubstMap(gi) : EmptySubst;
-        foreach (var (instance, _) in ConformancesTo(ts, fromLiteral, ofInstance))
+        foreach (var (instance, _, _) in ConformancesTo(ts, fromLiteral, ofInstance))
             if (instance is GenericInstance { Arguments: [var x] }) return x;
         return null;
     }
@@ -513,7 +513,7 @@ public sealed partial class TypeChecker
     /// reproduces the same table entries.</para>
     /// </summary>
     private LyrType DesugarToMethodCall(BinaryExpr b, string method, SymbolTable scope,
-        (LyrType Type, Symbol Symbol)? target = null)
+        (LyrType Type, Symbol Symbol)? target = null, bool receiverTyped = false)
     {
         // MemberSpan stays invalid: this node is synthesized, the operator text carries no member
         // name an editor could point at or edit.
@@ -521,7 +521,7 @@ public sealed partial class TypeChecker
             { MemberSpan = default };
         var call = new CallExpr(member, [b.Right], b.Span);
         if (target is { } t) _operatorTarget[member] = t;
-        if (TakesTheOtherSidesType(b.Left)) _typedReceiver.Add(member);
+        if (receiverTyped || TakesTheOtherSidesType(b.Left)) _typedReceiver.Add(member);
 
         var type = CheckExpr(call, scope);
         if (type.IsError) return LyrType.Error;
@@ -725,7 +725,11 @@ public sealed partial class TypeChecker
     private LyrType? DesugarArithmetic(BinaryExpr b, LyrType l, LyrType r, SymbolTable scope,
         TypeSymbol? iface, string method, string opText)
     {
-        if (!CanConform(l) || iface is null) return null;
+        if (iface is null) return null;
+        // A scalar or a literal on the left of a type of the program's: the scalar's block answers.
+        if (l is PrimitiveType scalar && r is NamedRef or GenericInstance && CanConform(r))
+            return DesugarScalarLeft(b, scalar, r, scope, iface, method);
+        if (!CanConform(l)) return null;
 
         // The conformance is picked by the RIGHT operand: 'Mul<float, Vec2>' is what 'v * 2.0'
         // asks for, and its SECOND argument is the result type. Homogeneous arithmetic is the
@@ -742,6 +746,54 @@ public sealed partial class TypeChecker
             + $"'fn {method}(rhs: {rt}): {lt}'"
             + (LyrType.Equal(l, r) ? "" : $", or write the operand as a '{lt}'"));
         return LyrType.Error;
+    }
+
+    /// <summary>
+    /// <c>s + v</c> with a scalar <c>s</c> and a type of the program's <c>v</c>: the conformance of the
+    /// scalar, <c>extend float32 :: [Add&lt;W&lt;float32&gt;&gt;]</c>, picked by the right operand as every
+    /// conformance is. The scalar's own type wins; a literal that has no block of its own type adapts
+    /// to the one other scalar that has one, and is ambiguous where two have.
+    /// </summary>
+    /// <returns><c>null</c> where no scalar takes part, so the caller refuses it as before.</returns>
+    private LyrType? DesugarScalarLeft(BinaryExpr b, PrimitiveType left, LyrType right, SymbolTable scope,
+        TypeSymbol iface, string method)
+    {
+        List<ArithmeticCandidate> Taking(PrimitiveType scalar) =>
+            ArithmeticCandidates(scalar, iface, method).Where(c => LyrType.Equal(c.Operand, right)).ToList();
+
+        var chosen = Taking(left);
+        var type = left;
+        if (chosen.Count == 0)
+        {
+            var fitting = new List<(PrimitiveType Type, List<ArithmeticCandidate> Taking)>();
+            foreach (var kind in Enum.GetValues<PrimitiveKind>())
+            {
+                var other = new PrimitiveType(kind);
+                if (kind == left.Kind || !LiteralAdaptsTo(b.Left, other)) continue;
+                if (Taking(other) is { Count: > 0 } found) fitting.Add((other, found));
+            }
+            if (fitting.Count == 0) return null;
+            if (fitting.Count > 1)
+            {
+                _de.Report("LYR-SEM0083", Severity.Error, b.Span,
+                    $"the literal fits more than one scalar with '{iface.Name}<{TypeFacts.Display(right)}>' — "
+                    + string.Join(" and ", fitting.Select(f => $"'{TypeFacts.Display(f.Type)}'"))
+                    + " — give it a type");
+                return LyrType.Error;
+            }
+            (type, chosen) = fitting[0];
+            AdaptLiteralType(b.Left, type);
+        }
+
+        if (chosen.Select(c => c.Implementation).Distinct().Count() > 1)
+        {
+            _de.Report("LYR-SEM0083", Severity.Error, b.Span,
+                $"'{TypeFacts.Display(type)}' conforms to '{iface.Name}' with '{TypeFacts.Display(right)}' "
+                + "more than once, and the two do not agree on what to call — one of them has to go");
+            return LyrType.Error;
+        }
+        return DesugarToMethodCall(b, method, scope, (chosen[0].Type, chosen[0].Implementation),
+            receiverTyped: !ReferenceEquals(type, left));
     }
 
     /// <summary>
@@ -834,10 +886,12 @@ public sealed partial class TypeChecker
             yield break;
         }
 
-        if (TypeSymbolOf(receiver) is not { } ts) yield break;
+        // A scalar's conformances stand in blocks on the built-in.
+        var builtin = receiver as PrimitiveType;
+        if ((builtin is null ? TypeSymbolOf(receiver) : BuiltinSymbol(builtin)) is not { } ts) yield break;
         var ofInstance = receiver is GenericInstance gi ? SubstMap(gi) : EmptySubst;
 
-        foreach (var (instance, site) in ConformancesTo(ts, iface, ofInstance))
+        foreach (var (instance, site, bound) in ConformancesTo(ts, iface, ofInstance, builtin))
         {
             // 'Add<Rhs = Self>' with its 'Out' answer: the one argument is the operand. Another
             // shape is a stdlib mismatch, not a program error; it matches nothing.
@@ -846,8 +900,12 @@ public sealed partial class TypeChecker
             if (ImplementationOf(ts, site, method, operandType, ofInstance) is not { } impl)
                 continue;
 
+            // A generic block's method is written in the block's own parameters, which the
+            // receiver binds: 'extend<T> W<T> :: [Add<T>]' answers a 'W<float32>' here, no 'W<T>'.
+            var served = site is null && _comp.Extensions.BlockOf(impl) is { Generics.Length: > 0 } own
+                && BlockSubstitution(own, receiver) is { } ownBound ? Merge(bound, ownBound) : bound;
             yield return new ArithmeticCandidate(
-                operandType, Substitute(FnTypeOf(impl), ofInstance), impl);
+                operandType, Substitute(FnTypeOf(impl), served), impl);
         }
     }
 
@@ -857,12 +915,12 @@ public sealed partial class TypeChecker
     /// <para>Unlike <see cref="InterfacesOf"/> this does NOT deduplicate by instance — the whole
     /// point is that a type may name the same interface twice with different arguments.</para>
     /// </summary>
-    private IEnumerable<(LyrType Instance, ExtensionBlock? Site)> ConformancesTo(
-        TypeSymbol ts, TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> ofInstance)
+    private IEnumerable<(LyrType Instance, ExtensionBlock? Site, Dictionary<GenericParamSymbol, LyrType> Bound)> ConformancesTo(
+        TypeSymbol ts, TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> ofInstance, LyrType? builtin = null)
     {
         foreach (var node in DeclaredInterfaceNodes(ts))
             foreach (var instance in InstancesOfNode(node, ts, iface, ofInstance))
-                yield return (instance, null);
+                yield return (instance, null, ofInstance);
 
         foreach (var block in _comp.Extensions.Blocks)
         {
@@ -871,12 +929,12 @@ public sealed partial class TypeChecker
             var map = ofInstance;
             if (block.Generics.Length > 0)
             {
-                if (BlockSubstitution(block, Substitute(SelfType(ts), ofInstance)) is not { } blockMap) continue;
+                if (BlockSubstitution(block, builtin ?? Substitute(SelfType(ts), ofInstance)) is not { } blockMap) continue;
                 map = Merge(ofInstance, blockMap);
             }
             foreach (var node in block.Decl.Interfaces)
                 foreach (var instance in InstancesOfNode(node, ts, iface, map))
-                    yield return (instance, block);
+                    yield return (instance, block, map);
         }
     }
 
@@ -898,7 +956,17 @@ public sealed partial class TypeChecker
         LyrType parameter, Dictionary<GenericParamSymbol, LyrType> ofInstance)
     {
         if (site is not null) return site.MethodScope.LookupLocal(method) as FunctionSymbol;
-        if (ts.Members.LookupLocal(method) is FunctionSymbol own) return own;
+        if (ts.Members.LookupLocal(method) is FunctionSymbol own)
+        {
+            // Two conformances in the type's own list are two methods of the name: the operand
+            // says which, as between two blocks.
+            foreach (var candidate in ts.Members.OverloadsLocal(method))
+                if (candidate is FunctionSymbol overload
+                    && Substitute(FnTypeOf(overload), ofInstance) is FnType { Parameters.Length: 1 } taken
+                    && LyrType.Equal(taken.Parameters[0], parameter))
+                    return overload;
+            return own;
+        }
 
         // The conformance stands on the type, the implementation in an extension — allowed since
         // extensions exist. With several of them the parameter type decides, which is the same
