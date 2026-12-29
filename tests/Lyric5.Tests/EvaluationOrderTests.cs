@@ -13,9 +13,22 @@ namespace Lyric5.Tests;
 [Collection("console")]
 public class EvaluationOrderTests
 {
-    private static string Output(string main, string profile)
+    private const string Native = AppManifest + "\n[native]\nsources = [\"native/*.c\"]\n";
+
+    private const string Cells = """
+        #include <stdint.h>
+        typedef struct { int32_t x; int32_t y; } Q;
+        typedef struct { Q q; int32_t n; } P;
+        static P cells[1];
+        P *cells_reset(void) { cells[0].q.x = 1; cells[0].q.y = 0; cells[0].n = 1; return cells; }
+
+        """;
+
+    private static string Output(string main, string profile, string? c = null)
     {
-        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));
+        var dir = c is null
+            ? Package(("lyric.toml", AppManifest), ("src/main.lyr", main))
+            : Package(("lyric.toml", Native), ("native/cells.c", c), ("src/main.lyr", main));
         var (exit, _, error) = Run("build", "-C", dir, "--profile", profile);
         Assert.True(exit == 0, error);
         var host = Lyric5.Toolchain.Target.Host;
@@ -256,6 +269,141 @@ public class EvaluationOrderTests
             r().twice(a());
             println("default on a class");
             viaConstraint<C>(() => r());
+        }
+        """, profile);
+
+    /// <summary>A place behind a raw pointer is a place like any other: what is read through it
+    /// is the value it was, and a 'mut fn' is called on the memory itself.</summary>
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void A_value_read_through_a_pointer_is_the_value_it_was(string profile) => Assert.Equal(
+        "element 12\nfield 12\noperand 12\npart 1\nequality true\nplace 22\n",
+        Output("""
+            import std.core { Add, Equatable };
+            import std.io { println };
+
+            @Layout(C)
+            struct Q :: Add<Q> & Equatable {
+                var x: int32,
+                var y: int32,
+                type Out = Q;
+                fn add(rhs: Q): Q { return Q { x = this.x * 10i32 + rhs.x, y = 0i32 }; }
+                fn equals(rhs: Q): bool { return this.x == rhs.x; }
+                fn tag(o: int32): int32 { return this.x * 10i32 + o; }
+            }
+
+            @Layout(C)
+            struct P {
+                var q: Q,
+                var n: int32,
+                fn tag(o: int32): int32 { return this.q.x * 10i32 + o; }
+                mut fn take(o: int32): int32 { return this.q.x * 10i32 + o; }
+            }
+
+            extern "C" { fn cells_reset(): *mut P; }
+
+            fn change(p: *mut P): int32 {
+                unsafe { p[0].q.x = 2i32; }
+                return 2i32;
+            }
+
+            fn changed(p: *mut P): Q {
+                let two = change(p);
+                return Q { x = two, y = 0i32 };
+            }
+
+            fn main(): void {
+                unsafe {
+                    var p = cells_reset();
+                    println(f"element {p[0].tag(change(p))}");
+                    p = cells_reset();
+                    println(f"field {p.q.tag(change(p))}");
+                    p = cells_reset();
+                    println(f"operand {(p[0].q + changed(p)).x}");
+                    p = cells_reset();
+                    let both = (p[0].q, change(p));
+                    println(f"part {both.0.x}");
+                    p = cells_reset();
+                    let one = Q { x = 1i32, y = 0i32 };
+                    println(f"equality {p[0].q == (if (change(p) == 2i32) one else one)}");
+                    p = cells_reset();
+                    println(f"place {p[0].take(change(p))}");
+                }
+            }
+            """, profile, Cells));
+
+    /// <summary>The operator blocks of a generic type and of a scalar on the left: the left operand
+    /// before the right one, each the value it was.</summary>
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void An_operator_of_a_block_takes_its_operands_in_order(string profile) => Says(
+        "block 1|scalar left 212|scalar field 12|left writes 12|receiver|argument",
+        """
+        import std.core { Add, Mul };
+        import std.io { println };
+
+        struct V :: [Add<V>] {
+            x: int,
+            type Out = V;
+            fn add(rhs: V): V { return V { x = this.x * 10 + rhs.x }; }
+        }
+
+        extend int :: [Mul<V>] {
+            type Out = V;
+            fn mul(v: V): V { return V { x = this * 10 + v.x }; }
+        }
+
+        struct W<T> { a: T, b: T }
+
+        extend<T> W<T> :: [Add<T>] {
+            type Out = W<T>;
+            fn add(rhs: T): W<T> { return W<T> { a = this.a, b = rhs }; }
+        }
+
+        class Box {
+            var v: V,
+            var w: W<int>,
+            var k: int,
+            mut fn change(): V {
+                this.v = V { x = 2 };
+                this.k = 2;
+                return this.v;
+            }
+            mut fn changeW(): int {
+                this.w = W<int> { a = 2, b = 2 };
+                return 2;
+            }
+        }
+
+        fn box1(): Box { return Box { v = V { x = 1 }, w = W<int> { a = 1, b = 1 }, k = 1 }; }
+
+        fn writes(b: Box): int {
+            b.v = V { x = 2 };
+            return 1;
+        }
+
+        fn made(): W<int> {
+            println("receiver");
+            return W<int> { a = 1, b = 1 };
+        }
+
+        fn argument(): int {
+            println("argument");
+            return 1;
+        }
+
+        fn main(): void {
+            let a = box1();
+            println(f"block {(a.w + a.changeW()).a}");
+            let b = box1();
+            println(f"scalar left {(2 * b.v + b.change()).x}");
+            let c = box1();
+            println(f"scalar field {(c.k * c.change()).x}");
+            let d = box1();
+            println(f"left writes {(writes(d) * d.v).x}");
+            let both = made() + argument();
         }
         """, profile);
 }
