@@ -443,6 +443,55 @@ public class PointerTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// <summary>The operators of a type of one's own work on the memory behind a pointer: a
+    /// index of an assigned element is evaluated once, and a scalar on the
+    /// left asks the scalar's block.</summary>
+    [Fact]
+    public void Operators_of_an_own_type_work_through_a_pointer()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.core { Add, Mul };
+
+            @Layout(C)
+            struct V :: Add<int> {
+                var x: int,
+                type Out = V;
+                fn add(rhs: int): V { return V { x = this.x + rhs }; }
+            }
+
+            extend int :: Add<V> & Mul<V> {
+                type Out = V;
+                fn add(rhs: V): V { return V { x = this * 100 + rhs.x }; }
+                fn mul(rhs: V): V { return V { x = this * rhs.x }; }
+            }
+
+            @Layout(C)
+            struct Holder { var v: V }
+
+            var calls = 0;
+
+            fn second(): int { calls += 1; return 1; }
+
+            fn main(): void {
+                let items = [V { x = 1 }, V { x = 2 }];
+                var holder = Holder { v = V { x = 5 } };
+                unsafe {
+                    let p: *mut V = &items[0];
+                    p[0] = p[0] + 10;
+                    p[second()] = p[1] + 20;
+                    p.x += 1;
+                    let h: *mut Holder = &holder;
+                    h.v = h.v + 3;
+                    let r: *V = p;
+                    println(f"{(3 + p[0]).x} {(2 * r[1]).x} {(r[0] + 4).x} {2 * p.x}");
+                }
+                println(f"{items[0].x} {items[1].x} {holder.v.x} {calls}");
+            }
+            """));
+        Assert.Equal("312 44 16 24\n12 22 8 1\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     /// <summary>A view without storage would hand C a null pointer. No program makes one today, so
     /// C cannot be asked; the guard is read off the C that is written.</summary>
     [Fact]
