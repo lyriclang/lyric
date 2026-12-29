@@ -800,6 +800,7 @@ public sealed partial class CEmitter
     /// makes fresh. One scheme for both, so a narrowed <c>?Point</c> is written in place like
     /// the struct it holds.
     /// </summary>
+    // Lowering/HeldValues asks the same of a value it has to keep: change both together
     private static bool IsAggregate(IrType type) =>
         type is IrStructType or IrEnumType or IrInlineArrayType || (type is IrOptionalType && !IsNiche(type) && !IsCFnNiche(type));
 

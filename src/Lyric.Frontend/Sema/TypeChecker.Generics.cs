@@ -1493,7 +1493,10 @@ public sealed partial class TypeChecker
     private bool NodeReaches(TypeNode node, SymbolTable scope, TypeSymbol iface, LyrType wanted,
         Dictionary<GenericParamSymbol, LyrType> ofInstance, LyrType? self = null)
     {
-        if (Conformance.InterfaceOf(node, _binding) is not { } direct) return false;
+        // Asked of the chain first: a block of std rarely gives the interface asked for, and resolving
+        // its node and walking its parents made a scalar with many blocks costly at every question.
+        if (Conformance.InterfaceOf(node, _binding) is not { } direct || !ChainOf(direct).Contains(iface)) return false;
+        _result.InterfaceWalks++;
         foreach (var (p, inst) in InterfaceClosure(direct, ResolveType(node, scope)))
         {
             if (!ReferenceEquals(p, iface)) continue;
