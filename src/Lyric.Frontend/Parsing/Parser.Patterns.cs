@@ -133,7 +133,7 @@ public sealed partial class Parser
         var path = new List<string> { _sm.Slice(first.Span).ToString() };
         var pathSpans = new List<Span> { first.Span };
         var last = first;
-        while (_buffer.Match(TokenKind.Dot))
+        while (_buffer.Match(TokenKind.Dot) || MatchDoubleColon())
         {
             last = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected identifier in pattern path, got {Shown(_buffer.Current)}");

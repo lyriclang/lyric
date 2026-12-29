@@ -718,7 +718,7 @@ public sealed partial class TypeChecker
                     + (MentionsTypeParam(la.Element) ? "an instance may make an object" : "is or holds an object")
                     + ", clones every slot — declare the element type with ':: [Clone]', or build "
                     + "the array with std.core's 'arrayOf(n, (i) => …)'",
-                    scope.Lookup("arrayOf") is null ? CoreImport("arrayOf") : null);
+                    scope.Lookup("arrayOf") is null ? CoreImport("arrayOf", Applicability.NeedsReview) : null);
             return DesugarToFreeCall(b, "repeatArray", scope, b.Left, b.Right);
         }
         return DesugarArithmetic(b, l, r, scope, _mul, "mul", "*") ?? BadBinary(b, l, r);

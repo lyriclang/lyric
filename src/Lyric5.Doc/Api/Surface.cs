@@ -223,6 +223,9 @@ public static class SurfaceReader
     {
         public string Slice(Span span) => text[span.Start..span.End];
 
+        /// <summary>A declaration's text, its attributes left out.</summary>
+        private string Declared(Node node) => text[Attributed.TextStart(text, node)..node.Span.End];
+
         public string? SignatureOf(Node node) => node switch
         {
             FunctionDecl f => Function(f, ItemKind.Function).Signature,
@@ -303,7 +306,7 @@ public static class SurfaceReader
         private Item Function(FunctionDecl f, ItemKind kind)
         {
             var end = f.Body is { } body ? body.Span.Start : f.Span.End;
-            return new Item(kind, f.Name, Dedent(f.Span.Start, Clean(text[f.Span.Start..end])), docs?.Of(f), [], []);
+            return new Item(kind, f.Name, Dedent(f.Span.Start, Clean(text[Attributed.TextStart(text, f)..end])), docs?.Of(f), [], []);
         }
 
         private Item Variant(EnumVariant v) => new(ItemKind.Variant, v.Name, Whole(v), docs?.Of(v), [], []);
@@ -311,13 +314,13 @@ public static class SurfaceReader
         private Item AssociatedType(AssociatedTypeDecl t) => new(ItemKind.AssociatedType, t.Name, Whole(t), docs?.Of(t), [], []);
 
         /// <summary>A declaration with no body: all of it, its attributes and its end left out.</summary>
-        private string Whole(Node node) => Dedent(node.Span.Start, Clean(Slice(node.Span)));
+        private string Whole(Node node) => Dedent(node.Span.Start, Clean(Declared(node)));
 
         /// <summary>A binding: its value too where the whole fits on one short line, else up to the
         /// <c>=</c>.</summary>
         private string Binding(Node node)
         {
-            var whole = Clean(Slice(node.Span));
+            var whole = Clean(Declared(node));
             if (whole.Length <= 80 && !whole.Contains('\n')) return whole;
             var eq = IndexAtDepthZero(whole, '=');
             return Dedent(node.Span.Start, eq < 0 ? whole : whole[..eq].TrimEnd());
@@ -326,18 +329,14 @@ public static class SurfaceReader
         /// <summary>A type's or an extension's head: up to the brace its body opens with.</summary>
         public string Head(Decl decl)
         {
-            var written = Slice(decl.Span);
+            var written = Declared(decl);
             var brace = IndexAtDepthZero(written, '{');
             return Dedent(decl.Span.Start, Clean(brace < 0 ? written : written[..brace]));
         }
 
-        /// <summary>The attributes' lines left out, the end's <c>;</c> or <c>,</c> and the space
-        /// before a body dropped.</summary>
-        private static string Clean(string written)
-        {
-            var lines = written.Replace("\r\n", "\n").Split('\n').SkipWhile(l => l.TrimStart().StartsWith('@'));
-            return string.Join('\n', lines).TrimEnd().TrimEnd(';', ',').TrimEnd();
-        }
+        /// <summary>The end's <c>;</c> or <c>,</c> and the space before a body dropped.</summary>
+        private static string Clean(string written) =>
+            written.Replace("\r\n", "\n").TrimEnd().TrimEnd(';', ',').TrimEnd();
 
         /// <summary>The lines after the first, moved left by the column the declaration starts at.</summary>
         private string Dedent(int start, string written)

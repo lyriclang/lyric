@@ -374,8 +374,32 @@ public class DapCommandTests
         using var dap = new Session(("LYRIC_LLDB_DAP", standIn));
         var answer = dap.Response(dap.Send("initialize", new JsonObject { ["adapterID"] = "lyric" }));
         Assert.False((bool?)answer["success"]);
-        Assert.Equal($"lldb-dap at '{standIn}' ended (exit 3)", (string?)answer["message"]);
+        // it never spoke: it ended as it started, only later than the first moments watched
+        Assert.Equal($"lldb-dap at '{standIn}' ended as it started (exit 3)", (string?)answer["message"]);
         Assert.NotNull(dap.Until(m => (string?)m["event"] == "terminated", "the end of the session"));
+    }
+
+    /// <summary>An lldb-dap that sent a message before it ended did start: it "ended", not "ended as it started". A stand-in that
+    /// sleeps 0.8 s, writes an event and exits with 3.</summary>
+    [Fact]
+    public void An_lldb_dap_that_spoke_before_it_ended_is_not_said_to_have_ended_as_it_started()
+    {
+        var dir = TestDirectories.Fresh("lyric5-dap-spoke-");
+        var source = Path.Combine(dir, "spoke.c");
+        File.WriteAllText(source, "#include <stdio.h>\n#ifdef _WIN32\n#include <windows.h>\n#include <io.h>\n#include <fcntl.h>\n#else\n#include <unistd.h>\n#endif\n"
+            + "int main(void) {\n#ifdef _WIN32\n    _setmode(_fileno(stdout), _O_BINARY);\n    Sleep(800);\n#else\n    usleep(800000);\n#endif\n"
+            + "    fputs(\"Content-Length: 46\\r\\n\\r\\n{\\\"type\\\":\\\"event\\\",\\\"seq\\\":1,\\\"event\\\":\\\"initialized\\\"}\", stdout);\n"
+            + "    fflush(stdout);\n#ifdef _WIN32\n    Sleep(300);\n#else\n    usleep(300000);\n#endif\n    return 3;\n}\n");
+        var compiler = Lyric5.Toolchain.CCompiler.Locate() ?? throw new InvalidOperationException("no C compiler");
+        var standIn = Path.Combine(dir, "lldb-dap" + Lyric5.Toolchain.Target.Host.ExecutableSuffix);
+        string[] compile = [source, "-o", standIn];
+        var built = Lyric5.Toolchain.ProcessRunner.Run(compiler.Path, compiler.Kind == Lyric5.Toolchain.CCompilerKind.Zig ? ["cc", .. compile] : compile, TimeSpan.FromMinutes(10));
+        Assert.True(built.ExitCode == 0, built.Stderr);
+
+        using var dap = new Session(("LYRIC_LLDB_DAP", standIn));
+        var answer = dap.Response(dap.Send("initialize", new JsonObject { ["adapterID"] = "lyric" }));
+        Assert.False((bool?)answer["success"]);
+        Assert.Equal($"lldb-dap at '{standIn}' ended (exit 3)", (string?)answer["message"]);
     }
 
     /// <summary>
