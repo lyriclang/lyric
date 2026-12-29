@@ -1153,12 +1153,19 @@ public static class CodeActionProvider
         return cut >= 0 ? trimmed[..cut].Trim() : trimmed;
     }
 
+    /// <summary>The edits that can stand in one batch: one change asked twice — by two findings — is
+    /// made once, and an insertion goes before a replacement that begins at its place, the order the
+    /// protocol takes them in.</summary>
     private static List<TextEdit> NonOverlappingAny(List<TextEdit> edits)
     {
-        var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character).ToList();
+        var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character)
+            .ThenBy(e => e.Range.End.Line).ThenBy(e => e.Range.End.Character).ToList();
         var kept = new List<TextEdit>(sorted.Count);
+        var taken = new HashSet<(int, int, int, int, string)>();
         foreach (var e in sorted)
         {
+            if (!taken.Add((e.Range.Start.Line, e.Range.Start.Character, e.Range.End.Line, e.Range.End.Character, e.NewText)))
+                continue;
             if (kept.Count > 0)
             {
                 var prev = kept[^1].Range.End;
