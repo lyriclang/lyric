@@ -19,7 +19,7 @@ struct Crate :: Sized {
     const size = 4;
 }
 
-fn sizeOf<T :: Sized>(): int {
+fn sizeOf<T :: [Sized]>(): int {
     return T.size;
 }
 
