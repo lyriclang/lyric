@@ -847,6 +847,7 @@ public sealed partial class TypeChecker
                     else
                     {
                         CheckKeepsNoMore(im, found, $"{name}.{im.Name}", NodeSpan(node));
+                        CheckWritesNoMore(want, im, found, $"{name}.{im.Name}", NodeSpan(node));
                         CheckCloseWithinError(self, iface, im, found, name, NodeSpan(node));
                     }
                 }

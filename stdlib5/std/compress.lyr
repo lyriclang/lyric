@@ -662,7 +662,10 @@ pub class DeflateReader<R :: [Reader]> :: [Reader] {
     }
 
     /// Reads exactly `into.length()` trailer bytes; a stream that ends first is corrupt.
-    mut fn readTrailerExact(into: Slice<mut uint8>, what: string): void throws [IoError, Cancelled] {
+    mut fn readTrailerExact(
+        into: Slice<mut uint8>,
+        what: string
+    ): void throws [IoError, Cancelled] {
         var at = 0;
         while (at < into.length()) {
             let n = try this.readTrailer(into[at..into.length()]);

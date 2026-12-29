@@ -69,6 +69,31 @@ public sealed partial class TypeChecker
         return notes.Length > 0 ? notes : null;
     }
 
+    /// <summary>An implementation writes through no view its interface only hands it to read, and
+    /// answers none that only reads where the interface promises one that writes.</summary>
+    private void CheckWritesNoMore(FnType want, FunctionDecl promised, FunctionSymbol implementation, string what, Span at)
+    {
+        if (implementation.Declaration is not FunctionDecl found || !_comp.HoldsBorrowsIn(found.Span.File)) return;
+        var have = FnTypeOf(implementation);
+        var name = found.NameSpan.File.IsValid ? found.NameSpan : at;
+        for (var i = 0; i < want.Parameters.Length && i < have.Parameters.Length; i++)
+            if (Clash(want.Parameters[i], have.Parameters[i]) is { } readOnly)
+            {
+                Refuse($"parameter {i + 1} is '{TypeFacts.Display(have.Parameters[i])}' with 'mut', and the interface "
+                       + "hands it to be read only", readOnly);
+                return;
+            }
+        if (Clash(have.Return, want.Return) is { } answered)
+            Refuse("it returns a view that only reads where the interface promises one that writes", answered);
+
+        void Refuse(string why, SliceOf readOnly) =>
+            _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, name,
+                $"'{what}' does not keep the interface's word: {why}", readOnly.WriteNote() is { } note ? [note] : null)
+            {
+                Labels = promised.NameSpan.File.IsValid ? [new LabeledSpan(promised.NameSpan, "interface method declared here")] : null,
+            });
+    }
+
     internal bool MayHoldView(LyrType type) => MayHoldView(type, []);
 
     private bool MayHoldView(LyrType type, HashSet<TypeSymbol> seen) => type switch

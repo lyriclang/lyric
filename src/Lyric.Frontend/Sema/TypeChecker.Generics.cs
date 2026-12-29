@@ -1522,6 +1522,11 @@ public sealed partial class TypeChecker
             // as 'Neg' (05 §8 rule 7).
             var declared = WithoutFixations(inst);
             if (!Matches(Substitute(declared, selfMap), ofInstance, Substitute(WithoutFixations(wanted), selfMap))) continue;
+            // the arguments are alike in their views too, where the conforming declaration means them:
+            // a class taking a view it writes through is no 'Box' of a view that only reads
+            if (_comp.HoldsBorrowsIn(node.Span.File)
+                && Clash(Substitute(Substitute(declared, selfMap), ofInstance), Substitute(WithoutFixations(wanted), selfMap), true) is not null)
+                continue;
             // A fixation at the constraint, 'T :: [Iterator<Item = int>]', asks the
             // conformer's answer to be that type.
             if (wanted is GenericInstance { Fixations: { Length: > 0 } fixations } && self is not null && self is not TypeParamType)

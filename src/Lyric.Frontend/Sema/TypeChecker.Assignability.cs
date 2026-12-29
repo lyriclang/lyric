@@ -328,27 +328,34 @@ public sealed partial class TypeChecker
     /// and nothing writes it back — an arm unification — because a yes on either ground alone
     /// leaves the value at its own type while the result claims the target's; coercion happens
     /// after the unification, never inside it.</param>
-    /// <summary>Whether a view that only reads would be taken for one that writes.</summary>
-    private static bool DropsReadOnly(LyrType from, LyrType to) => (from, to) switch
+    /// <summary>The view that only reads which would be taken for one that writes, where a value
+    /// of <paramref name="from"/> stands as a <paramref name="to"/>; null where none would.</summary>
+    /// <remarks><c>Slice&lt;mut T&gt;</c> goes where <c>Slice&lt;T&gt;</c> is asked, never back. A
+    /// function's parameters turn that around. Where a value can be written back — the elements of
+    /// an array or of a writing view, a type's arguments — the two are <paramref name="exact"/>ly
+    /// alike: through the second name one puts in what the first takes out.</remarks>
+    private static SliceOf? Clash(LyrType from, LyrType to, bool exact = false) => (from, to) switch
     {
-        (SliceOf f, SliceOf t) => f.ReadOnly && !t.ReadOnly || DropsReadOnly(f.Element, t.Element),
-        (Optional f, Optional t) => DropsReadOnly(f.Inner, t.Inner),
-        (_, Optional t) => DropsReadOnly(from, t.Inner),
+        (SliceOf f, SliceOf t) when f.ReadOnly != t.ReadOnly && (exact || f.ReadOnly) => f.ReadOnly ? f : t,
+        (SliceOf f, SliceOf t) => Clash(f.Element, t.Element, exact || !t.ReadOnly),
+        (ArrayOf f, SliceOf t) => Clash(f.Element, t.Element, exact || !t.ReadOnly),
+        (InlineArrayOf f, SliceOf t) => Clash(f.Element, t.Element, exact || !t.ReadOnly),
+        (ArrayOf f, ArrayOf t) => Clash(f.Element, t.Element, true),
+        (InlineArrayOf f, InlineArrayOf t) => Clash(f.Element, t.Element, true),
+        (Optional f, Optional t) => Clash(f.Inner, t.Inner, exact),
+        (_, Optional t) => Clash(from, t.Inner, exact),
         (TupleOf f, TupleOf t) when f.Elements.Length == t.Elements.Length =>
-            f.Elements.Zip(t.Elements).Any(pair => DropsReadOnly(pair.First, pair.Second)),
-        _ => false,
-    };
-
-    /// <summary>The view in <paramref name="from"/> that would be written through.</summary>
-    private static SliceOf? Narrowed(LyrType from, LyrType to) => (from, to) switch
-    {
-        (SliceOf f, SliceOf t) => f.ReadOnly && !t.ReadOnly ? f : Narrowed(f.Element, t.Element),
-        (Optional f, Optional t) => Narrowed(f.Inner, t.Inner),
-        (_, Optional t) => Narrowed(from, t.Inner),
-        (TupleOf f, TupleOf t) when f.Elements.Length == t.Elements.Length =>
-            f.Elements.Zip(t.Elements).Select(p => Narrowed(p.First, p.Second)).FirstOrDefault(v => v is not null),
+            FirstClash(f.Elements.Zip(t.Elements), exact),
+        (GenericInstance f, GenericInstance t) when ReferenceEquals(f.Definition, t.Definition)
+            && f.Arguments.Length == t.Arguments.Length => FirstClash(f.Arguments.Zip(t.Arguments), true),
+        (FnType f, FnType t) when f.Parameters.Length == t.Parameters.Length =>
+            FirstClash(t.Parameters.Zip(f.Parameters), exact) ?? Clash(f.Return, t.Return, exact),
+        (CoroutineOf f, CoroutineOf t) => Clash(f.Yield, t.Yield, exact) ?? Clash(f.Result, t.Result, exact),
         _ => null,
     };
+
+    private static SliceOf? FirstClash(IEnumerable<(LyrType First, LyrType Second)> pairs, bool exact) =>
+        pairs.Select(p => Clash(p.First, p.Second, exact)).FirstOrDefault(v => v is not null);
 
     private bool IsAssignable(Expr expr, LyrType from, LyrType to, bool coercionSite = true)
     {
@@ -362,13 +369,18 @@ public sealed partial class TypeChecker
                 + "write 'keep' before that parameter in the function type, or keep a copy inside");
             return true;
         }
-        if (DropsReadOnly(from, to) && _comp.HoldsBorrowsIn(expr.Span.File))
+        if (Clash(from, to) is { } readOnly && _comp.HoldsBorrowsIn(expr.Span.File))
         {
-            if (_probing) return false;
-            var note = Narrowed(from, to)?.WriteNote();
+            // an arm unification asks both ways and takes the one that holds: no error of its own
+            if (_probing || !coercionSite) return false;
+            var note = readOnly.WriteNote();
             _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, expr.Span,
-                "this view is only read, and here it goes where it is written through: that takes a "
-                + "'Slice<mut T>', or a copy of the elements", note is { } n ? [n] : null));
+                from is SliceOf or Optional && to is SliceOf or Optional
+                    ? "this view is only read, and here it goes where it is written through: that takes a "
+                      + "'Slice<mut T>', or a copy of the elements"
+                    : "a view that only reads and one that writes meet here, inside a type that carries them: "
+                      + "there they have to be alike, 'Slice<mut T>' on both sides or on neither",
+                note is { } n ? [n] : null));
             return true;
         }
         if (LyrType.Equal(from, to)) return true;

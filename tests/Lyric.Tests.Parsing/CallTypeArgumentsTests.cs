@@ -47,4 +47,11 @@ public class CallTypeArgumentsTests
         var cmp = Assert.IsType<BinaryExpr>(Parse("a < b >> c"));
         Assert.IsType<BinaryExpr>(cmp.Right);
     }
+
+    [Theory]
+    [InlineData("List<Slice<mut int>>.new()")]
+    [InlineData("Box<Slice<mut int>> { v = r }")]
+    [InlineData("make<Slice<mut int>>(r)")]
+    [InlineData("make<(Slice<mut int>, Slice<mut Slice<mut int>>)>()")]
+    public void A_writing_view_stands_in_an_expressions_type_arguments(string source) => Parse(source);
 }

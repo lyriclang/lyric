@@ -31,4 +31,9 @@ public class KeepFormatTests
     [Fact]
     public void Brackets_around_one_kept_thing_are_dropped() =>
         Assert.Equal("fn f(x: T): U keep T;\n", Format("fn f(x:T):U keep [T];\n"));
+
+    [Theory]
+    [InlineData("fn f(xs: Slice<mut int>): void {\n    let l = List<Slice<mut int>>.new();\n    let b = Box<Slice<mut int>> { v = xs };\n    make<Slice<mut int>>(xs);\n}")]
+    public void A_writing_view_writes_back_as_written(string source) =>
+        Assert.Equal(source + "\n", Format(source + "\n"));
 }

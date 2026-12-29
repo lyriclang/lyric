@@ -626,6 +626,8 @@ public sealed partial class Parser
                     break;
                 case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(offset):
                     break;
+                case TokenKind.Mut when offset > 0 && _buffer.Peek(offset - 1).TokenKind == TokenKind.Less:
+                    break; // 'Slice<mut T>'
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
                 case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
@@ -1410,6 +1412,9 @@ public sealed partial class Parser
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
                 case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(i):
+                    break;
+                // 'Slice<mut T>'; 'mut' is no expression, so no comparison reads this way
+                case TokenKind.Mut when _buffer.Peek(i - 1).TokenKind == TokenKind.Less:
                     break;
                 default: return -1; // ';', '{', a literal or an operator is no type argument
             }

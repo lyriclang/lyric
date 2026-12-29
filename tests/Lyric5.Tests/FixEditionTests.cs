@@ -79,6 +79,23 @@ public class FixEditionTests
     }
 
     [Fact]
+    public void An_interface_is_lifted_to_mut_with_its_implementation()
+    {
+        const string source = "import std.io { println };\n\ninterface Fill { fn go(xs: Slice<int>): void; }\n"
+            + "class K :: [Fill] { fn go(xs: Slice<int>): void { xs[0] = 7; } }\n"
+            + "fn use<F :: [Fill]>(f: F, xs: Slice<int>): void { f.go(xs); }\n\n"
+            + "fn main(): void { let a = [1]; use(K {}, a[..]); println(f\"{a[0]}\"); }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        var fixedSource = Text(dir, "src/main.lyr");
+        Assert.Contains("interface Fill { fn go(xs: Slice<mut int>): void; }", fixedSource);
+        Assert.Contains("fn use<F :: [Fill]>(f: F, xs: Slice<mut int>)", fixedSource);
+    }
+
+    [Fact]
     public void Plain_fix_leaves_the_signatures_alone()
     {
         var dir = Package(("lyric.toml", AppManifest + "edition = \"5.4\"\n"), ("src/main.lyr", Source));
