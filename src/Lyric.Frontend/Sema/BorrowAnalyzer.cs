@@ -8,19 +8,22 @@ namespace Lyric.Sema;
 /// The borrow rules of edition 5.4, a walk of its own after the check, over the modules of that
 /// edition alone. A view a function is handed is borrowed unless its parameter says <c>keep</c>:
 /// it may be read, passed on and returned, and it may not be put where it outlives the call. A
+/// struct, tuple, enum, optional or closure is as borrowed as what it holds. A
 /// view of an array in the function's own frame is never taken at all (LYR-SEM0115, in every
 /// edition), so a returned view is a caller's or a managed one.
 ///
-/// <para>What it does not follow yet: a view inside a struct, tuple, enum or closure, a view
-/// declared in a block that ends before the variable holding it, an argument turned into an
+/// <para>What it does not follow yet: a view through a type parameter or <c>keep I.Item</c>, a
+/// view declared in a block that ends before the variable holding it, an argument turned into an
 /// interface value, and lambdas' own parameters.</para>
 /// </summary>
-internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult binding, TypeResult types, DiagnosticEngine de)
+internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult binding, TypeResult types, DiagnosticEngine de,
+    Func<LyrType, bool> mayHoldView)
 {
     /// <summary>The locals that hold a borrowed view, each by its declaration, with the
     /// parameter the view came from.</summary>
     private readonly Dictionary<Node, string> _locals = new(ReferenceEqualityComparer.Instance);
     private HashSet<Param> _borrowable = new(ReferenceEqualityComparer.Instance);
+    private bool _thisBorrowed;
     private bool _reporting;
     private bool _changed;
 
@@ -47,6 +50,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         _locals.Clear();
         _borrowable = new HashSet<Param>(function.Parameters.Where(p => !p.IsKept), ReferenceEqualityComparer.Instance);
 
+        _thisBorrowed = function.Keeps is not { This: true };
+
         // a loop hands a view from one round to the next, so the origins settle before anything is said
         _reporting = false;
         do
@@ -63,6 +68,21 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         switch (node)
         {
             case LambdaExpr: return;
+            case MatchStmt match:
+                foreach (var arm in match.Arms) Bind(arm.Pattern, OriginOf(match.Scrutinee));
+                break;
+            case MatchExpr match:
+                foreach (var arm in match.Arms) Bind(arm.Pattern, OriginOf(match.Scrutinee));
+                break;
+            case DestructuringStmt parts:
+                Bind(parts.Pattern, OriginOf(parts.Initializer));
+                break;
+            case LetPatternStmt let:
+                Bind(let.Pattern, OriginOf(let.Initializer));
+                break;
+            case LetCondExpr let:
+                Bind(let.Pattern, OriginOf(let.Initializer));
+                break;
             case BindingStmt { Initializer: { } value } bound:
                 if (OriginOf(value) is { } from)
                 {
@@ -92,27 +112,47 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         foreach (var child in AstChildren.Of(node)) Walk(child);
     }
 
-    private void Assigned(AssignExpr assign, string origin)
+    /// <summary>Every name a pattern binds shows what the matched value showed.</summary>
+    private void Bind(Node pattern, string? origin)
     {
-        switch (assign.Target)
+        if (origin is null) return;
+        Note(pattern, origin);
+        foreach (var child in AstChildren.Of(pattern)) Bind(child, origin);
+    }
+
+    private void Assigned(AssignExpr assign, string origin) => Assigned(assign.Target, assign.Value, origin);
+
+    private void Assigned(Expr target, Expr value, string origin)
+    {
+        switch (target)
         {
             case IndexExpr:
-                Kept(assign.Value, origin, "an array element");
+                Kept(value, origin, "an array element");
                 break;
             case MemberExpr member when IsClass(types.TypeOf(member.Target)):
-                Kept(assign.Value, origin, "a class field");
+                Kept(value, origin, "a class field");
                 break;
             case MemberExpr member when SymbolOf(member) is GlobalSymbol:
-                Kept(assign.Value, origin, "a variable of the module or the type");
+                Kept(value, origin, "a variable of the module or the type");
+                break;
+            // a field of a struct: whatever holds the struct holds the view
+            case MemberExpr member:
+                Assigned(member.Target, value, origin);
+                break;
+            case ThisExpr:
+                Kept(value, origin, "the receiver, which is the caller's");
                 break;
             case IdentifierExpr name:
                 switch (SymbolOf(name))
                 {
                     case GlobalSymbol:
-                        Kept(assign.Value, origin, "a variable of the module");
+                        Kept(value, origin, "a variable of the module");
                         break;
                     case LocalSymbol local when IsInterface(local.Type):
-                        Kept(assign.Value, origin, "an interface value");
+                        Kept(value, origin, "an interface value");
+                        break;
+                    case ParameterSymbol { IsPlace: true }:
+                        Kept(value, origin, "the caller's variable");
                         break;
                     case { Declaration: { } declared }:
                         Note(declared, origin);
@@ -125,6 +165,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Arguments(CallExpr call)
     {
         if (SymbolOf(call.Callee) is not FunctionSymbol { Declaration: FunctionDecl callee }) return;
+        if (callee.Keeps is { This: true } && call.Callee is MemberExpr receiver && OriginOf(receiver.Target) is { } held)
+            Kept(receiver.Target, held, $"'{callee.Name}', which keeps its receiver");
         for (var i = 0; i < call.Arguments.Length; i++)
         {
             var written = call.ArgumentNames?[i];
@@ -139,8 +181,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Kept(Expr value, string origin, string where)
     {
         if (!_reporting) return;
-        de.Report("LYR-SEM0246", Severity.Error, value.Span,
-            $"this view is borrowed from the parameter '{origin}' — it cannot be kept in {where}");
+        var from = origin == "this" ? "the receiver" : $"the parameter '{origin}'";
+        de.Report("LYR-SEM0246", Severity.Error, value.Span, $"this view is borrowed from {from} — it cannot be kept in {where}");
     }
 
     private void Note(Node local, string origin)
@@ -152,7 +194,9 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     /// or a managed one.</summary>
     private string? OriginOf(Expr expr)
     {
-        if (!IsView(types.TypeOf(expr))) return null;
+        // a tuple or a struct just built is asked for its parts, whatever its type says
+        if (expr is TupleLitExpr tuple) return First(tuple.Elements);
+        if (!mayHoldView(types.TypeOf(expr))) return null;
         return expr switch
         {
             IdentifierExpr name => SymbolOf(name) switch
@@ -161,6 +205,11 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 { Declaration: { } declared } => _locals.GetValueOrDefault(declared),
                 _ => null,
             },
+            ThisExpr => _thisBorrowed ? "this" : null,
+            LambdaExpr lambda => Captured(lambda.Body),
+            StructInitExpr init when !IsClass(types.TypeOf(init)) => First(init.Fields.Select(f => f.Value)),
+            WithExpr with => First(with.Fields.Select(f => f.Value).Prepend(with.Target)),
+            MemberExpr member when !IsClass(types.TypeOf(member.Target)) => OriginOf(member.Target),
             IndexExpr { Index: RangeExpr or SliceRangeExpr } slice => OriginOf(slice.Target),
             CallExpr call => First(
                 (call.Callee is MemberExpr receiver ? new[] { receiver.Target } : []).Concat(call.Arguments)),
@@ -175,18 +224,21 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
 
     private string? First(IEnumerable<Expr> parts) => parts.Select(OriginOf).FirstOrDefault(origin => origin is not null);
 
+    /// <summary>What a closure holds on to: the first borrowed name its body reads.</summary>
+    private string? Captured(Node node)
+    {
+        if (node is IdentifierExpr or ThisExpr && OriginOf((Expr)node) is { } origin) return origin;
+        foreach (var child in AstChildren.Of(node))
+            if (Captured(child) is { } found)
+                return found;
+        return null;
+    }
+
     private Symbol? SymbolOf(Node node)
     {
         var symbol = types.RefOf(node) ?? binding.Resolve(node);
         return symbol is ImportBindingSymbol import ? import.Target : symbol;
     }
-
-    private static bool IsView(LyrType type) => type switch
-    {
-        SliceOf => true,
-        Optional optional => IsView(optional.Inner),
-        _ => false,
-    };
 
     private static bool IsClass(LyrType type) => type switch
     {
