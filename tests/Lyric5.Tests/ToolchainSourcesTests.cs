@@ -322,6 +322,98 @@ public class ToolchainSourcesTests
     }
 
     [Fact]
+    public void A_version_without_the_archive_of_a_system_is_an_index_that_system_reads_and_takes_the_newest_that_has_one()
+    {
+        var all = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip", "lyric-5.0.0-dev.3-abc-osx-arm64.tar.gz", "lyric-5.0.0-dev.3-abc-osx-x64.tar.gz");
+        var withoutMac = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.4-abc-win-x64.zip", "lyric-5.0.0-dev.4-abc-linux-arm64.tar.gz");
+        var first = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(all, "5.0.0-dev.20261105+aaaaaaa", "2026-11-05"), 10, keep: 10);
+        // the newest was made for two systems and the Mac's archive has not followed: what is written is read as any index is
+        var read = ChannelIndex.Parse(ChannelIndex.Next(first, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(withoutMac, "5.0.0-dev.20261106+bbbbbbb", "2026-11-06"), 20, keep: 10).ToJson());
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", read.Newest!.Version);
+
+        var (usable, waiting) = read.For("aarch64-macos");
+        Assert.Equal("5.0.0-dev.20261105+aaaaaaa", usable!.Version);
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", waiting!.Version);
+        // the other systems take the newest, and wait for nothing
+        var (linux, linuxWaiting) = read.For("x86_64-linux-gnu");
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", linux!.Version);
+        Assert.Null(linuxWaiting);
+        // a system no version has an archive for has none to take, and the newest is what it waits for
+        var (none, noneWaiting) = read.For("riscv64-linux-gnu");
+        Assert.Null(none);
+        Assert.Equal("5.0.0-dev.20261106+bbbbbbb", noneWaiting!.Version);
+    }
+
+    [Fact]
+    public void The_newest_version_with_an_archive_for_each_system_stays_however_many_come_after_it()
+    {
+        var all = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-osx-arm64.tar.gz");
+        var linuxOnly = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz");
+        var index = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(all, "5.0.0-dev.20261101+aaaaaaa", "2026-11-01"), 1, keep: 2);
+        foreach (var (build, number) in new[] { ("bbbbbbb", 2L), ("ccccccc", 3L), ("ddddddd", 4L) })
+            index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linuxOnly, $"5.0.0-dev.2026110{number}+{build}", $"2026-11-0{number}"), number, keep: 2);
+        // two kept by number, and the first, the last that has the Mac's archive
+        Assert.Equal(["5.0.0-dev.20261104+ddddddd", "5.0.0-dev.20261103+ccccccc", "5.0.0-dev.20261101+aaaaaaa"], index.Releases.Select(r => r.Version));
+        Assert.Equal("5.0.0-dev.20261101+aaaaaaa", index.NewestFor("aarch64-macos")!.Version);
+    }
+
+    [Fact]
+    public void The_versions_kept_for_their_systems_are_ordered_by_number_whatever_the_order_of_the_systems()
+    {
+        var arm = Archives("lyric-5.0.0-dev.1-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.1-abc-osx-arm64.tar.gz");
+        var intel = Archives("lyric-5.0.0-dev.2-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.2-abc-osx-x64.tar.gz");
+        var linuxOnly = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz");
+        var index = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(arm, "5.0.0-dev.20261101+aaaaaaa", "2026-11-01"), 1, keep: 1);
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(intel, "5.0.0-dev.20261102+bbbbbbb", "2026-11-02"), 2, keep: 5);
+        // the newest alone is kept by number; the other two are each the last for one system
+        index = ChannelIndex.Next(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linuxOnly, "5.0.0-dev.20261103+ccccccc", "2026-11-03"), 3, keep: 1);
+        Assert.Equal(["5.0.0-dev.20261103+ccccccc", "5.0.0-dev.20261102+bbbbbbb", "5.0.0-dev.20261101+aaaaaaa"], index.Releases.Select(r => r.Version));
+    }
+
+    [Fact]
+    public void Archives_added_to_a_version_join_its_own_and_change_nothing_else()
+    {
+        var linux = Archives("lyric-5.0.0-dev.4-abc-linux-x64.tar.gz");
+        var mac = Archives("lyric-5.0.0-dev.4-abc-osx-arm64.tar.gz", "lyric-5.0.0-dev.4-abc-osx-x64.tar.gz");
+        var first = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linux, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 10, keep: 10);
+        var index = ChannelIndex.Next(first, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(linux, "5.0.0-dev.20261105+eeeeeee", "2026-11-05"), 20, keep: 10);
+        var added = ChannelIndex.Parse(ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 30).ToJson());
+        Assert.Equal(30, added.Sequence);
+        Assert.Equal(["5.0.0-dev.20261105+eeeeeee", "5.0.0-dev.20261104+ddddddd"], added.Releases.Select(r => r.Version));
+        Assert.Equal(["aarch64-macos", "x86_64-linux-gnu", "x86_64-macos"], added.Find("5.0.0-dev.20261104+ddddddd")!.Archives.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["x86_64-linux-gnu"], added.Find("5.0.0-dev.20261105+eeeeeee")!.Archives.Keys);
+        // a version the channel does not offer, a target already there, a number that does not grow
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261103+ccccccc", "2026-11-03"), 30));
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(added, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 40));
+        Assert.Throws<InvalidDataException>(() => ChannelIndex.Added(index, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(mac, "5.0.0-dev.20261104+ddddddd", "2026-11-04"), 20));
+    }
+
+    [Fact]
+    public void The_channel_goes_on_when_the_numbers_of_a_development_build_change_from_5_0_0_to_5_2_0()
+    {
+        var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip");
+        const string old = "5.0.0-dev.20261227+aaaaaaa", renamed = "5.2.0-dev.20261228+bbbbbbb";
+        var before = ChannelIndex.Next(null, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(directory, old, "2026-12-27"), 10, keep: 10);
+        // the index read back from the channel, the one the next build takes as its predecessor
+        var previous = ChannelIndex.Parse(before.ToJson());
+        var after = ChannelIndex.Parse(ChannelIndex.Next(previous, ChannelIndex.Dev, ChannelIndex.ReleaseFrom(directory, renamed, "2026-12-28"), 20, keep: 10).ToJson());
+        Assert.Equal([renamed, old], after.Releases.Select(r => r.Version));
+        Assert.Equal(renamed, after.Newest!.Version);
+        Assert.Equal(renamed, after.For("x86_64-linux-gnu").Usable!.Version);
+
+        // what is installed is updated to the new numbers, and an old pin by day takes the new build
+        Assert.True(SemVer.IsNewer(renamed, old));
+        Assert.False(SemVer.IsNewer(old, renamed));
+        Assert.True(ToolchainCheck.Satisfies(renamed, new SemVer(5, 0, 0, "dev.20261119")));
+        Assert.True(ToolchainCheck.Satisfies(renamed, new SemVer(5, 1, 0, null)));
+        // a build of a day before the change is still older than any build after it, whatever its day
+        Assert.True(SemVer.IsNewer("5.2.0-dev.20260101+ccccccc", "5.0.0-dev.20261231+ddddddd"));
+        // both are development builds: the channel is the same one
+        Assert.Equal(ChannelIndex.Dev, ToolchainHome.ChannelOf(renamed));
+        Assert.Equal(ChannelIndex.Dev, ToolchainHome.ChannelOf(old));
+    }
+
+    [Fact]
     public void The_next_index_puts_the_new_version_first_and_keeps_as_many_as_asked()
     {
         var directory = Archives("lyric-5.0.0-dev.3-abc-linux-x64.tar.gz", "lyric-5.0.0-dev.3-abc-win-x64.zip", "lyric-5.0.0-dev.3-abc-win-x64.zip.minisig", "SHA256SUMS");

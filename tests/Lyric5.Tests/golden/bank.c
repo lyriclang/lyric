@@ -170,8 +170,8 @@ void lyr___globals__19ee5f9b5(void);
 LyrStr * lyr__std_core__extend__string_show_11c50ef57(LyrStr *this);
 LyrStr * lyr__app_main__extend__AccountClosed_debug_14983a755(lyr_ty_app_main_AccountClosed *this);
 LyrStr * lyr__app_main__extend__InsufficientFunds_debug_14815d52b(lyr_ty_app_main_InsufficientFunds *this);
-static LyrStr * lyr__std_core__extend__int_debug_1970869d7(int64_t this);
 static LyrStr * lyr__std_core__extend__string_debug_1a8a61b85(LyrStr *this);
+static LyrStr * lyr__std_core__extend__int_debug_1970869d7(int64_t this);
 
 /* interface tables: the descriptor, then the implementation of every slot */
 static LyrStr * lyr_vt_14_std_core_Error_22_app_main_AccountClosed_s0(LyrIface self) { return lyr__app_main_AccountClosed_message((lyr_ty_app_main_AccountClosed *)self.data); }
@@ -1455,18 +1455,6 @@ LyrStr * lyr__app_main__extend__InsufficientFunds_debug_14815d52b(lyr_ty_app_mai
 }
 
 #line _ "stdlib5/std/core.lyr"
-static LyrStr * lyr__std_core__extend__int_debug_1970869d7(int64_t this) {
-#line _
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *l1__fstring = NULL; LYR_NODEBUG int64_t t0 = 0;
-#line _
-    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL;
-#line _
-    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t4 = NULL; LYR_NODEBUG LyrStr *t5 = NULL;
-#line _
-    bb0:; t0 = (int64_t)INT64_C(20); t1 = lyr__std_core_fstringStart(t0); l1__fstring = t1; t2 = l1__fstring; t3 = this; lyr__std_core_fstringInt(t2, t3); t4 = l1__fstring; t5 = lyr__std_core_fstringEnd(t4); return t5;
-}
-
-#line _ "stdlib5/std/core.lyr"
 static LyrStr * lyr__std_core__extend__string_debug_1a8a61b85(LyrStr *this) {
 #line _
     LYR_STACK_CHECK(); lyr_ty_std_core_StringBuilder *out = NULL;
@@ -1480,6 +1468,18 @@ static LyrStr * lyr__std_core__extend__string_debug_1a8a61b85(LyrStr *this) {
     bb0:; t0 = lyr__std_core_StringBuilder_new(); out = t0;
     t1 = out; t2 = this; t3 = t2->len; t5 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t5, t3, t2->len); t4 = (lyr_slice_u8){ (uint8_t *)t2->bytes + t5, t3 - t5 }; lyr__std_core_debugText_22_13bf737d4(t1, t4);
     t6 = out; t7 = lyr__std_core_StringBuilder_toString(t6); return t7;
+}
+
+#line _ "stdlib5/std/core.lyr"
+static LyrStr * lyr__std_core__extend__int_debug_1970869d7(int64_t this) {
+#line _
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *l1__fstring = NULL; LYR_NODEBUG int64_t t0 = 0;
+#line _
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t2 = NULL;
+#line _
+    LYR_NODEBUG int64_t t3 = 0; LYR_NODEBUG lyr_ty_std_core_StringBuilder *t4 = NULL; LYR_NODEBUG LyrStr *t5 = NULL;
+#line _
+    bb0:; t0 = (int64_t)INT64_C(20); t1 = lyr__std_core_fstringStart(t0); l1__fstring = t1; t2 = l1__fstring; t3 = this; lyr__std_core_fstringInt(t2, t3); t4 = l1__fstring; t5 = lyr__std_core_fstringEnd(t4); return t5;
 }
 
 

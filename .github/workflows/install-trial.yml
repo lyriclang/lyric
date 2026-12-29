@@ -15,6 +15,16 @@ on:
       public_key:
         required: true
         type: string
+      macos:
+        description: The Mac's archive as well. The dev channel leaves it to the nightly run, so that no Mac holds back what Windows and Linux have.
+        required: false
+        type: boolean
+        default: true
+      only_macos:
+        description: The Mac alone, for the run that adds its archive to a version the others have.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,10 +36,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { rid: linux-x64, os: ubuntu-latest }
-          - { rid: win-x64,   os: windows-latest }
-          - { rid: osx-arm64, os: macos-latest }
+        include: >-
+          ${{ fromJSON(inputs.only_macos
+          && '[{"rid": "osx-arm64", "os": "macos-latest"}]'
+          || inputs.macos
+          && '[{"rid": "linux-x64", "os": "ubuntu-latest"}, {"rid": "win-x64", "os": "windows-latest"}, {"rid": "osx-arm64", "os": "macos-latest"}]'
+          || '[{"rid": "linux-x64", "os": "ubuntu-latest"}, {"rid": "win-x64", "os": "windows-latest"}]') }}
 
     steps:
       - name: The archives
