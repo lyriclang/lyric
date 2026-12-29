@@ -5040,7 +5040,7 @@ internal sealed partial class FunctionLowerer
             // A built-in's value in a box of its own: 'let d: Display = 5;'.
             _ when _typeTable.BuiltinOfIr(concrete) is { } builtin => _typeTable.BoxOfBuiltin(concrete, builtin),
             // A shape's value, through the block that gave the shape the interface (05 §13 rule 6).
-            IrArrayType or IrOptionalType or IrFunctionType or IrInlineArrayType or IrSliceType
+            IrArrayType or IrOptionalType or IrFunctionType or IrInlineArrayType or IrSliceType or IrCoroutineType
                 => _typeTable.BoxOfShape(concrete, "shape"),
             _ => throw NotSupported(
                 "a value of this type cannot be used through an interface "
