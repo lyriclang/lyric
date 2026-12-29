@@ -28,7 +28,7 @@ public abstract record IrOp(Span Span) : IrInst(Span);
 public abstract record IrTerminator(Span Span) : IrInst(Span);
 
 //Ir Op
-public sealed record Const(TempId Dest, IrType Type, IrConstValue Value, Span Span) : IrOp(Span);
+public sealed record Const(TempId Dest, IrType Type, IrConstValue Value, Span Span, bool Shared = false) : IrOp(Span);
 public sealed record BinOp(TempId Dest, IrBinKind Kind, IrType Type, TempId Lhs, TempId Rhs, Span Span) : IrOp(Span);
 public sealed record UnOp(TempId Dest, IrUnKind Kind, IrType Type, TempId Operand, Span Span) : IrOp(Span);
 public sealed record Convert(TempId Dest, IrType From, IrType To, TempId Operand, Span Span) : IrOp(Span);
