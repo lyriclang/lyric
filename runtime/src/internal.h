@@ -76,6 +76,11 @@ void lyr_crash_install(void);
 void lyr_crash_thread_start(void);
 void lyr_crash_thread_end(void);
 
+/* panic.c — a report that would reach nobody, shown in a window: only on Windows, only for a
+ * program's own main that has the window subsystem and no stream to write to, and not where a
+ * hook takes the panic. */
+void lyr_panic_window(const char *report, size_t len);
+
 /* init.c — whether the runtime may catch signals: started, and with its handlers (lyr/signal.h). */
 int lyr_signals_allowed(void);
 
