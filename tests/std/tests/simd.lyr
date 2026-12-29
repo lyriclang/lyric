@@ -176,19 +176,30 @@ fn aMaskCountsAndCombines(): void {
     assertEq((positive ^ large).count(), positive.count() - large.count());
 }
 
+fn dotOf<const N: int>(a: Vec<float32, N>, b: Vec<float32, N>): float32 {
+    return (a * b).sum();
+}
+
+@Test
+fn aFunctionOverTheLaneCountTakesItFromItsVectors(): void {
+    let four = Vec<float32, 4>.splat(2.0);
+    assertEq(dotOf(four, four), 16.0);
+    let eight = Vec<float32, 8>.splat(0.5);
+    assertEq(dotOf(eight, eight), 2.0);
+}
+
 @Test
 fn aNegatedMaskSetsTheOtherElements(): void {
-    // three elements: the vector's storage may hold a fourth, which `any`, `all` and `count`
-    // must not see
-    let three = Vec<float32, 3>.from([1.0, -1.0, 2.0]);
-    let positive = three.gt(Vec<float32, 3>.splat(0.0));
-    assertEq(positive.count(), 2);
+    // two elements, fewer than a vector register holds: `any`, `all` and `count` see the two alone
+    let two = Vec<float32, 2>.from([1.0, -1.0]);
+    let positive = two.gt(Vec<float32, 2>.splat(0.0));
+    assertEq(positive.count(), 1);
     assertEq((~positive).count(), 1);
     assertEq((~positive).first(), 1);
     assertFalse((~positive).all());
-    let none = three.lt(Vec<float32, 3>.splat(-5.0));
+    let none = two.lt(Vec<float32, 2>.splat(-5.0));
     assertTrue((~none).all());
-    assertEq((~none).count(), 3);
+    assertEq((~none).count(), 2);
     assertFalse((~(~none)).any());
     assertEq((~(~none)).count(), 0);
 
