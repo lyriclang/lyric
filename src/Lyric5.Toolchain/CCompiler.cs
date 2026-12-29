@@ -206,6 +206,83 @@ public static class ProcessRunner
         return process.ExitCode;
     }
 
+    /// <summary>Runs a program linked without a console (<c>console = false</c>). Windows hands it
+    /// no handle of a console's, so what stands on the caller's console is passed through here; a
+    /// file or a pipe the program gets itself, as any program does. <c>lyric run</c>.</summary>
+    public static int RunWindow(string file, IEnumerable<string> arguments, string? workingDirectory = null)
+    {
+        bool output = !Console.IsOutputRedirected, error = !Console.IsErrorRedirected, input = !Console.IsInputRedirected;
+        // a console is spoken to in UTF-16, which every code page leaves whole and none is set for
+        if (OperatingSystem.IsWindows())
+        {
+            if (output || error) Console.OutputEncoding = System.Text.Encoding.Unicode;
+            if (input) Console.InputEncoding = System.Text.Encoding.Unicode;
+        }
+        return RunRelayed(file, arguments, workingDirectory,
+            output ? Console.Out : null, error ? Console.Error : null, input ? Console.In : null);
+    }
+
+    /// <summary>Runs a program with streams of the caller's, each passed through as it comes and not
+    /// by lines; <c>null</c> for a stream the program is to get itself.</summary>
+    public static int RunRelayed(string file, IEnumerable<string> arguments, string? workingDirectory,
+        TextWriter? output, TextWriter? error, TextReader? input)
+    {
+        var info = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
+            RedirectStandardInput = input is not null,
+            RedirectStandardOutput = output is not null,
+            RedirectStandardError = error is not null,
+        };
+        if (input is not null) info.StandardInputEncoding = Utf8;
+        if (output is not null) info.StandardOutputEncoding = Utf8;
+        if (error is not null) info.StandardErrorEncoding = Utf8;
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        // Ctrl+C at a console reaches no program without one: it is ended from here
+        ConsoleCancelEventHandler end = (_, _) =>
+        {
+            try { process.Kill(); }
+            catch (InvalidOperationException) { }
+        };
+        Console.CancelKeyPress += end;
+        var passing = new List<Task>();
+        if (output is not null) passing.Add(Task.Run(() => Pass(process.StandardOutput, output)));
+        if (error is not null) passing.Add(Task.Run(() => Pass(process.StandardError, error)));
+        if (input is not null)
+        {
+            var to = process.StandardInput;
+            // a background thread: it may still wait for a line when the program has ended
+            new Thread(() =>
+            {
+                try
+                {
+                    Pass(input, to);
+                    to.Close();
+                }
+                catch (IOException) { }
+                catch (ObjectDisposedException) { }
+            }) { IsBackground = true }.Start();
+        }
+        process.WaitForExit();
+        // a program of its own that holds the pipe open does not hold the caller
+        Task.WaitAll([.. passing], TimeSpan.FromSeconds(2));
+        Console.CancelKeyPress -= end;
+        return process.ExitCode;
+    }
+
+    private static void Pass(TextReader from, TextWriter to)
+    {
+        var chunk = new char[4096];
+        int read;
+        while ((read = from.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            to.Write(chunk, 0, read);
+            to.Flush();
+        }
+    }
+
     /// <summary>Runs a program and passes on what it writes as it writes it, line by line —
     /// to writers rather than to the console, so a caller that redirects the console gets it —;
     /// answers its exit code. <c>lyric test</c>'s program.</summary>

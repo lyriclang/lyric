@@ -457,6 +457,9 @@ public static class Pipeline
                 return (0, file);
             }
             var executable = project.Executable(profile, request.Target);
+            // console = false: a Windows program of the other subsystem; no other system has the question
+            if (project.Window && request.Target.Os == TargetOs.Windows)
+                linkPaths = linkPaths with { Args = [.. linkPaths.Args ?? [], "-Wl,--subsystem,windows"] };
             string[] inputs = [.. objects, .. prebuilt, archive];
             var record = Path.Combine(cacheDir, $"{project.BinaryName}-{Key(executable)}.link");
             // a prebuilt file is held by its bytes: one replaced under the same time is a new link

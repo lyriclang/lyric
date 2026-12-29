@@ -212,7 +212,9 @@ public static partial class Program
         // in the directory the command stands in: -C's, as if the toolchain had been started there
         // the program may run for hours: the driver does not hold on to what compiled it
         FrontEndMemory.Release();
-        return ProcessRunner.RunInherited(executable!, programArgs, baseDirectory);
+        return programs[0].Window && target.Os == TargetOs.Windows
+            ? ProcessRunner.RunWindow(executable!, programArgs, baseDirectory)
+            : ProcessRunner.RunInherited(executable!, programArgs, baseDirectory);
     }
 
     /// <summary>The last status lines of a build that succeeded: the profile, what it compiles with,
