@@ -6073,7 +6073,7 @@ fn main(): void {
 title = "an implementation that does not match the interface's signature"
 severity = "error"
 area = "05-interfaces"
-summary = "A method or static that implements an interface member differs from the member's declaration: in parameters, return type, `mut`, `static`, place parameters, the errors it throws, or the answer it gives an associated type the interface fixes."
+summary = "A method or static that implements an interface member differs from the member's declaration: in parameters, return type, `mut`, `static`, place parameters, the errors it throws, or the answer it gives an associated type the interface or the conformance list fixes."
 explanation = '''
 An implementation stands in for the interface's member wherever the interface is used, so it has the member's signature as the interface reads it for the conforming type — `Self` and associated types replaced by their answers. It may throw less than the member declares, never more.
 
@@ -8433,11 +8433,13 @@ fn main(): void {
 title = "an associated type that is not answered or not declared"
 severity = "error"
 area = "05-interfaces"
-summary = "A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator<Item = int>') names an associated type that the type, the interface or the bound does not declare."
+summary = "A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator<Item = int>') names an associated type that the type, the interface or the bound does not declare, or 'T.Item' stands between two bounds of one interface that answer it apart."
 explanation = '''
 An interface with `type Item;` asks each conformer to answer it with `type Item = …;` (unless the interface gives a default). The other direction: `T.Item`, `A.Iter.Count` and `I<Item = int>` name an associated type, and only one the interface or the constraint declares can be named; an interface by itself (`Source.Item`) names the type of no conformer in particular.
 
 Answer the associated type in the conforming type or block, or name one that the bound declares — constraining the type parameter by an interface that has it.
+
+Under two bounds of one interface, `T :: Mul<float> & Mul<T>`, the two conformances may answer `Out` differently and `T.Out` names neither: fix it in the bounds, `Mul<float, Out = …>`.
 '''
 wrong = '''
 interface Source {

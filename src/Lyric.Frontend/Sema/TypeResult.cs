@@ -511,6 +511,13 @@ public sealed class TypeResult
     public IEnumerable<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> OwnBlockAnswers =>
         _blockAnswers.Select(e => (e.Member, e.Block, e.Answer));
 
+    /// <summary>The instance of a generic interface a written <c>T.Item</c> is asked of, for the
+    /// lowering, which reads the path again from the syntax.</summary>
+    public void RecordPathInstance(NamedType path, LyrType instance) => _modules.Of(path).PathInstances[path] = instance;
+
+    public LyrType? PathInstance(NamedType path) =>
+        _modules.Of(path).PathInstances.GetValueOrDefault(path) ?? _parent?.PathInstance(path);
+
     public void MarkMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Add(fn);
     public bool IsMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Contains(fn) || (_parent?.IsMetaDefault(fn) ?? false);
 

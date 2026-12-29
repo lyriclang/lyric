@@ -130,6 +130,7 @@ public static class CheckerTables
         new("ModuleTables", "DefaultCalls", TableClass.Module, false, "the key is synthesized from the call being checked."),
         new("TypeResult", "_assocAnswers", TableClass.Program, true, "it is a registry of conformance answers whose key combines symbols of three origins: the interface's module …"),
         new("TypeResult", "_blockAnswers", TableClass.Program, false, "\"the first block that reaches the type\" depends on the program-wide list order across …"),
+        new("ModuleTables", "PathInstances", TableClass.Module, false, "key is the path node, written while checking its module"),
         new("ModuleTables", "MetaDefaults", TableClass.Module, false, "key in the interface's own module, written while checking it"),
         new("TypeResult", "_conformanceImpls", TableClass.Program, true, "keyed by (implementer, interface, member)"),
         new("TypeResult", "_blockConformances", TableClass.Program, true, "demand-driven registry, written wherever a question is asked, including during lowering, and with entries …"),

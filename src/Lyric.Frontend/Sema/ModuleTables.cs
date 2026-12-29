@@ -102,6 +102,7 @@ internal sealed class ModuleTables(ModuleSymbol? module)
     /// lowering keeps for the clause and reads.</summary>
     public readonly Dictionary<MemberExpr, LocalSymbol> RecordQueries = new(ReferenceEqualityComparer.Instance);
     public readonly HashSet<FunctionDecl> MetaDefaults = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<NamedType, LyrType> PathInstances = new(ReferenceEqualityComparer.Instance);
     public readonly Dictionary<CallExpr, ModuleSymbol> MetaFrom = new(ReferenceEqualityComparer.Instance);
     public readonly HashSet<ComptimeExpr> MetaSites = new(ReferenceEqualityComparer.Instance);
     public readonly HashSet<ComptimeExpr> PerInstanceSites = new(ReferenceEqualityComparer.Instance);

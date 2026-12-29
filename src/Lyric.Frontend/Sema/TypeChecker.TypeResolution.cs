@@ -140,6 +140,7 @@ public sealed partial class TypeChecker
                     var reached = ResolveAssociated(pathHead, n.Path[1], n.Span);
                     for (var i = 2; i < n.Path.Length && !reached.IsError; i++)
                         reached = ResolveAssociatedOn(reached, n.Path[i], n.Span);
+                    if (n.Path.Length == 2 && reached is AssocOf { Instance: { } asked }) _result.RecordPathInstance(n, asked);
                     return reached;
                 }
                 if (sym is ImportBindingSymbol ibt) sym = ibt.Target;
@@ -429,8 +430,8 @@ public sealed partial class TypeChecker
                     if (resolved is NeverType && !NeverMayAnswer(member)) RefuseNever(member, n.TypeArguments[i].Span);
                     (fixations ??= new()).Add((member, resolved));
                 }
-                else // the type is its own error: nothing further is asked of it
-                    return Report(n.TypeArguments[i].Span, "LYR-SEM0128",
+                else // reported, and the type read without it: no follow-up errors
+                    Report(n.TypeArguments[i].Span, "LYR-SEM0128",
                         $"'{ts.Name}' declares no associated type '{fixes}' to fix");
                 continue;
             }

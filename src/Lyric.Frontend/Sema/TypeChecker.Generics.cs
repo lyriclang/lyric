@@ -69,7 +69,8 @@ public sealed partial class TypeChecker
                 Yield = Substitute(co.Yield, map, keepSet: false, resolvedTypes), Result = Substitute(co.Result, map, keepSet: false, resolvedTypes),
                 Throws = ThrownAfter(co.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))),
             },
-            AssocOf a => ResolveAssociated(Substitute(a.Base, map, keepSet: false, resolvedTypes), a.Member, InstanceFromMap(a.Member, map), resolvedTypes),
+            AssocOf a => ResolveAssociated(Substitute(a.Base, map, keepSet: false, resolvedTypes), a.Member,
+                a.Instance is { } asked ? Substitute(asked, map, keepSet: false, resolvedTypes) : InstanceFromMap(a.Member, map), resolvedTypes),
             ThrownSet set => ThrownSet.Of(set.Members.Select(m => Substitute(m, map, keepSet: true, resolvedTypes)), set.Root),
             _ => type // primitive, NamedRef, error, null
         };
@@ -87,7 +88,7 @@ public sealed partial class TypeChecker
         var resolvedTypes = types ?? t_activeTypes;
         switch (@base)
         {
-            case TypeParamType or AssocOf: return new AssocOf(@base, member);
+            case TypeParamType or AssocOf: return Open(@base, member, instance);
             // A value of an interface: what its type fixes, 'Iterator<Item = int>', else the
             // interface's default — its 'Error' is 'never'.
             case GenericInstance { Definition.Kind: TypeSymbolKind.Interface } face
@@ -108,13 +109,22 @@ public sealed partial class TypeChecker
             case ErrorType: return LyrType.Error;
             // A conformance a blanket or shape block gives (05 §13 rules 6, 8) answers there.
             case var other when (resolvedTypes?.ResolveBlockAnswer is { } rba ? rba(member, other) : member.BlockAnswer?.Invoke(other)) is { } fromBlock: return fromBlock;
-            default: return new AssocOf(@base, member);
+            default: return Open(@base, member, instance);
         }
     }
 
     /// <summary>The conformance instance a substitution names, where it binds the interface's
     /// own parameters — the conformance check does; a call site binding 'T' alone does not,
     /// and the question then takes the conformer's first answer.</summary>
+    /// <summary><c>T.Item</c> while <c>T</c> is open, keeping the instance it is asked of.</summary>
+    private static AssocOf Open(LyrType @base, AssociatedTypeSymbol member, LyrType? instance) =>
+        new(@base, member)
+        {
+            Instance = instance is GenericInstance { Arguments.Length: > 0 } of && ReferenceEquals(of.Definition, member.Owner)
+                ? WithoutFixations(of)
+                : null,
+        };
+
     private static LyrType? InstanceFromMap(AssociatedTypeSymbol member, Dictionary<GenericParamSymbol, LyrType> map)
     {
         if (member.Owner is not { Generics.Length: > 0 } owner) return null;
@@ -130,16 +140,16 @@ public sealed partial class TypeChecker
     /// lists, <c>interface Num :: [Add&lt;Out = Self&gt;]</c> (05 §8 rule 7) — every interface's
     /// <c>Self</c> read as the parameter, so <c>x + x</c> under <c>T :: [Num]</c> is a <c>T</c>.
     /// </summary>
-    private (AssociatedTypeSymbol Member, LyrType Type)[] FixationsOf(NamedType constraint, GenericParamSymbol gp)
+    private (AssociatedTypeSymbol Member, LyrType Type, LyrType At)[] FixationsOf(NamedType constraint, GenericParamSymbol gp)
     {
         if (Conformance.InterfaceOf(constraint, _binding) is not { } iface) return [];
         var closure = InterfaceClosure(iface, ResolveType(constraint, _currentModule?.Members ?? _comp.Builtins)).ToList();
         var selves = SelvesOf(closure, new TypeParamType(gp));
-        var all = new List<(AssociatedTypeSymbol, LyrType)>();
+        var all = new List<(AssociatedTypeSymbol, LyrType, LyrType)>();
         foreach (var (_, instance) in closure)
             if (instance is GenericInstance { Fixations: { Length: > 0 } written })
                 foreach (var (member, type) in written)
-                    all.Add((member, Substitute(type, selves)));
+                    all.Add((member, Substitute(type, selves), Substitute(WithoutFixations(instance), selves)));
         return all.ToArray();
     }
 
@@ -208,7 +218,7 @@ public sealed partial class TypeChecker
     {
         LyrType Fix(LyrType t) => t switch
         {
-            AssocOf { Base: TypeParamType tp } a when FixedAnswer(tp.Param, a.Member) is { } answer => answer,
+            AssocOf { Base: TypeParamType tp } a when FixedAnswer(tp.Param, a) is { } answer => answer,
             Optional o => new Optional(Fix(o.Inner)),
             ArrayOf ar => new ArrayOf(Fix(ar.Element)),
             SliceOf s => new SliceOf(Fix(s.Element)),
@@ -223,19 +233,20 @@ public sealed partial class TypeChecker
 
     /// <summary>What a constraint of <paramref name="gp"/> fixes <paramref name="member"/> to, or
     /// <c>null</c>.</summary>
-    private LyrType? FixedAnswer(GenericParamSymbol gp, AssociatedTypeSymbol member)
+    private LyrType? FixedAnswer(GenericParamSymbol gp, AssocOf asked)
     {
         foreach (var constraint in gp.Constraints)
             if (constraint is NamedType nt)
-                foreach (var (fixedMember, answer) in FixationsOf(nt, gp))
-                    if (ReferenceEquals(fixedMember, member)) return answer;
+                foreach (var (fixedMember, answer, at) in FixationsOf(nt, gp))
+                    if (ReferenceEquals(fixedMember, asked.Member)
+                        && (asked.Instance is null || LyrType.Equal(at, asked.Instance))) return answer;
         return null;
     }
 
     /// <summary>The associated types of a type parameter's constraint, fixed at the constraint
     /// (<c>T :: [Iterator&lt;Item = int&gt;]</c>): <c>T.Item</c> is <c>int</c> wherever it stands.</summary>
     private static LyrType ApplyFixations(LyrType type, GenericParamSymbol gp,
-        (AssociatedTypeSymbol Member, LyrType Type)[] fixations)
+        (AssociatedTypeSymbol Member, LyrType Type, LyrType At)[] fixations)
     {
         LyrType Fix(LyrType t) => t switch
         {
@@ -430,6 +441,8 @@ public sealed partial class TypeChecker
                     {
                         answer = ResolveType(bound, block.MethodScope);
                         RefuseAnswerBound(own);
+                        if (Array.FindIndex(written, f => ReferenceEquals(f.Member, member)) is var listed && listed >= 0)
+                            RefuseSecondAnswer(own, member, answer, written[listed].Type);
                     }
                     else if (Array.FindIndex(written, f => ReferenceEquals(f.Member, member)) is var at && at >= 0)
                         answer = written[at].Type;
@@ -449,6 +462,15 @@ public sealed partial class TypeChecker
                 }
             }
         }
+    }
+
+    /// <summary>A list that fixes an associated type has answered it: a <c>type</c> beside it that
+    /// says another is refused (<c>LYR-SEM0042</c>), one that says the same is not.</summary>
+    private void RefuseSecondAnswer(AssociatedTypeSymbol own, AssociatedTypeSymbol member, LyrType answer, LyrType listed)
+    {
+        if (answer.IsError || listed.IsError || LyrType.Equal(answer, listed)) return;
+        _de.Report("LYR-SEM0042", Severity.Error, own.Declaration!.Span,
+            $"'type {member.Name}' says '{TypeFacts.Display(answer)}', and the list fixes it to '{TypeFacts.Display(listed)}'");
     }
 
     /// <summary>A bound belongs to the declaring interface: an answer carries none
@@ -580,6 +602,10 @@ public sealed partial class TypeChecker
         {
             var node = entries[entryIndex];
             var delegatedField = delegates is not null && entryIndex < delegates.Length ? delegates[entryIndex] : null;
+            // 'Mul<float, Out = V>' answers 'Out' where it stands (05 §8 rule 3).
+            var listed = Conformance.InterfaceOf(node, _binding) is not null
+                && ResolveType(node, block?.MethodScope ?? _currentModule!.Members) is GenericInstance { Fixations: { } named }
+                ? named : [];
             foreach (var (iface, subst) in ClosureOfNode(node))
             {
                 // The answer belongs to the conformance INSTANCE: 'Mul<int>' and
@@ -594,12 +620,25 @@ public sealed partial class TypeChecker
                     // coherence refuses as a whole (LYR-SEM0133) — its answers are not
                     // asked again, so the one mistake gets one error.
                     if (_result.AssociatedAnswer(member, ts, instance, exact: true) is not null) continue;
+                    LyrType? fixedTo = null;
+                    if (Array.FindIndex(listed, f => ReferenceEquals(f.Member, member)) is var found && found >= 0)
+                    {
+                        fixedTo = Substitute(listed[found].Type, SelfMap(iface, SelfType(ts)));
+                        if (toTarget is not null) fixedTo = Substitute(fixedTo, toTarget);
+                    }
                     if (answer.bound is { } written)
                     {
                         var resolved = ResolveType(written, answers);
                         if (toTarget is not null) resolved = Substitute(resolved, toTarget);
+                        if (fixedTo is not null) RefuseSecondAnswer(answer.own, member, resolved, fixedTo);
                         _result.BindAssociated(member, ts, instance, resolved, block);
                         _boundChecks.Add((member, resolved, SelfType(ts), answer.own.Declaration?.Span ?? NodeSpan(node), $"'{ts.Name}'"));
+                        continue;
+                    }
+                    if (fixedTo is not null)
+                    {
+                        _result.BindAssociated(member, ts, instance, fixedTo, block);
+                        _boundChecks.Add((member, fixedTo, SelfType(ts), NodeSpan(node), $"'{ts.Name}'"));
                         continue;
                     }
                     if (ReferenceEquals(iface, _closeable) && member.Name == "Error")
@@ -662,7 +701,9 @@ public sealed partial class TypeChecker
                     : gp.Constraints.OfType<NamedType>().SelectMany(c => ClosureOfNode(c).Select(p => p.iface));
                 foreach (var iface in interfaces)
                     if (iface.Members.LookupLocal(name) is AssociatedTypeSymbol member)
-                        return new AssocOf(new TypeParamType(gp), member);
+                        return gp.SelfOf is null
+                            ? AskedOf(gp, iface, member, span)
+                            : new AssocOf(new TypeParamType(gp), member);
                 return Report(span, "LYR-SEM0128",
                     gp.SelfOf is { } owner
                         ? $"'{owner.Name}' declares no associated type '{name}'"
@@ -681,6 +722,36 @@ public sealed partial class TypeChecker
             default:
                 return Report(span, "LYR-SEM0011", $"unresolved type '{head.Name}.{name}'");
         }
+    }
+
+    /// <summary><c>T.Item</c> of the conformance a constraint of <c>T</c> names. Two constraints naming
+    /// two instances of the interface have two answers, and the path says neither
+    /// (<c>LYR-SEM0128</c>) unless both fix it alike.</summary>
+    private LyrType AskedOf(GenericParamSymbol gp, TypeSymbol iface, AssociatedTypeSymbol member, Span span)
+    {
+        var instances = new List<(LyrType At, LyrType? Fixed)>();
+        foreach (var constraint in gp.Constraints)
+        {
+            if (constraint is not NamedType nt || Conformance.InterfaceOf(nt, _binding) is not { } direct) continue;
+            var closure = InterfaceClosure(direct, ResolveType(nt, _currentModule?.Members ?? _comp.Builtins)).ToList();
+            var selves = SelvesOf(closure, new TypeParamType(gp));
+            foreach (var (part, instance) in closure)
+            {
+                if (!ReferenceEquals(part, iface)) continue;
+                var at = Substitute(WithoutFixations(instance), selves);
+                var fixedTo = FixationsOf(nt, gp).FirstOrDefault(f => ReferenceEquals(f.Member, member) && LyrType.Equal(f.At, at)).Type;
+                var known = instances.FindIndex(i => LyrType.Equal(i.At, at));
+                if (known < 0) instances.Add((at, fixedTo));
+                else if (instances[known].Fixed is null) instances[known] = (at, fixedTo);
+            }
+        }
+        if (instances.Count > 1
+            && !instances.All(i => i.Fixed is { } f && LyrType.Equal(f, instances[0].Fixed ?? LyrType.Error)))
+            return Report(span, "LYR-SEM0128",
+                $"'{gp.Name}.{member.Name}' is ambiguous: "
+                + string.Join(" and ", instances.Select(i => $"'{TypeFacts.Display(i.At)}'"))
+                + $" each answer '{member.Name}' — fix it in the constraints, '{member.Name} = …'");
+        return Open(new TypeParamType(gp), member, instances.Count > 0 ? instances[0].At : null);
     }
 
     /// <summary>A further step of a path, <c>A.Iter.Item</c> (05 §8 rule 4): the associated type

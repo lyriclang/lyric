@@ -9518,7 +9518,8 @@ internal sealed partial class FunctionLowerer
         },
         GenericInstance g => TypeChecker.ReduceJoin(new GenericInstance(g.Definition,
             g.Arguments.Select(SubstituteKeepingSets).ToArray()) { Fixations = g.Fixations }),
-        AssocOf a => TypeChecker.ResolveAssociated(SubstituteType(a.Base), a.Member, types: _types),
+        AssocOf a => TypeChecker.ResolveAssociated(SubstituteType(a.Base), a.Member,
+            a.Instance is { } asked ? SubstituteType(asked) : null, _types),
         ThrownSet set => ThrownSet.Of(set.Members.Select(SubstituteKeepingSets), set.Root),
         _ => type,
     };

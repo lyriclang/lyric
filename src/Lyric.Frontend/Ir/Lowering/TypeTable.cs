@@ -1226,7 +1226,7 @@ internal sealed class TypeTable
     /// </remarks>
     private IrType LowerAnswer(AssocOf open, Core.Span span)
     {
-        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, types: Types);
+        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, open.Instance, Types);
         if (answer is AssocOf { Base: not (TypeParamType or AssocOf) })
         {
             var asked = open.Member.Owner is { } owner ? $"{owner.Name}.{open.Member.Name}" : open.Member.Name;
@@ -1508,7 +1508,7 @@ internal sealed class TypeTable
         }
         var member = Declaring(interfaces, named.Path[1]);
         if (member is null) return null;
-        var reached = TypeChecker.ResolveAssociated(head, member, types: Types);
+        var reached = TypeChecker.ResolveAssociated(head, member, AskedInstance(named), Types);
         for (var i = 2; i < named.Path.Length; i++)
         {
             // Through the step before's bound, as the checker reads an open path; or what the
@@ -1524,6 +1524,28 @@ internal sealed class TypeTable
             reached = TypeChecker.ResolveAssociated(reached, member, types: Types);
         }
         return reached;
+    }
+
+    /// <summary>The conformance a constraint names for a written <c>T.Item</c>, at what the
+    /// parameters are here.</summary>
+    private LyrType? AskedInstance(NamedType named)
+    {
+        if (Types.PathInstance(named) is not { } asked || _substitutions.Count == 0) return null;
+        var here = _substitutions.Peek();
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        void Collect(LyrType type)
+        {
+            switch (type)
+            {
+                case TypeParamType p when here.TryGetValue(p.Param.Name, out var bound): map[p.Param] = bound; break;
+                case GenericInstance g: foreach (var argument in g.Arguments) Collect(argument); break;
+                case Optional o: Collect(o.Inner); break;
+                case ArrayOf a: Collect(a.Element); break;
+                case TupleOf t: foreach (var element in t.Elements) Collect(element); break;
+            }
+        }
+        Collect(asked);
+        return TypeChecker.Substitute(asked, map, Types);
     }
 
     /// <summary>The interfaces a type declares and its targeted blocks add, parents included.</summary>

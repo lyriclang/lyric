@@ -518,7 +518,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private LyrType DesugarToMethodCall(BinaryExpr b, string method, SymbolTable scope,
         (LyrType Type, Symbol Symbol)? target = null, bool receiverTyped = false,
-        IReadOnlyDictionary<GenericParamSymbol, LyrType>? openInBlock = null)
+        IReadOnlyDictionary<GenericParamSymbol, LyrType>? openInBlock = null, LyrType? bound = null)
     {
         // MemberSpan stays invalid: this node is synthesized, the operator text carries no member
         // name an editor could point at or edit.
@@ -530,6 +530,7 @@ public sealed partial class TypeChecker
 
         var type = CheckExpr(call, scope);
         if (type.IsError) return LyrType.Error;
+        if (bound is not null) _result.RecordConstraintInstance(member, bound);
 
         // What the operand bound of the block's own parameters, which no receiver binds.
         if (openInBlock is { Count: > 0 }) _result.SetOpenBlockArguments(call, openInBlock);
@@ -743,7 +744,7 @@ public sealed partial class TypeChecker
         // case where both arguments are the receiver's own type, and takes no separate rule.
         if (ArithmeticConformance(b, l, iface, r, method) is { } chosen)
             return DesugarToMethodCall(b, method, scope, (chosen.Type, chosen.Implementation),
-                openInBlock: chosen.Open);
+                openInBlock: chosen.Open, bound: chosen.Bound);
 
         var lt = TypeFacts.Display(l);
         var rt = TypeFacts.Display(r);
@@ -862,7 +863,7 @@ public sealed partial class TypeChecker
     /// function that serves it with its type in the receiver's terms.</summary>
     private readonly record struct ArithmeticCandidate(
         LyrType Operand, LyrType Type, FunctionSymbol Implementation,
-        IReadOnlyDictionary<GenericParamSymbol, LyrType>? Open = null);
+        IReadOnlyDictionary<GenericParamSymbol, LyrType>? Open = null, LyrType? Bound = null);
 
     /// <summary>Everything the receiver's type could multiply (add, …) with, one entry per
     /// conformance to <paramref name="iface"/>.</summary>
@@ -889,7 +890,10 @@ public sealed partial class TypeChecker
                     var signature = Substitute(FnTypeOf(member), withSelf);
                     if (FixationsOf(nt, tp.Param) is { Length: > 0 } fixations)
                         signature = ApplyFixations(signature, tp.Param, fixations);
-                    yield return new ArithmeticCandidate(Substitute(operand, withSelf), signature, member);
+                    // Which bound's: two of one interface answer one member name.
+                    yield return new ArithmeticCandidate(Substitute(operand, withSelf), signature, member,
+                        Bound: new GenericInstance(it, it.Generics.Select(g => subst.TryGetValue(g, out var a)
+                            ? Substitute(a, withSelf) : new TypeParamType(g)).ToArray()));
                 }
             }
             yield break;
