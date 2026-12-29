@@ -1,1 +1,0 @@
-- **A test that compared the carried model with a fresh analysis could read the fresh one too early:** a package is reported file by file, and the test went on after the report of one file, so the other could still be as the run before it said it. The test now opens both files before the first analysis and waits for the end of the run. Not a change of what the editor says.
