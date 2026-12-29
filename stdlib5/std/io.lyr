@@ -608,7 +608,7 @@ pub class ByteReader :: Reader & Seek {
     bytes: Slice<uint8>,
     var at: int = 0,
 
-    pub static fn new(bytes: Slice<uint8>): ByteReader {
+    pub static fn new(keep bytes: Slice<uint8>): ByteReader {
         return ByteReader { bytes = bytes };
     }
 

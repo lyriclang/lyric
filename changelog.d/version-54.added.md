@@ -1,0 +1,1 @@
+- `lyric --version` names the preview of edition 5.4.

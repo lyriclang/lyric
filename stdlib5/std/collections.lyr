@@ -123,7 +123,7 @@ pub class List<T> :: IndexSet<int> & Length & Iterable & AsSlice<T> {
     /// # Panics
     ///
     /// Outside `0 ≤ i < length()`, with `LYR-RT0003`.
-    pub mut fn setIndex(i: int, v: T): void {
+    pub mut fn setIndex(i: int, keep v: T): void {
         this.buffer[..this.count][i] = v;
     }
 
@@ -203,7 +203,7 @@ pub class List<T> :: IndexSet<int> & Length & Iterable & AsSlice<T> {
     /// 3 |     xs.push("three");
     ///   |             ^^^^^^^ expected 'int' for parameter 'v'
     /// ```
-    pub mut fn push(v: T): void {
+    pub mut fn push(keep v: T): void {
         if (this.count == this.buffer.length()) {
             this.grow(v);
         }
@@ -236,7 +236,7 @@ pub class List<T> :: IndexSet<int> & Length & Iterable & AsSlice<T> {
     /// # Panics
     ///
     /// When `i` is outside `0 ≤ i ≤ length()`.
-    pub mut fn insert(i: int, v: T): void {
+    pub mut fn insert(i: int, keep v: T): void {
         if (i < 0 || i > this.count) {
             panic(f"List.insert: index {i} outside 0..={this.count}");
         }
@@ -521,7 +521,7 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
     }
 
     /// Puts `v` under `k` and returns the value it replaces, or `null` where `k` was not there.
-    pub mut fn insert(k: K, v: V): ?V {
+    pub mut fn insert(keep k: K, keep v: V): ?V {
         let hash = this.hashOf(k);
         let at = this.find(k, hash);
         if (at >= 0) {
@@ -578,7 +578,7 @@ pub class Map<K :: [Hashable], V, H :: [Hasher] = DefaultHasher> :: [Iterable] {
     /// # Errors
     ///
     /// Throws what `make` throws; the map is then unchanged.
-    pub mut fn getOrInsert<E :: [Error]>(k: K, make: fn() -> V throws E): V throws E {
+    pub mut fn getOrInsert<E :: [Error]>(keep k: K, make: fn() -> V throws E): V throws E {
         let hash = this.hashOf(k);
         let at = this.find(k, hash);
         if (at >= 0) {
@@ -924,7 +924,7 @@ pub class Set<T :: [Hashable], H :: [Hasher] = DefaultHasher> :: Iterable & Cont
     }
 
     /// Adds `v` and returns whether it was not there before.
-    pub mut fn insert(v: T): bool {
+    pub mut fn insert(keep v: T): bool {
         return this.table.insert(v, true) == null;
     }
 
@@ -992,7 +992,7 @@ extend<K :: [Hashable], V, H :: [Hasher]> Map<K, V, H> :: [IndexSet<K>] {
         return this.get(k);
     }
 
-    mut fn setIndex(k: K, v: ?V): void {
+    mut fn setIndex(keep k: K, keep v: ?V): void {
         if (let value = v) {
             let _ = this.insert(k, value);
         } else {
@@ -1405,7 +1405,7 @@ pub class Deque<T> :: Index<int> & Length & Iterable {
     }
 
     /// Appends `v` at the back.
-    pub mut fn pushBack(v: T): void {
+    pub mut fn pushBack(keep v: T): void {
         this.grow();
         this.slots[this.slotOf(this.count)] = v;
         this.count = this.count + 1;
@@ -1413,7 +1413,7 @@ pub class Deque<T> :: Index<int> & Length & Iterable {
     }
 
     /// Prepends `v` at the front.
-    pub mut fn pushFront(v: T): void {
+    pub mut fn pushFront(keep v: T): void {
         this.grow();
         this.head = this.slotOf(this.slots.length() - 1);
         this.slots[this.head] = v;
@@ -1589,7 +1589,7 @@ pub class Heap<T :: [TotalOrder]> {
     }
 
     /// Adds `v`, letting it rise to its place, in `log n` steps.
-    pub mut fn push(v: T): void {
+    pub mut fn push(keep v: T): void {
         this.items.push(v);
         var at = this.items.length() - 1;
         while (at > 0) {

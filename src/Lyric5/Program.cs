@@ -306,7 +306,7 @@ public static partial class Program
     private static int Version()
     {
         Console.Out.WriteLine($"lyric {DisplayVersion()}");
-        Console.Out.WriteLine("  edition     5");
+        Console.Out.WriteLine("  edition     5 (5.4 preview)");
         Console.Out.WriteLine($"  c compiler  {DescribeCompiler(CCompiler.Locate())}");
         return 0;
     }

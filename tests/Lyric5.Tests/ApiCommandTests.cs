@@ -110,7 +110,7 @@ public class ApiCommandTests
         var collections = string.Concat(first.Split('\n')
             .Where(l => l.Contains(" std.collections.") || l.StartsWith("std.collections.", StringComparison.Ordinal))
             .Select(l => l + "\n"));
-        Assert.Contains("pub mut fn std.collections.List.push(v: T): void\n", collections);
+        Assert.Contains("pub mut fn std.collections.List.push(keep v: T): void\n", collections);
         MatchesGolden("std-collections.txt", collections);
     }
 

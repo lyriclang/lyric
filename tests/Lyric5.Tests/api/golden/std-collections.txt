@@ -28,8 +28,8 @@ pub fn std.collections.Deque.peekBack(): ?T
 pub fn std.collections.Deque.peekFront(): ?T
 pub mut fn std.collections.Deque.popBack(): ?T
 pub mut fn std.collections.Deque.popFront(): ?T
-pub mut fn std.collections.Deque.pushBack(v: T): void
-pub mut fn std.collections.Deque.pushFront(v: T): void
+pub mut fn std.collections.Deque.pushBack(keep v: T): void
+pub mut fn std.collections.Deque.pushFront(keep v: T): void
 fn std.collections.Deque.show(): string
 fn std.collections.Deque.showTo(out: StringBuilder): void
 pub static fn std.collections.Deque.withCapacity(n: int): Deque<T>
@@ -52,7 +52,7 @@ pub static fn std.collections.Heap.new(): Heap<T>
 pub static fn std.collections.Heap.of(xs: T[]): Heap<T>
 pub fn std.collections.Heap.peek(): ?T
 pub mut fn std.collections.Heap.pop(): ?T
-pub mut fn std.collections.Heap.push(v: T): void
+pub mut fn std.collections.Heap.push(keep v: T): void
 pub static fn std.collections.Heap.withCapacity(n: int): Heap<T>
 pub fn std.collections.I.chunks(n: int): ChunksIter<I>
 pub fn std.collections.I.groupBy<K :: [Hashable], E :: [Error]>(key: fn(I.Item) -> K throws E): Map<K, List<I.Item>, DefaultHasher> throws Join<I.Error, E>
@@ -88,19 +88,19 @@ static fn std.collections.List.fromIter<I :: [Iterator<Item = T>]>(it: I): List<
 static fn std.collections.List.fromLiteral(items: T[]): List<T>
 pub fn std.collections.List.get(i: int): ?T
 pub fn std.collections.List.index(i: int): T
-pub mut fn std.collections.List.insert(i: int, v: T): void
+pub mut fn std.collections.List.insert(i: int, keep v: T): void
 pub fn std.collections.List.isEmpty(): bool
 pub fn std.collections.List.iter(): ListIter<T>
 pub fn std.collections.List.length(): int
 pub static fn std.collections.List.new(): List<T>
 pub static fn std.collections.List.of(xs: T[]): List<T>
 pub mut fn std.collections.List.pop(): ?T
-pub mut fn std.collections.List.push(v: T): void
+pub mut fn std.collections.List.push(keep v: T): void
 pub mut fn std.collections.List.pushAll(xs: T[]): void
 pub mut fn std.collections.List.remove(x: T): bool
 pub mut fn std.collections.List.removeAt(i: int): T
 pub mut fn std.collections.List.removeWhere<E :: [Error]>(p: fn(T) -> bool throws E): int throws E
-pub mut fn std.collections.List.setIndex(i: int, v: T): void
+pub mut fn std.collections.List.setIndex(i: int, keep v: T): void
 fn std.collections.List.show(): string
 fn std.collections.List.showTo(out: StringBuilder): void
 pub mut fn std.collections.List.shrinkToFit(): void
@@ -134,9 +134,9 @@ static fn std.collections.Map.fromIter<I :: [Iterator<Item = (K, V)>]>(it: I): M
 static fn std.collections.Map.fromLiteral(items: (K, V)[]): Map<K, V, DefaultHasher>
 pub fn std.collections.Map.get(k: K): ?V
 pub fn std.collections.Map.getOr(k: K, otherwise: V): V
-pub mut fn std.collections.Map.getOrInsert<E :: [Error]>(k: K, make: fn() -> V throws E): V throws E
+pub mut fn std.collections.Map.getOrInsert<E :: [Error]>(keep k: K, make: fn() -> V throws E): V throws E
 fn std.collections.Map.index(k: K): ?V
-pub mut fn std.collections.Map.insert(k: K, v: V): ?V
+pub mut fn std.collections.Map.insert(keep k: K, keep v: V): ?V
 pub fn std.collections.Map.isEmpty(): bool
 pub fn std.collections.Map.iter(): MapEntriesIter<K, V, H>
 pub fn std.collections.Map.keys(): MapKeysIter<K, V, H>
@@ -144,7 +144,7 @@ pub fn std.collections.Map.length(): int
 pub static fn std.collections.Map.new(): Map<K, V, DefaultHasher>
 pub mut fn std.collections.Map.remove(k: K): ?V
 pub mut fn std.collections.Map.retain<E :: [Error]>(p: fn(K, V) -> bool throws E): int throws E
-mut fn std.collections.Map.setIndex(k: K, v: ?V): void
+mut fn std.collections.Map.setIndex(keep k: K, keep v: ?V): void
 fn std.collections.Map.show(): string
 fn std.collections.Map.showTo(out: StringBuilder): void
 pub mut fn std.collections.Map.update<E :: [Error]>(k: K, f: fn(V) -> V throws E): bool throws E
@@ -178,7 +178,7 @@ pub fn std.collections.Set.difference(other: Set<T, H>): Set<T, H>
 fn std.collections.Set.equals(o: Set<T, H>): bool
 static fn std.collections.Set.fromIter<I :: [Iterator<Item = T>]>(it: I): Set<T, DefaultHasher> throws I.Error
 static fn std.collections.Set.fromLiteral(items: T[]): Set<T, DefaultHasher>
-pub mut fn std.collections.Set.insert(v: T): bool
+pub mut fn std.collections.Set.insert(keep v: T): bool
 pub fn std.collections.Set.intersect(other: Set<T, H>): Set<T, H>
 pub fn std.collections.Set.isDisjoint(other: Set<T, H>): bool
 pub fn std.collections.Set.isEmpty(): bool

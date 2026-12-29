@@ -269,7 +269,7 @@ pub class Task<T> {
 /// handle is the only way to that error, so a call that drops it warns; [spawnDetached] is the
 /// task nobody awaits, and [TaskScope.spawn] one the scope's `close()` waits for.
 @MustUse
-pub fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
+pub fn spawn<T, E :: [Error]>(keep body: fn() -> T throws E): (Task<T> throws E) {
     return launch(body);
 }
 
@@ -278,7 +278,7 @@ pub fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
 @MustUse
 pub fn spawnWithStack<T, E :: [Error]>(
     stackBytes: int,
-    body: fn() -> T throws E
+    keep body: fn() -> T throws E
 ): (Task<T> throws E) {
     return launchOn(here(), body, null, stackBytes);
 }
@@ -375,7 +375,7 @@ pub class Channel<T> {
     /// # Errors
     /// Throws [ChannelClosed] on a closed channel, and when the channel closes while it waits;
     /// [Cancelled] in a cancelled task.
-    pub mut fn send(value: T): void throws [ChannelClosed, Cancelled] {
+    pub mut fn send(keep value: T): void throws [ChannelClosed, Cancelled] {
         let s = here();
         let me = s.running ?? panic("a send where no task runs");
         if (atomicLoad(&me.cancelled)) {
@@ -646,7 +646,7 @@ class WaitQueue<T> {
 /// once and runs the case of the first to have a value — or the timeout's, when `d` passed first.
 pub class Select {
     /// Creates a select with its first case: a receive from `c` (see [Selection.on]).
-    pub static fn on<T>(c: Channel<T>, body: fn(?T) -> void throws Error): Selection {
+    pub static fn on<T>(c: Channel<T>, keep body: fn(?T) -> void throws Error): Selection {
         let s = Selection { };
         return s.on(c, body);
     }
@@ -665,7 +665,7 @@ pub class Selection {
 
     /// Adds a case, a receive from `c`, and returns the select. Its body gets what `recv()` would
     /// give — the value, or null once `c` is closed and empty.
-    pub mut fn on<T>(c: Channel<T>, body: fn(?T) -> void throws Error): Selection {
+    pub mut fn on<T>(c: Channel<T>, keep body: fn(?T) -> void throws Error): Selection {
         let node = CaseNode { entry = Case<T> { channel = c, body = body } };
         if (let tail = this.last) {
             tail.next = node;
@@ -679,7 +679,7 @@ pub class Selection {
 
     /// Sets the timeout and returns the select: `body` runs when no case could go on before `d`
     /// passed — with `d` of zero or less, when none can at once.
-    pub mut fn timeout(d: Duration, body: fn() -> void throws Error): Selection {
+    pub mut fn timeout(d: Duration, keep body: fn() -> void throws Error): Selection {
         this.timeoutNanos = if (d.nanos() > 0) d.nanos() else 0;
         this.onTimeout = body;
         return this;
@@ -1192,7 +1192,7 @@ pub class TaskScope :: [Closeable] {
     ///
     /// # Panics
     /// When the scope is closed, since nothing would wait for the task.
-    pub mut fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
+    pub mut fn spawn<T, E :: [Error]>(keep body: fn() -> T throws E): (Task<T> throws E) {
         if (this.closed) {
             panic("a task given to a closed scope");
         }
@@ -1324,7 +1324,7 @@ fn launchOn<T, E :: [Error]>(
 /// It runs once the tasks ready before it had their turn, and nobody waits for it — the program
 /// ends with `main`, done or not. Only a cancellation may end it early: it handles every other
 /// error itself.
-pub fn spawnDetached(body: fn() -> void throws Cancelled): void {
+pub fn spawnDetached(keep body: fn() -> void throws Cancelled): void {
     let run = () => {
         try {
             body();

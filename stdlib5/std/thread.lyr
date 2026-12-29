@@ -49,7 +49,7 @@ pub class Thread {
     /// cancels what still lives on it and runs until all of it has ended: the `defer`s run, the
     /// locks come free, and whoever awaits one of those tasks goes on. Only the program ends with
     /// its first task and leaves the rest where it stands.
-    pub static fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
+    pub static fn spawn<T, E :: [Error]>(keep body: fn() -> T throws E): (Task<T> throws E) {
         let s = Scheduler { };
         enlist(s);
         let task = launchOn(s, body, null);
@@ -106,7 +106,7 @@ pub class Pool :: [Closeable] {
     /// # Panics
     ///
     /// Panics if the pool is closed.
-    pub mut fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
+    pub mut fn spawn<T, E :: [Error]>(keep body: fn() -> T throws E): (Task<T> throws E) {
         this.guard.acquire();
         if (this.closed) {
             this.guard.release();

@@ -113,7 +113,7 @@ pub class Mutex<T> {
     state: LockState,
 
     /// Creates a mutex that holds `value`.
-    pub static fn new(value: T): Mutex<T> {
+    pub static fn new(keep value: T): Mutex<T> {
         return Mutex<T> { slot = Slot<T> { value = value }, state = LockState { } };
     }
 
@@ -142,7 +142,7 @@ pub class RwLock<T> {
     state: LockState,
 
     /// Creates a lock that holds `value`.
-    pub static fn new(value: T): RwLock<T> {
+    pub static fn new(keep value: T): RwLock<T> {
         return RwLock<T> { slot = Slot<T> { value = value }, state = LockState { } };
     }
 
