@@ -811,6 +811,8 @@ internal sealed class FunctionLowerer
         // The receiver counts as a parameter: it occupies slot 0 and is passed as argument 0 at the call
         // site. Without it here the parameter convention is violated, and the verifier reports exactly
         // that ("call passes 2 arg(s), expected 1").
+        // an initializer's values are looked at global by global, while their ranges are noted
+        if (!_initializes) DetachHeld();
         return new IrFunction(_name, _returnType, _decl.Parameters.Length + (_thisSlot is null ? 0 : 1),
             _slots.Locals, _slots.Temps, _blocks)
         {
@@ -819,6 +821,32 @@ internal sealed class FunctionLowerer
             Cleanup = _cleanup,
             Hints = HintsOf(_decl),
         };
+    }
+
+    /// <summary>The temps a <c>mut fn</c> was called on: places, whatever is evaluated after them.</summary>
+    private readonly HashSet<TempId> _mutReceivers = new();
+
+    /// <summary>The temps read from a field nobody writes.</summary>
+    private readonly HashSet<TempId> _fixedReads = new();
+
+    private bool _initializes;
+
+    private void DetachHeld((BlockId Block, int Index)? from = null) =>
+        HeldValues.Detach(_blocks, _slots.TypeOfTemp, _slots.NewTemp, _mutReceivers, _fixedReads, _thisSlot, from);
+
+    /// <summary>Notes what the call just emitted was called on, where the method writes it.</summary>
+    private void NoteMutReceiver(CallExpr expr, TempId? result)
+    {
+        if (_b.IsSealed || expr.Callee is not MemberExpr member
+            || _types.RefOf(member) is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true } }) return;
+        var here = _blocks[_b.CurrentId.Value].Insts;
+        for (var i = here.Count - 1; i >= 0; i--)
+        {
+            var args = here[i] switch { Call direct => direct.Args, CallVirt virt => virt.Args, _ => null };
+            if (args is null || IrShape.DestOf(here[i]) != result) continue;
+            if (args.Length > 0) _mutReceivers.Add(args[0]);
+            return;
+        }
     }
 
     /// <summary>The C compiler's hints a function carries: <c>@AlwaysInline</c>,
@@ -889,6 +917,7 @@ internal sealed class FunctionLowerer
                 throw Bug($"lambda body is neither an expression nor a block ({_lambda.Body.GetType().Name})");
         }
 
+        DetachHeld();
         // The environment counts as parameter 0, the same arithmetic as for the receiver.
         return new IrFunction(_name, _returnType,
             _lambdaParameterCount + (_envSlot is null ? 0 : 1),
@@ -5435,8 +5464,10 @@ internal sealed class FunctionLowerer
         var (id, type) = _globals.Resolve(stmt.Symbol, stmt.Span);
         var block = _b.CurrentId;
         var start = _b.CurrentCount;
+        _initializes = true;
         var value = LowerExprAs(stmt.Binding.Initializer!, type);
         _b.Emit(new StoreGlobal(id, value, stmt.Span));
+        DetachHeld((block, start));
         // An initializer that only gives its value is straight code: its range in this block is what
         // GlobalPruning removes where nothing reads the global.
         if (_globals.IsEffectFree(stmt.Symbol) && _b.CurrentId == block)
@@ -5683,6 +5714,11 @@ internal sealed class FunctionLowerer
         var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
         var dest = _slots.NewTemp(fieldType);
         _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
+        // A field without 'var', of an object or of a value read from such a field, is written by
+        // nobody: what is read there stays the value.
+        if (_types.RefOf(expr) is FieldSymbol { Declaration: FieldDecl { IsVar: false } }
+            && (_slots.TypeOfTemp(obj) is IrRefType || _fixedReads.Contains(obj)))
+            _fixedReads.Add(dest);
         return dest;
     }
 
@@ -6244,10 +6280,11 @@ internal sealed class FunctionLowerer
             var own = SubstitutedTypeArguments(expr);
             var member0 = _instances.Request(implementation, decl, $"{ofInstance.Definition.Name}.{implementation.Name}",
                 ofInstance.Definition, own, _typeTable, expr.Span, ofInstance);
+            var onValue = LowerExpr(member.Target);
             var given = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
                 InstanceSubstitution(ofInstance, implementation, own));
             var withReceiver = new TempId[given.Length + 1];
-            withReceiver[0] = LowerExpr(member.Target);
+            withReceiver[0] = onValue;
             given.CopyTo(withReceiver, 1);
             var returns = TypeOfExpr(expr);
             if (IsVoid(returns))
@@ -6266,10 +6303,11 @@ internal sealed class FunctionLowerer
             : implementation.Name;
         var target = _instances.Request(implementation, decl, baseName, owner, SubstitutedTypeArguments(expr), _typeTable,
             expr.Span, receiverType: owner is null ? concrete : null);
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
             NamedSubstitutionFor(implementation, _types.TypeArgumentsOf(expr)));
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -6311,13 +6349,13 @@ internal sealed class FunctionLowerer
                 ofInstance.Definition, own, _typeTable, expr.Span, ofInstance)
             : _instances.Request(implementation, decl, $"{heldType.Name}.{implementation.Name}", heldType, own,
                 _typeTable, expr.Span);
+        var outer = LowerExpr(member.Target);
+        var inField = _slots.NewTemp(fieldType);
+        _b.Emit(new LoadField(inField, outer, typeId, new FieldId(fieldIndex), fieldType, expr.Span));
         var passed = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
             ofInstance is not null ? InstanceSubstitution(ofInstance, implementation, own)
                 : NamedSubstitutionFor(implementation, _types.TypeArgumentsOf(expr)));
 
-        var outer = LowerExpr(member.Target);
-        var inField = _slots.NewTemp(fieldType);
-        _b.Emit(new LoadField(inField, outer, typeId, new FieldId(fieldIndex), fieldType, expr.Span));
         var all = new TempId[passed.Length + 1];
         all[0] = inField;
         passed.CopyTo(all, 1);
@@ -6645,9 +6683,10 @@ internal sealed class FunctionLowerer
         if (slot < 0) return false;
 
         var target = _lambdas.RequestForwarder(owner, typeId, iface, ifaceId, slot, field);
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(promised, ArgumentsOf(expr), member.Member, expr.Span);
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -6688,9 +6727,10 @@ internal sealed class FunctionLowerer
             under[found.Iface.Generics[i].Name] = ifaceArgs[i];
         for (var i = 0; i < Math.Min(found.Default.Generics.Length, own.Length); i++)
             under[found.Default.Generics[i].Name] = own[i];
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(found.Decl, ArgumentsOf(expr), member.Member, expr.Span, under);
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -6803,11 +6843,11 @@ internal sealed class FunctionLowerer
                 && extension.Declaration is FunctionDecl extensionDecl
                 && TryResolveFunction(extension, out var extensionTarget))
             {
-                var self = LowerExpr(member.Target);
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(extensionDecl, ArgumentsOf(expr), member.Member,
                     expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = self;
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
 
                 var resultType = TypeOfExpr(expr);
@@ -6855,9 +6895,10 @@ internal sealed class FunctionLowerer
                     return LowerBlockMethodCall(member, settledOverload, settledBlock, concrete, expr);
                 if (TryResolveFunction(settledOverload, out var settledExtTarget))
                 {
+                    var onValue = LowerExpr(member.Target);
                     var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
                     var all = new TempId[passed.Length + 1];
-                    all[0] = LowerExpr(member.Target);
+                    all[0] = onValue;
                     passed.CopyTo(all, 1);
                     var resultType = TypeOfExpr(expr);
                     if (IsVoid(resultType))
@@ -6876,9 +6917,10 @@ internal sealed class FunctionLowerer
             else if (concrete is GenericInstance ownGeneric)
             {
                 var ownTarget = _instances.RequestMethod(settledOverload, settledDecl, ownGeneric, expr.Span);
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span, InstanceSubstitution(ownGeneric));
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = ReturnTypeOfInstanceMethod(settledDecl, ownGeneric, expr.Span);
                 if (IsVoid(resultType))
@@ -6893,9 +6935,10 @@ internal sealed class FunctionLowerer
             }
             else if (TryResolveFunction(settledOverload, out var ownTarget))
             {
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = settledDecl.ReturnType is null ? VoidType : _typeTable.Lower(settledDecl.ReturnType);
                 if (IsVoid(resultType))
@@ -6930,9 +6973,10 @@ internal sealed class FunctionLowerer
                 && blockMethod.Declaration is FunctionDecl blockDecl
                 && TryResolveFunction(blockMethod, out var blockTarget))
             {
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(blockDecl, ArgumentsOf(expr), member.Member, expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = TypeOfExpr(expr);
                 if (IsVoid(resultType))
@@ -6995,11 +7039,12 @@ internal sealed class FunctionLowerer
                 ? direct
                 : throw NotSupported($"'{owner.Name}.{member.Member}' was not lowered", expr.Span);
 
+        var on = LowerExpr(member.Target);
         var supplied = MaterializeArguments(declaration, ArgumentsOf(expr), member.Member, expr.Span,
             concrete is GenericInstance forArguments ? InstanceSubstitution(forArguments) : null);
 
         var args = new TempId[supplied.Length + 1];
-        args[0] = LowerExpr(member.Target);
+        args[0] = on;
         Array.Copy(supplied, 0, args, 1, supplied.Length);
 
         var returns = concrete is GenericInstance owning
@@ -7550,6 +7595,7 @@ internal sealed class FunctionLowerer
     private TempId? LowerCall(CallExpr expr)
     {
         var value = LowerCallSite(expr);
+        NoteMutReceiver(expr, value);
         if (ThrownHere(_types.CallThrows(expr)).Length > 0 && !_b.IsSealed && _errorEdged.Add(expr)) ErrorEdge(expr.Span);
         return value;
     }
