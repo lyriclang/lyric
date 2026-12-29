@@ -1684,12 +1684,13 @@ public sealed class AstFormatter
     {
         NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames)),
         NullableType n => Doc.Of(Doc.From("?"), TypeDoc(n.Inner)),
+        PointerType n => Doc.Of(Doc.From(n.Mutable ? "*mut " : "*"), TypeDoc(n.Inner)),
         FieldTypeByInfo n => Doc.Of(TypeDoc(n.Owner), Doc.From(".[" + n.Info + "]")),
         ThrowingType n => Doc.Of(TypeDoc(n.Inner), ThrowsDoc(new ThrowsClause(n.Thrown, n.Span))),
         // '(?T)[]', '(fn(..) -> R)[]' and '(Task<T> throws E)[]': without the parentheses the
         // suffix would rebind.
         ArrayType a => Doc.Of(
-            a.Element is NullableType or FunctionType or ThrowingType
+            a.Element is NullableType or PointerType or FunctionType or ThrowingType
                 ? Doc.Of(Doc.From("("), TypeDoc(a.Element), Doc.From(")"))
                 : TypeDoc(a.Element),
             Doc.From(a.LengthName is { } named ? $"[{string.Join('.', named.Path)}]" : a.Length is { } len ? $"[{len}]" : "[]")),
@@ -1724,6 +1725,7 @@ public sealed class AstFormatter
     private static bool EndsInASet(TypeNode type) => type switch
     {
         NullableType optional => EndsInASet(optional.Inner),
+        PointerType pointer => EndsInASet(pointer.Inner),
         FunctionType { Throws: not null } or ThrowingType => true,
         _ => false,
     };
@@ -1732,6 +1734,7 @@ public sealed class AstFormatter
     private static bool EndsInAFunction(TypeNode type) => type switch
     {
         NullableType optional => EndsInAFunction(optional.Inner),
+        PointerType pointer => EndsInAFunction(pointer.Inner),
         FunctionType => true,
         _ => false,
     };

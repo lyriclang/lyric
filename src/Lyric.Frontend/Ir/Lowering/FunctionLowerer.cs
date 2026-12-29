@@ -27,7 +27,7 @@ namespace Lyric.Ir.Lowering;
 /// <see cref="UnsupportedConstructException"/>. Internal inconsistencies stay separate and keep
 /// throwing <see cref="InternalCompilationException"/>.</para>
 /// </summary>
-internal sealed class FunctionLowerer
+internal sealed partial class FunctionLowerer
 {
     private static readonly IrType VoidType = new IrScalarType(IrScalar.Void);
     private static readonly IrType BoolType = new IrScalarType(IrScalar.Bool);
@@ -711,6 +711,8 @@ internal sealed class FunctionLowerer
                 var (obj, type, field, fieldType) = ResolveFieldAccess(member);
                 return Address(fieldType, dest => new AddrField(dest, obj, type, field, fieldType, span));
             }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+                return PointeePlace(indexed).Place;
             case IndexExpr indexed:
             {
                 var (array, index, element) = ResolveIndexAccess(indexed);
@@ -762,6 +764,11 @@ internal sealed class FunctionLowerer
                     _b.Emit(new LoadElem(loaded, array, index, element, span));
                     return loaded;
                 }, value => _b.Emit(new StoreElem(array, index, value, span)));
+            }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+            {
+                var (place, element) = PointeePlace(indexed);
+                return (element, () => LoadFrom(place, element, span), value => _b.Emit(new StorePlace(place, value, span)));
             }
             // An index of a type's own: 'index' reads, the stored 'setIndex' writes,
             // the receiver and the key evaluated once for the two.
@@ -2865,7 +2872,7 @@ internal sealed class FunctionLowerer
 
     private TempId LowerUnary(UnaryExpr expr)
     {
-        if (expr.Operator is UnaryOp.Place) return LowerPlace(expr.Operand);
+        if (expr.Operator is UnaryOp.Place) return _types.IsAddress(expr) ? LowerAddress(expr) : LowerPlace(expr.Operand);
 
         // '++x[k]' on a type's own index carries its write, 'x.setIndex(k, …)': a call
         // stored on the node as an operator's is, and not the operator — so before the next test.
@@ -3910,6 +3917,7 @@ internal sealed class FunctionLowerer
     /// </summary>
     private TempId LowerElementAssign(IndexExpr indexed, AssignExpr expr)
     {
+        if (IsPointerIndex(indexed)) return LowerPointeeAssign(indexed, expr);
         var (array, index, element) = ResolveIndexAccess(indexed);
 
         if (expr.Operator is null)
@@ -4720,7 +4728,7 @@ internal sealed class FunctionLowerer
 
         // A marked argument (03 §2.3a) is its place, whatever the path to the call wrote down as
         // the parameter's type: the sema let the mark through to a place parameter only.
-        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark) return LowerPlace(mark.Operand);
+        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark && !_types.IsAddress(mark)) return LowerPlace(mark.Operand);
 
         if (expr is NullLiteralExpr)
         {
@@ -4865,6 +4873,18 @@ internal sealed class FunctionLowerer
             _b.Emit(new CopyValue(copy, value, inlineValue, span));
             _fresh.Add(copy);
             value = copy;
+        }
+
+        // '*mut T' where '*T' is expected, and a pointer where '*void' is: the same address in the
+        // other struct. The sema admitted no other pair of pointers.
+        if (target is IrStructType wantedPointer && source is IrStructType givenPointer && from is not IrOptionalType
+            && wantedPointer.Type != givenPointer.Type
+            && _typeTable.Defs[givenPointer.Type.Value].IsAddress && _typeTable.Defs[wantedPointer.Type.Value].IsAddress)
+        {
+            var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+            _b.Emit(new LoadField(address, value, givenPointer.Type, new FieldId(0), new IrScalarType(IrScalar.U64), span));
+            value = NewPointer(wantedPointer, address, span);
+            from = source = target;
         }
 
         // Value semantics. The binding point is where a struct value gets a new home; that is where the
@@ -5370,6 +5390,11 @@ internal sealed class FunctionLowerer
         if (_types.RangeThroughViewOf(expr) is { Index: SliceRangeExpr viewRange } throughView)
             return LowerSlice(throughView, viewRange);
         if (expr.Index is SliceRangeExpr range) return LowerSlice(expr, range);
+        if (IsPointerIndex(expr))
+        {
+            var (place, pointee) = PointeePlace(expr);
+            return LoadFrom(place, pointee, expr.Span);
+        }
 
         // an element of a constant's array that holds nothing writable is read where it lies
         return ReadsConstant(expr.Target) && ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read)
@@ -5924,6 +5949,8 @@ internal sealed class FunctionLowerer
     /// field index and the field type.</summary>
     private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolveFieldAccess(MemberExpr expr)
     {
+        if (_types.IsPointeeField(expr)) return ResolvePointeeField(expr);
+
         // The receiver may be an instance of a generic type ('Box<int>'). It then decides the layout
         // rather than the definition — 'Box<int>' and 'Box<string>' have different field types at the
         // same position.
@@ -5979,6 +6006,9 @@ internal sealed class FunctionLowerer
         // 'x as int' for x: int is legal Lyric but yields no meaningful opcode. The lowering elides the
         // identity; the verifier rejects it.
         if (IrType.Equal(from, to)) return operand;
+
+        // '*T as *mut T' is the same address in the other struct.
+        if (HoldsAddress(from) && HoldsAddress(to)) return Coerce(operand, from, to, expr.Span);
 
         var dest = _slots.NewTemp(to);
         _b.Emit(new Lyric.Ir.Convert(dest, from, to, operand, expr.Span));
@@ -8846,6 +8876,11 @@ internal sealed class FunctionLowerer
                 args.Add(LowerCStringArg(arguments[i], import.ParamTypes[args.Count], span));
                 continue;
             }
+            if (_types.ViewArgumentOf(arguments[i]) is not null)
+            {
+                args.Add(ViewPointer(arguments[i], import.ParamTypes[args.Count], span));
+                continue;
+            }
             if (shape?.Params[i] is not { Struct: { } structType } flat)
             {
                 // A scalar argument is coerced to the wire type it lands in, as an argument to
@@ -9080,12 +9115,23 @@ internal sealed class FunctionLowerer
         var place = LowerExpr(expr.Arguments[0]);
         var addr = _slots.NewTemp(new IrScalarType(IrScalar.U64));
         _b.Emit(new PlaceAddress(addr, place, span));
-        var ptrType = (IrStructType)TypeOfExpr(expr);
-        var ptr = _slots.NewTemp(ptrType);
-        _b.Emit(new NewObject(ptr, ptrType.Type, ptrType, span));
-        _b.Emit(new StoreField(ptr, ptrType.Type, new FieldId(0), addr, span));
-        _fresh.Add(ptr);
-        return ptr;
+        return NewPointer((IrStructType)TypeOfExpr(expr), addr, span);
+    }
+
+    /// <summary>Whether a value of <paramref name="type"/>, optional or not, is one address:
+    /// a pointer.</summary>
+    private bool HoldsAddress(IrType type) =>
+        (type is IrOptionalType option ? option.Inner : type) is IrStructType held
+        && _typeTable.Defs[held.Type.Value].IsAddress;
+
+    /// <summary>A pointer of <paramref name="type"/> at <paramref name="address"/>.</summary>
+    private TempId NewPointer(IrStructType type, TempId address, Span span)
+    {
+        var pointer = _slots.NewTemp(type);
+        _b.Emit(new NewObject(pointer, type.Type, type, span));
+        _b.Emit(new StoreField(pointer, type.Type, new FieldId(0), address, span));
+        _fresh.Add(pointer);
+        return pointer;
     }
 
     /// <summary><c>lib.symbol&lt;F&gt;(name)</c>: the library's <c>address(name)</c>, a <c>?uint</c> —
@@ -9152,7 +9198,9 @@ internal sealed class FunctionLowerer
         for (var i = 0; i < args.Length; i++)
             args[i] = _types.IsCStrArgument(expr.Arguments[i])
                 ? LowerCStringArg(expr.Arguments[i], parameters[i], expr.Span)
-                : LowerExprAs(expr.Arguments[i], parameters[i]);
+                : _types.ViewArgumentOf(expr.Arguments[i]) is not null
+                    ? ViewPointer(expr.Arguments[i], parameters[i], expr.Span)
+                    : LowerExprAs(expr.Arguments[i], parameters[i]);
         var forms = parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation)).ToArray();
         var form = ModuleLowerer.CFormOf(returned, _typeTable, compilation);
         var dest = IsVoid(returned) ? (TempId?)null : _slots.NewTemp(returned);

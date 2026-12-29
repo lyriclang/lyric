@@ -140,9 +140,147 @@ fn main(): void {
 -1 42
 ```
 
+## Raw pointers: `*T` and `*mut T`
+
+C's pointers are written with a star: `*T` reads, as C's `const T *`, and `*mut T` writes too, as
+`T *`. A `?*T` may be null. No import is needed, and the star binds as `?` does: `*uint8[16]` is a
+pointer to an array, `(*uint8)[16]` an array of pointers.
+
+An array's `asPtr()`, which `import std.ffi` brings, gives a `*mut T`.
+
+A `*mut T` stands wherever a `*T` is expected, and every pointer where a `*void` is. Nothing goes
+the other way by itself.
+
+`p as *mut T` turns a `*T` back into a pointer that writes. Nothing checks that the memory
+may be written, so it is written in an `unsafe` block:
+
+```lyric,no_run
+fn open(r: *int32): *mut int32 {
+    unsafe {
+        return r as *mut int32;
+    }
+}
+
+fn main(): void {
+}
+```
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+extern "C" {
+    fn abs(n: int32): int32;
+    fn strlen(s: *uint8): uint;
+}
+
+fn main(): void {
+    let bytes: uint8[] = [104u8, 105u8, 0u8];
+    let text: *uint8 = bytes.asPtr();
+    println(f"{strlen(text)} {abs(-2)}");
+}
+```
+
+```output
+2 2
+```
+
+### Elements and fields
+
+In an `unsafe` block `p[i]` is the `i`th value from where `p` points, and `p.x` the field `x` of
+the struct there. Both are the memory itself: a field is read or written without the whole struct
+being copied, and through a `*T` nothing is written. A negative `i` is before `p`; nothing checks
+that any of it is there.
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+@Layout(C)
+struct Point { var x: int32, var y: int32 }
+
+fn main(): void {
+    let points: Point[] = [Point { x = 1i32, y = 2i32 }, Point { x = 3i32, y = 4i32 }];
+    let p: *mut Point = points.asPtr();
+    unsafe {
+        p.x = 10i32;
+        p[1].y += 1i32;
+        println(f"{p.x} {p[1].x} {p[1].y}");
+    }
+}
+```
+
+```output
+10 3 5
+```
+
+A field is written where it is declared `var`, as anywhere else. A member of the pointer itself —
+`read`, `write`, `offset`, `cast`, `address`, or one an `extend` adds — comes before a field of the
+same name: that field is `p[0].offset`. A method of the struct is called as `p[0].sum()`.
+
+### Addresses
+
+`&x` handed to a pointer parameter of a C function is the address of `x`, for the call — no
+`unsafe` block is needed. In an `unsafe` block `&x` is also a pointer wherever one is expected: a
+binding with a type, a field, a return, a Lyric function's parameter. A `var` gives a `*mut T`; a
+`let`, a parameter or a field not declared `var` gives a `*T` only.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn frexp(x: float64, exponent: *mut int32): float64;
+}
+
+fn main(): void {
+    var exponent: int32 = 0i32;
+    let fraction = frexp(8.0, &exponent);
+    unsafe {
+        let p: *mut int32 = &exponent;
+        p[0] += 10i32;
+    }
+    println(f"{fraction} {exponent}");
+}
+```
+
+```output
+0.5 14
+```
+
+The address is good for as long as what it names is: a pointer to a local must not be kept beyond
+the function, which nothing checks. A variadic argument of a C function has no parameter type to
+say a pointer is meant; `Ptr.of(&x)`, in an `unsafe` block, gives one there.
+
+### Arrays and views
+
+Where a C function takes a pointer, an array, a `Slice<T>` or an inline array `T[N]` of the
+pointee's type may stand: C gets the address of the first element, for the call. A `StringView`
+stands for a `*uint8`, which only reads. An empty one gives an address too, never null; nothing is
+there to read. An inline array handed to a `*mut` has to be a `var`, as C writes it where it lies.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn memset(to: *mut void, byte: int32, count: uint): *mut void;
+    fn memcmp(a: *void, b: *void, count: uint): int32;
+}
+
+fn main(): void {
+    var buffer: uint8[4] = [1u8, 2u8, 3u8, 4u8];
+    let wanted: uint8[] = [7u8, 7u8];
+    memset(buffer, 7i32, 2);
+    println(f"{memcmp(buffer, wanted, 2)} {buffer[0]} {buffer[2]}");
+}
+```
+
+```output
+0 7 3
+```
+
 ## `unsafe { ... }` and `Ptr<T>`
 
-`Ptr<T>` (`std.ffi.Ptr`) is a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
+`Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
 dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
 `unsafe { ... }` statement block, where you take responsibility for pointer validity, alignment, and
 lifetimes:
