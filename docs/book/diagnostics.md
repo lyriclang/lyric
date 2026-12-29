@@ -92,6 +92,9 @@ lyric fix --dry-run
 lyric fix
 ```
 
+A change that several programs of a package ask for is made once. A file whose changes would not parse
+is left as it was, and `fix` says so and ends with exit code 1.
+
 Helpful rendering flags shared by `build`, `run`, `check`, `test`, and `fix`:
 
 - `--color auto|always|never` — control ANSI colors on diagnostics.

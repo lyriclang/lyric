@@ -425,6 +425,16 @@ public sealed partial class CodeActionTests
         Assert.Equal("fn main(): int {\n    let x = 1;\n    return x;\n}\n", ApplyEdits(program, all));
     }
 
+    /// <summary>Two findings ask for one change: the import a name needs, written once.</summary>
+    [Fact]
+    public async Task Fix_all_makes_one_change_two_findings_ask_for_once()
+    {
+        const string program = "fn main(): void {\n    println(\"a\");\n    println(\"b\");\n}\n";
+        var (_, actions) = await ActionsFor(program, only: ["source.fixAll"]);
+        var written = ApplyEdits(program, Assert.Single(actions));
+        Assert.Equal("import std.io { println };\n" + program, written);
+    }
+
     [Fact]
     public async Task Fix_all_is_not_offered_where_there_is_no_safe_fix()
     {

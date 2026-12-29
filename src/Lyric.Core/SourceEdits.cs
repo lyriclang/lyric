@@ -37,11 +37,13 @@ public static class SourceEdits
             : new Replacement(new Span(statement.File, statement.Start, end), "", applicability);
     }
 
-    /// <summary>The text with the replacements made, which must not overlap.</summary>
+    /// <summary>The text with the replacements made, which must not overlap. Where an insertion and
+    /// a replacement begin at one place, the replacement is made first: what is inserted stands
+    /// before it, not inside what it takes out.</summary>
     public static string Apply(string text, IEnumerable<Replacement> fixes)
     {
         var result = text;
-        foreach (var fix in fixes.OrderByDescending(f => f.Span.Start))
+        foreach (var fix in fixes.OrderByDescending(f => f.Span.Start).ThenByDescending(f => f.Span.End))
             result = result[..fix.Span.Start] + fix.Text + result[fix.Span.End..];
         return result;
     }
