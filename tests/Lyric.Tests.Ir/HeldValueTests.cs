@@ -111,4 +111,27 @@ public class HeldValueTests
             """, "quiet");
         Assert.IsType<LoadField>(ReceiverOfTheLastAdd(function));
     }
+
+    [Fact]
+    public void A_local_held_across_a_branch_that_does_not_write_it_is_not_copied()
+    {
+        var function = Lowered("""
+            fn held(sum: V, a: V[], first: bool): V { return sum.add(if (first) load(a, 0) else load(a, 1)); }
+            fn main(): void { let v = V { x = 1, y = 1 }; held(v, [v, v], true); }
+            """, "held");
+        Assert.IsType<LoadLocal>(ReceiverOfTheLastAdd(function));
+    }
+
+    [Fact]
+    public void A_local_that_one_branch_writes_is_copied()
+    {
+        var function = Lowered("""
+            fn held(a: V[], first: bool): V {
+                var sum = a[0];
+                return sum.add(if (first) (sum = a[1]) else load(a, 0));
+            }
+            fn main(): void { let v = V { x = 1, y = 1 }; held([v, v], true); }
+            """, "held");
+        Assert.IsType<StructCopy>(ReceiverOfTheLastAdd(function));
+    }
 }

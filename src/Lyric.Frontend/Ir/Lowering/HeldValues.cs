@@ -28,11 +28,23 @@ internal sealed class HeldValues
     private readonly LocalId? _receiver;
     private readonly HashSet<LocalId> _addressed = new();
 
+    /// <summary>Where each block writes: the instructions that can write what anyone may, under
+    /// <c>null</c>, and those that write each local, both in order.</summary>
+    private readonly Dictionary<(int Block, LocalId? Local), List<int>> _writes = new();
+
+    private readonly List<int>[] _before;
+
+    /// <summary>The blocks looked through for one value before it is copied without asking: a value
+    /// held across this much is rare, and looking through a whole function for each is quadratic.</summary>
+    private const int Reach = 256;
+
     private HeldValues(IReadOnlyList<IrBlock> blocks, IEnumerable<TempId> mutReceivers, LocalId? receiver)
     {
         _blocks = blocks;
         _places = [.. mutReceivers];
         _receiver = receiver;
+        _before = new List<int>[blocks.Count];
+        for (var b = 0; b < blocks.Count; b++) _before[b] = [];
     }
 
     /// <summary>A type whose temps name storage: what C holds by value as an aggregate.</summary>
@@ -65,6 +77,7 @@ internal sealed class HeldValues
         var values = new HeldValues(blocks, mutReceivers, receiver);
         values.Index();
         values.FindPlaces();
+        values.FindWrites();
 
         var needed = new List<(TempId Value, int Block, int Index, Span Span)>();
         foreach (var (value, at) in values._defined)
@@ -91,13 +104,22 @@ internal sealed class HeldValues
                 block.Terminator = IrShape.Rewrite(end, Held, id => id);
         }
 
-        // from the back, so the indexes before stay where they are
-        foreach (var (value, block, index, span) in needed.OrderByDescending(n => n.Block).ThenByDescending(n => n.Index))
+        foreach (var inBlock in needed.GroupBy(n => n.Block))
         {
-            var type = typeOf(value);
-            blocks[block].Insts.Insert(index + 1, type is IrStructType structure
-                ? new StructCopy(copies[value], value, structure.Type, span)
-                : new CopyValue(copies[value], value, type, span));
+            var after = inBlock.ToDictionary(n => n.Index);
+            var insts = blocks[inBlock.Key].Insts;
+            var made = new List<IrOp>(insts.Count + after.Count);
+            for (var i = 0; i < insts.Count; i++)
+            {
+                made.Add(insts[i]);
+                if (!after.TryGetValue(i, out var at)) continue;
+                var type = typeOf(at.Value);
+                made.Add(type is IrStructType structure
+                    ? new StructCopy(copies[at.Value], at.Value, structure.Type, at.Span)
+                    : new CopyValue(copies[at.Value], at.Value, type, at.Span));
+            }
+            insts.Clear();
+            insts.AddRange(made);
         }
     }
 
@@ -112,8 +134,9 @@ internal sealed class HeldValues
                 if (insts[i] is AddrLocal address) _addressed.Add(address.Local);
                 foreach (var operand in IrShape.OperandsOf(insts[i])) Read(operand, b, i);
             }
-            if (_blocks[b].Terminator is { } end)
-                foreach (var operand in IrShape.OperandsOf(end)) Read(operand, b, insts.Count);
+            if (_blocks[b].Terminator is not { } end) continue;
+            foreach (var operand in IrShape.OperandsOf(end)) Read(operand, b, insts.Count);
+            foreach (var successor in IrShape.SuccessorsOf(end)) _before[successor.Value].Add(b);
         }
 
         void Read(TempId temp, int block, int index)
@@ -166,71 +189,93 @@ internal sealed class HeldValues
         return null;
     }
 
-    /// <summary>Whether some way from the read of <paramref name="value"/> to a use of it passes
-    /// something that can write it.</summary>
-    private bool WrittenBeforeARead(TempId value, int block, int index, LocalId? local)
+    private void FindWrites()
     {
-        var reads = _read[value];
-        var left = reads.Count;
-        // a block is walked once before a write and once after one
-        var seen = new HashSet<(int Block, bool Written)>();
-        var next = new Stack<(int Block, int Start, bool Written)>();
-        next.Push((block, index + 1, false));
-        while (next.TryPop(out var step))
+        for (var b = 0; b < _blocks.Count; b++)
         {
-            var insts = _blocks[step.Block].Insts;
-            var written = step.Written;
-            for (var i = step.Start; i <= insts.Count; i++)
+            var insts = _blocks[b].Insts;
+            for (var i = 0; i < insts.Count; i++)
             {
-                if (reads.Contains((step.Block, i)))
+                var op = insts[i];
+                var call = op is Call or CallImport or CallIndirect or CallVirt or CallCPointer or ResumePull or CoroutineClose;
+                var shared = op switch
                 {
-                    if (written) return true;
-                    // all uses lie behind, in this block, with nothing written on the way
-                    if (step.Block == block && step.Start == index + 1 && --left == 0
-                        && reads.All(r => r.Block == block && r.Index <= i)) return false;
+                    // into what was just made, which nobody else holds
+                    StoreField store => !(_defined.TryGetValue(store.Object, out var made) && made.Op is NewObject),
+                    StoreElem store => !(_defined.TryGetValue(store.Array, out var built) && built.Op is NewArray),
+                    StoreLocal store => store.Local == _receiver,
+                    StorePlace or StoreGlobal or YieldSuspend => true,
+                    _ => call,
+                };
+                if (shared) Note(b, null, i);
+
+                switch (op)
+                {
+                    case StoreLocal store: Note(b, store.Local, i); break;
+                    case StoreField store when RootOf(store.Object) is { } slot: Note(b, slot, i); break;
+                    case StoreElem store when RootOf(store.Array) is { } slot: Note(b, slot, i); break;
+                    // a 'mut fn' is handed the place itself; an argument is a copy of its own
+                    case not (StoreField or StoreElem) when call:
+                        foreach (var argument in IrShape.OperandsOf(op))
+                            if (_places.Contains(argument) && RootOf(argument) is { } written) Note(b, written, i);
+                        break;
                 }
-                if (i < insts.Count && !written) written = Writes(insts[i], local);
             }
-            if (_blocks[step.Block].Terminator is not { } end) continue;
-            foreach (var successor in IrShape.SuccessorsOf(end))
-                // back at the read, the value is read anew
-                if (successor.Value != block && seen.Add((successor.Value, written)))
-                    next.Push((successor.Value, 0, written));
         }
-        return false;
-    }
 
-    private bool Writes(IrOp op, LocalId? local)
-    {
-        var call = op is Call or CallImport or CallIndirect or CallVirt or CallCPointer or ResumePull or CoroutineClose;
-        if (local is { } slot)
-            return op switch
-            {
-                StoreLocal store => store.Local == slot,
-                StoreField store => Roots(store.Object, slot),
-                StoreElem store => Roots(store.Array, slot),
-                // a 'mut fn' is handed the place itself; an argument is a copy of its own
-                _ => call && IrShape.OperandsOf(op).Any(a => _places.Contains(a) && Roots(a, slot)),
-            };
-        return op switch
+        void Note(int block, LocalId? local, int index)
         {
-            // into what was just made, which nobody else holds
-            StoreField store => !(_defined.TryGetValue(store.Object, out var made) && made.Op is NewObject),
-            StoreElem store => !(_defined.TryGetValue(store.Array, out var built) && built.Op is NewArray),
-            StoreLocal store => store.Local == _receiver,
-            StorePlace or StoreGlobal or YieldSuspend => true,
-            _ => call,
-        };
+            if (!_writes.TryGetValue((block, local), out var at)) _writes[(block, local)] = at = [];
+            at.Add(index);
+        }
     }
 
-    private bool Roots(TempId temp, LocalId slot)
+    private LocalId? RootOf(TempId temp)
     {
         while (_defined.TryGetValue(temp, out var at))
         {
-            if (at.Op is LoadLocal load) return load.Local == slot;
-            if (HolderOf(at.Op) is not { } holder) return false;
+            if (at.Op is LoadLocal load) return load.Local;
+            if (HolderOf(at.Op) is not { } holder) return null;
             temp = holder;
         }
+        return null;
+    }
+
+    /// <summary>Whether some way from the read of <paramref name="value"/> to a use of it passes
+    /// something that can write it: walked from the uses back to the read.</summary>
+    private bool WrittenBeforeARead(TempId value, int block, int index, LocalId? local)
+    {
+        var next = new Stack<int>();
+        var seen = new HashSet<int>();
+        foreach (var (use, at) in _read[value])
+        {
+            if (use == block && at > index)
+            {
+                if (WrittenBetween(use, local, index, at)) return true;
+                continue;
+            }
+            if (WrittenBetween(use, local, -1, at)) return true;
+            foreach (var before in _before[use]) next.Push(before);
+        }
+        while (next.TryPop(out var passed))
+        {
+            if (passed == block)
+            {
+                if (WrittenBetween(passed, local, index, int.MaxValue)) return true;
+                continue;
+            }
+            if (!seen.Add(passed)) continue;
+            if (seen.Count > Reach || WrittenBetween(passed, local, -1, int.MaxValue)) return true;
+            foreach (var before in _before[passed]) next.Push(before);
+        }
         return false;
+    }
+
+    private bool WrittenBetween(int block, LocalId? local, int after, int before)
+    {
+        if (!_writes.TryGetValue((block, local), out var at)) return false;
+        var first = at.BinarySearch(after + 1);
+        if (first < 0) first = ~first;
+        return first < at.Count && at[first] < before;
     }
 }
