@@ -185,13 +185,13 @@ public static class HoverProvider
     private static string? Signature(SemanticModel model, Symbol symbol, LyrType? type) => symbol switch
     {
         LocalSymbol local =>
-            $"{(local.IsMutable ? "var" : "let")} {local.Name}: {TypeFacts.Display(local.Type)}",
+            $"{(local.Declaration is BindingStmt { IsConst: true } ? "const" : local.IsMutable ? "var" : "let")} {local.Name}: {TypeFacts.Display(local.Type)}",
 
         ParameterSymbol parameter =>
             $"{parameter.Name}: {TypeFacts.Display(parameter.Type)}",
 
         GlobalSymbol global =>
-            $"let {global.Name}: {TypeFacts.Display(model.Types.TypeOfGlobal(global))}",
+            $"{(global.Declaration is GlobalBindingDecl { Binding.IsConst: true } or StaticBindingDecl { Binding.IsConst: true } ? "const" : "let")} {global.Name}: {TypeFacts.Display(model.Types.TypeOfGlobal(global))}",
 
         // The type parameters stay in the signature even when the sema handed over an FnType,
         // because that type is the DECLARED one: at a call site of 'id<T>(v: T)' it still reads

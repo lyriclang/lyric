@@ -34,6 +34,9 @@ public class ModuleFingerprintTests
         private fn helper(): int { return 1; }
         pub struct Sh { static let one = helper(); }
         pub let one: bool = true;
+        private const base = 1;
+        pub const size = base * 2;
+        pub struct Sc { const half = base; }
         pub inline fn twice(v: int): int { return v + v; }
         pub interface J { fn w(): int { return 1; } }
         pub interface Meta { fn count(): int { var n = 0; comptime for (f in fields<Self>()) { let _ = this.[f]; n += 1; } return n; } }
@@ -90,6 +93,7 @@ public class ModuleFingerprintTests
         ("a block without 'pub' too", "pub extend P {", "extend P {", FingerprintFactors.Extensions | FingerprintFactors.Visibility),
         ("the value of a static let, which is folded where it is read", "pub let k", "extend P { static let two: int = 2; }\npub let k", FingerprintFactors.Extensions),
         ("the body of an inline function", "return v + v;", "return v * 2;", FingerprintFactors.Bodies),
+        ("a private constant a public one is made of", "const base = 1;", "const base = 3;", FingerprintFactors.Bindings),
         ("the body of a default that writes comptime code", "n += 1;", "n += 2;", FingerprintFactors.Bodies),
     ];
 

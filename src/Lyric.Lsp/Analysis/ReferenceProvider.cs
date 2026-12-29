@@ -77,8 +77,9 @@ public static class ReferenceProvider
                 sites.Add(new ReferenceSite(span.File, span));
         }
 
-        // 'Shape.Rect { … }' and 'Shape.Rect(x)': the enum stands in them as a qualifier no table records.
-        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } enumSymbol)
+        // 'Shape.Rect { … }', the pattern 'Box.size' and the length 'T[Box.size]': the type stands in
+        // them as a qualifier no table records.
+        if (symbol is TypeSymbol { Kind: not TypeSymbolKind.Alias } enumSymbol)
             foreach (var qualifier in Qualifiers(model, enumSymbol))
                 sites.Add(new ReferenceSite(qualifier.File, qualifier));
 
@@ -109,8 +110,13 @@ public static class ReferenceProvider
         var seen = new HashSet<Node>(ReferenceEqualityComparer.Instance);
         foreach (var (node, bound) in model.Types.AllReferences.Concat(model.Binding.All))
         {
-            if (node is not (StructInitExpr or VariantPattern) || bound is not EnumVariantSymbol variant) continue;
-            if (!ReferenceEquals(enumSymbol.Members.LookupLocal(variant.Name), variant)) continue;
+            var member = bound switch
+            {
+                EnumVariantSymbol variant when node is StructInitExpr or VariantPattern => (Symbol)variant,
+                GlobalSymbol constant when node is VariantPattern or ArrayType => constant,
+                _ => null,
+            };
+            if (member is null || !ReferenceEquals(enumSymbol.Members.LookupLocal(member.Name), member)) continue;
             var spans = NodeFinder.PathSpansOf(node);
             if (spans.Length < 2 || !seen.Add(node)) continue;
 

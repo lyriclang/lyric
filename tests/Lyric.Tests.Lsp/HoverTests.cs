@@ -65,6 +65,15 @@ public sealed class HoverTests
         Assert.Contains("let count: int", Text("fn main(): int {\n    let c$ount = 1;\n    return count;\n}\n"));
     }
 
+    [Theory]
+    [InlineData("fn main(): int {\n    const count = 1;\n    return c$ount;\n}\n")]
+    [InlineData("const count = 1;\nfn main(): int {\n    return c$ount;\n}\n")]
+    [InlineData("struct S { const count = 1; }\nfn main(): int {\n    return S.c$ount;\n}\n")]
+    public void A_constant_shows_const(string program)
+    {
+        Assert.Contains("const count: int", Text(program));
+    }
+
     [Fact]
     public void A_parameter_shows_the_type_it_was_declared_with()
     {
