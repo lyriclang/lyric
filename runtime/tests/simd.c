@@ -22,6 +22,7 @@
 #include "lyr/simd.h"
 #include "check.h"
 
+#include <math.h>
 #include <string.h>
 
 #define SHAPE(T, tag, n) typedef struct { T v[n]; } tag##x##n
