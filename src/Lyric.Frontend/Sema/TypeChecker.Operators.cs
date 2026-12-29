@@ -1110,13 +1110,6 @@ public sealed partial class TypeChecker
                 finally { _typedTarget = outer; }
                 if (computed.IsError) return LyrType.Error;
 
-                // Through an OPERATOR INTERFACE the rule of a field and of an array's element
-                // holds, a simple variable target (below): one question for the three targets,
-                // and not this one's to answer alone.
-                if (_result.OperatorCallOf(operation) is not null)
-                    return Report(a.Span, "LYR-SEM0003",
-                        "compound assignment through an operator interface needs a simple "
-                        + $"variable target — write it out: 'a = a {OperatorText(compound)} b'");
                 if (!IsAssignable(a.Value, computed, element))
                 {
                     CheckAssignable(a.Value, computed, element, a.Span);
@@ -1175,21 +1168,11 @@ public sealed partial class TypeChecker
             finally { _typedTarget = outerTarget; }
 
             // The binary desugars through an operator interface: store the call ON THE ASSIGN,
-            // where the lowering finds it and lowers it whole. For an identifier target that
-            // evaluates the receiver exactly once — a local load has no side effects. A field or
-            // element target would evaluate its object or index a second time through the call,
-            // and whether that is allowed is a language question deliberately not answered by an
-            // implementation detail — those stay written out.
+            // where the lowering finds it. The call's receiver is the target node, for which the
+            // lowering puts the value it has read — so what leads to the place is evaluated once
+            // (08 §3 rule 2), a field and an element as a variable.
             if (_result.OperatorCallOf(binary) is { } operatorCall)
-            {
-                if (a.Target is IdentifierExpr
-                    || (a.Target is MemberExpr memTarget && ModuleGlobalOf(memTarget) is not null))
-                    _result.DesugarOperator(a, operatorCall);
-                else
-                    _de.Report("LYR-SEM0003", Severity.Error, a.Span,
-                        $"compound assignment through an operator interface needs a simple "
-                        + $"variable target — write it out: 'a = a {OperatorText(op)} b'");
-            }
+                _result.DesugarOperator(a, operatorCall);
         }
         else
         {

@@ -103,7 +103,8 @@ internal sealed partial class FunctionLowerer
         return (obj, held.Type, new FieldId(index), layout.FieldTypes[index]);
     }
 
-    /// <summary><c>p[i] = v</c> and <c>p[i] += v</c>: the place found once.</summary>
+    /// <summary><c>p[i] = v</c> and <c>p[i] += v</c>: the place found once, through a type's own operator
+    /// as through the built-in ones.</summary>
     private TempId LowerPointeeAssign(IndexExpr indexed, AssignExpr expr)
     {
         var (place, element) = PointeePlace(indexed);
@@ -120,8 +121,7 @@ internal sealed partial class FunctionLowerer
             return LowerShortCircuitAssign(expr, element, () => LoadFrom(place, element, indexed.Span), Store);
 
         var current = LoadFrom(place, element, indexed.Span);
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element, current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, element, current);
         Store(result);
         return result;
     }

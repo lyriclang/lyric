@@ -5099,7 +5099,7 @@ fn main(): void {
 title = "an operator its operands do not provide"
 severity = "error"
 area = "03-types"
-summary = "An operator is applied to a type it is not defined for: arithmetic on a `bool` or `char`, `<` on a type without `Ordered`, `+` on a type without the operator interface, `same` on values that are not references, or a compound assignment through an operator interface on a field or element."
+summary = "An operator is applied to a type it is not defined for: arithmetic on a `bool` or `char`, `<` on a type without `Ordered`, `+` on a type without the operator interface, or `same` on values that are not references."
 explanation = '''
 The built-in operators work on the numeric types (and `+` on strings); everything else comes from an interface of std.core — `Add`, `Sub`, `Neg`, … for arithmetic, `Ordered` for `<`, `<=`, `>`, `>=`. A type that does not conform has no operator, and operands of two numeric types are not widened to a common one.
 
