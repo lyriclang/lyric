@@ -72,6 +72,19 @@ public class OperatorGenericConformanceTests
 
     // ---- two arguments that could never be one type
 
+    // a set of types is a form the unification does not take apart: with a parameter in it, it may meet
+    [Fact]
+    public void A_form_that_is_not_taken_apart_may_meet_where_it_holds_a_parameter() =>
+        Rejected("interface Source { type Item; fn pull(): Self.Item; }\n"
+            + "extend<T :: [Source]> W<T> :: [Add<T.Item>] { type Out = W<T>; fn add(rhs: T.Item): W<T> { return this; } }\n"
+            + "extend<T> W<T> :: [Add<int>] { type Out = W<T>; fn add(rhs: int): W<T> { return this; } }\n", "LYR-SEM0133");
+
+    [Fact]
+    public void Two_shape_blocks_whose_elements_can_never_be_those_types_are_two() =>
+        Allowed("interface Named { fn named(): int; }\n"
+            + "extend<T> (T, T) :: [Named] { fn named(): int { return 1; } }\n"
+            + "extend (int, bool) :: [Named] { fn named(): int { return 2; } }\n");
+
     [Fact]
     public void A_type_and_the_type_around_it_are_two_conformances() => Allowed(Vectors);
 
