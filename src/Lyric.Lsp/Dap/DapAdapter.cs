@@ -101,7 +101,8 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         return 0;
     }
 
-    /// <summary>Whether lldb-dap has sent a message: one that ended before it did never answered.</summary>
+    /// <summary>Whether lldb-dap has sent a whole message: one that ended before it did never answered. Bytes that could not be read as a
+    /// message count too (<see cref="FromLldbAsync"/>): it wrote them, so it started.</summary>
     private volatile bool _lldbSpoke;
 
     /// <summary>How long lldb-dap is watched after it starts: one that ends within it never
@@ -196,9 +197,9 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         if (_process is not { } ended || _disconnecting || cancellationToken.IsCancellationRequested) return;
         var exited = ended.WaitForExit(TimeSpan.FromSeconds(2));
         // "as it started" is what an lldb-dap says that never spoke, however late it ended: on a slow machine the process
-        // may start after the first moments EndedAtOnce watches; one that sent a message did start
+        // may start after the first moments EndedAtOnce watches; one that sent a message, or bytes, did start
         var said = exited
-            ? _lldbSpoke
+            ? _lldbSpoke || unread is not null
                 ? EndedMessage(ended.StartInfo.FileName, ended.ExitCode).Replace("ended as it started", "ended")
                 : EndedMessage(ended.StartInfo.FileName, ended.ExitCode)
             : unread is null
