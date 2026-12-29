@@ -2124,6 +2124,8 @@ static void quiesce(void) {
     give(&collect_lock);
 }
 
+uint64_t lyr_raw_alloc(int64_t count, uint64_t size) { return lyr_ffi_alloc(count, size); }
+
 void lyr_raw_retire(uint64_t address, int64_t bytes) {
     take(&retire_lock);
     if (retired_count == retired_capacity) {

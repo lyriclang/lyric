@@ -52,8 +52,13 @@ LYR_RT_API uint64_t lyr_ffi_alloc(int64_t count, uint64_t size);
 /* std.ffi.free: the memory lyr_ffi_alloc gave, back to C's heap. */
 LYR_RT_API void lyr_ffi_free(uint64_t address);
 
-/* std.raw: a block of C's heap that another thread may still be reading through a pointer it
- * loaded before. It is given back once every thread has stopped once since — under Boehm, never. */
+/* std.raw: the memory of its owners — `count` zeroed values of `size` bytes, never null, a panic
+ * where there is none —, and letting it go while another thread may still be reading it through an
+ * address it loaded before. Under Immix it is C's heap, and a block let go of is freed once every
+ * thread has stopped once since. Under Boehm, which stops a thread at any instruction, it is a
+ * block of the collector's that is scanned for nothing: let go of, it lasts as long as a register
+ * or a stack still points into it. */
+LYR_RT_API uint64_t lyr_raw_alloc(int64_t count, uint64_t size);
 LYR_RT_API void lyr_raw_retire(uint64_t address, int64_t bytes);
 /* std.raw: a value that tells the calling thread from every other that runs. */
 LYR_RT_API uint64_t lyr_raw_thread_token(void);

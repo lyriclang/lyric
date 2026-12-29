@@ -496,9 +496,37 @@ void lyr_gc_set_heap_limit(size_t bytes) {
     GC_set_max_heap_size(bytes);
 }
 
-/* std.raw under Boehm: its stop is a signal at any instruction, so a thread stopped once is not a
- * thread that is done with a pointer it loaded. The block is kept. */
+/* std.raw under Boehm. Its stop is a signal at any instruction, so a thread stopped once is not a
+ * thread that is done with an address it loaded: nothing here is ever given back by hand. A block
+ * is the collector's, scanned for nothing, and an uncollectable word holds it while its owner
+ * does; letting go drops that word, and the collector's own scan of registers and stacks keeps the
+ * block as long as a reader points into it. The word's address stands in front of the values. */
+#define RAW_HEADER 16
+
+uint64_t lyr_raw_alloc(int64_t count, uint64_t size) {
+    if (count < 0) lyr_panic(LYR_RT_ARGUMENT, "alloc of %lld values: a count is never negative", (long long)count);
+    uint8_t *block = NULL;
+    void **hold = NULL;
+    size_t bytes = 0;
+    if (size == 0 || (uint64_t)count <= (SIZE_MAX - RAW_HEADER) / size) {
+        bytes = (size_t)count * (size_t)size;
+        block = GC_MALLOC_ATOMIC(RAW_HEADER + (bytes == 0 ? 1 : bytes));
+        hold = GC_MALLOC_UNCOLLECTABLE(sizeof *hold);
+    }
+    if (block == NULL || hold == NULL) {
+        lyr_panic(LYR_RT_OUT_OF_MEMORY, "alloc of %lld values of %llu bytes: the heap has no memory left",
+                  (long long)count, (unsigned long long)size);
+    }
+    memset(block, 0, RAW_HEADER + bytes);
+    *hold = block;
+    memcpy(block, &hold, sizeof hold);
+    return (uint64_t)(uintptr_t)(block + RAW_HEADER);
+}
+
 void lyr_raw_retire(uint64_t address, int64_t bytes) {
-    (void)address;
     (void)bytes;
+    void **hold;
+    memcpy(&hold, (uint8_t *)(uintptr_t)address - RAW_HEADER, sizeof hold);
+    *hold = NULL;
+    GC_FREE(hold);
 }
