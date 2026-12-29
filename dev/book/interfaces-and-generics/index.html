@@ -104,6 +104,32 @@ shape of area 9.0, square of side 3.0</code></pre>
 <blockquote>
 <p><strong>Warning:</strong> Always join multiple conformances with <code>&amp;</code> (<code>:: Shape &amp; Labelled</code>), never commas or brackets. In Lyric, <code>[A, B]</code> denotes an error union <em>set</em> (as in <code>throws [A, B]</code>), whereas <code>&amp;</code> means <em>all of these interfaces</em>.</p>
 </blockquote>
+<h2 id="operators-on-your-own-types">Operators on your own types<a class="heading-anchor" href="#operators-on-your-own-types" aria-label="Link to this section">#</a></h2>
+<p>An operator on a type of your own is a method of an interface of <code>std.core</code>: <code>a + b</code> is <code>a.add(b)</code> through <code>Add</code>, <code>a * b</code> is <code>a.mul(b)</code> through <code>Mul</code>, and so on. The compound forms follow from it: <code>a += b</code> is <code>a = a.add(b)</code> on any <code>var</code> place (a variable, a field, an element), and there is nothing more to declare. What leads to the place is evaluated once, so <code>xs[next()] += b</code> calls <code>next</code> once.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.core { <span class="ty">Add</span> };
+
+<span class="kw">struct</span> <span class="ty">Money</span> :: <span class="ty">Add</span> {
+    cents: <span class="ty">int</span>,
+    <span class="kw">fn</span> add(rhs: <span class="ty">Money</span>): <span class="ty">Money</span> {
+        <span class="kw">return</span> <span class="ty">Money</span> { cents = <span class="kw">this</span>.cents + rhs.cents };
+    }
+}
+
+<span class="kw">struct</span> <span class="ty">Account</span> {
+    <span class="kw">var</span> balance: <span class="ty">Money</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> account = <span class="ty">Account</span> { balance = <span class="ty">Money</span> { cents = <span class="num">100</span> } };
+    account.balance += <span class="ty">Money</span> { cents = <span class="num">50</span> };
+
+    <span class="kw">let</span> drawers = [<span class="ty">Money</span> { cents = <span class="num">1</span> }];
+    drawers[<span class="num">0</span>] += <span class="ty">Money</span> { cents = <span class="num">2</span> };
+
+    println(<span class="str">f"</span>{account.balance.cents}<span class="str"> </span>{drawers[<span class="num">0</span>].cents}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>150 3</code></pre>
 <h2 id="automatic-conformance-synthesis">Automatic conformance synthesis<a class="heading-anchor" href="#automatic-conformance-synthesis" aria-label="Link to this section">#</a></h2>
 <p>For core structural interfaces, you do not have to write boilerplate field-by-field implementations by hand. Simply naming <code>Equatable</code>, <code>Hashable</code>, <code>Ordered</code>, <code>TotalOrder</code>, <code>Clone</code>, <code>Default</code>, <code>Display</code>, or <code>Debug</code> after <code>::</code> without defining its method tells the compiler to synthesize the implementation automatically from the type's fields or enum variants:</p>
 <ul>
@@ -171,7 +197,7 @@ shape of area 9.0, square of side 3.0</code></pre>
 <p>In exchange, Lyric enforces <strong>whole-program coherence</strong>: across the entire compiled program, there can be at most <strong>one</strong> conformance for any <code>(Type, Interface)</code> pair (and no overlapping generic/concrete specializations). If two <code>extend</code> blocks or a type's declaration and an <code>extend</code> block implement the same interface for overlapping types, the compiler rejects the build with <code>LYR-SEM0133</code>.</p>
 <p>A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (<code>foreign-conformance</code>). It stays quiet where a type of your own stands in the interface's argument, as in <code>extend float :: Mul&lt;Matrix&gt;</code>: nobody else can write that one.</p>
 <p>Conformance <code>extend</code> blocks also cannot carry <code>pub</code>, <code>internal</code>, or <code>private</code> visibility modifiers (<code>LYR-SEM0150</code>): a conformance is visible everywhere both the type and the interface are visible, ensuring <code>Set&lt;Foo&gt;</code> or <code>==</code> behaves identically throughout the entire program.</p>
-<h2 id="operators-on-your-own-types">Operators on your own types<a class="heading-anchor" href="#operators-on-your-own-types" aria-label="Link to this section">#</a></h2>
+<h2 id="operators-on-your-own-types-1">Operators on your own types<a class="heading-anchor" href="#operators-on-your-own-types-1" aria-label="Link to this section">#</a></h2>
 <p><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> and <code>%</code> on your own types are methods of the <code>std.core</code> interfaces <code>Add</code>, <code>Sub</code>, <code>Mul</code>, <code>Div</code> and <code>Rem</code>. The interface's argument is the type of the right operand, <code>type Out</code> the type of the result, and a type may conform once for every right operand it takes. A scalar may stand on the left: <code>2.0 * v</code> asks the scalar's conformance, so write that block too. A generic block works on both sides.</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.core { <span class="ty">Mul</span> };
@@ -232,6 +258,7 @@ shape of area 9.0, square of side 3.0</code></pre>
 <pre class="output"><code>1: one
 max = 9
 max = plum</code></pre>
+<p>Since every set of type arguments gets its own copy, a program has to ask for finitely many of them. A function or a type that uses itself with a type built from its own — <code>mk&lt;(T, T)&gt;</code> inside <code>mk&lt;T&gt;</code> — is refused (<code>LYR-SEM0197</code>), however small the numbers it would run with.</p>
 <p>Generic type parameters are <strong>invariant</strong>: <code>List&lt;Circle&gt;</code> is not a <code>List&lt;Shape&gt;</code> and <code>Pair&lt;int, string&gt;</code> is unrelated to <code>Pair&lt;int8, string&gt;</code>.</p>
 <p>A bound is checked wherever a type with arguments is written: in a parameter, a result or an annotation, and as much in a struct or class field, in the payload of an enum variant, inside arrays, optionals, tuples and function types there, and on the right of an alias without parameters (once, where the alias is declared). <code>struct W&lt;U&gt; { a: Set&lt;U&gt; }</code> is refused for the same reason <code>fn f&lt;U&gt;(a: Set&lt;U&gt;)</code> is: <code>U</code> is not <code>Hashable</code> unless <code>U :: Hashable</code> says so. An alias with parameters is checked at each use, where its arguments are known. The same holds for an argument an <code>extend</code> block writes in its target: <code>extend Set&lt;NoHash&gt; { … }</code> is refused, while <code>extend&lt;T :: Hashable&gt; Set&lt;T&gt; { … }</code> takes the bound with it.</p>
 <h3 id="value-parameters">Value parameters<a class="heading-anchor" href="#value-parameters" aria-label="Link to this section">#</a></h3>
@@ -387,10 +414,11 @@ total: 21.0</code></pre>
 <p class="aside-title">On this page</p>
 <ul>
 <li class="level-2"><a href="#defining-and-implementing-interfaces">Defining and implementing interfaces</a></li>
+<li class="level-2"><a href="#operators-on-your-own-types">Operators on your own types</a></li>
 <li class="level-2"><a href="#automatic-conformance-synthesis">Automatic conformance synthesis</a></li>
 <li class="level-2"><a href="#extending-types-with-extend">Extending types with extend</a></li>
 <li class="level-3"><a href="#coherence-and-orphan-rules">Coherence and orphan rules</a></li>
-<li class="level-2"><a href="#operators-on-your-own-types">Operators on your own types</a></li>
+<li class="level-2"><a href="#operators-on-your-own-types-1">Operators on your own types</a></li>
 <li class="level-2"><a href="#generic-functions-and-generic-types">Generic functions and generic types</a></li>
 <li class="level-3"><a href="#value-parameters">Value parameters</a></li>
 <li class="level-2"><a href="#associated-types-and-type-aliases">Associated types and type aliases</a></li>

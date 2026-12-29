@@ -399,18 +399,21 @@ The pointer types are <code>std.ffi</code>'s; <code>@Layout</code> is a compiler
 (<a href="../../spec/11-metaprogramming/">11 §1</a> rule 16).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/13-abi/</code>; the toolchain's own tests (<code>NativeTests</code>).</p>
 <ol>
-<li><strong><code>Ptr&lt;T&gt;</code></strong> is an address C gave, never null: C's <code>T *</code>. Lyric does not read or write through
+<li><p><strong><code>Ptr&lt;T&gt;</code></strong> is an address C gave, never null: C's <code>T *</code>. Lyric does not read or write through
 it here, and makes none of its own; <code>T</code> says what it points at, which C alone holds to.
 <strong><code>?Ptr&lt;T&gt;</code></strong> is a pointer that may be null: <code>null</code> crosses as C's null, and a null pointer C
-returns comes back as <code>null</code>. It is one word, as C's pointer: the address, null for none.</li>
-<li><strong><code>CStr</code></strong> is C's <code>const char *</code>: bytes up to a NUL, which C owns. Its <code>length()</code> counts the
+returns comes back as <code>null</code>. It is one word, as C's pointer: the address, null for none.</p>
+</li>
+<li><p><strong><code>CStr</code></strong> is C's <code>const char *</code>: bytes up to a NUL, which C owns. Its <code>length()</code> counts the
 bytes before the NUL; its <code>toString()</code> copies them into a <code>string</code>, and throws <code>Utf8Error</code>
-where they are no well-formed UTF-8. <strong><code>?CStr</code></strong> may be null, as <code>?Ptr&lt;T&gt;</code>.</li>
-<li>A <code>string</code> argument where a C function's parameter is <code>CStr</code> — or <code>?CStr</code>, which a string
+where they are no well-formed UTF-8. <strong><code>?CStr</code></strong> may be null, as <code>?Ptr&lt;T&gt;</code>.</p>
+</li>
+<li><p>A <code>string</code> argument where a C function's parameter is <code>CStr</code> — or <code>?CStr</code>, which a string
 never leaves null — crosses as the string's bytes, with the NUL every string holds (§1.2),
 without a copy. They are C's for the call: C does not
-keep the address past its return.</li>
-<li>A struct with <strong><code>@Layout(C)</code></strong> is laid out as C lays out a struct of the same fields in the same
+keep the address past its return.</p>
+</li>
+<li><p>A struct with <strong><code>@Layout(C)</code></strong> is laid out as C lays out a struct of the same fields in the same
 order on the target platform, and crosses by value, as a parameter and as a result. Its fields
 are what C holds: the scalars of §2, <code>char</code>, <code>Ptr&lt;T&gt;</code>, <code>CStr</code> and their optionals <code>?Ptr&lt;T&gt;</code> and
 <code>?CStr</code> — a pointer field that may be null, one word as C's (rule 1) —, a C function's pointer
@@ -418,8 +421,9 @@ or optional <code>?extern &quot;C&quot; fn(…)</code>,
 another <code>@Layout(C)</code> struct, and an inline array <code>T[N]</code> of one of them. A field of another type —
 another optional, an enum, a
 string — is refused (<code>LYR-SEM0099</code>). A field may be <code>var</code>, written in place as any struct's. A struct without <code>@Layout(C)</code> is the compiler's to lay out and does
-not cross (<code>LYR-SEM0099</code>).</li>
-<li>An enum with <strong><code>@Layout(C)</code></strong> is C's <code>enum</code>, an <code>int</code>; with <strong><code>@Layout(uint8)</code></strong> — or any other
+not cross (<code>LYR-SEM0099</code>).</p>
+</li>
+<li><p>An enum with <strong><code>@Layout(C)</code></strong> is C's <code>enum</code>, an <code>int</code>; with <strong><code>@Layout(uint8)</code></strong> — or any other
 integer type of §2 — it is that integer. Its variants carry no payload (<code>LYR-SEM0099</code>). Each
 variant is an integer as C numbers an enum's constants: the one written after <code>=</code> —
 <code>Read = 1</code>, an integer literal, <code>-</code> before it where it is negative —, else one more than the
@@ -427,7 +431,7 @@ variant before, the first 0. Each must fit the integer, and no two variants are 
 (<code>LYR-SEM0099</code>): C's integer names one variant. Only an enum with <code>@Layout</code> gives its variants
 integers (<code>LYR-SEM0099</code>). It crosses as a parameter and as a result, each variant as its
 integer; an integer C returns that no variant stands for is a panic (<code>LYR-RT0021</code>), before any
-<code>match</code> meets it. An enum without <code>@Layout</code> does not cross (<code>LYR-SEM0099</code>).
+<code>match</code> meets it. An enum without <code>@Layout</code> does not cross (<code>LYR-SEM0099</code>).</p>
 <ul>
 <li><code>std.ffi</code>'s <strong><code>CEnum</code></strong>, taken on request (<code>enum Mode :: [CEnum] { … }</code>), gives such an enum
 <code>from(n: int): ?Self</code>, the variant C's integer <code>n</code> stands for or <code>null</code>, and <code>value(): int</code>,
@@ -436,14 +440,15 @@ integer (a field's enum is its integer, rule 4). It asks <code>Variants</code> (
 each variant's integer from <code>VariantInfo.value</code> (11 §4).</li>
 </ul>
 </li>
-<li><code>@Layout</code> takes <code>C</code> or an integer type, written as a name: <code>@Layout(C)</code>, <code>@Layout(uint8)</code>.
+<li><p><code>@Layout</code> takes <code>C</code> or an integer type, written as a name: <code>@Layout(C)</code>, <code>@Layout(uint8)</code>.
 <code>@Layout(C)</code> sits on a struct, an enum, or an interface that is not generic; <code>@Layout(&lt;int&gt;)</code>
 sits on a non-generic enum. On a class, on a generic type, on a struct or interface with an
 integer type, or in another form it is refused (<code>LYR-SEM0099</code>). An <code>@Layout(C)</code> interface lays
 out as a fat pointer <code>(data, vtable)</code> whose vtable is generated in the C header; its methods
 cannot be <code>static</code>, generic, overloaded, declare <code>throws</code>, or take <code>&amp;</code> place parameters, and its
-parameter and return types must cross the C ABI (<code>LYR-SEM0099</code>).</li>
-<li><strong>C's variadic arguments</strong>: a bare <code>...</code> after the last parameter of a C function,
+parameter and return types must cross the C ABI (<code>LYR-SEM0099</code>).</p>
+</li>
+<li><p><strong>C's variadic arguments</strong>: a bare <code>...</code> after the last parameter of a C function,
 <code>extern &quot;C&quot; fn printf(format: CStr, ...): int32;</code>, takes any number of arguments beyond the
 parameters. A parameter stands before it (<code>LYR-SEM0099</code>), and only a C function has it
 (<code>LYR-PAR0026</code>) — a Lyric function's variadic parameter, <code>xs: T...</code>
@@ -453,8 +458,9 @@ of a type that crosses as a parameter does (<code>LYR-SEM0099</code>), a <code>s
 argument promotions make them: a <code>float32</code> as <code>double</code>, an integer narrower than C's <code>int</code> — a
 <code>bool</code> and an enum of such an integer among them — as <code>int</code>; every other as itself. <em>(Informative:
 what the callee reads is its format's to say; an <code>int</code> is C's <code>int64_t</code>, which <code>%lld</code> reads,
-not <code>%d</code>.)</em></li>
-<li><strong>Memory and <code>unsafe</code></strong>: <code>unsafe { … }</code> — the word contextual, a statement — is a block
+not <code>%d</code>.)</em></p>
+</li>
+<li><p><strong>Memory and <code>unsafe</code></strong>: <code>unsafe { … }</code> — the word contextual, a statement — is a block
 within which <code>std.ffi</code>'s memory operations may be called: a pointer's <code>read()</code>, <code>write(v)</code>,
 <code>offset(n)</code> and <code>cast&lt;U&gt;()</code>, <code>Ptr.of(&amp;v)</code>, <code>Ptr.fromAddress(addr)</code>, <code>copyBytes(dst, src, count)</code>,
 <code>alloc&lt;T&gt;(n)</code> and <code>free(p)</code>. Called outside one, each is refused
@@ -465,7 +471,7 @@ value: <code>unsafe {</code> where an expression stands — after <code>=</code>
 refused (<code>LYR-PAR0067</code>), not read as a call of a name <code>unsafe</code> with a trailing lambda; a value
 made inside goes to a variable declared before the block. A block that holds none of the
 memory operations, or stands within another <code>unsafe</code> block, marks nothing: the lint
-<code>unused-unsafe</code> (<code>LYR-SEM0234</code>, warn) says so — the block is kept as small as what it holds.
+<code>unused-unsafe</code> (<code>LYR-SEM0234</code>, warn) says so — the block is kept as small as what it holds.</p>
 <ul>
 <li><code>read()</code> is the <code>T</code> at the pointer's address, <code>write(v)</code> puts one there; <code>T</code> is what a field
 of a <code>@Layout(C)</code> struct may be (rule 4, <code>LYR-SEM0099</code>), and the memory's layout is C's.</li>
@@ -490,13 +496,13 @@ elements one after another as in a C array. The pointer does not keep the array 
 points at nothing where it is empty.</li>
 </ul>
 </li>
-<li><strong>C function pointers</strong>: <code>extern &quot;C&quot; fn(int) -&gt; int</code> is the type of a pointer to a C function,
+<li><p><strong>C function pointers</strong>: <code>extern &quot;C&quot; fn(int) -&gt; int</code> is the type of a pointer to a C function,
 crossing as C's function pointer wherever C holds one — a parameter, a result, a field. Its
 parameters and result are what a C function's are (rules 1–5, <code>LYR-SEM0099</code>); it throws
 nothing and takes no place (<code>LYR-SEM0099</code>); its ABI is <code>&quot;C&quot;</code> (<code>LYR-SEM0099</code>). A Lyric function
 type, <code>fn(int) -&gt; int</code>, is a closure and does not cross (<code>LYR-SEM0099</code>). <code>?extern &quot;C&quot; fn(…)</code>
 is a pointer that may be null — as a parameter, a result, and a field of a <code>@Layout(C)</code> struct
-(one word, rule 4): <code>null</code> crosses as C's null, and a null pointer from C comes back as <code>null</code>.
+(one word, rule 4): <code>null</code> crosses as C's null, and a null pointer from C comes back as <code>null</code>.</p>
 <ul>
 <li>Where such a type is expected, a function given by its name — free or static, with a body,
 without type parameters — or a lambda that captures nothing becomes the pointer, when its
@@ -512,8 +518,8 @@ a <code>Callback</code>'s that returns nothing (rule 13).</li>
 value crossing as for an <code>extern &quot;C&quot;</code> declaration.</li>
 </ul>
 </li>
-<li><strong>Closures C calls</strong>: <code>std.ffi</code>'s <code>Callback&lt;C&gt;</code> holds a closure — a Lyric function value with
-its state — for C, which hands back a <code>void *userdata</code> beside its function pointer.
+<li><p><strong>Closures C calls</strong>: <code>std.ffi</code>'s <code>Callback&lt;C&gt;</code> holds a closure — a Lyric function value with
+its state — for C, which hands back a <code>void *userdata</code> beside its function pointer.</p>
 <ul>
 <li><code>C</code> is the C function's type as C calls it, an <code>extern &quot;C&quot; fn(…)</code> (<code>LYR-SEM0099</code> for another),
 whose first or last parameter is the userdata, a <code>Ptr&lt;void&gt;</code>; with none there, or with one
@@ -528,9 +534,9 @@ frames counted. <code>cb.userdata</code> is what C hands back to it.</li>
 <code>release()</code> is a panic (<code>LYR-RT0008</code>).</li>
 </ul>
 </li>
-<li><strong>Errors across C</strong>: a function C calls throws nothing (rule 9); its error crosses as
+<li><p><strong>Errors across C</strong>: a function C calls throws nothing (rule 9); its error crosses as
 <code>std.ffi.stash(e)</code>, which keeps <code>e</code> for the code around the C call, and <code>std.ffi.takeStashed()</code>
-there, which returns it and forgets it — <code>null</code> where none waits.
+there, which returns it and forgets it — <code>null</code> where none waits.</p>
 <ul>
 <li>What is kept is the running task's own (<a href="../../spec/10-concurrency/">10 §2</a>): a callback that parked
 leaves it for its task, not for whichever runs next. Where no task runs, it is the program's.</li>
@@ -538,7 +544,7 @@ leaves it for its task, not for whichever runs next. Where no task runs, it is t
 first went wrong first.</li>
 </ul>
 </li>
-<li><strong>Objects held for C</strong>: <code>std.ffi.GcHandle&lt;T&gt;</code> holds an object of a class for C.
+<li><p><strong>Objects held for C</strong>: <code>std.ffi.GcHandle&lt;T&gt;</code> holds an object of a class for C.</p>
 <ul>
 <li><code>GcHandle.pin(object)</code> holds it: the collector keeps it, wherever C keeps the handle, until
 <code>release()</code>; <code>T</code> is a class (<code>LYR-SEM0099</code>). <code>get()</code> is the object.</li>
@@ -551,10 +557,10 @@ released. Reading a handle whose object is of another class than <code>T</code> 
 (<code>LYR-RT0008</code>). Reading another handle of a released object is undefined.</li>
 </ul>
 </li>
-<li><strong>Callbacks from C's threads</strong>: a <code>Callback</code> belongs to the thread that made it. Called on a
+<li><p><strong>Callbacks from C's threads</strong>: a <code>Callback</code> belongs to the thread that made it. Called on a
 thread Lyric does not run, one whose type returns nothing does not run there: the call — what C
 passed, copied — goes to its thread, which runs it in its scheduler's next turn
-(<a href="../../spec/10-concurrency/">10 §2</a>), in the order C's calls came; C's thread goes on at once.
+(<a href="../../spec/10-concurrency/">10 §2</a>), in the order C's calls came; C's thread goes on at once.</p>
 <ul>
 <li>One whose type returns a value would have C's thread wait for its own: the process ends
 (<code>LYR-RT0022</code>), as it does where the thread that made the Callback runs no scheduler.</li>
@@ -562,12 +568,12 @@ passed, copied — goes to its thread, which runs it in its scheduler's next tur
 waits (10 §2 rule 12): a call from C may come and wake one.</li>
 </ul>
 </li>
-<li><strong>Raw pointer types</strong> <em>(from 5.3)</em>: <code>*T</code> is a pointer that reads, C's <code>const T *</code>, and
+<li><p><strong>Raw pointer types</strong> <em>(from 5.3)</em>: <code>*T</code> is a pointer that reads, C's <code>const T *</code>, and
 <code>*mut T</code> one that writes too, C's <code>T *</code>; <code>?*T</code> and <code>?*mut T</code> may be null. They are written
 without an import. <code>*mut T</code> and <code>Ptr&lt;T&gt;</code> are one type, and a message writes it <code>*mut T</code>.
 Wherever rules 1 to 13 say <code>Ptr&lt;T&gt;</code>, a <code>*mut T</code> stands as it is and a <code>*T</code> where only reading
 is asked: both are fields of a <code>@Layout(C)</code> struct, parameters and results of C functions, and
-a library's header writes a <code>*T</code> as <code>const</code>.
+a library's header writes a <code>*T</code> as <code>const</code>.</p>
 <ul>
 <li>A <code>*mut T</code> stands where a <code>*T</code> is expected, and any pointer where a <code>*void</code> is — a <code>*T</code> only
 there, not where a <code>*mut void</code> is, so that nothing gains the right to write. The same holds
@@ -607,6 +613,55 @@ wrote would be lost. The elements are
 what C holds (<code>LYR-SEM0099</code>). No other value and no other callee takes this step
 (<code>LYR-SEM0001</code>).</li>
 </ul>
+</li>
+<li><p><strong>A type without content.</strong> <code>type Name;</code> in an <code>extern &quot;C&quot;</code> block declares a C struct of which only
+the name is known. It stands behind a pointer, <code>*Name</code>, <code>*mut Name</code> and their optionals, and
+nowhere else: no value of it is held, and it has no size, no field and no element
+(<code>LYR-SEM0099</code>) — nor in an instance of a generic function that would
+hold one, ask its size or reach an element: such a call is refused where it is written.
+<code>p.cast&lt;Name&gt;()</code> on a raw pointer may name it: a
+pointer is what it makes. Two declarations are two types, and a pointer to one stands for a
+<code>*void</code> only (<code>LYR-SEM0001</code>). <code>type</code> is a word there and no keyword. The name is the C
+library's, which no naming rule asks about.</p>
+</li>
+<li><p><strong>Packed and aligned structs.</strong> <code>@Packed</code> lays a struct out without padding, its alignment one
+byte, and <code>@Align(n)</code> aligns it to <code>n</code>, a power of two up to 16; both are <code>std.core</code>'s, on a
+struct that is not generic (<code>LYR-SEM0099</code>), and neither makes it cross into C — <code>@Layout(C)</code>
+does. The layout is C's with <code>__attribute__((packed))</code> and <code>__attribute__((aligned(n)))</code>. A
+field of a packed struct is a number, a <code>bool</code>, a <code>char</code>, a raw pointer or a C function
+pointer, an <code>@Layout</code> enum, another packed struct, or an inline array of bytes (<code>int8</code>,
+<code>uint8</code>, <code>bool</code>, packed structs aligned to one byte, arrays of these) (<code>LYR-SEM0099</code>). A field
+whose type is aligned to more than a byte, and what lies in it, is read and written and is no
+place to point at: <code>&amp;</code>, a <code>&amp;</code> argument and a <code>mut fn</code> on it are refused (<code>LYR-SEM0156</code>,
+<code>LYR-SEM0019</code> for the call).</p>
+</li>
+<li><p><strong>Unions.</strong> <code>union Name { … }</code> declares fields that share one storage, laid out and passed as C's
+union; <code>union</code> is a word at the start of a declaration and no keyword. Its body holds fields and
+methods. It has no type parameters, lists no interfaces, is not <code>@Packed</code>, has at least one
+field, gives none a default, and each field is what C holds (<code>LYR-SEM0099</code>). A value is written
+with exactly one field (<code>LYR-SEM0106</code>). A field is written through a place that may be written,
+with or without <code>var</code>; reading one — a compound assignment reads too — is done in an <code>unsafe</code>
+block (<code>LYR-SEM0233</code>): nothing records which field was written. Its <code>Debug</code> is <code>Name { .. }</code>, so that
+a struct holding one has one. No member of the derivable
+interfaces is written for a union, <code>with</code> does not copy one (<code>LYR-SEM0116</code>), and no union is
+evaluated at compile time (<code>LYR-CT0005</code>).</p>
+</li>
+<li><p><strong>Bits.</strong> <code>bits Name: U { … }</code> names ranges of the bits of one unsigned integer <code>U</code>; <code>bits</code> and
+<code>at</code> are words there only. A value is held and passed as a struct of that integer. Each field
+is <code>name: T at low</code> or <code>at low..=high</code>; the ranges lie within <code>U</code>, do not overlap, and no field
+has a default. <code>T</code> is <code>bool</code> (one bit), an integer at least as wide as the range, or an enum
+whose variants carry nothing and whose integers (the written one, else the position) fit and
+differ; where not every pattern names a variant, the field is written <code>?E</code>, and where every
+pattern does, <code>E</code> (<code>LYR-SEM0099</code>). Reading a signed field extends its sign; reading <code>?E</code> gives
+<code>null</code> for a pattern no variant has. It is written an <code>E</code>: <code>null</code> and a <code>?E</code> are refused
+(<code>LYR-SEM0099</code>).
+A value written with fields has zero in every other bit. Writing a field changes its bits
+alone. A number written as a literal that does not fit its range is refused (<code>LYR-SEM0099</code>);
+a computed one panics (<code>LYR-RT0008</code>). <code>x as U</code> gives the integer and <code>n as Name</code> takes it.
+A field has no address (<code>LYR-SEM0156</code>), <code>with</code> and a pattern do not take a <code>bits</code> value apart
+(<code>LYR-SEM0116</code>, <code>LYR-SEM0031</code>). Its <code>Debug</code> shows the fields as a struct's does, <code>Name { a = …, b = … }</code>, followed by <code> (raw n)</code>,
+<code>n</code> the integer, where a bit no field names is set; no member of the other derivable interfaces is
+written.</p>
 </li>
 </ol>
 <h2 id="4-exports-and-libraries">4. Exports and libraries<a class="heading-anchor" href="#4-exports-and-libraries" aria-label="Link to this section">#</a></h2>

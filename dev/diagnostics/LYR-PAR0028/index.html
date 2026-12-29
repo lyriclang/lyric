@@ -91,6 +91,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>A type alias is written <code>type Name = T;</code>: the name, <code>=</code>, and the type it stands for.</p>
 <p>Write <code>=</code> between the name and the type.</p>
+<p><code>type Name;</code> without a type is a C type of which only the name is known; that line stands in an <code>extern &quot;C&quot;</code> block: <code>extern &quot;C&quot; { type FILE; }</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric">type <span class="ty">Id</span> <span class="ty">int</span>;
 

@@ -90,7 +90,7 @@
 <p>The mark <code>&amp;</code> stands before an operand that is no argument of a call and no address: outside an <code>unsafe</code> block, or where no pointer type is expected.</p>
 <h2 id="explanation">Explanation</h2>
 <p><code>&amp;x</code> passes the place <code>x</code> to a parameter that takes a place, <code>fn bump(&amp;n: int)</code>, or to a pointer parameter. As a value of its own it is the address of <code>x</code>, which only an <code>unsafe</code> block has, and only where a pointer type says what is meant: <code>let p: *mut int = &amp;x;</code>.</p>
-<p>Remove the <code>&amp;</code>, pass the place to a function that takes one, or write the pointer's type inside an <code>unsafe</code> block.</p>
+<p>Where no pointer is meant, remove the <code>&amp;</code>, or pass the place to a function that takes one. Where the address is meant, write it in an <code>unsafe</code> block with the pointer's type: <code>unsafe { let p: *mut int = &amp;x; }</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">var</span> x = <span class="num">1</span>;

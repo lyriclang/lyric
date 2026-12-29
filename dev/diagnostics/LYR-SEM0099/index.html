@@ -262,6 +262,7 @@
 <p>Declare the C function with types that cross, and convert at the Lyric side.</p>
 <p>The same holds for C's memory: <code>alloc</code>, <code>Ptr.of</code>, <code>read</code> and <code>write</code> take only what C holds, where the type is written out.</p>
 <p>The collector does not look into C's memory, so what only a value stored there refers to is freed under the program. A generic function is therefore refused at each instance whose type holds a reference — an object, a string, an array, a view, a function, an interface value, a coroutine, or a struct, enum, tuple, optional or inline array that holds one —, and the error is at the call that chose the type. A type that holds none, as a struct of numbers or an enum with such payloads, passes: the program reads back what it wrote, though C is not told its layout. A <code>GcHandle</code> is how an object is handed to C.</p>
+<p><code>type Name;</code> in an <code>extern &quot;C&quot;</code> block names a C struct whose content Lyric does not know. Nothing holds a value of it: it has no size and no fields, and it stands behind a pointer only.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span> shout(s: <span class="ty">string</span>): <span class="ty">int</span>;
 

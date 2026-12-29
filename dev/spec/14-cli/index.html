@@ -73,14 +73,15 @@ either; <code>asan</code> and <code>tsan</code> need clang —, <code>--target &
 refuses it), <code>-C &lt;dir&gt;</code> (the command stands in <code>&lt;dir&gt;</code> as if it had been started there: the
 package is searched from <code>&lt;dir&gt;</code> instead of the current directory, a relative file is relative
 to it, and <code>run</code> starts the program in it — its working directory, where a relative path the
-program opens is read). <code>--offline</code> takes no value: nothing is
+program opens is read). A program with <code>console = false</code> shows its streams under <code>run</code> as any
+program does (<a href="../../spec/15-project/">15 §1</a> rule 5a). <code>--offline</code> takes no value: nothing is
 fetched, and a package read from git comes from the user's cache (<a href="../../spec/15-project/">15 §2</a>).
 <code>--locked</code> takes none either: <code>build</code>, <code>run</code> and <code>test</code> take the lock as it is
 (<a href="../../spec/15-project/">15 §3</a> rule 4).
-A profile's fields change for one build with <code>--opt &lt;0-3&gt;</code>, <code>--gc &lt;immix|boehm&gt;</code>,
+A profile's fields change for one build with <code>--opt &lt;0-3|size&gt;</code> (<code>size</code> from 5.3), <code>--gc &lt;immix|boehm&gt;</code>,
 <code>--runtime &lt;static|shared&gt;</code>, and <code>--lto</code>,
 <code>--debug-info</code>, <code>--deny-warnings</code>, <code>--overflow-checks</code>, <code>--fast-math</code>, each with its <code>--no-</code>
-form; <code>--cc &lt;compiler&gt;</code> selects the host C compiler (<code>zig</code>, <code>clang</code>, <code>gcc</code>, or a path); a field flag
+form, and, from 5.3, <code>--target-cpu &lt;cpu&gt;</code> (<a href="../../spec/15-project/">15 §4</a> rule 8); <code>--cc &lt;compiler&gt;</code> selects the host C compiler (<code>zig</code>, <code>clang</code>, <code>gcc</code>, or a path); a field flag
 is over the profile (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 C4</a>), and a flag with its <code>--no-</code> form is refused.
 <strong><code>--release</code></strong> is <code>--profile release</code> on every verb that takes a profile; given with <code>--profile</code> it is refused.
 <strong><code>-j &lt;n&gt;</code></strong> (also <code>-jN</code>, <code>--jobs &lt;n&gt;</code>) compiles at most <code>n</code> C units at once, <code>n</code> at least 1 (default: one per
@@ -954,7 +955,7 @@ to a person.</li>
 version this toolchain is tested with, and able to compile a C unit; the home and the cache
 directory writable (one not made yet is no problem); the default toolchain installed and its
 <code>bin</code> on the <code>PATH</code>; and the processes of an installed toolchain that is not the default, named
-with their pid. Such a process is often wanted (a package that asks for another version starts
+with their pid; and, from 5.3, the CPU of the machine, <code>cpu</code> — on x86-64 the level it reaches (<a href="../../spec/15-project/">15 §4</a> rule 8). Such a process is often wanted (a package that asks for another version starts
 that version's compiler and language server), so it is a <code>note</code>, not a <code>problem</code>: it does not
 change the exit code, and the line says that <code>toolchain remove</code> of that version is refused
 until it ends. On Windows a further line, <code>debugger</code>, names the lldb installed or <code>LYRIC_LLDB_DAP</code>'s

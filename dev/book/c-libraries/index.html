@@ -111,6 +111,84 @@ of the call — and this coercion works identically for <strong>both</strong> <c
 <p>By default, the compiler is free to reorder or optimize struct fields. Mark a struct <code>@Layout(C)</code> to
 keep its fields in declaration order using the target's C ABI alignment and padding rules. Use <code>var</code>
 on fields that C or Lyric mutates in place.</p>
+<h3 id="without-padding-or-aligned-further">Without padding, or aligned further<a class="heading-anchor" href="#without-padding-or-aligned-further" aria-label="Link to this section">#</a></h3>
+<p><code>@Packed</code> lays a struct out without padding, as the record of a file or a packet often is, and <code>@Align(n)</code> aligns it
+to <code>n</code> bytes, a power of two up to 16:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { sizeOf };
+<span class="kw">import</span> std.io { println };
+
+@Packed
+<span class="kw">struct</span> <span class="ty">Header</span> { <span class="kw">var</span> kind: <span class="ty">uint8</span>, <span class="kw">var</span> length: <span class="ty">int32</span>, <span class="kw">var</span> tag: <span class="ty">uint8</span>[<span class="num">3</span>] }
+
+@Align(<span class="num">16</span>)
+<span class="kw">struct</span> <span class="ty">Lane</span> { <span class="kw">var</span> value: <span class="ty">float32</span> }
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> header = <span class="ty">Header</span> { kind = <span class="num">1u8</span>, length = <span class="num">40i32</span>, tag = [<span class="num">1u8</span>, <span class="num">2u8</span>, <span class="num">3u8</span>] };
+    header.length += <span class="num">2i32</span>;
+    println(<span class="str">f"</span>{sizeOf&lt;<span class="ty">Header</span>&gt;()}<span class="str"> </span>{header.length}<span class="str"> </span>{sizeOf&lt;<span class="ty">Lane</span>&gt;()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>8 42 16</code></pre>
+<p>Both say only how the struct lies; to cross into C it says <code>@Layout(C)</code> as well. A field of a packed struct is read
+and written like any other, but one that C would align — an <code>int32</code> after a byte — gives no address: <code>&amp;header.length</code>
+and a <code>&amp;</code> argument are refused, and a copy in a variable is what a pointer can take. Its fields are numbers, <code>bool</code>,
+<code>char</code>, raw pointers, <code>@Layout</code> enums, other packed structs and inline arrays of bytes.</p>
+<h3 id="unions">Unions<a class="heading-anchor" href="#unions" aria-label="Link to this section">#</a></h3>
+<p><code>union</code> declares fields that share one storage, laid out as C's union: its size is the largest field's.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.core { sizeOf };
+<span class="kw">import</span> std.io { println };
+
+union <span class="ty">Number</span> { i: <span class="ty">int64</span>, d: <span class="ty">float64</span>, bytes: <span class="ty">uint8</span>[<span class="num">8</span>] }
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> n = <span class="ty">Number</span> { d = <span class="num">1.5</span> };
+    println(<span class="str">f"</span>{sizeOf&lt;<span class="ty">Number</span>&gt;()}<span class="str">"</span>);
+    unsafe {
+        println(<span class="str">f"</span>{n.bytes[<span class="num">7</span>]}<span class="str">"</span>);
+    }
+    n.i = <span class="num">41</span>;
+    unsafe {
+        println(<span class="str">f"</span>{n.i}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>8
+63
+41</code></pre>
+<p>A value is written with exactly one field. Writing a field needs no <code>unsafe</code>; reading one does, as nothing records
+which field was written last. The fields are what C holds — numbers, <code>bool</code>, <code>char</code>, raw pointers, <code>@Layout(C)</code>
+structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
+has no <code>==</code> and no interfaces, and is not evaluated at compile time. <code>{n:?}</code> shows <code>Number { .. }</code>, the name alone.</p>
+<h3 id="bit-fields">Bit fields<a class="heading-anchor" href="#bit-fields" aria-label="Link to this section">#</a></h3>
+<p><code>bits</code> names ranges of the bits of one unsigned integer, the way a register or a flags word is described.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">enum</span> <span class="ty">Speed</span> { <span class="ty">Slow</span>, <span class="ty">Fast</span>, <span class="ty">Turbo</span> }
+
+bits <span class="ty">Control</span>: <span class="ty">uint32</span> {
+    ready: <span class="ty">bool</span> at <span class="num">0</span>,
+    mode: <span class="ty">uint8</span> at <span class="num">1</span>..=<span class="num">3</span>,
+    speed: ?<span class="ty">Speed</span> at <span class="num">4</span>..=<span class="num">5</span>,
+    offset: <span class="ty">int8</span> at <span class="num">8</span>..=<span class="num">11</span>,
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> control = <span class="ty">Control</span> { ready = <span class="kw">true</span>, mode = <span class="num">3u8</span>, offset = -<span class="num">2i8</span> };
+    println(<span class="str">f"</span>{control <span class="kw">as</span> <span class="ty">uint32</span>}<span class="str">"</span>);
+    control.mode += <span class="num">1u8</span>;
+    control.speed = <span class="ty">Speed</span>.<span class="ty">Turbo</span>;
+    println(<span class="str">f"</span>{control.mode}<span class="str"> </span>{control.offset}<span class="str"> </span>{control <span class="kw">as</span> <span class="ty">uint32</span>}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3591
+4 -2 3625</code></pre>
+<p>A field is a <code>bool</code> of one bit, an integer of as many bits as its range has — a signed one carries its sign — or an
+enum whose variants carry nothing. A variant's bits are the integer it has (<code>= 2</code>), else its position. Where not
+every pattern of the range names a variant, the field is <code>?E</code>, and <code>null</code> is what the others read as; it is
+written an <code>E</code>, never <code>null</code>. Bit ranges do
+not overlap, and the compiler computes the shifts itself, so the layout is the same on every target.</p>
+<p>An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
+does not fit is refused where it is written as a literal, and panics where it is computed. <code>as</code> gives the integer
+and takes one back. A field has no address, a value has no <code>==</code>, <code>{control:?}</code> shows the fields as a struct's are shown, followed by the integer where a bit no field names is set, and <code>bits</code>, <code>at</code> stay names elsewhere. A <code>bits</code>
+value crosses into C as a struct of its one integer.</p>
 <h3 id="enums-and-cenum">Enums and <code>CEnum</code><a class="heading-anchor" href="#enums-and-cenum" aria-label="Link to this section">#</a></h3>
 <p>An enum without payloads marked <code>@Layout(C)</code> (C's <code>int</code>) or <code>@Layout(uint8)</code> (or any fixed-width
 integer type) crosses C by value as that integer. Variants count up from <code>0</code>, or from any explicit
@@ -186,6 +264,26 @@ may be written, so it is written in an <code>unsafe</code> block:</p>
     println(<span class="str">f"</span>{strlen(text)}<span class="str"> </span>{abs(-<span class="num">2</span>)}<span class="str">"</span>);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>2 2</code></pre>
+<h3 id="a-type-without-content">A type without content<a class="heading-anchor" href="#a-type-without-content" aria-label="Link to this section">#</a></h3>
+<p>A library often hands out a pointer to a struct whose content is its own business, as C's own <code>FILE</code> is.
+<code>type Name;</code> in the block declares it by name:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi { <span class="ty">CStr</span> };
+
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    type <span class="ty">File</span>;
+    <span class="kw">fn</span> fopen(path: <span class="ty">CStr</span>, mode: <span class="ty">CStr</span>): ?*<span class="kw">mut</span> <span class="ty">File</span>;
+    <span class="kw">fn</span> fclose(file: *<span class="kw">mut</span> <span class="ty">File</span>): <span class="ty">int32</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">if</span> (<span class="kw">let</span> file = fopen(<span class="str">"notes.txt"</span>, <span class="str">"r"</span>)) {
+        <span class="kw">let</span> _ = fclose(file);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>It stands behind a pointer and nowhere else: there is no value of it, no size, no field and no element. Two such
+types are two different types, so a handle of one kind is not accepted where another belongs. Like every
+pointer it widens to <code>*void</code>, and <code>p.cast&lt;File&gt;()</code> comes back from there. The name stays the one the C library gives it.</p>
 <h3 id="elements-and-fields">Elements and fields<a class="heading-anchor" href="#elements-and-fields" aria-label="Link to this section">#</a></h3>
 <p>In an <code>unsafe</code> block <code>p[i]</code> is the <code>i</code>th value from where <code>p</code> points, and <code>p.x</code> the field <code>x</code> of
 the struct there. Both are the memory itself: a field is read or written without the whole struct
@@ -408,7 +506,7 @@ exposes them under <code>@name/</code> paths (add them cleanly with <code>lyric 
 <p>A program and its C are compiled for the baseline CPU of the target, so what is built on a new
 machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
 itself — <code>__attribute__((target(&quot;avx2&quot;)))</code> on the function that uses them, after a check at run
-time that the processor has them.</p>
+time that the processor has them. A package that may assume them builds with <a href="../../book/getting-started/#the-cpu-a-build-may-assume"><code>targetCpu</code></a>, which compiles this C for that CPU too.</p>
 <h2 id="bindings-from-headers-lyric-bindgen">Bindings from headers (<code>lyric bindgen</code>)<a class="heading-anchor" href="#bindings-from-headers-lyric-bindgen" aria-label="Link to this section">#</a></h2>
 <p>Rather than transcribing hundreds of <code>extern &quot;C&quot;</code> declarations by hand, let the build generate a
 target-accurate module from a C header:</p>
@@ -457,10 +555,14 @@ duplicate symbols across packages. Build with <code>-v</code> to inspect exact <
 <li class="level-2"><a href="#c-strings-cstr-and-function-pointer-coercions">C strings (CStr) and function-pointer coercions</a></li>
 <li class="level-2"><a href="#layoutc-structs-enums-and-interfaces">@Layout(C) structs, enums, and interfaces</a></li>
 <li class="level-3"><a href="#structs">Structs</a></li>
+<li class="level-3"><a href="#without-padding-or-aligned-further">Without padding, or aligned further</a></li>
+<li class="level-3"><a href="#unions">Unions</a></li>
+<li class="level-3"><a href="#bit-fields">Bit fields</a></li>
 <li class="level-3"><a href="#enums-and-cenum">Enums and CEnum</a></li>
 <li class="level-3"><a href="#layoutc-interfaces-abi-stable-vtables">@Layout(C) interfaces (ABI-stable vtables)</a></li>
 <li class="level-3"><a href="#nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (?extern "C" fn(...))</a></li>
 <li class="level-2"><a href="#raw-pointers-t-and-mut-t">Raw pointers: *T and *mut T</a></li>
+<li class="level-3"><a href="#a-type-without-content">A type without content</a></li>
 <li class="level-3"><a href="#elements-and-fields">Elements and fields</a></li>
 <li class="level-3"><a href="#addresses">Addresses</a></li>
 <li class="level-3"><a href="#arrays-and-views">Arrays and views</a></li>

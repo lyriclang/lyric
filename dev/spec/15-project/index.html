@@ -53,21 +53,24 @@
 toolchain's own tests (<code>tests/Lyric5.Tests</code>, <code>ManifestTests</code>), the programs and the toolchain pin
 in <code>ProgramTests</code>.</p>
 <ol>
-<li>A manifest is <strong>TOML</strong>, the part of it a manifest needs: tables and arrays of tables; bare,
+<li><p>A manifest is <strong>TOML</strong>, the part of it a manifest needs: tables and arrays of tables; bare,
 quoted and dotted keys; basic and literal strings, integers, booleans, arrays and inline
 tables; comments. Floats, dates and times, and multi-line strings are refused, as is what TOML
 itself refuses — a key or a table defined twice, a value where a table is needed
-(<code>LYR-PKG0001</code>, at its line and column).</li>
-<li><strong><code>[package]</code></strong> is required. Its <code>name</code> is a lowercase letter followed by lowercase letters,
+(<code>LYR-PKG0001</code>, at its line and column).</p>
+</li>
+<li><p><strong><code>[package]</code></strong> is required. Its <code>name</code> is a lowercase letter followed by lowercase letters,
 digits and <code>_</code> — the first segment of every module path of the package
 (<a href="../../spec/04-modules/">04 §2</a>) — and not <code>std</code>, the standard library's (07 M3, D1). Its <code>version</code> is
 a semantic version, <code>MAJOR.MINOR.PATCH</code> with optional pre-release and build parts. Its
 <code>edition</code> names the edition of the language the package is written in (07 V9): <code>&quot;5&quot;</code>, the one
-there is, and the default. A missing or malformed field is refused (<code>LYR-PKG0002</code>).</li>
-<li><code>[package]</code> may also hold <code>description</code>, <code>license</code> and <code>repository</code> — strings — and <code>authors</code>,
+there is, and the default. A missing or malformed field is refused (<code>LYR-PKG0002</code>).</p>
+</li>
+<li><p><code>[package]</code> may also hold <code>description</code>, <code>license</code> and <code>repository</code> — strings — and <code>authors</code>,
 an array of strings: they describe the package and change no build (<code>LYR-PKG0002</code> for another
-type).</li>
-<li>A key or a section the toolchain does not know is refused (<code>LYR-PKG0003</code>), as an unknown option
+type).</p>
+</li>
+<li><p>A key or a section the toolchain does not know is refused (<code>LYR-PKG0003</code>), as an unknown option
 is (<a href="../../spec/14-cli/">14 §1.1</a>). <code>[dependencies]</code>, <code>[override]</code>, <code>include</code> and <code>exclude</code> are §2's.
 <code>[lib]</code> configures library artifacts (<code>kind = [&quot;static&quot;]</code>, <code>[&quot;shared&quot;]</code>, or <code>[&quot;static&quot;, &quot;shared&quot;]</code>,
 <a href="../../spec/13-abi/">13 §4</a>).
@@ -75,19 +78,39 @@ is (<a href="../../spec/14-cli/">14 §1.1</a>). <code>[dependencies]</code>, <co
 holds <code>allow</code>, <code>warn</code> and <code>deny</code>, each an array of lints, groups or <code>warnings</code> — the levels of the
 package's lints in its files (<a href="../../spec/16-diagnostics/#5-lints">16 §5</a>): <code>[lints] deny = [&quot;unused&quot;]</code>; a
 selector that names nothing, or stands in two of them, is refused (<code>LYR-PKG0002</code>), another key
-(<code>LYR-PKG0003</code>).</li>
-<li>A package's <strong>programs</strong> are its <code>src/main.lyr</code>, whose binary is named after the package
+(<code>LYR-PKG0003</code>).</p>
+</li>
+<li><p>A package's <strong>programs</strong> are its <code>src/main.lyr</code>, whose binary is named after the package
 (<a href="../../spec/14-cli/">14 §1.2</a>), and each <code>[[bin]]</code>: <code>name = &quot;tool&quot;</code> — a lowercase letter, then
-letters, digits, <code>_</code> and <code>-</code> —, its binary's, and <code>entry = &quot;src/tool.lyr&quot;</code>, a module of the
+letters, digits, <code>_</code> and <code>-</code> —, its binary's, <code>entry = &quot;src/tool.lyr&quot;</code>, a module of the
 package under <code>src/</code> (<code>LYR-PKG0002</code>, as for an entry that is no file and for two programs of
-one name; another key is <code>LYR-PKG0003</code>). Without any program, the package is a library (P2). A
+one name), and <code>console</code>, rule 5a's (another key is <code>LYR-PKG0003</code>). Without any program, the package is a library (P2). A
 <code>[[bin]]</code> whose name is the package's and whose entry is <code>src/main.lyr</code> is that program,
 written out: it adds none. Written twice, it is two programs of one name (<code>LYR-PKG0002</code>).
 A package's <strong>root module</strong> is its <code>src/lib.lyr</code> (<a href="../../spec/04-modules/">04 §2</a> rule 1a), what
 <code>import geo { … }</code> names; it is no program, and a package may hold both.
 <code>lyric build</code> builds every program; <code>run</code> and <code>--emit</code> the one <code>--bin</code> names, else
-<code>src/main.lyr</code>'s, else the only one — of several, <code>--bin</code> names it (<code>LYR-CLI0007</code>).</li>
-<li><strong><code>toolchain = &quot;5.1&quot;</code></strong> — or <code>&quot;&gt;=5.1&quot;</code> — in <code>[package]</code> is the least toolchain that builds the
+<code>src/main.lyr</code>'s, else the only one — of several, <code>--bin</code> names it (<code>LYR-CLI0007</code>).
+5a. <strong><code>console = false</code></strong> (a boolean, <code>true</code> where it is not written; anything else is
+<code>LYR-PKG0002</code>) makes the program one that opens no console window. It is a property of the
+program, so no profile and no flag sets it, and a package's <code>src/main.lyr</code> takes it from the
+<code>[[bin]]</code> that writes it out (rule 5). A file given to <code>build</code> or <code>run</code> that is the entry of a
+<code>[[bin]]</code> is that program.</p>
+<p>It changes something on Windows alone; for every other target the key is accepted and the
+program is the same. On Windows the program is linked for the window subsystem:</p>
+<ul>
+<li>Its standard streams are those it was started with. A file or a pipe receives what is
+written; started from the desktop or from a console, it has none, and what it writes is lost
+— no operation fails for that.</li>
+<li>The report of a panic goes to standard error as for every program. Where standard error
+leads nowhere, the report is lost, and the program ends with the exit code it has for a
+panic (<a href="../../spec/13-abi/">13 §1.5</a>).</li>
+<li><code>lyric run</code> passes the streams of its own console through to the program and on from it,
+so <code>run</code> shows what a console program would show. <code>lyric test</code> builds a program of its own
+and the key does not reach it.</li>
+</ul>
+</li>
+<li><p><strong><code>toolchain = &quot;5.1&quot;</code></strong> — or <code>&quot;&gt;=5.1&quot;</code> — in <code>[package]</code> is the least toolchain that builds the
 package (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 P12</a>): a toolchain below what any package of the program asks
 for refuses the program (<code>LYR-PKG0009</code>, exit 2, <a href="../../spec/14-cli/">14 §1.3</a>), a development build of
 a version counting as that version. <strong><code>toolchain = &quot;5.0.0-dev.20261119&quot;</code></strong>, a version of three
@@ -96,21 +119,24 @@ build of that version from that day or a later one meets it, and so does every r
 version or after it; the part after <code>+</code> is not compared. Another form is refused
 (<code>LYR-PKG0002</code>). The root package's
 pin also chooses the toolchain: a command in the package is handed to an installed toolchain
-that meets it, where the one started does not (<a href="../../spec/14-cli/">14 §13</a> rule 11).</li>
-<li><strong><code>comptimeBudget = 100_000_000</code></strong> in <code>[package]</code> is the steps one <code>comptime</code> site may take
+that meets it, where the one started does not (<a href="../../spec/14-cli/">14 §13</a> rule 11).</p>
+</li>
+<li><p><strong><code>comptimeBudget = 100_000_000</code></strong> in <code>[package]</code> is the steps one <code>comptime</code> site may take
 (<a href="../../spec/11-metaprogramming/">11 §2</a> rule 5), for the whole program but the standard library where
 it stands in the root manifest; a dependency's changes no build. A number that is not positive, or another value,
-is refused (<code>LYR-PKG0002</code>).</li>
-<li><strong><code>ccTimeout = 1800</code></strong> and <strong><code>linkTimeout = 1800</code></strong> in <code>[package]</code> are the seconds one run of
+is refused (<code>LYR-PKG0002</code>).</p>
+</li>
+<li><p><strong><code>ccTimeout = 1800</code></strong> and <strong><code>linkTimeout = 1800</code></strong> in <code>[package]</code> are the seconds one run of
 the C compiler, and the link, may take; the root manifest's hold for the whole build, a
 dependency's change no build. Without them the toolchain's own limit stands. A number that is
-not positive, or another value, is refused (<code>LYR-PKG0002</code>).</li>
+not positive, or another value, is refused (<code>LYR-PKG0002</code>).</p>
+</li>
 </ol>
 <h2 id="2-dependencies">2. Dependencies<a class="heading-anchor" href="#2-dependencies" aria-label="Link to this section">#</a></h2>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/c2f33b247a1eb0b12478999dabd4df5a3a05d373/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/2cf38f9a6c1909d47db71f7c0b7372a2bdb69b5b/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
@@ -212,9 +238,10 @@ built-in one. A built-in profile inherits from nothing, a manifest's own profile
 and none inherits from itself (<code>LYR-PKG0002</code>). Only the root manifest's profiles count: the
 program is built one way. <code>out/&lt;profile&gt;/</code> is named after the profile
 (<a href="../../spec/14-cli/">14 §1.2</a>).</li>
-<li>A profile sets <strong>fields</strong>: <code>opt</code>, the C optimization level from 0 to 3; <code>debugInfo</code>, <code>lto</code>,
+<li>A profile sets <strong>fields</strong>: <code>opt</code>, the C optimization level from 0 to 3 or, from 5.3, <code>&quot;size&quot;</code>
+(rule 9); <code>debugInfo</code>, <code>lto</code>,
 <code>denyWarnings</code>, <code>overflowChecks</code>, <code>fastMath</code>, each <code>true</code> or <code>false</code>; <code>gc</code>, <code>&quot;immix&quot;</code> or
-<code>&quot;boehm&quot;</code>; and <code>runtime</code>, <code>&quot;static&quot;</code> or <code>&quot;shared&quot;</code> (<code>LYR-PKG0002</code> for another type or value,
+<code>&quot;boehm&quot;</code>; <code>runtime</code>, <code>&quot;static&quot;</code> or <code>&quot;shared&quot;</code>; and, from 5.3, <code>targetCpu</code>, a string (rule 8) (<code>LYR-PKG0002</code> for another type or value,
 <code>LYR-PKG0003</code> for another key). A field a
 profile does not set is the one it inherits — as the manifest has that profile. The built-in
 ones: <code>debug</code> <code>opt = 0</code>, <code>release</code> <code>opt = 2</code>, the sanitizers' <code>opt = 1</code>; all four with
@@ -239,6 +266,24 @@ memory is not.
 <code>--gc boehm</code>, warns (<code>LYR-PKG0013</code>, the lint <code>deprecated-setting</code>, <a href="../../spec/16-diagnostics/#5-lints">16 §5</a>)
 and goes on. The next major version has the built-in
 collector alone.</li>
+<li><strong><code>targetCpu</code></strong> (from 5.3) is the CPU the program may assume: <code>&quot;baseline&quot;</code>, what every machine of
+the target has, which is the default; or <code>&quot;x86-64-v2&quot;</code>, <code>&quot;x86-64-v3&quot;</code> or <code>&quot;x86-64-v4&quot;</code>, a level
+of x86-64 as its psABI defines them. <code>--target-cpu</code> takes these and <code>native</code>, the CPU of the
+machine that builds; a profile does not (<code>LYR-PKG0002</code>), since a manifest is built on other
+machines too. The program, the native parts and the runtime are compiled for it. A level for a
+target that is not x86-64, and <code>native</code> for a target other than the machine's own, are refused
+(<code>LYR-CLI0003</code>). A program built for more than the baseline of x86-64 asks its CPU before its
+code and the constructors of its native parts run — a constructor that names a priority of its
+own aside —, and where the CPU lacks the level it ends with exit status 101 and a message on
+standard error that names what it was built for; for <code>native</code> it asks for the level of the
+machine that built it. A shared library asks when it is loaded, and where the CPU lacks the
+level it ends the process that loads it, the same way. A static library asks nothing: what links
+it does. The level changes what a program costs, not what it computes: no multiply and add is
+fused on its account (<a href="../../spec/03-types/">03 §1.6</a>).</li>
+<li><strong><code>opt = &quot;size&quot;</code></strong> (from 5.3) has the C compiler optimize for a small binary instead of a fast
+one — the program, the native parts and the runtime. What a program does is the same. There is
+no switch that strips a binary — <code>debugInfo = false</code> leaves the debug information out — and none
+that chooses what a panic does.</li>
 </ol>
 <h2 id="5-the-native-part">5. The native part<a class="heading-anchor" href="#5-the-native-part" aria-label="Link to this section">#</a></h2>
 <p>C a package brings with it, compiled with the program and linked into it

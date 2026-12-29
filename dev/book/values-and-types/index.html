@@ -437,6 +437,7 @@ ADA</code></pre>
     println(<span class="str">f"</span><span class="str">a=</span>{a[<span class="num">0</span>]}<span class="str"> b=</span>{b[<span class="num">0</span>]}<span class="str"> len=</span>{a.length()}<span class="str">"</span>);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>a=99 b=1 len=3</code></pre>
+<p>A <code>T[N]</code> is also filled by <code>[x] * n</code> when the count is fixed when the program is compiled: a number, a <code>const</code> or arithmetic over them. <code>let cells: int[depth * 2] = [0] * (depth * 2);</code> is one value on the stack.</p>
 <h3 id="slices-slicet">Slices: <code>Slice&lt;T&gt;</code><a class="heading-anchor" href="#slices-slicet" aria-label="Link to this section">#</a></h3>
 <p>A <strong><code>Slice&lt;T&gt;</code></strong> is a borrowed, non-owning view over a contiguous range of elements inside an array (<code>T[]</code>), another slice, or a heap-allocated inline array. Take a slice using range indexing (<code>xs[a..b]</code>, <code>xs[..n]</code>, <code>xs[n..]</code>, or <code>xs[..]</code>) without copying elements:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };

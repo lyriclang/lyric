@@ -537,8 +537,13 @@ with the size and the identity of a struct (<a href="#21-values-and-references">
 an assignment, an argument and a return <strong>copy</strong> it. The length is part of the type:
 <code>int[3]</code> and <code>int[4]</code> are two types, and neither stands for <code>int[]</code> nor <code>int[]</code> for
 them. <code>T[N][M]</code> is an inline array of inline arrays; <code>T[N][]</code> is an array of inline arrays.</li>
-<li>It is built from a literal of exactly <code>N</code> elements, or from <code>[x] * N</code> with the literal
-count <code>N</code>, where a <code>T[N]</code> is expected; another length is refused (<code>LYR-SEM0001</code>).</li>
+<li>It is built from a literal of exactly <code>N</code> elements, or from <code>[x] * n</code> whose count is fixed
+when the program is compiled and equals <code>N</code>, where a <code>T[N]</code> is expected: a number, a <code>const</code>
+or <code>+ - * /</code> over them, and for a length that is a value parameter
+(<a href="#95-value-parameters">§9.5</a>) that parameter by itself. Another length is refused
+(<code>LYR-SEM0228</code>); a count that is not fixed makes a <code>T[]</code>. The count's arithmetic is that of its
+types: one that leaves its type on the way, where the program would panic, is refused
+(<code>LYR-SEM0244</code>).</li>
 <li>It is indexed, measured and counted from the end as an array is (§5.1), with the same
 check. An element is a place when the array is one — a <code>var</code> local, a <code>var</code> field of a
 place, an element of an array — as a field of a struct is (<a href="#22-fields-and-places">§2.2</a>);
@@ -802,7 +807,11 @@ set must be <strong>finite</strong> (T19): a chain of instances, each body askin
 at a depth of 128 (<code>LYR-SEM0197</code>), the message naming the chain by its first links and its
 last — <code>fn grow&lt;T&gt;(x: T, n: int)</code> that calls <code>grow(W&lt;T&gt; { v = x }, n - 1)</code> asks for
 <code>grow&lt;W&lt;T&gt;&gt;</code> at every level and is refused, whatever <code>n</code> is at run time; a program that asks
-for more than 500 000 instances is refused alike, whether they end or not.</li>
+for more than 500 000 instances is refused alike, whether they end or not.
+A type argument is bounded too, with the same code: it is written with at most 1000 types —
+<code>(int, Box&lt;string&gt;)</code> is four: the tuple, <code>int</code>, <code>Box</code> and <code>string</code> — and no type in it stands
+more than 200 deep. A type that doubles with every instance, <code>mk&lt;(T, T)&gt;</code>, passes the first
+long before the chain is 128 long.</li>
 <li>A type parameter may carry a <strong>default</strong> (T18): <code>interface Add&lt;Rhs = Self&gt; { … }</code>,
 <code>class Map&lt;K, V, H = DefaultHasher&gt;</code>. A use that writes fewer arguments takes the defaults
 for the trailing ones, resolved where the type is declared — <code>Self</code> there is the conforming

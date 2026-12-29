@@ -173,6 +173,88 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 <p><strong>Note:</strong> Integer overflow checks stay enabled in both <code>debug</code> and <code>release</code> profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in <a href="../../book/values-and-types/">Values and types</a>.</p>
 </blockquote>
 <p>A profile's fields are changed in <code>lyric.toml</code>, under <code>[profile.debug]</code>, <code>[profile.release]</code> or a profile of your own. One of them is deprecated: <code>gc = &quot;boehm&quot;</code> (and <code>--gc boehm</code>) chooses the collector Lyric began with. Since 5.2 it warns (<code>LYR-PKG0013</code>), and Lyric 6 has the built-in collector alone — leave <code>gc</code> out.</p>
+<h3 id="the-cpu-a-build-may-assume">The CPU a build may assume<a class="heading-anchor" href="#the-cpu-a-build-may-assume" aria-label="Link to this section">#</a></h3>
+<p>A build is for the baseline CPU of its target: the binary runs on every machine of that architecture. <code>targetCpu</code> in a profile, or <code>--target-cpu</code> for one build, lets the compiler use more:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[profile.release]</span>
+<span class="ty">targetCpu</span> = <span class="str">"x86-64-v3"</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<table>
+<thead>
+<tr>
+<th><code>targetCpu</code></th>
+<th>What it assumes</th>
+<th>Where the program runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>baseline</code> (default)</td>
+<td>x86-64 with SSE2; on AArch64 the baseline of the architecture</td>
+<td>every machine of the target</td>
+</tr>
+<tr>
+<td><code>x86-64-v2</code></td>
+<td>SSE4.2 and POPCNT</td>
+<td>most x86 processors since about 2009</td>
+</tr>
+<tr>
+<td><code>x86-64-v3</code></td>
+<td>AVX2, BMI2, FMA</td>
+<td>Intel since Haswell (2013), AMD since Excavator (2015), except some low-end models</td>
+</tr>
+<tr>
+<td><code>x86-64-v4</code></td>
+<td>AVX-512 (F, BW, CD, DQ, VL)</td>
+<td>many server processors and AMD since Zen 4; many desktop processors lack it</td>
+</tr>
+<tr>
+<td><code>native</code> (command line only)</td>
+<td>whatever the machine that builds has</td>
+<td>that machine — not something to ship</td>
+</tr>
+</tbody>
+</table>
+<p>Your code, the C of your packages and the runtime are compiled for it. A program built for more than the baseline asks the CPU before its own code and the constructors of your C run: on one that lacks the level it ends with exit status 101 and says what it was built for, instead of dying with &quot;illegal instruction&quot; somewhere later. A shared library (<code>--lib --shared</code>) asks when it is loaded, and ends the process that loads it the same way. A static library (<code>--lib</code> without <code>--shared</code>) does not ask — the program that links it has to. For <code>native</code> the question covers the level of x86-64 alone.</p>
+<p><code>native</code> is a value of <code>--target-cpu</code> only, not of a profile: a <code>lyric.toml</code> is built on other machines too, and each would build a different program from it.</p>
+<p>A level is an error for a target that is not x86-64, and <code>native</code> for any target but the machine's own, so a cross build of a package whose profile names one passes <code>--target-cpu baseline</code>. Arithmetic gives the same results at every level: a higher one fuses no multiply and add on its own. <code>lyric doctor</code> says which level your machine reaches.</p>
+<h3 id="a-small-binary">A small binary<a class="heading-anchor" href="#a-small-binary" aria-label="Link to this section">#</a></h3>
+<p><code>opt = &quot;size&quot;</code> — or <code>--opt size</code> — has the C compiler optimize for size instead of speed, the runtime's code included. Together with <code>debugInfo = false</code> it gives the smallest program:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[profile.small]</span>
+<span class="ty">inherits</span> = <span class="str">"release"</span>
+<span class="ty">opt</span> = <span class="str">"size"</span>
+<span class="ty">debugInfo</span> = <span class="num">false</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> build --profile small</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>A program that prints one line goes from about 270 KB to 90 KB on Windows. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with <code>release</code>, and those that spend their time in maps or parsing JSON about a quarter slower. There is no <code>strip</code> — <code>debugInfo = false</code> is the switch — and no <code>panic = &quot;abort&quot;</code>: a panic ends the program at once, nothing is unwound.</p>
+<h3 id="a-program-without-a-console-window">A program without a console window<a class="heading-anchor" href="#a-program-without-a-console-window" aria-label="Link to this section">#</a></h3>
+<p>A window program on Windows says so in the manifest, and then no console window opens with it:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[[bin]]</span>
+<span class="ty">name</span> = <span class="str">"editor"</span>
+<span class="ty">entry</span> = <span class="str">"src/editor.lyr"</span>
+<span class="ty">console</span> = <span class="num">false</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The key is the program's, not a profile's, so a package can have window programs and console programs. A package whose only program is <code>src/main.lyr</code> writes it out to set it: <code>name</code> the package's and <code>entry = &quot;src/main.lyr&quot;</code>. On Linux and macOS the key changes nothing.</p>
+<p>Such a program has the standard streams it was started with. Redirected into a file or a pipe, what it writes arrives as usual; started by a double click or from a terminal, it has none, and <code>println</code> goes nowhere without an error. <code>lyric run</code> passes your terminal through, so there you see everything as before.</p>
+<p>A panic report goes to standard error as always. Where that leads nowhere, the report is lost and the program ends with its exit code — nothing waits for a click, so a program that runs as a service ends and can be started again. To keep the report, let a C file of the package set the runtime's panic hook and write it down:</p>
+<div class="code-block"><pre><code class="language-c">#include &lt;lyr/panic.h&gt;
+#include &lt;stdio.h&gt;
+
+static void write_report(const LyrPanicInfo *info, void *context) {
+    (void)context;
+    FILE *log = fopen("panic.log", "a");
+    if (log == NULL) return;
+    fprintf(log, "panic [%s]: %s\n%s", info-&gt;code, info-&gt;message, info-&gt;backtrace);
+    fclose(log);
+}
+
+void keep_panic_reports(void) { lyr_set_panic_hook(write_report, NULL); }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>With <code>sources = [&quot;native/*.c&quot;]</code> under <code>[native]</code> (<a href="../../book/c-libraries/">C in the package</a>), the program declares the function and calls it first:</p>
+<p class="snippet-note no-run">Not compiled or run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> keep_panic_reports(): <span class="ty">void</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    keep_panic_reports();
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>The hook sees every panic, a stack overflow among them, but not a memory access fault. One thing to expect: a console program that a window program starts gets a console window of its own from Windows.</p>
 <p>During editing, <code>lyric check</code> runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:</p>
 <div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <p>In a package, <code>lyric check</code> takes every program and the library (<code>src/lib.lyr</code>) at once, each module checked one time however many programs import it; an error is said once. It checks program by program instead where one compilation would not say the same. That is so where an <code>extend</code> block with an interface that stands beside neither its type nor its interface is imported by only some programs — a conformance holds for a whole program —, where a method of a conformance beside its interface is called without its module, and, after an error, where putting the programs together could have made it (two declarations of a name, or of an <code>@Export</code> symbol, that no program holds both of). <code>-v</code> says which.</p>
@@ -259,6 +341,9 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 <li class="level-2"><a href="#managing-multiple-toolchains">Managing multiple toolchains</a></li>
 <li class="level-2"><a href="#creating-your-first-package">Creating your first package</a></li>
 <li class="level-2"><a href="#running-building-and-checking">Running, building, and checking</a></li>
+<li class="level-3"><a href="#the-cpu-a-build-may-assume">The CPU a build may assume</a></li>
+<li class="level-3"><a href="#a-small-binary">A small binary</a></li>
+<li class="level-3"><a href="#a-program-without-a-console-window">A program without a console window</a></li>
 <li class="level-2"><a href="#testing-and-formatting">Testing and formatting</a></li>
 <li class="level-2"><a href="#toolchain-command-reference">Toolchain command reference</a></li>
 <li class="level-2"><a href="#debugging-and-migrating-from-lyric-4">Debugging and migrating from Lyric 4</a></li>

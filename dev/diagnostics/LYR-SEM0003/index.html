@@ -256,7 +256,7 @@
 <h1>LYR-SEM0003</h1>
 <p class="code-title">an operator its operands do not provide</p>
 <p class="meta">error · <a href="../../spec/03-types/">spec 03-types</a></p>
-<p>An operator is applied to a type it is not defined for: arithmetic on a <code>bool</code> or <code>char</code>, <code>&lt;</code> on a type without <code>Ordered</code>, <code>+</code> on a type without the operator interface, <code>same</code> on values that are not references, or a compound assignment through an operator interface on a field or element.</p>
+<p>An operator is applied to a type it is not defined for: arithmetic on a <code>bool</code> or <code>char</code>, <code>&lt;</code> on a type without <code>Ordered</code>, <code>+</code> on a type without the operator interface, or <code>same</code> on values that are not references.</p>
 <h2 id="explanation">Explanation</h2>
 <p>The built-in operators work on the numeric types (and <code>+</code> on strings); everything else comes from an interface of std.core — <code>Add</code>, <code>Sub</code>, <code>Neg</code>, … for arithmetic, <code>Ordered</code> for <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>. A type that does not conform has no operator, and operands of two numeric types are not widened to a common one.</p>
 <p>Declare the conformance with its method (<code>:: [Add]</code> with <code>fn add(rhs: T): T</code>), convert one operand with <code>as</code>, or call a method instead.</p>

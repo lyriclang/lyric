@@ -90,6 +90,7 @@
 <p>The body of <code>if</code>, <code>else</code>, <code>while</code>, <code>do</code> or <code>for</code> is a single statement without braces, or a block, a match body, or the body of a struct, class, enum, interface or extend does not open with <code>{</code>.</p>
 <h2 id="explanation">Explanation</h2>
 <p>The body of a control statement is a block, braced even around one statement: <code>if (c) { f(); }</code>. A braceless body is refused once and read as the block it belongs in. Declarations and <code>match</code> open their bodies with <code>{</code> as well.</p>
+<p>A function's body is a block too: <code>fn twice(): int =&gt; 2 * x;</code>, the short form of other languages, is written <code>fn twice(): int { return 2 * x; }</code>. <code>=&gt;</code> stands before the body of a lambda and of a match arm.</p>
 <p>Put the body in braces.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {

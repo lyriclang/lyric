@@ -159,6 +159,7 @@ to an interface the program used got a table, and a table asks for its methods �
 of every type. Lowering a large program asks for 42 % fewer instances, and a type whose method needs a deeper
 instance of itself is no longer refused where nothing calls that method (<code>LYR-SEM0197</code>).</li>
 <li><strong>Editor: the model of a package is kept between edits:</strong> an edit of an open file is taken in the model of the package instead of the package being checked again, which brings the message of an edit at a large package from about 10 s to about 1 s, with the same messages as a fresh check says. The memory of the server stays flat over the edits (a large package: 175–185 MB heap over 100 edits). <code>LYRIC_LSP_CARRY=0</code> turns it off.</li>
+<li><code>&amp;x</code> written as a value outside an <code>unsafe</code> block now says that an address needs one.</li>
 <li><strong><code>lyric check</code> checks the programs of a package and its library as one compilation:</strong> a module
 several programs import is checked once, and an error in it is said once. Where one compilation
 would not say what the programs say one by one — a conformance that only some of them load and
@@ -169,6 +170,7 @@ then dropped what the sites do not reach. It lowers what they reach.</li>
 <li><strong>Development builds are numbered 5.3.0-dev.<date>+<sha>:</strong> <code>DevVersion</code> moves past the release 5.2, so that the conformance gate on <code>develop</code> runs the cases that name 5.3.0 with <code>since:</code>.</li>
 <li><strong>The dev channel does without the mirror:</strong> a mirror that does not answer is a warning in the upload and the channel check, no longer a red run; the dev index is built on the one on GitHub, its signature checked, where the mirror gives none, and the <code>dev</code> prerelease keeps the archives its index names.</li>
 <li><strong>Windows and Linux in full, macOS as far as possible:</strong> the README, the Download page and the Book say that macOS is tested nightly and for every release, and that its archive follows the others. The Download page now names the real archives (<code>lyric-&lt;version&gt;-osx-arm64.tar.gz</code>, <code>-win-x64.zip</code> and so on), puts the stable releases first and no longer calls Lyric 5 a preview.</li>
+<li><strong>A function body written <code>=&gt; e;</code> is one message</strong>, <code>LYR-PAR0017</code> with the block to write (<code>{ return e; }</code>), instead of a chain of errors about the lines behind it. A field read from a line the parser refused is no longer reported as missing by an initializer.</li>
 <li><strong><code>sqrt</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code> and <code>trunc</code> of floats are built into the compiled
 program</strong> instead of being calls of C functions: where the processor has the instruction, the
 call is that instruction. The results are the same.</li>
@@ -343,6 +345,19 @@ read on a thread of its own, and a call on the I/O pool goes to a thread that is
 </li>
 <li><p>Tasks that read the standard input at the same time no longer garble each other's lines.</p>
 </li>
+<li><p><strong>A type that grows without end is refused</strong> (#1008): <code>check</code> and <code>build</code> never ended on a generic
+function that calls itself with a type that doubles, <code>mk&lt;(T, T)&gt;</code>, or on a class whose fields name
+ever larger instances of it, and their memory grew by gigabytes. A type argument of more than 1000
+parts, or with types nested more than 200 deep, is now <code>LYR-SEM0197</code>, and the message shows the
+chain that led there.</p>
+</li>
+<li><p><strong><code>[x] * n</code> fills a <code>T[N]</code> with any count that is fixed when compiling:</strong> a <code>const</code>, arithmetic over constants, or the
+value parameter of the length (<code>[x] * N</code>), where only a number written there was taken and the rest was refused as
+<code>cannot assign 'int[]' to 'int[4]'</code>.</p>
+</li>
+<li><p><strong><code>LYR-ICE0002</code> where a type declares an operator bare and has a second conformance to it:</strong> <code>struct Q :: Mul</code> beside
+<code>extend Q :: [Mul&lt;V&gt;]</code> failed to build, and 5.2 built it.</p>
+</li>
 <li><p><code>lyric build</code>, <code>run</code> and <code>test</code> hold much less memory once the program is compiled: the C is
 written a unit at a time, and what compiled the program is given back before the C compiler runs
 and before the program or the tests start.</p>
@@ -376,6 +391,10 @@ that calls it, not at a line of the library under the program's function.</p>
 </li>
 <li><p>A missing <code>debug</code> in an <code>extend</code> block that lists <code>Debug</code> now says that it is derived at the
 type's declaration alone, and that the type has it without the entry.</p>
+</li>
+<li><p><strong><code>+=</code> and the other compound forms work on a field and an element for your own types:</strong> <code>this.pos += v</code>, <code>xs[i] += v</code>
+were refused with <code>LYR-SEM0003</code> where the type has the operator through <code>std.core</code>, and only a variable
+took them. What leads to the place is evaluated once.</p>
 </li>
 <li><p><strong>A cancelled check is seen at the next function:</strong> of an editor's two ways to check, neither told the compiler's
 per-function places about the cancellation, so expanding and evaluating ran to their end before a newer keystroke
@@ -489,6 +508,8 @@ trace names it as before.</p>
 <li><p><strong>A dot and an underscore stay two in C:</strong> <code>c</code> in a module <code>a_b</code> and <code>b_c</code> in a module <code>a</code> were
 one C function, and two types of such names stopped the compiler with an internal error.</p>
 </li>
+<li><p><strong>No <code>LYR-SEM0144</code> for a second name of a closed value:</strong> <code>using let b = …; let l = b; l.push(1);</code> warned that <code>l</code> is never closed. A call's result or a literal bound with a plain <code>let</code> warns as before, and so does a second name for a value nothing closes.</p>
+</li>
 <li><p>A spelling of another language, or a near miss of Lyric's own, is one message that names the right
 form, where it was a row of errors that followed from each other: <code>throws A | B</code>, <code>int[size]</code>,
 <code>[uint8; 47]</code>, <code>x as float &lt; y</code>, <code>try! { … }</code>, <code>E.M { … }</code> in a block's last place, <code>extern fn</code>
@@ -500,6 +521,14 @@ word about the first; so did <code>lyric bench</code>. Both now run what any fil
 <li><p><strong>A test past its timeout no longer ends the run:</strong> it fails, and the tests after it run all the
 same, each counted once, in the text and the <code>--json</code> form. A doc-test that hangs fails too,
 instead of stopping <code>lyric test</code> with an internal error.</p>
+</li>
+<li><p><strong>A busy process no longer stalls the tools the toolchain starts:</strong> what a C compiler or a
+program writes is read on threads of its own. On a full thread pool nobody read, and on Windows
+the child then waited in its write until the time limit ended it.</p>
+</li>
+<li><p><strong>A program killed for running too long is described:</strong> the message names its age and CPU time,
+each thread's state, how many bytes had been read, and the thread pool of the process that
+waited.</p>
 </li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
@@ -565,6 +594,16 @@ and a generic type, whose constants a call cannot give.</p>
 its own. The argument is a number, a <code>const</code> or another value parameter, and is inferred from a generic type, the
 length of an array or an array literal. <code>std.core</code> compares, hashes, clones and shows an inline array of any length.</p>
 </li>
+<li><p><code>bits Name: uint32 { ready: bool at 0, mode: uint8 at 1..=3 }</code> names ranges of one unsigned integer's bits. Fields
+are read and written like a struct's, <code>as</code> gives and takes the integer, and a value too large for its bits is
+refused or panics. <code>{c:?}</code> shows the fields, and the integer where a bit no field names is set. <code>bits</code> and <code>at</code> are words only there.</p>
+</li>
+<li><p><code>type Name;</code> in an <code>extern &quot;C&quot;</code> block declares a C struct of which only the name is known, as a library's handle
+is. It stands behind a pointer — <code>*Name</code>, <code>*mut Name</code>, <code>?*mut Name</code> —, two of them are different types, and a
+value, a size or an element of one is refused.</p>
+</li>
+<li><p><code>console = false</code> in <code>[[bin]]</code> of <code>lyric.toml</code> makes a Windows program that opens no console window. <code>lyric run</code> still shows what it writes. Other targets take the key and change nothing.</p>
+</li>
 <li><p><code>const</code> is a third kind of binding, a value computed while compiling: at the top of a module, in
 a type, an interface or a block, in any order, as the length of an inline array <code>T[size]</code> and, by
 its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
@@ -572,6 +611,16 @@ its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
 <li><p><strong><code>std.math.fma(a, b, c)</code></strong> gives <code>a * b + c</code> rounded once, for <code>float</code> and <code>float32</code>, with the
 same bits on every target. Where the processor has no fused multiply-add it is computed in
 software, which is many times slower than <code>a * b + c</code>.</p>
+</li>
+<li><p><strong><code>opt = &quot;size&quot;</code> in a profile, <code>--opt size</code> on the command line:</strong> the C compiler optimizes for a small binary,
+the runtime included. With <code>debugInfo = false</code> a program that prints one line is about 90 KB instead of
+270 KB on Windows; code that works maps or JSON hard runs up to about a quarter slower. A <code>strip</code> or <code>panic</code>
+key or flag is refused with what Lyric has instead.</p>
+</li>
+<li><p><code>@Packed</code> lays a struct out without padding, and <code>@Align(n)</code> aligns it to <code>n</code> bytes, a power of two up to 16, as C
+does with its attributes. A field of a packed struct that C would align is read and written and gives no address.
+A package whose own <code>Packed</code> or <code>Align</code> attribute was used under one of these names keeps its meaning, as its own
+declaration comes first.</p>
 </li>
 <li><p>Raw pointer types: <code>*T</code> reads, <code>*mut T</code> writes too, and <code>?*T</code> may be null. <code>*mut T</code> is the same
 type as <code>Ptr&lt;T&gt;</code>, and stands where a <code>*T</code> is expected; C sees <code>const T *</code> and <code>T *</code>. No import
@@ -597,8 +646,18 @@ that has a fitting conformance; where two have one, it needs a type (<code>LYR-S
 <li><p><strong>A block on a scalar may be generic in its operand alone:</strong> <code>extend&lt;T&gt; float32 :: Mul&lt;W&lt;T&gt;&gt;</code> answers <code>s * w</code> and
 <code>2.0 * w</code> for every <code>W&lt;T&gt;</code> the block's constraints admit; the operand binds <code>T</code>.</p>
 </li>
+<li><p><strong><code>targetCpu</code> in a profile, <code>--target-cpu</code> on the command line:</strong> a build may assume more than the baseline
+CPU of its target — <code>x86-64-v2</code>, <code>x86-64-v3</code>, <code>x86-64-v4</code> or, on the command line only, <code>native</code>. The program,
+the C of its packages and the runtime are compiled for it. A program built this way ends on a processor that lacks the level with a
+message and exit status 101 instead of an illegal instruction. The default stays the baseline; <code>lyric doctor</code>
+says which level your machine reaches.</p>
+</li>
 <li><p><strong><code>lyric test --timeout &lt;seconds&gt;</code>:</strong> the limit of every test that names none of its own with
 <code>@Test { timeout = … }</code>, and of each doc-test; 60 as before where it is not given, 0 for none.</p>
+</li>
+<li><p><code>union Name { a: int64, b: float64 }</code> declares fields that share one storage, laid out as C's union. A value is
+written with one field, <code>{u:?}</code> shows its name alone, writing a field is safe and reading one is done in an <code>unsafe</code> block. <code>union</code> is a word only
+at the start of a declaration and stays a name everywhere else.</p>
 </li>
 </ul>
 <h3 id="added-1">Added<a class="heading-anchor" href="#added-1" aria-label="Link to this section">#</a></h3>

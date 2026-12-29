@@ -778,7 +778,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/03-types/">03-types</a></td>
 <td>an operator its operands do not provide</td>
-<td>An operator is applied to a type it is not defined for: arithmetic on a <code>bool</code> or <code>char</code>, <code>&lt;</code> on a type without <code>Ordered</code>, <code>+</code> on a type without the operator interface, <code>same</code> on values that are not references, or a compound assignment through an operator interface on a field or element.</td>
+<td>An operator is applied to a type it is not defined for: arithmetic on a <code>bool</code> or <code>char</code>, <code>&lt;</code> on a type without <code>Ordered</code>, <code>+</code> on a type without the operator interface, or <code>same</code> on values that are not references.</td>
 </tr>
 <tr>
 <td>LYR-SEM0004</td>
@@ -2283,7 +2283,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/13-abi/">13-abi</a></td>
 <td>a memory operation outside an unsafe block</td>
-<td>A pointer's <code>read</code>, <code>write</code>, <code>offset</code> or <code>cast</code>, <code>std.ffi</code>'s <code>alloc</code> or <code>free</code>, or <code>GcHandle.from</code>, is called outside an <code>unsafe { … }</code> block, and so are <code>p[i]</code> and <code>p.x</code> through a pointer and <code>as</code> from a <code>*T</code> to a <code>*mut T</code>.</td>
+<td>A pointer's <code>read</code>, <code>write</code>, <code>offset</code> or <code>cast</code>, <code>std.ffi</code>'s <code>alloc</code> or <code>free</code>, or <code>GcHandle.from</code>, is called outside an <code>unsafe { … }</code> block, and so are <code>p[i]</code> and <code>p.x</code> through a pointer and <code>as</code> from a <code>*T</code> to a <code>*mut T</code>; reading a field of a <code>union</code> is such an operation too.</td>
 </tr>
 <tr>
 <td>LYR-SEM0234</td>
