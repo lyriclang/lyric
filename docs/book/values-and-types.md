@@ -216,6 +216,16 @@ fn main(): void {
 wrap=4 sat=255 checked=0
 ```
 
+### `min`, `max` and `fma` on floats
+
+`std.math`'s `min` and `max`, and the iterators' `min()` and `max()`, give the same result for
+floats in any order: NaN when either value is NaN, and `-0.0` counts as less than `0.0`. A build
+with `fastMath` does not promise this.
+
+`fma(a, b, c)` is `a * b + c` with a single rounding, the same on every target. Where the processor
+the program is built for has no fused multiply-add instruction — the default on x86-64 — it is
+computed in software and is many times slower than writing `a * b + c`.
+
 ### Pure constant folding and symmetric literal adaptation
 
 Unsuffixed numeric literals—and pure expressions built solely out of literals—do not lock themselves prematurely to `int` or `float`. Instead, Lyric adapts them to the surrounding type context:
