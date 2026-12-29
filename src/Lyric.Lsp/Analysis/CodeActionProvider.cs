@@ -143,7 +143,7 @@ public static class CodeActionProvider
                 }
                 if (snapshot.Root.Header is { } header && finding.Span.File == snapshot.File)
                 {
-                    var moduleTarget = snapshot.Root.Attributes.Length > 0 ? snapshot.Root.Attributes[0].Span : header.Span;
+                    var moduleTarget = header.Span; // at the first '@' of its attributes
                     var lineStart = text.LastIndexOf('\n', Math.Max(0, moduleTarget.Start - 1)) + 1;
                     var indent = text[lineStart..moduleTarget.Start];
                     if (indent.All(c => c is ' ' or '\t'))
@@ -524,7 +524,7 @@ public static class CodeActionProvider
         if (stubs.Count == 0) return null;
 
         var closeBrace = text.LastIndexOf('}', Math.Min(text.Length - 1, Math.Max(0, decl.Span.End - 1)));
-        var openBrace = text.IndexOf('{', decl.Span.Start);
+        var openBrace = text.IndexOf('{', Attributed.TextStart(text, decl)); // not an attribute's
         if (openBrace < 0 || closeBrace <= openBrace) return null;
 
         var declIndent = LineIndentAt(text, decl.Span.Start);

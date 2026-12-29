@@ -87,6 +87,32 @@ public class LintTests
         Assert.Contains("error[LYR-SEM0223]", error);
     }
 
+    /// <summary>A doc comment above a group documents the declaration under it, and a link in it
+    /// is reported at its own line.</summary>
+    [Fact]
+    public void The_doc_comment_above_a_group_is_the_declarations()
+    {
+        var root = App("warn = [\"missing-docs\", \"broken-doc-link\"]", """
+            /// Holds a number.
+            @[
+                Allow("unused"),
+                Allow("naming"),
+            ]
+            pub class Holder {
+                /// See [Nothing].
+                @[Allow("unused"), Allow("naming")]
+                pub var n: int = 0,
+            }
+
+            fn main(): void {
+                let held = Holder { n = 1 };
+            }
+            """);
+        var error = Build(root).Err;
+        Assert.DoesNotContain("LYR-SEM0223", error);
+        Assert.Contains("main.lyr:7:", error);
+    }
+
     [Fact]
     public void The_manifest_sets_a_level_and_the_command_line_overrides_it()
     {

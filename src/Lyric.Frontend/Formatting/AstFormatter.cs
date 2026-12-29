@@ -167,32 +167,18 @@ public sealed class AstFormatter
         return index >= 0 ? index : ~index - 1;
     }
 
+    private AttributeNode[] _moduleAttributes = [];
+
     private bool BlankBetween(int endOffset, int startOffset) =>
         LineOf(startOffset) - LineOf(endOffset) >= 2;
 
-    /// <summary>Where an item begins in the text: at its first attribute, which its span does not
-    /// hold. Measured from the span, an attribute the form puts on a line of its own would read as
-    /// a blank line before the item the next time the file is formatted.</summary>
-    private static int StartOf(Node node) => AttributesOf(node) is [var first, ..]
-        ? Math.Min(first.Span.Start, node.Span.Start)
-        : node.Span.Start;
-
-    private static AttributeNode[] AttributesOf(Node node) => node switch
-    {
-        FunctionDecl d => d.Attributes,
-        StaticBindingDecl d => d.Attributes,
-        FieldDecl d => d.Attributes,
-        StructDecl d => d.Attributes,
-        ClassDecl d => d.Attributes,
-        EnumDecl d => d.Attributes,
-        EnumVariant d => d.Attributes,
-        InterfaceDecl d => d.Attributes,
-        ExtendDecl d => d.Attributes,
-        AssociatedTypeDecl d => d.Attributes,
-        GlobalBindingDecl d => d.Attributes,
-        TypeAliasDecl d => d.Attributes,
-        _ => [],
-    };
+    /// <summary>Where an item's own text begins, behind its attributes. A comment before this
+    /// stands above the item, attributes and all: the attributes are written from the tree, and
+    /// nothing is printed between them that could keep a comment.</summary>
+    private int TextStart(Node item) =>
+        _synthesized ? item.Span.Start
+        : item is ModulePath ? Attributed.After(_source, _moduleAttributes, item.Span)
+        : Attributed.TextStart(_source, item);
 
     private int NextCommentIndex(int minStart, int limit)
     {
@@ -243,14 +229,14 @@ public sealed class AstFormatter
     }
 
     /// <summary>One comment on its own line, separated by what <paramref name="air"/> and the
-    /// source agree on.</summary>
-    private void EmitOwnLine(List<Doc> parts, Trivia comment, Air air)
+    /// source agree on: the source's line is <paramref name="at"/>'s, where given.</summary>
+    private void EmitOwnLine(List<Doc> parts, Trivia comment, Air air, int? at = null)
     {
         if (parts.Count > 0)
         {
             parts.Add(Doc.NewLine);
             if (air == Air.Forced
-                || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, comment.Span.Start)))
+                || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, at ?? comment.Span.Start)))
                 parts.Add(Doc.NewLine);
         }
 
@@ -282,6 +268,12 @@ public sealed class AstFormatter
             while (NextCommentIndex(containerStart, item.Span.Start) is var idx and >= 0)
                 pending.Add(TakeComment(idx));
 
+            // Those among the item's attributes go above them, the last lines before the item.
+            var among = new List<Trivia>();
+            var textStart = TextStart(item);
+            while (NextCommentIndex(item.Span.Start, textStart) is var inner and >= 0)
+                among.Add(TakeComment(inner));
+
             // The glued suffix: walk back from the item while no blank line intervenes.
             var glued = pending.Count;
             var reach = item.Span.Start;
@@ -303,11 +295,23 @@ public sealed class AstFormatter
                 air = Air.User; // the unit's separation is spent on its first comment
             }
 
+            // No blank line among these, nor between them and the item: it would part the doc
+            // comment above from the declaration it documents.
+            for (var i = 0; i < among.Count; i++)
+            {
+                if (i == 0 && glued == pending.Count)
+                {
+                    EmitOwnLine(parts, among[i], air == Air.Never ? Air.User : air, at: item.Span.Start);
+                    air = Air.User;
+                }
+                else EmitOwnLine(parts, among[i], Air.Never);
+            }
+
             if (parts.Count > 0)
             {
                 parts.Add(Doc.NewLine);
                 if (air == Air.Forced
-                    || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, StartOf(item))))
+                    || (air == Air.User && among.Count == 0 && _lastEnd >= 0 && BlankBetween(_lastEnd, item.Span.Start)))
                     parts.Add(Doc.NewLine);
             }
 
@@ -338,8 +342,11 @@ public sealed class AstFormatter
         // Attributes, header and declarations in one sequence: the air rule knows the header
         // gets a blank after it, imports sit together, and everything else breathes.
         var items = new List<Node>();
-        // The head's attributes are one item, the group, as anywhere else.
-        if (module.Attributes is [var head, ..]) items.Add(head);
+        // The head's attributes are one item, the group, as anywhere else. It begins where the
+        // header does, at the first '@'.
+        _moduleAttributes = module.Attributes;
+        if (module.Attributes is [var head, ..])
+            items.Add(module.Header is { } at ? head with { Span = head.Span with { Start = at.Span.Start } } : head);
         if (module.Header is { } header) items.Add(header);
         // the functions of an extern block go back into the block they were written in
         foreach (var decl in module.Declarations)
