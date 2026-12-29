@@ -1,6 +1,7 @@
 using System.Text;
 using Lyric.Compiler;
 using Lyric.Core;
+using Lyric.Parsing;
 
 namespace Lyric5.Build;
 
@@ -9,7 +10,8 @@ namespace Lyric5.Build;
 /// applied. A pass reads the findings, takes the changes that do not overlap — in each file, in
 /// source order —, and writes the files; the next pass reads the changed text, until a pass finds
 /// nothing to change or ten have run. What stays — a finding without a safe change, an error — is
-/// said as <c>build</c> says it, and a change that needs a reader is one of those.
+/// said as <c>build</c> says it, and a change that needs a reader is one of those. A file whose
+/// changes would not parse is left as it was, and no further pass runs.
 /// </summary>
 public static class FixRun
 {
@@ -27,17 +29,25 @@ public static class FixRun
     {
         var events = Lyric.Core.Rendering.RenderStyle.Current.Events;
         var changed = new Dictionary<string, int>(StringComparer.Ordinal);
+        var refused = false;
         List<CompileResult> results;
         for (var pass = 0; ; pass++)
         {
             results = [.. checks.Select(check => check())];
             var fixes = SafeFixes(results, ours, alsoTake);
-            if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses)) break;
+            if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses) || refused) break;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
                 var before = File.ReadAllText(path);
                 var after = SourceEdits.Apply(before, list.Select(f => f.Fix));
                 var shown = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (NewSyntaxError(path, before, after) is { } unparsed)
+                {
+                    // what writes files by itself leaves no file broken
+                    error.WriteLine($"lyric fix: {shown} is left as it was: its changes would not parse ({unparsed}); no further pass runs");
+                    refused = true;
+                    continue;
+                }
                 if (dryRun)
                 {
                     Diff(output, shown, before, after);
@@ -63,10 +73,30 @@ public static class FixRun
             result.Diagnostics.Suppress(d => !left.Contains(d));
             clean &= result.Render(error);
         }
-        return clean ? 0 : 1;
+        return clean && !refused ? 0 : 1;
     }
 
-    /// <summary>The changes one pass makes: by file, those that do not overlap one before them.</summary>
+    /// <summary>A code the parser reports more often for <paramref name="after"/> than for
+    /// <paramref name="before"/>, or null.</summary>
+    private static string? NewSyntaxError(string path, string before, string after)
+    {
+        var had = SyntaxErrors(path, before).CountBy(code => code).ToDictionary(c => c.Key, c => c.Value);
+        return SyntaxErrors(path, after).CountBy(code => code)
+            .FirstOrDefault(c => c.Value > had.GetValueOrDefault(c.Key)).Key;
+    }
+
+    private static List<string> SyntaxErrors(string path, string text)
+    {
+        var sources = new SourceManager();
+        var found = new DiagnosticEngine(sources);
+        ParsedModule.Parse(sources, sources.AddVirtual(path, text), found);
+        return [.. found.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Code)];
+    }
+
+    /// <summary>The changes one pass makes: by file, those that do not overlap one before them.
+    /// A change asked twice — by two programs, by two names of one import — is made once: each
+    /// compilation numbers its files itself, so within one file a change is its place and its
+    /// text.</summary>
     private static Dictionary<string, List<(Replacement Fix, string Code, int Line, int Column)>> SafeFixes(
         List<CompileResult> results, Func<string, bool> ours, Func<string, Replacement, bool>? alsoTake)
     {
@@ -88,10 +118,10 @@ public static class FixRun
         {
             var kept = new List<(Replacement Fix, string Code, int Line, int Column)>();
             var reached = -1;
+            var taken = new HashSet<(int, int, string)>();
             foreach (var item in list.OrderBy(f => f.Fix.Span.Start).ThenBy(f => f.Fix.Span.End))
             {
-                // one change asked twice — by two programs, by two names of one import — is made once
-                if (kept.Count > 0 && kept[^1].Fix.Span == item.Fix.Span && kept[^1].Fix.Text == item.Fix.Text) continue;
+                if (!taken.Add((item.Fix.Span.Start, item.Fix.Span.End, item.Fix.Text))) continue;
                 if (item.Fix.Span.Start < reached) continue;
                 kept.Add(item);
                 reached = Math.Max(reached, item.Fix.Span.End);
