@@ -123,4 +123,39 @@ public class OperatorGenericConformanceTests
     [Fact]
     public void Numbers_between_themselves_are_as_before() =>
         Allowed(Scalar + "fn f(a: float32, b: float32): float32 { return a + b + 2.0; }");
+
+    // ---- a block parameter of the scalar that only the interface argument names (05 §13 rule 9)
+
+    private const string Scaled = """
+        extend<T :: [Mul<float32, Out = T>]> float32 :: [Mul<W<T>>] { type Out = W<T>; fn mul(rhs: W<T>): W<T> { return W<T> { a = rhs.a * this }; } }
+
+        """;
+
+    [Fact]
+    public void The_right_operand_binds_the_scalar_blocks_parameter() =>
+        Allowed(Scaled + "fn f(v: W<float32>, s: float32): W<float32> { let a: W<float32> = s * v; let b: W<float32> = 2.0 * v; let _ = a; return b; }");
+
+    [Fact]
+    public void A_bound_takes_the_scalars_open_block() =>
+        Allowed(Scaled + "fn g<L :: [Mul<W<float32>, Out = W<float32>>]>(l: L, v: W<float32>): W<float32> { return l * v; }\n"
+            + "fn f(v: W<float32>, s: float32): W<float32> { return g(s, v); }");
+
+    [Fact]
+    public void The_operand_binds_the_blocks_parameter_to_a_parameter_of_the_function() =>
+        Allowed(Scaled + "fn f<E :: [Mul<float32, Out = E>]>(v: W<E>, s: float32): W<E> { return s * v; }");
+
+    [Fact]
+    public void The_bound_parameters_constraints_must_hold() =>
+        Rejected(Scaled + "fn f(v: W<bool>, s: float32): void { let _ = s * v; }", "LYR-SEM0003");
+
+    [Fact]
+    public void An_open_block_and_an_instance_it_covers_are_one_conformance_twice() =>
+        Rejected("extend<T> float32 :: [Mul<W<T>>] { type Out = W<T>; fn mul(rhs: W<T>): W<T> { return rhs; } }\n"
+            + "extend float32 :: [Mul<W<int>>] { type Out = W<int>; fn mul(rhs: W<int>): W<int> { return rhs; } }\n", "LYR-SEM0133");
+
+    [Fact]
+    public void A_literal_two_scalars_open_blocks_take_is_ambiguous() =>
+        Rejected("extend<T> int8 :: [Add<W<T>>] { type Out = W<T>; fn add(rhs: W<T>): W<T> { return rhs; } }\n"
+            + "extend<T> int16 :: [Add<W<T>>] { type Out = W<T>; fn add(rhs: W<T>): W<T> { return rhs; } }\n"
+            + "fn f(v: W<int>): void { let _ = 2 + v; }", "LYR-SEM0083");
 }

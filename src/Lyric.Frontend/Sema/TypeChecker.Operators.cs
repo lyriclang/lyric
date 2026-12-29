@@ -513,7 +513,8 @@ public sealed partial class TypeChecker
     /// reproduces the same table entries.</para>
     /// </summary>
     private LyrType DesugarToMethodCall(BinaryExpr b, string method, SymbolTable scope,
-        (LyrType Type, Symbol Symbol)? target = null, bool receiverTyped = false)
+        (LyrType Type, Symbol Symbol)? target = null, bool receiverTyped = false,
+        IReadOnlyDictionary<GenericParamSymbol, LyrType>? openInBlock = null)
     {
         // MemberSpan stays invalid: this node is synthesized, the operator text carries no member
         // name an editor could point at or edit.
@@ -526,6 +527,8 @@ public sealed partial class TypeChecker
         var type = CheckExpr(call, scope);
         if (type.IsError) return LyrType.Error;
 
+        // What the operand bound of the block's own parameters, which no receiver binds.
+        if (openInBlock is { Count: > 0 }) _result.SetOpenBlockArguments(call, openInBlock);
         _result.DesugarOperator(b, call);
         return type;
     }
@@ -735,7 +738,8 @@ public sealed partial class TypeChecker
         // asks for, and its SECOND argument is the result type. Homogeneous arithmetic is the
         // case where both arguments are the receiver's own type, and takes no separate rule.
         if (ArithmeticConformance(b, l, iface, r, method) is { } chosen)
-            return DesugarToMethodCall(b, method, scope, chosen);
+            return DesugarToMethodCall(b, method, scope, (chosen.Type, chosen.Implementation),
+                openInBlock: chosen.Open);
 
         var lt = TypeFacts.Display(l);
         var rt = TypeFacts.Display(r);
@@ -759,7 +763,7 @@ public sealed partial class TypeChecker
         TypeSymbol iface, string method)
     {
         List<ArithmeticCandidate> Taking(PrimitiveType scalar) =>
-            ArithmeticCandidates(scalar, iface, method).Where(c => LyrType.Equal(c.Operand, right)).ToList();
+            ArithmeticCandidates(scalar, iface, method, right).Where(c => LyrType.Equal(c.Operand, right)).ToList();
 
         var chosen = Taking(left);
         var type = left;
@@ -793,7 +797,7 @@ public sealed partial class TypeChecker
             return LyrType.Error;
         }
         return DesugarToMethodCall(b, method, scope, (chosen[0].Type, chosen[0].Implementation),
-            receiverTyped: !ReferenceEquals(type, left));
+            receiverTyped: !ReferenceEquals(type, left), openInBlock: chosen[0].Open);
     }
 
     /// <summary>
@@ -807,10 +811,10 @@ public sealed partial class TypeChecker
     /// — sees one target and no ambiguity.</para>
     /// </summary>
     /// <returns><c>null</c> when no conformance matches; the caller reports.</returns>
-    private (LyrType Type, Symbol Symbol)? ArithmeticConformance(
+    private ArithmeticCandidate? ArithmeticConformance(
         BinaryExpr b, LyrType receiver, TypeSymbol iface, LyrType argument, string method)
     {
-        var candidates = ArithmeticCandidates(receiver, iface, method).ToList();
+        var candidates = ArithmeticCandidates(receiver, iface, method, argument).ToList();
 
         // The written type first, an ADAPTED literal second. Two passes rather than one rule,
         // because an exact conformance has to win: a type carrying both 'Mul<int, T>' and
@@ -827,14 +831,14 @@ public sealed partial class TypeChecker
         AdaptLiteralType(b.Right, (PrimitiveType)adapting[0].Operand);
         return fitted;
 
-        (LyrType Type, Symbol Symbol)? Pick(IEnumerable<ArithmeticCandidate> matching)
+        ArithmeticCandidate? Pick(IEnumerable<ArithmeticCandidate> matching)
         {
-            (LyrType Type, Symbol Symbol)? found = null;
+            ArithmeticCandidate? found = null;
             var ambiguous = false;
             foreach (var c in matching)
             {
-                if (found is null) found = (c.Type, c.Implementation);
-                else if (!ReferenceEquals(found.Value.Symbol, c.Implementation)) ambiguous = true;
+                if (found is null) found = c;
+                else if (!ReferenceEquals(found.Value.Implementation, c.Implementation)) ambiguous = true;
             }
 
             // Two conformances agreeing on the operand and differing in what they call: '*' would
@@ -853,12 +857,13 @@ public sealed partial class TypeChecker
     /// <summary>One way to satisfy <c>a op b</c>: what the conformance takes on the right, and the
     /// function that serves it with its type in the receiver's terms.</summary>
     private readonly record struct ArithmeticCandidate(
-        LyrType Operand, LyrType Type, FunctionSymbol Implementation);
+        LyrType Operand, LyrType Type, FunctionSymbol Implementation,
+        IReadOnlyDictionary<GenericParamSymbol, LyrType>? Open = null);
 
     /// <summary>Everything the receiver's type could multiply (add, …) with, one entry per
     /// conformance to <paramref name="iface"/>.</summary>
     private IEnumerable<ArithmeticCandidate> ArithmeticCandidates(
-        LyrType receiver, TypeSymbol iface, string method)
+        LyrType receiver, TypeSymbol iface, string method, LyrType right)
     {
         // A TYPE PARAMETER carries its conformance in a constraint, and there is no implementation
         // to point at: the call goes to the interface member and monomorphization fills it in per
@@ -891,12 +896,12 @@ public sealed partial class TypeChecker
         if ((builtin is null ? TypeSymbolOf(receiver) : BuiltinSymbol(builtin)) is not { } ts) yield break;
         var ofInstance = receiver is GenericInstance gi ? SubstMap(gi) : EmptySubst;
 
-        foreach (var (instance, site, bound) in ConformancesTo(ts, iface, ofInstance, builtin))
+        foreach (var (instance, site, bound) in ConformancesTo(ts, iface, ofInstance, builtin, right))
         {
             // 'Add<Rhs = Self>' with its 'Out' answer: the one argument is the operand. Another
             // shape is a stdlib mismatch, not a program error; it matches nothing.
             if (instance is not GenericInstance { Arguments.Length: 1 } inst) continue;
-            var operandType = Substitute(inst.Arguments[0], SelfMap(iface, receiver));
+            var operandType = Substitute(Substitute(inst.Arguments[0], SelfMap(iface, receiver)), bound);
             if (ImplementationOf(ts, site, method, operandType, ofInstance) is not { } impl)
                 continue;
 
@@ -904,8 +909,13 @@ public sealed partial class TypeChecker
             // receiver binds: 'extend<T> W<T> :: [Add<T>]' answers a 'W<float32>' here, no 'W<T>'.
             var served = site is null && _comp.Extensions.BlockOf(impl) is { Generics.Length: > 0 } own
                 && BlockSubstitution(own, receiver) is { } ownBound ? Merge(bound, ownBound) : bound;
+            var block = site ?? _comp.Extensions.BlockOf(impl);
+            var open = block is { Generics.Length: > 0 }
+                ? OpenParametersOf(block).Where(served.ContainsKey).ToDictionary<GenericParamSymbol, GenericParamSymbol, LyrType>(
+                    p => p, p => served[p], ReferenceEqualityComparer.Instance)
+                : null;
             yield return new ArithmeticCandidate(
-                operandType, Substitute(FnTypeOf(impl), served), impl);
+                operandType, Substitute(FnTypeOf(impl), served), impl, open);
         }
     }
 
@@ -916,7 +926,8 @@ public sealed partial class TypeChecker
     /// point is that a type may name the same interface twice with different arguments.</para>
     /// </summary>
     private IEnumerable<(LyrType Instance, ExtensionBlock? Site, Dictionary<GenericParamSymbol, LyrType> Bound)> ConformancesTo(
-        TypeSymbol ts, TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> ofInstance, LyrType? builtin = null)
+        TypeSymbol ts, TypeSymbol iface, Dictionary<GenericParamSymbol, LyrType> ofInstance, LyrType? builtin = null,
+        LyrType? operand = null)
     {
         foreach (var node in DeclaredInterfaceNodes(ts))
             foreach (var instance in InstancesOfNode(node, ts, iface, ofInstance))
@@ -929,7 +940,10 @@ public sealed partial class TypeChecker
             var map = ofInstance;
             if (block.Generics.Length > 0)
             {
-                if (BlockSubstitution(block, builtin ?? Substitute(SelfType(ts), ofInstance)) is not { } blockMap) continue;
+                // A parameter only the conformance names is bound by the right operand, as a
+                // constraint's instance binds it (05 §13 rule 9).
+                var asked = operand is null ? null : new GenericInstance(iface, [operand]);
+                if (BlockSubstitution(block, builtin ?? Substitute(SelfType(ts), ofInstance), asked) is not { } blockMap) continue;
                 map = Merge(ofInstance, blockMap);
             }
             foreach (var node in block.Decl.Interfaces)
