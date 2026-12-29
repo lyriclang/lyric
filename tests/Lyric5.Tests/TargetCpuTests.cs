@@ -5,7 +5,7 @@ using static Lyric5.Tests.PackageFixture;
 namespace Lyric5.Tests;
 
 /// <summary>
-/// <c>targetCpu</c> (13 SC1, SM16): the CPU a build may assume. The baseline unless the profile or
+/// <c>targetCpu</c>: the CPU a build may assume. The baseline unless the profile or
 /// <c>--target-cpu</c> names another; what was built for one is never answered for another; and a
 /// program on a machine that lacks what it was built for says so before it runs.
 /// </summary>
@@ -44,7 +44,7 @@ public class TargetCpuTests
         var compiles = commands.Where(c => c.Contains(" -c ", StringComparison.Ordinal)).ToList();
         var check = Assert.Single(compiles, c => c.Contains("cpu-check-", StringComparison.Ordinal));
         Assert.Contains(CBuild.BaselineCpu + " ", check);
-        Assert.NotEmpty(compiles.Where(c => c != check));
+        Assert.Contains(compiles, c => c != check);
         Assert.All(compiles.Where(c => c != check), c => Assert.Contains(mcpu + " ", c));
         var links = commands.Where(c => !c.Contains(" -c ", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(links);
@@ -97,6 +97,8 @@ public class TargetCpuTests
     [InlineData("native", "aarch64-linux-gnu")]
     public void A_CPU_the_target_cannot_have_is_refused(string cpu, string target)
     {
+        // 'native' is refused for a target other than this machine's, which an AArch64 runner's own is
+        if (cpu == "native" && target == Target.Host.Triple) target = "x86_64-linux-gnu";
         foreach (var verb in new[] { "build", "check" })
         {
             var (exit, _, error) = Run(verb, "-C", AppPackage(), "--target-cpu", cpu, "--target", target, "--color", "never");
