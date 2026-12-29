@@ -586,7 +586,7 @@ public sealed class TypeResult
     /// <summary>The conformances a block on a shape or a blanket block gave a shape (05 §13 rules 6,
     /// 8), as the sema proved them: a value of the interface is made from the shape in a box.</summary>
     public IEnumerable<(LyrType Shape, TypeSymbol Iface, ExtensionBlock Block)> ShapeConformances =>
-        AllBlockConformances.Where(e => (e.Block.IsConstructorTarget || e.Block.IsBlanketTarget)
+        AllBlockConformances.Where(e => (e.Block.IsConstructorTarget || e.Block.IsBlanketTarget || e.Instance is SliceOf)
             && e.Instance is ArrayOf or SliceOf or InlineArrayOf or Optional or TupleOf or FnType
             && !TypeChecker.MentionsTypeParam(e.Instance));
 
