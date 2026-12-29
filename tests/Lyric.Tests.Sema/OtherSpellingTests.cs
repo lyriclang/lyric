@@ -51,6 +51,51 @@ public class OtherSpellingTests
     }
 
     [Theory]
+    [InlineData("fn f(a: int) -> int { return a; }", "LYR-PAR0016", ":")]
+    [InlineData("fn g(f: (int) -> int): int { return f(1); }", "LYR-PAR0011", "fn")]
+    [InlineData("fn f(a: bool) { let _ = a and a; }", "LYR-PAR0016", "&&")]
+    [InlineData("fn f(a: bool) { if (a or a) { } }", "LYR-PAR0016", "||")]
+    [InlineData("fn f(a: bool) { if (not a) { } }", "LYR-PAR0002", "!")]
+    [InlineData("struct C { pub static fn r(): int { return 1; } }\nfn f() { let _ = C::r(); }", "LYR-PAR0002", ".")]
+    public void Another_languages_spelling_is_one_message_with_Lyrics(string program, string code, string written)
+    {
+        var error = OnlyError(program);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(written, Written(error));
+    }
+
+    /// <summary>'!a == b' negates 'a', 'not a == b' elsewhere the comparison: the change is the
+    /// reader's to make.</summary>
+    [Fact]
+    public void A_not_before_a_comparison_waits_for_a_reader()
+    {
+        var error = OnlyError("fn f(a: bool, b: bool) { let _ = not a == b; }");
+        Assert.Equal(Applicability.NeedsReview, error.Notes!.Select(n => n.Fix).OfType<Replacement>().Single().Applicability);
+    }
+
+    /// <summary>The words stay names: a variable, a call, a value copied or unwrapped.</summary>
+    [Theory]
+    [InlineData("fn not(b: bool): bool { return !b; }\nfn f(and: bool, or: bool) { let _ = not(and) && or; }")]
+    [InlineData("struct P { x: int, }\nfn f() { let not = P { x = 0 }; let b = not with { x = 1 }; let _ = b; }")]
+    [InlineData("fn f(not: ?int) { let v = not!; let _ = v + not!; }")]
+    [InlineData("fn and(x: bool): bool { return x; }\nfn or(x: bool): bool { return x; }\nfn f(a: bool) { and(a); let _ = or(a) && and(a); }")]
+    [InlineData("fn f(and: bool, or: bool) { let _ = and && or; let _ = or || and; let _ = !and == or; }")]
+    [InlineData("fn f(not: int, or: int) { let _ = not + or; let _ = or - not; }")]
+    public void And_or_and_not_are_names_where_a_name_stands(string program)
+    {
+        var de = Check(program);
+        Assert.DoesNotContain(de.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    /// <summary>A body without braces stays one message: the 'or' behind ')' calls a function.</summary>
+    [Fact]
+    public void A_call_of_or_behind_a_condition_is_no_word_operator()
+    {
+        var error = OnlyError("fn or(x: bool) { }\nfn f(a: bool) { if (a) or(a); }");
+        Assert.Equal("LYR-PAR0017", error.Code);
+    }
+
+    [Theory]
     [InlineData("let size = 4; let b: int[size] = [0] * size;")]
     [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;")]
     public void A_name_as_an_array_length_is_one_message(string statement)

@@ -575,6 +575,18 @@ public sealed partial class Parser
         return ParseFunctionDecl(isPublic, start, spec: spec);
     }
 
+    /// <summary><c>fn f() -&gt; T</c>, another language's return type: said, and read as <c>: T</c>.
+    /// Always <c>true</c>: the type follows.</summary>
+    private bool ReportReturnArrow()
+    {
+        var before = _buffer.Previous.Span;
+        var arrow = _buffer.Advance().Span;
+        _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, arrow, "a function's return type stands behind ':', not '->'",
+            [DiagnosticNote.Suggest("write ':'",
+                new Replacement(new Span(arrow.File, before.End, arrow.End), ":", Applicability.Safe))]));
+        return true;
+    }
+
     private Decl ParseExternWithoutAbi(VisibilityWord isPublic, Span start, AttributeNode[] attributes)
     {
         var kw = _buffer.Advance().Span; // 'extern'
@@ -689,7 +701,7 @@ public sealed partial class Parser
         // The grouping leaves no node, so the declaration remembers it.
         var returnGrouped = false;
         TypeNode? returnType = null;
-        if (_buffer.Match(TokenKind.Colon))
+        if (_buffer.Check(TokenKind.Arrow) ? ReportReturnArrow() : _buffer.Match(TokenKind.Colon))
         {
             _groupedType = null;
             returnType = ParseType(allowThrows: false);

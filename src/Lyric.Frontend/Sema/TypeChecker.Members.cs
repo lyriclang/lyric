@@ -732,6 +732,13 @@ public sealed partial class TypeChecker
             ? DiagnosticNote.Suggest($"write 'import std.core {{ {name} }};'", write)
             : null;
 
+    /// <summary>The import a print function of <c>std.io</c> needs, which the preamble does not
+    /// bind: <c>println</c> is the first name a program of another language writes.</summary>
+    private DiagnosticNote? PrintImport(string name) =>
+        name is "println" or "print" or "eprintln" or "eprint" && ImportFix($"std.io {{ {name} }}") is { } write
+            ? DiagnosticNote.Suggest($"write 'import std.io {{ {name} }};'", write)
+            : null;
+
     private DiagnosticNote? ImportNote(string? module) =>
         module is not null && ImportFix(module) is { } write ? DiagnosticNote.Suggest($"write 'import {module};'", write) : null;
 
