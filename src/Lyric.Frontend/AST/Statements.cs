@@ -40,6 +40,24 @@ public sealed record BindingStmt(bool IsMutable, string Name, TypeNode? Type, Ex
     /// keyword — one LIFO list with the scope's other defers. <c>null</c> for a plain binding.</summary>
     public DeferStmt? Cleanup { get; init; }
 
+    /// <summary><c>const x = e;</c>: a value of the translation, never mutable. <see cref="KeywordSpan"/>
+    /// is the word <c>const</c>.</summary>
+    public bool IsConst { get; init; }
+
+    /// <summary>The number a constant of a module or a type folds to from the declarations alone,
+    /// filled in by every resolution anew; <c>null</c> where it is none. What a length of another
+    /// module can depend on.</summary>
+    public long? FoldedNumber { get; set; }
+
+    /// <summary>The site a <c>const</c>'s initializer is evaluated at, the same object each time it is
+    /// asked for: the evaluation is that of <c>comptime e</c>, which the program does not write.
+    /// <c>null</c> without an initializer.</summary>
+    public ComptimeExpr? ConstSite =>
+        !IsConst || Initializer is not { } initializer ? null
+        : ConstSites.GetValue(this, static b => new ComptimeExpr(b.Initializer!, b.Initializer!.Span));
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BindingStmt, ComptimeExpr> ConstSites = new();
+
     /// <summary>A local <c>fn</c>, which the parser writes as this
     /// binding: its type the function's, its initializer a lambda of the parameters and the body.
     /// The name is bound before the lambda is checked — the body calls itself — and a closure that

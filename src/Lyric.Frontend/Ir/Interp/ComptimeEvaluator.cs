@@ -40,13 +40,15 @@ public static class ComptimeEvaluator
         var sites = types.ComptimeSites;
         var values = new Dictionary<int, IrConstValue>();
         var failed = false;
+        var hoistedAt = SiteFunctions(hoisted);
+        var cycles = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < sites.Count; i++)
         {
             if (include is not null && !include(i)) continue;
+            if (types.IsPerInstanceSite(sites[i])) continue; // EvaluateInstances
             CompilerPosition.Check();
-            var name = ComptimeTable.FunctionName(i);
-            var index = hoisted.Functions.FindIndex(f => f.Name.EndsWith(name, StringComparison.Ordinal));
-            if (index < 0) throw new InternalCompilationException($"comptime: site {i} was not hoisted");
+            if (!hoistedAt.TryGetValue(ComptimeTable.FunctionName(i), out var index))
+                throw new InternalCompilationException($"comptime: site {i} was not hoisted");
             try
             {
                 interpreter.Refill(standard?.Invoke(i) == true ? DefaultBudget : null);
@@ -58,11 +60,62 @@ public static class ComptimeEvaluator
             }
             catch (ComptimeFailure failure)
             {
-                Report(diagnostics, failure, sites[i].Span);
                 failed = true;
+                if (failure.CycleOf is { } cycle ? cycles.Add(cycle) : !interpreter.SaidByAConstant(failure))
+                    Report(diagnostics, failure, sites[i].Span);
             }
         }
         return failed ? null : values;
+    }
+
+    /// <summary>The sites that are one per instance, evaluated once for each instance the hoisting
+    /// pass lowered; <c>null</c> where one was reported.</summary>
+    public static IReadOnlyDictionary<(int Site, string Instance), IrConstValue>? EvaluateInstances(IrModule hoisted,
+        TypeResult types, DiagnosticEngine diagnostics, IReadOnlyDictionary<(int Site, string Instance), FunctionId> requested,
+        long budget, bool overflowChecks, EmbedReader? embed = null, BuildFacts? build = null, bool quiet = false)
+    {
+        var values = new Dictionary<(int Site, string Instance), IrConstValue>();
+        if (requested.Count == 0) return values;
+        var interpreter = new Interpreter(hoisted, budget, overflowChecks, embed, build);
+        var hoistedAt = SiteFunctions(hoisted);
+        var failed = false;
+        var said = new HashSet<(int Site, string Message)>();
+        foreach (var (at, _) in requested.OrderBy(r => r.Key.Site).ThenBy(r => r.Key.Instance, StringComparer.Ordinal))
+        {
+            CompilerPosition.Check();
+            if (!hoistedAt.TryGetValue(ComptimeTable.FunctionName(at.Site, at.Instance), out var index))
+                throw new InternalCompilationException($"comptime: site {at.Site} of '{at.Instance}' was not hoisted");
+            try
+            {
+                interpreter.Refill(null);
+                values[at] = Constant(interpreter.Run(new FunctionId(index)), hoisted.Functions[index].ReturnType, hoisted);
+            }
+            catch (ComptimeFailure failure) when (quiet && failure.Code == "LYR-CT0002")
+            {
+                // the editor's budget, not the program's
+            }
+            catch (ComptimeFailure failure)
+            {
+                failed = true;
+                // one fault of the source, however many instances meet it
+                if (said.Add((at.Site, failure.Message))) Report(diagnostics, failure, types.ComptimeSites[at.Site].Span);
+            }
+        }
+        return failed ? null : values;
+    }
+
+    /// <summary>Where each site's function stands in <paramref name="hoisted"/>, by its name
+    /// (<see cref="ComptimeTable.FunctionName"/>): the module's name may stand before it.</summary>
+    private static Dictionary<string, int> SiteFunctions(IrModule hoisted)
+    {
+        var found = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < hoisted.Functions.Count; i++)
+        {
+            var name = hoisted.Functions[i].Name;
+            var at = name.LastIndexOf("<comptime:", StringComparison.Ordinal);
+            if (at >= 0 && name[^1] == '>') found.TryAdd(name[at..], i);
+        }
+        return found;
     }
 
     /// <summary>A site's value as the constant the real lowering writes.
@@ -115,11 +168,13 @@ public static class ComptimeEvaluator
             _ => failure.Message,
         };
         // a global is filled at its first access: then the stack holds its filling
-        if (failure.Trace.Any(t => t.Function.Contains("<global", StringComparison.Ordinal)))
+        if (failure.CycleOf is null && failure.Trace.Any(t => t.Function.Contains("<global", StringComparison.Ordinal)))
             message += " — while filling a global the evaluation reads";
         // The site's own function stands at the bottom and is the site: the frames above it are
         // where the evaluation went.
-        var frames = failure.Trace.Where(t => !t.Function.Contains("<comptime:", StringComparison.Ordinal)).ToList();
+        // A cycle's chain names its constants; the functions between them are the way through.
+        var frames = failure.Trace.Where(t => !t.Function.Contains("<comptime:", StringComparison.Ordinal)
+            && !(failure.CycleOf is not null && t.Function.StartsWith("<global:", StringComparison.Ordinal))).ToList();
         var notes = frames.Take(ShownFrames)
             .Select(t => new DiagnosticNote(t.At, $"in '{DemangleFunctionName(t.Function)}'"))
             .ToList();

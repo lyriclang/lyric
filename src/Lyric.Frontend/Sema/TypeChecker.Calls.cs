@@ -1970,6 +1970,8 @@ public sealed partial class TypeChecker
                 case ThisExpr: capturesThis = true; return;
                 case IdentifierExpr id:
                     if (_result.RefOf(id) is { } sym && sym is LocalSymbol or ParameterSymbol
+                        // a local constant is its value, nothing a closure holds
+                        && sym is not LocalSymbol { Declaration: BindingStmt { IsConst: true } }
                         && !DeclaredInside(sym) && seen.Add(sym))
                     {
                         // A place is the call's, and ends with it (03 §2.3a): nothing outlives the

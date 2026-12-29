@@ -40,6 +40,14 @@ public sealed class CompletionTests
 
     // ------------------------------------------------------------------ the four sources
 
+    [Theory]
+    [InlineData("const limit = 1;\nfn main(): int { return lim$; }\n")]
+    [InlineData("struct S { const limit = 1; }\nfn main(): int { return S.$; }\n")]
+    public void A_constant_is_offered(string program)
+    {
+        Assert.Contains("limit", Labels(program));
+    }
+
     [Fact]
     public void A_field_is_offered_on_an_instance()
     {

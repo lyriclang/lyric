@@ -127,6 +127,35 @@ public sealed class RenameTests : IDisposable
     }
 
     [Fact]
+    public void A_constant_rename_reaches_the_lengths_and_the_patterns_that_name_it()
+    {
+        var sizesText = "pub const side = 2;\npub struct Box { pub const wide = side; }\n";
+        var appText = "import app.sizes { side, Box };\n\n"
+            + "fn main(): int {\n    let x: int[side] = [1, 2];\n    let y: int[Box.wide] = [1, 2];\n"
+            + "    return match (x.length()) { Box.wide => y.length(), _ => side };\n}\n";
+        var sizes = Write("sizes.lyr", sizesText);
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, sizes);
+        var (edits, refusal) = RenameAt(result, sizes, sizesText.IndexOf("side", StringComparison.Ordinal) + 1, "edge");
+        Assert.Null(refusal);
+        AssertStillCompiles(Applied(result, edits!, "edge"), app, sizes);
+
+        result = Check(app, sizes);
+        var renamed = File.ReadAllText(sizes);
+        (edits, refusal) = RenameAt(result, sizes, renamed.IndexOf("wide", StringComparison.Ordinal) + 1, "across");
+        Assert.Null(refusal);
+        Assert.Equal(3, edits!.Count);
+        AssertStillCompiles(Applied(result, edits, "across"), app, sizes);
+
+        // the type stands before the constant in a length and in a pattern
+        result = Check(app, sizes);
+        (edits, refusal) = RenameAt(result, sizes, File.ReadAllText(sizes).IndexOf("Box", StringComparison.Ordinal) + 1, "Crate");
+        Assert.Null(refusal);
+        AssertStillCompiles(Applied(result, edits!, "Crate"), app, sizes);
+    }
+
+    [Fact]
     public void A_struct_rename_covers_annotation_initializer_and_import()
     {
         var shapesText = "pub struct Point { x: int, }\n";

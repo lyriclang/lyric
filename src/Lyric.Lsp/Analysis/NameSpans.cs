@@ -38,6 +38,7 @@ internal static class NameSpans
         FieldPattern fieldPattern => Valid(fieldPattern.NameSpan),
         BindingPattern binding => Valid(binding.Span),
         AttributeNode attribute => Valid(attribute.NameSpan),
+        ArrayType { LengthName: { } named } => Valid(named.PathSpans[^1]),
 
         _ => null,
     };
