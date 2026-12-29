@@ -9240,9 +9240,9 @@ lint = "prelude-shadowing"
 group = "correctness"
 level = "warn"
 area = "04-modules"
-summary = "A module declares or imports a name the prelude already gives every module (`assert`, `panic`, `Result`, `Test` …); the module's own wins in that module. The standard library itself is not warned."
+summary = "A module declares or imports a name the prelude already gives every module (`assert`, `panic`, `Result`, `Box` …); the module's own wins in that module. The standard library itself is not warned."
 explanation = '''
-Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of `assert(x)` takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned.
+Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of `assert(x)` takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned. Where the prelude's name is an attribute (`Test`, `Layout`, `Cold` …) and the module's own is none, nothing is said either: the two are never meant for each other. '@' with that name then names the module's own and is refused (LYR-SEM0065); import the attribute under another name to write it.
 
 Rename the declaration, or import it under another name.
 '''
