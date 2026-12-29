@@ -390,13 +390,13 @@ public static partial class Program
         return new BuildStatus.CompilerNote(compiler.Name, compiler.Version, compiler.Path, origin);
     }
 
-    /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that
-    /// there is none.</summary>
     /// <summary>A compiler that is there and could not be started: the system's reason, in place of
     /// "not found".</summary>
     private static void SayUnstarted(ProcessStartException why) => Say.Error(Console.Error, "LYR-BLD0001",
         $"{why.Message}\nif the machine is short of memory, compile fewer C units at once with '-j'");
 
+    /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that
+    /// there is none.</summary>
     private static CCompiler? CompilerFor(BuildProfile profile, Target? target = null, string? ccOverride = null)
     {
         if (TargetCpus.Refusal(profile.TargetCpu, target ?? Target.Host) is { } cannot)
