@@ -406,4 +406,21 @@ public sealed partial class CodeActionTests
             "interface Named { static let label: string; }\nstruct G<T> :: [Named] { v: T, }\nfn main(): void { }\n");
         Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
     }
+
+    // 'T[]' with 'T' an optional or a function type is an array OF it, not an optional or a function of an array
+    [Theory]
+    [InlineData("?int", "(?int)[]", "?(?int)", "(?int)")]
+    [InlineData("fn() -> int", "(fn() -> int)[]", "?(fn() -> int)", "(fn() -> int)")]
+    [InlineData("int", "int[]", "?int", "int")]
+    public async Task A_type_argument_keeps_its_own_type_beside_what_stands_around_it(
+        string argument, string array, string optional, string thrower)
+    {
+        var program = "interface All<T> { static let all: T[]; fn first(): ?T; fn each(xs: T[]): void; fn must(): T throws Error; }\n"
+            + $"struct S :: [All<{argument}>] {{ x: int, }}\nfn main(): void {{ }}\n";
+        var (after, _) = await Repaired(program, "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains($"static let all: {array} = panic", after);
+        Assert.Contains($"fn first(): {optional} {{", after);
+        Assert.Contains($"fn each(xs: {array}): void {{", after);
+        Assert.Contains($"fn must(): {thrower} throws Error {{", after);
+    }
 }
