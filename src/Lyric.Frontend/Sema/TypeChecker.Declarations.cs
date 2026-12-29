@@ -648,8 +648,8 @@ public sealed partial class TypeChecker
             if (!isCached)
             {
                 foreach (var (priorSite, priorTarget, priorInstance, priorIface, priorAt, _) in seen)
-                    if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
-                        && TypeFacts.Overlaps(priorIface, ifaceInstance))
+                    if (priorSite != site && ReferenceEquals(priorTarget, target)
+                        && TypeFacts.CanMeet((priorInstance, instance), (priorIface, ifaceInstance)))
                     {
                         _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, NodeSpan(node),
                             $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization")
@@ -783,12 +783,12 @@ public sealed partial class TypeChecker
     private bool Meets(ExtensionBlock a, LyrType aTarget, ExtensionBlock b, LyrType bTarget)
     {
         if (a.IsBlanketTarget && b.IsBlanketTarget) return true;
-        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.Overlaps(aTarget, bTarget);
+        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.CanMeet((aTarget, bTarget));
         var (blanket, shape) = a.IsBlanketTarget ? (a, bTarget) : (b, aTarget);
         if (BlockSubstitution(blanket, shape) is not null) return true;
         foreach (var other in _comp.Extensions.Blocks)
             if (IsShapeBlock(other) && other.Decl.Interfaces.Length > 0
-                && BlockTargetType(other) is var named && TypeFacts.Overlaps(named, shape)
+                && BlockTargetType(other) is var named && TypeFacts.CanMeet((named, shape))
                 && BlockSubstitution(blanket, named) is not null)
                 return true;
         return false;
