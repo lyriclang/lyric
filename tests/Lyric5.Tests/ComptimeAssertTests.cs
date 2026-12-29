@@ -120,6 +120,25 @@ public class ComptimeAssertTests
         Assert.Contains(expected, error);
     }
 
+    [Theory]
+    [InlineData("const on = true;\n\nfn main(): void {\n    comptime if (on) {\n        let _ = 1;\n    } else {\n        comptime assert(false, \"not this one\");\n    }\n}\n")]
+    [InlineData("const on = false;\n\nfn f<const N: int>(): void {\n    comptime if (on) {\n        comptime assert(N > 9, \"not this one\");\n    }\n}\n\nfn main(): void {\n    f<1>();\n}\n")]
+    [InlineData("import std.meta { isStruct };\n\nstruct S { x: int, }\n\nfn f<T>(): void {\n    comptime if (isStruct<T>()) {\n        comptime assert(true, \"a struct\");\n    } else {\n        let _ = 1;\n    }\n}\n\nfn g<T>(): void {\n    comptime if (isStruct<T>()) {\n        comptime assert(false, \"not this one\");\n    }\n}\n\nfn main(): void {\n    f<int>();\n    g<int>();\n}\n")]
+    [InlineData("import std.meta { isStruct };\n\nfn main(): void {\n    comptime if (isStruct<int>()) {\n        comptime assert(false, \"not this one\");\n    }\n}\n")]
+    public void A_condition_in_a_branch_that_is_not_chosen_says_nothing(string program)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", program));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 0, error);
+    }
+
+    [Theory]
+    [InlineData("const on = false;\n\nfn main(): void {\n    comptime if (on) {\n        let _ = 1;\n    } else {\n        comptime assert(false, \"this one\");\n    }\n}\n")]
+    [InlineData("const on = true;\n\nfn f<const N: int>(): void {\n    comptime if (on) {\n        comptime assert(N > 9, \"this one\");\n    }\n}\n\nfn main(): void {\n    f<1>();\n}\n")]
+    [InlineData("import std.meta { isStruct };\n\nfn g<T>(): void {\n    comptime if (isStruct<T>()) {\n        let _ = 1;\n    } else {\n        comptime assert(false, \"this one\");\n    }\n}\n\nfn main(): void {\n    g<int>();\n}\n")]
+    public void A_condition_in_the_chosen_branch_is_asked(string program)
+        => Assert.Contains("the assertion does not hold: this one", Refused(program));
+
     [Fact]
     public void An_import_used_by_a_condition_alone_is_used()
     {

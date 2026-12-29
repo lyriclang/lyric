@@ -271,11 +271,17 @@ public sealed partial class TypeChecker
         return type;
     }
 
+    /// <summary>More than zero in a branch of a <c>comptime if</c> that each instance chooses for
+    /// itself.</summary>
+    private int _underInstanceChoice;
+
     private void CheckComptimeAssert(ComptimeAssertStmt asserted, SymbolTable scope)
     {
         var site = asserted.Condition;
         var type = CheckComptime(site, scope, LyrType.Bool, mayBePerInstance: true);
         _result.SetType(site, type);
+        // under a branch an instance chooses, it is asked by the instances that choose it
+        if (_underInstanceChoice > 0) _result.MarkPerInstanceSite(site);
         if (!type.IsError) CheckAssignable(site.Inner, type, LyrType.Bool, site.Span);
     }
 
@@ -861,8 +867,11 @@ public sealed partial class TypeChecker
             _result.SetRewrite(cif, arm);
             return type;
         }
+        var perInstance = cif.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
+        _underInstanceChoice += perInstance;
         var thenType = CheckExpr(cif.Then, scope, expected);
         var elseType = CheckExpr(cif.Else, scope, expected ?? thenType);
+        _underInstanceChoice -= perInstance;
         if (!thenType.IsError && !elseType.IsError && !LyrType.Equal(thenType, elseType))
             return Report(cif.Span, "LYR-SEM0100",
                 $"the two arms of a 'comptime if' are one value: '{TypeFacts.Display(thenType)}' and '{TypeFacts.Display(elseType)}' differ");

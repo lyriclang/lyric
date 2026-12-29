@@ -1372,9 +1372,10 @@ internal sealed partial class TypeTable
             if (bound is TypeSymbol generic && (named.TypeArguments.Length > 0 || generic.Generics.Length > 0))
             {
                 var arguments = WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span);
+                var outer = _asking;
                 _asking = span;
                 var id = Intern(generic, arguments);
-                _asking = null;
+                _asking = outer;
                 return generic.Kind switch
                 {
                     TypeSymbolKind.Struct => new IrStructType(id),

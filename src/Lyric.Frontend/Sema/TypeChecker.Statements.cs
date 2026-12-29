@@ -806,6 +806,8 @@ public sealed partial class TypeChecker
         var (thenFacts, elseFacts) = NarrowingFacts(f.Condition);
 
         var before = new Dictionary<Symbol, LyrType>(_narrowed, ReferenceEqualityComparer.Instance);
+        var perInstance = f.Comptime && f.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
+        _underInstanceChoice += perInstance;
 
         Apply(thenFacts);
         CheckBlock(f.Then, scope);
@@ -822,6 +824,7 @@ public sealed partial class TypeChecker
             CheckStmt(f.Else, scope);
             afterElse = _narrowed;
         }
+        _underInstanceChoice -= perInstance;
 
         // 'AlwaysExits' rather than 'AlwaysReturns': for narrowing what counts is whether the code
         // after the 'if' is reached at all, and 'continue' leaves the block just as 'return' does.
