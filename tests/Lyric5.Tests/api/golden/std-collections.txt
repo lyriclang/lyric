@@ -59,9 +59,9 @@ pub fn std.collections.I.groupBy<K :: [Hashable], E :: [Error]>(key: fn(I.Item) 
 pub fn std.collections.I.partition<E :: [Error]>(p: fn(I.Item) -> bool throws E): (List<I.Item>, List<I.Item>) throws Join<I.Error, E>
 pub fn std.collections.I.sorted(): List<T> throws I.Error
 pub fn std.collections.I.sortedBy<E :: [Error]>(cmp: fn(I.Item, I.Item) -> Ordering throws E): List<I.Item> throws Join<I.Error, E>
-pub fn std.collections.I.toList(): List<I.Item> throws I.Error
-pub fn std.collections.I.toMap(): Map<K, V, DefaultHasher> throws I.Error
-pub fn std.collections.I.toSet(): Set<T> throws I.Error
+pub fn std.collections.I.toList(): List<I.Item> keep I.Item throws I.Error
+pub fn std.collections.I.toMap(): Map<K, V, DefaultHasher> keep I.Item throws I.Error
+pub fn std.collections.I.toSet(): Set<T> keep I.Item throws I.Error
 pub fn std.collections.I.windows(n: int): WindowsIter<I>
 pub class std.collections.List<T>
 std.collections.List :: AsSlice<T>
@@ -83,7 +83,7 @@ fn std.collections.List.debug(): string
 fn std.collections.List.debugTo(out: StringBuilder): void
 pub mut fn std.collections.List.dedup(): void
 fn std.collections.List.equals(o: List<T>): bool
-pub static fn std.collections.List.from<I :: [Iterator<Item = T>]>(items: I): List<T> throws I.Error
+pub static fn std.collections.List.from<I :: [Iterator<Item = T>]>(items: I): List<T> keep I.Item throws I.Error
 static fn std.collections.List.fromIter<I :: [Iterator<Item = T>]>(it: I): List<T> throws I.Error
 static fn std.collections.List.fromLiteral(items: T[]): List<T>
 pub fn std.collections.List.get(i: int): ?T

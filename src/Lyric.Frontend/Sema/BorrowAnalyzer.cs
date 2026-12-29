@@ -12,7 +12,7 @@ namespace Lyric.Sema;
 /// view of an array in the function's own frame is never taken at all (LYR-SEM0115, in every
 /// edition), so a returned view is a caller's or a managed one.
 ///
-/// <para>What it does not follow yet: a view through a type parameter or <c>keep I.Item</c>, a
+/// <para>What it does not follow yet: a view through a type parameter, a
 /// view declared in a block that ends before the variable holding it, an argument turned into an
 /// interface value, and lambdas' own parameters.</para>
 /// </summary>
@@ -24,6 +24,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private readonly Dictionary<Node, string> _locals = new(ReferenceEqualityComparer.Instance);
     private HashSet<Param> _borrowable = new(ReferenceEqualityComparer.Instance);
     private bool _thisBorrowed;
+    private Dictionary<FunctionDecl, ExtendDecl>? _blocks;
     private bool _reporting;
     private bool _changed;
 
@@ -165,6 +166,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Arguments(CallExpr call)
     {
         if (SymbolOf(call.Callee) is not FunctionSymbol { Declaration: FunctionDecl callee }) return;
+        KeptTypes(call, callee);
         if (callee.Keeps is { This: true } && call.Callee is MemberExpr receiver && OriginOf(receiver.Target) is { } held)
             Kept(receiver.Target, held, $"'{callee.Name}', which keeps its receiver");
         for (var i = 0; i < call.Arguments.Length; i++)
@@ -176,6 +178,59 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             if (parameter is { IsKept: true } && OriginOf(call.Arguments[i]) is { } origin)
                 Kept(call.Arguments[i], origin, $"the parameter 'keep {parameter.Name}' of '{callee.Name}'");
         }
+    }
+
+    /// <summary><c>keep T</c> and <c>keep I.Item</c>: the callee keeps values of that type, taken
+    /// from the source whose type is <c>T</c> or <c>I</c> — the receiver of a block's method, or the
+    /// argument of that type parameter. A managed source meets it, and so does a type that cannot
+    /// hold a view.</summary>
+    private void KeptTypes(CallExpr call, FunctionDecl callee)
+    {
+        foreach (var kept in callee.Keeps?.Types ?? [])
+        {
+            if (kept is not NamedType { Path: var path } || path.Length > 2) continue;
+            var index = Array.FindIndex(callee.Generics, g => g.Name == path[0]);
+            GenericParam? parameter;
+            Expr? source;
+            LyrType type;
+            if (index >= 0)
+            {
+                parameter = callee.Generics[index];
+                var at = Array.FindIndex(callee.Parameters, p => p.Type is NamedType { Path: [var named] } && named == path[0]);
+                source = at >= 0 && at < call.Arguments.Length ? call.Arguments[at] : null;
+                var arguments = types.TypeArgumentsOf(call);
+                type = index < arguments.Length ? arguments[index] : LyrType.Error;
+            }
+            else
+            {
+                parameter = BlockOf(callee)?.Generics.FirstOrDefault(g => g.Name == path[0]);
+                source = call.Callee is MemberExpr member ? member.Target : null;
+                type = source is null ? LyrType.Error : types.TypeOf(source);
+            }
+            if (parameter is null || source is null || OriginOf(source) is not { } origin) continue;
+            if (path.Length == 2)
+            {
+                if (Associated(parameter, path[1]) is not { } associated) continue;
+                type = TypeChecker.ResolveAssociated(type, associated, null, types);
+            }
+            if (mayHoldView(type)) Kept(source, origin, $"what '{callee.Name}' keeps of it, '{string.Join('.', path)}'");
+        }
+    }
+
+    private AssociatedTypeSymbol? Associated(GenericParam parameter, string name) => parameter.Constraints
+        .Select(c => binding.Resolve(c) is ImportBindingSymbol import ? import.Target : binding.Resolve(c))
+        .OfType<TypeSymbol>()
+        .Select(face => face.Members.LookupLocal(name))
+        .OfType<AssociatedTypeSymbol>()
+        .FirstOrDefault();
+
+    private ExtendDecl? BlockOf(FunctionDecl method)
+    {
+        _blocks ??= compilation.Modules
+            .SelectMany(module => compilation.AstOf(module).Declarations.OfType<ExtendDecl>())
+            .SelectMany(block => block.Methods.Select(m => (m, block)))
+            .ToDictionary(pair => pair.m, pair => pair.block, (IEqualityComparer<FunctionDecl>)ReferenceEqualityComparer.Instance);
+        return _blocks.GetValueOrDefault(method);
     }
 
     private void Kept(Expr value, string origin, string where)

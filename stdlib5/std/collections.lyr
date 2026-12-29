@@ -365,7 +365,7 @@ extend<T> List<T> {
     /// # Errors
     ///
     /// Throws what a pull of `items` throws.
-    pub static fn from<I :: [Iterator<Item = T>]>(items: I): List<T> throws I.Error {
+    pub static fn from<I :: [Iterator<Item = T>]>(items: I): List<T> keep I.Item throws I.Error {
         return try items.toList();
     }
 
@@ -1131,7 +1131,7 @@ extend<I :: [Iterator]> I {
     /// # Errors
     ///
     /// Throws what a pull of the iterator throws.
-    pub fn toList(): List<I.Item> throws I.Error {
+    pub fn toList(): List<I.Item> keep I.Item throws I.Error {
         var it = this;
         let out = List<I.Item>.withCapacity(it.sizeHint().0);
         var x = try it.next();
@@ -1320,7 +1320,7 @@ extend<I :: [Iterator<Item = (K, V)>], K :: [Hashable], V> I {
     /// # Errors
     ///
     /// Throws what a pull of the iterator throws.
-    pub fn toMap(): Map<K, V, DefaultHasher> throws I.Error {
+    pub fn toMap(): Map<K, V, DefaultHasher> keep I.Item throws I.Error {
         let out: Map<K, V, DefaultHasher> = try this.collect();
         return out;
     }
@@ -1888,7 +1888,7 @@ extend<I :: [Iterator<Item = T>], T :: [Hashable]> I {
     /// # Errors
     ///
     /// Throws what a pull of the iterator throws.
-    pub fn toSet(): Set<T> throws I.Error {
+    pub fn toSet(): Set<T> keep I.Item throws I.Error {
         let out: Set<T> = try this.collect();
         return out;
     }
