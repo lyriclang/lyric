@@ -329,6 +329,7 @@ public sealed partial class TypeChecker
             case BindingStmt bnd: CheckBinding(bnd, scope); break;
             case DestructuringStmt d: CheckDestructuring(d, scope); break;
             case LetPatternStmt lp: CheckLetPattern(lp, scope); break;
+            case ComptimeAssertStmt a: CheckComptimeAssert(a, scope); break;
             case IfStmt f: CheckIf(f, scope); break;
             case WhileStmt w: InLoop(new LoopContext(false, w.Label, null), () => CheckWhile(w, scope)); break;
             case DoWhileStmt d:

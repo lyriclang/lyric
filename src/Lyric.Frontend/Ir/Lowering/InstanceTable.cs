@@ -387,6 +387,49 @@ internal sealed partial class InstanceTable
             + "reference: the collector does not look there, and frees what it refers to", at)));
     }
 
+    /// <summary>What asked for the instance being lowered: the outermost call, and the instances
+    /// from there to this one.</summary>
+    public (Core.Span? At, IReadOnlyList<string> Chain) Requirement()
+    {
+        if (_current < 0) return (null, []);
+        var chain = new List<string>();
+        var outer = _current;
+        for (var at = _current; at >= 0; at = _pending[at].Parent)
+        {
+            chain.Add(_pending[at].Name);
+            outer = at;
+        }
+        chain.Reverse();
+        return (_pending[outer].Asked, chain.Select(Shorten).ToList());
+    }
+
+    private readonly HashSet<string> _assertedTypes = new(StringComparer.Ordinal);
+
+    /// <summary>An instance of a type whose body asserts: its conditions are lowered as a body of
+    /// their own, under the instance's arguments, so that they are asked whether or not a method of
+    /// the type is called.</summary>
+    public void RequireTypeAsserts(TypeSymbol symbol, IReadOnlyList<LyrType> arguments, Core.Span span)
+    {
+        var asserts = symbol.Declaration switch
+        {
+            StructDecl s => s.Members.OfType<ComptimeAssertDecl>().ToArray(),
+            ClassDecl c => c.Members.OfType<ComptimeAssertDecl>().ToArray(),
+            EnumDecl e => e.Asserts,
+            _ => [],
+        };
+        if (asserts.Length == 0 || arguments.Count != symbol.Generics.Length) return;
+        var name = InstanceNames.Of(new GenericInstance(symbol, arguments.ToArray()), _compilation!);
+        if (!_assertedTypes.Add(name)) return;
+
+        var substitution = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < symbol.Generics.Length; i++) substitution[symbol.Generics[i]] = arguments[i];
+        var body = new Block(asserts.Select(a => (Stmt)a.Assert).ToArray(), asserts[0].Span);
+        var decl = new FunctionDecl(Visibility: VisibilityWord.Pub, IsMut: false, IsStatic: false, Name: name,
+            Generics: [], Parameters: [], ReturnType: null, Throws: null, Body: body, Span: asserts[0].Span)
+            { NameSpan = asserts[0].Span };
+        Add(new Pending(decl, name, _ids.Next(), null, substitution), span);
+    }
+
     /// <summary>A request, chained to the instance whose body asks for it.</summary>
     private void Add(Pending request, Core.Span asked) =>
         _pending.Add(request with

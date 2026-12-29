@@ -266,7 +266,7 @@ public static class SourceCompiler
         // it, and the real lowering writes each site's value as a constant.
         types.SourcePlace = SourcePlaceFor(sources, options);
         ComptimeTable? comptime;
-        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count && !types.HasPerInstanceSites)
         {
             comptime = stdSnapshot.Comptime;
             if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
@@ -445,10 +445,44 @@ public static class SourceCompiler
         if (instances is null) return false;
         var values = new Dictionary<int, IrConstValue>(rest);
         foreach (var (site, value) in chosen) values[site] = value;
+        ReportFailedAsserts(types, diagnostics, values, instances, hoisting.Required);
+        if (diagnostics.HasErrors) return false;
         InactiveUses.Check(compilation, binding, types, diagnostics, inactive, values);
         if (diagnostics.HasErrors) return false;
         comptime = new ComptimeTable { Values = values, InstanceValues = instances, Inactive = inactive, Skipped = hoisting.Skipped };
         return true;
+    }
+
+    /// <summary>A <c>comptime assert</c> whose condition came to <c>false</c>: said where the
+    /// instance was asked for, the condition's place beside it.</summary>
+    private static void ReportFailedAsserts(TypeResult types, DiagnosticEngine diagnostics,
+        IReadOnlyDictionary<int, IrConstValue> values,
+        IReadOnlyDictionary<(int Site, string Instance), IrConstValue> instances,
+        IReadOnlyDictionary<(int Site, string Instance), Requirement> required)
+    {
+        for (var i = 0; i < types.ComptimeSites.Count; i++)
+        {
+            var site = types.ComptimeSites[i];
+            if (site.AssertText is not { } text) continue;
+            var said = text.Length == 0 ? "" : $": {text}";
+            if (!types.IsPerInstanceSite(site))
+            {
+                if (values.TryGetValue(i, out var value) && value is BoolConst { Value: false })
+                    diagnostics.Report("LYR-CT0008", Severity.Error, site.Span, $"the assertion does not hold{said}");
+                continue;
+            }
+
+            foreach (var (at, asked) in required.Where(r => r.Key.Site == i).OrderBy(r => r.Key.Instance, StringComparer.Ordinal))
+            {
+                if (!instances.TryGetValue(at, out var value) || value is not BoolConst { Value: false }) continue;
+                var with = asked.Values.Length == 0 ? "" : $" (with {asked.Values})";
+                var notes = new List<DiagnosticNote> { new(site.Span, "the condition stands here") };
+                if (asked.Chain.Count > 1)
+                    notes.Add(new(asked.At ?? site.Span, "asked for through " + string.Join(" → ", asked.Chain)));
+                diagnostics.Report(new Diagnostic("LYR-CT0008", Severity.Error, asked.At ?? site.Span,
+                    $"the assertion does not hold{said}{with}", [.. notes]));
+            }
+        }
     }
 
     /// <summary>A computed length was taken from a program that did not know it: the constant has
@@ -839,7 +873,7 @@ public static class SourceCompiler
             types.SourcePlace = SourcePlaceFor(sources, options);
             ComptimeTable? comptime;
             var evaluated = true;
-            if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+            if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count && !types.HasPerInstanceSites)
             {
                 comptime = stdSnapshot.Comptime;
                 if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)

@@ -648,6 +648,34 @@ internal sealed partial class TypeTable
             $"'{_defs[enumId.Value].Name}' has no variant '{variantName}'", span);
     }
 
+    private Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span>? _asserted;
+
+    /// <summary>The instances interned before anyone listened.</summary>
+    private readonly List<(TypeSymbol, IReadOnlyList<LyrType>, Core.Span)> _untold = [];
+
+    /// <summary>Where the type being resolved stands, for the instances it interns.</summary>
+    private Core.Span? _asking;
+
+    /// <summary>Told of every generic instance the hoisting pass interns, and where it was asked
+    /// for: the conditions of a type's body are asked for each.</summary>
+    public Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span> AssertedInstance
+    {
+        set
+        {
+            _asserted = value;
+            foreach (var (symbol, arguments, at) in _untold) value(symbol, arguments, at);
+            _untold.Clear();
+        }
+    }
+
+    private void Told(TypeSymbol symbol, IReadOnlyList<LyrType> arguments)
+    {
+        if (Comptime is not { Hoist: true }) return;
+        var at = _asking ?? SpanOf(symbol);
+        if (_asserted is null) _untold.Add((symbol, arguments.ToArray(), at));
+        else _asserted(symbol, arguments.ToArray(), at);
+    }
+
     public TypeId Intern(TypeSymbol symbol) => Intern(symbol, []);
 
     /// <summary>
@@ -672,6 +700,7 @@ internal sealed partial class TypeTable
             // name leaves its own module out, which the entry carries beside it.
             var key = InstanceNames.Of(new GenericInstance(symbol, typeArguments.ToArray()), Compilation);
             if (_instances.TryGetValue(key, out var known)) return known;
+            Told(symbol, typeArguments);
             var instanceName = InstanceNames.Entry(symbol, typeArguments, Compilation);
 
             var mapping = new Dictionary<string, LyrType>(StringComparer.Ordinal);
@@ -1342,7 +1371,10 @@ internal sealed partial class TypeTable
             // instance ('Box<T>' in 'Pair<T>').
             if (bound is TypeSymbol generic && (named.TypeArguments.Length > 0 || generic.Generics.Length > 0))
             {
-                var id = Intern(generic, WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span));
+                var arguments = WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span);
+                _asking = span;
+                var id = Intern(generic, arguments);
+                _asking = null;
                 return generic.Kind switch
                 {
                     TypeSymbolKind.Struct => new IrStructType(id),
@@ -1394,7 +1426,10 @@ internal sealed partial class TypeTable
         // A value of an interface with its associated types fixed: an entry of its own.
         if (instance.Definition.Kind == TypeSymbolKind.Interface && instance.Fixations is { Length: > 0 })
             return new IrInterfaceType(InternFixedInterface(instance, span));
+        var outer = _asking;
+        _asking = span;
         var id = Intern(instance.Definition, instance.Arguments);
+        _asking = outer;
         return instance.Definition.Kind switch
         {
             TypeSymbolKind.Struct => new IrStructType(id),

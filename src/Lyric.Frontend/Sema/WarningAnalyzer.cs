@@ -1343,6 +1343,7 @@ internal sealed partial class WarningAnalyzer
             case TailExprStmt tail: WalkExpr(tail.Expr); break;
             case ReturnStmt { Value: { } v }: WalkExpr(v); break;
             case BreakStmt { Value: { } bv }: WalkExpr(bv); break;
+            case ComptimeAssertStmt a: WalkExpr(a.Condition); break;
             case YieldStmt { Value: { } v }: WalkExpr(v); break;
             case ThrowStmt t: WalkExpr(t.Value); break;
             case DeferStmt de: WalkStmt(de.Body); break;

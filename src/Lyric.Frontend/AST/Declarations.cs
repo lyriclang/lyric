@@ -259,6 +259,9 @@ public sealed record ExternBlock(VisibilityWord Visibility, Span Span) : Node(Sp
 /// <c>Type.NAME</c>; syntactically the same binding as a module <c>let</c>.</summary>
 /// <remarks>The name is the wrapped binding's. A symbol declares from THIS node rather than from the
 /// binding inside it, so the two spans have to be reachable from here as well.</remarks>
+/// <summary>A <c>comptime assert</c> among a module's declarations or a type's members.</summary>
+public sealed record ComptimeAssertDecl(ComptimeAssertStmt Assert, Span Span) : Decl(Span);
+
 public sealed record StaticBindingDecl(VisibilityWord Visibility, BindingStmt Binding, Span Span) : Decl(Span), INamedDecl
 {
     public bool IsPublic => Visibility == VisibilityWord.Pub;
@@ -329,6 +332,9 @@ public sealed record ClassDecl(VisibilityWord Visibility, string Name, GenericPa
 
 public sealed record EnumDecl(VisibilityWord Visibility, string Name, GenericParam[] Generics, TypeNode[] Interfaces, EnumVariant[] Variants, FunctionDecl[] Methods, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The body's <c>comptime assert</c>s.</summary>
+    public ComptimeAssertDecl[] Asserts { get; init; } = [];
+
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are
     /// joined by <c>&amp;</c>.</summary>

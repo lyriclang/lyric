@@ -418,6 +418,7 @@ public static class ModuleLowerer
         var nextId = new FunctionIds(pending.Count);
         var coroutines = new CoroutineTable(nextId);
         var instances = new InstanceTable(nextId, compilation, maxInstances);
+        typeTable.AssertedInstance = instances.RequireTypeAsserts;
         var lambdas = new LambdaTable(nextId);
         var extensions = new ExtensionTable(nextId, compilation.Extensions);
         typeTable.Extensions = extensions;

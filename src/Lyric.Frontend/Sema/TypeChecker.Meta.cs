@@ -173,7 +173,7 @@ public sealed partial class TypeChecker
         // A question to std.meta is a constant of the type it asks about, which in
         // a generic body is known per instance: the lowering answers it there. No site — a site is
         // evaluated once.
-        if (ct.Inner is CallExpr asked && IsMetaQuery(TargetSymbol(asked.Callee)))
+        if (ct.AssertText is null && ct.Inner is CallExpr asked && IsMetaQuery(TargetSymbol(asked.Callee)))
         {
             _result.MarkMetaSite(ct);
             return type;
@@ -269,6 +269,14 @@ public sealed partial class TypeChecker
         // reported its error twice
         if (pure && !_result.ComptimeSites.Contains(ct)) _result.ComptimeSites.Add(ct);
         return type;
+    }
+
+    private void CheckComptimeAssert(ComptimeAssertStmt asserted, SymbolTable scope)
+    {
+        var site = asserted.Condition;
+        var type = CheckComptime(site, scope, LyrType.Bool, mayBePerInstance: true);
+        _result.SetType(site, type);
+        if (!type.IsError) CheckAssignable(site.Inner, type, LyrType.Bool, site.Span);
     }
 
     /// <summary>The name a place is reached through: <c>t</c> of <c>t[i].x</c>.</summary>
