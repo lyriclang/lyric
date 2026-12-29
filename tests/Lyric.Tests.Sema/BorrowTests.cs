@@ -25,7 +25,7 @@ public class BorrowTests
     [InlineData("var last: ?Slice<int> = null;\nfn f(xs: Slice<int>): void { last = xs; }")]
     [InlineData("fn f(xs: Slice<int>, into: Slice<int>[]): void { into[0] = xs; }")]
     [InlineData("fn f(xs: Slice<int>): Slice<int>[] { return [xs]; }")]
-    [InlineData("interface Sized { fn size(): int; }\nextend<T> Slice<T> :: Sized { fn size(): int { return this.length(); } }\nfn f(xs: Slice<int>): void { let s: Sized = xs; }")]
+    [InlineData("interface Sized { fn size(): int; }\nstruct Window { var items: Slice<int>, }\nextend Window :: Sized { fn size(): int { return this.items.length(); } }\nfn f(xs: Slice<int>): void { let s: Sized = Window { items = xs }; }")]
     [InlineData("fn hold(keep xs: Slice<int>): void { }\nfn f(xs: Slice<int>): void { hold(xs); }")]
     public void A_borrowed_view_that_would_be_kept_is_refused_from_5_4(string source)
     {
