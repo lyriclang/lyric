@@ -12362,3 +12362,33 @@ fn main(): void {
     let _ = buffer[0];
 }
 '''
+
+[LYR-SEM0245]
+title = "a value parameter used wrongly"
+severity = "error"
+area = "03-types"
+summary = "A value parameter takes a value and a type parameter a type."
+explanation = '''
+A value parameter, 'const N: int', stands for a number: its argument is a number, a 'const' or
+another value parameter, and it is no type. A type parameter takes a type. A value parameter that
+is the length of an inline array takes a positive number.
+'''
+wrong = '''
+struct Ring<const N: int> {
+    items: int[N],
+}
+
+fn main(): void {
+    let _: ?Ring<int> = null;
+}
+'''
+right = '''
+struct Ring<const N: int> {
+    items: int[N],
+}
+
+fn main(): void {
+    let _: ?Ring<4> = null;
+}
+'''
+

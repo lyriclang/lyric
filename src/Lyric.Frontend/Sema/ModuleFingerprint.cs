@@ -174,7 +174,10 @@ public static class ModuleFingerprint
             _binding = binding;
             _types = types;
             _f = factors;
+            _lengths = new(types.LengthsFoundIn(module).OfType<Node>(), ReferenceEqualityComparer.Instance);
         }
+
+        private readonly HashSet<Node> _lengths;
 
         public override string ToString() => _sb.ToString();
 
@@ -344,7 +347,7 @@ public static class ModuleFingerprint
 
         private string GenericsText(GenericParam[] generics) =>
             !Has(FingerprintFactors.Generics) || generics.Length == 0 ? ""
-            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
+            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.ValueType is { } vt ? ": const " + Type(vt) : "") + (_lengths.Contains(g) ? " length" : "") + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
 
         private void Attributes(AttributeNode[] attributes, string at)
         {
@@ -375,9 +378,10 @@ public static class ModuleFingerprint
         private string Type(TypeNode node) => node switch
         {
             NamedType n => NamedTypeText(n),
+            ValueTypeNode n => Structure(n.Value),
             NullableType n => "?" + Type(n.Inner),
             PointerType n => (n.Mutable ? "*mut " : "*") + Type(n.Inner),
-            ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
+            ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : n.LengthName is { } name ? $"[{string.Join('.', name.Path)}]" : "[]"),
             ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",
             TupleType n => "(" + string.Join(", ", n.Elements.Select((e, i) => (n.Labels?[i] is { } l ? l + ": " : "") + Type(e))) + ")",
             FunctionType n => (n.Abi is { } abi ? $"extern \"{abi}\" " : "") + "fn(" + string.Join(", ", n.Parameters.Select((p, i) => (i < n.Places.Length && n.Places[i] ? "&" : "") + Type(p))) + ") -> " + Type(n.ReturnType)
