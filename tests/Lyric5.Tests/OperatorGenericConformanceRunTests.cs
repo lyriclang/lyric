@@ -144,4 +144,46 @@ public sealed class OperatorGenericConformanceRunTests
 
         Assert.Equal("12.0 6.0 16.0 12.0 15.0\n6.0 6.0\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    // a type's own list serves two operands, a block a third: a bound says which one it means
+    [Fact]
+    public void A_bound_calls_the_method_of_its_operand_among_the_own_list_and_a_block()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.core { Add };
+            import std.io { println };
+
+            struct V :: Add<int> & Add<string> {
+                n: int,
+                type Out = V;
+                fn add(rhs: int): V { return V { n = this.n + rhs }; }
+                fn add(rhs: string): V { return V { n = this.n * 100 + rhs.length() }; }
+            }
+
+            struct U :: Add<int> & Add<string> {
+                n: int,
+                type Out = U;
+                fn add(rhs: int): U { return U { n = this.n + rhs }; }
+                fn add(rhs: string): U { return U { n = this.n * 100 + rhs.length() }; }
+            }
+            extend U :: [Add<bool>] {
+                type Out = U;
+                fn add(rhs: bool): U { return U { n = -this.n }; }
+            }
+
+            fn byInt<T :: [Add<int, Out = T>]>(a: T): T { return a + 1; }
+            fn byText<T :: [Add<string, Out = T>]>(a: T): T { return a + "xy"; }
+            fn byFlag<T :: [Add<bool, Out = T>]>(a: T): T { return a + true; }
+
+            fn main(): void {
+                let v = V { n = 1 };
+                let u = U { n = 2 };
+                println(f"{byInt(v).n} {byText(v).n}");
+                println(f"{byInt(u).n} {byText(u).n} {byFlag(u).n}");
+                println(f"{(v + 1).n} {(v + "xy").n} {(u + 1).n} {(u + "xy").n} {(u + true).n}");
+            }
+            """));
+
+        Assert.Equal("2 102\n3 202 -2\n2 102 3 202 -2\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
 }
