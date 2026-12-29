@@ -183,6 +183,8 @@ public sealed class RefactorVariableTests : IAsyncLifetime
             Head + "fn risky(n: int): int throws { return n; }\n\nfn main(): void throws {\n    let r = try ‹risky(2)› + 1;\n    println(f\"{r}\");\n}\n", "try"),
         new("not exactly one expression",
             Head + "fn main(): void {\n    let a = 3;\n    let r = ‹a + 1› * 2;\n    println(f\"{r}\");\n}\n", "exactly one expression"),
+        new("the initializer of a const",
+            Head + "fn main(): void {\n    const a = ‹2 * 3› + 1;\n    println(f\"{a}\");\n}\n", "const"),
         new("a global initializer",
             Head + "let base = ‹2 * 3›;\n\nfn main(): void {\n    println(f\"{base}\");\n}\n", "statement"),
     ];
@@ -300,6 +302,7 @@ public sealed class RefactorVariableTests : IAsyncLifetime
     private static readonly Refused[] InlineRefused =
     [
         new("a var", Head + "fn main(): void {\n    var §n = 1;\n    println(f\"{n}\");\n}\n", "var"),
+        new("a const", Head + "fn main(): void {\n    const §n = 1;\n    println(f\"{n}\");\n}\n", "const"),
         new("never used", Head + "fn main(): void {\n    let §n = 1;\n}\n", "never used"),
         new("destructured",
             Head + "fn main(): void {\n    let (§a, b) = (1, 2);\n    println(f\"{a} {b}\");\n}\n", "pattern"),

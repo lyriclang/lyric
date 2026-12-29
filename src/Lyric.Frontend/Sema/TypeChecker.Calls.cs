@@ -1240,7 +1240,7 @@ public sealed partial class TypeChecker
         Optional o => MentionsTypeParam(o.Inner),
         ArrayOf a => MentionsTypeParam(a.Element),
         SliceOf s => MentionsTypeParam(s.Element),
-        InlineArrayOf ia => MentionsTypeParam(ia.Element),
+        InlineArrayOf ia => ia.Param is not null || MentionsTypeParam(ia.Element),
         CoroutineOf c => MentionsTypeParam(c.Yield) || MentionsTypeParam(c.Result),
         ThrownSet set => set.Members.Any(MentionsTypeParam),
         TupleOf t => t.Elements.Any(MentionsTypeParam),
@@ -1944,7 +1944,7 @@ public sealed partial class TypeChecker
         Optional o => ContainsTypeParam(o.Inner),
         ArrayOf a => ContainsTypeParam(a.Element),
         SliceOf s => ContainsTypeParam(s.Element),
-        InlineArrayOf ia => ContainsTypeParam(ia.Element),
+        InlineArrayOf ia => ia.Param is not null || ContainsTypeParam(ia.Element),
         TupleOf tu => tu.Elements.Any(ContainsTypeParam),
         FnType f => ContainsTypeParam(f.Return) || f.Parameters.Any(ContainsTypeParam) || f.Throws.Any(ContainsTypeParam),
         GenericInstance gi => gi.Arguments.Any(ContainsTypeParam),
@@ -1970,6 +1970,8 @@ public sealed partial class TypeChecker
                 case ThisExpr: capturesThis = true; return;
                 case IdentifierExpr id:
                     if (_result.RefOf(id) is { } sym && sym is LocalSymbol or ParameterSymbol
+                        // a local constant is its value, nothing a closure holds
+                        && sym is not LocalSymbol { Declaration: BindingStmt { IsConst: true } }
                         && !DeclaredInside(sym) && seen.Add(sym))
                     {
                         // A place is the call's, and ends with it (03 §2.3a): nothing outlives the

@@ -451,6 +451,13 @@ public sealed partial class TypeChecker
             CheckAssignable(bnd.Initializer, CheckExpr(bnd.Initializer, scope, fnType), fnType, bnd.Span);
             return;
         }
+        // a local constant: a value of the translation, bound like a 'let'
+        if (bnd.IsConst)
+        {
+            DeclareLocal(new LocalSymbol(bnd.Name, CheckConstantBinding(bnd, scope, ofBlock: true), false, bnd), bnd, scope);
+            return;
+        }
+
         var declared = bnd.Type is not null ? ValueTypeAt(ResolveType(bnd.Type, scope), bnd.Type.Span) : null;
         var quiet = _de.ErrorCount;
         var initT = bnd.Initializer is not null ? CheckExpr(bnd.Initializer, scope, declared) : null;

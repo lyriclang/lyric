@@ -82,6 +82,7 @@ public static class NodeFinder
     {
         StructInitExpr init => init.PathSpans,
         VariantPattern pattern => pattern.PathSpans,
+        ArrayType { LengthName: { } named } => named.PathSpans,
         _ => [],
     };
 
@@ -130,9 +131,21 @@ public static class NodeFinder
             && index == (WrittenThroughAlias(model, node) ? spans.Length - 1 : spans.Length - 2))
             return alias;
         if (index != spans.Length - 2) return null;
+        if ((model.Types.RefOf(node) ?? model.Binding.Resolve(node)) is GlobalSymbol constant)
+            return TypeOfConstant(model, constant);
         return (model.Types.RefOf(node) ?? model.Binding.Resolve(node)) is EnumVariantSymbol variant
             ? EnumOf(model, variant)
             : null;
+    }
+
+    /// <summary>The type a constant is a member of, or <c>null</c> for one of a module.</summary>
+    private static TypeSymbol? TypeOfConstant(SemanticModel model, GlobalSymbol constant)
+    {
+        foreach (var module in model.Compilation.Modules)
+            foreach (var symbol in module.Members.Symbols)
+                if (symbol is TypeSymbol type && ReferenceEquals(type.Members.LookupLocal(constant.Name), constant))
+                    return type;
+        return null;
     }
 
     /// <summary>The enum that declares a variant.</summary>

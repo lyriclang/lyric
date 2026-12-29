@@ -27,7 +27,13 @@ public sealed class ComptimeFailure : Exception
     }
 
     /// <summary>The same failure with the trace it has now — kept where it is met again.</summary>
-    internal ComptimeFailure Copy() => new(Code, RuntimeCode, Message) { Trace = [.. Trace] };
+    internal ComptimeFailure Copy() => new(Code, RuntimeCode, Message) { Trace = [.. Trace], CycleOf = CycleOf };
+
+    /// <summary>For constants that depend on one another: which, so that a cycle is said once.</summary>
+    public string? CycleOf { get; private init; }
+
+    public static ComptimeFailure Cycle(string message, string members) =>
+        new("LYR-SEM0242", null, message) { CycleOf = members };
 
     public static ComptimeFailure Panic(string runtimeCode, string message) => new("LYR-CT0001", runtimeCode, message);
     public static ComptimeFailure Budget(long budget) =>

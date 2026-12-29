@@ -112,6 +112,14 @@ public sealed class GenericParamSymbol : Symbol
 
     public TypeNode[] Constraints { get; internal set; }
 
+    /// <summary>The type of a value parameter, <c>const N: int</c>; <c>null</c> for a type
+    /// parameter.</summary>
+    public TypeNode? ValueType => (Declaration as GenericParam)?.ValueType;
+
+    /// <summary>Whether the value parameter is written as the length of an inline array, and so
+    /// takes only a positive number.</summary>
+    public bool UsedAsLength { get; internal set; }
+
     public GenericParamSymbol(string name, TypeNode[] constraints, Node? declaration) : base(name, declaration)
         => Constraints = constraints;
 }

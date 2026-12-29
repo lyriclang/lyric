@@ -199,7 +199,10 @@ public static class TypeFacts
             case ArrayOf pa when actual is ArrayOf aa: return Match(pa.Element, aa.Element, map);
             case SliceOf ps when actual is SliceOf sa: return Match(ps.Element, sa.Element, map);
             // An inline array of the same length (the blocks synthesized per length).
-            case InlineArrayOf pi when actual is InlineArrayOf ai && pi.Length == ai.Length:
+            case InlineArrayOf { Param: { } lengthParam } sized when actual is InlineArrayOf { Param: null } concrete:
+                map[lengthParam] = new ValueArg(concrete.Length);
+                return Match(sized.Element, concrete.Element, map);
+            case InlineArrayOf pi when actual is InlineArrayOf ai && pi.Length == ai.Length && ReferenceEquals(pi.Param, ai.Param):
                 return Match(pi.Element, ai.Element, map);
             case Optional po when actual is Optional ao: return Match(po.Inner, ao.Inner, map);
             case TupleOf pt when actual is TupleOf at && pt.Elements.Length == at.Elements.Length:
@@ -259,7 +262,7 @@ public static class TypeFacts
                 && g.Arguments.Length == h.Arguments.Length && All(g.Arguments, h.Arguments),
             (ArrayOf g, ArrayOf h) => Unify(g.Element, h.Element, bound),
             (SliceOf g, SliceOf h) => Unify(g.Element, h.Element, bound),
-            (InlineArrayOf g, InlineArrayOf h) => g.Length == h.Length && Unify(g.Element, h.Element, bound),
+            (InlineArrayOf g, InlineArrayOf h) => Unify(LengthOf(g), LengthOf(h), bound) && Unify(g.Element, h.Element, bound),
             (Optional g, Optional h) => Unify(g.Inner, h.Inner, bound),
             (TupleOf g, TupleOf h) => g.Elements.Length == h.Elements.Length && All(g.Elements, h.Elements),
             (FnType g, FnType h) => g.Parameters.Length == h.Parameters.Length && g.Throws.Length == h.Throws.Length
@@ -273,11 +276,15 @@ public static class TypeFacts
     // arms or by equality; two of them that differ in form never meet.
     private static bool MayHideAParameter(LyrType type) => type switch
     {
-        PrimitiveType or NamedRef or StringViewType or NeverType or NullType => false,
+        PrimitiveType or NamedRef or StringViewType or NeverType or NullType or ValueArg => false,
         GenericInstance or ArrayOf or SliceOf or InlineArrayOf or Optional or TupleOf or FnType or CoroutineOf => false,
         ThrownSet set => set.Members.Any(member => member is not (PrimitiveType or NamedRef or StringViewType)),
         _ => true,
     };
+
+    // a length is an argument like any other: a value parameter or the number
+    private static LyrType LengthOf(InlineArrayOf array) =>
+        array.Param is { } param ? new TypeParamType(param) : new ValueArg(array.Length);
 
     private static bool Holds(LyrType type, GenericParamSymbol param, Dictionary<GenericParamSymbol, LyrType> bound)
     {
@@ -289,7 +296,7 @@ public static class TypeFacts
             GenericInstance g => Any(g.Arguments),
             ArrayOf a => Holds(a.Element, param, bound),
             SliceOf s => Holds(s.Element, param, bound),
-            InlineArrayOf i => Holds(i.Element, param, bound),
+            InlineArrayOf i => Holds(i.Element, param, bound) || Holds(LengthOf(i), param, bound),
             Optional o => Holds(o.Inner, param, bound),
             TupleOf t => Any(t.Elements),
             FnType f => Any(f.Parameters) || Holds(f.Return, param, bound),
@@ -378,7 +385,9 @@ public static class TypeFacts
             case SliceOf s: return "Slice<" + Render(s.Element, name) + ">";
             case StringViewType: return "StringView";
             case InlineArrayOf ia:
-                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name)})" : Render(ia.Element, name)) + $"[{ia.Length}]";
+                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name)})" : Render(ia.Element, name))
+                       + $"[{ia.Param?.Name ?? ia.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
+            case ValueArg value: return value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case TupleOf tu:
                 return "(" + string.Join(", ", tu.Elements.Select((e, i) => tu.Labels?[i] is { } l ? l + ": " + Render(e, name) : Render(e, name))) + ")";
             case FnType f:

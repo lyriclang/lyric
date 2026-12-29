@@ -203,13 +203,17 @@ public static class AstDumper
                     else Write(n.TypeArguments[i], indent + 1, sb);
                 }
                 break;
+            case ValueTypeNode n:
+                Line(sb, indent, "ValueArgument", n.Span);
+                Write(n.Value, indent + 1, sb);
+                break;
             case AssociatedTypeDecl n:
                 Line(sb, indent, $"AssociatedType {n.Name}", n.Span);
                 foreach (var b in n.Bounds) Write(b, indent + 1, sb);
                 if (n.Type is not null) Write(n.Type, indent + 1, sb);
                 break;
             case ArrayType n:
-                Line(sb, indent, n.Length is { } len ? $"ArrayType [{len}]" : "ArrayType", n.Span);
+                Line(sb, indent, n.LengthName is { } named ? $"ArrayType [{string.Join('.', named.Path)}]" : n.Length is { } len ? $"ArrayType [{len}]" : "ArrayType", n.Span);
                 Write(n.Element, indent + 1, sb);
                 break;
             case TupleType n:
@@ -265,6 +269,7 @@ public static class AstDumper
                 break;
             case GenericParam n:
                 Line(sb, indent, $"Generic {n.Name}", n.Span);
+                if (n.ValueType is { } valueType) { Line(sb, indent + 1, "Value", valueType.Span); Write(valueType, indent + 2, sb); }
                 foreach (var c in n.Constraints) Write(c, indent + 1, sb);
                 if (n.Default is { } fallback) { Line(sb, indent + 1, "Default", fallback.Span); Write(fallback, indent + 2, sb); }
                 break;
@@ -370,7 +375,7 @@ public static class AstDumper
                 Write(n.Import, indent, sb);
                 break;
             case BindingStmt n:
-                Line(sb, indent, $"{(n.Cleanup is not null ? "Using " : "")}{(n.IsMutable ? "Var" : "Let")} {n.Name}", n.Span);
+                Line(sb, indent, $"{(n.Cleanup is not null ? "Using " : "")}{(n.IsConst ? "Const" : n.IsMutable ? "Var" : "Let")} {n.Name}", n.Span);
                 if (n.Type is not null) Write(n.Type, indent + 1, sb);
                 if (n.Initializer is not null) Write(n.Initializer, indent + 1, sb);
                 break;

@@ -1,0 +1,210 @@
+using static Lyric5.Tests.PackageFixture;
+
+namespace Lyric5.Tests;
+
+/// <summary>Value parameters, <c>const N: int</c>: an instance per value, and the number inside
+/// its bodies.</summary>
+[Collection("console")]
+public class ValueParamTests
+{
+    [Fact]
+    public void Every_value_makes_its_own_instance()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import app.other { Lane, width };
+            import app.other;
+
+            fn half(x: int): int {
+                return x / 2;
+            }
+
+            const two = 2;
+            const eight = half(16);
+
+            struct Vec<T, const N: int> {
+                lanes: T[N],
+
+                fn count(): int {
+                    return N;
+                }
+
+                static fn of(items: T[N]): Vec<T, N> {
+                    return Vec<T, N> { lanes = items };
+                }
+            }
+
+            extend<const N: int> Vec<int, N> {
+                fn sum(): int {
+                    var total = 0;
+                    for (x in this.lanes) {
+                        total += x;
+                    }
+                    return total;
+                }
+
+                fn same(other: Vec<int, N>): bool {
+                    for (i in 0..N) {
+                        if (this.lanes[i] != other.lanes[i]) {
+                            return false;
+                        }
+                    }
+                    return this.lanes.length() == N;
+                }
+            }
+
+            struct Holder {
+                a: Lane<width>,
+                b: Lane<two>,
+                c: Lane<2>,
+                d: Lane<other.width>,
+                e: Lane<eight>,
+            }
+
+            fn width4<const N: int>(): int {
+                return N;
+            }
+
+            fn twice<const M: int>(): int {
+                return width4<M>() * 2;
+            }
+
+            fn sum<const K: int>(a: int[K], b: int[K]): int {
+                return Vec<int, K>.of(a).sum() + Vec<int, K>.of(b).sum();
+            }
+
+            fn main(): void {
+                const three = 3;
+                let v = Vec<float32, 4> { lanes = [1.0f32, 2.0f32, 3.0f32, 4.0f32] };
+                let w = Vec<int, three>.of([1, 2, 3]);
+                println(f"{v.count()} {w.count()} {w.sum()} {w.same(w)} {v.lanes} {w.lanes}");
+                println(f"{width4<two>()} {width4<three>()} {twice<5>()} {sum<3>([1, 1, 1], [2, 2, 2])}");
+                let h = Holder {
+                    a = Lane<4> { items = [1, 2, 3, 4] },
+                    b = Lane<2> { items = [5, 6] },
+                    c = Lane<two> { items = [7, 8] },
+                    d = Lane<width> { items = [1, 1, 1, 1] },
+                    e = Lane<8> { items = [1, 2, 3, 4, 5, 6, 7, 8] },
+                };
+                println(f"{h.a.items} {h.c.items} {h.d.items} {h.e.count()} {h.b.items == h.c.items}");
+            }
+            """), ("src/other.lyr", """
+            pub const width: int = 4;
+
+            pub struct Lane<const N: int> {
+                pub items: int[N],
+
+                pub fn count(): int {
+                    return N;
+                }
+            }
+            """));
+        Assert.Equal(
+            "4 3 6 true [1.0, 2.0, 3.0, 4.0] [1, 2, 3]\n2 3 10 9\n[1, 2, 3, 4] [7, 8] [1, 1, 1, 1] 8 false\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>Blocks with a value parameter, alone and beside a type parameter, and their
+    /// operator methods called by name.</summary>
+    [Fact]
+    public void A_block_takes_a_value_parameter()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.core { Add, Mul };
+            import std.io { println };
+
+            struct Vec<T, const N: int> {
+                lanes: T[N],
+            }
+
+            extend<const N: int> Vec<float32, N> {
+                fn total(): float32 {
+                    var sum = 0.0f32;
+                    for (x in this.lanes) {
+                        sum += x;
+                    }
+                    return sum;
+                }
+            }
+
+            extend<T, const N: int> Vec<T, N> {
+                fn width(): int {
+                    return N;
+                }
+
+                fn head(): T {
+                    return this.lanes[0];
+                }
+            }
+
+            extend<const N: int> Vec<int, N> :: Add<Out = Vec<int, N>> & Mul<Out = Vec<int, N>> {
+                fn add(rhs: Vec<int, N>): Vec<int, N> {
+                    var r = this.lanes;
+                    for (i in 0..N) {
+                        r[i] = r[i] + rhs.lanes[i];
+                    }
+                    return Vec<int, N> { lanes = r };
+                }
+
+                fn mul(rhs: Vec<int, N>): Vec<int, N> {
+                    var r = this.lanes;
+                    for (i in 0..N) {
+                        r[i] = r[i] * rhs.lanes[i];
+                    }
+                    return Vec<int, N> { lanes = r };
+                }
+            }
+
+            fn main(): void {
+                let a = Vec<int, 3> { lanes = [1, 2, 3] };
+                let b = Vec<int, 3> { lanes = [10, 20, 30] };
+                let f = Vec<float32, 2> { lanes = [1.5f32, 2.0f32] };
+                println(f"{a.add(b).lanes[2]} {a.mul(b).lanes[2]} {f.total()} {f.width()} {a.width()} {b.head()}");
+            }
+            """));
+        Assert.Equal("33 90 3.5 2 3 10\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    private const string Declarations = """
+        struct Ring<const N: int> {
+            items: int[N],
+        }
+
+        struct Box<T> {
+            value: T,
+        }
+
+        fn width<const N: int>(): int {
+            return N;
+        }
+
+
+        """;
+
+    [Theory]
+    [InlineData("let a: ?Ring<int> = null;", "'N' is a value parameter")]
+    [InlineData("let a: ?Box<3> = null;", "'T' is a type parameter")]
+    [InlineData("let a: ?Ring<0> = null;", "it cannot be 0")]
+    [InlineData("let a = width<int>();", "'N' is a value parameter")]
+    [InlineData("let a: N = 1;", "unresolved type 'N'")]
+    [InlineData("let limit = 4;\n    let a = width<limit>();", "'limit' is no 'const'")]
+    [InlineData("let a: ?Ring<4> = null;\n    let b: ?Ring<5> = a;", "cannot assign")]
+    public void A_wrong_argument_is_said(string statement, string expected) =>
+        Says(Declarations + "fn main(): void {\n    " + statement + "\n}\n", expected);
+
+    [Theory]
+    [InlineData("struct S<const N: uint8> {\n}", "a value parameter is an 'int'")]
+    [InlineData("struct S<const N: int :: [Equatable]> {\n}", "no constraint and no default yet")]
+    [InlineData("fn f<const N: int>(x: N): void {\n}", "is a value parameter, no type")]
+    public void A_wrong_parameter_is_said(string declaration, string expected) =>
+        Says(declaration + "\n\nfn main(): void {\n}\n", expected);
+
+    private static void Says(string main, string expected)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 1, $"exit {exit}\n{error}");
+        Assert.DoesNotContain("LYR-ICE", error);
+        Assert.Contains(expected, error);
+    }
+}

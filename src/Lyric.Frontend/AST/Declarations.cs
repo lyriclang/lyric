@@ -123,6 +123,10 @@ public sealed record GenericParam(string Name, TypeNode[] Constraints, Span Span
     /// <summary><c>Rhs = Self</c>: the argument the parameter takes when a
     /// use writes none; <c>null</c> when it must be written.</summary>
     public TypeNode? Default { get; init; }
+
+    /// <summary>The type of a value parameter, <c>const N: int</c>; <c>null</c> for a type
+    /// parameter.</summary>
+    public TypeNode? ValueType { get; init; }
 }
 
 // --- functions and members ---

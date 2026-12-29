@@ -301,6 +301,8 @@ public sealed partial class Parser
                 return Attach(ParseGlobalBinding(isPublic, start), attributes, "a global binding");
 
             default:
+                if (AtConstDeclaration())
+                    return Attach(ParseGlobalBinding(isPublic, start), attributes, "a constant");
                 if (AtContextual("type"))
                     return Attach(ParseTypeAlias(isPublic, isOpaque: false, start), attributes, "a type alias");
                 // 'extern "C" fn f(x: int): int = "abs";' — contextual like
@@ -421,7 +423,7 @@ public sealed partial class Parser
                 or TokenKind.Interface or TokenKind.Extend or TokenKind.Let or TokenKind.Var
                 or TokenKind.AtIdentifier)
                 break;
-            if (AtContextual("type") || AtContextual("extern")) break;
+            if (AtContextual("type") || AtContextual("extern") || AtConstDeclaration()) break;
             span = _buffer.Advance().Span;
         }
         return span;
@@ -912,6 +914,13 @@ public sealed partial class Parser
         if (_buffer.Check(TokenKind.Fn) || _buffer.Check(TokenKind.Mut) || _buffer.Check(TokenKind.Inline))
             return ParseFunctionDecl(isPublic, start);
 
+        // '[word] const name …': a constant of the type
+        if (AtConstDeclaration())
+        {
+            var constant = ParseConst();
+            return new StaticBindingDecl(isPublic, constant, Span.Union(start, constant.Span));
+        }
+
         // 'var name: T' — the one word that makes a field writable.
         if (_buffer.Check(TokenKind.Var))
         {
@@ -999,6 +1008,7 @@ public sealed partial class Parser
         var at = WordOf(_buffer.Current.TokenKind) != VisibilityWord.None ? 1 : 0;
         return _buffer.Peek(at).TokenKind is TokenKind.Fn or TokenKind.Mut or TokenKind.Static or TokenKind.Inline
             || (at == 0 && AtAttributeStart)
+            || (AtContextualAt(at, "const") && _buffer.Peek(at + 1).TokenKind == TokenKind.Identifier)
             || (at == 0 && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
                 && _buffer.Peek(2).TokenKind == TokenKind.Equal);
     }
@@ -1184,6 +1194,13 @@ public sealed partial class Parser
             var start = _buffer.Current.Span;
             var isPublic = ParseVisibility();
 
+            if (AtConstDeclaration())
+            {
+                var constant = ParseConst();
+                statics.Add(new StaticBindingDecl(isPublic, constant, Span.Union(start, constant.Span)) { Attributes = attributes });
+                continue;
+            }
+
             var isStatic = false;
             if (_buffer.Check(TokenKind.Static))
             {
@@ -1276,11 +1293,21 @@ public sealed partial class Parser
         var parameters = new List<GenericParam>();
         do
         {
+            // 'const N: int', a value parameter; 'const' alone stays a parameter's name
+            var isValue = _buffer.Check(TokenKind.Identifier) && _sm.Slice(_buffer.Current.Span) is "const"
+                && _buffer.Peek(1).TokenKind == TokenKind.Identifier;
+            if (isValue) _buffer.Advance();
             var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected type parameter, got {Shown(_buffer.Current)}");
+            TypeNode? valueType = null;
+            if (isValue)
+            {
+                _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' and the type of the value parameter");
+                valueType = ParseType();
+            }
             TypeNode[] constraints = [];
             var constraintsBracketed = true;
-            var end = nameTok.Span;
+            var end = valueType?.Span ?? nameTok.Span;
             if (_buffer.Match(TokenKind.ColonColon)) // T :: I, T :: I & J; a ',' begins the next parameter
             {
                 constraints = ParseBounds("in a constraint", commaEnds: true, out var delegates, out var bySpan, out constraintsBracketed);
@@ -1295,7 +1322,7 @@ public sealed partial class Parser
                 end = fallback.Span;
             }
             parameters.Add(new GenericParam(_sm.Slice(nameTok.Span).ToString(), constraints,
-                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed });
+                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed, ValueType = valueType });
         } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.Greater) && !_buffer.Check(TokenKind.GreaterEqual));
         // A generic parameter list closes with a plain '>', never a '>>' — but an alias's may meet
         // its '=' unspaced, 'type Pair<T>= (T, T);', and the lexer reads that '>='.

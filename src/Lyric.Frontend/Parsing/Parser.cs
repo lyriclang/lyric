@@ -518,6 +518,8 @@ public sealed partial class Parser
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
+                case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
+                    break;
 
                 // Anything else cannot be a type, so the '<' was a comparison.
                 default:
@@ -1265,6 +1267,12 @@ public sealed partial class Parser
                    && _sm.Slice(_buffer.Peek(offset - 1).Span) is "extern"
                    && _buffer.Peek(offset + 1).TokenKind == TokenKind.Fn;
 
+    /// <summary>Whether the number at <paramref name="offset"/> stands whole between the
+    /// separators of an argument list, as the value in <c>Vec&lt;float32, 8&gt;</c>.</summary>
+    private bool IsValueArgumentAt(int offset) =>
+        _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma
+        && _buffer.Peek(offset + 1).TokenKind is TokenKind.Greater or TokenKind.Shr or TokenKind.Comma;
+
     private int SkipTypeArgs(int start)
     {
         var depth = 0;
@@ -1279,6 +1287,9 @@ public sealed partial class Parser
                     or TokenKind.LBracket or TokenKind.RBracket or TokenKind.Question
                     or TokenKind.LParen or TokenKind.RParen or TokenKind.Fn or TokenKind.Arrow:
                     break; // type-like, depth unchanged
+                // a value argument stands whole between the separators: 'Vec<float32, 8>'
+                case TokenKind.IntLiteral when IsValueArgumentAt(i):
+                    break;
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
                 default: return -1; // ';', '{', a literal or an operator is no type argument
@@ -2037,9 +2048,26 @@ public sealed partial class Parser
             _buffer.Advance();
 
             // 'T[3]' is the inline array: a value of that many
-            // elements. The length is a literal in 5.0; a constant or a parameter is a door.
+            // elements. The length is a number or the name of a constant.
             int? length = null;
-            if (_buffer.Check(TokenKind.IntLiteral))
+            NamedLength? named = null;
+            if (LengthNameAhead() is var parts and > 0)
+            {
+                var first = _buffer.Current.Span;
+                var last = first;
+                var path = new List<string>();
+                var spans = new List<Span>();
+                for (var i = 0; i < parts; i++)
+                {
+                    var token = _buffer.Advance();
+                    last = token.Span;
+                    if (token.TokenKind != TokenKind.Identifier) continue;
+                    path.Add(_sm.Slice(token.Span).ToString());
+                    spans.Add(token.Span);
+                }
+                named = new NamedLength([.. path], Span.Union(first, last), [.. spans]);
+            }
+            else if (_buffer.Check(TokenKind.IntLiteral))
             {
                 var sizeTok = _buffer.Advance();
                 var text = _sm.Slice(sizeTok.Span).ToString().Replace("_", "");
@@ -2050,16 +2078,16 @@ public sealed partial class Parser
             }
             else if (!_buffer.Check(TokenKind.RBracket) && LengthAhead() is var taken and > 0)
             {
-                // 'int[size]', 'int[2 * N]': one message, and the brackets are read to their end
+                // 'int[2 * N]': one message, and the brackets are read to their end
                 var from = _buffer.Current.Span;
                 var to = from;
                 for (var i = 0; i < taken; i++) to = _buffer.Advance().Span;
                 _de.Report("LYR-PAR0043", Severity.Error, Span.Union(from, to),
-                    "the length of an inline array is a positive decimal literal — a name or a computation is none",
+                    "the length of an inline array is a positive decimal literal or the name of a 'const' — a computation is none",
                     DiagnosticNote.Help($"write the number, or '{_sm.Slice(type.Span)}[]' for an array whose length the program decides"));
             }
             var close = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0004", "expected ']' to close array type");
-            type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length };
+            type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length, LengthName = named };
         }
 
         // 'Coroutine<int> throws Exception'. Binds tighter than '?', so '?Coroutine<int> throws E'
@@ -2076,6 +2104,18 @@ public sealed partial class Parser
         for (var i = 0; i < levels; i++)
             type = new NullableType(type, Span.Union(qTok.Span, type.Span));
         return type;
+    }
+
+    /// <summary>The tokens of a name, <c>size</c> or <c>Limits.size</c>, that the brackets hold and
+    /// nothing else; 0 where they hold something else.</summary>
+    private int LengthNameAhead()
+    {
+        for (var i = 0; ; i += 2)
+        {
+            if (_buffer.Peek(i).TokenKind != TokenKind.Identifier) return 0;
+            if (_buffer.Peek(i + 1).TokenKind == TokenKind.RBracket) return i + 1;
+            if (_buffer.Peek(i + 1).TokenKind != TokenKind.Dot) return 0;
+        }
     }
 
     /// <summary>How many tokens stand before the ']' that closes the brackets the cursor is in,
@@ -2354,7 +2394,7 @@ public sealed partial class Parser
                 name = _sm.Slice(_buffer.Advance().Span).ToString();
                 _buffer.Advance();
             }
-            args.Add(ParseType());
+            args.Add(ParseTypeArgument());
             if (name is not null) written ??= new List<string?>(Enumerable.Repeat<string?>(null, args.Count - 1));
             written?.Add(name);
         } while (_buffer.Match(TokenKind.Comma)
@@ -2368,6 +2408,21 @@ public sealed partial class Parser
         closeSpan = _buffer.Expect(TokenKind.Greater, "LYR-PAR0009",
             $"expected '>' to close type arguments, got {Shown(_buffer.Current)}").Span;
         return args.ToArray();
+    }
+
+    /// <summary>A type, or the value of a value parameter.</summary>
+    private TypeNode ParseTypeArgument()
+    {
+        var current = _buffer.Current;
+        if (current.TokenKind == TokenKind.IntLiteral)
+        {
+            var (value, suffix) = LiteralDecoder.DecodeInt(_sm.Slice(current.Span), current.Span, _de);
+            _buffer.Advance();
+            return new ValueTypeNode(new IntLiteralExpr(value, suffix, current.Span), current.Span);
+        }
+
+        var type = ParseType();
+        return type is NamedType named ? named with { IsArgument = true } : type;
     }
 
     private (string Text, Span Span) ExpectMemberName(string after)
