@@ -206,6 +206,11 @@ LYR_RT_API void lyr_gc_leave_safe(void);
 
 #endif
 
+/* std.raw's marks around a stretch a thread may not stop in; the compiler's verifier holds the
+ * stretch to that, C has nothing to do. */
+#define LYR_NO_STOP_BEGIN() ((void)0)
+#define LYR_NO_STOP_END() ((void)0)
+
 /* The passes of a loop's head between two polls (LYR_LOOP_POLL); under Boehm, which does not poll,
  * the countdown is declared and left alone. */
 #define LYR_POLL_EVERY 1024u

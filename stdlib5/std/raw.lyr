@@ -56,6 +56,13 @@ let changing: int = -1;
 let closed: int = -2;
 
 extern "C" fn lyr_raw_retire(address: uint, bytes: int): void;
+
+// Around a stretch in which the thread may not stop for the collector: what another thread lets go
+// of is freed once every thread has stopped, so nothing may stop between the check of a length or
+// a generation and the access. The compiler's verifier refuses a call, an allocation, a loop or a
+// return in between.
+fn noStopBegin(): void;
+fn noStopEnd(): void;
 extern "C" fn lyr_raw_thread_token(): uint;
 extern "C" fn memset(at: uint, value: int, count: uint): uint;
 
@@ -112,12 +119,16 @@ pub class RawArray<T> :: Closeable & IndexSet<int> & Length {
     /// Where `index` is out of range, and where it is closed.
     pub inline fn get(index: int): T {
         // nothing between this check and the read stops for the collector
+        noStopBegin();
         let n = atomicLoad(&this.count);
         if (index < 0 || index >= n) {
+            noStopEnd();
             outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            return Ptr<T>.fromAddress(this.base)[index];
+            let value = Ptr<T>.fromAddress(this.base)[index];
+            noStopEnd();
+            return value;
         }
     }
 
@@ -126,13 +137,16 @@ pub class RawArray<T> :: Closeable & IndexSet<int> & Length {
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
     pub inline fn set(index: int, value: T): void {
+        noStopBegin();
         let n = atomicLoad(&this.count);
         if (index < 0 || index >= n) {
+            noStopEnd();
             outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
             Ptr<T>.fromAddress(this.base)[index] = value;
         }
+        noStopEnd();
     }
 
     /// Returns a copy of the element at `i`: `x[i]` is [RawArray.get].
@@ -309,12 +323,16 @@ pub class RawList<T> :: Closeable & IndexSet<int> & Length {
         // The length first, then the address: a push stores the address before the length, so
         // an address read here holds at least that many elements. Nothing between the two and
         // the read stops for the collector, so what was let go of is still there.
+        noStopBegin();
         let n = atomicLoad(&this.count);
         if (index < 0 || index >= n) {
+            noStopEnd();
             outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            return Ptr<T>.fromAddress(atomicLoad(&this.base))[index];
+            let value = Ptr<T>.fromAddress(atomicLoad(&this.base))[index];
+            noStopEnd();
+            return value;
         }
     }
 
@@ -323,13 +341,16 @@ pub class RawList<T> :: Closeable & IndexSet<int> & Length {
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
     pub inline fn set(index: int, value: T): void {
+        noStopBegin();
         let n = atomicLoad(&this.count);
         if (index < 0 || index >= n) {
+            noStopEnd();
             outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
             Ptr<T>.fromAddress(atomicLoad(&this.base))[index] = value;
         }
+        noStopEnd();
     }
 
     /// Returns a copy of the element at `i`: `x[i]` is [RawList.get].
@@ -649,12 +670,16 @@ pub struct ArenaArray<T> :: IndexSet<int> & Length {
     /// Where `index` is out of range, and after the arena's `reset` or `close`.
     pub inline fn get(index: int): T {
         // nothing between this check and the read stops for the collector
+        noStopBegin();
         let same = atomicLoad(&this.arena.generation) == this.made;
         if (!same || index < 0 || index >= this.count) {
+            noStopEnd();
             stale(index, this.count, same);
         }
         unsafe {
-            return Ptr<T>.fromAddress(this.base)[index];
+            let value = Ptr<T>.fromAddress(this.base)[index];
+            noStopEnd();
+            return value;
         }
     }
 
@@ -663,13 +688,16 @@ pub struct ArenaArray<T> :: IndexSet<int> & Length {
     /// # Panics
     /// Where `index` is out of range, and after the arena's `reset` or `close`.
     pub inline fn set(index: int, value: T): void {
+        noStopBegin();
         let same = atomicLoad(&this.arena.generation) == this.made;
         if (!same || index < 0 || index >= this.count) {
+            noStopEnd();
             stale(index, this.count, same);
         }
         unsafe {
             Ptr<T>.fromAddress(this.base)[index] = value;
         }
+        noStopEnd();
     }
 
     /// Returns a copy of the element at `i`: `x[i]` is [ArenaArray.get].

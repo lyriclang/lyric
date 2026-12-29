@@ -29,12 +29,97 @@ namespace Lyric.Ir;
 /// </summary>
 public static class IrVerifier
 {
+    /// <summary>The marks of <c>std.raw</c> around a stretch in which a thread may not stop.</summary>
+    public const string NoStopBegin = "std.raw.noStopBegin";
+
+    public const string NoStopEnd = "std.raw.noStopEnd";
+
+    /// <summary>
+    /// A stretch between <c>noStopBegin()</c> and <c>noStopEnd()</c> holds nothing at which the
+    /// thread could stop for the collector: what <c>std.raw</c> read in it is not freed under it.
+    /// A stop comes with a call (at the callee's entry), an allocation, a loop's poll — and a path
+    /// that leaves the function would leave the stretch open. The instructions allowed are listed,
+    /// so an instruction added later is refused until someone says it cannot stop. A path that ends
+    /// without returning (a panic) leaves the stretch before its call.
+    /// </summary>
+    private static void VerifyNoStop(IrModule module, IrFunction function, List<string> findings)
+    {
+        string? Callee(IrOp op) => op is CallImport call && call.Target.Value >= 0 && call.Target.Value < module.Imports.Count
+            ? module.Imports[call.Target.Value].Name
+            : null;
+
+        if (function.Blocks.Count == 0
+            || !function.Blocks.Any(b => b.Insts.Any(op => Callee(op) is NoStopBegin or NoStopEnd)))
+            return;
+
+        var entry = new bool?[function.Blocks.Count];
+        // on the path of the walk, to find a loop inside a stretch
+        var onPath = new bool[function.Blocks.Count];
+        var open = new Stack<(int Block, bool Inside, bool Leave)>();
+        open.Push((0, false, false));
+        while (open.Count > 0)
+        {
+            var (at, inside, leave) = open.Pop();
+            if (leave)
+            {
+                onPath[at] = false;
+                continue;
+            }
+            if (entry[at] is { } seen)
+            {
+                if (seen != inside)
+                    findings.Add($"{function.Name}: bb{at} is reached both inside and outside a no-stop stretch");
+                else if (inside && onPath[at])
+                    findings.Add($"{function.Name}: bb{at} closes a loop inside a no-stop stretch");
+                continue;
+            }
+            entry[at] = inside;
+            onPath[at] = true;
+            open.Push((at, inside, true));
+
+            var block = function.Blocks[at];
+            foreach (var op in block.Insts)
+            {
+                var callee = Callee(op);
+                if (callee == NoStopBegin)
+                {
+                    if (inside) findings.Add($"{function.Name}: bb{at} opens a no-stop stretch inside one");
+                    inside = true;
+                }
+                else if (callee == NoStopEnd)
+                {
+                    if (!inside) findings.Add($"{function.Name}: bb{at} closes a no-stop stretch that is not open");
+                    inside = false;
+                }
+                else if (inside && !CannotStop(op, callee))
+                {
+                    findings.Add($"{function.Name}: bb{at} may stop inside a no-stop stretch: " +
+                                 (callee ?? op.GetType().Name));
+                }
+            }
+            if (block.Terminator is not { } terminator) continue;
+            if (inside && terminator is not (Branch or CondBranch or Unreachable))
+                findings.Add($"{function.Name}: bb{at} leaves a no-stop stretch open: {terminator.GetType().Name}");
+            foreach (var next in IrShape.SuccessorsOf(terminator))
+                open.Push((next.Value, inside, false));
+        }
+    }
+
+    private static bool CannotStop(IrOp op, string? callee) => op is
+            Const or BinOp or UnOp or Convert or LoadLocal or StoreLocal or LoadField or StoreField
+            or LoadPlace or StorePlace or PlaceAt or PlaceAddress or AddrLocal or AddrField or SizeOf
+            or CopyValue or StructCopy
+            // a value made in the frame; a reference's NewObject allocates
+            or NewObject { Result: not IrRefType }
+        || callee == "std.task.atomicLoad";
+
     /// <summary>Checks the module and returns all findings; an empty list means well formed. The order
     /// is deterministic: declaration order in phases 0 and 1, reverse postorder in phases 2 and
     /// 3.</summary>
     public static IReadOnlyList<string> Verify(IrModule module)
     {
         var findings = new List<string>();
+        foreach (var function in module.Functions) VerifyNoStop(module, function, findings);
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
 
         VerifyTypes(module, findings);

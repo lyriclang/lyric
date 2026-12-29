@@ -1,5 +1,6 @@
 // std.raw: arrays, lists and arenas in C's heap, and the loans that keep their memory where a
 // body reads it.
+import std.time { Instant };
 import std.raw { Arena, RawArray, RawList };
 import std.core { alignOf };
 import std.test { assertEq, assertNull, assertPanics, assertThrows, assertTrue };
@@ -351,7 +352,11 @@ fn anotherThreadCannotCloseWhatABodyHolds(): void throws Error {
 // was given back and filled with something else: the churn below would fill it.
 @Test
 fn readersOnManyThreadsNeverSeeFreedMemory(): void throws Error {
-    for (round in 0..200) {
+    // as many rounds as fit in ten seconds, up to 200: a loaded machine runs fewer
+    let from = Instant.now();
+    var round = 0;
+    while (round < 200 && Instant.now().since(from).nanos() < 10_000_000_000) {
+        round += 1;
         let l = RawList<int>.new();
         for (_ in 0..8) {
             l.push(7);

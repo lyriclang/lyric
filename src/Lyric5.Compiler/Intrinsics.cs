@@ -19,6 +19,10 @@ public static class Intrinsics
         ["std.task.schedulerRuns"] = "LYR_TASK_SCHEDULER_RUNS",
         // The atomic operations: the C11 builtins on a place — a field of the scheduler's, the
         // value of std.sync's Atomic<T> —, for every T.
+        // std.raw's two marks around a stretch no thread may stop in (IrVerifier.VerifyNoStop):
+        // nothing in C.
+        ["std.raw.noStopBegin"] = "LYR_NO_STOP_BEGIN",
+        ["std.raw.noStopEnd"] = "LYR_NO_STOP_END",
         ["std.task.atomicLoad"] = "LYR_ATOMIC_LOAD",
         ["std.task.atomicStore"] = "LYR_ATOMIC_STORE",
         ["std.task.atomicExchange"] = "LYR_ATOMIC_EXCHANGE",

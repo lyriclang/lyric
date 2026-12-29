@@ -1,3 +1,4 @@
+using Lyric.Ir;
 using System.Text.RegularExpressions;
 using static Lyric5.Tests.PackageFixture;
 
@@ -144,10 +145,48 @@ public class RawTests
             var others = Regex.Matches(code, @"\b([A-Za-z_]\w*)\(")
                 .Select(m => m.Groups[1].Value)
                 .Where(called => !Regex.IsMatch(called,
-                    "^(if|switch|sizeof|memcpy|INT64_C|UINT64_C|LYR_ATOMIC_LOAD|LYR_UNREACHABLE|LYR_UNLIKELY|LYR_LIKELY|LYR_CHECKED_\\w+|LYR_WRAP_\\w+|lyr__std_raw_(outOfRange|stale)\\w*)$"))
+                    "^(if|switch|sizeof|memcpy|INT64_C|UINT64_C|LYR_ATOMIC_LOAD|LYR_NO_STOP_BEGIN|LYR_NO_STOP_END|LYR_UNREACHABLE|LYR_UNLIKELY|LYR_LIKELY|LYR_CHECKED_\\w+|LYR_WRAP_\\w+|lyr__std_raw_(outOfRange|stale)\\w*)$"))
                 .Distinct()
                 .ToList();
             Assert.True(others.Count == 0, $"{name} ({profile}) may stop in: {string.Join(", ", others)}");
         }
     }
+
+    // The same held on the IR, by the verifier: the marks stand in std.raw's get and set, and
+    // anything that could stop put between them is a finding.
+    [Fact]
+    public void The_verifier_holds_the_stretch_between_the_marks()
+    {
+        var result = TestCompiler.Lower("app/main.lyr", """
+            import std.raw { Arena, RawArray, RawList };
+            struct P { x: int, y: int }
+            fn main(): void {
+                using let l = RawList<P>.new();
+                l.push(P { x = 1, y = 2 });
+                l[0] = l[0];
+                using let r = RawArray<P>.new(2);
+                r[0] = r[1];
+                using let arena = Arena.new();
+                let a = arena.array<P>(2);
+                a[0] = a[1];
+            }
+
+            """);
+        Assert.True(result.Ok && result.Ir is not null);
+        var module = result.Ir!;
+        Assert.Empty(IrVerifier.Verify(module));
+
+        bool Marks(IrOp op) => op is CallImport call && module.Imports[call.Target.Value].Name == IrVerifier.NoStopBegin;
+        var marked = module.Functions.SelectMany(f => f.Blocks).Where(b => b.Insts.Any(Marks)).ToList();
+        Assert.True(marked.Count >= 6, $"only {marked.Count} stretches");
+
+        var block = marked[0];
+        var at = block.Insts.FindIndex(Marks);
+        var mark = (CallImport)block.Insts[at];
+        block.Insts.Insert(at + 1, mark);
+        Assert.Contains(IrVerifier.Verify(module), f => f.Contains("inside one", StringComparison.Ordinal));
+        block.Insts[at + 1] = new Call(null, new FunctionId(0), [], mark.Span);
+        Assert.Contains(IrVerifier.Verify(module), f => f.Contains("may stop", StringComparison.Ordinal));
+    }
 }
+
