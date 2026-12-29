@@ -107,6 +107,9 @@ public class SyntaxTests
     [InlineData("comptime for (f in fields<T>()) { total += 1; }")]
     [InlineData("let y = twice!(x, 1) + run! { 2 };")]
     [InlineData("retry!(3) { try fetch(url) }")]
+    [InlineData("const n: int = 4;")]
+    [InlineData("var a: int[n] = [0, 0];")]
+    [InlineData("var b: ?uint8[geo.Limits.size][2] = null;")]
     public void A_statement_survives_the_round_trip(string text)
     {
         var stmts = ParseStatements(text);
@@ -126,12 +129,34 @@ public class SyntaxTests
     [InlineData("extern \"C\" fn puts(s: string): int = \"puts\";")]
     [InlineData("inline fn twice(xs: int..., @callerExpr(actual) msg: string = \"\"): (int) throws [A, B] { return xs[0]; }")]
     [InlineData("pub let names: string[] = [\"a\"];")]
+    [InlineData("pub const top: int = base + 1;")]
+    [InlineData("struct C { const size = 4; var x: int[size], static let a: int = 1; }")]
+    [InlineData("enum E { A; const n = 2; static let k: int = 1; }")]
+    [InlineData("interface I { const size: int; const two = 2; }")]
+    [InlineData("extend int { const big = 100; }")]
     public void A_declaration_survives_the_round_trip(string text)
     {
         var module = Parse("<decls>", text);
         Assert.Single(module.Declarations);
         var (before, after) = RoundTrip(module.Declarations[0]);
         Assert.Equal(before, after);
+    }
+
+    /// <summary>A declaration's <c>const</c>s stand apart from its <c>static let</c>s as values;
+    /// where the values say where each was written, they come back in that order.</summary>
+    [Fact]
+    public void Constants_and_static_lets_keep_their_written_order()
+    {
+        const string text = "enum E { A; static let k: int = 1; const n = 2; static let m: int = 3; }";
+        var sm = new SourceManager();
+        var id = sm.AddVirtual("<order>", text);
+        var de = new DiagnosticEngine(sm);
+        var decl = new Parser(sm, id, de).ParseModule().Declarations[0];
+        Assert.False(de.HasErrors);
+        var bridge = new SyntaxBridge(Fixture.Value.Ir, sm);
+        var type = Root("Decl");
+        var back = Assert.IsType<EnumDecl>(bridge.DeclOf(bridge.Decl(decl, type), type));
+        Assert.Equal(["k", "n", "m"], back.Statics.Select(s => s.Name));
     }
 
     public static IEnumerable<object[]> Programs_() =>
@@ -153,7 +178,8 @@ public class SyntaxTests
         {
             try
             {
-                var (before, after) = RoundTrip(decl);
+                // std.syntax does not keep whether the one interface after '::' stood in brackets
+                var (before, after) = RoundTrip(decl is StructDecl s ? s with { InterfacesBracketed = true } : decl);
                 Assert.True(before == after, $"{name}: a declaration changed in the round trip\n--- before\n{before}\n--- after\n{after}");
             }
             catch (ComptimeFailure f) when (f.Code == "LYR-CT0005")
@@ -161,8 +187,6 @@ public class SyntaxTests
                 skipped.Add(f.Message);
             }
         }
-        // std.syntax has no form for a 'const', nor for a length that names one: those are expected
-        skipped.RemoveAll(m => m.Contains("no form for a 'const'") || m.Contains("no form for a length written as a name"));
         Assert.True(skipped.Count <= 2, $"{name}: {skipped.Count} declarations have no form:\n{string.Join("\n", skipped)}");
     }
 

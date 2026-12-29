@@ -239,12 +239,13 @@ public sealed partial class TypeChecker
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
             case ArrayType { Length: { } n } ia:
-                if (ia.LengthName is { } length && !MeansTheConstantRead(length, scope))
+                var lengthScope = ia.LengthName?.QuotedFrom is { } from && HomeScope(from) is { } home ? home : scope;
+                if (ia.LengthName is { } length && !MeansTheConstantRead(length, lengthScope))
                     return Report(length.Span, "LYR-SEM0244",
                         $"'{string.Join('.', length.Path)}' is no 'const' here: a length means what the name means "
                         + "in an expression at its place");
                 // the resolver folded the constant; here it is named, so that it is not unused
-                if (ia.LengthName is { } named && scope.Lookup(named.Path[0]) is { } head)
+                if (ia.LengthName is { } named && lengthScope.Lookup(named.Path[0]) is { } head)
                 {
                     _binding.MarkQualifier(named.Span.File, head);
                     _result.BindRef(ia, named.Symbol as Symbol ?? head);

@@ -605,29 +605,28 @@ public class ConstTests
         Assert.Equal("99 98 97 101 96 95 151\n2 3 [1, 2] 1 2 3 5\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
-    /// <summary><c>std.syntax</c> has no form for a constant yet: a macro that writes one is told
-    /// so, and does not make a <c>let</c>.</summary>
+    /// <summary>A constant a macro writes is a constant in the expansion, not a <c>let</c>: a
+    /// write to it is refused.</summary>
     [Fact]
-    public void A_macro_does_not_write_a_constant_as_a_let()
+    public void A_constant_a_macro_writes_stays_a_constant()
     {
         var dir = Package(("lyric.toml", AppManifest),
             ("src/macros.lyr", """
-                import std.syntax { Expr, Stmt };
+                import std.syntax { Stmt };
 
-                pub macro one(e: Expr): Expr {
-                    let body: Stmt[] = quote { const a = 1; };
-                    return e;
+                pub macro one(): Stmt[] {
+                    return quote { const a = 1; a = 2; };
                 }
                 """),
             ("src/main.lyr", """
                 import app.macros { one };
 
                 fn main(): void {
-                    let n = one!(2);
+                    one!();
                 }
                 """));
         var (exit, _, error) = Run("build", "-C", dir);
         Assert.True(exit == 1, error);
-        Assert.Contains("std.syntax has no form for a 'const' yet", error);
+        Assert.Contains("is a 'const'", error);
     }
 }

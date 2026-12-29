@@ -59,6 +59,10 @@ public sealed class NamedLength(string[] path, Span span, Span[] pathSpans)
 
     /// <summary>The binding the value was read from.</summary>
     public BindingStmt? Constant { get; set; }
+
+    /// <summary>The module a <c>quote</c> wrote the name in, as
+    /// <see cref="IdentifierExpr.QuotedFrom"/>.</summary>
+    public string? QuotedFrom { get; init; }
 }
 
 /// <remarks><c>Coroutine&lt;int&gt; throws Exception</c> — throwability as part of the TYPE, so it

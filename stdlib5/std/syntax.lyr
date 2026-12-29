@@ -254,12 +254,13 @@ pub enum Expr :: [Debug] {
 }
 
 /// A statement, each form a variant. A loop carries its label, if any; a `Let` is `var` by its
-/// first flag and `using let` by its last.
+/// first flag and `using let` by its last; a `Const` is a local `const`.
 @NonExhaustive
 pub enum Stmt :: [Debug] {
     Expr(Expr, Span),
     Tail(Expr, Span),
     Let(bool, Ident, ?Type, ?Expr, bool, Span),
+    Const(Ident, ?Type, Expr, Span),
     LetPattern(bool, Pattern, ?Type, Expr, ?Block, Span),
     If(Expr, Block, ?Box<Stmt>, bool, Span),
     While(Expr, Block, ?string, Span),
@@ -309,12 +310,14 @@ pub enum Pattern :: [Debug] {
 /// the module a `quote` wrote the name in, or `null`),
 /// `?T`, `T[]` and `T[N]`, a tuple with its labels (`""` where none), a function type with its
 /// thrown set and which parameters take a place, a throwing type with its set (`null` for the
-/// bare `throws`).
+/// bare `throws`). `T[N]` with a number is an `Array`; a length written as a name or a dotted
+/// path (`T[size]`, `T[S.size]`) is an `ArrayOf` with that expression.
 @NonExhaustive
 pub enum Type :: [Debug] {
     Named(string[], Type[], string[], ?string, Span),
     Optional(Box<Type>, Span),
     Array(Box<Type>, ?int, Span),
+    ArrayOf(Box<Type>, Box<Expr>, Span),
     Tuple(Type[], string[], Span),
     Fn(Type[], Box<Type>, ?Type[], bool[], Span),
     Throwing(Box<Type>, ?Type[], Span),
@@ -390,6 +393,17 @@ pub struct LetDecl :: [Debug] {
     pub span: Span,
 }
 
+/// A `const` at module level, in a type or in an interface. `init` is `null` only for an
+/// interface's member without a value.
+pub struct ConstDecl :: [Debug] {
+    pub visibility: Visibility,
+    pub name: Ident,
+    pub type: ?Type,
+    pub init: ?Expr,
+    pub attributes: Attribute[],
+    pub span: Span,
+}
+
 /// An associated type: `type Item;`, `type Item :: [I];`, `type Item = int;`.
 pub struct AssocType :: [Debug] {
     pub name: Ident,
@@ -433,6 +447,8 @@ pub struct Variant :: [Debug] {
     pub span: Span,
 }
 
+/// Its `const` members are `consts`, beside the `statics`: a macro that rebuilds the
+/// declaration takes `consts` along.
 pub struct EnumDecl :: [Debug] {
     pub visibility: Visibility,
     pub name: Ident,
@@ -441,11 +457,14 @@ pub struct EnumDecl :: [Debug] {
     pub variants: Variant[],
     pub types: AssocType[],
     pub statics: LetDecl[],
+    pub consts: ConstDecl[] = [],
     pub methods: FnDecl[],
     pub attributes: Attribute[],
     pub span: Span,
 }
 
+/// Its `const` members are `consts`, beside the `statics`: a macro that rebuilds the
+/// declaration takes `consts` along.
 pub struct InterfaceDecl :: [Debug] {
     pub visibility: Visibility,
     pub isSealed: bool,
@@ -454,11 +473,14 @@ pub struct InterfaceDecl :: [Debug] {
     pub interfaces: Type[],
     pub types: AssocType[],
     pub statics: LetDecl[],
+    pub consts: ConstDecl[] = [],
     pub members: FnDecl[],
     pub attributes: Attribute[],
     pub span: Span,
 }
 
+/// Its `const` members are `consts`, beside the `statics`: a macro that rebuilds the
+/// declaration takes `consts` along.
 pub struct ExtendDecl :: [Debug] {
     pub visibility: Visibility,
     pub generics: GenericParam[],
@@ -466,6 +488,7 @@ pub struct ExtendDecl :: [Debug] {
     pub interfaces: Type[],
     pub types: AssocType[],
     pub statics: LetDecl[],
+    pub consts: ConstDecl[] = [],
     pub methods: FnDecl[],
     pub attributes: Attribute[],
     pub span: Span,
@@ -500,6 +523,7 @@ pub enum Decl :: [Debug] {
     Interface(InterfaceDecl),
     Extend(ExtendDecl),
     Let(LetDecl),
+    Const(ConstDecl),
     Field(FieldDecl),
     AssocType(AssocType),
     Alias(AliasDecl),
@@ -598,6 +622,7 @@ extend Stmt {
             .Expr(_, s) => s,
             .Tail(_, s) => s,
             .Let(_, _, _, _, _, s) => s,
+            .Const(_, _, _, s) => s,
             .LetPattern(_, _, _, _, _, s) => s,
             .If(_, _, _, _, s) => s,
             .While(_, _, _, s) => s,
@@ -628,6 +653,7 @@ extend Decl {
             .Interface(i) => i.span,
             .Extend(x) => x.span,
             .Let(l) => l.span,
+            .Const(c) => c.span,
             .Field(f) => f.span,
             .AssocType(a) => a.span,
             .Alias(a) => a.span,
@@ -644,6 +670,7 @@ extend Type {
             .Named(_, _, _, _, s) => s,
             .Optional(_, s) => s,
             .Array(_, _, s) => s,
+            .ArrayOf(_, _, s) => s,
             .Tuple(_, _, s) => s,
             .Fn(_, _, _, _, s) => s,
             .Throwing(_, _, s) => s,
@@ -852,6 +879,13 @@ extend Kids {
         }
     }
 
+    fn consts(cs: ConstDecl[]): void {
+        for (c in cs) {
+            this.optType(c.type);
+            this.optExpr(c.init);
+        }
+    }
+
     fn done(): Node[] {
         return this.out.toArray();
     }
@@ -1013,6 +1047,10 @@ extend Stmt {
                 k.optType(t);
                 k.optExpr(e);
             }
+            .Const(_, t, e, _) => {
+                k.optType(t);
+                k.expr(e);
+            }
             .LetPattern(_, p, t, e, els, _) => {
                 k.pattern(p);
                 k.optType(t);
@@ -1110,6 +1148,7 @@ extend Decl {
                 }
                 k.assocTypes(e.types);
                 k.lets(e.statics);
+                k.consts(e.consts);
                 k.fns(e.methods);
             }
             .Interface(i) => {
@@ -1117,6 +1156,7 @@ extend Decl {
                 k.types(i.interfaces);
                 k.assocTypes(i.types);
                 k.lets(i.statics);
+                k.consts(i.consts);
                 k.fns(i.members);
             }
             .Extend(x) => {
@@ -1125,11 +1165,16 @@ extend Decl {
                 k.types(x.interfaces);
                 k.assocTypes(x.types);
                 k.lets(x.statics);
+                k.consts(x.consts);
                 k.fns(x.methods);
             }
             .Let(l) => {
                 k.optType(l.type);
                 k.optExpr(l.init);
+            }
+            .Const(c) => {
+                k.optType(c.type);
+                k.optExpr(c.init);
             }
             .Field(f) => {
                 k.type(f.type);
@@ -1161,6 +1206,10 @@ extend Type {
             }
             .Array(t, _, _) => {
                 k.type(t.value);
+            }
+            .ArrayOf(t, n, _) => {
+                k.type(t.value);
+                k.expr(n.value);
             }
             .Tuple(ts, _, _) => {
                 k.types(ts);

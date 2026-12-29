@@ -494,6 +494,8 @@ public static class MacroExpander
         {
             (IdentifierExpr { QuotedFrom: { } from }, IdentifierExpr id) => id with { QuotedFrom = from },
             (NamedType { QuotedFrom: { } from }, NamedType named) => named with { QuotedFrom = from },
+            (ArrayType { LengthName.QuotedFrom: { } from }, ArrayType { LengthName: { } length } array) =>
+                array with { LengthName = new NamedLength(length.Path, length.Span, length.PathSpans) { QuotedFrom = from } },
             _ => node,
         };
     }

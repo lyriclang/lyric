@@ -355,8 +355,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         StructInitExpr => "an initializer over infos",
         ErrorExpr or ErrorStmt or ErrorDecl or ErrorPattern or ErrorType => "a node the parser could not read",
         BindingStmt { LocalFunction: true } or GlobalBindingDecl { Binding.LocalFunction: true } => "a local function",
-        BindingStmt { IsConst: true } or GlobalBindingDecl { Binding.IsConst: true } or StaticBindingDecl { Binding.IsConst: true } => "a 'const'",
-        ArrayType { LengthName: not null } => "a length written as a name",
+        BindingStmt { IsConst: true } => "a local 'const' without a value",
         _ => "a " + n.GetType().Name,
     };
 
@@ -497,6 +496,8 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             case TailExprStmt e: return Variant(t, "Tail", et => Expr(e.Expr, et), sp);
             case BindingStmt b when !b.LocalFunction && !b.IsConst:
                 return Variant(t, "Let", B(b.IsMutable), Id(b.Name, b.NameSpan), OptType(b.Type), OptExpr(b.Initializer), B(b.Cleanup is not null), sp);
+            case BindingStmt { IsConst: true, Initializer: { } init } c:
+                return Variant(t, "Const", Id(c.Name, c.NameSpan), OptType(c.Type), et => Expr(init, et), sp);
             case DestructuringStmt d:
                 return Variant(t, "LetPattern", B(d.IsMutable), pt => Pattern(d.Pattern, pt), OptType(d.Type), et => Expr(d.Initializer, et), OptBlock(null), sp);
             case LetPatternStmt lp:
@@ -564,7 +565,8 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 return Variant(t, "Named", Strings(nt.Path), Types(nt.TypeArguments),
                     Strings(nt.ArgumentNames is { } names ? names.Select(x => x ?? "") : []), OptS(nt.QuotedFrom ?? _quoteModule), sp);
             case NullableType o: return Variant(t, "Optional", Boxed(bt => Type(o.Inner, bt)), sp);
-            case ArrayType { LengthName: not null } named: throw NoForm(named);
+            case ArrayType { LengthName: { } length } a:
+                return Variant(t, "ArrayOf", Boxed(bt => Type(a.Element, bt)), Boxed(bt => Expr(LengthExpr(length), bt)), sp);
             case ArrayType a: return Variant(t, "Array", Boxed(bt => Type(a.Element, bt)), OptOf(a.Length is not null, _ => Value.Int(a.Length!.Value)), sp);
             case TupleType tu: return Variant(t, "Tuple", Types(tu.Elements), Strings(tu.Labels is { } labels ? labels.Select(x => x ?? "") : []), sp);
             case FunctionType f:
@@ -574,6 +576,35 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             default:
                 throw NoForm(n);
         }
+    }
+
+    /// <summary>The name in the brackets as the expression it is: a name, or a member of one.</summary>
+    private static Expr LengthExpr(NamedLength length)
+    {
+        Expr e = new IdentifierExpr(length.Path[0], length.PathSpans[0]) { QuotedFrom = length.QuotedFrom };
+        for (var i = 1; i < length.Path.Length; i++)
+            e = new MemberExpr(e, length.Path[i], false, Span.Union(e.Span, length.PathSpans[i])) { MemberSpan = length.PathSpans[i] };
+        return e;
+    }
+
+    /// <summary>The length an expression names: a name or a dotted path, nothing else.</summary>
+    private static NamedLength LengthOf(Expr e)
+    {
+        var path = new List<string>();
+        var spans = new List<Span>();
+        var head = e;
+        while (head is MemberExpr { IsOptional: false } m)
+        {
+            path.Insert(0, m.Member);
+            spans.Insert(0, m.MemberSpan);
+            head = m.Target;
+        }
+        if (head is not IdentifierExpr id)
+            throw ComptimeFailure.NotYet("std.syntax: the length of an inline array is a name or a dotted path ('size', 'S.size'), "
+                + "and a number stands in 'Type.Array'; this 'Type.ArrayOf' holds another expression");
+        path.Insert(0, id.Name);
+        spans.Insert(0, id.Span);
+        return new NamedLength([.. path], e.Span, [.. spans]) { QuotedFrom = id.QuotedFrom };
     }
 
     private Value Attribute(AttributeNode a, IrType t) =>
@@ -604,6 +635,16 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         ("type", OptType(b.Type)), ("init", OptExpr(b.Initializer)), ("attributes", Attributes(attributes)), ("span", Sp(span)));
 
     private Value Static(StaticBindingDecl s, IrType t) => Let(s.Visibility, true, s.Binding, s.Attributes, s.Span, t);
+
+    private Value Const(VisibilityWord visibility, BindingStmt b, AttributeNode[] attributes, Span span, IrType t) => Struct(t,
+        ("visibility", vt => Visibility(visibility, vt)), ("name", Id(b.Name, b.NameSpan)), ("type", OptType(b.Type)),
+        ("init", OptExpr(b.Initializer)), ("attributes", Attributes(attributes)), ("span", Sp(span)));
+
+    // std.syntax keeps a declaration's constants apart from its 'static let's
+    private Make StaticLets(StaticBindingDecl[] statics) => Arr(statics.Where(s => !s.Binding.IsConst).ToArray(), Static);
+
+    private Make Consts(StaticBindingDecl[] statics) =>
+        Arr(statics.Where(s => s.Binding.IsConst).ToArray(), (s, t) => Const(s.Visibility, s.Binding, s.Attributes, s.Span, t));
 
     private Value TypeDecl(VisibilityWord visibility, string name, Span nameSpan, GenericParam[] generics, TypeNode[] interfaces, string?[]? delegates,
         Decl[] members, AttributeNode[] attributes, Span span, IrType t) => Struct(t,
@@ -654,21 +695,25 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                         ("tuple", OptTypes(v.TupleFields)),
                         ("fields", OptOf(v.StructFields is not null, Arr(v.StructFields ?? [], Field))),
                         ("attributes", Attributes(v.Attributes)), ("span", Sp(v.Span))))),
-                    ("types", Arr(e.Types, Assoc)), ("statics", Arr(e.Statics, Static)), ("methods", Arr(e.Methods, Fn)),
+                    ("types", Arr(e.Types, Assoc)), ("statics", StaticLets(e.Statics)), ("consts", Consts(e.Statics)), ("methods", Arr(e.Methods, Fn)),
                     ("attributes", Attributes(e.Attributes)), ("span", Sp(e.Span))));
             case InterfaceDecl i:
                 return Variant(t, "Interface", it => Struct(it, ("visibility", vt => Visibility(i.Visibility, vt)), ("isSealed", B(i.IsSealed)),
                     ("name", Label(i.Name, i.NameSpan)), ("generics", Arr(i.Generics, Generic)), ("interfaces", Types(i.Interfaces)),
-                    ("types", Arr(i.Types, Assoc)), ("statics", Arr(i.Statics, Static)), ("members", Arr(i.Members, Fn)),
+                    ("types", Arr(i.Types, Assoc)), ("statics", StaticLets(i.Statics)), ("consts", Consts(i.Statics)), ("members", Arr(i.Members, Fn)),
                     ("attributes", Attributes(i.Attributes)), ("span", Sp(i.Span))));
             case ExtendDecl x:
                 return Variant(t, "Extend", xt => Struct(xt, ("visibility", vt => Visibility(x.Visibility, vt)), ("generics", Arr(x.Generics, Generic)),
                     ("target", tt => Type(x.Target, tt)), ("interfaces", Types(x.Interfaces)), ("types", Arr(x.Types, Assoc)),
-                    ("statics", Arr(x.Statics, Static)), ("methods", Arr(x.Methods, Fn)),
+                    ("statics", StaticLets(x.Statics)), ("consts", Consts(x.Statics)), ("methods", Arr(x.Methods, Fn)),
                     ("attributes", Attributes(x.Attributes)), ("span", Sp(x.Span))));
             case GlobalBindingDecl g when !g.Binding.LocalFunction && !g.Binding.IsConst:
                 return Variant(t, "Let", lt => Let(g.Visibility, false, g.Binding, g.Attributes, g.Span, lt));
             case StaticBindingDecl s when !s.Binding.IsConst: return Variant(t, "Let", lt => Static(s, lt));
+            case GlobalBindingDecl { Binding.IsConst: true } g:
+                return Variant(t, "Const", ct => Const(g.Visibility, g.Binding, g.Attributes, g.Span, ct));
+            case StaticBindingDecl { Binding.IsConst: true } s:
+                return Variant(t, "Const", ct => Const(s.Visibility, s.Binding, s.Attributes, s.Span, ct));
             case FieldDecl f: return Variant(t, "Field", ft => Field(f, ft));
             case AssociatedTypeDecl a: return Variant(t, "AssocType", at => Assoc(a, at));
             case TypeAliasDecl a:
@@ -1027,6 +1072,11 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                     Cleanup = new DeferStmt(new ExprStmt(new TryExpr(close, NoSpan) { KeywordSpan = NoSpan }, NoSpan), NoSpan),
                 };
             }
+            case "Const":
+            {
+                var (n, s) = IdentOf(f[0], ft[0]);
+                return new BindingStmt(false, n, Maybe(f[1], ft[1], TypeOf), ExprOf(f[2], ft[2]), NoSpan) { NameSpan = s, KeywordSpan = NoSpan, IsConst = true };
+            }
             case "LetPattern":
             {
                 var pattern = PatternOf(f[1], ft[1]);
@@ -1105,6 +1155,8 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             case "Named": return new NamedType(StringsOf(f[0]), Many(f[1], ft[1], TypeOf), NoSpan) { NameSpan = NoSpan, ArgumentNames = NullableStrings(f[2]), QuotedFrom = MaybeStr(f[3]) };
             case "Optional": return new NullableType(BoxedType(f[0], ft[0]), NoSpan);
             case "Array": return new ArrayType(BoxedType(f[0], ft[0]), NoSpan) { Length = OptionOf(f[1]) is { } len ? (int)len.AsInt : null };
+            case "ArrayOf":
+                return new ArrayType(BoxedType(f[0], ft[0]), NoSpan) { LengthName = LengthOf(BoxedExpr(f[1], ft[1])) };
             case "Tuple": return new TupleType(Many(f[0], ft[0], TypeOf), NoSpan) { Labels = NullableStrings(f[1]) };
             case "Fn":
                 return new FunctionType(Many(f[0], ft[0], TypeOf), BoxedType(f[1], ft[1]), NoSpan)
@@ -1200,6 +1252,41 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         return new StaticBindingDecl(visibility, binding, NoSpan) { Attributes = attributes };
     }
 
+    private (BindingStmt Binding, VisibilityWord Visibility, AttributeNode[] Attributes) ConstOf(Value v, IrType t)
+    {
+        Value F(string n) => FieldOf(v, t, n);
+        IrType T(string n) => FieldTypeOf(t, n);
+        var (name, nameSpan) = IdentOf(F("name"), T("name"));
+        var binding = new BindingStmt(false, name, Maybe(F("type"), T("type"), TypeOf), Maybe(F("init"), T("init"), ExprOf), NoSpan)
+            { NameSpan = nameSpan, KeywordSpan = NoSpan, IsConst = true };
+        return (binding, VisibilityOf(F("visibility"), T("visibility")), AttributesOf(F("attributes"), T("attributes")));
+    }
+
+    private StaticBindingDecl MemberConstOf(Value v, IrType t)
+    {
+        var (binding, visibility, attributes) = ConstOf(v, t);
+        return new StaticBindingDecl(visibility, binding, NoSpan) { Attributes = attributes };
+    }
+
+    /// <summary>A declaration's <c>static let</c>s and <c>const</c>s in the one list the tree has,
+    /// in the order they were written where their values say where that was; a constant built by the
+    /// macro stands before the <c>static let</c>s, which may read it.</summary>
+    private StaticBindingDecl[] StaticsOf(Value statics, IrType staticsType, Value consts, IrType constsType)
+    {
+        var lets = ArrOf(statics);
+        var constants = ArrOf(consts);
+        var (letType, constType) = (Elem(staticsType), Elem(constsType));
+        var all = new List<StaticBindingDecl>(lets.Length + constants.Length);
+        for (int l = 0, c = 0; l < lets.Length || c < constants.Length;)
+        {
+            var takeConst = c < constants.Length && (l >= lets.Length
+                || !(SpanIn(constants[c], constType) is { } ours && SpanIn(lets[l], letType) is { } theirs
+                     && theirs.File == ours.File && theirs.Start < ours.Start));
+            all.Add(takeConst ? MemberConstOf(constants[c++], constType) : StaticOf(lets[l++], letType));
+        }
+        return [.. all];
+    }
+
     public Decl DeclOf(Value v, IrType t)
     {
         var (_, f, ft) = Case(v, t);
@@ -1222,7 +1309,11 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 var generics = GenericsOf(F("generics"), T("generics"));
                 var interfaces = Many(F("interfaces"), T("interfaces"), TypeOf);
                 var delegates = NullableStrings(F("delegates"));
-                var members = Many(F("members"), T("members"), DeclOf);
+                // a 'const' of a type is a member as a 'static let' is, not a binding of a module
+                var members = Many(F("members"), T("members"), DeclOf)
+                    .Select(m => m is GlobalBindingDecl { Binding.IsConst: true } g
+                        ? new StaticBindingDecl(g.Visibility, g.Binding, g.Span) { Attributes = g.Attributes }
+                        : m).ToArray();
                 var attributes = AttributesOf(F("attributes"), T("attributes"));
                 return name == "Struct"
                     ? new StructDecl(visibility, n, generics, interfaces, members, NoSpan) { NameSpan = s, Attributes = attributes, Delegates = delegates }
@@ -1245,7 +1336,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 {
                     NameSpan = s,
                     Types = Many(F("types"), T("types"), AssocOf),
-                    Statics = Many(F("statics"), T("statics"), StaticOf),
+                    Statics = StaticsOf(F("statics"), T("statics"), F("consts"), T("consts")),
                     Attributes = AttributesOf(F("attributes"), T("attributes")),
                 };
             }
@@ -1258,7 +1349,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                     NameSpan = s,
                     IsSealed = BoolOf(F("isSealed")),
                     Types = Many(F("types"), T("types"), AssocOf),
-                    Statics = Many(F("statics"), T("statics"), StaticOf),
+                    Statics = StaticsOf(F("statics"), T("statics"), F("consts"), T("consts")),
                     Attributes = AttributesOf(F("attributes"), T("attributes")),
                 };
             }
@@ -1268,9 +1359,14 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 {
                     Generics = GenericsOf(F("generics"), T("generics")),
                     Types = Many(F("types"), T("types"), AssocOf),
-                    Statics = Many(F("statics"), T("statics"), StaticOf),
+                    Statics = StaticsOf(F("statics"), T("statics"), F("consts"), T("consts")),
                     Attributes = AttributesOf(F("attributes"), T("attributes")),
                 };
+            case "Const":
+            {
+                var (binding, visibility, attributes) = ConstOf(p, pt);
+                return new GlobalBindingDecl(visibility, binding, NoSpan) { Attributes = attributes };
+            }
             case "Let":
             {
                 var (binding, visibility, isStatic, attributes) = LetOf(p, pt);

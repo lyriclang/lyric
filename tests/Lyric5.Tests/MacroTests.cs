@@ -48,6 +48,117 @@ public class MacroTests
 
         """;
 
+    /// <summary>A block the macro takes apart and rebuilds, with a local <c>const</c> and a
+    /// length written by its name; a quote's own <c>const</c> and a length that names a constant
+    /// of the macro's module.</summary>
+    private const string Constants = """
+        import std.io { println };
+        import std.collections { List };
+        import std.syntax { Block, Expr, Stmt, Type, Ident, Span, Literal, parseStmts };
+
+        pub const width = 3;
+
+        /// Gives the statements of the block back, each rebuilt: a local 'const' from its parts,
+        /// a named length from the expression in it.
+        pub macro rebuild(body: Block): Stmt[] {
+            let out = List<Stmt>.new();
+            for (s in body.stmts) {
+                match (s) {
+                    .Const(name, type, init, span) => {
+                        out.push(Stmt.Const(name, type, init, span));
+                    },
+                    .Let(isVar, name, type, init, isUsing, span) => {
+                        var written = type;
+                        if (let t = type) {
+                            match (t) {
+                                .ArrayOf(element, length, at) => {
+                                    written = Type.ArrayOf(element, length, at);
+                                },
+                                _ => { },
+                            }
+                        }
+                        out.push(Stmt.Let(isVar, name, written, init, isUsing, span));
+                    },
+                    _ => {
+                        out.push(s);
+                    },
+                }
+            }
+            return out.toArray();
+        }
+
+        /// A length of the macro's own, and a length naming this module's 'width'.
+        pub macro buffers(): Stmt[] {
+            return quote {
+                const own = 2;
+                var a: int[own] = [1, 2];
+                var b: int[width] = [1, 2, 3];
+                println(f"{a.length()} {b.length()}");
+            };
+        }
+
+        /// A length naming a 'const' of the caller: no quote's, so the caller's name.
+        pub macro grid(): Stmt[] {
+            return parseStmts("var g: int[n] = [7, 8]; println(g[1]);");
+        }
+
+        /// A length made of anything but a name.
+        pub macro summed(body: Block): Stmt[] {
+            let one = Expr.Literal(Literal.Int(1, null), Span.none());
+            let sum = Expr.Binary(Box<Expr> { value = one }, .Add, Box<Expr> { value = one }, Span.none());
+            let int = Type.Named(["int"], [], [], null, Span.none());
+            let type = Type.ArrayOf(Box<Type> { value = int }, Box<Expr> { value = sum }, Span.none());
+            return [Stmt.Let(false, Ident.of("x"), type, null, false, Span.none())];
+        }
+
+        """;
+
+    [Fact]
+    public void A_macro_reads_and_rebuilds_constants_and_named_lengths()
+    {
+        var dir = Build("""
+            import std.io { println };
+            import app.macros { rebuild, buffers };
+
+            fn main(): void {
+                rebuild! {
+                    const size = 4;
+                    var cells: int[size] = [1, 2, 3, 4];
+                    println(f"{size} {cells.length()} {cells[3]}");
+                }
+                const width = 8;
+                buffers!();
+                println(width);
+            }
+            """, Constants);
+        Assert.Equal("4 4 4\n2 3\n8\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>A length in an expansion reads the constant the caller declared before the
+    /// site.</summary>
+    [Fact]
+    public void A_length_in_an_expansion_reads_the_callers_constant()
+    {
+        var dir = Build("""
+            import std.io { println };
+            import app.macros { grid };
+
+            fn main(): void {
+                // text before the sites, so that offsets in an expansion are smaller than here
+                const n = 2;
+                grid!();
+            }
+            """, Constants);
+        Assert.Equal("8\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Fact]
+    public void A_length_that_is_no_name_is_refused()
+    {
+        var lines = Errors("import app.macros { summed };\n\nfn main(): void {\n    summed! { }\n}\n", Constants);
+        Assert.Contains(lines, l => l.Contains("LYR-CT0005") && l.Contains("the length of an inline array is a name or a dotted path"));
+    }
+
     private static string Build(string main, string macros = Macros, string? more = null, string moreName = "more")
     {
         var files = new List<(string, string)> { ("lyric.toml", AppManifest), ("src/macros.lyr", macros), ("src/main.lyr", main) };
