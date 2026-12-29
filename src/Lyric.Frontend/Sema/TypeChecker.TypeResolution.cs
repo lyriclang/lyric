@@ -99,7 +99,8 @@ public sealed partial class TypeChecker
             });
         return meant switch
         {
-            LocalSymbol local => ReferenceEquals(local.Declaration, length.Constant),
+            // by its place: a body parsed again has nodes of its own for the same declaration
+            LocalSymbol local => local.Declaration is BindingStmt declared && length.Constant is { } read && declared.Span == read.Span,
             GlobalSymbol global => ReferenceEquals(global, length.Symbol),
             _ => false,
         };
@@ -249,6 +250,13 @@ public sealed partial class TypeChecker
                     _result.BindRef(ia, named.Symbol as Symbol ?? head);
                 }
                 return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            // A length written by a name that has no value is never a 'T[]'. With lengths still to
+            // be computed this check is one of a first round, whose messages are taken back.
+            case ArrayType { LengthName: { } unread } when _comp.PendingLengths.Count == 0:
+                if (_de.ErrorCount == 0)
+                    _de.Report("LYR-SEM0244", Severity.Error, unread.Span,
+                        $"the length '{string.Join('.', unread.Path)}' has no value here");
+                return LyrType.Error;
             case ArrayType a: return new ArrayOf(ResolveType(a.Element, scope));
             case TupleType t: return new TupleOf(t.Elements.Select(e => ResolveType(e, scope)).ToArray()) { Labels = t.Labels };
             case FunctionType f:
