@@ -1226,9 +1226,22 @@ public static class ModuleLowerer
                 if (sites.Count > 1)
                 {
                     var span = type.Declaration?.Span ?? default;
-                    var exact = sites
-                        .Where(site => typeTable.InterfaceOf(site.Node, span).Type == ifaceId)
-                        .ToList();
+                    // Of a generic type's instance, a list names the parameters of where it
+                    // stands, the declaration's or its block's: 'Add<W<T>>' is read at the instance.
+                    bool IsThisRow(ConformanceSite site)
+                    {
+                        if (ofInstance is null) return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                        var names = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = ofInstance };
+                        if (site.Block is not { } block)
+                            for (var g = 0; g < Math.Min(type.Generics.Length, ofInstance.Arguments.Length); g++)
+                                names[type.Generics[g].Name] = ofInstance.Arguments[g];
+                        else if (types.BlockBinding?.Invoke(block, ofInstance, null) is { } bound)
+                            foreach (var (parameter, argument) in bound.Subst) names[parameter.Name] = argument;
+                        else if (block.Generics.Length > 0) return false; // no block of this instance
+                        using var scope = typeTable.PushSubstitution(names);
+                        return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                    }
+                    var exact = sites.Where(IsThisRow).ToList();
 
                     // Nothing matched exactly: the conformance is reached through a parent, where
                     // the instance stands on the child. Left to the chain, as before.
