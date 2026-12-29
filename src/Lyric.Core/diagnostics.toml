@@ -11229,7 +11229,7 @@ A conformance holds for the whole program, and there is no rule that gives it to
 
 Conform in the package of the type or of the interface — a wrapper type of your own conforms where it is declared.
 
-A type of your own in the interface's argument is enough, at any depth, as in 'extend float32 :: [Mul<Matrix<float32>>]': no other package can write that block. A type parameter of the block is no such type, and neither is one that only answers an associated type, 'Out = Vec3'.
+A type of your own in the interface's argument is enough, at any depth, as in `extend float32 :: [Mul<Matrix<float32>>]`: no other package can write that block. A type parameter of the block is no such type, and neither is one that only answers an associated type, `Out = Vec3`.
 '''
 wrong = '''
 //- lyric.toml
