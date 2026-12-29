@@ -259,7 +259,7 @@ public sealed partial class TypeChecker
                 return new InlineArrayOf(ResolveType(ia.Element, scope), n);
             case ArrayType { LengthName.Path: [var parameterName] } sized
                     when (_binding.Resolve(sized) ?? scope.Lookup(parameterName)) is GenericParamSymbol { ValueType: not null } parameter:
-                parameter.UsedAsLength = true;
+                if (!parameter.UsedAsLength) _result.LengthFound(parameter, _result.Writing);
                 _result.BindRef(sized, parameter);
                 return new InlineArrayOf(ResolveType(sized.Element, scope), 0, parameter);
             // A length written by a name that has no value is never a 'T[]'. With lengths still to

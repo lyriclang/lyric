@@ -118,7 +118,14 @@ public sealed class GenericParamSymbol : Symbol
 
     /// <summary>Whether the value parameter is written as the length of an inline array, and so
     /// takes only a positive number.</summary>
-    public bool UsedAsLength { get; internal set; }
+    public bool UsedAsLength => LengthInSignature || LengthFound;
+
+    /// <summary>What the declaration itself writes: <c>T[N]</c> in a signature.</summary>
+    internal bool LengthInSignature { get; set; }
+
+    /// <summary>What a check found: <c>T[N]</c> in a body, or the value handed on to a length. A check of
+    /// the declaring module finds it again (<see cref="Sema.TypeResult.LengthFound"/>).</summary>
+    internal bool LengthFound { get; set; }
 
     public GenericParamSymbol(string name, TypeNode[] constraints, Node? declaration) : base(name, declaration)
         => Constraints = constraints;

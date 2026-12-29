@@ -174,7 +174,10 @@ public static class ModuleFingerprint
             _binding = binding;
             _types = types;
             _f = factors;
+            _lengths = new(types.LengthsFoundIn(module).OfType<Node>(), ReferenceEqualityComparer.Instance);
         }
+
+        private readonly HashSet<Node> _lengths;
 
         public override string ToString() => _sb.ToString();
 
@@ -344,7 +347,7 @@ public static class ModuleFingerprint
 
         private string GenericsText(GenericParam[] generics) =>
             !Has(FingerprintFactors.Generics) || generics.Length == 0 ? ""
-            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.ValueType is { } vt ? ": const " + Type(vt) : "") + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
+            : "<" + string.Join(", ", generics.Select(g => g.Name + (g.ValueType is { } vt ? ": const " + Type(vt) : "") + (_lengths.Contains(g) ? " length" : "") + (g.Constraints.Length > 0 ? " :: " + string.Join(" & ", g.Constraints.Select(Type)) : "") + (g.Default is { } gd ? " = " + Type(gd) : ""))) + ">";
 
         private void Attributes(AttributeNode[] attributes, string at)
         {

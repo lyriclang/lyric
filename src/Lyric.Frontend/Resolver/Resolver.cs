@@ -489,7 +489,7 @@ public sealed class Resolver
             if (g.ValueType is not null && (g.Constraints.Length > 0 || g.Default is not null))
                 _de.Report("LYR-SEM0245", Severity.Error, g.Span, "a value parameter has no constraint and no default yet");
             result[i] = _pool is null ? new GenericParamSymbol(g.Name, g.Constraints, g)
-                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; old.UsedAsLength = false; });
+                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; old.LengthInSignature = old.LengthFound = false; });
         }
         return result;
     }
@@ -1373,7 +1373,7 @@ public sealed class Resolver
                 // 'T[N]' of a value parameter: known before any type of the signature is read
                 if (a.LengthName is { Path: [var length] } && scope.Lookup(length) is GenericParamSymbol { ValueType: not null } parameter)
                 {
-                    parameter.UsedAsLength = true;
+                    parameter.LengthInSignature = true;
                     _binding.Bind(a, parameter);
                 }
                 break;

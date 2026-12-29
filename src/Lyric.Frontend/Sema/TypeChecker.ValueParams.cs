@@ -90,7 +90,7 @@ public sealed partial class TypeChecker
                 _noLength.Add((parameter, written.Value, at, _result.Writing?.FullName));
                 break;
             case TypeParamType forwarded:
-                _forwardedValues.Add((forwarded.Param, parameter));
+                _forwardedValues.Add((forwarded.Param, parameter, _result.Writing));
                 break;
         }
         return true;
@@ -98,7 +98,7 @@ public sealed partial class TypeChecker
 
     // Whether a value is a length is known only when every body is read: values that are none wait, with what was handed on
     private readonly List<(GenericParamSymbol Parameter, long Value, Span At, string? Home)> _noLength = [];
-    private readonly List<(GenericParamSymbol From, GenericParamSymbol To)> _forwardedValues = [];
+    private readonly List<(GenericParamSymbol From, GenericParamSymbol To, ModuleSymbol? Module)> _forwardedValues = [];
 
     /// <summary>A value parameter whose value is handed on to a length is one itself; then the
     /// values that are no length are said, each where it is written.</summary>
@@ -107,8 +107,12 @@ public sealed partial class TypeChecker
         for (var changed = true; changed;)
         {
             changed = false;
-            foreach (var (from, to) in _forwardedValues)
-                if (to.UsedAsLength && !from.UsedAsLength) from.UsedAsLength = changed = true;
+            foreach (var (from, to, at) in _forwardedValues)
+                if (to.UsedAsLength && !from.UsedAsLength)
+                {
+                    _result.LengthFound(from, at);
+                    changed = true;
+                }
         }
         var home = _de.HomeOf;
         foreach (var (parameter, value, at, module) in _noLength.Distinct())

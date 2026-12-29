@@ -35,8 +35,8 @@ checker changed for this document; the class of each table is also in code
 
 | | Module | Program | Cache | Constant | Total |
 |---|---:|---:|---:|---:|---:|
-| `TypeChecker` | 8 | 5 | 39 | 4 | 56 |
-| `TypeResult` | 65 | 10 | 1 | 1 | 77 |
+| `TypeChecker` | 8 | 5 | 41 | 4 | 58 |
+| `TypeResult` | 65 | 11 | 1 | 1 | 78 |
 
 
 The shape of it: nearly all of `TypeResult` is module-owned (65 of 77), nearly all of `TypeChecker` is
@@ -51,6 +51,8 @@ classes (below).
 
 | Table | Class | Crosses a module | Why (the evidence is in the appendix) |
 |---|---|---|---|
+| `_noLength` | Cache |  | values that are no length, filled by the check and read at its end; a checker checks once. |
+| `_forwardedValues` | Cache |  | values handed on between parameters, filled by the check and read at its end; a checker checks once. |
 | `_askedForValue` | Cache |  | recursion guard, always removed in finally, empty between calls. |
 | `_callees` | Module |  | key is a node of the code being checked and only written while checking it; consumer is a global post pass ite |
 | `_witnessWordsSaid` | Cache | yes | report-once dedup for a diagnostic |
@@ -138,6 +140,7 @@ classes (below).
 | `_constraintInstances` | Module |  | the key sits in the generic body (checked once, in its own module) |
 | `_defaultCalls` | Module |  | the key is synthesized from the call being checked. |
 | `_assocAnswers` | Program | yes | it is a registry of conformance answers whose key combines symbols of three origins: the interface's module B, |
+| `_lengthsFound` | Program |  | by the module checked; the flags it names live on symbols other modules read, and go when the module is checked again. |
 | `_blockAnswers` | Program |  | "the first block that reaches the type" depends on the program-wide list order across modules |
 | `_metaDefaults` | Module |  | key in the interface's own module, written while checking it |
 | `_conformanceImpls` | Program | yes | keyed by (implementer, interface, member) |
@@ -659,6 +662,12 @@ the modules of the types of every expression the module checked.
 As produced by the readers of the code: where the table is declared, key and value, writers, readers, and the reasoning. The cross-module lines are collected above.
 
 ### TypeChecker
+
+#### _noLength, _forwardedValues
+- Declared: ValueParams, `List<...>`.
+- Writers: `CheckValueArgument`. Readers: `ReportValuesThatAreNoLength`, at the end of `Check`.
+- Class: c - working state of one check.
+- Cross-module writes: none.
 
 #### _askedForValue
 - Declared: Assign:460, `HashSet<TypeSymbol>` (reference eq.)
@@ -1323,6 +1332,12 @@ As produced by the readers of the code: where the table is declared, key and val
 - Cross-module writes:
   - CROSS-MODULE WRITE: Generics.cs:600/608/620/626 via the block loop at Generics.cs:277-296 — while checking an `extend T :: [I]` block of module N, an answer is stored in the entry (member of module B's interface, conformer T of module M). The `ExtensionBlock` is part of the value.
   - CROSS-MODULE WRITE: Generics.cs:320/329 — a delegated-closeable answer for a conformer of any module, in one program-wide fixpoint.
+
+#### _lengthsFound
+- Declared: TypeResult, `Dictionary<string, List<GenericParamSymbol>>` by module name.
+- Writers: `TypeResult.LengthFound`, from the type resolution of a `T[N]` and from the values handed on. Readers: `RemoveFrom`, which clears the flags, and the fingerprint.
+- Class: **b** - the flag it clears is read by the checks of other modules.
+- Cross-module writes: none (a parameter is found in the check of its own module).
 
 #### _blockAnswers
 - Declared: TR:287 `List<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)>` | Value: what a blanket or shape block answers for an associated type, in the block's own parameters.

@@ -39,6 +39,8 @@ public static class CheckerTables
 {
     public static readonly IReadOnlyList<TableClassification> All =
     [
+        new("TypeChecker", "_noLength", TableClass.Cache, false, "values that are no length, filled by the check and read at its end; a checker checks once."),
+        new("TypeChecker", "_forwardedValues", TableClass.Cache, false, "values handed on between parameters, filled by the check and read at its end; a checker checks once."),
         new("TypeChecker", "_askedForValue", TableClass.Cache, false, "recursion guard, always removed in finally, empty between calls."),
         new("TypeChecker", "_callees", TableClass.Module, false, "key is a node of the code being checked and only written while checking it; consumer is a global post pass …"),
         new("TypeChecker", "_witnessWordsSaid", TableClass.Cache, true, "report-once dedup for a diagnostic"),
@@ -125,6 +127,7 @@ public static class CheckerTables
         new("ModuleTables", "ConstraintInstances", TableClass.Module, false, "the key sits in the generic body (checked once, in its own …"),
         new("ModuleTables", "DefaultCalls", TableClass.Module, false, "the key is synthesized from the call being checked."),
         new("TypeResult", "_assocAnswers", TableClass.Program, true, "it is a registry of conformance answers whose key combines symbols of three origins: the interface's module …"),
+        new("TypeResult", "_lengthsFound", TableClass.Program, false, "by the module checked; the flags it names live on symbols other modules read, and go when the module is checked again."),
         new("TypeResult", "_blockAnswers", TableClass.Program, false, "\"the first block that reaches the type\" depends on the program-wide list order across …"),
         new("ModuleTables", "MetaDefaults", TableClass.Module, false, "key in the interface's own module, written while checking it"),
         new("TypeResult", "_conformanceImpls", TableClass.Program, true, "keyed by (implementer, interface, member)"),
