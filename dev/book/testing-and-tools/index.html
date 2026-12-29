@@ -339,7 +339,9 @@ need an <code>import</code>, writing it for you.</li>
 <li><strong>Rename</strong> follows a name through every module, pattern, shorthand, import clause, named argument, named type argument (<code>Seq&lt;Item = int&gt;</code>) and documentation link (also <code>[Box.grow]</code> for a method of an <code>extend</code> block), renames an interface method together with its implementations, refuses a macro (its calls are written before the program is expanded), and refuses, naming the
 declaration, when the new name would collide.</li>
 <li><strong>Quick fixes</strong> write the repair a diagnostic names. <code>lyric fix</code> applies the safe ones from the
-command line; the others wait for your choice in the editor.</li>
+command line; the others wait for your choice in the editor. <em>Implement missing members</em> writes the methods an interface requires and its <code>static let</code> constants
+(with <code>panic(&quot;not written yet&quot;)</code> as the value); a <code>const</code>, an associated type and a generic type's constants
+are left to you.</li>
 <li><strong>Extract function</strong> (with whole statements or one expression selected) moves them into a new function
 and calls it; what they read becomes parameters, what they write is passed as a place, what is used after
 them is returned.</li>

@@ -567,7 +567,8 @@ neither leaves the array neither (<code>LYR-SEM0059</code> for <code>==</code>).
 the same — <code>{x.toBytesLE()}</code>, and a width pads it. Wherever it lies: <code>names.show()</code> on an array
 in a frame is its own member, not a view's (M8c S16).</li>
 <li>A <strong>length may name a constant</strong> (<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a>): <code>int[size]</code>,
-<code>int[Frame.size]</code>. The type is the one the number gives — <code>int[size]</code> with <code>size</code> of 4 is
+<code>int[Frame.size]</code>. The name means what it means in an expression at that place: a nearer name
+that is no constant is refused (<code>LYR-SEM0244</code>). The type is the one the number gives — <code>int[size]</code> with <code>size</code> of 4 is
 <code>int[4]</code>. A constant of a module or a type may be computed by anything its evaluation allows
 (<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a> rule 1); one declared in a block names a length only
 where its value is written as a number, as <code>-</code>, <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, <code>&lt;&lt;</code> or <code>&gt;&gt;</code> over
@@ -919,6 +920,26 @@ type: nothing but a call binds them. A lambda that calls it is the value,
 their number, also for a function that is not generic (<code>plain&lt;int&gt;</code>), and their
 constraints.</li>
 </ol>
+<h3 id="95-value-parameters">9.5 Value parameters<a class="heading-anchor" href="#95-value-parameters" aria-label="Link to this section">#</a></h3>
+<p><em>Since 5.3.0.</em></p>
+<ol>
+<li><code>const N: int</code> in a list of type parameters declares a <strong>value parameter</strong>: the argument is a
+number, not a type. <code>const</code> is that word only before a name in such a list. The type is <code>int</code>;
+a value parameter has no constraint and no default (<code>LYR-SEM0245</code>).</li>
+<li>Its <strong>argument</strong> is an integer literal without a suffix, the name of a <code>const</code>
+(<a href="../../spec/11-metaprogramming/">11 §2.1</a>) or a value parameter of the surrounding declaration,
+written where a type argument stands: <code>Vec&lt;float32, 8&gt;</code>, <code>zeros&lt;width&gt;()</code>. A call and an
+initializer infer it where they leave it out: from an argument's generic type, from the
+length of an inline array, <code>T[N]</code>, and by counting the elements of an array literal. A value
+where a type is taken, and a type where a value is taken, are errors (<code>LYR-SEM0245</code>).</li>
+<li>Inside the declaration <code>N</code> is a value of type <code>int</code>, and <code>T[N]</code> is the inline array of <code>N</code>
+elements. <code>N</code> is no type. A parameter that is the length of an inline array takes a positive
+number, and so does one whose value is handed on to such a parameter, through any number of
+declarations and modules. The error is said where the number or the constant is written
+(<code>LYR-SEM0245</code>).</li>
+<li>Two instances are the same instance where their values are equal, however the argument is
+written: <code>Ring&lt;4&gt;</code> and <code>Ring&lt;four&gt;</code> with <code>const four = 4</code> are one type.</li>
+</ol>
 <h2 id="10-aliases">10. Aliases<a class="heading-anchor" href="#10-aliases" aria-label="Link to this section">#</a></h2>
 <p>A <strong>type alias</strong> names a type (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/03-typsystem.md">03 T15</a>).</p>
 <ol>
@@ -981,6 +1002,7 @@ refused (<code>LYR-SEM0064</code>); <code>Pair&lt;Pair&lt;int&gt;&gt;</code> is 
 <li class="level-3"><a href="#92-inference-at-a-call">9.2 Inference at a call</a></li>
 <li class="level-3"><a href="#93-generic-types-in-an-initializer">9.3 Generic types in an initializer</a></li>
 <li class="level-3"><a href="#94-instantiated-functions-as-values">9.4 Instantiated functions as values</a></li>
+<li class="level-3"><a href="#95-value-parameters">9.5 Value parameters</a></li>
 <li class="level-2"><a href="#10-aliases">10. Aliases</a></li>
 </ul>
 </aside>

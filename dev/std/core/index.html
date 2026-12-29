@@ -2242,6 +2242,43 @@ quadratic.</p>
 <section class="member" id="ext.SliceT-9.method.showTo">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
+<section class="member" id="ext.TN">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<a href="../../std/core/Equatable/"><span class="ty">Equatable</span></a>], const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">T</span>[<span class="ty">N</span>] :: [<a href="../../std/core/Equatable/"><span class="ty">Equatable</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Equatable</code>.</p>
+</section>
+<section class="member" id="ext.TN.method.equals">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> equals(o: <span class="ty">T</span>[<span class="ty">N</span>]): <span class="ty">bool</span></code></pre>
+</section>
+<section class="member" id="ext.TN-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<a href="../../std/core/Hashable/"><span class="ty">Hashable</span></a>], const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">T</span>[<span class="ty">N</span>] :: [<a href="../../std/core/Hashable/"><span class="ty">Hashable</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Hashable</code>.</p>
+</section>
+<section class="member" id="ext.TN-2.method.hash">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> hash&lt;<span class="ty">H</span> :: [<a href="../../std/core/Hasher/"><span class="ty">Hasher</span></a>]&gt;(&amp;h: <span class="ty">H</span>): <span class="ty">void</span></code></pre>
+</section>
+<section class="member" id="ext.TN-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<a href="../../std/core/Clone/"><span class="ty">Clone</span></a>], const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">T</span>[<span class="ty">N</span>] :: [<a href="../../std/core/Clone/"><span class="ty">Clone</span></a>]</code></pre>
+<p class="conforms">Conforms to <code>Clone</code>.</p>
+</section>
+<section class="member" id="ext.TN-3.method.clone">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> clone(): <span class="ty">T</span>[<span class="ty">N</span>]</code></pre>
+</section>
+<section class="member" id="ext.TN-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<a href="../../std/core/Debug/"><span class="ty">Debug</span></a>], const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">T</span>[<span class="ty">N</span>] :: <a href="../../std/core/Debug/"><span class="ty">Debug</span></a> &amp; <a href="../../std/core/Display/"><span class="ty">Display</span></a></code></pre>
+<p class="conforms">Conforms to <code>Debug</code>, <code>Display</code>.</p>
+</section>
+<section class="member" id="ext.TN-4.method.debug">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debug(): <span class="ty">string</span></code></pre>
+</section>
+<section class="member" id="ext.TN-4.method.debugTo">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> debugTo(out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
+</section>
+<section class="member" id="ext.TN-4.method.show">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> show(): <span class="ty">string</span></code></pre>
+</section>
+<section class="member" id="ext.TN-4.method.showTo">
+<pre class="signature"><code class="language-lyric"><span class="kw">fn</span> showTo(out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
+</section>
 <section class="member" id="ext.T-7">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<a href="../../std/core/Equatable/"><span class="ty">Equatable</span></a>]&gt; ?<span class="ty">T</span> :: [<a href="../../std/core/Equatable/"><span class="ty">Equatable</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Equatable</code>.</p>
@@ -2668,6 +2705,10 @@ quadratic.</p>
 <li class="level-3"><a href="#ext.SliceT-8">Slice&lt;T&gt;</a></li>
 <li class="level-3"><a href="#ext.T-6">T[]</a></li>
 <li class="level-3"><a href="#ext.SliceT-9">Slice&lt;T&gt;</a></li>
+<li class="level-3"><a href="#ext.TN">T[N]</a></li>
+<li class="level-3"><a href="#ext.TN-2">T[N]</a></li>
+<li class="level-3"><a href="#ext.TN-3">T[N]</a></li>
+<li class="level-3"><a href="#ext.TN-4">T[N]</a></li>
 <li class="level-3"><a href="#ext.T-7">?T</a></li>
 <li class="level-3"><a href="#ext.T-8">?T</a></li>
 <li class="level-3"><a href="#ext.T-9">?T</a></li>

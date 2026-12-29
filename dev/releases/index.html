@@ -555,6 +555,16 @@ compiler of a package that asks for another version) is a <code>note</code>, not
 — one line each, <code>ok</code>, <code>note</code> or <code>problem</code> with a <code>= help:</code> line, and exit 1 where anything is wrong.
 <code>lyric check</code> no longer lists <code>-j</code> and <code>--no-cache</code>, which it never used, and refuses them.</p>
 </li>
+<li><p><strong>&quot;Implement missing members&quot; writes the <code>static let</code> an interface requires</strong> (lyric#786): a <code>static let label: string;</code>
+is written into the conforming type with the interface's own type and <code>panic(&quot;not written yet&quot;)</code> for the value; until it
+is written, the program stops before <code>main</code>. Nothing is written where no value could stand without a guess: a <code>const</code>, an associated type,
+and a generic type, whose constants a call cannot give.</p>
+</li>
+<li><p><strong>Value parameters:</strong> a generic parameter may be a number, <code>struct Ring&lt;const N: int&gt;</code> or
+<code>fn last&lt;const N: int&gt;(ring: Ring&lt;N&gt;)</code>. The body reads <code>N</code> as a value and writes <code>T[N]</code>; each value has an instance of
+its own. The argument is a number, a <code>const</code> or another value parameter, and is inferred from a generic type, the
+length of an array or an array literal. <code>std.core</code> compares, hashes, clones and shows an inline array of any length.</p>
+</li>
 <li><p><code>const</code> is a third kind of binding, a value computed while compiling: at the top of a module, in
 a type, an interface or a block, in any order, as the length of an inline array <code>T[size]</code> and, by
 its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>

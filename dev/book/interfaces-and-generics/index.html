@@ -234,6 +234,34 @@ max = 9
 max = plum</code></pre>
 <p>Generic type parameters are <strong>invariant</strong>: <code>List&lt;Circle&gt;</code> is not a <code>List&lt;Shape&gt;</code> and <code>Pair&lt;int, string&gt;</code> is unrelated to <code>Pair&lt;int8, string&gt;</code>.</p>
 <p>A bound is checked wherever a type with arguments is written: in a parameter, a result or an annotation, and as much in a struct or class field, in the payload of an enum variant, inside arrays, optionals, tuples and function types there, and on the right of an alias without parameters (once, where the alias is declared). <code>struct W&lt;U&gt; { a: Set&lt;U&gt; }</code> is refused for the same reason <code>fn f&lt;U&gt;(a: Set&lt;U&gt;)</code> is: <code>U</code> is not <code>Hashable</code> unless <code>U :: Hashable</code> says so. An alias with parameters is checked at each use, where its arguments are known. The same holds for an argument an <code>extend</code> block writes in its target: <code>extend Set&lt;NoHash&gt; { … }</code> is refused, while <code>extend&lt;T :: Hashable&gt; Set&lt;T&gt; { … }</code> takes the bound with it.</p>
+<h3 id="value-parameters">Value parameters<a class="heading-anchor" href="#value-parameters" aria-label="Link to this section">#</a></h3>
+<p>A generic parameter written <code>const N: int</code> stands for a number instead of a type. The body reads <code>N</code> like any value, <code>int[N]</code> is an inline array of that length, and each value gets an instance of its own:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Ring</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; {
+    items: <span class="ty">int</span>[<span class="ty">N</span>],
+
+    <span class="kw">fn</span> size(): <span class="ty">int</span> {
+        <span class="kw">return</span> <span class="ty">N</span>;
+    }
+}
+
+const width = <span class="num">3</span>;
+
+<span class="kw">fn</span> last&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt;(ring: <span class="ty">Ring</span>&lt;<span class="ty">N</span>&gt;): <span class="ty">int</span> {
+    <span class="kw">return</span> ring.items[<span class="ty">N</span> - <span class="num">1</span>];
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> small = <span class="ty">Ring</span>&lt;width&gt; { items = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>] };
+    <span class="kw">let</span> inferred = <span class="ty">Ring</span> { items = [<span class="num">4</span>, <span class="num">5</span>] };
+    println(<span class="str">f"</span>{small.size()}<span class="str"> </span>{last(small)}<span class="str">"</span>);
+    println(<span class="str">f"</span>{inferred.size()}<span class="str"> </span>{last(inferred)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3 3
+2 5</code></pre>
+<p>The argument is a number, a <code>const</code>, or a value parameter of the surrounding declaration. Where it is left out it is read off the arguments: from a generic type, from the length of a <code>T[N]</code>, or from the elements of an array literal. <code>Ring&lt;3&gt;</code> and <code>Ring&lt;4&gt;</code> are different types.</p>
+<p>A value that becomes the length of an inline array is positive; the compiler refuses <code>0</code> where it is written, even if it is handed on through several declarations first. So far a value parameter is an <code>int</code>, has no default, and an argument is not an expression like <code>N + 1</code>.</p>
 <h2 id="associated-types-and-type-aliases">Associated types and <code>type</code> aliases<a class="heading-anchor" href="#associated-types-and-type-aliases" aria-label="Link to this section">#</a></h2>
 <p>An interface can declare <strong>associated types</strong> (<code>type Item;</code>, <code>type Error :: Error = never;</code>) when each conforming type determines an output or error type of its own. Standard library interfaces rely on this heavily:</p>
 <ul>
@@ -364,6 +392,7 @@ total: 21.0</code></pre>
 <li class="level-3"><a href="#coherence-and-orphan-rules">Coherence and orphan rules</a></li>
 <li class="level-2"><a href="#operators-on-your-own-types">Operators on your own types</a></li>
 <li class="level-2"><a href="#generic-functions-and-generic-types">Generic functions and generic types</a></li>
+<li class="level-3"><a href="#value-parameters">Value parameters</a></li>
 <li class="level-2"><a href="#associated-types-and-type-aliases">Associated types and type aliases</a></li>
 <li class="level-2"><a href="#static-generic-bounds-vs.dynamic-interface-values">Static generic bounds vs. dynamic interface values</a></li>
 </ul>
