@@ -1039,6 +1039,24 @@ public sealed class TypeResult
         _modules.Of(site).MetaSites.Contains(site) || (_parent?.IsMetaSite(site) ?? false);
     internal void MarkMetaSite(ComptimeExpr site) => _modules.Of(site).MetaSites.Add(site);
 
+    /// <summary>The site of a block's constant whose value names a type parameter: evaluated once
+    /// for each instance of the function around it.</summary>
+    public bool IsPerInstanceSite(ComptimeExpr site) =>
+        _modules.Of(site).PerInstanceSites.Contains(site) || (_parent?.IsPerInstanceSite(site) ?? false);
+    internal void MarkPerInstanceSite(ComptimeExpr site) => _modules.Of(site).PerInstanceSites.Add(site);
+
+    /// <summary>Whether any site is one per instance: the evaluating lowering then needs the
+    /// program's own roots, which is where the instances come from.</summary>
+    public bool HasPerInstanceSites
+    {
+        get
+        {
+            foreach (var site in ComptimeSites)
+                if (IsPerInstanceSite(site)) return true;
+            return false;
+        }
+    }
+
     /// <summary>A <c>comptime for</c> over the fields of a known type, one body per field.</summary>
     public MetaRound[]? MetaRoundsOf(ForInStmt loop) =>
         _modules.Of(loop).MetaRounds.GetValueOrDefault(loop) ?? _parent?.MetaRoundsOf(loop);

@@ -29,11 +29,40 @@ public sealed record NamedType(string[] Path, TypeNode[] TypeArguments, Span Spa
     /// as a whole when none is named.</summary>
     public string?[]? ArgumentNames { get; init; }
 }
-/// <summary><c>T[]</c>, the length a property of the value; or <c>T[N]</c> with a literal
-/// length, the inline array — a value of N elements.</summary>
+/// <summary><c>T[]</c>, the length a property of the value; or <c>T[N]</c>, the inline array — a
+/// value of N elements, the length a number or the name of a constant.</summary>
 public sealed record ArrayType(TypeNode Element, Span Span) : TypeNode(Span)
 {
-    public int? Length { get; init; }
+    private readonly int? _length;
+
+    /// <summary>The written number, or the value of the constant once the resolver folded it.</summary>
+    public int? Length
+    {
+        get => _length ?? LengthName?.Value;
+        init => _length = value;
+    }
+
+    /// <summary>The constant the brackets name, <c>T[size]</c>; <c>null</c> where they hold a number
+    /// or nothing.</summary>
+    public NamedLength? LengthName { get; init; }
+}
+
+/// <summary>A length written as a name. Its value is the program's and not the text's, so it is
+/// filled in by every resolution anew.</summary>
+public sealed class NamedLength(string[] path, Span span, Span[] pathSpans)
+{
+    public string[] Path { get; } = path;
+
+    /// <summary>Where each name of the path stands.</summary>
+    public Span[] PathSpans { get; } = pathSpans;
+    public Span Span { get; } = span;
+    public int? Value { get; set; }
+
+    /// <summary>The constant of a module or a type the name is; <c>null</c> for one of a block.</summary>
+    public object? Symbol { get; set; }
+
+    /// <summary>The binding the value was read from.</summary>
+    public BindingStmt? Constant { get; set; }
 }
 
 /// <remarks><c>Coroutine&lt;int&gt; throws Exception</c> — throwability as part of the TYPE, so it

@@ -1,3 +1,4 @@
+using Lyric.AST;
 using Lyric.Core;
 using Lyric.Sema;
 
@@ -25,6 +26,16 @@ public sealed class ComptimeTable
     /// like <c>&lt;globals&gt;</c>: no source can spell it.</summary>
     public static string FunctionName(int index) => $"<comptime:{index}>";
 
+    /// <summary>The name of the evaluation function of a site that is one per instance.</summary>
+    public static string FunctionName(int index, string instance) => $"<comptime:{index}@{instance}>";
+
+    /// <summary>What the hoisting pass found to evaluate per instance: each site with the
+    /// instance's type arguments and the function lowered for it.</summary>
+    public Dictionary<(int Site, string Instance), FunctionId> InstanceSites { get; } = new();
+
+    /// <summary>The values of <see cref="InstanceSites"/>, for the real lowering.</summary>
+    public IReadOnlyDictionary<(int Site, string Instance), IrConstValue>? InstanceValues { get; init; }
+
     public bool Hoist { get; init; }
 
     /// <summary>The hoisting pass asked to lower what the sites and the globals' initializers reach,
@@ -34,6 +45,10 @@ public sealed class ComptimeTable
     /// than give its value, or the pass is for a build with no <c>main</c>, that difference would
     /// show, and everything is lowered.</summary>
     public bool SitesOnly { get; init; }
+
+    /// <summary>The only sites to lower: what the constants of a length reach, asked of a program
+    /// that may not check yet outside them.</summary>
+    public IReadOnlySet<ComptimeExpr>? Only { get; init; }
 
     /// <summary>Whether a real lowering follows the hoisting pass: a check and an editor stop at
     /// the values.</summary>

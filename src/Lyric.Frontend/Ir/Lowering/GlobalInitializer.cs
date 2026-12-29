@@ -35,19 +35,18 @@ internal static class GlobalInitializer
         // A binding whose site the program does not reach gets no initializer: its
         // site was not evaluated, and the slot - an empty range for the pruning, which drops it
         // with the others nobody touches - stays what nobody reads.
+        var unreached = new HashSet<GlobalSymbol>(ReferenceEqualityComparer.Instance);
+        if (typeTable.Comptime?.Skipped is { Count: > 0 } skippedSites)
+        {
+            var bindings = BindingSpans.Of(globals.Pending.Select(e => (e.Binding.Span, e.Symbol)));
+            foreach (var site in skippedSites)
+                if (bindings.Holding(types.ComptimeSites[site].Span) is { } holder) unreached.Add(holder);
+        }
         bool Skipped((GlobalSymbol Symbol, BindingStmt Binding, ModuleSymbol Module) entry)
         {
-            if (typeTable.Comptime?.Skipped is not { Count: > 0 } skipped) return false;
-            foreach (var site in skipped)
-            {
-                var span = types.ComptimeSites[site].Span;
-                if (span.File == entry.Binding.Span.File && entry.Binding.Span.Start <= span.Start && span.End <= entry.Binding.Span.End)
-                {
-                    globals.NoteInit(globals.IdOf(entry.Symbol), new BlockId(0), 0, 0);
-                    return true;
-                }
-            }
-            return false;
+            if (!unreached.Contains(entry.Symbol)) return false;
+            globals.NoteInit(globals.IdOf(entry.Symbol), new BlockId(0), 0, 0);
+            return true;
         }
 
         // A synthetic FunctionDecl: the FunctionLowerer works on a declaration, and building one here is

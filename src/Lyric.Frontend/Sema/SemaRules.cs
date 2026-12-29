@@ -772,6 +772,23 @@ public sealed class SemaRules
         });
     }
 
+    /// <summary>The name of the constant a place is reached through: <c>c</c> of <c>c[i].x</c>,
+    /// <c>m.c</c>, <c>T.c</c>; <c>null</c> where it is not one's.</summary>
+    private string? ConstantRootOf(Expr place)
+    {
+        var symbol = place is IdentifierExpr or MemberExpr ? _types.RefOf(place) : null;
+        if (symbol is ImportBindingSymbol { Target: var imported }) symbol = imported;
+        if (symbol is LocalSymbol { Declaration: BindingStmt { IsConst: true } }
+            or GlobalSymbol { Declaration: GlobalBindingDecl { Binding.IsConst: true } or StaticBindingDecl { Binding.IsConst: true } })
+            return symbol.Name;
+        return place switch
+        {
+            MemberExpr m => ConstantRootOf(m.Target),
+            IndexExpr i => ConstantRootOf(i.Target),
+            _ => null,
+        };
+    }
+
     /// <summary>
     /// Whether an expression names a place that may be written, as the reason it may not —
     /// <c>null</c> when it may.
@@ -797,6 +814,11 @@ public sealed class SemaRules
             if (_types.FieldMemberOf(byInfo) is not { } member) return null;
             expr = member;
         }
+        // A constant is a value of the translation: nothing of it is written, what it holds behind a
+        // reference neither.
+        if (ConstantRootOf(expr) is { } constantName)
+            return $"'{constantName}' is a 'const', a value of the translation";
+
         switch (expr)
         {
             case IdentifierExpr id:
@@ -1037,7 +1059,7 @@ public sealed class SemaRules
                     GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false } gb } } => gb,
                     _ => null,
                 };
-                if (binding is null || binding.Cleanup is not null || binding.LocalFunction
+                if (binding is null || binding.IsConst || binding.Cleanup is not null || binding.LocalFunction
                     || !Editable(binding.KeywordSpan)) return null;
                 return ($"declare '{id.Name}' with 'var'", new Replacement(binding.KeywordSpan, "var", Applicability.NeedsReview));
             }
@@ -1223,7 +1245,11 @@ public sealed class SemaRules
         var bound = _types.RefOf(callee);
         if (bound is ImportBindingSymbol import) bound = import.Target;
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } method }) return;
-        if (WhyNotAPlace(callee.Target) is not { } reason) return;
+        // an element of a constant's array is a place to WhyNotAPlace, and a constant's is none
+        var reason = ConstantRootOf(callee.Target) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation"
+            : WhyNotAPlace(callee.Target);
+        if (reason is null) return;
 
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
             $"cannot call 'mut fn {method.Name}' on this receiver — {reason}", Repair(callee.Target))

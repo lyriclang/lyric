@@ -146,6 +146,7 @@ public static class SourceCompiler
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
+                KnownLengths = options.KnownLengths,
                 SkipCachedImports = packageSeed is not null,
                 CachedImportsOf = packageSeed is null ? null : packageSeed.ImportsOfCached,
                 ModuleOnDisk = ModuleProbe(options),
@@ -232,10 +233,20 @@ public static class SourceCompiler
         if (stage == Stage.Expand) return Done(new CompileResult(sources, diagnostics, null) { Expanded = diagnostics.HasErrors ? null : entry });
 
         options.Cancellation.ThrowIfCancellationRequested();
+        var parsed = diagnostics.HasErrors; // an error before the check: no program to compute a length with
         report?.BeginPhase(Phase.Check, ModuleCount(loaded));
         var types = Semantics.Analyze(compilation, binding, diagnostics, ideQuery: options.IdeQuery,
             cancellation: options.Cancellation, cachedTypes: cachedTypes, progress: report,
             queryMarker: options.IdeQuery ? options.QueryMarker : null);
+        if (compilation.PendingLengths.Count > 0 && !parsed)
+        {
+            report?.EndPhase();
+            // what was said so far is said of a program whose lengths are not known: taken again
+            return RunCore(source, stage, options with
+            {
+                KnownLengths = LengthRound.Next(compilation, binding, types, options, embed),
+            });
+        }
         if (options.CheckAgain is { } again) types = again(compilation, binding, diagnostics, types);
         report?.EndPhase();
         times.Mark(PhaseClock.Check);
@@ -271,6 +282,7 @@ public static class SourceCompiler
             if (types.ComptimeSites.Count > 0) report?.EndPhase();
             if (!evaluated) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false));
         }
+        ComputedLengthsHold(compilation, types, diagnostics, comptime);
         WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
         if (diagnostics.HasErrors) return Done(Stopped(compilation, types, diagnostics, options, sources, model, comptime)); // an 'until' come due
         if (!options.Lower) return Done(Unlowered(compilation, types, diagnostics, options, sources, model, embed, comptime));
@@ -345,7 +357,7 @@ public static class SourceCompiler
     /// the name the build writes for the package's directory (<see cref="CompilerOptions.PlaceNames"/>);
     /// anything else as the source manager has it. Forward slashes on every system, so a program
     /// that prints its <c>@callerFile</c> prints the same on each.</summary>
-    private static Func<Span, (string File, int Line)> SourcePlaceFor(SourceManager sources, CompilerOptions options)
+    internal static Func<Span, (string File, int Line)> SourcePlaceFor(SourceManager sources, CompilerOptions options)
     {
         var stdlib = Path.GetFullPath(options.StdlibRoot ?? StdlibLoader.DefaultRoot());
         var places = options.PlaceNames ?? [];
@@ -428,12 +440,40 @@ public static class SourceCompiler
             embed, options.Build, include: i => !when.ContainsKey(i) && !inactive.Covers(types.ComptimeSites[i].Span) && !(hoisting.Skipped?.Contains(i) ?? false),
             standard: Standard, quiet: quiet);
         if (rest is null) return false;
+        var instances = ComptimeEvaluator.EvaluateInstances(hoisted, types, diagnostics, hoisting.InstanceSites,
+            budget, options.OverflowChecks, embed, options.Build, quiet: quiet);
+        if (instances is null) return false;
         var values = new Dictionary<int, IrConstValue>(rest);
         foreach (var (site, value) in chosen) values[site] = value;
         InactiveUses.Check(compilation, binding, types, diagnostics, inactive, values);
         if (diagnostics.HasErrors) return false;
-        comptime = new ComptimeTable { Values = values, Inactive = inactive, Skipped = hoisting.Skipped };
+        comptime = new ComptimeTable { Values = values, InstanceValues = instances, Inactive = inactive, Skipped = hoisting.Skipped };
         return true;
+    }
+
+    /// <summary>A computed length was taken from a program that did not know it: the constant has
+    /// to come to the same value in the program that does.</summary>
+    private static void ComputedLengthsHold(Compilation compilation, TypeResult types,
+        DiagnosticEngine diagnostics, ComptimeTable? comptime)
+    {
+        bool Differs(BindingStmt constant, long value, out long now)
+        {
+            now = value;
+            if (constant.ConstSite is not { } site
+                || comptime?.Values?.GetValueOrDefault(types.ComptimeSites.IndexOf(site)) is not IntConst evaluated) return false;
+            now = (long)evaluated.Value;
+            return now != value;
+        }
+
+        var computed = compilation.ComputedConstants.DistinctBy(c => c.Constant).ToList();
+        foreach (var (constant, value) in computed)
+            if (Differs(constant, value, out var now))
+                diagnostics.Report("LYR-SEM0242", Severity.Error, constant.Span,
+                    $"'{constant.Name}' depends on itself through a length: it is {value} before that length is known and {now} after");
+        foreach (var (constant, value) in compilation.ReadConstants.DistinctBy(c => c.Constant))
+            if (computed.All(c => !ReferenceEquals(c.Constant, constant)) && Differs(constant, value, out var now))
+                diagnostics.Report("LYR-SEM0244", Severity.Error, constant.Span,
+                    $"a length was read from '{constant.Name}' as {value}, but the program computes {now}");
     }
 
     /// <summary>The sites of the <c>@When</c>s of <c>std.core</c>: each with the declaration
@@ -691,6 +731,7 @@ public static class SourceCompiler
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
+                KnownLengths = options.KnownLengths,
                 ModuleOnDisk = ModuleProbe(options),
             };
             stdSnapshot?.AttachTo(built);
@@ -720,6 +761,7 @@ public static class SourceCompiler
         report?.BeginPhase(Phase.Resolve);
         var binding = compilation.Resolve(options.Cancellation, stdSnapshot?.Binding);
         report?.EndPhase();
+        var broken = diagnostics.HasErrors; // an error before the check: no program to compute a length with
         times.Mark(PhaseClock.Resolve);
         options.Cancellation.ThrowIfCancellationRequested();
 
@@ -748,6 +790,11 @@ public static class SourceCompiler
         var types = Semantics.Analyze(compilation, binding, diagnostics, singleProgram: false,
             ideQuery: options.IdeQuery, cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
         report?.EndPhase();
+        if (compilation.PendingLengths.Count > 0 && !broken)
+            return CheckProjectCore(roots, options with
+            {
+                KnownLengths = LengthRound.Next(compilation, binding, types, options, EmbedReaderFor(sources, options)),
+            }, used);
         times.Mark(PhaseClock.Check);
         options.Cancellation.ThrowIfCancellationRequested();
 
@@ -808,6 +855,7 @@ public static class SourceCompiler
                 if (types.ComptimeSites.Count > 0) report?.EndPhase();
             }
             times.Mark(PhaseClock.Evaluate);
+            if (evaluated) ComputedLengthsHold(compilation, types, diagnostics, comptime);
             if (!evaluated)
                 return Stopped(compilation, types, diagnostics, options, sources, model, comptime, complete: false) with { Times = times.Phases };
             WarnDeprecated(compilation, binding, types, diagnostics, options, comptime);
@@ -1143,6 +1191,11 @@ public sealed record CompilerOptions
 
     /// <summary>The steps one <c>comptime</c> site may take.</summary>
     public long ComptimeBudget { get; init; } = ComptimeEvaluator.DefaultBudget;
+
+    /// <summary>The computed values of constants a length names, from the round before this one
+    /// (<see cref="LengthRound"/>).</summary>
+    internal IReadOnlyDictionary<Lyric.Resolver.LengthKey, Lyric.Resolver.ComputedLength> KnownLengths { get; init; } =
+        new Dictionary<Lyric.Resolver.LengthKey, Lyric.Resolver.ComputedLength>();
 
     /// <summary>What the build is for and as: <c>std.core</c>'s <c>target</c> and
     /// <c>profile</c> — a cross-build's target, not the host's. The host in the debug profile

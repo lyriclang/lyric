@@ -47,6 +47,7 @@ public sealed partial class CEmitter
     private readonly SourceManager _sources;
     private readonly StringBuilder _out = new();
     private readonly StringBuilder _constants = new();
+    private readonly Dictionary<string, string> _objects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _literals = new(StringComparer.Ordinal);
     /// <summary>The number of the next static data of a <c>comptime</c> array (<see cref="StaticArray"/>).</summary>
     private int _data;
@@ -2845,6 +2846,7 @@ public sealed partial class CEmitter
 
     private string Instruction(IrOp op) => op switch
     {
+        Const { Value: ArrayConst array, Shared: true } c => SharedArray(c, array),
         Const { Value: ArrayConst array } c => StaticArray(c, array),
         Const c => $"{Temp(c.Dest)} = {Constant(c.Value, c.Type)};",
         BinOp b => $"{Temp(b.Dest)} = {Binary(b)};",
@@ -3323,6 +3325,75 @@ public sealed partial class CEmitter
             : $"__builtin_memcpy({Storage(c.Dest)}.v, {name}, {bytes}); {Temp(c.Dest)} = &{Storage(c.Dest)};";
     }
 
+    /// <summary>A constant's array where it is only read: the temp is the static object itself (of
+    /// a <c>T[N]</c> the static storage), never written — it lies in the C's constant data.</summary>
+    private string SharedArray(Const c, ArrayConst array)
+    {
+        var name = StaticObject(array, c.Type);
+        return $"{Temp(c.Dest)} = ({CType(c.Type)}{(c.Type is IrArrayType ? "" : " *")})&{name};";
+    }
+
+    /// <summary>The one static object holding an array: a <c>T[]</c> with its header, a
+    /// <c>T[N]</c> as its storage.</summary>
+    private string StaticObject(ArrayConst array, IrType type)
+    {
+        var count = array.Elements.Length;
+        var element = type is IrArrayType a ? a.Element : ((IrInlineArrayType)type).Element;
+        var items = count == 0 ? "0" : string.Join(", ", array.Elements.Select(e => Datum(e, element)));
+        var data = $"{CType(element)} data[{Math.Max(count, 1)}]";
+        var (declared, value) = type is IrArrayType
+            ? ($"struct {{ LyrObj header; int64_t len; _Alignas(16) {data}; }}",
+                $"{{ {{ &{ArrayDescriptor(element)} }}, {count}, {{ {items} }} }}")
+            : (CType(type), $"{{ {{ {items} }} }}");
+        var key = declared + " = " + value;
+        if (_objects.TryGetValue(key, out var known)) return known;
+        var name = $"lyr_data{_data++}";
+        _objects[key] = name;
+        _constants.AppendLine($"static {declared} const {name} = {value};");
+        return name;
+    }
+
+    /// <summary>A value as the initializer of static data: a <c>T[]</c> is a pointer to its own
+    /// object, everything a struct holds by value is written in place.</summary>
+    private string Composite(IrConstValue value, IrType type)
+    {
+        switch (value, type)
+        {
+            case (ArrayConst array, IrArrayType):
+                return $"(LyrArr *)&{StaticObject(array, type)}";
+            case (ArrayConst array, IrInlineArrayType inline):
+                return $"{{ {{ {string.Join(", ", array.Elements.Select(e => Datum(e, inline.Element)))} }} }}";
+            case (StructConst s, IrStructType st):
+            {
+                var def = _module.Types[st.Type.Value];
+                return s.Fields.Length == 0 ? "{ 0 }"
+                    : $"{{ {string.Join(", ", s.Fields.Select((f, i) => $".{FieldName(def.FieldNames[i])} = {Datum(f, def.FieldTypes[i])}"))} }}";
+            }
+            case (VariantConst v, IrEnumType e):
+            {
+                var variant = _module.Types[_module.Types[e.Type.Value].Variants[v.Variant].Value];
+                if (v.Fields.Length == 0) return $"{{ .tag = {v.Variant} }}";
+                // an enum whose payloads hold references is words: each field of a variant is one
+                if (IsWordEnum(e.Type.Value))
+                    return $"{{ .tag = {v.Variant}, .as = {{ {string.Join(", ", v.Fields.Select((f, i) => Word(f, variant.FieldTypes[i + 1])))} }} }}";
+                var fields = v.Fields.Select((f, i) => $".{FieldName(variant.FieldNames[i + 1])} = {Datum(f, variant.FieldTypes[i + 1])}");
+                return $"{{ .tag = {v.Variant}, .as = {{ .v{v.Variant} = {{ {string.Join(", ", fields)} }} }} }}";
+            }
+            case (OptionalConst o, IrOptionalType opt) when IsTagNiche(opt):
+                return o.Value is { } some ? Datum(some, opt.Inner) : "{ .tag = LYR_ENUM_NONE }";
+            case (OptionalConst o, IrOptionalType opt) when IsNiche(opt):
+                return o.Value is { } held ? Datum(held, opt.Inner) : "0";
+            case (OptionalConst o, IrOptionalType opt):
+                return o.Value is { } inner ? $"{{ .value = {Datum(inner, opt.Inner)}, .has = 1 }}" : "{ .has = 0 }";
+            default:
+                throw new InvalidOperationException($"the C emitter has no static data {value.GetType().Name} for {type}");
+        }
+    }
+
+    private string Word(IrConstValue value, IrType type) => type is IrScalarType { Kind: IrScalar.F64 }
+        ? $"__builtin_bit_cast(uintptr_t, (double){Datum(value, type)})"
+        : $"(uintptr_t){Datum(value, type)}";
+
     /// <summary>An element of static data: an integer as its plain decimal, at its width's sign —
     /// the initializer converts it, and a table of bytes (an <c>embed</c>) costs a few characters
     /// an element rather than a cast and a macro —; anything else as its constant.</summary>
@@ -3333,7 +3404,8 @@ public sealed partial class CEmitter
         (IntConst i, IrScalarType { Kind: IrScalar.I32 }) => unchecked((int)i.Value).ToString(System.Globalization.CultureInfo.InvariantCulture),
         (IntConst i, IrScalarType { Kind: IrScalar.I64 }) => unchecked((long)i.Value) == long.MinValue
             ? "INT64_MIN" : unchecked((long)i.Value).ToString(System.Globalization.CultureInfo.InvariantCulture),
-        (IntConst i, _) => i.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "u",
+        (IntConst i, IrScalarType) => i.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "u",
+        (ArrayConst or StructConst or VariantConst or OptionalConst, _) => Composite(value, element),
         _ => Constant(value, element),
     };
 

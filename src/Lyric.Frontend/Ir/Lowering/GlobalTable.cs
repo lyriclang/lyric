@@ -85,7 +85,8 @@ internal sealed class GlobalTable
                         foreach (var sb in ext.Statics)
                             if (block.MethodScope.LookupLocal(sb.Binding.Name) is GlobalSymbol constant)
                             {
-                                if (ext.Generics.Length > 0) AddFolded(constant, sb.Binding, target, block);
+                                if (sb.Binding.IsConst) AddConstant(constant, sb.Binding, module, $"{target.Name}.{constant.Name}", types, typeTable);
+                                else if (ext.Generics.Length > 0) AddFolded(constant, sb.Binding, target, block);
                                 else AddStatic(constant, sb.Binding, module, $"{target.Name}.{constant.Name}", types, typeTable);
                             }
                         break;
@@ -113,8 +114,9 @@ internal sealed class GlobalTable
             if (member is not StaticBindingDecl binding) continue;
             if (owner.Members.LookupLocal(binding.Binding.Name) is not GlobalSymbol symbol) continue;
 
+            if (binding.Binding.IsConst) AddConstant(symbol, binding.Binding, module, $"{typeName}.{symbol.Name}", types, typeTable);
             // A generic type's constant is one per instance: folded where it is read.
-            if (owner.Generics.Length > 0) AddFolded(symbol, binding.Binding, owner, null);
+            else if (owner.Generics.Length > 0) AddFolded(symbol, binding.Binding, owner, null);
             else AddStatic(symbol, binding.Binding, module, $"{typeName}.{symbol.Name}", types, typeTable);
         }
     }
@@ -138,6 +140,20 @@ internal sealed class GlobalTable
     /// generic block's the block — whose parameters it may name; <c>null</c> for any other.</summary>
     public (Expr Initializer, TypeSymbol Owner, ExtensionBlock? Block)? FoldedOf(GlobalSymbol symbol) =>
         _folded.TryGetValue(symbol, out var folded) ? folded : null;
+
+    /// <summary>
+    /// A <c>const</c>: a value, and no variable of the program's. The lowering that evaluates the
+    /// sites gives it a slot, which the interpreter fills at the first read — so constants read one
+    /// another in any order, and one that reads itself is found; the real lowering writes its value
+    /// where it is read.
+    /// </summary>
+    private void AddConstant(GlobalSymbol symbol, BindingStmt binding, ModuleSymbol module, string name,
+        TypeResult types, TypeTable typeTable)
+    {
+        if (typeTable.Comptime is not { Hoist: true } || binding.Initializer is null || _assigned.ContainsKey(symbol)) return;
+        Add(symbol, binding, module, name, types, typeTable);
+        _defs[^1] = _defs[^1] with { IsConst = true };
+    }
 
     /// <summary>
     /// A <c>static let</c> whose initializer is a literal — <c>static let max: int8 = 127;</c> — is
@@ -173,6 +189,11 @@ internal sealed class GlobalTable
         TypeResult types, TypeTable typeTable)
     {
         if (_assigned.ContainsKey(symbol) || _constants.ContainsKey(symbol) || _values.ContainsKey(symbol)) return;
+        if (binding.IsConst)
+        {
+            AddConstant(symbol, binding, module, name, types, typeTable);
+            return;
+        }
         // a 'var' is written, and one whose address is taken has to lie somewhere: both a slot
         if (binding.IsMutable || _addressed.Contains(symbol))
         {
