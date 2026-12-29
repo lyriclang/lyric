@@ -176,6 +176,10 @@ public sealed class TypeResult
     /// </summary>
     public bool NestingExceeded { get; internal set; }
 
+    /// <summary>How many interfaces' parent chains the conformance search has walked: a step count a
+    /// test holds against the number of blocks, where a clock would not.</summary>
+    public int InterfaceWalks { get; internal set; }
+
     /// <summary>In a query that marked a position: what that position expects and how a symbol's
     /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
     public MarkerExpectation? Expectation { get; internal set; }
@@ -345,10 +349,29 @@ public sealed class TypeResult
     /// userdata — its first or its last —, or <c>null</c> for any other call.</summary>
     public int? CallbackUserdataOf(CallExpr call) =>
         _modules.Of(call).CallbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
+    /// <summary>For an array or a view a C function takes as a pointer to its first element:
+    /// whether that pointer writes; <c>null</c> for any other argument.</summary>
+    public bool? ViewArgumentOf(Expr argument) =>
+        _modules.Of(argument).ViewArguments.TryGetValue(argument, out var writes) ? writes : _parent?.ViewArgumentOf(argument);
+    internal void MarkViewArgument(Expr argument, bool writes) => _modules.Of(argument).ViewArguments[argument] = writes;
+
     internal void SetCallbackUserdata(CallExpr call, int at) => _modules.Of(call).CallbackUserdata[call] = at;
 
     public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
     internal void SetLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Add(call);
+
+    /// <summary>Whether <c>p.x</c> is the field <c>x</c> of what the pointer <c>p</c> points at.</summary>
+    public bool IsPointeeField(MemberExpr member) =>
+        _modules.Of(member).PointeeFields.Contains(member) || (_parent?.IsPointeeField(member) ?? false);
+    internal void MarkPointeeField(MemberExpr member) => _modules.Of(member).PointeeFields.Add(member);
+
+    /// <summary>Whether <c>&amp;x</c> is the address of <c>x</c> as a pointer.</summary>
+    public bool IsAddress(Expr mark) => _modules.Of(mark).Addresses.Contains(mark) || (_parent?.IsAddress(mark) ?? false);
+    internal void MarkAddress(Expr mark) => _modules.Of(mark).Addresses.Add(mark);
+
+    /// <summary>Every <c>&amp;x</c> of the program that is an address.</summary>
+    internal IEnumerable<Expr> AddressMarks =>
+        _modules.InOrder().SelectMany(t => t.Addresses).Concat(_parent?.AddressMarks ?? []);
 
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>

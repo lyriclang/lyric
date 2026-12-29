@@ -125,6 +125,8 @@ public sealed partial class TypeChecker
             case ThisExpr t:
                 if (_currentThis is not null) return _currentThis;
                 return Report(t.Span, "LYR-SEM0008", "'this' is only valid inside a method");
+            case UnaryExpr { Operator: UnaryOp.Place } mark when expected is not null && PointerExpected(expected):
+                return CheckAddress(mark, scope, expected);
             case UnaryExpr u: return CheckUnary(u, scope);
             case PostfixExpr p: return CheckPostfix(p, scope);
             // '[x] * 64' where a 'T[64]' is expected builds the inline array at compile time:
@@ -742,6 +744,23 @@ public sealed partial class TypeChecker
             return target;
         }
 
+        // '*T' as '*mut T': no conversion, the program's word that the memory may be written.
+        if (PointerTypes.Unlocks(op, target))
+        {
+            for (var i = 0; i < _unsafeOperations.Count; i++) _unsafeOperations[i]++;
+            if (_unsafeDepth == 0)
+                _de.Report("LYR-SEM0233", Severity.Error, c.Span,
+                    $"'as {TypeFacts.Display(target)}' lets memory be written that '{TypeFacts.Display(op)}' only reads, "
+                    + "which the compiler cannot check: cast in an 'unsafe { … }' block");
+            return target;
+        }
+
+        if (PointerTypes.TryRead(op is Optional from ? from.Inner : op, out _, out _)
+            && PointerTypes.TryRead(target is Optional to ? to.Inner : target, out _, out _))
+            return Report(c.Span, "LYR-SEM0006",
+                $"cannot cast '{TypeFacts.Display(op)}' to '{TypeFacts.Display(target)}' — 'as' only makes a '*T' into "
+                + "a '*mut T'; another pointee is 'cast<U>()' in an 'unsafe { … }' block");
+
         // 'as' converts numbers only (03 §1.4); a conversion is a method.
         return Report(c.Span, "LYR-SEM0006",
             $"cannot cast '{TypeFacts.Display(op)}' to '{TypeFacts.Display(target)}' — 'as' converts numbers only; "
@@ -1038,6 +1057,9 @@ public sealed partial class TypeChecker
                 return FromEndOnOwnIndex(ix, fromEnd, target, scope);
             return DesugarIndex(ix, ix, "index", [ix.Index], scope);
         }
+
+        if (PointerTypes.TryRead(target, out var pointee, out _))
+            return CheckPointerIndex(ix, target, pointee, scope);
 
         CheckIndexValue(ix.Index, target, scope);
         return target switch

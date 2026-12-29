@@ -800,6 +800,7 @@ public sealed partial class CEmitter
     /// makes fresh. One scheme for both, so a narrowed <c>?Point</c> is written in place like
     /// the struct it holds.
     /// </summary>
+    // Lowering/HeldValues asks the same of a value it has to keep: change both together
     private static bool IsAggregate(IrType type) =>
         type is IrStructType or IrEnumType or IrInlineArrayType || (type is IrOptionalType && !IsNiche(type) && !IsCFnNiche(type));
 
@@ -2934,6 +2935,9 @@ public sealed partial class CEmitter
         PlaceAt p => $"{Temp(p.Dest)} = ({CType(p.Type)} *)(uintptr_t){Temp(p.Address)};",
         PlaceAddress p => $"{Temp(p.Dest)} = (uint64_t)(uintptr_t){Temp(p.Place)};",
         SizeOf s => $"{Temp(s.Dest)} = (uint64_t){(s.Align ? "_Alignof" : "sizeof")}({CType(s.Type)});",
+        // an empty view may have no storage: what C is handed is an address all the same
+        DataAddress { NeverNull: true } d => $"{Temp(d.Dest)} = (uint64_t)(uintptr_t){Elements(d.Value, d.Element)}; "
+            + $"if ({Temp(d.Dest)} == 0) {{ static _Alignas(16) unsigned char lyr_empty[16]; {Temp(d.Dest)} = (uint64_t)(uintptr_t)lyr_empty; }}",
         DataAddress d => $"{Temp(d.Dest)} = (uint64_t)(uintptr_t){Elements(d.Value, d.Element)};",
         // 'x is T': the descriptor the value's table begins with, or the conformance
         // list behind that descriptor for an interface.

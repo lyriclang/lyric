@@ -1439,6 +1439,10 @@ internal sealed partial class WarningAnalyzer
                 WalkExpr(a.Value);
                 break;
             case CallExpr c:
+                // an inline array C writes through is written where it lies
+                foreach (var argument in c.Arguments)
+                    if (_types.ViewArgumentOf(argument) is true && _types.TypeOf(argument) is InlineArrayOf)
+                        MarkMutated(argument);
                 if (c.Callee is MemberExpr callee
                     && _types.RefOf(callee) is FunctionSymbol { IsMut: true })
                     MarkMutated(callee.Target);

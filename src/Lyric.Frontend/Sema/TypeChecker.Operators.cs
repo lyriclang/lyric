@@ -31,8 +31,12 @@ public sealed partial class TypeChecker
                     "'^n' counts from the end inside '[…]' only — as the index, or as a bound of its range");
             case UnaryOp.Place: // at a place parameter it never reaches here: CheckPlaceArgument takes it
                 if (_metaPending.Count > 0) return t; // a body checked once, its call's receiver no one's yet: the rounds say it
-                return Report(u.Span, "LYR-SEM0157",
-                    "'&' hands a place to a place parameter, and this argument's parameter takes a value");
+                return _argumentMarks.Contains(u)
+                    ? Report(u.Span, "LYR-SEM0157",
+                        "'&' hands a place to a place parameter, and this argument's parameter takes a value")
+                    : Report(u.Span, "LYR-PAR0054",
+                        "'&' gives an address only where a pointer type is expected, and none is here — "
+                        + "say it: 'let p: *mut T = &x;'");
             default: // PreInc and PreDec
                 if (!TypeFacts.IsInteger(t)) BadIncrement(u.Span, t);
                 else if (!WriteThroughIndex(u.Operand, u, scope)) return LyrType.Error;

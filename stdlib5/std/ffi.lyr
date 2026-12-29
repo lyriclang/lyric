@@ -81,6 +81,43 @@ pub struct Ptr<T> {
     }
 }
 
+/// What `*T` is: a pointer that reads and never writes, `const T *` at C's boundary. A `*mut T`
+/// stands where one is expected.
+pub struct ReadPtr<T> {
+    raw: uint,
+
+    /// Returns the `T` it points at. Unsafe: the memory is the program's word.
+    pub fn read(): T {
+        return load<T>(this.raw);
+    }
+
+    /// Returns the pointer `n` values of `T` further on, or back for a negative `n`. Unsafe:
+    /// nothing says the memory goes on.
+    pub fn offset(n: int): ReadPtr<T> {
+        return ReadPtr<T> { raw = ((this.raw as int) + n * (sizeOf<T>() as int)) as uint };
+    }
+
+    /// Returns the same address as a pointer to a `U`. Unsafe: nothing says a `U` lies there.
+    pub fn cast<U>(): ReadPtr<U> {
+        return ReadPtr<U> { raw = this.raw };
+    }
+
+    /// Returns the raw address held by this pointer.
+    pub fn address(): uint {
+        return this.raw;
+    }
+}
+
+extend<T> ReadPtr<T> :: Equatable & Hashable {
+    fn equals(o: ReadPtr<T>): bool {
+        return this.raw == o.raw;
+    }
+
+    fn hash<H :: [Hasher]>(&h: H): void {
+        h.writeUint(this.raw);
+    }
+}
+
 extend<T> Ptr<T> :: Equatable & Hashable {
     fn equals(o: Ptr<T>): bool {
         return this.raw == o.raw;

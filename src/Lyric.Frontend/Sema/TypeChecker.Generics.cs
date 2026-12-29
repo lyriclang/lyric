@@ -745,6 +745,12 @@ public sealed partial class TypeChecker
             case TupleOf pt when arg is TupleOf at && pt.Elements.Length == at.Elements.Length:
                 for (var i = 0; i < pt.Elements.Length; i++) UnifyInfer(pt.Elements[i], at.Elements[i], map, argSpan);
                 break;
+            // '*mut int' where '*T' is asked binds 'T' with 'int', as the coercion will read it.
+            // Where '*void' is asked nothing is left to bind.
+            case GenericInstance pp when PointerTypes.TryRead(pp, out var wantedPointee, out _)
+                && PointerTypes.TryRead(arg, out var givenPointee, out _):
+                UnifyInfer(wantedPointee, givenPointee, map, argSpan);
+                break;
             case GenericInstance pg when arg is GenericInstance ag
                 && ReferenceEquals(pg.Definition, ag.Definition) && pg.Arguments.Length == ag.Arguments.Length:
                 for (var i = 0; i < pg.Arguments.Length; i++) UnifyInfer(pg.Arguments[i], ag.Arguments[i], map, argSpan);
@@ -1487,7 +1493,10 @@ public sealed partial class TypeChecker
     private bool NodeReaches(TypeNode node, SymbolTable scope, TypeSymbol iface, LyrType wanted,
         Dictionary<GenericParamSymbol, LyrType> ofInstance, LyrType? self = null)
     {
-        if (Conformance.InterfaceOf(node, _binding) is not { } direct) return false;
+        // Asked of the chain first: a block of std rarely gives the interface asked for, and resolving
+        // its node and walking its parents made a scalar with many blocks costly at every question.
+        if (Conformance.InterfaceOf(node, _binding) is not { } direct || !ChainOf(direct).Contains(iface)) return false;
+        _result.InterfaceWalks++;
         foreach (var (p, inst) in InterfaceClosure(direct, ResolveType(node, scope)))
         {
             if (!ReferenceEquals(p, iface)) continue;

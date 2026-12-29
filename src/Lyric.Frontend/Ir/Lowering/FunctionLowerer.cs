@@ -27,7 +27,7 @@ namespace Lyric.Ir.Lowering;
 /// <see cref="UnsupportedConstructException"/>. Internal inconsistencies stay separate and keep
 /// throwing <see cref="InternalCompilationException"/>.</para>
 /// </summary>
-internal sealed class FunctionLowerer
+internal sealed partial class FunctionLowerer
 {
     private static readonly IrType VoidType = new IrScalarType(IrScalar.Void);
     private static readonly IrType BoolType = new IrScalarType(IrScalar.Bool);
@@ -711,6 +711,8 @@ internal sealed class FunctionLowerer
                 var (obj, type, field, fieldType) = ResolveFieldAccess(member);
                 return Address(fieldType, dest => new AddrField(dest, obj, type, field, fieldType, span));
             }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+                return PointeePlace(indexed).Place;
             case IndexExpr indexed:
             {
                 var (array, index, element) = ResolveIndexAccess(indexed);
@@ -763,6 +765,11 @@ internal sealed class FunctionLowerer
                     return loaded;
                 }, value => _b.Emit(new StoreElem(array, index, value, span)));
             }
+            case IndexExpr indexed when IsPointerIndex(indexed):
+            {
+                var (place, element) = PointeePlace(indexed);
+                return (element, () => LoadFrom(place, element, span), value => _b.Emit(new StorePlace(place, value, span)));
+            }
             // An index of a type's own: 'index' reads, the stored 'setIndex' writes,
             // the receiver and the key evaluated once for the two.
             case IndexExpr own when write is not null:
@@ -811,6 +818,8 @@ internal sealed class FunctionLowerer
         // The receiver counts as a parameter: it occupies slot 0 and is passed as argument 0 at the call
         // site. Without it here the parameter convention is violated, and the verifier reports exactly
         // that ("call passes 2 arg(s), expected 1").
+        // an initializer's values are looked at global by global, while their ranges are noted
+        if (!_initializes) DetachHeld();
         return new IrFunction(_name, _returnType, _decl.Parameters.Length + (_thisSlot is null ? 0 : 1),
             _slots.Locals, _slots.Temps, _blocks)
         {
@@ -819,6 +828,32 @@ internal sealed class FunctionLowerer
             Cleanup = _cleanup,
             Hints = HintsOf(_decl),
         };
+    }
+
+    /// <summary>The temps a <c>mut fn</c> was called on: places, whatever is evaluated after them.</summary>
+    private readonly HashSet<TempId> _mutReceivers = new();
+
+    /// <summary>The temps read from a field nobody writes.</summary>
+    private readonly HashSet<TempId> _fixedReads = new();
+
+    private bool _initializes;
+
+    private void DetachHeld((BlockId Block, int Index)? from = null) =>
+        HeldValues.Detach(_blocks, _slots.TypeOfTemp, _slots.NewTemp, _mutReceivers, _fixedReads, _thisSlot, from);
+
+    /// <summary>Notes what the call just emitted was called on, where the method writes it.</summary>
+    private void NoteMutReceiver(CallExpr expr, TempId? result)
+    {
+        if (_b.IsSealed || expr.Callee is not MemberExpr member
+            || _types.RefOf(member) is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true } }) return;
+        var here = _blocks[_b.CurrentId.Value].Insts;
+        for (var i = here.Count - 1; i >= 0; i--)
+        {
+            var args = here[i] switch { Call direct => direct.Args, CallVirt virt => virt.Args, _ => null };
+            if (args is null || IrShape.DestOf(here[i]) != result) continue;
+            if (args.Length > 0) _mutReceivers.Add(args[0]);
+            return;
+        }
     }
 
     /// <summary>The C compiler's hints a function carries: <c>@AlwaysInline</c>,
@@ -889,6 +924,7 @@ internal sealed class FunctionLowerer
                 throw Bug($"lambda body is neither an expression nor a block ({_lambda.Body.GetType().Name})");
         }
 
+        DetachHeld();
         // The environment counts as parameter 0, the same arithmetic as for the receiver.
         return new IrFunction(_name, _returnType,
             _lambdaParameterCount + (_envSlot is null ? 0 : 1),
@@ -2865,7 +2901,7 @@ internal sealed class FunctionLowerer
 
     private TempId LowerUnary(UnaryExpr expr)
     {
-        if (expr.Operator is UnaryOp.Place) return LowerPlace(expr.Operand);
+        if (expr.Operator is UnaryOp.Place) return _types.IsAddress(expr) ? LowerAddress(expr) : LowerPlace(expr.Operand);
 
         // '++x[k]' on a type's own index carries its write, 'x.setIndex(k, …)': a call
         // stored on the node as an operator's is, and not the operator — so before the next test.
@@ -3508,7 +3544,10 @@ internal sealed class FunctionLowerer
             case IndexExpr { Index: not SliceRangeExpr } indexed when _types.OperatorCallOf(indexed) is null
                     && _types.RangeThroughViewOf(indexed) is null && ElementOf(TypeOfExpr(indexed.Target)) is { } element
                     && element is IrArrayType or IrInlineArrayType or IrStructType:
-                return SharedRead(indexed.Target) is { } array ? LowerElement(indexed, array) : null;
+                if (SharedRead(indexed.Target) is not { } array) return null;
+                var read = LowerElement(indexed, array);
+                _fixedReads.Add(read); // what is read of a constant is written by nobody
+                return read;
             case MemberExpr { IsOptional: false } member when _types.RefOf(member) is null or FieldSymbol
                     && TypeOfExpr(member) is IrArrayType or IrInlineArrayType or IrStructType
                     && SharedRead(member.Target) is { } owner:
@@ -3518,6 +3557,7 @@ internal sealed class FunctionLowerer
                     var (obj, type_, field, fieldType) = ResolveFieldAccess(member);
                     var dest = _slots.NewTemp(fieldType);
                     _b.Emit(new LoadField(dest, obj, type_, field, fieldType, member.Span));
+                    _fixedReads.Add(dest);
                     return dest;
                 }
                 finally { _chainReceivers.Remove(member.Target); }
@@ -3910,6 +3950,7 @@ internal sealed class FunctionLowerer
     /// </summary>
     private TempId LowerElementAssign(IndexExpr indexed, AssignExpr expr)
     {
+        if (IsPointerIndex(indexed)) return LowerPointeeAssign(indexed, expr);
         var (array, index, element) = ResolveIndexAccess(indexed);
 
         if (expr.Operator is null)
@@ -4720,7 +4761,7 @@ internal sealed class FunctionLowerer
 
         // A marked argument (03 §2.3a) is its place, whatever the path to the call wrote down as
         // the parameter's type: the sema let the mark through to a place parameter only.
-        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark) return LowerPlace(mark.Operand);
+        if (expr is UnaryExpr { Operator: UnaryOp.Place } mark && !_types.IsAddress(mark)) return LowerPlace(mark.Operand);
 
         if (expr is NullLiteralExpr)
         {
@@ -4865,6 +4906,18 @@ internal sealed class FunctionLowerer
             _b.Emit(new CopyValue(copy, value, inlineValue, span));
             _fresh.Add(copy);
             value = copy;
+        }
+
+        // '*mut T' where '*T' is expected, and a pointer where '*void' is: the same address in the
+        // other struct. The sema admitted no other pair of pointers.
+        if (target is IrStructType wantedPointer && source is IrStructType givenPointer && from is not IrOptionalType
+            && wantedPointer.Type != givenPointer.Type
+            && _typeTable.Defs[givenPointer.Type.Value].IsAddress && _typeTable.Defs[wantedPointer.Type.Value].IsAddress)
+        {
+            var address = _slots.NewTemp(new IrScalarType(IrScalar.U64));
+            _b.Emit(new LoadField(address, value, givenPointer.Type, new FieldId(0), new IrScalarType(IrScalar.U64), span));
+            value = NewPointer(wantedPointer, address, span);
+            from = source = target;
         }
 
         // Value semantics. The binding point is where a struct value gets a new home; that is where the
@@ -5370,6 +5423,11 @@ internal sealed class FunctionLowerer
         if (_types.RangeThroughViewOf(expr) is { Index: SliceRangeExpr viewRange } throughView)
             return LowerSlice(throughView, viewRange);
         if (expr.Index is SliceRangeExpr range) return LowerSlice(expr, range);
+        if (IsPointerIndex(expr))
+        {
+            var (place, pointee) = PointeePlace(expr);
+            return LoadFrom(place, pointee, expr.Span);
+        }
 
         // an element of a constant's array that holds nothing writable is read where it lies
         return ReadsConstant(expr.Target) && ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read)
@@ -5638,8 +5696,10 @@ internal sealed class FunctionLowerer
         var (id, type) = _globals.Resolve(stmt.Symbol, stmt.Span);
         var block = _b.CurrentId;
         var start = _b.CurrentCount;
+        _initializes = true;
         var value = LowerExprAs(stmt.Binding.Initializer!, type);
         _b.Emit(new StoreGlobal(id, value, stmt.Span));
+        DetachHeld((block, start));
         // An initializer that only gives its value is straight code: its range in this block is what
         // GlobalPruning removes where nothing reads the global.
         if (_globals.IsEffectFree(stmt.Symbol) && _b.CurrentId == block)
@@ -5912,6 +5972,12 @@ internal sealed class FunctionLowerer
             var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
             var dest = _slots.NewTemp(fieldType);
             _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
+            // A field without 'var', of an object or of a value read from such a field, is written by
+            // nobody, and neither is what is read of a constant: what is read there stays the value.
+            if (held is not null
+                || (_types.RefOf(expr) is FieldSymbol { Declaration: FieldDecl { IsVar: false } }
+                    && (_slots.TypeOfTemp(obj) is IrRefType || _fixedReads.Contains(obj))))
+                _fixedReads.Add(dest);
             return dest;
         }
         finally
@@ -5924,6 +5990,8 @@ internal sealed class FunctionLowerer
     /// field index and the field type.</summary>
     private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolveFieldAccess(MemberExpr expr)
     {
+        if (_types.IsPointeeField(expr)) return ResolvePointeeField(expr);
+
         // The receiver may be an instance of a generic type ('Box<int>'). It then decides the layout
         // rather than the definition — 'Box<int>' and 'Box<string>' have different field types at the
         // same position.
@@ -5979,6 +6047,9 @@ internal sealed class FunctionLowerer
         // 'x as int' for x: int is legal Lyric but yields no meaningful opcode. The lowering elides the
         // identity; the verifier rejects it.
         if (IrType.Equal(from, to)) return operand;
+
+        // '*T as *mut T' is the same address in the other struct.
+        if (HoldsAddress(from) && HoldsAddress(to)) return Coerce(operand, from, to, expr.Span);
 
         var dest = _slots.NewTemp(to);
         _b.Emit(new Lyric.Ir.Convert(dest, from, to, operand, expr.Span));
@@ -6485,10 +6556,11 @@ internal sealed class FunctionLowerer
             var own = SubstitutedTypeArguments(expr);
             var member0 = _instances.Request(implementation, decl, $"{ofInstance.Definition.Name}.{implementation.Name}",
                 ofInstance.Definition, own, _typeTable, expr.Span, ofInstance);
+            var onValue = LowerExpr(member.Target);
             var given = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
                 InstanceSubstitution(ofInstance, implementation, own));
             var withReceiver = new TempId[given.Length + 1];
-            withReceiver[0] = LowerExpr(member.Target);
+            withReceiver[0] = onValue;
             given.CopyTo(withReceiver, 1);
             var returns = TypeOfExpr(expr);
             if (IsVoid(returns))
@@ -6507,10 +6579,11 @@ internal sealed class FunctionLowerer
             : implementation.Name;
         var target = _instances.Request(implementation, decl, baseName, owner, SubstitutedTypeArguments(expr), _typeTable,
             expr.Span, receiverType: owner is null ? concrete : null);
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
             NamedSubstitutionFor(implementation, _types.TypeArgumentsOf(expr)));
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -6552,13 +6625,13 @@ internal sealed class FunctionLowerer
                 ofInstance.Definition, own, _typeTable, expr.Span, ofInstance)
             : _instances.Request(implementation, decl, $"{heldType.Name}.{implementation.Name}", heldType, own,
                 _typeTable, expr.Span);
+        var outer = LowerExpr(member.Target);
+        var inField = _slots.NewTemp(fieldType);
+        _b.Emit(new LoadField(inField, outer, typeId, new FieldId(fieldIndex), fieldType, expr.Span));
         var passed = MaterializeArguments(decl, ArgumentsOf(expr), member.Member, expr.Span,
             ofInstance is not null ? InstanceSubstitution(ofInstance, implementation, own)
                 : NamedSubstitutionFor(implementation, _types.TypeArgumentsOf(expr)));
 
-        var outer = LowerExpr(member.Target);
-        var inField = _slots.NewTemp(fieldType);
-        _b.Emit(new LoadField(inField, outer, typeId, new FieldId(fieldIndex), fieldType, expr.Span));
         var all = new TempId[passed.Length + 1];
         all[0] = inField;
         passed.CopyTo(all, 1);
@@ -6917,9 +6990,10 @@ internal sealed class FunctionLowerer
         if (slot < 0) return false;
 
         var target = _lambdas.RequestForwarder(owner, typeId, iface, ifaceId, slot, field);
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(promised, ArgumentsOf(expr), member.Member, expr.Span);
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -6960,9 +7034,10 @@ internal sealed class FunctionLowerer
             under[found.Iface.Generics[i].Name] = ifaceArgs[i];
         for (var i = 0; i < Math.Min(found.Default.Generics.Length, own.Length); i++)
             under[found.Default.Generics[i].Name] = own[i];
+        var on = LowerExpr(member.Target);
         var passed = MaterializeArguments(found.Decl, ArgumentsOf(expr), member.Member, expr.Span, under);
         var all = new TempId[passed.Length + 1];
-        all[0] = LowerExpr(member.Target);
+        all[0] = on;
         passed.CopyTo(all, 1);
         var resultType = TypeOfExpr(expr);
         if (IsVoid(resultType))
@@ -7080,11 +7155,11 @@ internal sealed class FunctionLowerer
                 && extension.Declaration is FunctionDecl extensionDecl
                 && TryResolveFunction(extension, out var extensionTarget))
             {
-                var self = LowerExpr(member.Target);
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(extensionDecl, ArgumentsOf(expr), member.Member,
                     expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = self;
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
 
                 var resultType = TypeOfExpr(expr);
@@ -7132,9 +7207,10 @@ internal sealed class FunctionLowerer
                     return LowerBlockMethodCall(member, settledOverload, settledBlock, concrete, expr);
                 if (TryResolveFunction(settledOverload, out var settledExtTarget))
                 {
+                    var onValue = LowerExpr(member.Target);
                     var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
                     var all = new TempId[passed.Length + 1];
-                    all[0] = LowerExpr(member.Target);
+                    all[0] = onValue;
                     passed.CopyTo(all, 1);
                     var resultType = TypeOfExpr(expr);
                     if (IsVoid(resultType))
@@ -7153,9 +7229,10 @@ internal sealed class FunctionLowerer
             else if (concrete is GenericInstance ownGeneric)
             {
                 var ownTarget = _instances.RequestMethod(settledOverload, settledDecl, ownGeneric, expr.Span);
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span, InstanceSubstitution(ownGeneric));
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = ReturnTypeOfInstanceMethod(settledDecl, ownGeneric, expr.Span);
                 if (IsVoid(resultType))
@@ -7170,9 +7247,10 @@ internal sealed class FunctionLowerer
             }
             else if (TryResolveFunction(settledOverload, out var ownTarget))
             {
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(settledDecl, ArgumentsOf(expr), member.Member, expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = settledDecl.ReturnType is null ? VoidType : _typeTable.Lower(settledDecl.ReturnType);
                 if (IsVoid(resultType))
@@ -7207,9 +7285,10 @@ internal sealed class FunctionLowerer
                 && blockMethod.Declaration is FunctionDecl blockDecl
                 && TryResolveFunction(blockMethod, out var blockTarget))
             {
+                var onValue = LowerExpr(member.Target);
                 var passed = MaterializeArguments(blockDecl, ArgumentsOf(expr), member.Member, expr.Span);
                 var all = new TempId[passed.Length + 1];
-                all[0] = LowerExpr(member.Target);
+                all[0] = onValue;
                 passed.CopyTo(all, 1);
                 var resultType = TypeOfExpr(expr);
                 if (IsVoid(resultType))
@@ -7272,11 +7351,12 @@ internal sealed class FunctionLowerer
                 ? direct
                 : throw NotSupported($"'{owner.Name}.{member.Member}' was not lowered", expr.Span);
 
+        var on = LowerExpr(member.Target);
         var supplied = MaterializeArguments(declaration, ArgumentsOf(expr), member.Member, expr.Span,
             concrete is GenericInstance forArguments ? InstanceSubstitution(forArguments) : null);
 
         var args = new TempId[supplied.Length + 1];
-        args[0] = LowerExpr(member.Target);
+        args[0] = on;
         Array.Copy(supplied, 0, args, 1, supplied.Length);
 
         var returns = concrete is GenericInstance owning
@@ -7827,6 +7907,7 @@ internal sealed class FunctionLowerer
     private TempId? LowerCall(CallExpr expr)
     {
         var value = LowerCallSite(expr);
+        NoteMutReceiver(expr, value);
         if (ThrownHere(_types.CallThrows(expr)).Length > 0 && !_b.IsSealed && _errorEdged.Add(expr)) ErrorEdge(expr.Span);
         return value;
     }
@@ -8846,6 +8927,11 @@ internal sealed class FunctionLowerer
                 args.Add(LowerCStringArg(arguments[i], import.ParamTypes[args.Count], span));
                 continue;
             }
+            if (_types.ViewArgumentOf(arguments[i]) is not null)
+            {
+                args.Add(ViewPointer(arguments[i], import.ParamTypes[args.Count], span));
+                continue;
+            }
             if (shape?.Params[i] is not { Struct: { } structType } flat)
             {
                 // A scalar argument is coerced to the wire type it lands in, as an argument to
@@ -9080,12 +9166,23 @@ internal sealed class FunctionLowerer
         var place = LowerExpr(expr.Arguments[0]);
         var addr = _slots.NewTemp(new IrScalarType(IrScalar.U64));
         _b.Emit(new PlaceAddress(addr, place, span));
-        var ptrType = (IrStructType)TypeOfExpr(expr);
-        var ptr = _slots.NewTemp(ptrType);
-        _b.Emit(new NewObject(ptr, ptrType.Type, ptrType, span));
-        _b.Emit(new StoreField(ptr, ptrType.Type, new FieldId(0), addr, span));
-        _fresh.Add(ptr);
-        return ptr;
+        return NewPointer((IrStructType)TypeOfExpr(expr), addr, span);
+    }
+
+    /// <summary>Whether a value of <paramref name="type"/>, optional or not, is one address:
+    /// a pointer.</summary>
+    private bool HoldsAddress(IrType type) =>
+        (type is IrOptionalType option ? option.Inner : type) is IrStructType held
+        && _typeTable.Defs[held.Type.Value].IsAddress;
+
+    /// <summary>A pointer of <paramref name="type"/> at <paramref name="address"/>.</summary>
+    private TempId NewPointer(IrStructType type, TempId address, Span span)
+    {
+        var pointer = _slots.NewTemp(type);
+        _b.Emit(new NewObject(pointer, type.Type, type, span));
+        _b.Emit(new StoreField(pointer, type.Type, new FieldId(0), address, span));
+        _fresh.Add(pointer);
+        return pointer;
     }
 
     /// <summary><c>lib.symbol&lt;F&gt;(name)</c>: the library's <c>address(name)</c>, a <c>?uint</c> —
@@ -9152,7 +9249,9 @@ internal sealed class FunctionLowerer
         for (var i = 0; i < args.Length; i++)
             args[i] = _types.IsCStrArgument(expr.Arguments[i])
                 ? LowerCStringArg(expr.Arguments[i], parameters[i], expr.Span)
-                : LowerExprAs(expr.Arguments[i], parameters[i]);
+                : _types.ViewArgumentOf(expr.Arguments[i]) is not null
+                    ? ViewPointer(expr.Arguments[i], parameters[i], expr.Span)
+                    : LowerExprAs(expr.Arguments[i], parameters[i]);
         var forms = parameters.Select(p => ModuleLowerer.CFormOf(p, _typeTable, compilation)).ToArray();
         var form = ModuleLowerer.CFormOf(returned, _typeTable, compilation);
         var dest = IsVoid(returned) ? (TempId?)null : _slots.NewTemp(returned);

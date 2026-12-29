@@ -376,6 +376,7 @@ public static class ModuleFingerprint
         {
             NamedType n => NamedTypeText(n),
             NullableType n => "?" + Type(n.Inner),
+            PointerType n => (n.Mutable ? "*mut " : "*") + Type(n.Inner),
             ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
             ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",
             TupleType n => "(" + string.Join(", ", n.Elements.Select((e, i) => (n.Labels?[i] is { } l ? l + ": " : "") + Type(e))) + ")",

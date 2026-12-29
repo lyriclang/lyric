@@ -153,6 +153,7 @@ public sealed partial class TypeChecker
             if (!own) return RecordQuery(mem, held);
         }
         var instMemberAt = mem.MemberSpan.File.IsValid ? mem.MemberSpan : mem.Span;
+        if (PointeeField(baseType, mem, instMemberAt) is { } reached) return reached;
         if (InstanceMemberOf(baseType, mem, instMemberAt) is { } mt)
             return mem.IsOptional ? Optionalized(mt) : mt;
         // A coroutine's members beside its built-in ones come from the blanket blocks its
@@ -163,7 +164,8 @@ public sealed partial class TypeChecker
         string? unimported = null;
         var hiddenHere = TypeFacts.SymbolOf(targetType) is { } owner ? HiddenCandidate(owner, mem.Member, out unimported) : null;
         _de.Report("LYR-SEM0012", Severity.Error, instMemberAt, $"'{TypeFacts.Display(targetType)}' has no member '{mem.Member}'",
-            [.. new[] { hiddenHere ?? HiddenBlockMember(baseType, mem.Member) ?? UnloadedBlockMember(baseType, mem.Member), ImportNote(unimported) }.OfType<DiagnosticNote>()]);
+            [.. new[] { hiddenHere ?? HiddenBlockMember(baseType, mem.Member) ?? UnloadedBlockMember(baseType, mem.Member), ImportNote(unimported),
+                PointeeHelp(baseType, mem.Member) }.OfType<DiagnosticNote>()]);
         return LyrType.Error;
     }
 
@@ -909,7 +911,7 @@ public sealed partial class TypeChecker
             .OfInstance(_comp, _binding, ts, _currentModule)
             .Select(candidate => candidate.Symbol.Name));
         DiagnosticNote[] notes = [.. new[] { hidden, ImportNote(unimported), near }.Where(n => n is not null).Select(n => n!.Value)];
-        _de.Report("LYR-SEM0012", Severity.Error, span, $"'{ts.Name}' has no member '{member}'" + RecordNote(member, ts), notes);
+        _de.Report("LYR-SEM0012", Severity.Error, span, $"'{PointerTypes.Shown(ts)}' has no member '{member}'" + RecordNote(member, ts), notes);
         return (LyrType.Error, null);
     }
 
