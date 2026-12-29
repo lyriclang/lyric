@@ -388,6 +388,61 @@ public class PointerTests
         Assert.Equal("123 23 456 78 1112\n286 912 2224 286\n1 1 1 1 1 1\n1 1 0 1 1\n6 209\n70\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>An array nothing but the C call holds stays while a callback allocates and the
+    /// collector runs: C counts the collections itself, and reads the elements afterwards.</summary>
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void An_array_only_the_c_call_holds_survives_a_collection_in_its_callback(string profile)
+    {
+        var dir = Package(("lyric.toml", Manifest), ("native/kept.c", """
+            #include <stddef.h>
+            #include <stdint.h>
+            size_t lyr_gc_collections(void);
+            int64_t kept(const int64_t *xs, int64_t n, void (*churn)(void), int64_t *collected) {
+                size_t before = lyr_gc_collections();
+                churn();
+                *collected = lyr_gc_collections() > before;
+                int64_t sum = 0;
+                for (int64_t i = 0; i < n; i++) sum += xs[i];
+                return sum;
+            }
+            """), ("src/main.lyr", """
+            import std.io { println };
+
+            extern "C" fn kept(xs: *int, n: int, churn: extern "C" fn() -> void, collected: *mut int): int;
+
+            var last: int[] = [];
+
+            fn churn(): void {
+                for (i in 0..20000) {
+                    last = [-1] * 1000;
+                }
+            }
+
+            fn ones(): int[] {
+                return [7] * 1000;
+            }
+
+            fn main(): void {
+                var collected = 0;
+                let sum = kept(ones(), 1000, churn, &collected);
+                println(f"{sum} {collected}");
+            }
+            """));
+        try
+        {
+            var (exit, _, error) = profile == "release" ? Run("build", "-C", dir, "--release") : Run("build", "-C", dir);
+            Assert.True(exit == 0, error);
+            var host = Lyric5.Toolchain.Target.Host;
+            var ran = Lyric5.Toolchain.ProcessRunner.Run(
+                Path.Combine(dir, "out", profile, host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromMinutes(1));
+            Assert.True(ran.ExitCode == 0, ran.Stderr);
+            Assert.Equal("7000 1", ran.Stdout.Trim());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     /// <summary>A view without storage would hand C a null pointer. No program makes one today, so
     /// C cannot be asked; the guard is read off the C that is written.</summary>
     [Fact]
