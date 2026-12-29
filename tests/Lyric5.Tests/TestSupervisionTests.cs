@@ -63,6 +63,18 @@ public class TestSupervisionTests
         Assert.Equal("75", startsOwn[1][Lyric5.Build.TestRun.EndedVariable]);
     }
 
+    [Theory]
+    [InlineData(130)]
+    [InlineData(143)]
+    [InlineData(-1073741510)]
+    public void A_program_that_an_interrupt_ended_ends_the_run_and_is_not_started_again(int code)
+    {
+        var (exit, said, starts) = Supervised((code, false, "1 0 0 0\nrunning 0"));
+        Assert.Equal(code, exit);
+        Assert.Single(starts);
+        Assert.Empty(said);
+    }
+
     [Fact]
     public void A_program_that_ends_again_in_the_same_place_does_not_start_again_for_ever()
     {

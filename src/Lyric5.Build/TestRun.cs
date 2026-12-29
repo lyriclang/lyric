@@ -322,7 +322,7 @@ public static partial class TestRun
     /// Runs the test program, and again while it ends without its count: <paramref name="start"/> runs it and says
     /// its exit code and whether the count came. A program that asked for it (a test outlived its time) goes on after the test.
     /// One that ended in a test — the state file it keeps names the test — goes on after that, which the next process reports
-    /// as failed, with the exit code the one before it ended with. A program that ends where no test is running, or that
+    /// as failed, with the exit code the one before it ended with. A program an interrupt ended (exit 130, 143, or Windows's Ctrl+C status) ends the run. A program that ends where no test is running, or that
     /// comes no further than the one before it did, ends the run: failed, with exit 1, whatever its own exit code was.
     /// </summary>
     public static int Supervise(string state, Dictionary<string, string> environment, Func<(int Exit, bool Closed)> start, Action<string> complained)
@@ -332,6 +332,8 @@ public static partial class TestRun
         {
             var (ran, closed) = start();
             if (closed) return ran;
+            // an interrupt (Ctrl+C, a stop from an editor) ends the program, and the run with it: no test failed by it
+            if (ran is 130 or 143 or -1073741510) return ran;
             var now = File.Exists(state) ? File.ReadAllText(state) : "";
             var inTest = now.Contains("\nrunning ", StringComparison.Ordinal);
             if (ran == RestartExit && !inTest && now != "") environment.Remove(EndedVariable);
