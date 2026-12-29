@@ -261,9 +261,12 @@ public sealed class Resolver
             case EnumDecl e: (name, generics, interfaces, fields, variants, methods) = (e.Name, e.Generics, e.Interfaces, [], e.Variants, e.Methods); break;
             default: return decl;
         }
-        // a union's fields share their storage: nothing walks them, so nothing is written for it
-        if (decl is StructDecl { IsUnion: true } or StructDecl { Backing: not null }) return decl;
         var requests = Synthesis.RequestsOf(interfaces, methods, decl is ClassDecl);
+        // A union's fields share their storage and a 'bits' value has none of its own: nothing
+        // walks them, so nothing of the family is written — but the unasked 'Debug', which a
+        // struct holding one needs for its own.
+        var shared = decl is StructDecl { IsUnion: true } or StructDecl { Backing: not null };
+        if (shared) requests.RemoveAll(r => r.Interface != "Debug" || r.Node is not null || generics.Length > 0);
         if (requests.Count == 0) return decl;
         // A declaration the parser could not read whole gets nothing synthesized: its fields are what
         // the recovery left — a ':' or a keyword taken as a name —, and a block written over them failed
@@ -275,7 +278,10 @@ public sealed class Resolver
         foreach (var request in requests)
         {
             _synthesized.Add((module, name, request.Interface));
-            var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal, out var offendingField);
+            string? refusal = null;
+            FieldDecl? offendingField = null;
+            var text = shared ? Synthesis.SharedStorageDebug(name, (decl as StructDecl)!.Backing, _sm)
+                : Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out refusal, out offendingField);
             if (text is null)
             {
                 var primary = offendingField?.NameSpan.File.IsValid == true

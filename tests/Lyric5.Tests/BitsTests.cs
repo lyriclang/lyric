@@ -103,6 +103,33 @@ public class BitsTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void Unnamed_bits_stay_and_Debug_reaches_through_a_struct()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            bits E: uint32 { mode: uint8 at 1..=3 }
+            union U { i: int64, d: float64 }
+            struct T { kind: uint8, u: U, e: E }
+
+            fn main(): void {
+                var e = 0xFFFF_FFFFu32 as E;
+                e.mode = 0u8;
+                println(f"{e as uint32}");
+                let t = T { kind = 1u8, u = U { i = 7 }, e = e };
+                println(f"{t:?}");
+                println(f"{t.u:?} {t.e:?}");
+            }
+            """));
+        try
+        {
+            Assert.Equal("4294967281\nT { kind = 1, u = U { .. }, e = E(4294967281) }\nU { .. } E(4294967281)\n",
+                BuildAndRun(dir, "app", "build", "-C", dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData("fn f(): void { let c = C { mode = 8u8 }; }", "LYR-SEM0099]: 'mode' is 3 bits and holds 0 to 7, not 8")]
     [InlineData("fn f(): void { var c = C {}; c.mode = 9; }", "LYR-SEM0099]: 'mode' is 3 bits and holds 0 to 7, not 9")]

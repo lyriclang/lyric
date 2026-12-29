@@ -282,7 +282,7 @@ public sealed partial class TypeChecker
         if (!fits)
             _de.Report("LYR-SEM0099", Severity.Error, attribute.Span, attribute.Path is ["Packed"]
                 ? "'@Packed' takes no value"
-                : $"'@Align' takes a power of two up to {LargestAlignment}: '@Align(8)'");
+                : $"'@Align' takes a power of two up to {LargestAlignment}, what the collector's heap gives every value: '@Align(8)'");
     }
 
     /// <summary>

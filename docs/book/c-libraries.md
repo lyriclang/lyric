@@ -145,7 +145,7 @@ fn main(): void {
 A value is written with exactly one field. Writing a field needs no `unsafe`; reading one does, as nothing records
 which field was written last. The fields are what C holds — numbers, `bool`, `char`, raw pointers, `@Layout(C)`
 structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
-has no `==`, no rendering and no interfaces, and is not evaluated at compile time.
+has no `==` and no interfaces, and is not evaluated at compile time. `{n:?}` shows `Number { .. }`, the name alone.
 
 ### Bit fields
 
@@ -184,7 +184,7 @@ not overlap, and the compiler computes the shifts itself, so the layout is the s
 
 An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
 does not fit is refused where it is written as a literal, and panics where it is computed. `as` gives the integer
-and takes one back. A field has no address, a value has no `==`, and `bits`, `at` stay names elsewhere. A `bits`
+and takes one back. A field has no address, a value has no `==`, `{control:?}` shows the name and the integer, and `bits`, `at` stay names elsewhere. A `bits`
 value crosses into C as a struct of its one integer.
 
 ### Enums and `CEnum`

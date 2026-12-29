@@ -173,6 +173,13 @@ internal static class Synthesis
         });
     }
 
+    /// <summary>The <c>Debug</c> of a <c>union</c> — its name alone, since nothing records which
+    /// field was written — and of a <c>bits</c> type: its name and the integer it holds.</summary>
+    public static string SharedStorageDebug(string name, TypeNode? backing, SourceManager sm) =>
+        $"extend {name} :: [Debug] {{\n    fn debug(): string {{\n        return "
+        + (backing is null ? $"\"{name} {{ .. }}\"" : $"f\"{name}({{this as {sm.Slice(backing.Span).ToString()}}})\"")
+        + ";\n    }\n}\n";
+
     // --- structs and classes ---------------------------------------------------------------
 
     private static string? StructBody(string iface, string name, string typeText, FieldDecl[] fields,
