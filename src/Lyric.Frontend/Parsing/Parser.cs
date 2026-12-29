@@ -426,7 +426,8 @@ public sealed partial class Parser
                 return new UnaryExpr(UnaryOp.Place, place, Span.Union(mark.Span, Whole(place)));
             }
             _de.Report("LYR-PAR0054", Severity.Error, mark.Span,
-                "'&' marks the argument of a place parameter and stands nowhere else — there is no address as a value");
+                "'&' stands here as a value: that is the address of its operand, which only an 'unsafe { … }' block "
+                + "gives, where a pointer type is expected. Where no pointer is meant, remove it — '&x' marks an argument");
             return ParsePrefix(atStart);
         }
         // '^' at the start of an operand is the from-end index; between operands it

@@ -538,7 +538,7 @@ public class PointerTests
     [InlineData("extern \"C\" fn set(out: *mut int): void;\nfn f(): void { let x = 0; set(&x); }", "LYR-SEM0156]: '&' gives a '*mut int' here, which writes")]
     [InlineData("extern \"C\" fn set(out: *mut int): void;\nfn make(): int { return 1; }\nfn f(): void { set(&make()); }", "LYR-SEM0156]")]
     [InlineData("fn take(p: *mut int): void {}\nfn f(): void { var x = 0; take(&x); }", "LYR-SEM0233]: an address a Lyric function takes")]
-    [InlineData("fn f(): void { var x = 0; let q = &x; }", "LYR-PAR0054]: '&' marks the argument")]
+    [InlineData("fn f(): void { var x = 0; let q = &x; }", "LYR-PAR0054]: '&' stands here as a value")]
     [InlineData("fn f(): void { var x = 0; unsafe { let q = &x; } }", "LYR-PAR0054]: '&' gives an address only where a pointer type is expected")]
     [InlineData("extern \"C\" fn log(fmt: *uint8, ...): void;\nfn f(fmt: *uint8): void { var x = 0; log(fmt, &x); }", "LYR-SEM0157]: '&' gives an address only where a parameter is a pointer")]
     [InlineData("fn f(): void { var s = \"a\"; unsafe { let q: *string = &s; } }", "LYR-SEM0099]: '&' gives the address of a 'string'")]
