@@ -736,7 +736,8 @@ public sealed class Compilation
                 decls[k] = replaced;
                 documented.Add((parsed.Declarations[k], replaced));
             }
-            fresh = parsed with { Declarations = decls };
+            // the rewritten declarations hold what the read ones held
+            fresh = parsed with { Declarations = decls, MayHoldConstants = parsed.MayHoldConstants, MayNameLengths = parsed.MayNameLengths };
         }
 
         var map = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
@@ -934,6 +935,7 @@ public sealed class Compilation
 
     private static bool NamesLength(Module tree)
     {
+        if (!tree.MayNameLengths) return false;
         var pending = new Stack<Node>([tree]);
         while (pending.Count > 0)
         {

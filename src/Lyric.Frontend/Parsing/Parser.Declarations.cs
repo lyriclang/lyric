@@ -39,6 +39,9 @@ public sealed partial class Parser
         }
     }
 
+    /// <summary>What this parser has read, for the flags of the tree it gives.</summary>
+    private bool _readConst, _readNamedLength;
+
     private Module ParseModuleInner()
     {
         var start = _buffer.Current.Span;
@@ -73,7 +76,12 @@ public sealed partial class Parser
         MarkUnparsed(decls);
 
         var end = decls.Count > 0 ? decls[^1].Span : (header?.Span ?? start);
-        return new Module(header, decls.ToArray(), Span.Union(start, end)) { Attributes = moduleAttributes };
+        return new Module(header, decls.ToArray(), Span.Union(start, end))
+        {
+            Attributes = moduleAttributes,
+            MayHoldConstants = _readConst,
+            MayNameLengths = _readNamedLength,
+        };
     }
 
     /// <summary>

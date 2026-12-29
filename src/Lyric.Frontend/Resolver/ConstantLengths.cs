@@ -80,17 +80,23 @@ internal sealed class ConstantLengths
     {
         var folder = new ConstantLengths(comp, de);
         foreach (var module in comp.Modules)
-            if (!comp.IsCached(module))
+            if (!comp.IsCached(module) && Concerns(comp.AstOf(module)))
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
     /// <summary>Folds the constants of a module declared anew, and the lengths in it.</summary>
-    public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module) =>
-        new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+    public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module)
+    {
+        if (Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+    }
+
+    // a tree with neither a constant nor a length written by a name has nothing to fold
+    private static bool Concerns(Module tree) => tree.MayHoldConstants || tree.MayNameLengths;
 
     /// <summary>The numbers of a tree's constants: what a length elsewhere can be made of.</summary>
     public static string Numbers(Node tree)
     {
+        if (tree is Module { MayHoldConstants: false }) return "";
         var numbers = new List<string>();
         var pending = new Stack<Node>([tree]);
         while (pending.Count > 0)
