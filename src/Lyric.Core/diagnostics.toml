@@ -10810,6 +10810,8 @@ Lyric compiles generic code by monomorphization: one copy per set of type argume
 
 The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 500 000 instances; past either it stops with this error. A chain that ran to the depth is named by its first and last links. The count ends an instantiation that branches — every instance asking for two more — and stays shallow for long; a finite program that asks for more than that is refused too and has to be split into several.
 
+A type that doubles with every instance — `mk<(T, T)>` in `mk<T>` — runs out of memory long before the chain is 128 long, so a type argument is bounded too: at more than 1000 parts, or types nested more than 200 deep, the instantiation is refused with this code, and so is a type whose fields name ever larger instances of itself (`class Node<T> { next: ?Node<(T, T)> }`). The message shows the first links of the chain. Real programs stay far below: a type of ten parts is already a rare one.
+
 Give the recursion a type that stays the same — `grow(x, n - 1)`, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.
 '''
 example = '''
