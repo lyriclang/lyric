@@ -472,7 +472,7 @@ pub class Arena :: [Closeable] {
     /// # Panics
     /// Where `length` is negative, where the arena is closed, on another thread than the arena's,
     /// and where C's heap has no memory left.
-    pub fn array<T>(length: int): ArenaArray<T> {
+    pub inline fn array<T>(length: int): ArenaArray<T> {
         if (length < 0) {
             panic("an array's length is never negative");
         }
@@ -532,7 +532,7 @@ pub class Arena :: [Closeable] {
     }
 
     // the address of `bytes` bytes at a multiple of `align`
-    fn take(bytes: int, align: int): uint {
+    inline fn take(bytes: int, align: int): uint {
         this.mine("an array asked");
         if (atomicLoad(&this.state) == closed) {
             panic("an array asked of an arena that is closed");
