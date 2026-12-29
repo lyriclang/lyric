@@ -204,7 +204,7 @@ debugInfo = false
 lyric build --profile small
 ```
 
-A program that prints one line goes from about 270 KB to 90 KB on Windows. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with `release`, and those that spend their time in maps or parsing JSON about a quarter slower. There is no `strip` — `debugInfo = false` is the switch — and no `panic = "abort"`: a panic ends the program at once, nothing is unwound.
+A program that prints one line goes from about 270 KB to 90 KB on Windows. On macOS the file of a program that small stays about as large, near 150 KB: its code shrinks by a tenth, and the symbol and unwind tables grow by as much as that saves. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with `release`, and those that spend their time in maps or parsing JSON about a quarter slower. There is no `strip` — `debugInfo = false` is the switch — and no `panic = "abort"`: a panic ends the program at once, nothing is unwound.
 
 ### A program without a console window
 
