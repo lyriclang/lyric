@@ -372,6 +372,18 @@ public static class Pipeline
                         : shownMap.GetValueOrDefault(path, project.BinaryName),
                 };
             }).ToList();
+            // A program built for more than the baseline asks its CPU first: without that, one
+            // that lacks an instruction ends at it with 'illegal instruction'.
+            if (request.Target.Arch == "x86_64" && TargetCpus.Level(profile.TargetCpu) is > 1 and var level)
+            {
+                var check = Path.Combine(cacheDir, $"cpu-check-{profile.TargetCpu}.c");
+                var text = TargetCpus.CheckSource(profile.TargetCpu, level);
+                if (!File.Exists(check) || File.ReadAllText(check) != text) File.WriteAllText(check, text);
+                sources.Add(check);
+                // the first object of the link: where a priority does not order constructors across
+                // objects (Mach-O), the order of the link does
+                units.Insert(0, new CUnit(check, [], [], Instrument: false, ExtraFlags: paths) { Baseline = true, Shown = "the CPU check" });
+            }
             NativeLink? read;
             try { read = Native(project, request.Target, paths, RuntimeLayout.IncludeDir(runtimeRoot), directives, error); }
             catch (ManifestException refused)

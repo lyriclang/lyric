@@ -166,6 +166,46 @@ linkTimeout = 1800    # the link
 
 A profile's fields are changed in `lyric.toml`, under `[profile.debug]`, `[profile.release]` or a profile of your own. One of them is deprecated: `gc = "boehm"` (and `--gc boehm`) chooses the collector Lyric began with. Since 5.2 it warns (`LYR-PKG0013`), and Lyric 6 has the built-in collector alone — leave `gc` out.
 
+### The CPU a build may assume
+
+A build is for the baseline CPU of its target: the binary runs on every machine of that architecture. `targetCpu` in a profile, or `--target-cpu` for one build, lets the compiler use more:
+
+```toml
+[profile.release]
+targetCpu = "x86-64-v3"
+```
+
+| `targetCpu` | What it assumes | Where the program runs |
+|---|---|---|
+| `baseline` (default) | x86-64 with SSE2; on AArch64 the baseline of the architecture | every machine of the target |
+| `x86-64-v2` | SSE4.2 and POPCNT | most x86 processors since about 2009 |
+| `x86-64-v3` | AVX2, BMI2, FMA | Intel since Haswell (2013), AMD since Excavator (2015), except some low-end models |
+| `x86-64-v4` | AVX-512 (F, BW, CD, DQ, VL) | many server processors and AMD since Zen 4; many desktop processors lack it |
+| `native` (command line only) | whatever the machine that builds has | that machine — not something to ship |
+
+Your code, the C of your packages and the runtime are compiled for it. A program built for more than the baseline asks the CPU before its own code and the constructors of your C run: on one that lacks the level it ends with exit status 101 and says what it was built for, instead of dying with "illegal instruction" somewhere later. A shared library (`--lib --shared`) asks when it is loaded, and ends the process that loads it the same way. A static library (`--lib` without `--shared`) does not ask — the program that links it has to. For `native` the question covers the level of x86-64 alone.
+
+`native` is a value of `--target-cpu` only, not of a profile: a `lyric.toml` is built on other machines too, and each would build a different program from it.
+
+A level is an error for a target that is not x86-64, and `native` for any target but the machine's own, so a cross build of a package whose profile names one passes `--target-cpu baseline`. Arithmetic gives the same results at every level: a higher one fuses no multiply and add on its own. `lyric doctor` says which level your machine reaches.
+
+### A small binary
+
+`opt = "size"` — or `--opt size` — has the C compiler optimize for size instead of speed, the runtime's code included. Together with `debugInfo = false` it gives the smallest program:
+
+```toml
+[profile.small]
+inherits = "release"
+opt = "size"
+debugInfo = false
+```
+
+```sh
+lyric build --profile small
+```
+
+A program that prints one line goes from about 270 KB to 90 KB on Windows. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with `release`, and those that spend their time in maps or parsing JSON about a quarter slower. There is no `strip` — `debugInfo = false` is the switch — and no `panic = "abort"`: a panic ends the program at once, nothing is unwound.
+
 During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
 
 ```sh

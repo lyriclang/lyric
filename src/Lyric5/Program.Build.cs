@@ -155,6 +155,8 @@ public static partial class Program
         {
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
+        // 'check' and '--emit' refuse it too: they say what a build of this command line would
+        if (TargetCpus.Refusal(profile.TargetCpu, target) is { } cannot) return Unknown(cannot);
 
         // the emission is the target's too: 'comptime if (target.os == …)' chose for it
         if (values.TryGetValue("--emit", out var emit))
@@ -323,12 +325,12 @@ public static partial class Program
         }
         if (values.TryGetValue("--opt", out var opt))
         {
-            if (opt is not ("0" or "1" or "2" or "3"))
+            if (opt is not ("0" or "1" or "2" or "3" or "size"))
             {
-                Unknown($"'--opt' is a level from 0 to 3, not '{opt}'");
+                Unknown($"'--opt' is a level from 0 to 3 or size, not '{opt}'");
                 return null;
             }
-            profile = profile with { Opt = opt[0] - '0' };
+            profile = profile with { Opt = opt == "size" ? 2 : opt[0] - '0', OptSize = opt == "size" };
         }
         if (values.TryGetValue("--gc", out var gcName))
         {
@@ -353,6 +355,15 @@ public static partial class Program
                 return null;
             }
             profile = profile with { Runtime = rt.Value };
+        }
+        if (values.TryGetValue("--target-cpu", out var cpu))
+        {
+            if (!TargetCpus.All.Contains(cpu))
+            {
+                Unknown($"'--target-cpu' is {TargetCpus.Listed}, not '{cpu}'");
+                return null;
+            }
+            profile = profile with { TargetCpu = cpu };
         }
         foreach (var (field, set) in FieldFlags)
         {
@@ -381,6 +392,11 @@ public static partial class Program
     /// there is none.</summary>
     private static CCompiler? CompilerFor(BuildProfile profile, Target? target = null, string? ccOverride = null)
     {
+        if (TargetCpus.Refusal(profile.TargetCpu, target ?? Target.Host) is { } cannot)
+        {
+            Unknown(cannot);
+            return null;
+        }
         var requested = string.IsNullOrWhiteSpace(ccOverride) ? null : ccOverride;
         if (requested is not null)
         {
