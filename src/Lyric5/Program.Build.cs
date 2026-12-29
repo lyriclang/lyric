@@ -139,16 +139,6 @@ public static partial class Program
         if (ProfileOf(values, flags, library?.Manifest ?? programs[0].Manifest) is not { } profile) return 2;
         if (!Profiles.SayRetired(profile, library?.Manifest ?? programs[0].Manifest, lints, values.ContainsKey("--gc"), Console.Error)) return 1;
 
-        if (library is not null)
-        {
-            BuildStatus.Toolchain(DisplayVersion(), Target.Host);
-            BuildStatus.Say("Checking", $"{library.Manifest.Name} v{library.Manifest.Version}");
-            var libExit = Pipeline.CheckLibrary(library, Console.Error, profile, lints);
-            if (libExit == 0) Finished(profile, clock, []);
-            return libExit;
-        }
-        programs = [.. programs.Select(p => p with { LintArgs = lints })];
-
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }
         catch (ArgumentException)
@@ -157,6 +147,16 @@ public static partial class Program
         }
         // 'check' and '--emit' refuse it too: they say what a build of this command line would
         if (TargetCpus.Refusal(profile.TargetCpu, target) is { } cannot) return Unknown(cannot);
+
+        if (library is not null)
+        {
+            BuildStatus.Toolchain(DisplayVersion(), target);
+            BuildStatus.Say("Checking", $"{library.Manifest.Name} v{library.Manifest.Version}");
+            var libExit = Pipeline.CheckLibrary(library, Console.Error, profile, target, DisplayVersion(), lints);
+            if (libExit == 0) Finished(profile, clock, []);
+            return libExit;
+        }
+        programs = [.. programs.Select(p => p with { LintArgs = lints })];
 
         // the emission is the target's too: 'comptime if (target.os == …)' chose for it
         if (values.TryGetValue("--emit", out var emit))

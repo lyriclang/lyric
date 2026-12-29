@@ -70,7 +70,7 @@ public class DocLinkTests
         var root = Package(("lyric.toml", Manifest), ("src/lib.lyr", Lib), ("src/shapes.lyr", Shapes));
         var manifest = Lyric5.Build.Manifest.Read(Path.Combine(root, "lyric.toml"));
         var graph = Project.Resolve(manifest, offline: true);
-        var result = Pipeline.CheckPackage(manifest, graph);
+        var result = Pipeline.CheckPackage(manifest, graph, TextWriter.Null).Result!;
         var broken = result.Diagnostics.Diagnostics.Where(d => d.Code == "LYR-SEM0224").Select(d => d.Message).ToArray();
         var compilation = result.Model!.Compilation;
         var modules = compilation.Modules.Where(m => m.FullName == "geo" || m.FullName.StartsWith("geo.", StringComparison.Ordinal));
@@ -143,7 +143,7 @@ public class DocLinkTests
         var root = Package(("lyric.toml", Manifest), ("src/lib.lyr", Lib), ("src/shapes.lyr", Shapes));
         var manifest = Lyric5.Build.Manifest.Read(Path.Combine(root, "lyric.toml"));
         var graph = Project.Resolve(manifest, offline: true);
-        var result = Pipeline.CheckPackage(manifest, graph);
+        var result = Pipeline.CheckPackage(manifest, graph, TextWriter.Null).Result!;
         var links = result.Diagnostics.Diagnostics.Where(d => d.Code == "LYR-SEM0224").ToArray();
         Assert.Equal(3, links.Length);
         Assert.Equal("[missing]", result.Sources.Slice(links[0].Span).ToString());

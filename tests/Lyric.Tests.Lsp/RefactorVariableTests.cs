@@ -185,6 +185,12 @@ public sealed class RefactorVariableTests : IAsyncLifetime
             Head + "fn main(): void {\n    let a = 3;\n    let r = ‹a + 1› * 2;\n    println(f\"{r}\");\n}\n", "exactly one expression"),
         new("the initializer of a const",
             Head + "fn main(): void {\n    const a = ‹2 * 3› + 1;\n    println(f\"{a}\");\n}\n", "const"),
+        new("the condition of a comptime assert",
+            Head + "const size = 4;\n\nfn main(): void {\n    comptime assert(‹size > 0›, \"some\");\n    println(f\"{size}\");\n}\n", "kind of expression"),
+        new("a part of that condition",
+            Head + "const size = 4;\n\nfn main(): void {\n    comptime assert(‹size * 2› > 0, \"some\");\n    println(f\"{size}\");\n}\n", "compiled"),
+        new("the text of a comptime assert",
+            Head + "fn main(): void {\n    comptime assert(true, ‹\"some\"›);\n    println(\"x\");\n}\n", "compiled"),
         new("a global initializer",
             Head + "let base = ‹2 * 3›;\n\nfn main(): void {\n    println(f\"{base}\");\n}\n", "statement"),
     ];

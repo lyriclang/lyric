@@ -66,6 +66,41 @@ public class PreludeTests
     }
 
     [Theory]
+    [InlineData("struct Cold {\n    n: int,\n}\n\nfn main(): void {\n    let _ = Cold { n = 1 };\n}\n", "Cold")]
+    [InlineData("enum Layout {\n    Wide,\n}\n\nfn main(): void {\n    let _ = Layout.Wide;\n}\n", "Layout")]
+    [InlineData("fn Shared(): void {\n}\n\nfn main(): void {\n    Shared();\n}\n", "Shared")]
+    [InlineData("import std.collections { List as Test };\n\nfn main(): void {\n    let _ = Test<int>.new();\n}\n", "Test")]
+    public void Hiding_only_an_attribute_says_nothing(string text, string name)
+    {
+        var (exit, error) = Check(text);
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("LYR-SEM0153", error);
+        Assert.DoesNotContain($"'{name}' hides", error);
+    }
+
+    [Fact]
+    public void An_attribute_of_the_programs_own_still_hides_the_preludes()
+    {
+        var (exit, error) = Check("import std.core { OnFunction };\n\nstruct Cold :: [OnFunction] {\n}\n\n@Cold\nfn f(): void {\n}\n\nfn main(): void {\n    f();\n}\n");
+        Assert.True(exit == 0, error);
+        Assert.Contains("warning[LYR-SEM0153]: 'Cold' hides the prelude's 'Cold' in this module", error);
+    }
+
+    [Theory]
+    [InlineData("struct Cold {\n}\n")]
+    [InlineData("enum Cold {\n    Very,\n}\n")]
+    public void The_hidden_attribute_is_named_and_stays_reachable(string own)
+    {
+        var (exit, error) = Check(own + "\n@Cold\nfn f(): void {\n}\n\nfn main(): void {\n    f();\n}\n");
+        Assert.Equal(1, exit);
+        Assert.Contains("error[LYR-SEM0065]: '@Cold' names this module's 'Cold', which hides the prelude's attribute and is none", error);
+        Assert.Contains("import std.core { Cold as StdCold };", error);
+        var reached = Check("import std.core { Cold as StdCold };\n\n" + own + "\n@StdCold\nfn f(): void {\n}\n\nfn main(): void {\n    f();\n}\n");
+        Assert.True(reached.Exit == 0, reached.Error);
+        Assert.DoesNotContain("LYR-SEM0153", reached.Error);
+    }
+
+    [Theory]
     [InlineData("struct int {\n    x: int,\n}\n", "int")]
     [InlineData("fn string(): int {\n    return 1;\n}\n", "string")]
     [InlineData("type bool = int;\n", "bool")]

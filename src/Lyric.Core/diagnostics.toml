@@ -848,6 +848,37 @@ pub macro again(n: Expr): Expr {
 }
 '''
 
+[LYR-CT0008]
+title = "an assertion of the translation that does not hold"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The condition of a `comptime assert` is `false`: for the program, or for the instance the report names."
+explanation = '''
+`comptime assert(condition, "text");` asks its condition while the program is compiled. Where the condition names a type parameter or a value parameter it is asked once for each instance the program makes; the report then shows the values, the place that asks for the instance and the instances in between. An instance nothing asks for is not checked.
+
+Ask for an instance the condition holds for, or change the condition.
+'''
+wrong = '''
+fn half<const N: int>(): int {
+    comptime assert(N % 2 == 0, "only an even number has two halves");
+    return N / 2;
+}
+
+fn main(): void {
+    assert(half<3>() == 1);
+}
+'''
+right = '''
+fn half<const N: int>(): int {
+    comptime assert(N % 2 == 0, "only an even number has two halves");
+    return N / 2;
+}
+
+fn main(): void {
+    assert(half<4>() == 2);
+}
+'''
+
 [LYR-ICE0001]
 title = "the toolchain crashed"
 severity = "error"
@@ -3613,6 +3644,27 @@ fn main(): void {
 }
 '''
 
+[LYR-PAR0068]
+title = "a 'comptime assert' written another way"
+severity = "error"
+area = "11-metaprogramming"
+summary = "`comptime assert` takes a condition and a text, the text a string literal, in parentheses, and ends with `;`."
+explanation = '''
+`comptime assert(condition, "text");` is a statement, a member of a type and a declaration of a module. It gives no value, so it stands nowhere an expression is wanted. Both arguments are written: the condition, and the text the report shows, as a string literal and not as a computed string.
+'''
+wrong = '''
+const width = 8;
+comptime assert(width > 4);
+
+fn main(): void {}
+'''
+right = '''
+const width = 8;
+comptime assert(width > 4, "a row needs more than four cells");
+
+fn main(): void {}
+'''
+
 [LYR-PKG0001]
 title = "`lyric.toml` or `lyric.lock` is not valid TOML"
 severity = "error"
@@ -6085,7 +6137,7 @@ fn main(): void {
 title = "an implementation that does not match the interface's signature"
 severity = "error"
 area = "05-interfaces"
-summary = "A method or static that implements an interface member differs from the member's declaration: in parameters, return type, `mut`, `static`, place parameters, the errors it throws, or the answer it gives an associated type the interface fixes."
+summary = "A method or static that implements an interface member differs from the member's declaration: in parameters, return type, `mut`, `static`, place parameters, the errors it throws, or the answer it gives an associated type the interface or the conformance list fixes."
 explanation = '''
 An implementation stands in for the interface's member wherever the interface is used, so it has the member's signature as the interface reads it for the conforming type — `Self` and associated types replaced by their answers. It may throw less than the member declares, never more.
 
@@ -8447,11 +8499,13 @@ fn main(): void {
 title = "an associated type that is not answered or not declared"
 severity = "error"
 area = "05-interfaces"
-summary = "A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator<Item = int>') names an associated type that the type, the interface or the bound does not declare."
+summary = "A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator<Item = int>') names an associated type that the type, the interface or the bound does not declare, or 'T.Item' stands between two bounds of one interface that answer it apart."
 explanation = '''
 An interface with `type Item;` asks each conformer to answer it with `type Item = …;` (unless the interface gives a default). The other direction: `T.Item`, `A.Iter.Count` and `I<Item = int>` name an associated type, and only one the interface or the constraint declares can be named; an interface by itself (`Source.Item`) names the type of no conformer in particular.
 
 Answer the associated type in the conforming type or block, or name one that the bound declares — constraining the type parameter by an interface that has it.
+
+Under two bounds of one interface, `T :: Mul<float> & Mul<T>`, the two conformances may answer `Out` differently and `T.Out` names neither: fix it in the bounds, `Mul<float, Out = …>`.
 '''
 wrong = '''
 interface Source {
@@ -9254,9 +9308,9 @@ lint = "prelude-shadowing"
 group = "correctness"
 level = "warn"
 area = "04-modules"
-summary = "A module declares or imports a name the prelude already gives every module (`assert`, `panic`, `Result`, `Test` …); the module's own wins in that module. The standard library itself is not warned."
+summary = "A module declares or imports a name the prelude already gives every module (`assert`, `panic`, `Result`, `Box` …); the module's own wins in that module. The standard library itself is not warned."
 explanation = '''
-Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of `assert(x)` takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned.
+Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of `assert(x)` takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned. Where the prelude's name is an attribute (`Test`, `Layout`, `Cold` …) and the module's own is none, nothing is said either: the two are never meant for each other. '@' with that name then names the module's own and is refused (LYR-SEM0065); import the attribute under another name to write it.
 
 Rename the declaration, or import it under another name.
 '''
