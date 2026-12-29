@@ -2,6 +2,7 @@
  * Objects whose descriptor has no references are allocated "atomic": Boehm neither scans them nor
  * zeroes them, so they are zeroed here where the contract promises it. */
 #include "lyr/gc.h"
+#include "lyr/ffi.h"
 #include "lyr/panic.h"
 #include "lyr/time.h"
 #include "internal.h"
@@ -493,4 +494,11 @@ int64_t lyr_gc_thread_allocated_bytes(void) {
 
 void lyr_gc_set_heap_limit(size_t bytes) {
     GC_set_max_heap_size(bytes);
+}
+
+/* std.raw under Boehm: its stop is a signal at any instruction, so a thread stopped once is not a
+ * thread that is done with a pointer it loaded. The block is kept. */
+void lyr_raw_retire(uint64_t address, int64_t bytes) {
+    (void)address;
+    (void)bytes;
 }

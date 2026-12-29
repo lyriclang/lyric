@@ -29,14 +29,12 @@ fn main(): void {
     using let scratch = Arena.new();
     var total = 0;
     for (round in 0..3) {
-        {
-            using let squares = scratch.array<int>(100);
-            for (i in 0..squares.length()) {
-                squares.set(i, (i + round) * (i + round));
-            }
-            squares.forEach { &n => total += n; };
+        let squares = scratch.array<int>(100);
+        for (i in 0..squares.length()) {
+            squares.set(i, (i + round) * (i + round));
         }
-        // every array of the arena is closed, so it may start over
+        squares.forEach { &n => total += n; };
+        // ends every array handed out so far: `squares` is used no more
         scratch.reset();
     }
     println(f"total: {total}");

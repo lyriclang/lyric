@@ -34,6 +34,7 @@
 #endif
 
 #include "lyr/gc.h"
+#include "lyr/ffi.h"
 #include "lyr/panic.h"
 #include "lyr/time.h"
 #include "internal.h"
@@ -2091,6 +2092,55 @@ LYR_NO_SANITIZE static void scan_live_refs_in_range(RangeAudit *audit) {
     }
 }
 
+/* --- std.raw's retired blocks ----------------------------------------------------------------- */
+
+/* A thread reads such a block only between a check and the access, with no safepoint between
+ * them: once the world has stood, nobody is in there any more. */
+static Lock retire_lock = LOCK_INIT;
+static void **retired;
+static size_t retired_count, retired_capacity, retired_bytes;
+#define RETIRED_LIMIT ((size_t)64 << 20)
+
+/* With the world stopped. */
+static void free_retired(void) {
+    take(&retire_lock);
+    for (size_t i = 0; i < retired_count; i++) free(retired[i]);
+    retired_count = 0;
+    retired_bytes = 0;
+    give(&retire_lock);
+}
+
+/* A stop with no collection: too much waits to be freed, and no collection is due. */
+static void quiesce(void) {
+    Thread *t = current();
+    LYR_GC_ENTER_SAFE();
+    take(&collect_lock);
+    resume_running(t, SAFE);
+    take(&registry_lock);
+    stop_the_world(t);
+    free_retired();
+    restart_the_world(t);
+    give(&registry_lock);
+    give(&collect_lock);
+}
+
+void lyr_raw_retire(uint64_t address, int64_t bytes) {
+    take(&retire_lock);
+    if (retired_count == retired_capacity) {
+        size_t capacity = retired_capacity == 0 ? 64 : retired_capacity * 2;
+        void **grown = realloc(retired, capacity * sizeof *grown);
+        if (grown == NULL) lyr_panic(LYR_RT_OUT_OF_MEMORY, "out of memory keeping a retired block");
+        retired = grown;
+        retired_capacity = capacity;
+    }
+    retired[retired_count++] = (void *)(uintptr_t)address;
+    /* a floor per block, so that many small ones are bounded too */
+    retired_bytes += (size_t)bytes + 64;
+    bool full = retired_bytes >= RETIRED_LIMIT;
+    give(&retire_lock);
+    if (full) quiesce();
+}
+
 static void collect(Need need) {
     Thread *t = current();
     size_t seen = atomic_load(&collections), seen_full = atomic_load(&full_collections);
@@ -2105,6 +2155,7 @@ static void collect(Need need) {
     take(&registry_lock);
     int64_t stopped_at = lyr_clock_monotonic_ns();
     stop_the_world(t);
+    free_retired();
     collecting_here = true;
     lock();
     for (Thread *other = threads; other != NULL; other = other->next) give_up_buffers(other);

@@ -9,11 +9,13 @@
 //!
 //! # Loans
 //!
-//! Every access takes a loan for its time: a `get`, a `set`, the run of a body. While a loan is
-//! open, [RawList.close], [RawList.push], [RawList.pop] panic, so the memory under a body does
-//! not move and does not go. Loans are counted atomically: what one thread reads another does not
-//! free. Two threads that write the same element race on its value, as they do in a `T[]`; they
-//! never reach freed memory.
+//! A body — `update`, `forEach` — holds a place, and takes a loan for its time: while one is open,
+//! [RawList.close], [RawList.push] and [RawList.pop] panic, and so does an arena's `reset`. `get`
+//! and `set` copy a value and take none. What `close`, a growing `push` and `reset` let go of is
+//! not given back to C at once: a `get` on another thread may have loaded the address a moment
+//! before. It is freed once every thread has stopped for the collector (under Boehm: never).
+//! Threads that write one list race on its values, as they do on a `T[]` — a `set` may be lost
+//! where another thread's `push` moves the elements —; they never reach freed memory.
 //!
 //! **A panic runs no `defer`, so a body that panics leaves its loan open.** Where the process goes
 //! on — the panic was in a task with a handle, as in `assertPanics` — the owner stays on loan:
@@ -47,7 +49,13 @@ import std.task { atomicLoad, atomicStore, atomicCompareAndSet, atomicFetchAndAd
 let changing: int = -1;
 let closed: int = -2;
 
-fn outOfRange(index: int, length: int): never {
+extern "C" fn lyr_raw_retire(address: uint, bytes: int): void;
+extern "C" fn lyr_raw_thread_token(): uint;
+
+fn outOfRange(index: int, length: int, state: int): never {
+    if (state == closed) {
+        panic("raw memory accessed after its close");
+    }
     panic(f"index {index} is out of the range of {length} elements of raw memory");
 }
 
@@ -68,12 +76,10 @@ fn changeFailed(state: int, what: string): never {
     panic(f"{what} of raw memory while {state} loans are open on it");
 }
 
-/// A fixed number of values of `T` in memory of its own, or of an [Arena]'s.
+/// A fixed number of values of `T` in memory of its own.
 pub class RawArray<T> :: [Closeable] {
-    var data: Ptr<T>,
+    base: uint,
     var count: int,
-    // the arena the memory is of, `null` where it is the array's own
-    var arena: ?Arena,
     var state: int = 0,
 
     /// Returns `length` zeroed values in C's heap.
@@ -82,29 +88,27 @@ pub class RawArray<T> :: [Closeable] {
     /// Where `length` is negative, and where C's heap has no memory left.
     pub static fn new(length: int): RawArray<T> {
         unsafe {
-            return RawArray<T> { data = alloc<T>(length), count = length, arena = null };
+            return RawArray<T> { base = alloc<T>(length).address(), count = length };
         }
     }
 
     /// Returns the number of elements; 0 once it is closed.
     pub fn length(): int {
-        return this.count;
+        return atomicLoad(&this.count);
     }
 
     /// Returns a copy of the element at `index`.
     ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
-    pub fn get(index: int): T {
-        this.borrow();
-        if (index < 0 || index >= this.count) {
-            this.release();
-            outOfRange(index, this.count);
+    pub inline fn get(index: int): T {
+        // nothing between this check and the read stops for the collector
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
+            outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            let value = this.data[index];
-            this.release();
-            return value;
+            return Ptr<T>.fromAddress(this.base)[index];
         }
     }
 
@@ -112,16 +116,14 @@ pub class RawArray<T> :: [Closeable] {
     ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
-    pub fn set(index: int, value: T): void {
-        this.borrow();
-        if (index < 0 || index >= this.count) {
-            this.release();
-            outOfRange(index, this.count);
+    pub inline fn set(index: int, value: T): void {
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
+            outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            this.data[index] = value;
+            Ptr<T>.fromAddress(this.base)[index] = value;
         }
-        this.release();
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
@@ -133,13 +135,14 @@ pub class RawArray<T> :: [Closeable] {
     /// Throws what `body` throws.
     pub fn update<R, E :: [Error]>(index: int, body: fn(&T) -> R throws E): R throws E {
         this.borrow();
-        if (index < 0 || index >= this.count) {
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
             this.release();
-            outOfRange(index, this.count);
+            outOfRange(index, n, 0);
         }
         defer this.release();
         unsafe {
-            return try body(&this.data[index]);
+            return try body(&Ptr<T>.fromAddress(this.base)[index]);
         }
     }
 
@@ -155,12 +158,13 @@ pub class RawArray<T> :: [Closeable] {
         this.borrow();
         defer this.release();
         var i = 0;
-        let n = this.count;
-        while (i < n) {
-            unsafe {
-                try body(&this.data[i]);
+        let n = atomicLoad(&this.count);
+        unsafe {
+            let data = Ptr<T>.fromAddress(this.base);
+            while (i < n) {
+                try body(&data[i]);
+                i += 1;
             }
-            i += 1;
         }
     }
 
@@ -170,12 +174,14 @@ pub class RawArray<T> :: [Closeable] {
     /// Where it is closed.
     pub fn asPtr(): Ptr<T> {
         this.borrow();
-        let p = this.data;
+        let at = this.base;
         this.release();
-        return p;
+        unsafe {
+            return Ptr<T>.fromAddress(at);
+        }
     }
 
-    /// Gives the memory back — to C's heap, or to the arena it is of. A second close does nothing.
+    /// Lets the memory go. A second close does nothing.
     ///
     /// # Panics
     /// Where a loan is open.
@@ -187,16 +193,10 @@ pub class RawArray<T> :: [Closeable] {
             }
             changeFailed(now, "close");
         }
-        this.count = 0;
-        if (let owner = this.arena) {
-            this.arena = null;
-            owner.returned();
-        } else {
-            unsafe {
-                free(this.data);
-            }
-        }
+        let held = this.count;
+        atomicStore(&this.count, 0);
         atomicStore(&this.state, closed);
+        lyr_raw_retire(this.base, held * sizeOf<T>());
     }
 
     fn borrow(): void {
@@ -218,7 +218,7 @@ pub class RawArray<T> :: [Closeable] {
 
 /// A list of values of `T` in C's heap, which grows as values are pushed.
 pub class RawList<T> :: [Closeable] {
-    var data: Ptr<T>,
+    var base: uint,
     var count: int = 0,
     var room: int,
     var state: int = 0,
@@ -229,13 +229,13 @@ pub class RawList<T> :: [Closeable] {
     /// Where C's heap has no memory left.
     pub static fn new(): RawList<T> {
         unsafe {
-            return RawList<T> { data = alloc<T>(8), room = 8 };
+            return RawList<T> { base = alloc<T>(8).address(), room = 8 };
         }
     }
 
     /// Returns the number of elements; 0 once it is closed.
     pub fn length(): int {
-        return this.count;
+        return atomicLoad(&this.count);
     }
 
     /// Appends `value`.
@@ -244,13 +244,14 @@ pub class RawList<T> :: [Closeable] {
     /// Where a loan is open, where it is closed, and where C's heap has no memory left.
     pub fn push(value: T): void {
         this.change("push");
-        if (this.count == this.room) {
+        let n = this.count;
+        if (n == this.room) {
             this.grow();
         }
         unsafe {
-            this.data[this.count] = value;
+            Ptr<T>.fromAddress(this.base)[n] = value;
         }
-        this.count += 1;
+        atomicStore(&this.count, n + 1);
         atomicStore(&this.state, 0);
     }
 
@@ -260,13 +261,14 @@ pub class RawList<T> :: [Closeable] {
     /// Where a loan is open, and where it is closed.
     pub fn pop(): ?T {
         this.change("pop");
-        if (this.count == 0) {
+        let n = this.count;
+        if (n == 0) {
             atomicStore(&this.state, 0);
             return null;
         }
-        this.count -= 1;
+        atomicStore(&this.count, n - 1);
         unsafe {
-            let value = this.data[this.count];
+            let value = Ptr<T>.fromAddress(this.base)[n - 1];
             atomicStore(&this.state, 0);
             return value;
         }
@@ -276,16 +278,16 @@ pub class RawList<T> :: [Closeable] {
     ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
-    pub fn get(index: int): T {
-        this.borrow();
-        if (index < 0 || index >= this.count) {
-            this.release();
-            outOfRange(index, this.count);
+    pub inline fn get(index: int): T {
+        // The length first, then the address: a push stores the address before the length, so
+        // an address read here holds at least that many elements. Nothing between the two and
+        // the read stops for the collector, so what was let go of is still there.
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
+            outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            let value = this.data[index];
-            this.release();
-            return value;
+            return Ptr<T>.fromAddress(atomicLoad(&this.base))[index];
         }
     }
 
@@ -293,16 +295,14 @@ pub class RawList<T> :: [Closeable] {
     ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
-    pub fn set(index: int, value: T): void {
-        this.borrow();
-        if (index < 0 || index >= this.count) {
-            this.release();
-            outOfRange(index, this.count);
+    pub inline fn set(index: int, value: T): void {
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
+            outOfRange(index, n, atomicLoad(&this.state));
         }
         unsafe {
-            this.data[index] = value;
+            Ptr<T>.fromAddress(atomicLoad(&this.base))[index] = value;
         }
-        this.release();
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
@@ -314,13 +314,14 @@ pub class RawList<T> :: [Closeable] {
     /// Throws what `body` throws.
     pub fn update<R, E :: [Error]>(index: int, body: fn(&T) -> R throws E): R throws E {
         this.borrow();
-        if (index < 0 || index >= this.count) {
+        let n = atomicLoad(&this.count);
+        if (index < 0 || index >= n) {
             this.release();
-            outOfRange(index, this.count);
+            outOfRange(index, n, 0);
         }
         defer this.release();
         unsafe {
-            return try body(&this.data[index]);
+            return try body(&Ptr<T>.fromAddress(this.base)[index]);
         }
     }
 
@@ -337,12 +338,13 @@ pub class RawList<T> :: [Closeable] {
         this.borrow();
         defer this.release();
         var i = 0;
-        let n = this.count;
-        while (i < n) {
-            unsafe {
-                try body(&this.data[i]);
+        let n = atomicLoad(&this.count);
+        unsafe {
+            let data = Ptr<T>.fromAddress(this.base);
+            while (i < n) {
+                try body(&data[i]);
+                i += 1;
             }
-            i += 1;
         }
     }
 
@@ -353,12 +355,14 @@ pub class RawList<T> :: [Closeable] {
     /// Where it is closed.
     pub fn asPtr(): Ptr<T> {
         this.borrow();
-        let p = this.data;
+        let at = this.base;
         this.release();
-        return p;
+        unsafe {
+            return Ptr<T>.fromAddress(at);
+        }
     }
 
-    /// Gives the memory back to C's heap. A second close does nothing.
+    /// Lets the memory go. A second close does nothing.
     ///
     /// # Panics
     /// Where a loan is open.
@@ -370,24 +374,27 @@ pub class RawList<T> :: [Closeable] {
             }
             changeFailed(now, "close");
         }
-        this.count = 0;
-        this.room = 0;
-        unsafe {
-            free(this.data);
-        }
+        let held = this.room;
+        atomicStore(&this.count, 0);
         atomicStore(&this.state, closed);
+        lyr_raw_retire(this.base, held * sizeOf<T>());
     }
 
     // twice the room, the elements moved over
     fn grow(): void {
-        let room = this.room * 2;
+        let old = this.base;
+        let held = this.room;
         unsafe {
-            let larger = alloc<T>(room);
-            copyBytes(larger.cast<uint8>(), this.data.cast<uint8>(), this.count * sizeOf<T>());
-            free(this.data);
-            this.data = larger;
+            let larger = alloc<T>(held * 2);
+            copyBytes(
+                larger.cast<uint8>(),
+                Ptr<uint8>.fromAddress(old),
+                this.count * sizeOf<T>()
+            );
+            atomicStore(&this.base, larger.address());
         }
-        this.room = room;
+        this.room = held * 2;
+        lyr_raw_retire(old, held * sizeOf<T>());
     }
 
     fn borrow(): void {
@@ -416,23 +423,38 @@ pub class RawList<T> :: [Closeable] {
 
 // One piece of an arena's memory, the older ones behind it.
 class Chunk {
-    start: Ptr<uint8>,
+    start: uint,
     size: int,
     var used: int = 0,
-    var next: ?Chunk = null,
+    next: ?Chunk = null,
+}
+
+fn newChunk(size: int, next: ?Chunk): Chunk {
+    unsafe {
+        return Chunk { start = alloc<uint8>(size).address(), size = size, next = next };
+    }
+}
+
+fn stale(index: int, length: int, same: bool): never {
+    if (!same) {
+        panic("an array of an arena used after the arena's reset or close");
+    }
+    panic(f"index {index} is out of the range of {length} elements of raw memory");
 }
 
 /// Memory that hands out arrays one behind the other and takes them all back at once.
 ///
-/// An array of an arena counts as a loan on it until the array is closed: [Arena.reset] and
-/// [Arena.close] panic while one is open. An array that is dropped without a close keeps the arena
-/// on loan for good.
+/// The thread that made an arena is the one that asks it for arrays, resets it and closes it; the
+/// arrays may be read and written on any thread. [Arena.reset] and [Arena.close] end every array
+/// handed out before them: a later access panics. They panic themselves while a body holds a
+/// place of one of its arrays.
 pub class Arena :: [Closeable] {
     var chunk: ?Chunk,
-    var open: int = 0,
-    // 1 while a thread changes the arena
-    var busy: int = 0,
-    var gone: bool = false,
+    owner: uint,
+    room: int,
+    // counts the resets; an array remembers the one it was made in
+    var generation: int = 0,
+    var state: int = 0,
 
     /// Returns an empty arena; `room` is the number of bytes it takes from C's heap at a time.
     ///
@@ -442,136 +464,215 @@ pub class Arena :: [Closeable] {
         if (room <= 0) {
             panic("an arena's room is a positive number of bytes");
         }
-        unsafe {
-            return Arena { chunk = Chunk { start = alloc<uint8>(room), size = room } };
-        }
+        return Arena { chunk = newChunk(room, null), owner = lyr_raw_thread_token(), room = room };
     }
 
     /// Returns `length` zeroed values of the arena's memory, at an address a `T` may start at.
-    /// Close it to give the loan back; the memory itself returns with [Arena.reset].
     ///
     /// # Panics
-    /// Where `length` is negative, where the arena is closed, and where C's heap has no memory
-    /// left.
-    pub fn array<T>(length: int): RawArray<T> {
+    /// Where `length` is negative, where the arena is closed, on another thread than the arena's,
+    /// and where C's heap has no memory left.
+    pub fn array<T>(length: int): ArenaArray<T> {
         if (length < 0) {
             panic("an array's length is never negative");
         }
         let at = this.take(length * sizeOf<T>(), alignOf<T>());
-        unsafe {
-            let data = Ptr<T>.fromAddress(at);
-            // Never runs: a negative `length` panicked above. It is here because the compiler
-            // refuses a `T` that holds a reference where a value of it is moved through raw
-            // memory, and nothing else in this function moves one — without it an array of
-            // `string` would be refused at its first access instead of where it is asked for.
-            // It goes once a bound on `T` says the same.
-            if (length < 0) {
-                let _ = data[0];
-            }
-            return RawArray<T> { data = data, count = length, arena = this };
-        }
-    }
-
-    /// Returns the number of arrays of this arena that are not closed yet.
-    pub fn openArrays(): int {
-        return atomicLoad(&this.open);
-    }
-
-    /// Takes all memory back for the next arrays; the arena keeps its newest piece.
-    ///
-    /// # Panics
-    /// Where an array of it is not closed, and where the arena is closed.
-    pub fn reset(): void {
-        this.enter();
-        this.refuse("reset");
-        if (let newest = this.chunk) {
-            this.freeChain(newest.next);
-            newest.next = null;
-            // the next arrays find zeros again
+        // Never runs: a negative `length` panicked above. It is here because the compiler
+        // refuses a `T` that holds a reference where a value of it is moved through raw memory,
+        // and nothing else in this function moves one — without it an array of `string` would be
+        // refused at its first access instead of where it is asked for. It goes once a bound on
+        // `T` says the same.
+        if (length < 0) {
             unsafe {
-                var i = 0;
-                while (i < newest.used) {
-                    newest.start[i] = 0;
-                    i += 1;
-                }
+                let _ = Ptr<T>.fromAddress(at)[0];
             }
-            newest.used = 0;
         }
-        atomicStore(&this.busy, 0);
+        return ArenaArray<T> { arena = this, base = at, count = length, made = this.generation };
     }
 
-    /// Gives all memory back to C's heap. A second close does nothing.
+    /// Ends every array handed out so far, and starts over with fresh memory.
     ///
     /// # Panics
-    /// Where an array of it is not closed.
-    pub fn close(): void {
-        this.enter();
-        if (this.gone) {
-            atomicStore(&this.busy, 0);
-            return;
+    /// Where a loan is open, where the arena is closed, and on another thread than the arena's.
+    pub fn reset(): void {
+        this.mine("reset");
+        if (!atomicCompareAndSet(&this.state, 0, changing)) {
+            changeFailed(atomicLoad(&this.state), "reset");
         }
-        this.refuse("close");
-        this.freeChain(this.chunk);
-        this.chunk = null;
-        this.gone = true;
-        atomicStore(&this.busy, 0);
+        atomicStore(&this.generation, this.generation + 1);
+        this.letGo();
+        // never the same memory again: another thread may be reading an array of before
+        this.chunk = newChunk(this.room, null);
+        atomicStore(&this.state, 0);
     }
 
-    // the address of `bytes` bytes at a multiple of `align`, counted as one more open array
+    /// Lets all memory go. A second close does nothing.
+    ///
+    /// # Panics
+    /// Where a loan is open, and on another thread than the arena's.
+    pub fn close(): void {
+        this.mine("close");
+        if (!atomicCompareAndSet(&this.state, 0, changing)) {
+            let now = atomicLoad(&this.state);
+            if (now == closed) {
+                return;
+            }
+            changeFailed(now, "close");
+        }
+        atomicStore(&this.generation, this.generation + 1);
+        this.letGo();
+        this.chunk = null;
+        atomicStore(&this.state, closed);
+    }
+
+    fn mine(what: string): void {
+        if (lyr_raw_thread_token() != this.owner) {
+            panic(f"{what} of an arena on another thread than the one that made it");
+        }
+    }
+
+    // the address of `bytes` bytes at a multiple of `align`
     fn take(bytes: int, align: int): uint {
-        this.enter();
-        if (this.gone) {
-            atomicStore(&this.busy, 0);
+        this.mine("an array asked");
+        if (atomicLoad(&this.state) == closed) {
             panic("an array asked of an arena that is closed");
         }
         var current = this.chunk!;
-        var from = current.start.address() as int + current.used;
+        var from = current.start as int + current.used;
         var at = (from + align - 1) / align * align;
-        let end = current.start.address() as int + current.size;
-        if (at + bytes > end) {
-            let size = if (bytes + align > current.size) bytes + align else current.size;
-            unsafe {
-                current = Chunk { start = alloc<uint8>(size), size = size, next = current };
-            }
+        if (at + bytes > current.start as int + current.size) {
+            let size = if (bytes + align > this.room) bytes + align else this.room;
+            current = newChunk(size, current);
             this.chunk = current;
-            from = current.start.address() as int;
+            from = current.start as int;
             at = (from + align - 1) / align * align;
         }
-        current.used = at + bytes - (current.start.address() as int);
-        let _ = atomicFetchAndAdd(&this.open, 1);
-        atomicStore(&this.busy, 0);
+        current.used = at + bytes - (current.start as int);
         return at as uint;
     }
 
-    // an array of it was closed
-    fn returned(): void {
-        let _ = atomicFetchAndAdd(&this.open, -1);
-    }
-
-    fn enter(): void {
-        while (!atomicCompareAndSet(&this.busy, 0, 1)) { }
-    }
-
-    // called while `busy`: lets go of it before the panic
-    fn refuse(what: string): void {
-        if (this.gone) {
-            atomicStore(&this.busy, 0);
-            panic(f"{what} of an arena that is closed");
-        }
-        let open = atomicLoad(&this.open);
-        if (open != 0) {
-            atomicStore(&this.busy, 0);
-            panic(f"{what} of an arena while {open} of its arrays are not closed");
-        }
-    }
-
-    fn freeChain(first: ?Chunk): void {
-        var next = first;
+    fn letGo(): void {
+        var next = this.chunk;
         while (let c = next) {
-            unsafe {
-                free(c.start);
-            }
+            lyr_raw_retire(c.start, c.size);
             next = c.next;
+        }
+    }
+
+    fn borrow(): void {
+        while (true) {
+            let now = atomicLoad(&this.state);
+            if (now < 0) {
+                borrowFailed(now);
+            }
+            if (atomicCompareAndSet(&this.state, now, now + 1)) {
+                return;
+            }
+        }
+    }
+
+    fn release(): void {
+        let _ = atomicFetchAndAdd(&this.state, -1);
+    }
+}
+
+/// An array of an [Arena]'s memory: a value, which costs no object of its own. It ends with the
+/// arena's `reset` or `close`.
+pub struct ArenaArray<T> {
+    arena: Arena,
+    base: uint,
+    count: int,
+    made: int,
+
+    /// Returns the number of elements.
+    pub fn length(): int {
+        return this.count;
+    }
+
+    /// Returns a copy of the element at `index`.
+    ///
+    /// # Panics
+    /// Where `index` is out of range, and after the arena's `reset` or `close`.
+    pub inline fn get(index: int): T {
+        // nothing between this check and the read stops for the collector
+        let same = atomicLoad(&this.arena.generation) == this.made;
+        if (!same || index < 0 || index >= this.count) {
+            stale(index, this.count, same);
+        }
+        unsafe {
+            return Ptr<T>.fromAddress(this.base)[index];
+        }
+    }
+
+    /// Sets the element at `index`.
+    ///
+    /// # Panics
+    /// Where `index` is out of range, and after the arena's `reset` or `close`.
+    pub inline fn set(index: int, value: T): void {
+        let same = atomicLoad(&this.arena.generation) == this.made;
+        if (!same || index < 0 || index >= this.count) {
+            stale(index, this.count, same);
+        }
+        unsafe {
+            Ptr<T>.fromAddress(this.base)[index] = value;
+        }
+    }
+
+    /// Runs `body` on the element at `index`, as a place, and returns what it returns.
+    ///
+    /// # Panics
+    /// Where `index` is out of range, and after the arena's `reset` or `close`.
+    ///
+    /// # Errors
+    /// Throws what `body` throws.
+    pub fn update<R, E :: [Error]>(index: int, body: fn(&T) -> R throws E): R throws E {
+        this.arena.borrow();
+        let same = atomicLoad(&this.arena.generation) == this.made;
+        if (!same || index < 0 || index >= this.count) {
+            this.arena.release();
+            stale(index, this.count, same);
+        }
+        defer this.arena.release();
+        unsafe {
+            return try body(&Ptr<T>.fromAddress(this.base)[index]);
+        }
+    }
+
+    /// Runs `body` on every element in order, as a place. One loan covers the whole run.
+    ///
+    /// # Panics
+    /// After the arena's `reset` or `close`.
+    ///
+    /// # Errors
+    /// Throws what `body` throws; the elements after that one are not visited.
+    @AlwaysInline
+    pub fn forEach<E :: [Error]>(body: fn(&T) -> void throws E): void throws E {
+        this.arena.borrow();
+        if (atomicLoad(&this.arena.generation) != this.made) {
+            this.arena.release();
+            stale(0, this.count, false);
+        }
+        defer this.arena.release();
+        var i = 0;
+        unsafe {
+            let data = Ptr<T>.fromAddress(this.base);
+            while (i < this.count) {
+                try body(&data[i]);
+                i += 1;
+            }
+        }
+    }
+
+    /// Returns the address of the first element, for C and for unchecked access.
+    ///
+    /// # Panics
+    /// After the arena's `reset` or `close`.
+    pub fn asPtr(): Ptr<T> {
+        if (atomicLoad(&this.arena.generation) != this.made) {
+            stale(0, this.count, false);
+        }
+        unsafe {
+            return Ptr<T>.fromAddress(this.base);
         }
     }
 }

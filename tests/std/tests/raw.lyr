@@ -191,48 +191,72 @@ fn whatIsClosedIsReadNoMore(): void {
 }
 
 @Test
-fn anArenaIsOnLoanWhileAnArrayIsOpen(): void {
+fn aResetEndsTheArraysOfBefore(): void {
     let arena = Arena.new(128);
     let a = arena.array<int>(4);
     let b = arena.array<int>(4);
-    assertEq(arena.openArrays(), 2);
-    assertPanics(() => {
-        arena.reset();
-    });
-    assertPanics(() => {
-        arena.close();
-    });
     a.set(3, 1);
     b.set(0, 2);
-    assertEq(a.get(3), 1);
-    assertEq(b.get(0), 2);
-    a.close();
-    b.close();
-    b.close();
-    assertEq(arena.openArrays(), 0);
+    assertEq(a.get(3) + b.get(0), 3);
+    assertPanics(() => {
+        let _ = a.get(4);
+    });
     arena.reset();
+    assertPanics(() => {
+        let _ = a.get(0);
+    });
+    assertPanics(() => {
+        a.set(0, 1);
+    });
+    assertPanics(() => {
+        a.forEach { &n => n = 0; };
+    });
+    assertPanics(() => {
+        a.update(0) { &n => n = 0; };
+    });
+    assertPanics(() => {
+        let _ = a.asPtr();
+    });
     let c = arena.array<int>(4);
     assertEq(c.get(3), 0);
-    c.close();
     arena.close();
     arena.close();
+    assertPanics(() => {
+        let _ = c.get(0);
+    });
     assertPanics(() => {
         let _ = arena.array<int>(1);
     });
     assertPanics(() => {
         arena.reset();
     });
+}
+
+@Test
+fn aBodyHoldsTheArenaOpen(): void {
+    let arena = Arena.new(128);
+    let a = arena.array<int>(4);
     assertPanics(() => {
-        let _ = c.get(0);
+        a.forEach { &n => arena.reset(); };
     });
+    assertPanics(() => {
+        arena.close();
+    });
+    let other = Arena.new(128);
+    let b = other.array<int>(4);
+    assertThrows(() => {
+        try b.forEach { &n => try stop(); };
+    });
+    other.reset();
+    other.close();
 }
 
 @Test
 fn anArenaTakesMoreThanItsRoom(): void {
     using let arena = Arena.new(64);
-    using let small = arena.array<int>(2);
-    using let large = arena.array<int>(10000);
-    using let after = arena.array<int>(2);
+    let small = arena.array<int>(2);
+    let large = arena.array<int>(10000);
+    let after = arena.array<int>(2);
     small.set(1, 1);
     large.set(9999, 2);
     after.set(0, 3);
@@ -240,13 +264,12 @@ fn anArenaTakesMoreThanItsRoom(): void {
 }
 
 @Test
-fn anArenaResetAfterGrowingGivesZeros(): void {
+fn everyResetGivesZeros(): void {
     using let arena = Arena.new(64);
-    for (round in 0..3) {
+    for (_ in 0..3000) {
         let a = arena.array<int>(1000);
         assertEq(a.get(999), 0);
         a.set(999, 5);
-        a.close();
         arena.reset();
     }
 }
@@ -255,9 +278,9 @@ fn anArenaResetAfterGrowingGivesZeros(): void {
 fn anArenaAddressIsAlignedForItsType(): void {
     using let arena = Arena.new(256);
     for (i in 0..20) {
-        using let odd = arena.array<uint8>(i % 3 + 1);
-        using let wide = arena.array<float>(2);
-        using let mixed = arena.array<Mixed>(1);
+        let _ = arena.array<uint8>(i % 3 + 1);
+        let wide = arena.array<float>(2);
+        let mixed = arena.array<Mixed>(1);
         assertEq((wide.asPtr().address() as int) % alignOf<float>(), 0);
         assertEq((mixed.asPtr().address() as int) % alignOf<Mixed>(), 0);
     }
@@ -266,7 +289,7 @@ fn anArenaAddressIsAlignedForItsType(): void {
 @Test
 fn elementsOfNoSizeAreCounted(): void {
     using let l = RawList<Nothing>.new();
-    for (i in 0..100) {
+    for (_ in 0..100) {
         l.push(Nothing { });
     }
     assertEq(l.length(), 100);
@@ -274,25 +297,36 @@ fn elementsOfNoSizeAreCounted(): void {
     using let a = RawArray<Nothing>.new(0);
     assertEq(a.length(), 0);
     using let arena = Arena.new(16);
-    using let n = arena.array<Nothing>(1000);
+    let n = arena.array<Nothing>(1000);
     let _ = n.get(999);
 }
 
 @Test
-fn twoThreadsClosingFreeOnce(): void throws Error {
-    for (round in 0..100) {
+fn anArenaBelongsToItsThread(): void throws Error {
+    using let arena = Arena.new(64);
+    let a = arena.array<int>(8);
+    let other = Thread.spawn(() => {
+        a.set(3, 4);
+        assertPanics(() => {
+            let _ = arena.array<int>(1);
+        });
+        assertPanics(() => {
+            arena.reset();
+        });
+    });
+    try other.await();
+    assertEq(a.get(3), 4);
+}
+
+@Test
+fn twoThreadsClosingLetGoOnce(): void throws Error {
+    for (_ in 0..100) {
         let a = RawArray<int>.new(64);
-        let arena = Arena.new(64);
-        let b = arena.array<int>(8);
         let other = Thread.spawn(() => {
             a.close();
-            b.close();
         });
         a.close();
-        b.close();
         try other.await();
-        assertEq(arena.openArrays(), 0);
-        arena.close();
     }
 }
 
@@ -313,32 +347,60 @@ fn anotherThreadCannotCloseWhatABodyHolds(): void throws Error {
     a.close();
 }
 
+// A reader that loses the race sees the value or a panic of its bounds check, never memory that
+// was given back and filled with something else: the churn below would fill it.
 @Test
 fn readersOnManyThreadsNeverSeeFreedMemory(): void throws Error {
-    for (round in 0..50) {
+    for (round in 0..200) {
         let l = RawList<int>.new();
-        for (_ in 0..64) {
+        for (_ in 0..8) {
             l.push(7);
         }
         let reader = Thread.spawn(() => {
-            for (_ in 0..1000) {
+            var strings = 0;
+            for (i in 0..20000) {
                 if (l.length() == 0) {
                     return;
                 }
-                let v = l.get(0);
+                let v = l.get(i % 8);
                 if (v != 7) {
                     panic("read memory that was freed");
                 }
+                if (i % 100 == 0) {
+                    strings += f"{i}".length();
+                }
             }
         });
-        // a panic of this close — the reader holds a loan — is the other side of the race
-        let closer = Thread.spawn(() => {
+        let writer = Thread.spawn(() => {
+            for (_ in 0..2000) {
+                l.push(7);
+            }
             l.close();
+            for (_ in 0..50) {
+                let filler = RawArray<int>.new(8);
+                filler.set(0, 99);
+                filler.close();
+            }
+            let _ = f"{round}";
         });
-        while (!reader.isDone() || !closer.isDone()) { }
-        match (reader.status()) {
-            .Panicked(p) => assertTrue(!p.message.contains("freed"), p.message),
+        while (!reader.isDone() || !writer.isDone()) { }
+        match (writer.status()) {
+            .Panicked(p) => assertTrue(false, p.message),
             _ => { },
         }
+        match (reader.status()) {
+            .Panicked(p) => assertTrue(p.message.contains("out of the range") || p.message.contains("after its close"), p.message),
+            _ => { },
+        }
+    }
+}
+
+// Blocks let go of pile up while no collection runs: past the limit the world is stopped for them.
+@Test
+fn whatPilesUpIsFreedWithoutACollection(): void {
+    for (_ in 0..2000) {
+        let a = RawArray<uint8>.new(1000000);
+        a.set(999999, 1);
+        a.close();
     }
 }

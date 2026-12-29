@@ -52,6 +52,12 @@ LYR_RT_API uint64_t lyr_ffi_alloc(int64_t count, uint64_t size);
 /* std.ffi.free: the memory lyr_ffi_alloc gave, back to C's heap. */
 LYR_RT_API void lyr_ffi_free(uint64_t address);
 
+/* std.raw: a block of C's heap that another thread may still be reading through a pointer it
+ * loaded before. It is given back once every thread has stopped once since — under Boehm, never. */
+LYR_RT_API void lyr_raw_retire(uint64_t address, int64_t bytes);
+/* std.raw: a value that tells the calling thread from every other that runs. */
+LYR_RT_API uint64_t lyr_raw_thread_token(void);
+
 /* std.ffi.copyBytes: copies count bytes from src to dst, handling overlapping ranges. */
 LYR_RT_API void lyr_ffi_copy_bytes(uint64_t dst, uint64_t src, int64_t count);
 
