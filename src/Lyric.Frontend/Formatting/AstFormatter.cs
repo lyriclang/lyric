@@ -284,7 +284,9 @@ public sealed class AstFormatter
 
             // The glued suffix: walk back from the item while no blank line intervenes.
             var glued = pending.Count;
-            var reach = item.Span.Start;
+            // from the first attribute: measured from the span, an attribute between the comment
+            // and the declaration would read as a blank line and part the two.
+            var reach = StartOf(item);
             while (glued > 0 && !BlankBetween(pending[glued - 1].Span.End, reach))
                 reach = pending[--glued].Span.Start;
 
