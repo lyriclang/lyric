@@ -656,13 +656,13 @@ lyr_ty_app_main_P lyr__app_main_plus_app_main_P__1b9065221(lyr_ty_app_main_P a, 
 #line 25 "programs/selfish.lyr"
 lyr_ty_app_main_P lyr__app_main_plus_app_main_P__1b9065221(lyr_ty_app_main_P a, lyr_ty_app_main_P b) {
 #line 25
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t1_s = {0}; LYR_NODEBUG lyr_ty_app_main_P *t0 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t2_s = {0}; LYR_NODEBUG lyr_ty_app_main_P *t0 = NULL;
 #line 25
-    LYR_NODEBUG lyr_ty_app_main_P *t1 = &t1_s; LYR_NODEBUG lyr_ty_app_main_P *t2 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_P *t1 = NULL; LYR_NODEBUG lyr_ty_app_main_P *t2 = &t2_s;
 #line 25
-    LYR_NODEBUG lyr_ty_app_main_P *t3 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_P *t3 = &t2_s;
 #line 25
-    bb0:; t0 = &b; t1_s = *t0; t1 = &t1_s; t2 = &a; t1_s = lyr__app_main_P_add(t2, *t1); t3 = &t1_s; return *t3;
+    bb0:; t0 = &a; t1 = &b; t2_s = *t1; t2 = &t2_s; t2_s = lyr__app_main_P_add(t0, *t2); t3 = &t2_s; return *t3;
 }
 
 
@@ -686,13 +686,13 @@ lyr_ty_app_main_V lyr__app_main_plus_app_main_V__1b8f74797(lyr_ty_app_main_V a, 
 #line 25 "programs/selfish.lyr"
 lyr_ty_app_main_V lyr__app_main_plus_app_main_V__1b8f74797(lyr_ty_app_main_V a, lyr_ty_app_main_V b) {
 #line 25
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_V t1_s = {0}; LYR_NODEBUG lyr_ty_app_main_V *t0 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_V t2_s = {0}; LYR_NODEBUG lyr_ty_app_main_V *t0 = NULL;
 #line 25
-    LYR_NODEBUG lyr_ty_app_main_V *t1 = &t1_s; LYR_NODEBUG lyr_ty_app_main_V *t2 = NULL;
+    LYR_NODEBUG lyr_ty_app_main_V *t1 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t2 = &t2_s;
 #line 25
-    LYR_NODEBUG lyr_ty_app_main_V *t3 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_V *t3 = &t2_s;
 #line 25
-    bb0:; t0 = &b; t1_s = *t0; t1 = &t1_s; t2 = &a; t1_s = lyr__app_main_V_add(t2, *t1); t3 = &t1_s; return *t3;
+    bb0:; t0 = &a; t1 = &b; t2_s = *t1; t2 = &t2_s; t2_s = lyr__app_main_V_add(t0, *t2); t3 = &t2_s; return *t3;
 }
 
 
@@ -716,11 +716,11 @@ uint8_t lyr__app_main_same_app_main_P__1ce282417(lyr_ty_app_main_P a, lyr_ty_app
 #line 23 "programs/selfish.lyr"
 uint8_t lyr__app_main_same_app_main_P__1ce282417(lyr_ty_app_main_P a, lyr_ty_app_main_P b) {
 #line 23
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t1_s = {0}; LYR_NODEBUG lyr_ty_app_main_P *t0 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t2_s = {0}; LYR_NODEBUG lyr_ty_app_main_P *t0 = NULL;
 #line 23
-    LYR_NODEBUG lyr_ty_app_main_P *t1 = &t1_s; LYR_NODEBUG lyr_ty_app_main_P *t2 = NULL; LYR_NODEBUG uint8_t t3 = 0;
+    LYR_NODEBUG lyr_ty_app_main_P *t1 = NULL; LYR_NODEBUG lyr_ty_app_main_P *t2 = &t2_s; LYR_NODEBUG uint8_t t3 = 0;
 #line 23
-    bb0:; t0 = &b; t1_s = *t0; t1 = &t1_s; t2 = &a; t3 = lyr__app_main_P_equals(t2, *t1); return t3;
+    bb0:; t0 = &a; t1 = &b; t2_s = *t1; t2 = &t2_s; t3 = lyr__app_main_P_equals(t0, *t2); return t3;
 }
 
 
