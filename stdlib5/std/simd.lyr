@@ -103,7 +103,7 @@ fn vabs<T, const N: int>(a: T[N]): T[N];
 fn vsqrt<T, const N: int>(a: T[N]): T[N];
 fn vfma<T, const N: int>(a: T[N], b: T[N], c: T[N]): T[N];
 fn vrem<T, const N: int>(a: T[N], b: T[N]): T[N];
-// Integers only.
+// Integers only, `vnot` also for a mask.
 fn vnot<T, const N: int>(a: T[N]): T[N];
 fn vshl<T, const N: int>(a: T[N], count: int): T[N];
 fn vshr<T, const N: int>(a: T[N], count: int): T[N];
@@ -191,6 +191,12 @@ extend<T :: [Lane], const N: int> Mask<T, N> :: BitOr {
 extend<T :: [Lane], const N: int> Mask<T, N> :: BitXor {
     inline fn bitXor(rhs: Mask<T, N>): Mask<T, N> {
         return Mask<T, N> { lanes = vxor<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [Lane], const N: int> Mask<T, N> :: BitNot {
+    inline fn bitNot(): Mask<T, N> {
+        return Mask<T, N> { lanes = vnot<T, N>(this.lanes) };
     }
 }
 

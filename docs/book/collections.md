@@ -200,7 +200,7 @@ after scope
 
 `std.simd` computes with several numbers at once. A `Vec<T, N>` is `N` numbers of one type side by side, `T` an integer
 type, `float32` or `float`; `+ - * / %` work on each of them, and a number beside a vector stands for a vector of that
-number. A comparison such as `lt` gives a `Mask`, which chooses between two vectors with `select`. `load` reads `N`
+number. A comparison such as `lt` gives a `Mask`, which chooses between two vectors with `select`; masks combine with `& | ^` and `~` negates one. `load` reads `N`
 elements of a slice, and `loadPartial` the rest of a slice that is shorter than the vector.
 
 Every `load` checks that its elements lie in the slice. In a loop, take a window once and load at written places inside

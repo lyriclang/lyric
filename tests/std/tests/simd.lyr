@@ -177,6 +177,29 @@ fn aMaskCountsAndCombines(): void {
 }
 
 @Test
+fn aNegatedMaskSetsTheOtherElements(): void {
+    // three elements: the vector's storage may hold a fourth, which `any`, `all` and `count`
+    // must not see
+    let three = Vec<float32, 3>.from([1.0, -1.0, 2.0]);
+    let positive = three.gt(Vec<float32, 3>.splat(0.0));
+    assertEq(positive.count(), 2);
+    assertEq((~positive).count(), 1);
+    assertEq((~positive).first(), 1);
+    assertFalse((~positive).all());
+    let none = three.lt(Vec<float32, 3>.splat(-5.0));
+    assertTrue((~none).all());
+    assertEq((~none).count(), 3);
+    assertFalse((~(~none)).any());
+    assertEq((~(~none)).count(), 0);
+
+    let eight = Vec<float32, 8>.from(narrowA);
+    let large = eight.gt(Vec<float32, 8>.splat(2.0));
+    assertEq((~large).count(), 8 - large.count());
+    assertTrue((large | ~large).all());
+    assertTrue((large & ~large).none());
+}
+
+@Test
 fn loadPartialAndStorePartialTakeWhatThereIs(): void {
     let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
     let (rest, taken) = Vec<float, 4>.loadPartial(xs[..], at: 4);
