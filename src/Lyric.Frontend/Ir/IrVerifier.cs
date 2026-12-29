@@ -1711,8 +1711,8 @@ public static class IrVerifier
 
     private void CheckCopyValue(CopyValue c, BlockId block, int index)
     {
-        if (c.Type is not IrInlineArrayType)
-            Report(block, index, $"copyvalue copies an inline array; {Show(c.Type)} is not one");
+        if (!Lowering.HeldValues.IsHeldByPlace(c.Type))
+            Report(block, index, $"copyvalue copies a value held by place; {Show(c.Type)} is not one");
         if (!IrType.Equal(c.Type, TypeOf(c.Value)))
             Report(block, index, $"copyvalue of {Show(c.Type)} takes {c.Value}, which is {Show(TypeOf(c.Value))}");
         RequireDestType(c.Dest, c.Type, "copyvalue", block, index);
