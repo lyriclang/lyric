@@ -77,9 +77,19 @@ public static partial class TestRun
             // the JSON form's count says it, with nothing run
             if (Lyric.Core.Rendering.RenderStyle.Current.Events is { } none)
                 none.Raw("{\"type\":\"tests\",\"version\":1,\"passed\":0,\"failed\":0,\"skipped\":0}");
-            else output.WriteLine(tests.Count + docs.Count + unread.Count == 0 ? "no tests" : $"no test's name holds {Either(filters)}");
+            // a filter that chooses nothing is a wrong use of the command (14 §1.3), where no filter and no tests is no fault
+            if (filters.Count > 0)
+            {
+                Say.Error(error, "LYR-CLI0003", $"no test's name holds {Either(filters)}");
+                return 2;
+            }
+            if (Lyric.Core.Rendering.RenderStyle.Current.Events is null) output.WriteLine("no tests");
             return 0;
         }
+        // the filters that choose nothing where others do: the run goes on with those, and says which
+        var known = tests.Select(t => t.Name).Concat(run ? docs.Select(d => d.Name) : []).Concat(unread.Select(u => u.Name)).ToList();
+        var empty = filters.Where(f => !known.Any(n => n.Contains(f, StringComparison.Ordinal))).ToList();
+        if (empty.Count > 0) Say.Warning(error, "LYR-CLI0003", $"no test's name holds {Either(empty)}");
         // a doc-test is a program of its own, built and run here; its outcome joins the others in
         // the one run, so it is counted, named and filtered as they are
         var outcomes = new List<(string, string?)>(chosenUnread.Select(u => (u.Name, (string?)u.Failure)));
@@ -277,24 +287,69 @@ public static partial class TestRun
 
         var state = Path.Combine(Path.GetTempPath(), $"lyric-test-{Guid.NewGuid():n}.state");
         environment["LYRIC_TEST_STATE"] = state;
+        var closed = false;
+        var passedOn = said;
+        said = line =>
+        {
+            if (IsCount(line)) closed = true;
+            passedOn(line);
+        };
         try
         {
-            var reached = "";
-            while (true)
+            return Supervise(state, environment, () =>
             {
-                var ran = ProcessRunner.Stream(built, [], said, complained, at, environment);
-                // again only for a program that came further than the one before: a test that exits
-                // with that code of its own leaves no such file
-                if (ran != RestartExit || !File.Exists(state)) return ran;
-                var now = File.ReadAllText(state);
-                if (now == reached) return 1;
-                reached = now;
-            }
+                closed = false;
+                var code = ProcessRunner.Stream(built, [], said, complained, at, environment);
+                return (code, closed);
+            }, complained);
         }
         finally
         {
             try { File.Delete(state); }
             catch (IOException) { }
+        }
+    }
+
+    /// <summary>The variable that tells a test program started again that the one before it ended in a test: its exit code.</summary>
+    public const string EndedVariable = "LYRIC_TEST_ENDED";
+
+    /// <summary>Whether a line of the test program is the count that ends its run: the text form's or the JSON form's.</summary>
+    internal static bool IsCount(string line) =>
+        line.StartsWith("{\"type\":\"tests\"", StringComparison.Ordinal)
+        || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\d+ tests?: \d+ passed, \d+ failed, \d+ skipped$");
+
+    /// <summary>
+    /// Runs the test program, and again while it ends without its count: <paramref name="start"/> runs it and says
+    /// its exit code and whether the count came. A program that asked for it (a test outlived its time) goes on after the test.
+    /// One that ended in a test — the state file it keeps names the test — goes on after that, which the next process reports
+    /// as failed, with the exit code the one before it ended with. A program an interrupt ended (exit 130, 143, or Windows's Ctrl+C status) ends the run. A program that ends where no test is running, or that
+    /// comes no further than the one before it did, ends the run: failed, with exit 1, whatever its own exit code was.
+    /// </summary>
+    public static int Supervise(string state, Dictionary<string, string> environment, Func<(int Exit, bool Closed)> start, Action<string> complained)
+    {
+        var reached = "";
+        while (true)
+        {
+            var (ran, closed) = start();
+            if (closed) return ran;
+            // an interrupt (Ctrl+C, a stop from an editor) ends the program, and the run with it: no test failed by it
+            if (ran is 130 or 143 or -1073741510) return ran;
+            var now = File.Exists(state) ? File.ReadAllText(state) : "";
+            var inTest = now.Contains("\nrunning ", StringComparison.Ordinal);
+            if (ran == RestartExit && !inTest && now != "") environment.Remove(EndedVariable);
+            else if (inTest) environment[EndedVariable] = ran.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            else
+            {
+                complained($"the test program ended with exit code {ran} before it reported its count");
+                return 1;
+            }
+            // again only for a program that came further than the one before
+            if (now == reached)
+            {
+                complained($"the test program ended with exit code {ran} again, no further than before");
+                return 1;
+            }
+            reached = now;
         }
     }
 

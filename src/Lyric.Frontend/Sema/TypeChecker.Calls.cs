@@ -1599,9 +1599,14 @@ public sealed partial class TypeChecker
             {
                 // the mark is written before the name; only where the name is written (not a pattern, not a block's
                 // own 'it') is there a place to put it
+                // a bare 'p => …' has no list to hold the mark: it is written with one, '(&p) => …'
+                var bare = lam.Form == LambdaForm.Bare;
+                var marked = bare ? $"(&{p.Name})" : $"&{p.Name}";
                 DiagnosticNote[] mark = expFn.PlaceAt(i) && !p.Implicit && p.Pattern is null && p.Span.File.IsValid
-                    ? [DiagnosticNote.Suggest($"write '&{p.Name}'",
-                        new Replacement(new Span(p.Span.File, p.Span.Start, p.Span.Start), "&", Applicability.Safe))]
+                    ? [DiagnosticNote.Suggest($"write '{marked}'",
+                        bare
+                            ? new Replacement(p.Span, marked, Applicability.Safe)
+                            : new Replacement(new Span(p.Span.File, p.Span.Start, p.Span.Start), "&", Applicability.Safe))]
                     : [];
                 _de.Report("LYR-SEM0157", Severity.Error, p.Span, !expFn.PlaceAt(i)
                     ? $"'&{p.Name}' takes a place, and the function expected here is handed a value"
@@ -1609,7 +1614,7 @@ public sealed partial class TypeChecker
                         ? "this block is handed a place — name the parameter and mark it, '{ &n => … }', so the body shows what it may write"
                         : p.Pattern is not null
                             ? "this parameter is handed a place, and a pattern binds values — name it and mark it, '&pair'"
-                            : $"'{p.Name}' is handed a place: write '&{p.Name}', so the body shows what it may write", mark);
+                            : $"'{p.Name}' is handed a place: write '{marked}', so the body shows what it may write", mark);
                 places[i] = expFn.PlaceAt(i);
             }
             var ps = new ParameterSymbol(p.Name, pt, p) { IsPlace = places[i] };

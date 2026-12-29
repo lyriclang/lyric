@@ -318,7 +318,7 @@ public sealed partial class TypeChecker
         var sym = NameOf(id, scope); // 'Ordering.Less' through the prelude; 'debugArray(xs)', the compiler's, through std.core
         if (sym is null)
             return Report(id.Span, "LYR-SEM0002", $"unknown identifier '{id.Name}'",
-                CoreImport(id.Name) ?? NameSuggestion.Note(id.Name, NamesIn(scope, typesOnly: false), id.Span));
+                CoreImport(id.Name) ?? PrintImport(id.Name) ?? NameSuggestion.Note(id.Name, NamesIn(scope, typesOnly: false), id.Span));
         _result.BindRef(id, sym);
         if (_narrowed.TryGetValue(sym, out var narrowed)) return narrowed; // ?T is T inside the narrowed region
         // A selective import (import std.io.console { println }) binds to a shell; the target is what
