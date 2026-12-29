@@ -55,36 +55,45 @@ public static class Intrinsics
         ["std.core.floatTrunc"] = "LYR_FLOAT_TRUNC",
         // std.simd's operations on vectors (lyr/simd.h).
         ["std.simd.splatOf"] = "LYR_VEC_SPLAT",
-        ["std.simd.addF"] = "LYR_VEC_ADD_F",
-        ["std.simd.subF"] = "LYR_VEC_SUB_F",
-        ["std.simd.mulF"] = "LYR_VEC_MUL_F",
-        ["std.simd.divF"] = "LYR_VEC_DIV_F",
-        ["std.simd.negF"] = "LYR_VEC_NEG_F",
-        ["std.simd.minF"] = "LYR_VEC_MIN_F",
-        ["std.simd.maxF"] = "LYR_VEC_MAX_F",
-        ["std.simd.absF"] = "LYR_VEC_ABS_F",
-        ["std.simd.sqrtF"] = "LYR_VEC_SQRT_F",
-        ["std.simd.fmaF"] = "LYR_VEC_FMA_F",
-        ["std.simd.sumF"] = "LYR_VEC_SUM_F",
-        ["std.simd.productF"] = "LYR_VEC_PRODUCT_F",
-        ["std.simd.smallestF"] = "LYR_VEC_MIN_ELEMENT_F",
-        ["std.simd.largestF"] = "LYR_VEC_MAX_ELEMENT_F",
+        ["std.simd.vadd"] = "LYR_VEC_ADD_F",
+        ["std.simd.vsub"] = "LYR_VEC_SUB_F",
+        ["std.simd.vmul"] = "LYR_VEC_MUL_F",
+        ["std.simd.vdiv"] = "LYR_VEC_DIV_F",
+        ["std.simd.vneg"] = "LYR_VEC_NEG_F",
+        ["std.simd.vmin"] = "LYR_VEC_MIN_F",
+        ["std.simd.vmax"] = "LYR_VEC_MAX_F",
+        ["std.simd.vabs"] = "LYR_VEC_ABS_F",
+        ["std.simd.vsqrt"] = "LYR_VEC_SQRT_F",
+        ["std.simd.vfma"] = "LYR_VEC_FMA_F",
+        ["std.simd.vsum"] = "LYR_VEC_SUM_F",
+        ["std.simd.vproduct"] = "LYR_VEC_PRODUCT_F",
+        ["std.simd.vsmallest"] = "LYR_VEC_MIN_ELEMENT_F",
+        ["std.simd.vlargest"] = "LYR_VEC_MAX_ELEMENT_F",
+        ["std.simd.vrem"] = "LYR_VEC_REM_F",
+        ["std.simd.vnot"] = "LYR_VEC_NOT",
+        ["std.simd.vshl"] = "LYR_VEC_SHL_I",
+        ["std.simd.vshr"] = "LYR_VEC_SHR_I",
+        ["std.simd.vshlEach"] = "LYR_VEC_SHL_EACH_I",
+        ["std.simd.vshrEach"] = "LYR_VEC_SHR_EACH_I",
+        ["std.simd.vandElements"] = "LYR_VEC_AND_ELEMENTS",
+        ["std.simd.vorElements"] = "LYR_VEC_OR_ELEMENTS",
+        ["std.simd.vxorElements"] = "LYR_VEC_XOR_ELEMENTS",
         ["std.simd.loadFrom"] = "LYR_SIMD_LOAD",
         ["std.simd.storeTo"] = "LYR_SIMD_STORE",
-        ["std.simd.eqF"] = "LYR_VEC_EQ",
-        ["std.simd.neF"] = "LYR_VEC_NE",
-        ["std.simd.ltF"] = "LYR_VEC_LT",
-        ["std.simd.leF"] = "LYR_VEC_LE",
-        ["std.simd.gtF"] = "LYR_VEC_GT",
-        ["std.simd.geF"] = "LYR_VEC_GE",
-        ["std.simd.selectF"] = "LYR_VEC_SELECT",
-        ["std.simd.anyF"] = "LYR_VEC_ANY",
-        ["std.simd.allF"] = "LYR_VEC_ALL",
-        ["std.simd.countF"] = "LYR_VEC_COUNT",
-        ["std.simd.firstF"] = "LYR_VEC_FIRST",
-        ["std.simd.andF"] = "LYR_VEC_AND",
-        ["std.simd.orF"] = "LYR_VEC_OR",
-        ["std.simd.xorF"] = "LYR_VEC_XOR",
+        ["std.simd.veq"] = "LYR_VEC_EQ",
+        ["std.simd.vne"] = "LYR_VEC_NE",
+        ["std.simd.vlt"] = "LYR_VEC_LT",
+        ["std.simd.vle"] = "LYR_VEC_LE",
+        ["std.simd.vgt"] = "LYR_VEC_GT",
+        ["std.simd.vge"] = "LYR_VEC_GE",
+        ["std.simd.vselect"] = "LYR_VEC_SELECT",
+        ["std.simd.vany"] = "LYR_VEC_ANY",
+        ["std.simd.vall"] = "LYR_VEC_ALL",
+        ["std.simd.vcount"] = "LYR_VEC_COUNT",
+        ["std.simd.vfirst"] = "LYR_VEC_FIRST",
+        ["std.simd.vand"] = "LYR_VEC_AND",
+        ["std.simd.vor"] = "LYR_VEC_OR",
+        ["std.simd.vxor"] = "LYR_VEC_XOR",
         ["std.simd.loadPartialFrom"] = "LYR_SIMD_LOAD_PARTIAL",
         ["std.simd.partialMask"] = "LYR_SIMD_PARTIAL_MASK",
         ["std.simd.storePartialTo"] = "LYR_SIMD_STORE_PARTIAL",
@@ -101,6 +110,30 @@ public static class Intrinsics
 
     /// <summary>The names the <see cref="SubsetGate"/> lets through as <c>CallImport</c>.</summary>
     public static IReadOnlySet<string> Names { get; } = Runtime.Keys.ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>std.simd's operations whose macro for integer elements is another one than for
+    /// floating-point elements, with and without overflow checks.</summary>
+    private static readonly Dictionary<string, (string Checked, string Wrapping)> IntegerVectors = new(StringComparer.Ordinal)
+    {
+        ["std.simd.vadd"] = ("LYR_VEC_ADD_I", "LYR_VEC_ADD_WRAP_I"),
+        ["std.simd.vsub"] = ("LYR_VEC_SUB_I", "LYR_VEC_SUB_WRAP_I"),
+        ["std.simd.vmul"] = ("LYR_VEC_MUL_I", "LYR_VEC_MUL_WRAP_I"),
+        ["std.simd.vdiv"] = ("LYR_VEC_DIV_I", "LYR_VEC_DIV_I"),
+        ["std.simd.vrem"] = ("LYR_VEC_REM_I", "LYR_VEC_REM_I"),
+        ["std.simd.vmin"] = ("LYR_VEC_MIN_I", "LYR_VEC_MIN_I"),
+        ["std.simd.vmax"] = ("LYR_VEC_MAX_I", "LYR_VEC_MAX_I"),
+        ["std.simd.vsum"] = ("LYR_VEC_SUM_I", "LYR_VEC_SUM_WRAP_I"),
+        ["std.simd.vproduct"] = ("LYR_VEC_PRODUCT_I", "LYR_VEC_PRODUCT_WRAP_I"),
+        ["std.simd.vsmallest"] = ("LYR_VEC_MIN_ELEMENT_I", "LYR_VEC_MIN_ELEMENT_I"),
+        ["std.simd.vlargest"] = ("LYR_VEC_MAX_ELEMENT_I", "LYR_VEC_MAX_ELEMENT_I"),
+    };
+
+    /// <summary>The call of the integer macro of a vector operation, or <c>null</c> where the
+    /// operation has one macro for every element type.</summary>
+    public static string? IntegerCall(string name, bool overflowChecks, string[] arguments) =>
+        IntegerVectors.TryGetValue(name, out var macros)
+            ? $"{(overflowChecks ? macros.Checked : macros.Wrapping)}({string.Join(", ", arguments)})"
+            : null;
 
     /// <summary>Whether the macro takes, before the native's arguments, a value of the result's
     /// type: a vector built from a number or read from a slice.</summary>

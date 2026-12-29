@@ -1,8 +1,51 @@
 //! Provides vectors of a fixed length, computed with the processor's vector instructions.
 //!
 //! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64,
-//! written at every use. Arithmetic works element by element, a value of the element type beside
-//! a vector stands for a vector of that value, and a comparison gives a [Mask].
+//! written at every use. `T` is an integer type, `float32` or `float`. Arithmetic works element
+//! by element, a value of the element type beside a vector stands for a vector of that value, and
+//! a comparison gives a [Mask]. Integer elements also have `& | ^ ~` and `<< >>`.
+//!
+//! # Integers
+//!
+//! `+ - *` panic (RT0002) where an element overflows, in a profile that checks overflow, and wrap
+//! otherwise. `/` and `%` panic where a divisor is zero (RT0001) or the smallest value is divided
+//! by `-1` (RT0002). A shift count that is negative or not less than the width of `T` panics
+//! (RT0002).
+//!
+//! # A pass over a slice
+//!
+//! Every [Vec.load] checks that its elements lie in the slice. A window taken once, with the
+//! loads at written places inside it, lets the C compiler drop most of those checks:
+//!
+//! ```lyric
+//! import std.io { println };
+//! import std.simd { Vec };
+//!
+//! fn sum(xs: Slice<float32>): float32 {
+//!     var total = Vec<float32, 4>.splat(0.0);
+//!     var i = 0;
+//!     while (i + 8 <= xs.length()) {
+//!         let window = xs[i..i + 8];
+//!         total = total + Vec<float32, 4>.load(window, at: 0) + Vec<float32, 4>.load(window, at: 4);
+//!         i += 8;
+//!     }
+//!     while (i < xs.length()) {
+//!         let (rest, _) = Vec<float32, 4>.loadPartial(xs, at: i);
+//!         total = total + rest;
+//!         i += 4;
+//!     }
+//!     return total.sum();
+//! }
+//!
+//! fn main(): void {
+//!     let numbers = [1.0 as float32] * 21;
+//!     println(sum(numbers[..]));
+//! }
+//! ```
+//!
+//! ```output
+//! 21.0
+//! ```
 //!
 //! # Examples
 //!
@@ -18,116 +61,140 @@
 //! ```output
 //! 34.0
 //! ```
-import std.core { Add, Sub, Mul, Div, Neg, BitAnd, BitOr, BitXor, Clone, Signed };
+import std.core { Add, Sub, Mul, Div, Rem, Neg, BitAnd, BitOr, BitXor, BitNot, Shl, Shr };
 
-/// The element types whose vectors compute in floating point: `float32` and `float`. A program
-/// does not add to it.
-pub interface FloatLane :: Signed & Clone {}
+/// The element types of a vector: the integers and `float32` and `float`. A program does not add
+/// to it.
+pub interface Lane {}
 
+/// The element types whose vectors compute in integers.
+pub interface IntLane :: Lane {}
+
+/// The element types whose vectors compute in floating point: `float32` and `float`.
+pub interface FloatLane :: Lane {}
+
+extend int8 :: IntLane {}
+extend int16 :: IntLane {}
+extend int32 :: IntLane {}
+extend int :: IntLane {}
+extend uint8 :: IntLane {}
+extend uint16 :: IntLane {}
+extend uint32 :: IntLane {}
+extend uint :: IntLane {}
 extend float32 :: FloatLane {}
 extend float :: FloatLane {}
 
 /// `N` values of the type `T`, one beside the other.
-pub struct Vec<T :: [FloatLane], const N: int> {
+pub struct Vec<T :: [Lane], const N: int> {
     lanes: T[N],
 }
 
 // The operations: one native each, generic, on the arrays alone; each is a macro of the
 // runtime's lyr/simd.h.
 fn splatOf<T, const N: int>(x: T): T[N];
-fn addF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn subF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn mulF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn divF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn negF<T, const N: int>(a: T[N]): T[N];
-fn minF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn maxF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn absF<T, const N: int>(a: T[N]): T[N];
-fn sqrtF<T, const N: int>(a: T[N]): T[N];
-fn fmaF<T, const N: int>(a: T[N], b: T[N], c: T[N]): T[N];
-fn sumF<T, const N: int>(a: T[N]): T;
-fn productF<T, const N: int>(a: T[N]): T;
-fn smallestF<T, const N: int>(a: T[N]): T;
-fn largestF<T, const N: int>(a: T[N]): T;
+fn vadd<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vsub<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vmul<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vdiv<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vneg<T, const N: int>(a: T[N]): T[N];
+fn vmin<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vmax<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vabs<T, const N: int>(a: T[N]): T[N];
+fn vsqrt<T, const N: int>(a: T[N]): T[N];
+fn vfma<T, const N: int>(a: T[N], b: T[N], c: T[N]): T[N];
+fn vrem<T, const N: int>(a: T[N], b: T[N]): T[N];
+// Integers only.
+fn vnot<T, const N: int>(a: T[N]): T[N];
+fn vshl<T, const N: int>(a: T[N], count: int): T[N];
+fn vshr<T, const N: int>(a: T[N], count: int): T[N];
+fn vshlEach<T, const N: int>(a: T[N], counts: T[N]): T[N];
+fn vshrEach<T, const N: int>(a: T[N], counts: T[N]): T[N];
+fn vandElements<T, const N: int>(a: T[N]): T;
+fn vorElements<T, const N: int>(a: T[N]): T;
+fn vxorElements<T, const N: int>(a: T[N]): T;
+fn vsum<T, const N: int>(a: T[N]): T;
+fn vproduct<T, const N: int>(a: T[N]): T;
+fn vsmallest<T, const N: int>(a: T[N]): T;
+fn vlargest<T, const N: int>(a: T[N]): T;
 fn loadFrom<T, const N: int>(xs: Slice<T>, at: int): T[N];
 fn storeTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int): void;
 // A mask is an array of the vector's element type whose elements have all their bits set or none.
-fn eqF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn neF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn ltF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn leF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn gtF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn geF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn selectF<T, const N: int>(mask: T[N], a: T[N], b: T[N]): T[N];
-fn anyF<T, const N: int>(mask: T[N]): bool;
-fn allF<T, const N: int>(mask: T[N]): bool;
-fn countF<T, const N: int>(mask: T[N]): int;
-fn firstF<T, const N: int>(mask: T[N]): int;
-fn andF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn orF<T, const N: int>(a: T[N], b: T[N]): T[N];
-fn xorF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn veq<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vne<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vlt<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vle<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vgt<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vge<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vselect<T, const N: int>(mask: T[N], a: T[N], b: T[N]): T[N];
+fn vany<T, const N: int>(mask: T[N]): bool;
+fn vall<T, const N: int>(mask: T[N]): bool;
+fn vcount<T, const N: int>(mask: T[N]): int;
+fn vfirst<T, const N: int>(mask: T[N]): int;
+fn vand<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vor<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn vxor<T, const N: int>(a: T[N], b: T[N]): T[N];
 fn loadPartialFrom<T, const N: int>(xs: Slice<T>, at: int): T[N];
 fn partialMask<T, const N: int>(xs: Slice<T>, at: int): T[N];
 fn storePartialTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int, mask: T[N]): void;
 
 /// One truth value per element of a [Vec] of `N` elements of the type `T`: what a comparison
 /// gives.
-pub struct Mask<T :: [FloatLane], const N: int> {
+pub struct Mask<T :: [Lane], const N: int> {
     lanes: T[N],
 }
 
-extend<T :: [FloatLane], const N: int> Mask<T, N> {
+extend<T :: [Lane], const N: int> Mask<T, N> {
     /// Returns the elements of `a` where the mask is set and those of `b` elsewhere.
     pub inline fn select(a: Vec<T, N>, b: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = selectF<T, N>(this.lanes, a.lanes, b.lanes) };
+        return Vec<T, N> { lanes = vselect<T, N>(this.lanes, a.lanes, b.lanes) };
     }
 
     /// Returns whether an element is set.
     pub inline fn any(): bool {
-        return anyF<T, N>(this.lanes);
+        return vany<T, N>(this.lanes);
     }
 
     /// Returns whether every element is set.
     pub inline fn all(): bool {
-        return allF<T, N>(this.lanes);
+        return vall<T, N>(this.lanes);
     }
 
     /// Returns whether no element is set.
     pub inline fn none(): bool {
-        return !anyF<T, N>(this.lanes);
+        return !vany<T, N>(this.lanes);
     }
 
     /// Returns how many elements are set.
     pub inline fn count(): int {
-        return countF<T, N>(this.lanes);
+        return vcount<T, N>(this.lanes);
     }
 
     /// Returns the index of the first set element, or `null` where none is set.
     pub inline fn first(): ?int {
-        let at = firstF<T, N>(this.lanes);
+        let at = vfirst<T, N>(this.lanes);
         return if (at < 0) null else at;
     }
 }
 
-extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitAnd {
+extend<T :: [Lane], const N: int> Mask<T, N> :: BitAnd {
     inline fn bitAnd(rhs: Mask<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = andF<T, N>(this.lanes, rhs.lanes) };
+        return Mask<T, N> { lanes = vand<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitOr {
+extend<T :: [Lane], const N: int> Mask<T, N> :: BitOr {
     inline fn bitOr(rhs: Mask<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = orF<T, N>(this.lanes, rhs.lanes) };
+        return Mask<T, N> { lanes = vor<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitXor {
+extend<T :: [Lane], const N: int> Mask<T, N> :: BitXor {
     inline fn bitXor(rhs: Mask<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = xorF<T, N>(this.lanes, rhs.lanes) };
+        return Mask<T, N> { lanes = vxor<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> {
+extend<T :: [Lane], const N: int> Vec<T, N> {
     /// Returns the vector of the array's elements.
     pub static inline fn from(a: T[N]): Vec<T, N> {
         return Vec<T, N> { lanes = a };
@@ -157,79 +224,68 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> {
     /// Returns the lesser element of each pair; NaN where either is NaN, and `-0.0` is less than
     /// `0.0`.
     pub inline fn min(other: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = minF<T, N>(this.lanes, other.lanes) };
+        return Vec<T, N> { lanes = vmin<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns the greater element of each pair, under the rules of [Vec.min].
     pub inline fn max(other: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = maxF<T, N>(this.lanes, other.lanes) };
+        return Vec<T, N> { lanes = vmax<T, N>(this.lanes, other.lanes) };
     }
 
-    /// Returns each element without its sign.
-    pub inline fn abs(): Vec<T, N> {
-        return Vec<T, N> { lanes = absF<T, N>(this.lanes) };
-    }
-
-    /// Returns the square root of each element.
-    pub inline fn sqrt(): Vec<T, N> {
-        return Vec<T, N> { lanes = sqrtF<T, N>(this.lanes) };
-    }
-
-    /// Returns `this * b + c`, each element rounded once. Without the processor's instruction it
-    /// is computed in software, far more slowly.
-    pub inline fn fma(b: Vec<T, N>, c: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = fmaF<T, N>(this.lanes, b.lanes, c.lanes) };
-    }
-
-    /// Returns the sum of the elements, added in pairs of neighbours, level by level: the same
-    /// bits on every target.
+    /// Returns the sum of the elements. Floating-point elements are added in pairs of neighbours,
+    /// level by level: the same bits on every target.
+    ///
+    /// # Panics
+    ///
+    /// Panics (RT0002) where the exact sum of integers does not fit `T`, in a profile that checks
+    /// overflow.
     pub inline fn sum(): T {
-        return sumF<T, N>(this.lanes);
+        return vsum<T, N>(this.lanes);
     }
 
     /// Returns the product of the elements, in the order of [Vec.sum].
     pub inline fn product(): T {
-        return productF<T, N>(this.lanes);
+        return vproduct<T, N>(this.lanes);
     }
 
     /// Returns the least element; NaN where one is NaN.
     pub inline fn smallest(): T {
-        return smallestF<T, N>(this.lanes);
+        return vsmallest<T, N>(this.lanes);
     }
 
     /// Returns the greatest element; NaN where one is NaN.
     pub inline fn largest(): T {
-        return largestF<T, N>(this.lanes);
+        return vlargest<T, N>(this.lanes);
     }
 
     /// Returns where an element equals the one in `other`.
     pub inline fn eq(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = eqF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = veq<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns where an element differs from the one in `other`.
     pub inline fn ne(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = neF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = vne<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns where an element is less than the one in `other`.
     pub inline fn lt(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = ltF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = vlt<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns where an element is at most the one in `other`.
     pub inline fn le(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = leF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = vle<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns where an element is greater than the one in `other`.
     pub inline fn gt(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = gtF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = vgt<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns where an element is at least the one in `other`.
     pub inline fn ge(other: Vec<T, N>): Mask<T, N> {
-        return Mask<T, N> { lanes = geF<T, N>(this.lanes, other.lanes) };
+        return Mask<T, N> { lanes = vge<T, N>(this.lanes, other.lanes) };
     }
 
     /// Returns the elements from `at` on, as many as there are up to `N`, the others zero, and the
@@ -254,13 +310,13 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> {
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Add {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Add {
     inline fn add(rhs: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = addF<T, N>(this.lanes, rhs.lanes) };
+        return Vec<T, N> { lanes = vadd<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Add<T> {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Add<T> {
     type Out = Vec<T, N>;
 
     inline fn add(rhs: T): Vec<T, N> {
@@ -268,13 +324,13 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> :: Add<T> {
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Sub {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Sub {
     inline fn sub(rhs: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = subF<T, N>(this.lanes, rhs.lanes) };
+        return Vec<T, N> { lanes = vsub<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Sub<T> {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Sub<T> {
     type Out = Vec<T, N>;
 
     inline fn sub(rhs: T): Vec<T, N> {
@@ -282,13 +338,13 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> :: Sub<T> {
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Mul {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Mul {
     inline fn mul(rhs: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = mulF<T, N>(this.lanes, rhs.lanes) };
+        return Vec<T, N> { lanes = vmul<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Mul<T> {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Mul<T> {
     type Out = Vec<T, N>;
 
     inline fn mul(rhs: T): Vec<T, N> {
@@ -296,13 +352,13 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> :: Mul<T> {
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Div {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Div {
     inline fn div(rhs: Vec<T, N>): Vec<T, N> {
-        return Vec<T, N> { lanes = divF<T, N>(this.lanes, rhs.lanes) };
+        return Vec<T, N> { lanes = vdiv<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Div<T> {
+extend<T :: [Lane], const N: int> Vec<T, N> :: Div<T> {
     type Out = Vec<T, N>;
 
     inline fn div(rhs: T): Vec<T, N> {
@@ -310,13 +366,654 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> :: Div<T> {
     }
 }
 
+extend<T :: [Lane], const N: int> Vec<T, N> :: Rem {
+    inline fn rem(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vrem<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [Lane], const N: int> Vec<T, N> :: Rem<T> {
+    type Out = Vec<T, N>;
+
+    inline fn rem(rhs: T): Vec<T, N> {
+        return this % Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> {
+    /// Returns each element without its sign.
+    pub inline fn abs(): Vec<T, N> {
+        return Vec<T, N> { lanes = vabs<T, N>(this.lanes) };
+    }
+
+    /// Returns the square root of each element.
+    pub inline fn sqrt(): Vec<T, N> {
+        return Vec<T, N> { lanes = vsqrt<T, N>(this.lanes) };
+    }
+
+    /// Returns `this * b + c`, each element rounded once. Without the processor's instruction it
+    /// is computed in software, far more slowly.
+    pub inline fn fma(b: Vec<T, N>, c: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vfma<T, N>(this.lanes, b.lanes, c.lanes) };
+    }
+}
+
 extend<T :: [FloatLane], const N: int> Vec<T, N> :: Neg {
     inline fn neg(): Vec<T, N> {
-        return Vec<T, N> { lanes = negF<T, N>(this.lanes) };
+        return Vec<T, N> { lanes = vneg<T, N>(this.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> {
+    /// Returns the bits of all elements combined with `&`.
+    pub inline fn and(): T {
+        return vandElements<T, N>(this.lanes);
+    }
+
+    /// Returns the bits of all elements combined with `|`.
+    pub inline fn or(): T {
+        return vorElements<T, N>(this.lanes);
+    }
+
+    /// Returns the bits of all elements combined with `^`.
+    pub inline fn xor(): T {
+        return vxorElements<T, N>(this.lanes);
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitAnd {
+    inline fn bitAnd(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vand<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitAnd<T> {
+    type Out = Vec<T, N>;
+
+    inline fn bitAnd(rhs: T): Vec<T, N> {
+        return this & Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitOr {
+    inline fn bitOr(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vor<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitOr<T> {
+    type Out = Vec<T, N>;
+
+    inline fn bitOr(rhs: T): Vec<T, N> {
+        return this | Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitXor {
+    inline fn bitXor(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vxor<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitXor<T> {
+    type Out = Vec<T, N>;
+
+    inline fn bitXor(rhs: T): Vec<T, N> {
+        return this ^ Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: BitNot {
+    inline fn bitNot(): Vec<T, N> {
+        return Vec<T, N> { lanes = vnot<T, N>(this.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: Shl<int> {
+    type Out = Vec<T, N>;
+
+    inline fn shl(rhs: int): Vec<T, N> {
+        return Vec<T, N> { lanes = vshl<T, N>(this.lanes, rhs) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: Shl<Vec<T, N>> {
+    type Out = Vec<T, N>;
+
+    inline fn shl(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vshlEach<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: Shr<int> {
+    type Out = Vec<T, N>;
+
+    inline fn shr(rhs: int): Vec<T, N> {
+        return Vec<T, N> { lanes = vshr<T, N>(this.lanes, rhs) };
+    }
+}
+
+extend<T :: [IntLane], const N: int> Vec<T, N> :: Shr<Vec<T, N>> {
+    type Out = Vec<T, N>;
+
+    inline fn shr(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = vshrEach<T, N>(this.lanes, rhs.lanes) };
     }
 }
 
 // A number on the left of an operator: the number in every lane, then the operator.
+
+extend<const N: int> int8 :: Add<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn add(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> int8 :: Sub<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn sub(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> int8 :: Mul<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn mul(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> int8 :: Div<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn div(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> int8 :: Rem<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn rem(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> int8 :: BitAnd<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn bitAnd(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> int8 :: BitOr<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn bitOr(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> int8 :: BitXor<Vec<int8, N>> {
+    type Out = Vec<int8, N>;
+
+    inline fn bitXor(rhs: Vec<int8, N>): Vec<int8, N> {
+        return Vec<int8, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> int16 :: Add<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn add(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> int16 :: Sub<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn sub(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> int16 :: Mul<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn mul(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> int16 :: Div<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn div(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> int16 :: Rem<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn rem(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> int16 :: BitAnd<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn bitAnd(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> int16 :: BitOr<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn bitOr(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> int16 :: BitXor<Vec<int16, N>> {
+    type Out = Vec<int16, N>;
+
+    inline fn bitXor(rhs: Vec<int16, N>): Vec<int16, N> {
+        return Vec<int16, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> int32 :: Add<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn add(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> int32 :: Sub<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn sub(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> int32 :: Mul<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn mul(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> int32 :: Div<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn div(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> int32 :: Rem<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn rem(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> int32 :: BitAnd<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn bitAnd(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> int32 :: BitOr<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn bitOr(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> int32 :: BitXor<Vec<int32, N>> {
+    type Out = Vec<int32, N>;
+
+    inline fn bitXor(rhs: Vec<int32, N>): Vec<int32, N> {
+        return Vec<int32, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> int :: Add<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn add(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> int :: Sub<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn sub(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> int :: Mul<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn mul(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> int :: Div<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn div(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> int :: Rem<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn rem(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> int :: BitAnd<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn bitAnd(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> int :: BitOr<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn bitOr(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> int :: BitXor<Vec<int, N>> {
+    type Out = Vec<int, N>;
+
+    inline fn bitXor(rhs: Vec<int, N>): Vec<int, N> {
+        return Vec<int, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> uint8 :: Add<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn add(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> uint8 :: Sub<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn sub(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> uint8 :: Mul<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn mul(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> uint8 :: Div<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn div(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> uint8 :: Rem<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn rem(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> uint8 :: BitAnd<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn bitAnd(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> uint8 :: BitOr<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn bitOr(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> uint8 :: BitXor<Vec<uint8, N>> {
+    type Out = Vec<uint8, N>;
+
+    inline fn bitXor(rhs: Vec<uint8, N>): Vec<uint8, N> {
+        return Vec<uint8, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> uint16 :: Add<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn add(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> uint16 :: Sub<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn sub(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> uint16 :: Mul<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn mul(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> uint16 :: Div<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn div(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> uint16 :: Rem<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn rem(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> uint16 :: BitAnd<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn bitAnd(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> uint16 :: BitOr<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn bitOr(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> uint16 :: BitXor<Vec<uint16, N>> {
+    type Out = Vec<uint16, N>;
+
+    inline fn bitXor(rhs: Vec<uint16, N>): Vec<uint16, N> {
+        return Vec<uint16, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> uint32 :: Add<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn add(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> uint32 :: Sub<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn sub(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> uint32 :: Mul<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn mul(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> uint32 :: Div<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn div(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> uint32 :: Rem<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn rem(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> uint32 :: BitAnd<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn bitAnd(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> uint32 :: BitOr<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn bitOr(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> uint32 :: BitXor<Vec<uint32, N>> {
+    type Out = Vec<uint32, N>;
+
+    inline fn bitXor(rhs: Vec<uint32, N>): Vec<uint32, N> {
+        return Vec<uint32, N>.splat(this) ^ rhs;
+    }
+}
+
+extend<const N: int> uint :: Add<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn add(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> uint :: Sub<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn sub(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> uint :: Mul<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn mul(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> uint :: Div<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn div(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> uint :: Rem<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn rem(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) % rhs;
+    }
+}
+
+extend<const N: int> uint :: BitAnd<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn bitAnd(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) & rhs;
+    }
+}
+
+extend<const N: int> uint :: BitOr<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn bitOr(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) | rhs;
+    }
+}
+
+extend<const N: int> uint :: BitXor<Vec<uint, N>> {
+    type Out = Vec<uint, N>;
+
+    inline fn bitXor(rhs: Vec<uint, N>): Vec<uint, N> {
+        return Vec<uint, N>.splat(this) ^ rhs;
+    }
+}
 
 extend<const N: int> float32 :: Add<Vec<float32, N>> {
     type Out = Vec<float32, N>;
@@ -350,6 +1047,14 @@ extend<const N: int> float32 :: Div<Vec<float32, N>> {
     }
 }
 
+extend<const N: int> float32 :: Rem<Vec<float32, N>> {
+    type Out = Vec<float32, N>;
+
+    inline fn rem(rhs: Vec<float32, N>): Vec<float32, N> {
+        return Vec<float32, N>.splat(this) % rhs;
+    }
+}
+
 extend<const N: int> float :: Add<Vec<float, N>> {
     type Out = Vec<float, N>;
 
@@ -379,5 +1084,13 @@ extend<const N: int> float :: Div<Vec<float, N>> {
 
     inline fn div(rhs: Vec<float, N>): Vec<float, N> {
         return Vec<float, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> float :: Rem<Vec<float, N>> {
+    type Out = Vec<float, N>;
+
+    inline fn rem(rhs: Vec<float, N>): Vec<float, N> {
+        return Vec<float, N>.splat(this) % rhs;
     }
 }
