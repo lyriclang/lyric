@@ -48,6 +48,18 @@ public sealed partial class TypeChecker
                 + "or as arithmetic over such constants");
     }
 
+    /// <summary>An array literal where <c>T[N]</c> is asked says <c>N</c> by its elements, and
+    /// by the first of them <c>T</c> where nothing else has.</summary>
+    private void InferFromLiteral(LyrType parameter, Expr argument,
+        Dictionary<GenericParamSymbol, LyrType> map, SymbolTable scope)
+    {
+        if (parameter is not InlineArrayOf { Param: { } length } inline
+            || argument is not ArrayLitExpr { Elements.Length: > 0 } literal) return;
+        map.TryAdd(length, new ValueArg(literal.Elements.Length));
+        if (HasOpenParam(inline.Element, map))
+            UnifyInfer(inline.Element, CheckExpr(literal.Elements[0], scope, null), map, literal.Elements[0].Span);
+    }
+
     /// <summary>A value parameter takes a value and a type parameter a type.</summary>
     private bool CheckValueArgument(GenericParamSymbol parameter, LyrType argument, Span at)
     {

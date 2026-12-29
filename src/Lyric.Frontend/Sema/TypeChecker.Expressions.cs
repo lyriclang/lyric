@@ -1554,6 +1554,7 @@ public sealed partial class TypeChecker
         {
             if (ts.Members.LookupLocal(field.Name) is not FieldSymbol fs || prechecked.ContainsKey(field)) continue;
             var declared = FieldType(fs);
+            InferFromLiteral(declared, field.Value, map, scope);
             var partial = Substitute(declared, map);
             var given = CheckExpr(field.Value, scope, HasOpenParam(partial, map) ? null : partial);
             prechecked[field] = given;

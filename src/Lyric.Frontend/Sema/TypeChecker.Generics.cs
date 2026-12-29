@@ -740,6 +740,11 @@ public sealed partial class TypeChecker
                 if (!arg.IsError) map.TryAdd(tp.Param, arg);
                 break;
             case ArrayOf pa when arg is ArrayOf aa: UnifyInfer(pa.Element, aa.Element, map, argSpan); break;
+            // 'T[N]' binds 'N' to the length the argument has
+            case InlineArrayOf { Param: { } length } pi when arg is InlineArrayOf ai:
+                map.TryAdd(length, ai.Param is { } forwarded ? new TypeParamType(forwarded) : new ValueArg(ai.Length));
+                UnifyInfer(pi.Element, ai.Element, map, argSpan);
+                break;
             case InlineArrayOf pi when arg is InlineArrayOf ai && pi.Length == ai.Length:
                 UnifyInfer(pi.Element, ai.Element, map, argSpan); break;
             case SliceOf ps when arg is SliceOf or ArrayOf:

@@ -1037,6 +1037,7 @@ public sealed partial class TypeChecker
             for (var i = 0; i < args.Length; i++)
             {
                 if (!asTarget[i]) continue;
+                InferFromLiteral(fn.Parameters[i], args[i]!, map, scope);
                 var target = ExpectedParamAt((FnType)Substitute(fn, map), decl, i, false);
                 argTypes[i] = CheckExpr(args[i]!, scope, target is not null && !MentionsTypeParam(target) ? target : null);
                 UnifyInfer(fn.Parameters[i], argTypes[i]!, map, args[i]!.Span);

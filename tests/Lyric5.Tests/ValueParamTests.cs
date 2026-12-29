@@ -165,6 +165,49 @@ public class ValueParamTests
         Assert.Equal("33 90 3.5 2 3 10\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>A call and a struct literal find the value: in an argument's generic type, in an
+    /// inline array's type, and by counting an array literal's elements.</summary>
+    [Fact]
+    public void A_value_is_read_off_the_arguments()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Vec<T, const N: int> {
+                lanes: T[N],
+
+                static fn of(items: T[N]): Vec<T, N> {
+                    return Vec<T, N> { lanes = items };
+                }
+
+                fn width(): int {
+                    return N;
+                }
+            }
+
+            fn dot<const N: int>(a: Vec<float32, N>, b: Vec<float32, N>): float32 {
+                var sum = 0.0f32;
+                for (i in 0..N) {
+                    sum += a.lanes[i] * b.lanes[i];
+                }
+                return sum;
+            }
+
+            fn count<T, const N: int>(items: T[N]): int {
+                return N;
+            }
+
+            fn main(): void {
+                let fixed: int[2] = [7, 8];
+                let a = Vec.of([1, 2, 3]);
+                let b = Vec { lanes = [1.0f32, 2.0f32] };
+                let c = Vec { lanes = fixed };
+                println(f"{dot(b, b)} {a.width()} {b.width()} {c.width()} {count(fixed)} {count([1, 2, 3, 4])}");
+            }
+            """));
+        Assert.Equal("5.0 3 2 2 2 4\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],
@@ -189,6 +232,7 @@ public class ValueParamTests
     [InlineData("let a: N = 1;", "unresolved type 'N'")]
     [InlineData("let limit = 4;\n    let a = width<limit>();", "'limit' is no 'const'")]
     [InlineData("let a: ?Ring<4> = null;\n    let b: ?Ring<5> = a;", "cannot assign")]
+    [InlineData("let a = Ring { items = [1, 2] };\n    let b: ?Ring<3> = a;", "cannot assign")]
     public void A_wrong_argument_is_said(string statement, string expected) =>
         Says(Declarations + "fn main(): void {\n    " + statement + "\n}\n", expected);
 
