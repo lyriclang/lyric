@@ -27,6 +27,8 @@ public partial class BorrowStdTests
         pub fn keptMutex(xs: Slice<int>): void { let _ = Mutex<Slice<int>>.new(xs); }
         pub fn keptRwLock(xs: Slice<int>): void { let _ = RwLock<Slice<int>>.new(xs); }
         pub fn keptReader(xs: Slice<uint8>): void { let _ = ByteReader.new(xs); }
+        pub fn keptGeneric<T>(into: List<T>, x: T): void { into.push(x); }
+        pub fn copiedGeneric<T>(xs: Slice<T>): List<T> { return xs.iter().toList(); }
         pub fn copiedPush(into: List<Slice<int>>, xs: Slice<int>): void { into.push(arrayOf(xs.length(), (i) => xs[i])); }
         pub fn copiedMap(into: Map<int, Slice<int>>, xs: Slice<int>): void { let _ = into.insert(1, arrayOf(xs.length(), (i) => xs[i])); }
         pub fn copiedReader(xs: Slice<uint8>): void { let _ = ByteReader.new(arrayOf(xs.length(), (i) => xs[i])); }

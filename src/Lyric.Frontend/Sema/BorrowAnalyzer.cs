@@ -12,9 +12,8 @@ namespace Lyric.Sema;
 /// view of an array in the function's own frame is never taken at all (LYR-SEM0115, in every
 /// edition), so a returned view is a caller's or a managed one.
 ///
-/// <para>What it does not follow yet: a view through a type parameter, a
-/// view declared in a block that ends before the variable holding it, an argument turned into an
-/// interface value, and lambdas' own parameters.</para>
+/// <para>What it does not follow yet: a view declared in a block that ends before the variable
+/// holding it, and an argument turned into an interface value.</para>
 /// </summary>
 internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult binding, TypeResult types, DiagnosticEngine de,
     Func<LyrType, bool> mayHoldView)
@@ -22,7 +21,9 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     /// <summary>The locals that hold a borrowed view, each by its declaration, with the
     /// parameter the view came from.</summary>
     private readonly Dictionary<Node, string> _locals = new(ReferenceEqualityComparer.Instance);
-    private HashSet<Param> _borrowable = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parameters that are borrowed: the function's without <c>keep</c>, and those of
+    /// the lambdas in it.</summary>
+    private HashSet<Node> _borrowable = new(ReferenceEqualityComparer.Instance);
     private bool _thisBorrowed;
     private Dictionary<FunctionDecl, ExtendDecl>? _blocks;
     private bool _reporting;
@@ -49,7 +50,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     {
         if (function.Body is not { } body) return;
         _locals.Clear();
-        _borrowable = new HashSet<Param>(function.Parameters.Where(p => !p.IsKept), ReferenceEqualityComparer.Instance);
+        _borrowable = new HashSet<Node>(function.Parameters.Where(p => !p.IsKept), ReferenceEqualityComparer.Instance);
 
         _thisBorrowed = function.Keeps is not { This: true };
 
@@ -68,7 +69,10 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     {
         switch (node)
         {
-            case LambdaExpr: return;
+            // a lambda's parameters are lent by whoever calls it
+            case LambdaExpr lambda:
+                foreach (var parameter in lambda.Parameters) _borrowable.Add(parameter);
+                break;
             case MatchStmt match:
                 foreach (var arm in match.Arms) Bind(arm.Pattern, OriginOf(match.Scrutinee));
                 break;
@@ -207,7 +211,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 source = call.Callee is MemberExpr member ? member.Target : null;
                 type = source is null ? LyrType.Error : types.TypeOf(source);
             }
-            if (parameter is null || source is null || OriginOf(source) is not { } origin) continue;
+            if (parameter is null || source is null || ReadsStoredElements(source) || OriginOf(source) is not { } origin) continue;
             if (path.Length == 2)
             {
                 if (Associated(parameter, path[1]) is not { } associated) continue;
@@ -216,6 +220,11 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             if (mayHoldView(type)) Kept(source, origin, $"what '{callee.Name}' keeps of it, '{string.Join('.', path)}'");
         }
     }
+
+    /// <summary><c>xs.iter()</c> over a view or an array: what it yields stood in an array, and
+    /// that is managed. Through an adapter the source is followed no further.</summary>
+    private bool ReadsStoredElements(Expr source) =>
+        source is CallExpr { Callee: MemberExpr { Member: "iter" } member } && types.TypeOf(member.Target) is SliceOf or ArrayOf;
 
     private AssociatedTypeSymbol? Associated(GenericParam parameter, string name) => parameter.Constraints
         .Select(c => binding.Resolve(c) is ImportBindingSymbol import ? import.Target : binding.Resolve(c))
@@ -257,6 +266,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             IdentifierExpr name => SymbolOf(name) switch
             {
                 ParameterSymbol { Declaration: Param p } when _borrowable.Contains(p) => p.Name,
+                ParameterSymbol { Declaration: LambdaParam p } when _borrowable.Contains(p) => p.Name,
                 { Declaration: { } declared } => _locals.GetValueOrDefault(declared),
                 _ => null,
             },

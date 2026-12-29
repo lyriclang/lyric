@@ -47,6 +47,10 @@ public class BorrowTests
     [InlineData("class Keeper { var run: ?fn() -> int = null, }\nfn f(k: Keeper, xs: Slice<int>): void { k.run = () => xs[0]; }")]
     [InlineData("class Keeper { var run: ?fn() -> int = null, }\nfn f(k: Keeper, run: fn() -> int): void { k.run = run; }")]
     [InlineData("fn hold(keep run: fn() -> int): void { }\nfn f(xs: Slice<int>): void { let n = () => xs[0]; hold(n); }")]
+    [InlineData("class Bag<T> { var last: ?T = null, }\nfn hold<T>(b: Bag<T>, x: T): void { b.last = x; }")]
+    [InlineData("class Bag<T> { var last: ?T = null, }\nfn hold<T>(b: Bag<T>, keep x: T): void { b.last = x; }\nfn f(b: Bag<Slice<int>>, xs: Slice<int>): void { hold(b, xs); }")]
+    [InlineData(Store + "fn each(run: fn(Slice<int>) -> void): void { }\nfn f(s: Store): void { each((row) => { s.held = row; }); }")]
+    [InlineData(Store + "fn later(run: fn() -> void): void { }\nfn f(s: Store, xs: Slice<int>): void { later(() => { s.held = xs; }); }")]
     public void What_holds_a_borrowed_view_is_borrowed_from_5_4(string source)
     {
         Assert.Equal(source + " | LYR-SEM0246", source + " | " + string.Join(" ", Codes(source, "5.4")));
@@ -58,6 +62,9 @@ public class BorrowTests
     [InlineData(Store + "fn f(s: Store, grid: int[][]): void { for (row in grid) { s.held = row; } }")]
     [InlineData("class Keeper { var run: ?fn() -> int = null, }\nfn f(k: Keeper, keep run: fn() -> int): void { k.run = run; }")]
     [InlineData("fn once(run: fn() -> int): int { return run(); }\nfn f(xs: Slice<int>): int { return once(() => xs[0]); }")]
+    [InlineData("class Bag<T> { var last: ?T = null, }\nfn hold<T>(b: Bag<T>, keep x: T): void { b.last = x; }\nfn f(b: Bag<int>, n: int): void { hold(b, n); }")]
+    [InlineData("class Bag<T> { var last: ?T = null, }\nfn take<T>(b: Bag<T>, xs: T[]): void { b.last = xs[0]; }")]
+    [InlineData("class Sum { var total: int = 0, }\nfn each(run: fn(int) -> void): void { }\nfn f(s: Sum): void { each((n) => { s.total = n; }); }")]
     [InlineData("fn one(): int { return 1; }\nclass Keeper { var run: ?fn() -> int = null, }\nfn f(k: Keeper): void { k.run = one; }")]
     public void What_holds_none_passes(string source) => Assert.Empty(Codes(source, "5.4"));
 
