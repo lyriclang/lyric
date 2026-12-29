@@ -203,6 +203,8 @@ pub class RawArray<T> :: Closeable & IndexSet<int> & Length {
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
     ///
+    /// Every call takes a loan of its own: in a loop over many elements, take `forEach`.
+    ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
     ///
@@ -404,6 +406,8 @@ pub class RawList<T> :: Closeable & IndexSet<int> & Length {
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
+    ///
+    /// Every call takes a loan of its own: in a loop over many elements, take `forEach`.
     ///
     /// # Panics
     /// Where `index` is out of range, and where it is closed.
@@ -745,6 +749,8 @@ pub struct ArenaArray<T> :: IndexSet<int> & Length {
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
+    ///
+    /// Every call takes a loan of its own: in a loop over many elements, take `forEach`.
     ///
     /// # Panics
     /// Where `index` is out of range, and after the arena's `reset` or `close`.
