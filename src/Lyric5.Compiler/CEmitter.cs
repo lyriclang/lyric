@@ -248,6 +248,23 @@ public sealed partial class CEmitter
         return units;
     }
 
+    /// <summary>What a piece of an emission is.</summary>
+    public enum PieceKind { Header, Module, Entry, Instance }
+
+    /// <summary>One piece of an emission, as <see cref="Pieces"/> hands it out. <see cref="Name"/>
+    /// is the module's for a module's unit and the instance's for an instance's;
+    /// <see cref="Order"/> is a module unit's place among the module units (<see cref="UnitSet.Modules"/>),
+    /// which are not written in that order.</summary>
+    public sealed record Piece(PieceKind Kind, string? Name, string Text, (int Group, string Module, int File, int Part) Order = default);
+
+    /// <summary>The order the module units stand in, whatever order they were written in.</summary>
+    public static readonly IComparer<(int Group, string Module, int File, int Part)> ModuleOrder =
+        Comparer<(int Group, string Module, int File, int Part)>.Create((a, b) =>
+            a.Group != b.Group ? a.Group.CompareTo(b.Group)
+            : string.CompareOrdinal(a.Module, b.Module) is var named and not 0 ? named
+            : a.File != b.File ? a.File.CompareTo(b.File)
+            : a.Part.CompareTo(b.Part));
+
     /// <summary>
     /// Splits the program's C into a shared program header (<paramref name="headerInclude"/>),
     /// one translation unit per origin source file, an entry unit holding runtime descriptors,
@@ -255,6 +272,30 @@ public sealed partial class CEmitter
     /// Whatever outweighs <paramref name="partBudget"/> is cut into parts.
     /// </summary>
     public static UnitSet EmitUnits(IrModule module, SourceManager sources, string? stdlibRoot = null,
+        bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h",
+        int partBudget = ModulePartBudget)
+    {
+        string header = "", entry = "";
+        var modules = new List<Piece>();
+        var instances = new List<Unit>();
+        foreach (var piece in Pieces(module, sources, stdlibRoot, overflowChecks, optimized, headerInclude, partBudget))
+            switch (piece.Kind)
+            {
+                case PieceKind.Header: header = piece.Text; break;
+                case PieceKind.Entry: entry = piece.Text; break;
+                case PieceKind.Module: modules.Add(piece); break;
+                default: instances.Add(new Unit(piece.Name, piece.Text)); break;
+            }
+        return new UnitSet(header, modules.OrderBy(m => m.Order, ModuleOrder).Select(m => new ModuleUnit(m.Name!, m.Text)).ToList(),
+            entry, instances);
+    }
+
+    /// <summary>
+    /// The units of <see cref="EmitUnits"/> one at a time, each written when it is asked for and
+    /// held by nothing here: who writes them away holds the C of one unit, not the program's.
+    /// The header comes first, then the module units, the entry unit and the instances' units.
+    /// </summary>
+    public static IEnumerable<Piece> Pieces(IrModule module, SourceManager sources, string? stdlibRoot = null,
         bool overflowChecks = true, bool optimized = false, string headerInclude = "prog.h",
         int partBudget = ModulePartBudget)
     {
@@ -303,75 +344,67 @@ public sealed partial class CEmitter
         for (var i = 0; i < unitOf.Length; i++) unitOf[i] ??= InstanceOf(module.Functions[i].Name) ?? "?";
         var internals = InternalFunctions(module, i => unitOf[i]);
 
-        var headerText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Header, []) { Internals = internals }.HeaderUnitText();
+        yield return new Piece(PieceKind.Header, null,
+            new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Header, []) { Internals = internals }.HeaderUnitText());
 
-        var moduleUnits = byFile
-            .SelectMany(kv =>
-            {
-                var emitters = parts[kv.Key]
-                    .Select(part => new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, part) { Internals = internals })
-                    .ToList();
-                var modName = emitters[0].ModuleUnitName(new FileId(kv.Key));
-                return emitters.Select((emitter, k) =>
-                {
-                    var shown = emitters.Count == 1 ? modName : $"{modName}, part {k + 1} of {emitters.Count}";
-                    return (SortKey: (modName, kv.Key, k), Unit: new ModuleUnit(shown, emitter.ModuleUnitText(headerInclude)));
-                });
-            })
-            .OrderBy(x => x.SortKey.modName, StringComparer.Ordinal)
-            .ThenBy(x => x.SortKey.Key)
-            .ThenBy(x => x.SortKey.k)
-            .Select(x => x.Unit)
-            .ToList();
-
-        for (var k = 1; k < entryParts.Count; k++)
+        foreach (var (file, filesParts) in parts)
         {
-            var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, entryParts[k]) { Internals = internals };
-            moduleUnits.Add(new ModuleUnit($"the program, part {k + 1} of {entryParts.Count}", emitter.ModuleUnitText(headerInclude)));
+            var modName = "";
+            for (var k = 0; k < filesParts.Count; k++)
+            {
+                var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, filesParts[k]) { Internals = internals };
+                if (k == 0) modName = emitter.ModuleUnitName(new FileId(file));
+                var shown = filesParts.Count == 1 ? modName : $"{modName}, part {k + 1} of {filesParts.Count}";
+                yield return new Piece(PieceKind.Module, shown, emitter.ModuleUnitText(headerInclude), (0, modName, file, k));
+            }
         }
 
-        var entryText = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope) { Internals = internals }.EntryUnitText(headerInclude);
+        // the entry unit's further parts stand behind the modules' units
+        for (var k = 1; k < entryParts.Count; k++)
+            yield return new Piece(PieceKind.Module, $"the program, part {k + 1} of {entryParts.Count}",
+                new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, entryParts[k]) { Internals = internals }
+                    .ModuleUnitText(headerInclude),
+                (1, "", 0, k));
+
+        yield return new Piece(PieceKind.Entry, null,
+            new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Entry, entryScope) { Internals = internals }.EntryUnitText(headerInclude));
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         const int InstanceBucketThreshold = 32;
         const int InstanceBucketCount = 32;
-        List<Unit> instances;
         if (instanceNames.Count <= InstanceBucketThreshold)
         {
-            instances = instanceNames
-                .Select(instance => new Unit(instance, new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text()))
-                .ToList();
-        }
-        else
-        {
-            var buckets = new HashSet<string>?[InstanceBucketCount];
-            foreach (var name in instanceNames)
-            {
-                var bucket = InstanceBucket(name, InstanceBucketCount);
-                buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
-                buckets[bucket]!.Add(name);
-            }
-            var weightOf = module.Functions
-                .Select(f => (Instance: InstanceOf(f.Name), Weight: (long)Weight(f)))
-                .Where(f => f.Instance is not null)
-                .GroupBy(f => f.Instance!, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
-            instances = new List<Unit>(InstanceBucketCount);
-            for (var b = 0; b < InstanceBucketCount; b++)
-            {
-                if (buckets[b] is not { } bucket) continue;
-                var cut = InstanceParts(bucket, weightOf, partBudget);
-                for (var k = 0; k < cut.Count; k++)
-                {
-                    var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
-                    var label = $"{name} ({cut[k].Count} instances)";
-                    instances.Add(new Unit(name, new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text()));
-                }
-            }
+            foreach (var instance in instanceNames)
+                yield return new Piece(PieceKind.Instance, instance,
+                    new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text());
+            yield break;
         }
 
-        return new UnitSet(headerText, moduleUnits, entryText, instances);
+        var buckets = new HashSet<string>?[InstanceBucketCount];
+        foreach (var name in instanceNames)
+        {
+            var bucket = InstanceBucket(name, InstanceBucketCount);
+            buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
+            buckets[bucket]!.Add(name);
+        }
+        var weightOf = module.Functions
+            .Select(f => (Instance: InstanceOf(f.Name), Weight: (long)Weight(f)))
+            .Where(f => f.Instance is not null)
+            .GroupBy(f => f.Instance!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
+        for (var b = 0; b < InstanceBucketCount; b++)
+        {
+            if (buckets[b] is not { } bucket) continue;
+            var cut = InstanceParts(bucket, weightOf, partBudget);
+            for (var k = 0; k < cut.Count; k++)
+            {
+                var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
+                var label = $"{name} ({cut[k].Count} instances)";
+                yield return new Piece(PieceKind.Instance, name,
+                    new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text());
+            }
+        }
     }
 
     /// <summary>
@@ -983,21 +1016,6 @@ public sealed partial class CEmitter
     private static bool IsReference(IrType type) =>
         type is IrRefType or IrArrayType or IrCoroutineType or IrScalarType { Kind: IrScalar.String } || IsNiche(type);
 
-    /// <summary>Whether a value of the type holds a reference anywhere: itself, or in a struct
-    /// or an optional it holds by value.</summary>
-    private bool HoldsReferences(IrType type) => type switch
-    {
-        IrStructType s => _module.Types[s.Type.Value].FieldTypes.Any(HoldsReferences),
-        IrEnumType e => _module.Types[e.Type.Value].Variants
-            .Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences)),
-        IrOptionalType o when !IsNiche(o) && !IsCFnNiche(o) => HoldsReferences(o.Inner),
-        IrSliceType => true, // its pointer, into the array's elements
-        IrFunctionType => true, // its environment
-        IrInterfaceType => true, // its data word
-        IrInlineArrayType ia => HoldsReferences(ia.Element),
-        _ => IsReference(type),
-    };
-
     /// <summary>
     /// The pointer-sized words of an object that are references, as word indices: a reference
     /// field's own word, and through a struct or an optional held by value the words of what it
@@ -1026,7 +1044,7 @@ public sealed partial class CEmitter
             for (var i = 0; i < inline.Length; i++)
                 ReferenceWords(inline.Element, offset + i * LayoutOf(inline.Element).Size, words, ref ambiguous);
         else if (type is IrStructType inner) ReferenceWords(_module.Types[inner.Type.Value], offset, words, ref ambiguous);
-        else if (type is IrEnumType) ambiguous |= HoldsReferences(type);
+        else if (type is IrEnumType) ambiguous |= _module.HoldsReferences(type);
         else if (type is IrOptionalType optional) ReferenceWords(optional.Inner, offset, words, ref ambiguous);
     }
 
@@ -1895,7 +1913,7 @@ public sealed partial class CEmitter
     /// <summary>A store into a slot of a fresh object, through the barrier as a field write goes.</summary>
     private string StoreInto(string place, string slot, IrType type, string value) =>
         IsReference(type) ? $"LYR_WRITE_BARRIER({place}, &{slot}, {value});"
-        : HoldsReferences(type) ? $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {value});"
+        : _module.HoldsReferences(type) ? $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {value});"
         : $"{slot} = {value};";
 
     /// <summary>A coroutine over its environment: the arguments stored, then the runtime's
@@ -2094,7 +2112,7 @@ public sealed partial class CEmitter
     /// </summary>
     private bool IsWordEnum(int index) =>
         _module.Types[index] is { IsEnum: true, Variants: var vs }
-        && vs.Any(v => Payload(_module.Types[v.Value]).Any(HoldsReferences));
+        && vs.Any(v => Payload(_module.Types[v.Value]).Any(_module.HoldsReferences));
 
     private void DefineEnum(int index, IrTypeDef def, Action<IrType> require)
     {
@@ -3237,7 +3255,7 @@ public sealed partial class CEmitter
         var slot = $"{place}->{Field(f.Type, f.Field)}";
         var type = _module.Types[f.Type.Value].FieldTypes[f.Field.Value];
         if (IsReference(type)) return $"LYR_WRITE_BARRIER({place}, &{slot}, {Value(f.Value)});";
-        if (HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(f.Value)});";
+        if (_module.HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(f.Value)});";
         return $"{slot} = {Value(f.Value)};";
     }
 
@@ -3249,7 +3267,7 @@ public sealed partial class CEmitter
         var place = Temp(s.Place);
         var type = ((IrPlaceType)TypeOf(s.Place)).Value;
         if (IsReference(type)) return $"LYR_WRITE_BARRIER({place}, {place}, {Value(s.Value)});";
-        if (HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, {place}, {Value(s.Value)});";
+        if (_module.HoldsReferences(type)) return $"LYR_WRITE_BARRIER_VALUE({place}, {place}, {Value(s.Value)});";
         return $"*{place} = {Value(s.Value)};";
     }
 
@@ -3269,7 +3287,7 @@ public sealed partial class CEmitter
         // it is (the note on Store), and the collector understands interior pointers.
         var place = TypeOf(s.Array) is IrSliceType ? $"{Temp(s.Array)}.ptr" : Temp(s.Array);
         if (IsReference(element)) return $"{check}LYR_WRITE_BARRIER({place}, &{slot}, {Value(s.Value)});";
-        if (HoldsReferences(element)) return $"{check}LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(s.Value)});";
+        if (_module.HoldsReferences(element)) return $"{check}LYR_WRITE_BARRIER_VALUE({place}, &{slot}, {Value(s.Value)});";
         return $"{check}{slot} = {Value(s.Value)};";
     }
 

@@ -374,6 +374,15 @@ public sealed class Compilation
     /// </summary>
     public ModuleSymbol? Entry { get; set; }
 
+    /// <summary>The entry modules of a compilation of several programs (<c>lyric check</c>);
+    /// empty otherwise.</summary>
+    public IReadOnlyList<ModuleSymbol> Entries { get; set; } = [];
+
+    /// <summary>Whether <paramref name="module"/> is where a program of this compilation
+    /// starts.</summary>
+    public bool IsEntry(ModuleSymbol module) =>
+        Entries.Count > 0 ? Entries.Contains(module) : ReferenceEquals(Entry, module);
+
     /// <summary>
     /// The documentation of every module in this compilation, gathered as they are added.
     ///
@@ -431,6 +440,14 @@ public sealed class Compilation
     /// <summary>Every <see cref="ImportDecl"/> in <paramref name="root"/> in source order,
     /// including top-level declarations and block-scoped <see cref="ImportStmt"/>s.</summary>
     public static IEnumerable<ImportDecl> AllImports(Node root)
+    {
+        // a module's tree is not changed once made (an edit gives another tree), and the walk over every module of a program is what a check of
+        // the importers of an edited module cost most of
+        if (root is Module whole) return TreeImports.Of.GetValue(whole, tree => AllImportsOf(tree).ToArray());
+        return AllImportsOf(root);
+    }
+
+    private static List<ImportDecl> AllImportsOf(Node root)
     {
         var list = new List<ImportDecl>();
         var stack = new Stack<Node>();
@@ -1027,6 +1044,8 @@ public sealed class Compilation
             // Already placed, or standing on the stack above us — which is the cycle, and the
             // reason this is an Add-once guard rather than a three-colour walk.
             if (!seen.Add(module)) return;
+            // the imports may stand anywhere in a module, so finding them walks it whole
+            CompilerPosition.Check();
 
             if (CachedImportsOf is not null && IsCached(module) && CachedImportsOf(module) is { } known)
                 foreach (var imported in known) Visit(imported);
@@ -1049,4 +1068,10 @@ public sealed class Compilation
         cancellation.ThrowIfCancellationRequested();
         return new Resolver(this, _sm, _de, cancellation, cachedBinding).Run(only);
     }
+}
+
+/// <summary>What the imports of a module's tree are, found once per tree (<see cref="Compilation.AllImports"/>).</summary>
+internal static class TreeImports
+{
+    public static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Module, ImportDecl[]> Of = new();
 }

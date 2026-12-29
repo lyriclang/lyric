@@ -59,6 +59,11 @@ public class IrFunction(string Name, IrType ReturnType, int ParamCount, List<IrL
     /// </summary>
     public bool Throws { get; init; }
 
+    /// <summary>Whether this is a stub: the function's id is taken and its body was not lowered,
+    /// because nothing the hoisting pass runs reaches it. It must never run — the interpreter stops
+    /// with an internal error if it would.</summary>
+    public bool Elided { get; init; }
+
     /// <summary>
     /// Whether parameter 0 is the receiver of a method of a VALUE, a struct or an enum:
     /// <c>this</c> is then a reference
@@ -302,6 +307,21 @@ public class IrModule(List<IrFunction> Functions)
     /// <c>LoadField</c> and <c>StoreField</c> reference them by <see cref="TypeId"/>; densely indexed
     /// like every table here.</summary>
     public List<IrTypeDef> Types { get; init; } = new();
+
+    /// <summary>Whether a value of the type holds a reference the collector follows, anywhere:
+    /// itself, or in a struct, a variant's payload, an optional or an inline array it holds by
+    /// value. A kind not named here holds one.</summary>
+    public bool HoldsReferences(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind == IrScalar.String,
+        IrPlaceType => false, // a parameter's mode, never a value that is kept
+        IrStructType s => Types[s.Type.Value].FieldTypes.Any(HoldsReferences),
+        // a variant's first field is its tag
+        IrEnumType e => Types[e.Type.Value].Variants.Any(v => Types[v.Value].FieldTypes.Skip(1).Any(HoldsReferences)),
+        IrOptionalType o => HoldsReferences(o.Inner),
+        IrInlineArrayType a => HoldsReferences(a.Element),
+        _ => true, // an object, an array, a view's pointer, an environment, a data word, a coroutine
+    };
 
     /// <summary>
     /// The global slots: module <c>let</c> and <c>static let</c>. The name is diagnostics, the INDEX is

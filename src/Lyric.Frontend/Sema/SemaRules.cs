@@ -448,7 +448,9 @@ public sealed class SemaRules
         // The entry module's 'main' alone has a contract; a library checked as a workspace has
         // no entry, and its 'main's are ordinary functions; nor has a library C links, whose
         // root starts nothing.
-        if (_comp.Entry is { } entry && !_comp.Library) CheckEntry(entry);
+        if (!_comp.Library)
+            foreach (var entry in _comp.Entries.Count > 0 ? _comp.Entries : _comp.Entry is { } only ? [only] : [])
+                CheckEntry(entry);
     }
 
     /// <summary>

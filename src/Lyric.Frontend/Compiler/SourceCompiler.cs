@@ -201,7 +201,7 @@ public static class SourceCompiler
         options.Cancellation.ThrowIfCancellationRequested();
         report?.BeginPhase(Phase.Load, stdSnapshot is not null ? (stdCacheHit ? StdCachedDetail : StdDetail) : "");
         var resolveStarted = Stopwatch.GetTimestamp();
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         var binding = compilation.Resolve(options.Cancellation, cachedBinding);
         var resolveTime = Stopwatch.GetElapsedTime(resolveStarted);
         report?.EndPhase(loaderTime);
@@ -378,6 +378,11 @@ public static class SourceCompiler
     /// what the sites reach —, the IR interpreter over it. <paramref name="comptime"/> holds the
     /// values the real lowering writes as constants; <c>null</c> where there is no site. False after
     /// reporting.
+    ///
+    /// <para>First the sites alone are lowered with what they reach
+    /// (<see cref="ComptimeTable.SitesOnly"/>), quietly. Where that has anything to say — a site
+    /// that fails, one of a binding the program never reaches among them —, it is said by nobody:
+    /// everything is lowered and evaluated again, and that run reports.</para>
     /// </summary>
     internal static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine diagnostics, CompilerOptions options, EmbedReader embed,
@@ -385,7 +390,19 @@ public static class SourceCompiler
     {
         comptime = null;
         if (types.ComptimeSites.Count == 0) return true;
-        var hoisting = new ComptimeTable { Hoist = true };
+        var quietly = new DiagnosticEngine(compilation.Sources);
+        if (EvaluateSites(compilation, binding, types, quietly, options, embed, out comptime, sitesOnly: true)
+            && quietly.Count == 0)
+            return true;
+        return EvaluateSites(compilation, binding, types, diagnostics, options, embed, out comptime, sitesOnly: false);
+    }
+
+    private static bool EvaluateSites(Compilation compilation, BindingResult binding, TypeResult types,
+        DiagnosticEngine diagnostics, CompilerOptions options, EmbedReader embed,
+        out ComptimeTable? comptime, bool sitesOnly)
+    {
+        comptime = null;
+        var hoisting = new ComptimeTable { Hoist = true, SitesOnly = sitesOnly, BuildFollows = options.Lower };
         var hoisted = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
             optimize: false, libraryRoots: false, passes: options.Passes, comptime: hoisting);
         if (hoisted is null || diagnostics.HasErrors) return false;
@@ -678,20 +695,23 @@ public static class SourceCompiler
             };
             stdSnapshot?.AttachTo(built);
             entrySymbol = null;
+            var programs = new List<ModuleSymbol>();
             foreach (var (parsed, name) in parsedRoots)
             {
                 var tree = name is not null && trees is not null && trees.TryGetValue(name, out var expandedRoot)
                     ? expandedRoot : parsed.Ast;
                 var added = built.AddModule(tree, name, documentation: parsed.Documentation);
                 entrySymbol ??= added;
+                if (name is not null && options.ProgramEntries?.Contains(name) == true) programs.Add(added);
             }
+            if (programs.Count > 0) (built.Entry, built.Entries) = (programs[0], programs);
             return built;
         }
 
         var compilation = Build(null, out var entryModule);
         var entry = compilation.AstOf(entryModule!);
 
-        using var positionScope = CompilerPosition.Scope(sources);
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
         if (stdSnapshot is not null)
         {
             report?.BeginPhase(Phase.Load, stdCacheHit ? StdCachedDetail : StdDetail);
@@ -720,6 +740,10 @@ public static class SourceCompiler
             entry = compilation.AstOf(entryModule!);
         }
 
+        // several programs at once: say before anything is checked whether one compilation stands for them
+        if (options.ProgramEntries is not null && ProgramsTogether.Apart(compilation, binding) is { } apart)
+            return new CompileResult(sources, diagnostics, null) { Times = times.Phases, Apart = apart };
+
         report?.BeginPhase(Phase.Check, $"{compilation.Modules.Count} modules");
         var types = Semantics.Analyze(compilation, binding, diagnostics, singleProgram: false,
             ideQuery: options.IdeQuery, cancellation: options.Cancellation, cachedTypes: stdSnapshot?.Types, progress: report);
@@ -731,9 +755,26 @@ public static class SourceCompiler
 
         if (options.IdeQuery) return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases };
         if (diagnostics.HasErrors)
-            return Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
+        {
+            var stopped = Stopped(compilation, types, diagnostics, options, sources, model, comptime: null, complete: false) with { Times = times.Phases };
+            if (options.ProgramEntries is null) return stopped;
+            return (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) ?? ProgramsTogether.ApartWithErrors(diagnostics.Diagnostics)) is { } why
+                ? stopped with { Apart = why }
+                : stopped with { Standing = true };
+        }
 
-        return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        if (options.ProgramEntries is null)
+            return Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+
+        if (ProgramsTogether.Borrowed(compilation, binding, types, listed: false) is { } borrowed)
+            return new CompileResult(sources, diagnostics, null, model) { Times = times.Phases, Apart = borrowed };
+        var listed = false;
+        if (types.MetaConformances is { } conformances)
+            types.MetaConformances = type => { listed = true; return conformances(type); };
+        var together = Finish(compilation, binding, types, diagnostics, sources, model, options, stdSnapshot, report, times, embed);
+        return listed && ProgramsTogether.Borrowed(compilation, binding, types, listed: true) is { } asked
+            ? together with { Apart = asked }
+            : together;
     }
 
     /// <summary>What a check that went through says after it: the values of the compile-time sites, the deprecations, the lints. The messages are
@@ -780,8 +821,10 @@ public static class SourceCompiler
                 return unlowered with { Times = times.Phases };
             }
 
+            report?.BeginPhase(Phase.Lower);
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
-                optimize: options.Optimize, libraryRoots: true, passes: options.Passes, comptime: comptime);
+                optimize: options.Optimize, libraryRoots: options.LibraryRoots, passes: options.Passes, comptime: comptime);
+            report?.EndPhase();
             times.Mark(PhaseClock.Lower);
             if (ir is null)
                 return Stopped(compilation, types, diagnostics, options, sources, model, comptime) with { Times = times.Phases };
@@ -955,6 +998,16 @@ public sealed record CompilerOptions
     /// <summary>Whether the compilation is lowered after it checked. An editor's is not: it shows
     /// what the checker and the evaluation say, and the lowering's findings are the build's.</summary>
     public bool Lower { get; init; } = true;
+
+    /// <summary>For <see cref="SourceCompiler.CheckProject"/> of several programs at once
+    /// (<c>lyric check</c>): the modules among the roots that are a program's entry. Each is held
+    /// to the rules of an entry, and <see cref="CompileResult.Apart"/> says where one compilation
+    /// would not say what the programs say one by one.</summary>
+    public IReadOnlyList<string>? ProgramEntries { get; init; }
+
+    /// <summary>Whether <see cref="SourceCompiler.CheckProject"/> lowers from every <c>pub</c>
+    /// function, as a library's does; without, from the programs' <c>main</c>s alone.</summary>
+    public bool LibraryRoots { get; init; } = true;
 
     /// <summary>Whether the build is a library C links (<c>lyric build --lib</c>): the entry module
     /// is the library's root, which has no <c>main</c> to start from — its exports are the roots.</summary>
@@ -1181,6 +1234,14 @@ public sealed record CompileResult(
     /// <summary>What the run took by phase and by module, however it ended; the phases once each,
     /// the modules' parse and check (<c>--timings</c>).</summary>
     public CompileProfile? Profile { get; init; }
+
+    /// <summary>Why the programs of <see cref="CompilerOptions.ProgramEntries"/> are to be checked
+    /// one by one; <c>null</c> where this compilation stands for all of them.</summary>
+    public string? Apart { get; init; }
+
+    /// <summary>Of a check of several programs at once that found an error: its errors are the
+    /// programs', and none needs to be checked by itself.</summary>
+    public bool Standing { get; init; }
 
     /// <summary>How many modules the module loader supplied to a single-file compile, the entry not
     /// among them; <c>null</c> from the entries that do not count.</summary>

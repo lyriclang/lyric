@@ -4,15 +4,17 @@ This chapter walks through installing the Lyric toolchain, creating a package, a
 
 ## Installing the toolchain
 
-Lyric 5 is in active preview (`5.0 preview`). Rolling development builds for Linux (`x64` and `ARM64`), macOS (`ARM64` and `x64`), and Windows (`x64`) are published on the [Download](../download/) page and in the [`dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev).
+Lyric 5 is released as stable versions (tagged `vX.Y.Z`) and built continuously as the `dev` channel, from every change on `develop`. Both are published on the [Download](../download/) page and on [GitHub](https://github.com/lyriclang/lyric/releases): the archives are named `lyric-<version>-linux-x64.tar.gz`, `-linux-arm64.tar.gz`, `-osx-arm64.tar.gz`, `-osx-x64.tar.gz` and `-win-x64.zip`. Windows and Linux are tested in full by every change; macOS is tested as far as possible, nightly and for every release, so its archive can follow the others' by a day. Until it does, `lyric toolchain install` on a Mac installs the newest version that has one for it and says that a newer one is not there yet.
 
-Download the archive for your platform and unpack it into a directory on your `PATH`, for example `~/.local/lyric`:
+Download the archive for your platform and unpack it into a directory of its own on your `PATH`, for example `~/.local/lyric`. The archive holds the toolchain at its top level, with no folder around it:
 
 ```sh
 mkdir -p ~/.local/lyric
-tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+tar -xzf lyric-*-linux-x64.tar.gz -C ~/.local/lyric   # the archive of your platform
 export PATH="$HOME/.local/lyric:$PATH"
 ```
+
+On Windows, `Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"` unpacks it, and the directory goes on your `PATH` (in Windows Settings, "Edit environment variables for your account", the `Path` of your user).
 
 The archive contains the compiler CLI (`lyric`), the standard library (`std`), and the C runtime source. To turn emitted C into native machine code, Lyric uses `zig` (`0.16.0`) by default. Install the pinned `zig` toolchain directly with:
 
@@ -169,6 +171,8 @@ During editing, `lyric check` runs parsing, name resolution, type checking, lint
 ```sh
 lyric check
 ```
+
+In a package, `lyric check` takes every program and the library (`src/lib.lyr`) at once, each module checked one time however many programs import it; an error is said once. It checks program by program instead where one compilation would not say the same. That is so where an `extend` block with an interface that stands beside neither its type nor its interface is imported by only some programs — a conformance holds for a whole program —, where a method of a conformance beside its interface is called without its module, and, after an error, where putting the programs together could have made it (two declarations of a name, or of an `@Export` symbol, that no program holds both of). `-v` says which.
 
 To see where a check or a build spends its time, add `--timings` (it works on `lyric check`, `lyric build` and `lyric test`): after the usual output you get the time of each phase — parsing, loading the imports, name resolution, type checking, compile-time evaluation, lowering, and for a build the C compiler and the linker —, how many modules were checked, and the slowest modules with their parse and check times. With `--json` the same arrives as one `timings` event.
 

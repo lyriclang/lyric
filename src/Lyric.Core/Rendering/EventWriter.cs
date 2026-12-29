@@ -104,6 +104,14 @@ public sealed class EventWriter(TextWriter output)
         w.WriteString("text", text);
     });
 
+    /// <summary>The modules a run of chosen tests did not check.</summary>
+    public void Unchecked(IReadOnlyList<string> modules) => Line("unchecked", w =>
+    {
+        w.WriteStartArray("modules");
+        foreach (var module in modules) w.WriteStringValue(module);
+        w.WriteEndArray();
+    });
+
     /// <summary>A line the test program wrote in the form, passed on as it is: <c>lyric test</c>'s
     /// own events come from the program that runs the tests (std.test).</summary>
     public void Raw(string line)

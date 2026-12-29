@@ -155,6 +155,7 @@ public static class ModuleLowerer
 
         foreach (var module in compilation.Modules)
         {
+            CompilerPosition.Check();
             foreach (var decl in compilation.AstOf(module).Declarations)
             {
                 if (decl is not FunctionDecl function || !Built(function)) continue;
@@ -285,7 +286,9 @@ public static class ModuleLowerer
                 // one (in Lyric 5 a 'main' elsewhere is an ordinary function). A library C links
                 // starts from nothing of its own.
                 if (function.Name != "main" || compilation.Library) continue;
-                if (compilation.Entry is { } home && !ReferenceEquals(module, home)) continue;
+                if (compilation.Entry is not null && !compilation.IsEntry(module)) continue;
+                // of several programs in one compilation, each 'main' is a root
+                if (compilation.Entries.Count > 1) exportRoots.Add(id);
 
                 if (function.Parameters.Length == 0) { entry = id; continue; }
 
@@ -308,6 +311,7 @@ public static class ModuleLowerer
             // alone, and the vtable only has to decide WHICH function is called, not what it looks like.
             foreach (var decl in compilation.AstOf(module).Declarations.Where(Built))
             {
+                CompilerPosition.Check();
                 // Classes and enums both carry methods; for the lowering they are the same case, with the
                 // receiver as parameter 0, only the member list sits elsewhere in the AST.
                 var (typeName, members) = decl switch
@@ -352,6 +356,7 @@ public static class ModuleLowerer
 
         // Globals are collected BEFORE the bodies: a function may read a constant that stands further
         // down in the source. The same two-phase shape as for the FunctionIds.
+        CompilerPosition.Check();
         try
         {
             globals.Collect(compilation, types, typeTable, Built);
@@ -388,6 +393,7 @@ public static class ModuleLowerer
             exportRoots.AddRange(macroRoots);
             for (var i = 0; i < types.ComptimeSites.Count; i++)
             {
+                CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
@@ -415,12 +421,19 @@ public static class ModuleLowerer
         // missing constructs of their program in one run rather than one per call.
         var functions = new List<IrFunction>(pending.Count);
         var reported = new HashSet<(Span Span, string Message)>();
+        var unending = false;
         // the files of the modules an expansion round has not expanded yet: their
         // bodies hold holes, nobody runs them this round, and each is lowered as a stub that
         // keeps its id and its signature
         var unexpandedFiles = comptime?.Unexpanded?.Select(m => compilation.AstOf(m).Span.File).ToHashSet();
-        foreach (var (written, name, receiver, extendTarget) in pending)
+        // 'comptime' alone: what the sites reach is lowered and the rest holds its id (see
+        // ComptimeTable.SitesOnly)
+        var sitesOnly = comptime is { Hoist: true, SitesOnly: true, MacroRoots: null, Unexpanded: null }
+                        && (!comptime.BuildFollows || (realEntry is not null && siteGlobal.Values.All(globals.IsEffectFree)));
+
+        IrFunction? LowerPending(int index)
         {
+            var (written, name, receiver, extendTarget) = pending[index];
             var decl = written.Body is { } held && unexpandedFiles?.Contains(written.Span.File) == true
                 ? written with { Body = new Block([], held.Span) }
                 : written;
@@ -433,15 +446,14 @@ public static class ModuleLowerer
                 {
                     var body = FunctionLowerer.ForCoroutineBody(decl, $"{name}.<body>", receiver, types, ids,
                         imports, typeTable, SelfSubstitution(receiver), globals, lambdas, instances, receiverTypeNode: extendTarget);
-                    functions.Add(CoroutineFactory.Build(name, body.CoroutineType!, coroutines.Register(body),
-                        body.Parameters, decl.Span));
-                    continue;
+                    return CoroutineFactory.Build(name, body.CoroutineType!, coroutines.Register(body),
+                        body.Parameters, decl.Span);
                 }
 
-                functions.Add(new FunctionLowerer(decl, name, types, ids, imports, typeTable,
+                return new FunctionLowerer(decl, name, types, ids, imports, typeTable,
                     SelfSubstitution(receiver), globals, lambdas, instances, receiver,
                     receiverTypeNode: extendTarget,
-                    returnTypeOverride: comptimeReturns.GetValueOrDefault(written)).Run());
+                    returnTypeOverride: comptimeReturns.GetValueOrDefault(written)).Run();
             }
             catch (UnsupportedConstructException ex)
             {
@@ -452,8 +464,53 @@ public static class ModuleLowerer
                     LoweringDiagnostics.ReportUnsupported(de, ex);
                 failed = true;
                 // Once the instances are used up, every function that asks for one more would say so.
-                if (ex.Code == LoweringDiagnostics.Unending) break;
+                if (ex.Code == LoweringDiagnostics.Unending) unending = true;
+                return null;
             }
+        }
+
+        // The work list of the narrow pass: a function enters it when an instruction lowered so far
+        // names it, or a row of a type made into an interface value does — as the pruning reaches.
+        var waiting = new Stack<int>();
+        var asked = new bool[sitesOnly ? pending.Count : 0];
+        var lifted = new HashSet<int>();
+        void Want(FunctionId id)
+        {
+            if (id.Value >= asked.Length || asked[id.Value]) return;
+            asked[id.Value] = true;
+            waiting.Push(id.Value);
+        }
+        void Scan(IrFunction function)
+        {
+            foreach (var block in function.Blocks)
+                foreach (var op in block.Insts)
+                {
+                    if (Reachability.NamedBy(op) is { } named) Want(named);
+                    if (op is MakeInterface made) lifted.Add(made.Concrete.Value);
+                }
+        }
+        void LowerWanted()
+        {
+            while (!unending && waiting.Count > 0)
+            {
+                var index = waiting.Pop();
+                if (LowerPending(index) is not { } function) continue;
+                functions[index] = function;
+                Scan(function);
+            }
+        }
+
+        if (sitesOnly)
+        {
+            for (var index = 0; index < pending.Count; index++)
+                functions.Add(new IrFunction(pending[index].Name, new IrScalarType(IrScalar.Void), 0, [], [], []) { Elided = true });
+            foreach (var root in exportRoots) Want(root);
+            LowerWanted();
+        }
+        else
+        {
+            for (var index = 0; index < pending.Count && !unending; index++)
+                if (LowerPending(index) is { } function) functions.Add(function);
         }
 
         // A skipped function would shift the FunctionIds of the following ones, so the module build is
@@ -495,17 +552,31 @@ public static class ModuleLowerer
         // kind can request the others while being lowered, so they are drained in turn until nothing
         // more arrives, and sorted by id at the end, because the position in the list IS the id.
         var deferred = new List<(FunctionId Id, IrFunction Function)>();
+        var late = new List<(FunctionId Id, IrFunction Function)>();
+        var (scannedSeed, scannedDeferred, scannedLate) = (0, 0, 0);
+        // the narrow pass: what the functions built so far name, lowered; true when that lowered any
+        bool Follow()
+        {
+            if (!sitesOnly) return false;
+            for (; scannedSeed < downstreamSeed.Count; scannedSeed++) Scan(downstreamSeed[scannedSeed].Function);
+            for (; scannedDeferred < deferred.Count; scannedDeferred++) Scan(deferred[scannedDeferred].Function);
+            for (; scannedLate < late.Count; scannedLate++) Scan(late[scannedLate].Function);
+            var any = waiting.Count > 0;
+            LowerWanted();
+            return any;
+        }
         try
         {
             for (var round = 0; round < MaxLoweringRounds; round++)
             {
                 var before = deferred.Count;
+                var followed = Follow();
                 deferred.AddRange(coroutines.LowerAll());
                 deferred.AddRange(instances.LowerAll(types, ids, imports, typeTable, globals, lambdas));
                 deferred.AddRange(lambdas.LowerAll(types, ids, imports, typeTable, globals, instances));
                 deferred.AddRange(extensions.LowerAll(types, ids, imports, typeTable, globals,
                     lambdas, instances));
-                if (deferred.Count == before) break;
+                if (deferred.Count == before && !followed) break;
             }
         }
         catch (UnsupportedConstructException ex)
@@ -513,6 +584,8 @@ public static class ModuleLowerer
             LoweringDiagnostics.ReportUnsupported(de, ex);
             return null;
         }
+
+        if (failed) return null;
 
         // NOT appended yet: BuildImpls below may request ids, and the late rounds may lower
         // bodies whose ids interleave with these. Both batches merge by id at the end — the
@@ -534,7 +607,6 @@ public static class ModuleLowerer
         // set of reachable instantiations is finite, so this terminates on its own; the round
         // count is the same belt the other worklists wear.
         var impls = new List<IrImpl>();
-        var late = new List<(FunctionId Id, IrFunction Function)>();
         try
         {
             var settled = false;
@@ -555,10 +627,23 @@ public static class ModuleLowerer
 
                 DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
                     typeTable, globals);
+                // every method a row of a lifted type names may run through an interface value
+                var grew = false;
+                while (sitesOnly)
+                {
+                    foreach (var row in impls)
+                        if (lifted.Contains(row.Type.Value))
+                            foreach (var method in row.Methods) Want(method);
+                    if (!Follow()) break;
+                    grew = true;
+                    DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
+                        typeTable, globals);
+                }
+                if (failed) return null;
 
                 // a value made into an interface by what this pass lowered may need a row the
                 // pass did not build
-                settled = typeTable.Interned.Count() == typesBefore && typeTable.Lifted.Count == liftedBefore
+                settled = !grew && typeTable.Interned.Count() == typesBefore && typeTable.Lifted.Count == liftedBefore
                           && typeTable.Asked.Count == askedBefore;
             }
 
@@ -581,6 +666,10 @@ public static class ModuleLowerer
             lambdas.BuildForwarders(request => BuildForwarder(request, typeTable, final, last: true));
             DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
                 typeTable, globals);
+            while (Follow())
+                DrainLate(late, coroutines, instances, lambdas, extensions, types, ids, imports,
+                    typeTable, globals);
+            if (failed) return null;
         }
         catch (UnsupportedConstructException ex)
         {
@@ -625,6 +714,10 @@ public static class ModuleLowerer
             }
         }
 
+        // The narrow pass builds a table's methods for the types made into an interface value alone:
+        // the table of another names stubs, and nothing dispatches through it.
+        if (sitesOnly) impls = [.. impls.Where(row => row.Methods.All(method => !functions[method.Value].Elided))];
+
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,
@@ -654,7 +747,7 @@ public static class ModuleLowerer
 
         // A library's exports are tasks where what they reach waits, the same question: each runs
         // under std.task's loop for the embedding, and the host pumps what one left running.
-        if (compilation.Library && exports.Count > 0
+        if (compilation.Library && exports.Count > 0 && !sitesOnly
             && compilation.FindModule(["std", "task"]) is { } task
             && EmbeddingOf(task, ids) is { } embedding
             && Reachability.CallsImport(result, "std.task.currentScheduler", unless: "std.task.schedulerRuns"))
@@ -709,12 +802,17 @@ public static class ModuleLowerer
         // each one's own initializer walked in turn - a table built of another. The sites of the
         // rest are left out of the evaluation, their initializers out of the roots, and the real
         // pass lowers them as the expressions they hold, which the pruning drops with the global.
-        if (comptime is { Hoist: true } && siteGlobal.Count > 0)
+        if (comptime is { Hoist: true } && siteGlobal.Count > 0 && !sitesOnly)
         {
             var roots = new List<FunctionId>(realRoots);
             roots.AddRange(macroRoots);
             foreach (var (site, function) in siteFunction)
                 if (!siteGlobal.ContainsKey(site)) roots.Add(new FunctionId(function));
+            // an initializer that does more than give its value runs whether or not its binding is
+            // read: what it reads is reached
+            foreach (var (symbol, _, _) in globals.Pending)
+                if (!globals.IsEffectFree(symbol) && initializerOf.TryGetValue(globals.IdOf(symbol).Value, out var running))
+                    roots.Add(running);
             var touched = new HashSet<int>();
             for (var grew = true; grew;)
             {
@@ -745,6 +843,12 @@ public static class ModuleLowerer
         // stay: deleting a whole function cannot make another one malformed. What the saving used to
         // cover up — a malformed body nobody calls — the first verification has already seen.
         Reachability.Prune(result);
+
+        // What an instance moved through C's memory: a fault where its value holds a reference,
+        // which is asked here, every type laid out.
+        foreach (var (moved, span, refusal) in instances.ThroughCMemory)
+            if (result.HoldsReferences(typeTable.Lower(moved, span)))
+                instances.Refused.Add(refusal);
 
         // What the instances may not do: all of it, not the first only — several generic functions
         // may each move the same wrong type.
@@ -1052,11 +1156,17 @@ public static class ModuleLowerer
         var interfaces = interned.Where(t => t.Symbol.Kind == TypeSymbolKind.Interface).ToList();
         if (interfaces.Count == 0 && typeTable.FixedInterfaces.Count == 0) return impls;
 
+        // The types a value of is made into an interface value: only theirs are dispatched through.
+        // Every table of such a type is built, not the one of the interface alone — the pruning keeps
+        // them all, and an upcast or a type test reaches them.
+        var held = typeTable.Lifted.Select(l => l.Concrete).ToHashSet();
+
         foreach (var (type, typeId) in interned
                      .Where(t => t.Symbol.Kind is TypeSymbolKind.Class or TypeSymbolKind.Struct
                                  or TypeSymbolKind.Enum)
                      .OrderBy(t => t.Id.Value))
         {
+            CompilerPosition.Check();
             foreach (var (iface, ifaceId) in interfaces.OrderBy(t => t.Id.Value))
             {
                 // Conformance may be declared OR come from an 'extend T :: [I]'. The vtable row is the
@@ -1073,6 +1183,9 @@ public static class ModuleLowerer
                 // 'Any' is conformed to by every struct, class and enum, undeclared:
                 // its row is the descriptor alone.
                 var isAny = ReferenceEquals(iface, compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any"));
+                // A table with methods asks for their instances: one nothing dispatches through
+                // would ask for what no code calls. 'Any' and a table without a method ask for none.
+                if (!isAny && !held.Contains(typeId) && typeTable.MethodSlotsOf(ifaceId).Length > 0) continue;
                 LyrType reached = ofInstance is not null ? ofInstance : new NamedRef(type);
                 var ifaceInstance = typeTable.InstanceOf(ifaceId);
                 if (!isAny && !Conformance.Implements(type, iface, binding) && viaExtension.Count == 0)
@@ -1491,6 +1604,8 @@ public static class ModuleLowerer
                 IrEnumType e => e.Type,
                 _ => throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable, $"'{type.Name}' delegates '{iface.Name}' to '{field}', whose type cannot carry an interface value", type.Declaration?.Span ?? default),
             };
+            // the field's value is dispatched through here: its table is wanted
+            typeTable.MarkLifted(concrete, ifaceId);
             foreach (var row in rows)
                 if (row.Type == concrete && row.Interface == ifaceId && slot < row.Methods.Length)
                 {
