@@ -172,7 +172,6 @@ public class ConstTests
         Assert.Equal("42\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
-    /// <summary>No variable stands for a constant, so nothing is set at the program's start.</summary>
     /// <summary>A length reads its name as an expression at its place does: the constant of the
     /// place the local was declared at, not of the place that uses it, and only one declared
     /// before.</summary>
@@ -204,6 +203,33 @@ public class ConstTests
         Assert.Equal("2 5\n4 1 3\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>An 'import' in a block is nearer than the module's names, for a length as for an
+    /// expression: through a type's constant and through a local constant's initializer.</summary>
+    [Fact]
+    public void A_length_sees_the_imports_of_its_block()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import app.a { Box };
+
+            const m = 2;
+
+            fn main(): void {
+                let outer: int[Box.size] = [1, 2];
+                if (outer.length() > 0) {
+                    import app.b { Box, m };
+                    let inner: int[Box.size] = [1, 2, 3];
+                    const k = m;
+                    let through: int[k] = [1, 2, 3, 4, 5];
+                    println(f"{outer.length()} {inner.length()} {through.length()}");
+                }
+            }
+            """),
+            ("src/a.lyr", "pub struct Box {\n    pub const size = 2;\n}\n"),
+            ("src/b.lyr", "pub struct Box {\n    pub const size = 3;\n}\n\npub const m = 5;\n"));
+        Assert.Equal("2 3 5\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     [Theory]
     [InlineData("fn f(n: int): void {\n    let a: int[n] = [1, 2, 3, 4];\n}")]
     [InlineData("fn f(): void {\n    for (n in 0..1) {\n        let a: int[n] = [1, 2, 3, 4];\n    }\n}")]
@@ -219,6 +245,7 @@ public class ConstTests
     public void A_length_reads_no_constant_declared_further_down() =>
         Says("fn main(): void {\n    let a: int[n] = [1, 2];\n    const n = 2;\n}\n", "error[LYR-SEM0244]");
 
+    /// <summary>No variable stands for a constant, so nothing is set at the program's start.</summary>
     [Fact]
     public void The_C_holds_no_variable_for_a_constant()
     {

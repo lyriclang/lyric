@@ -264,6 +264,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |
 | `Compilation` | `ArgumentLengths` | Program | | `ConstantLengths` → `SynthesizeInlineArrays` |
 | `Compilation` | `PendingLengths`, `ComputedConstants` | Program | | `ConstantLengths` → `LengthRound` and the check after the sites; a compilation with computed lengths takes no edit in place |
+| `Compilation` | `ReadConstants` | Program | | `ConstantLengths` → the check after the sites |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
 | `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |

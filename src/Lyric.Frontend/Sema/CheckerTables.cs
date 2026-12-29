@@ -189,6 +189,7 @@ public static class CheckerTables
         new("Compilation", "InlineArrayBlocks", TableClass.Program, true, "the T[N] blocks live in std.core but are demanded by T[N] written in any module (Resolver SynthesizeInlineArrays); read by the checker only, not by lowering."),
         new("Compilation", "KnownLengths", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "PendingLengths", TableClass.Program, false, "the lengths whose constant has still to be computed, written by ConstantLengths; a compilation with any is checked whole again, never edited in place."),
+        new("Compilation", "ReadConstants", TableClass.Program, false, "the constants a length was read from, written by ConstantLengths, compared after the sites are evaluated."),
         new("Compilation", "ComputedConstants", TableClass.Program, false, "the constants a length took a computed value from, written by ConstantLengths, compared after the sites are evaluated; no edit is taken in place where it is filled."),
         new("Compilation", "ArgumentLengths", TableClass.Program, false, "written by ConstantLengths, read by the resolver's synthesis of the T[N] blocks, which it feeds beside the written lengths."),
         new("Compilation", "_preludeSources", TableClass.Cache, false, "computed once from the prelude's imports, lazily, never invalidated."),

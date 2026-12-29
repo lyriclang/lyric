@@ -456,11 +456,24 @@ public static class SourceCompiler
     private static void ComputedLengthsHold(Compilation compilation, TypeResult types,
         DiagnosticEngine diagnostics, ComptimeTable? comptime)
     {
-        foreach (var (constant, value) in compilation.ComputedConstants.DistinctBy(c => c.Constant))
-            if (constant.ConstSite is { } site
-                && comptime?.Values?.GetValueOrDefault(types.ComptimeSites.IndexOf(site)) is IntConst now && (long)now.Value != value)
+        bool Differs(BindingStmt constant, long value, out long now)
+        {
+            now = value;
+            if (constant.ConstSite is not { } site
+                || comptime?.Values?.GetValueOrDefault(types.ComptimeSites.IndexOf(site)) is not IntConst evaluated) return false;
+            now = (long)evaluated.Value;
+            return now != value;
+        }
+
+        var computed = compilation.ComputedConstants.DistinctBy(c => c.Constant).ToList();
+        foreach (var (constant, value) in computed)
+            if (Differs(constant, value, out var now))
                 diagnostics.Report("LYR-SEM0242", Severity.Error, constant.Span,
-                    $"'{constant.Name}' depends on itself through a length: it is {value} before that length is known and {(long)now.Value} after");
+                    $"'{constant.Name}' depends on itself through a length: it is {value} before that length is known and {now} after");
+        foreach (var (constant, value) in compilation.ReadConstants.DistinctBy(c => c.Constant))
+            if (computed.All(c => !ReferenceEquals(c.Constant, constant)) && Differs(constant, value, out var now))
+                diagnostics.Report("LYR-SEM0244", Severity.Error, constant.Span,
+                    $"a length was read from '{constant.Name}' as {value}, but the program computes {now}");
     }
 
     /// <summary>The sites of the <c>@When</c>s of <c>std.core</c>: each with the declaration

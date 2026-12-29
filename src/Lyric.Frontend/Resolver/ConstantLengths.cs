@@ -27,14 +27,30 @@ public sealed record PendingLength(BindingStmt Constant, GlobalSymbol Symbol, Na
 /// </summary>
 internal sealed class ConstantLengths
 {
-    /// <summary>The bindings a block declares, the innermost block first. One that is no constant
-    /// hides a constant of its name further out.</summary>
-    private sealed record Locals(Dictionary<string, BindingStmt> Bindings, Locals? Outer)
+    /// <summary>The bindings and imports of a block, the innermost block first. A binding that is
+    /// no constant hides a constant of its name further out.</summary>
+    private sealed record Locals(Dictionary<string, BindingStmt> Bindings, ImportStmt[] Imports, Locals? Outer);
+
+    /// <summary>What a name means in the blocks around it: a binding of one, or what an import of
+    /// one brings; <c>Holding</c> is the blocks around the declaration.</summary>
+    private readonly record struct Nearer(BindingStmt? Binding, Symbol? Imported, Locals Holding);
+
+    /// <summary>A block's names have their order, as with 'let': what stands after
+    /// <paramref name="at"/> is not seen there.</summary>
+    private Nearer? InBlocks(string name, int at, Locals? locals, ModuleSymbol module)
     {
-        /// <summary>The binding a name means at <paramref name="at"/> in the text, and the blocks
-        /// around its declaration: a block's bindings have their order, as with 'let'.</summary>
-        public (BindingStmt Binding, Locals Holding)? Find(string name, int at) =>
-            Bindings.GetValueOrDefault(name) is { } own && own.Span.End <= at ? (own, this) : Outer?.Find(name, at);
+        for (; locals is not null; locals = locals.Outer)
+        {
+            var binding = locals.Bindings.GetValueOrDefault(name) is { } own && own.Span.End <= at ? own : null;
+            for (var i = locals.Imports.Length - 1; i >= 0; i--)
+            {
+                var import = locals.Imports[i];
+                if (import.Span.End > at || (binding is not null && import.Span.End < binding.Span.End)) continue;
+                if (Imported(import.Import, module, name) is { } brought) return new Nearer(null, brought, locals);
+            }
+            if (binding is not null) return new Nearer(binding, null, locals);
+        }
+        return null;
     }
 
     /// <summary>Where a name stands: the module, the blocks around it, the position and the value
@@ -110,7 +126,9 @@ internal sealed class ConstantLengths
                 foreach (var statement in block.Statements)
                     if (statement is BindingStmt binding)
                         bindings[binding.Name] = binding;
-                if (bindings.Count > 0) place = place with { Locals = new Locals(bindings, place.Locals) };
+                var imports = block.Statements.OfType<ImportStmt>().ToArray();
+                if (bindings.Count > 0 || imports.Length > 0)
+                    place = place with { Locals = new Locals(bindings, imports, place.Locals) };
             }
             else if (node is ArrayType { LengthName: { } named })
             {
@@ -145,13 +163,12 @@ internal sealed class ConstantLengths
     }
 
     /// <summary>Whether a name is a value parameter here: no constant of a block is nearer.</summary>
-    private static bool NamesValueParameter(string name, Place place) =>
-        place.Values?.Contains(name) == true && place.Locals?.Find(name, place.At) is null;
+    private bool NamesValueParameter(string name, Place place) =>
+        place.Values?.Contains(name) == true && InBlocks(name, place.At, place.Locals, place.Module) is null;
 
     private void Resolve(NamedLength named, Place place)
     {
         var written = string.Join('.', named.Path);
-        named.Value = null; // a tree compiled before still holds what it was given then
         // a value parameter's name: the instance says which number it is
         if (named.Path is [var parameter] && NamesValueParameter(parameter, place with { At = named.Span.Start })) return;
         var (outcome, value) = Lookup(named.Path, place with { At = named.Span.Start }, out var found);
@@ -161,6 +178,8 @@ internal sealed class ConstantLengths
         {
             case Outcome.Value or Outcome.Sized when value is > 0 and <= int.MaxValue:
                 named.Value = (int)value;
+                // held against the evaluation: a number read wrongly is never a silent one
+                _comp.ReadConstants.Add((found!.Value.Binding, value));
                 return;
             case Outcome.Value or Outcome.Sized:
                 Say(named, $"the length of an inline array is a positive number, and '{written}' is {value}");
@@ -280,10 +299,11 @@ internal sealed class ConstantLengths
     /// import, or a member of a type any of those names.</summary>
     private Found? Find(string[] path, Place place)
     {
-        if (path.Length == 1 && place.Locals?.Find(path[0], place.At) is var (local, holding))
-            return new Found(local, null, new Place(place.Module, holding, local.Span.Start));
+        var nearer = InBlocks(path[0], place.At, place.Locals, place.Module);
+        if (nearer is { Binding: { } local, Holding: var holding })
+            return path.Length == 1 ? new Found(local, null, new Place(place.Module, holding, local.Span.Start)) : null;
 
-        var symbol = Named(place.Module, path[0]);
+        var symbol = nearer is { Imported: { } brought } ? brought : Named(place.Module, path[0]);
         for (var i = 1; i < path.Length && symbol is not null; i++)
         {
             symbol = symbol switch
@@ -313,19 +333,23 @@ internal sealed class ConstantLengths
     {
         if (module.Members.LookupLocal(name) is { } own and not ImportBindingSymbol) return own;
         foreach (var import in _comp.AstOf(module).Declarations.OfType<ImportDecl>())
-        {
-            var target = _comp.Modules.FirstOrDefault(m => m.FullName == string.Join('.', import.Path));
-            if (target is null) continue;
-            if (import.Clause is ImportSelective selective)
-            {
-                for (var i = 0; i < selective.Names.Length; i++)
-                    if ((selective.Renames?[i] ?? selective.Names[i]) == name
-                        && target.Members.LookupLocal(selective.Names[i]) is { } imported && _comp.Visible(imported, module))
-                        return imported;
-            }
-            else if ((import.Clause is ImportAlias alias ? alias.Alias : import.Path[^1]) == name)
-                return target;
-        }
+            if (Imported(import, module, name) is { } brought) return brought;
         return null;
+    }
+
+    /// <summary>What an import binds under a name, seen from <paramref name="module"/>.</summary>
+    private Symbol? Imported(ImportDecl import, ModuleSymbol module, string name)
+    {
+        var target = _comp.Modules.FirstOrDefault(m => m.FullName == string.Join('.', import.Path));
+        if (target is null) return null;
+        if (import.Clause is ImportSelective selective)
+        {
+            for (var i = 0; i < selective.Names.Length; i++)
+                if ((selective.Renames?[i] ?? selective.Names[i]) == name
+                    && target.Members.LookupLocal(selective.Names[i]) is { } imported && _comp.Visible(imported, module))
+                    return imported;
+            return null;
+        }
+        return (import.Clause is ImportAlias alias ? alias.Alias : import.Path[^1]) == name ? target : null;
     }
 }

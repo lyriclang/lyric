@@ -50,7 +50,7 @@ public static class RefactorNodeKinds
             typeof(InterpolatedStringExpr), typeof(InterpHole), typeof(TryExpr), typeof(ThrowExpr),
             typeof(BindingStmt),
             typeof(NullableType), typeof(NamedType), typeof(ArrayType), typeof(ThrowingType), typeof(TupleType),
-            typeof(FunctionType), typeof(ErrorType), typeof(FieldTypeByInfo));
+            typeof(FunctionType), typeof(ErrorType), typeof(FieldTypeByInfo), typeof(ValueTypeNode));
 
         Add(NodeVerdict.Container,
             typeof(InterpText), typeof(StructInitField), typeof(WithField), typeof(TupleLitExpr), typeof(RangeExpr),

@@ -933,6 +933,9 @@ public sealed class Compilation
     /// <summary>The constants a length took a computed value from, with that value.</summary>
     public List<(BindingStmt Constant, long Value)> ComputedConstants { get; } = [];
 
+    /// <summary>Every constant a length was read from, with the number read.</summary>
+    public List<(BindingStmt Constant, long Value)> ReadConstants { get; } = [];
+
     private static bool NamesLength(Module tree)
     {
         var pending = new Stack<Node>([tree]);
