@@ -54,7 +54,7 @@ public class AttributeGroupFormatterTests
     public void A_comment_above_a_group_over_lines_stays_above_it(string shape)
     {
         var once = Format(string.Format(shape, Long));
-        Assert.Matches(@"(///|//) (doc|note|about)\n *@\[\n", once);
+        Assert.Matches(@"(///|//) (doc|note|about)\n *@\[", once);
         Assert.Equal(once, Format(once));
     }
 

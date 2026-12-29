@@ -37,7 +37,7 @@ public class AttributedDocumentationTests
 
             /// constant
             @[A, B]
-            pub static let constant: int = 1,
+            pub static let constant: int = 1;
         }
 
         /// klass
@@ -98,13 +98,15 @@ public class AttributedDocumentationTests
         var sources = new SourceManager();
         var diagnostics = new DiagnosticEngine(sources);
         var parsed = ParsedModule.Parse(sources, sources.AddVirtual("doc.lyr", Source), diagnostics);
-        Assert.False(diagnostics.HasErrors, "the test source did not parse");
+        Assert.Equal([], diagnostics.Diagnostics.Select(d => $"{d.Code} {Source[..d.Span.Start].Count(c => c == '\n') + 1}: {d.Message}"));
 
         var found = new Dictionary<string, string?>();
         var stack = new Stack<Node>([parsed.Ast]);
         while (stack.TryPop(out var node))
         {
-            if (node is INamedDecl named && named.Name.Length > 0) found[named.Name.ToLowerInvariant()] = parsed.Documentation.Of(node);
+            // a binding names what its declaration names, and carries no doc of its own
+            if (node is INamedDecl named && node is not BindingStmt && named.Name.Length > 0)
+                found[named.Name.ToLowerInvariant()] = parsed.Documentation.Of(node);
             foreach (var child in AstChildren.Of(node)) stack.Push(child);
         }
 
