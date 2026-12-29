@@ -48,4 +48,18 @@ public class BorrowHelpTests
 
         Assert.Equal(["LYR-SEM0246"], codes);
     }
+
+    [Fact]
+    public void A_method_that_keeps_more_offers_keep_in_the_interface()
+    {
+        const string source = "interface Plain { fn put(row: Slice<int>): void; }\n"
+            + "class K :: [Plain] { var held: ?Slice<int> = null, fn put(keep row: Slice<int>): void { this.held = row; } }" + Main;
+        var dir = Dir();
+
+        var fix = Check(dir, source).Diagnostics.Diagnostics.Single(d => d.Code == "LYR-SEM0246").Notes!.Single().Fix!.Value;
+        var changed = source[..fix.Span.Start] + fix.Text + source[fix.Span.End..];
+
+        Assert.Contains("fn put(keep row: Slice<int>): void; }", changed);
+        Assert.DoesNotContain(Check(dir, changed).Diagnostics.Diagnostics, d => d.Severity == Lyric.Core.Severity.Error);
+    }
 }

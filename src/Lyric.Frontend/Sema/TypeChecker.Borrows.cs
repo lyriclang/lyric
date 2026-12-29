@@ -48,10 +48,25 @@ public sealed partial class TypeChecker
             more = "it keeps values of a type, and the interface's signature does not say so";
         if (more is not null)
             _de.Report(new Diagnostic("LYR-SEM0246", Severity.Error,
-                found.NameSpan.File.IsValid ? found.NameSpan : at, $"'{what}' asks more of its caller than the interface does: {more}")
+                found.NameSpan.File.IsValid ? found.NameSpan : at, $"'{what}' asks more of its caller than the interface does: {more}",
+                SayItInTheInterface(promised, found))
             {
                 Labels = promised.NameSpan.File.IsValid ? [new LabeledSpan(promised.NameSpan, "interface method declared here")] : null,
             });
+    }
+
+    /// <summary>The change that makes the interface promise what the implementation does: 'keep'
+    /// before the parameter in its signature.</summary>
+    private DiagnosticNote[]? SayItInTheInterface(FunctionDecl promised, FunctionDecl found)
+    {
+        var notes = promised.Parameters.Zip(found.Parameters)
+            .Where(pair => pair.Second.IsKept && !pair.First.IsKept && pair.First.NameSpan.File.IsValid)
+            .Where(pair => _comp.HoldsBorrowsIn(pair.First.NameSpan.File))
+            .Select(pair => DiagnosticNote.Suggest($"say 'keep {pair.First.Name}' in the interface's signature",
+                new Replacement(new Span(pair.First.NameSpan.File, pair.First.NameSpan.Start, pair.First.NameSpan.Start),
+                    "keep ", Applicability.NeedsReview)))
+            .ToArray();
+        return notes.Length > 0 ? notes : null;
     }
 
     internal bool MayHoldView(LyrType type) => MayHoldView(type, []);
