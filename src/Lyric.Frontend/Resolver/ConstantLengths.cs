@@ -156,8 +156,6 @@ internal sealed class ConstantLengths
         }
     }
 
-    /// <summary>A constant named as a value argument is folded as a length is; a name that is no
-    /// constant is left to the checker, which knows whether it is a type.</summary>
     // the names arithmetic is made of, a dotted one as one path
     private static IEnumerable<(string[] Path, Span Span)> NamesIn(Expr count)
     {
@@ -179,6 +177,8 @@ internal sealed class ConstantLengths
         }
     }
 
+    /// <summary>A constant named as a value argument is folded as a length is; a name that is no
+    /// constant is left to the checker, which knows whether it is a type.</summary>
     private void ValueArgument(string[] written, Span at, Place place)
     {
         var (outcome, number) = Lookup(written, place, out var found);

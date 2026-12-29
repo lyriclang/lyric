@@ -14,12 +14,6 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
 
 ## Unreleased
 
-### Fixed
-
-- **`[x] * n` fills a `T[N]` with any count that is fixed when compiling:** a `const`, arithmetic over constants, or the
-  value parameter of the length (`[x] * N`), where only a number written there was taken and the rest was refused as
-  `cannot assign 'int[]' to 'int[4]'`.
-
 ### Changed
 
 - **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,

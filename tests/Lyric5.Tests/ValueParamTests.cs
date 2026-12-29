@@ -503,6 +503,8 @@ public class ValueParamTests
     [InlineData("fn f<const N: int>(): int[N] {\n    return [0] * 4;\n}\n", "holds N elements; the repetition makes 4")]
     [InlineData("const depth = 4;\n\nfn f(): void {\n    let a: int[3] = [0] * depth;\n}\n", "holds 3 elements; the repetition makes 4")]
     [InlineData("fn f(n: int): void {\n    let a: int[4] = [0] * n;\n}\n", "cannot assign 'int[]' to 'int[4]'")]
+    [InlineData("const c: uint8 = 200;\n\nfn f(): void {\n    let a: int[400] = [0] * (c + c);\n}\n", "arithmetic overflow in 'uint8'")]
+    [InlineData("const c: int8 = 100;\n\nfn f(): void {\n    let a: int[2] = [0] * ((c + c) / c);\n}\n", "arithmetic overflow in 'int8'")]
     public void A_repetition_of_another_length_is_refused(string declaration, string expected)
         => Says(declaration + "\nfn main(): void {}\n", expected);
 

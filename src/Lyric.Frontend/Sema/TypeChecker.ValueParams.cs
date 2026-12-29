@@ -116,6 +116,22 @@ public sealed partial class TypeChecker
         }
     }
 
+    /// <summary>The first arithmetic in a fixed count that leaves its own type: the program would
+    /// panic there, so it is no count.</summary>
+    private (Span Span, string Type)? CountOverflow(Expr expr, SymbolTable scope)
+    {
+        if (expr is UnaryExpr unary) return CountOverflow(unary.Operand, scope) ?? Leaves();
+        if (expr is not BinaryExpr binary) return null;
+        return CountOverflow(binary.Left, scope) ?? CountOverflow(binary.Right, scope) ?? Leaves();
+
+        (Span, string)? Leaves()
+        {
+            if (_result.TypeOf(expr) is not PrimitiveType type || FixedNumber(expr, scope) is not { } value) return null;
+            var (min, max) = IntegerRange(TypeFacts.Display(type));
+            return value < min || value > max ? (expr.Span, TypeFacts.Display(type)) : null;
+        }
+    }
+
     /// <summary>A value parameter takes a value and a type parameter a type.</summary>
     private bool CheckValueArgument(GenericParamSymbol parameter, LyrType argument, Span at)
     {

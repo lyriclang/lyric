@@ -140,6 +140,9 @@ public sealed partial class TypeChecker
                 _result.SetType(one, inline);
                 if (CheckExpr(repeat.Right, scope, LyrType.Int) is var counted && !counted.IsError && !TypeFacts.IsInteger(counted))
                     return Report(repeat.Right.Span, "LYR-SEM0001", $"a count is an integer, not '{TypeFacts.Display(counted)}'");
+                if (made.Parameter is null && CountOverflow(repeat.Right, scope) is { } overflow)
+                    return Report(overflow.Span, "LYR-SEM0244",
+                        $"the count cannot be computed for a length: arithmetic overflow in '{overflow.Type}' (LYR-RT0002 at run time)");
                 if (!ReferenceEquals(made.Parameter, inline.Param) || made.Parameter is null && made.Number != inline.Length)
                     return Report(repeat.Span, "LYR-SEM0228",
                         $"'{TypeFacts.Display(inline)}' holds {inline.Param?.Name ?? inline.Length.ToString(CultureInfo.InvariantCulture)} "
