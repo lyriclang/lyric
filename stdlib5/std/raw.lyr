@@ -89,6 +89,7 @@ fn block<T>(count: int): uint {
 
 // The `state` of an owner is the number of open loans where it is not negative.
 let changing: int = -1;
+
 let closed: int = -2;
 
 extern "C" fn lyr_raw_alloc(count: int, size: uint): uint;
@@ -483,11 +484,7 @@ pub class RawList<T> :: Closeable & IndexSet<int> & Length {
         let held = this.room;
         unsafe {
             let larger = Ptr<T>.fromAddress(lyr_raw_alloc(held * 2, sizeOf<T>() as uint));
-            copyBytes(
-                larger.cast<uint8>(),
-                Ptr<uint8>.fromAddress(old),
-                this.count * sizeOf<T>()
-            );
+            copyBytes(larger.cast<uint8>(), Ptr<uint8>.fromAddress(old), this.count * sizeOf<T>());
             atomicStore(&this.base, larger.address());
         }
         this.room = held * 2;

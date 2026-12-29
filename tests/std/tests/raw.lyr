@@ -6,13 +6,25 @@ import std.core { alignOf };
 import std.test { assertEq, assertNull, assertPanics, assertThrows, assertTrue };
 import std.thread { Thread };
 
-struct Point { var x: float, var y: float }
+struct Point {
+    var x: float,
+    var y: float,
+}
 
 struct Nothing { }
 
-enum Shade { Dark, Light }
+enum Shade {
+    Dark,
+    Light,
+}
 
-struct Mixed { var flag: bool, var n: int32, var wide: float, var shade: Shade, var pair: (int8, int) }
+struct Mixed {
+    var flag: bool,
+    var n: int32,
+    var wide: float,
+    var shade: Shade,
+    var pair: (int8, int),
+}
 
 struct Stop :: [Error] {
     fn message(): string {
@@ -32,7 +44,7 @@ fn aListGrowsAndKeepsItsValues(): void {
     }
     assertEq(l.length(), 1000);
     var sum = 0;
-    l.forEach { &n => sum += n; };
+    l.forEach { &n => sum += n; }
     assertEq(sum, 499500);
     assertEq(l.get(999), 999);
     l.set(999, -1);
@@ -50,12 +62,14 @@ fn anEmptyListPopsNothing(): void {
 fn placesAreWrittenThrough(): void {
     using let l = RawList<Point>.new();
     l.push(Point { x = 1.0, y = 2.0 });
-    let seen = l.update(0) { &p => {
-        p.x += 10.0;
-        return p.x;
-    } };
+    let seen = l.update(0) { &p =>
+        {
+            p.x += 10.0;
+            return p.x;
+        }
+    };
     assertEq(seen, 11.0);
-    l.forEach { &p => p.y = p.x * 2.0; };
+    l.forEach { &p => p.y = p.x * 2.0; }
     assertEq(l.get(0).y, 22.0);
 }
 
@@ -67,9 +81,19 @@ fn everyKindOfPlainValueIsKept(): void {
     let back = a.get(1);
     assertEq(back.n as int, 7);
     assertEq(back.wide, 0.5);
-    assertTrue(match (back.shade) { .Light => true, _ => false });
+    assertTrue(
+        match (back.shade) {
+            .Light => true,
+            _ => false,
+        }
+    );
     assertEq(back.pair.1, 9);
-    assertTrue(match (a.get(0).shade) { .Dark => true, _ => false });
+    assertTrue(
+        match (a.get(0).shade) {
+            .Dark => true,
+            _ => false,
+        }
+    );
 }
 
 @Test
@@ -83,7 +107,7 @@ fn indicesOutOfRangePanicAndLeaveNoLoan(): void {
         l.set(-1, 0);
     });
     assertPanics(() => {
-        l.update(5) { &n => n = 0; };
+        l.update(5) { &n => n = 0; }
     });
     l.push(2);
     assertEq(l.length(), 2);
@@ -94,7 +118,7 @@ fn aBodyCannotChangeTheLengthOrClose(): void {
     let l = RawList<int>.new();
     l.push(1);
     assertPanics(() => {
-        l.forEach { &n => l.push(n); };
+        l.forEach { &n => l.push(n); }
     });
     // the panic ran no defer: the list stays on loan
     assertEq(l.get(0), 1);
@@ -107,7 +131,7 @@ fn aBodyCannotChangeTheLengthOrClose(): void {
     let m = RawList<int>.new();
     m.push(1);
     assertPanics(() => {
-        m.update(0) { &n => m.close(); };
+        m.update(0) { &n => m.close(); }
     });
     assertPanics(() => {
         m.close();
@@ -115,9 +139,11 @@ fn aBodyCannotChangeTheLengthOrClose(): void {
     let k = RawList<int>.new();
     k.push(1);
     assertPanics(() => {
-        k.forEach { &n => {
-            let _ = k.pop();
-        } };
+        k.forEach { &n =>
+            {
+                let _ = k.pop();
+            }
+        }
     });
 }
 
@@ -125,7 +151,7 @@ fn aBodyCannotChangeTheLengthOrClose(): void {
 fn aBodyThatPanicsLeavesTheLoanOpen(): void {
     let a = RawArray<int>.new(2);
     assertPanics(() => {
-        a.forEach { &n => panic("in the body"); };
+        a.forEach { &n => panic("in the body"); }
     });
     a.set(0, 5);
     assertEq(a.get(0), 5);
@@ -134,7 +160,7 @@ fn aBodyThatPanicsLeavesTheLoanOpen(): void {
     });
     let b = RawArray<int>.new(2);
     assertPanics(() => {
-        b.update(0) { &n => panic("in the body"); };
+        b.update(0) { &n => panic("in the body"); }
     });
     assertPanics(() => {
         b.close();
@@ -175,10 +201,10 @@ fn whatIsClosedIsReadNoMore(): void {
         let _ = l.pop();
     });
     assertPanics(() => {
-        l.forEach { &n => n = 0; };
+        l.forEach { &n => n = 0; }
     });
     assertPanics(() => {
-        l.update(0) { &n => n = 0; };
+        l.update(0) { &n => n = 0; }
     });
     assertPanics(() => {
         let _ = l.asPtr();
@@ -210,10 +236,10 @@ fn aResetEndsTheArraysOfBefore(): void {
         a.set(0, 1);
     });
     assertPanics(() => {
-        a.forEach { &n => n = 0; };
+        a.forEach { &n => n = 0; }
     });
     assertPanics(() => {
-        a.update(0) { &n => n = 0; };
+        a.update(0) { &n => n = 0; }
     });
     assertPanics(() => {
         let _ = a.asPtr();
@@ -238,7 +264,7 @@ fn aBodyHoldsTheArenaOpen(): void {
     let arena = Arena.new(128);
     let a = arena.array<int>(4);
     assertPanics(() => {
-        a.forEach { &n => arena.reset(); };
+        a.forEach { &n => arena.reset(); }
     });
     assertPanics(() => {
         arena.close();
@@ -334,16 +360,18 @@ fn twoThreadsClosingLetGoOnce(): void throws Error {
 @Test
 fn anotherThreadCannotCloseWhatABodyHolds(): void throws Error {
     let a = RawArray<int>.new(8);
-    a.forEach { &n => {
-        let other = Thread.spawn(() => {
-            a.close();
-        });
-        let p = assertPanics(() => {
-            try other.await();
-        });
-        assertTrue(p.message.contains("loans are open"), p.message);
-        n = 1;
-    } };
+    a.forEach { &n =>
+        {
+            let other = Thread.spawn(() => {
+                a.close();
+            });
+            let p = assertPanics(() => {
+                try other.await();
+            });
+            assertTrue(p.message.contains("loans are open"), p.message);
+            n = 1;
+        }
+    }
     assertEq(a.get(7), 1);
     a.close();
 }
@@ -391,11 +419,14 @@ fn readersOnManyThreadsNeverSeeFreedMemory(): void throws Error {
         while (!reader.isDone() || !writer.isDone()) { }
         match (writer.status()) {
             .Panicked(p) => assertTrue(false, p.message),
-            _ => { },
+            _ => { }
         }
         match (reader.status()) {
-            .Panicked(p) => assertTrue(p.message.contains("out of the range") || p.message.contains("after its close"), p.message),
-            _ => { },
+            .Panicked(p) => assertTrue(
+                p.message.contains("out of the range") || p.message.contains("after its close"),
+                p.message
+            ),
+            _ => { }
         }
     }
 }
@@ -463,7 +494,7 @@ fn bracketsAreChecked(): void {
     assertPanics(() => {
         let _ = l[^2];
     });
-    l.forEach { &n => n = l[0] + 1; };
+    l.forEach { &n => n = l[0] + 1; }
     assertEq(l[0], 2);
     l.close();
     assertPanics(() => {
@@ -486,7 +517,6 @@ fn bracketsEvaluateTheirIndexOnce(): void {
     assertEq(l[0], 11);
     assertEq(l[1], 1);
 }
-
 
 // 'x[^1] += v' names one element, taken before 'v' is evaluated: a list that grows meanwhile —
 // here from 'v' itself, on a shared list from another thread — gets the sum where it was read.

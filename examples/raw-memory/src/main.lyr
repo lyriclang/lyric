@@ -3,7 +3,13 @@
 import std.io { println };
 import std.raw { Arena, RawList };
 
-struct Particle { var x: float, var y: float, var dx: float, var dy: float, var age: int }
+struct Particle {
+    var x: float,
+    var y: float,
+    var dx: float,
+    var dy: float,
+    var age: int,
+}
 
 fn main(): void {
     using let particles = RawList<Particle>.new();
@@ -13,15 +19,17 @@ fn main(): void {
 
     // every element as a place: one loan for the whole run, no copy
     for (_ in 0..100) {
-        particles.forEach { &p => {
-            p.x += p.dx;
-            p.y += p.dy;
-            p.age += 1;
-        } };
+        particles.forEach { &p =>
+            {
+                p.x += p.dx;
+                p.y += p.dy;
+                p.age += 1;
+            }
+        }
     }
 
     // one element, changed where it lies
-    particles.update(0) { &p => p.age = 0; };
+    particles.update(0) { &p => p.age = 0; }
     let first = particles.get(0);
     println(f"first: x {first.x}, y {first.y}, age {first.age}");
 
@@ -33,7 +41,7 @@ fn main(): void {
         for (i in 0..squares.length()) {
             squares.set(i, (i + round) * (i + round));
         }
-        squares.forEach { &n => total += n; };
+        squares.forEach { &n => total += n; }
         // ends every array handed out so far: `squares` is used no more
         scratch.reset();
     }
