@@ -1007,6 +1007,8 @@ public sealed partial class TypeChecker
                 else break;
             }
         CheckExpr(a.Target, scope); // binds RefOf
+        if (a.Operator is null && a.Target is MemberExpr into && BitsFieldAt(into) is { } bitsField)
+            CheckBitsValue(bitsField, a.Value);
         // A string's characters are read and not written: the string is immutable, and a
         // view of it reads.
         if (a.Target is IndexExpr { Index: not SliceRangeExpr } ofText

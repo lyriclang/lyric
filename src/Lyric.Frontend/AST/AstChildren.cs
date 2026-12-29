@@ -93,12 +93,15 @@ public static class AstChildren
             case FieldDecl f:
                 yield return f.Type;
                 if (f.Default is not null) yield return f.Default;
+                if (f.BitLow is not null) yield return f.BitLow;
+                if (f.BitHigh is not null) yield return f.BitHigh;
                 break;
 
             case StructDecl s:
                 foreach (var a in s.Attributes) yield return a;
                 foreach (var g in s.Generics) yield return g;
                 foreach (var i in s.Interfaces) yield return i;
+                if (s.Backing is not null) yield return s.Backing;
                 foreach (var m in s.Members) yield return m;
                 break;
 

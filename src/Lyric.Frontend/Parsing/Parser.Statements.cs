@@ -846,7 +846,7 @@ public sealed partial class Parser
             or TokenKind.Fn or TokenKind.Struct or TokenKind.Class
             or TokenKind.Enum or TokenKind.Interface or TokenKind.Extend or TokenKind.Pub
             or TokenKind.Private or TokenKind.Internal or TokenKind.Import
-            || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque") || AtContextual("union")))
+            || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque") || AtContextual("union") || AtContextual("bits")))
             || (prev.Span.File == cur.Span.File && _sm.LocateEnd(prev.Span).Line < _sm.LocateStart(cur.Span).Line);
         if (unambiguous)
         {

@@ -994,6 +994,8 @@ public sealed class SemaRules
         if (expr is not MemberExpr member) return null;
         var holder = _types.TypeOf(member.Target);
         if (_types.IsPointeeField(member) && PointerTypes.TryRead(holder, out var pointee, out _)) holder = pointee;
+        if (holder is NamedRef { Symbol: { Declaration: StructDecl { Backing: not null } } bits })
+            return $"'{member.Member}' is bits of '{bits.Name}' and has no address of its own";
         if (holder is NamedRef { Symbol: var s } && TypeChecker.ShapeOf(s).Packed && !TypeChecker.AlignmentOfBytes(_types.TypeOf(member)))
             return $"'{member.Member}' is a field of the '@Packed' struct '{s.Name}' and may lie at any address";
         return WhyPackedHasNoAddress(member.Target);

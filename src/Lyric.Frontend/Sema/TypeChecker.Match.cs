@@ -1068,6 +1068,12 @@ public sealed partial class TypeChecker
             BindPoison(v, scope);
             return;
         }
+        if (IsUnion(def) || IsBits(def))
+        {
+            Report(v.Span, "LYR-SEM0031", $"'{def.Name}' is no struct: its fields are not matched — read them one by one");
+            BindPoison(v, scope);
+            return;
+        }
         _result.BindRef(v, def);
         foreach (var fp in v.StructFields ?? [])
         {

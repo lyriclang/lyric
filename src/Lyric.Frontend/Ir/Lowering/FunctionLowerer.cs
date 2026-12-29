@@ -3580,6 +3580,8 @@ internal sealed partial class FunctionLowerer
     /// </summary>
     private TempId LowerFieldAssign(MemberExpr member, AssignExpr expr)
     {
+        if (BitsFieldOf(member) is { } bits) return LowerBitsAssign(member, bits, expr);
+
         var (obj, type, field, fieldType) = ResolveFieldAccess(member);
 
         if (expr.Operator is null)
@@ -5354,6 +5356,8 @@ internal sealed partial class FunctionLowerer
             or GenericInstance { Definition.Kind: TypeSymbolKind.Enum })
             return LowerStructVariant(expr);
 
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr))) is { } packedBits) return LowerBitsInit(expr, packedBits);
+
         // An initializer for an instance of a generic type ('Box<int> { v = 3 }'): the type arguments
         // decide the layout, so they have to be present when interning — and through the own
         // substitution, in case the calling function is itself an instance.
@@ -5707,6 +5711,8 @@ internal sealed partial class FunctionLowerer
         // 'a?.b' accesses only when 'a' has a value.
         if (expr.IsOptional) return LowerOptionalMember(expr);
 
+        if (BitsFieldOf(expr) is { } bits) return LowerBitsMember(expr, bits);
+
         var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
         var dest = _slots.NewTemp(fieldType);
         _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
@@ -5770,6 +5776,22 @@ internal sealed partial class FunctionLowerer
         var from = TypeOfExpr(expr.Operand);
         var to = TypeOfExpr(expr);
         var operand = LowerExpr(expr.Operand);
+
+        // a 'bits' value and its integer: the one field, read or made
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr.Operand))) is not null && from is IrStructType holding)
+        {
+            var raw = _slots.NewTemp(to);
+            _b.Emit(new LoadField(raw, operand, holding.Type, new FieldId(0), to, expr.Span));
+            return raw;
+        }
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr))) is not null && to is IrStructType wrapping)
+        {
+            var made = _slots.NewTemp(to);
+            _b.Emit(new NewObject(made, wrapping.Type, to, expr.Span));
+            _b.Emit(new StoreField(made, wrapping.Type, new FieldId(0), operand, expr.Span));
+            _fresh.Add(made);
+            return made;
+        }
 
         // 'x as int' for x: int is legal Lyric but yields no meaningful opcode. The lowering elides the
         // identity; the verifier rejects it.

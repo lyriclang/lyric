@@ -166,7 +166,11 @@ public sealed partial class TypeChecker
             {
                 var before = _de.Count;
                 var type = CheckMember(mem, scope, expected);
-                if (!type.IsError) RequireUnsafeUnionRead(mem);
+                if (!type.IsError)
+                {
+                    RequireUnsafeUnionRead(mem);
+                    RefuseOptionalBits(mem);
+                }
                 if (!_calleePosition.Contains(mem) && !type.IsError)
                     type = CheckMemberValue(mem, type, scope, expected);
                 // a local that hides a module or a prelude name, where the member is the hidden one's
@@ -740,6 +744,11 @@ public sealed partial class TypeChecker
             return target;
         }
 
+        // a 'bits' value and the integer it is stored in are one another's bits
+        if (BitsBacking(op) is { } stored && stored.Equals(target)
+            || BitsBacking(target) is { } into && into.Equals(op))
+            return target;
+
         // '*T' as '*mut T': no conversion, the program's word that the memory may be written.
         if (PointerTypes.Unlocks(op, target))
         {
@@ -1307,7 +1316,7 @@ public sealed partial class TypeChecker
     {
         var target = CheckExpr(w.Target, scope);
         if (target.IsError) { foreach (var f in w.Fields) CheckExpr(f.Value, scope); return LyrType.Error; }
-        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct || TypeFacts.SymbolOf(target) is { } held && IsUnion(held))
+        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct || TypeFacts.SymbolOf(target) is { } held && (IsUnion(held) || IsBits(held)))
         {
             foreach (var f in w.Fields) CheckExpr(f.Value, scope);
             return Report(w.Span, "LYR-SEM0116",
@@ -1545,6 +1554,7 @@ public sealed partial class TypeChecker
                 var given = prechecked is not null && prechecked.TryGetValue(field, out var early)
                     ? early : CheckExpr(field.Value, scope, ft);
                 CheckAssignable(field.Value, given, ft, field.Span);
+                CheckBitsValue(fs, field.Value);
             }
             else
             {
@@ -1553,7 +1563,9 @@ public sealed partial class TypeChecker
             }
         }
 
-        if (!IsUnion(ts))
+        // what a 'bits' value's text leaves out is zero bits
+        if (IsBits(ts)) { }
+        else if (!IsUnion(ts))
             ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
         else if (si.Fields.Length != 1)
             _de.Report("LYR-SEM0106", Severity.Error, si.Span,

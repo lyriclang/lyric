@@ -140,7 +140,7 @@ public sealed partial class TypeChecker
                 return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
                        + "it has no size and no fields";
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
-                return LayoutOf(s) == "C" || IsUnion(s) ? null
+                return LayoutOf(s) == "C" || IsUnion(s) || IsBits(s) ? null
                     : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";
             case GenericInstance { Definition: { Kind: TypeSymbolKind.Struct } d }:
                 return $"'{d.Name}' is generic, and '@Layout(C)' lays out one struct, not one per instance";
@@ -357,6 +357,7 @@ public sealed partial class TypeChecker
         };
         CheckShape(type, attribute);
         CheckUnion(type);
+        CheckBits(type);
         var layout = attribute.FirstOrDefault(a => a.Path is ["Layout"]);
         // a variant's integer is C's: only an enum C holds as one has it
         if ((layout is null || LayoutOf(type) is null) && type.Declaration is EnumDecl plain)

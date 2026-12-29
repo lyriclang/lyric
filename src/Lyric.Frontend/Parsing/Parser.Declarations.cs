@@ -305,6 +305,10 @@ public sealed partial class Parser
                 // 'union Number { … }': contextual, a word of the start of a declaration only
                 if (AtContextual("union") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
                     return WithAttributes(ParseStructOrClass(isPublic, start, isClass: false, isUnion: true), attributes);
+                // 'bits Control: uint32 { … }': a word of the start of a declaration only
+                if (AtContextual("bits") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
+                    && _buffer.Peek(2).TokenKind == TokenKind.Colon)
+                    return WithAttributes(ParseBits(isPublic, start), attributes);
                 if (AtContextual("type"))
                     return Attach(ParseTypeAlias(isPublic, isOpaque: false, start), attributes, "a type alias");
                 // 'extern "C" fn f(x: int): int = "abs";' — contextual like
@@ -851,6 +855,26 @@ public sealed partial class Parser
 
     // --- Structs / Classes (§3.2/§3.3) ---
 
+    /// <summary>Whether the fields being parsed are a <c>bits</c> type's, each with its bits.</summary>
+    private bool _inBits;
+
+    private Decl ParseBits(VisibilityWord isPublic, Span start)
+    {
+        _buffer.Advance(); // 'bits'
+        var name = ExpectNamed("LYR-PAR0026", "bits name");
+        _buffer.Advance(); // ':'
+        var backing = ParseType();
+        _inBits = true;
+        _buffer.Expect(TokenKind.LBrace, "LYR-PAR0017", "expected '{' to open type body");
+        var members = ParseTypeMembers();
+        var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close type body");
+        _inBits = false;
+        // a field is written through a place that may be written, as a union's is
+        return new StructDecl(isPublic, name.Name, [], [],
+            members.Select(m => m is FieldDecl f ? f with { IsVar = true } : m).ToArray(), Span.Union(start, close.Span))
+        { NameSpan = name.Span, Backing = backing };
+    }
+
     private Decl ParseStructOrClass(VisibilityWord isPublic, Span start, bool isClass, bool isUnion = false)
     {
         _buffer.Advance(); // 'struct' / 'class' / 'union'
@@ -955,9 +979,20 @@ public sealed partial class Parser
         var name = ExpectNamed("LYR-PAR0026", "field name");
         _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' after field name");
         var type = ParseType();
+        Expr? low = null, high = null;
+        if (_inBits)
+        {
+            if (AtContextual("at"))
+            {
+                _buffer.Advance();
+                low = ParseExpr(0);
+                if (low is RangeExpr { IsInclusive: true } range) (low, high) = (range.Low, range.High);
+            }
+            else _de.Report("LYR-PAR0031", Severity.Error, _buffer.Current.Span, "expected 'at' and the field's bits");
+        }
         Expr? def = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
-        return new FieldDecl(name.Name, type, def, Span.Union(start, def?.Span ?? type.Span))
-            { NameSpan = name.Span, IsVar = isVar, Visibility = visibility };
+        return new FieldDecl(name.Name, type, def, Span.Union(start, def?.Span ?? high?.Span ?? low?.Span ?? type.Span))
+            { NameSpan = name.Span, IsVar = isVar, Visibility = visibility, BitLow = low, BitHigh = high };
     }
 
     // --- Enums (§3.4) ---

@@ -251,6 +251,12 @@ public sealed record StaticBindingDecl(VisibilityWord Visibility, BindingStmt Bi
 
 public sealed record FieldDecl(string Name, TypeNode Type, Expr? Default, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The first bit of a field of a <c>bits</c> type, <c>at 3</c>, or of <c>at 1..=3</c>.</summary>
+    public Expr? BitLow { get; init; }
+
+    /// <summary>The last bit of <c>at 1..=3</c>.</summary>
+    public Expr? BitHigh { get; init; }
+
     public required Span NameSpan { get; init; }
 
     /// <summary>Since 2.1; the sema admits only <c>@Deprecated</c> on a member.</summary>
@@ -275,6 +281,10 @@ public sealed record StructDecl(VisibilityWord Visibility, string Name, GenericP
 
     /// <summary>A <c>union</c>: its fields share one storage, laid out as C's union.</summary>
     public bool IsUnion { get; init; }
+
+    /// <summary>The integer a <c>bits Name: uint32 { … }</c> is stored in; its fields are ranges of
+    /// that integer's bits.</summary>
+    public TypeNode? Backing { get; init; }
 
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are

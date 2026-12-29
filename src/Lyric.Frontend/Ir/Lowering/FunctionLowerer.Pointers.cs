@@ -89,18 +89,24 @@ internal sealed partial class FunctionLowerer
         return value;
     }
 
-    private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolvePointeeField(MemberExpr expr)
+    /// <summary>The value a field read or written through a pointer stands in.</summary>
+    private (TempId Object, TypeId Type) PointeeObject(MemberExpr expr)
     {
         PointerTypes.TryRead(SubstituteType(_types.TypeOf(expr.Target)), out var pointee, out _);
         _instances.CheckInCMemory($"p.{expr.Member}", pointee, expr.Span);
         if (LowerType(pointee, expr.Span) is not IrStructType held)
             throw Bug($"a field through a pointer to no struct, for {expr.Span}");
         var (place, _) = PlaceAtPointer(expr.Target, null, held, expr.Span);
-        var obj = LoadFrom(place, held, expr.Span);
-        var layout = _typeTable.Defs[held.Type.Value];
+        return (LoadFrom(place, held, expr.Span), held.Type);
+    }
+
+    private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolvePointeeField(MemberExpr expr)
+    {
+        var (obj, type) = PointeeObject(expr);
+        var layout = _typeTable.Defs[type.Value];
         var index = Array.IndexOf(layout.FieldNames, expr.Member);
         if (index < 0) throw Bug($"no field '{expr.Member}' through a pointer, for {expr.Span}");
-        return (obj, held.Type, new FieldId(index), layout.FieldTypes[index]);
+        return (obj, type, new FieldId(index), layout.FieldTypes[index]);
     }
 
     /// <summary><c>p[i] = v</c> and <c>p[i] += v</c>: the place found once.</summary>

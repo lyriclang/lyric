@@ -84,6 +84,7 @@ public class UnionTests
     [InlineData("fn f(): void { let w = U { }; }", "LYR-SEM0106]: initializer for 'union U' writes 0 fields")]
     [InlineData("fn f(): void { let u = U { i = 1 }; let v = u with { i = 2 }; }", "LYR-SEM0116]")]
     [InlineData("fn f(): void { let u = U { i = 1 }; let e = u == u; }", "LYR-SEM0059]")]
+    [InlineData("fn f(u: U): void { match (u) { U { i = 1 } => {}, _ => {} } }", "LYR-SEM0031]: 'U' is no struct")]
     [InlineData("union G<T> { x: int }", "LYR-SEM0099]: 'union G' is generic")]
     [InlineData("union S { s: string }", "LYR-SEM0099]: 'union S' holds no 'string'")]
     [InlineData("union E { }", "LYR-SEM0099]: 'union E' has no field")]

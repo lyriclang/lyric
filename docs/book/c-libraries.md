@@ -147,6 +147,46 @@ which field was written last. The fields are what C holds — numbers, `bool`, `
 structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
 has no `==`, no rendering and no interfaces, and is not evaluated at compile time.
 
+### Bit fields
+
+`bits` names ranges of the bits of one unsigned integer, the way a register or a flags word is described.
+
+```lyric
+import std.io { println };
+
+enum Speed { Slow, Fast, Turbo }
+
+bits Control: uint32 {
+    ready: bool at 0,
+    mode: uint8 at 1..=3,
+    speed: ?Speed at 4..=5,
+    offset: int8 at 8..=11,
+}
+
+fn main(): void {
+    var control = Control { ready = true, mode = 3u8, offset = -2i8 };
+    println(f"{control as uint32}");
+    control.mode += 1u8;
+    control.speed = Speed.Turbo;
+    println(f"{control.mode} {control.offset} {control as uint32}");
+}
+```
+
+```output
+3591
+4 -2 3625
+```
+
+A field is a `bool` of one bit, an integer of as many bits as its range has — a signed one carries its sign — or an
+enum whose variants carry nothing. A variant's bits are the integer it has (`= 2`), else its position. Where not
+every pattern of the range names a variant, the field is `?E`, and `null` is what the others read as. Bit ranges do
+not overlap, and the compiler computes the shifts itself, so the layout is the same on every target.
+
+An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
+does not fit is refused where it is written as a literal, and panics where it is computed. `as` gives the integer
+and takes one back. A field has no address, a value has no `==`, and `bits`, `at` stay names elsewhere. A `bits`
+value crosses into C as a struct of its one integer.
+
 ### Enums and `CEnum`
 
 An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width

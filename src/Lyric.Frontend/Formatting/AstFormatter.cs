@@ -421,9 +421,11 @@ public sealed class AstFormatter
     {
         ImportDecl d => ImportDoc(d),
         FunctionDecl d => FunctionDoc(d),
-        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, d.IsUnion ? "union" : "struct", d.Name,
+        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility,
+            d.Backing is not null ? "bits" : d.IsUnion ? "union" : "struct",
+            d.Backing is NamedType { Path: var backing } ? $"{d.Name}: {string.Join('.', backing)}" : d.Name,
             d.Generics, d.Interfaces,
-            d.IsUnion ? d.Members.Select(m => m is FieldDecl f ? f with { IsVar = false } : m).ToArray() : d.Members,
+            d.IsUnion || d.Backing is not null ? d.Members.Select(m => m is FieldDecl f ? f with { IsVar = false } : m).ToArray() : d.Members,
             d.Span, d.Delegates, d.InterfacesBracketed),
         ClassDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, "class", d.Name,
             d.Generics, d.Interfaces, d.Members, d.Span, d.Delegates, d.InterfacesBracketed),
@@ -639,6 +641,16 @@ public sealed class AstFormatter
     private Doc FieldDoc(FieldDecl decl)
     {
         var parts = new List<Doc> { Attributes(decl.Attributes), Pub(decl.Visibility), Doc.From($"{(decl.IsVar ? "var " : "")}{decl.Name}: "), TypeDoc(decl.Type) };
+        if (decl.BitLow is { } low)
+        {
+            parts.Add(Doc.From(" at "));
+            parts.Add(ExprDoc(low, Assign));
+            if (decl.BitHigh is { } high)
+            {
+                parts.Add(Doc.From("..="));
+                parts.Add(ExprDoc(high, Assign));
+            }
+        }
         if (decl.Default is { } fallback)
         {
             parts.Add(Doc.From(" = "));
