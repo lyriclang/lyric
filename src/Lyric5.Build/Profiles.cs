@@ -8,7 +8,7 @@ namespace Lyric5.Build;
 /// <c>null</c> where it sets none — and, for a profile of the manifest's own, the one it inherits
 /// from.</summary>
 public sealed record ProfileSpec(string Name, string? Inherits, int? Opt, bool? DebugInfo, bool? Lto,
-    bool? DenyWarnings, bool? OverflowChecks, bool? FastMath, Collector? Gc, RuntimeLinkage? Runtime, int Line);
+    bool? DenyWarnings, bool? OverflowChecks, bool? FastMath, Collector? Gc, RuntimeLinkage? Runtime, string? TargetCpu, int Line);
 
 /// <summary>
 /// The profiles of a program: the four built in, changed by the root
@@ -40,7 +40,7 @@ public static partial class Profiles
     }
 
     /// <summary>The fields a profile table may set.</summary>
-    public static readonly string[] Fields = ["opt", "debugInfo", "lto", "denyWarnings", "overflowChecks", "fastMath", "gc", "runtime"];
+    public static readonly string[] Fields = ["opt", "debugInfo", "lto", "denyWarnings", "overflowChecks", "fastMath", "gc", "runtime", "targetCpu"];
 
     /// <summary>The profile named <paramref name="name"/>: built in, or the manifest's.</summary>
     /// <exception cref="ArgumentException">No profile has that name.</exception>
@@ -64,6 +64,7 @@ public static partial class Profiles
             FastMath = spec.FastMath ?? over.FastMath,
             Gc = spec.Gc ?? over.Gc,
             Runtime = spec.Runtime ?? over.Runtime,
+            TargetCpu = spec.TargetCpu ?? over.TargetCpu,
         };
     }
 
@@ -123,6 +124,13 @@ public static partial class Profiles
                         $"'runtime' of [profile.{name}] is \"static\" or \"shared\""),
                 };
             }
+            string? cpu = null;
+            if (table.TryGet("targetCpu", out var named2))
+            {
+                cpu = named2 is string word && TargetCpus.All.Contains(word) ? word
+                    : throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "targetCpu"),
+                        $"'targetCpu' of [profile.{name}] is {string.Join(", ", TargetCpus.All.Take(TargetCpus.All.Count - 1).Select(v => $"\"{v}\""))} or \"{TargetCpus.All[^1]}\"");
+            }
             string? inherits = null;
             if (table.TryGet("inherits", out var parent))
                 inherits = parent as string
@@ -134,7 +142,7 @@ public static partial class Profiles
                 throw Manifest.FailAt("LYR-PKG0002", file, Manifest.TableSpan(table),
                     $"[profile.{name}] is the manifest's own and inherits from a profile: inherits = \"release\"");
             specs[name] = new ProfileSpec(name, inherits, opt, Flag("debugInfo"), Flag("lto"), Flag("denyWarnings"),
-                Flag("overflowChecks"), Flag("fastMath"), gc, runtime, table.Line);
+                Flag("overflowChecks"), Flag("fastMath"), gc, runtime, cpu, table.Line);
         }
         // Every chain ends in a built-in profile.
         foreach (var spec in specs.Values.Where(s => s.Inherits is not null))

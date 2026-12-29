@@ -33,6 +33,10 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     /// <summary>The runtime linkage mode: statically archived <c>liblyr.a</c> or dynamically linked <c>liblyric</c>.</summary>
     public RuntimeLinkage Runtime { get; init; } = RuntimeLinkage.Static;
 
+    /// <summary>The CPU the build may assume (<see cref="TargetCpus"/>): the program's C units, the
+    /// packages' and the runtime's are compiled for it. The baseline unless named.</summary>
+    public string TargetCpu { get; init; } = TargetCpus.Baseline;
+
     /// <summary>What a library's build adds to every unit, the runtime's among them: code a library
     /// may be loaded anywhere with, and for a shared library every symbol hidden but its API's
     /// (<c>lyric build --lib</c>). Empty for a program.</summary>

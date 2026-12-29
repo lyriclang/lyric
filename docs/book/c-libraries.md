@@ -318,7 +318,7 @@ include = ["@raylib/src"]
 A program and its C are compiled for the baseline CPU of the target, so what is built on a new
 machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
 itself — `__attribute__((target("avx2")))` on the function that uses them, after a check at run
-time that the processor has them.
+time that the processor has them. A package that may assume them builds with [`targetCpu`](getting-started.md#the-cpu-a-build-may-assume), which compiles this C for that CPU too.
 
 ## Bindings from headers (`lyric bindgen`)
 

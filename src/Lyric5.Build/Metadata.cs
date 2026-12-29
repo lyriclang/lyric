@@ -77,6 +77,7 @@ public static class Metadata
                 json.WriteBoolean("overflowChecks", profile.OverflowChecks);
                 json.WriteBoolean("fastMath", profile.FastMath);
                 json.WriteString("gc", profile.Gc.Name());
+                json.WriteString("targetCpu", profile.TargetCpu);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

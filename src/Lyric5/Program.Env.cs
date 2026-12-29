@@ -96,6 +96,7 @@ public static partial class Program
         Field("denyWarnings", "--deny-warnings", p => Bool(p.DenyWarnings));
         Field("overflowChecks", "--overflow-checks", p => Bool(p.OverflowChecks));
         Field("fastMath", "--fast-math", p => Bool(p.FastMath));
+        Field("targetCpu", "--target-cpu", p => p.TargetCpu);
 
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }

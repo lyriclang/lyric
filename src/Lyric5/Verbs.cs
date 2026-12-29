@@ -60,6 +60,7 @@ internal static class Verbs
         new("--deny-warnings", null, "every warning an error", Negatable: true),
         new("--overflow-checks", null, "integer overflow panics", Negatable: true),
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
+        new("--target-cpu", "<cpu>", "the CPU the build may assume: baseline, x86-64-v2, x86-64-v3, x86-64-v4 or native"),
     ];
 
     private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Timings, Quiet];

@@ -144,6 +144,7 @@ public static class BuildStatus
         details.Add(profile.OverflowChecks ? "checked" : "wrapping");
         if (profile.Lto) details.Add("lto");
         if (profile.FastMath) details.Add("fast math");
+        if (profile.TargetCpu != TargetCpus.Baseline) details.Add($"cpu {profile.TargetCpu}");
         if (profile.Gc == Collector.Boehm) details.Add("boehm gc");
         if (profile.Runtime == RuntimeLinkage.Shared) details.Add("shared runtime");
         if (profile.DenyWarnings) details.Add("deny warnings");
