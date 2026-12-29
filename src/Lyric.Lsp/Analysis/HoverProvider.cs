@@ -249,7 +249,14 @@ public static class HoverProvider
         generics.Length == 0 ? "" : $"<{string.Join(", ", generics.Select(g => g.Name))}>";
 
     private static string Keyword(TypeSymbol type) =>
-        type.Declaration is StructDecl { IsUnion: true } ? "union" : Keyword(type.Kind);
+        type.Declaration switch
+        {
+            StructDecl { IsUnion: true } => "union",
+            StructDecl { Backing: not null } => "bits",
+            // a C type of which only the name is known
+            StructDecl { OpaqueIn: not null } => "type",
+            _ => Keyword(type.Kind),
+        };
 
     private static string Keyword(TypeSymbolKind kind) => kind switch
     {
