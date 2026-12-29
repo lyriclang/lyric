@@ -6,8 +6,9 @@
 //! `math.pi as float32` gives the narrow width. What describes a number type itself stands at
 //! that type: `float.epsilon`, `int.max`, `x.isNan()`.
 //!
-//! The floating-point functions compute in `float` and round a `float32` result once, at the
-//! end; they give the same bits on every tier-1 target.
+//! [sqrt], [abs], [fma], [min], [max], [floor], [ceil], [round] and [trunc] are built in and
+//! work in the argument's own width. The other floating-point functions compute in `float` and
+//! round a `float32` result once, at the end. All give the same bits on every tier-1 target.
 //!
 //! # Examples
 //!
@@ -40,6 +41,17 @@ import std.core {
     countTrailingZeros,
     countOnes,
     rotateBitsLeft,
+    floatMin,
+    floatMax,
+    floatFma,
+    floatAbs,
+    floatSqrt,
+    floatFloor,
+    floatCeil,
+    floatRound,
+    floatTrunc,
+    hasConformance,
+    MachineFloat,
 };
 
 /// π, a half turn in radians.
@@ -53,16 +65,30 @@ pub let tau: float = 6.283185307179586;
 
 /// Returns the lesser of `a` and `b`.
 ///
-/// Returns `a` when the two are equal, and when they are unordered (a NaN).
+/// For `float` and `float32`: NaN when either is NaN, and `-0.0` is less than `0.0`, whichever
+/// side each stands on. A profile with `fastMath` does not guarantee these two promises.
+///
+/// For any other type: `a` when the two are equal, and when they are unordered.
 pub fn min<T :: [Ordered]>(a: T, b: T): T {
-    return if (b < a) b else a;
+    comptime if (hasConformance<T, MachineFloat>()) {
+        return floatMin(a, b);
+    } else {
+        return if (b < a) b else a;
+    }
 }
 
 /// Returns the greater of `a` and `b`.
 ///
-/// Returns `a` when the two are equal, and when they are unordered (a NaN).
+/// For `float` and `float32`: NaN when either is NaN, and `0.0` is greater than `-0.0`, whichever
+/// side each stands on. A profile with `fastMath` does not guarantee these two promises.
+///
+/// For any other type: `a` when the two are equal, and when they are unordered.
 pub fn max<T :: [Ordered]>(a: T, b: T): T {
-    return if (b > a) b else a;
+    comptime if (hasConformance<T, MachineFloat>()) {
+        return floatMax(a, b);
+    } else {
+        return if (b > a) b else a;
+    }
 }
 
 /// Returns the greatest common divisor of `a` and `b`, never negative.
@@ -110,33 +136,46 @@ pub fn lerp<T :: [Float]>(a: T, b: T, t: T): T {
     return b - (b - a) * (T.one - t);
 }
 
-// The elementary functions: computed in `float` by C's libm, a `float32` rounded once, at the
-// end.
+// The operations the hardware has: built in, one for each width.
 /// Returns the greatest integral value not above `x`.
 pub fn floor<T :: [Float]>(x: T): T {
-    return asTypeOf(libmFloor(asTypeOf(x, 0.0)), x);
+    return floatFloor(x);
 }
 
 /// Returns the least integral value not below `x`.
 pub fn ceil<T :: [Float]>(x: T): T {
-    return asTypeOf(libmCeil(asTypeOf(x, 0.0)), x);
+    return floatCeil(x);
 }
 
 /// Returns the integral value nearest to `x`, rounding halves away from zero.
 pub fn round<T :: [Float]>(x: T): T {
-    return asTypeOf(libmRound(asTypeOf(x, 0.0)), x);
+    return floatRound(x);
 }
 
 /// Returns the integral part of `x`, rounding toward zero.
 pub fn trunc<T :: [Float]>(x: T): T {
-    return asTypeOf(libmTrunc(asTypeOf(x, 0.0)), x);
+    return floatTrunc(x);
 }
 
 /// Returns the square root of `x`; NaN below zero.
 pub fn sqrt<T :: [Float]>(x: T): T {
-    return asTypeOf(libmSqrt(asTypeOf(x, 0.0)), x);
+    return floatSqrt(x);
 }
 
+/// Returns `a * b + c`, rounded once.
+///
+/// The result is the exact product plus `c`, rounded to the nearest value of the type: for
+/// `float32` to the nearest `float32`, not by way of `float`. A NaN result is `float.nan`.
+///
+/// Every target gives the same bits. Where the processor the program is built for has no fused
+/// multiply-add — the default for x86-64 — the result is computed in software, which is many
+/// times slower than `a * b + c`.
+pub fn fma<T :: [Float]>(a: T, b: T, c: T): T {
+    return floatFma(a, b, c);
+}
+
+// The other elementary functions: computed in `float` by the runtime's libm, a `float32` rounded
+// once, at the end.
 /// Returns the cube root of `x`.
 pub fn cbrt<T :: [Float]>(x: T): T {
     return asTypeOf(libmCbrt(asTypeOf(x, 0.0)), x);
@@ -227,10 +266,14 @@ pub fn hypot<T :: [Float]>(x: T, y: T): T {
 ///
 /// For a signed integer type's `min`, whose magnitude the type cannot hold.
 pub fn abs<T :: [Signed]>(x: T): T {
-    if (x < T.zero) {
-        return -x;
+    comptime if (hasConformance<T, MachineFloat>()) {
+        return floatAbs(x);
+    } else {
+        if (x < T.zero) {
+            return -x;
+        }
+        return x;
     }
-    return if (x == T.zero) T.zero else x;
 }
 
 /// Returns the sign of `x`: `-1`, `0` or `1` as a value of its type.
@@ -250,14 +293,8 @@ pub fn signum<T :: [Signed]>(x: T): T {
 }
 
 // libm's functions, in double.
-// The ones every libm computes exactly stay the system's; the rest are musl's, carried by the
-// runtime under its prefix (runtime/third_party/musl-math), so a program
-// computes the same bits on every tier-1 target and `comptime` the same bits as the program.
-extern "C" fn libmFloor(x: float): float = "floor";
-extern "C" fn libmCeil(x: float): float = "ceil";
-extern "C" fn libmRound(x: float): float = "round";
-extern "C" fn libmTrunc(x: float): float = "trunc";
-extern "C" fn libmSqrt(x: float): float = "sqrt";
+// They are musl's, carried by the runtime under its prefix (runtime/third_party/musl-math), so a
+// program computes the same bits on every tier-1 target and `comptime` the same bits as the program.
 extern "C" fn libmCbrt(x: float): float = "lyr_cbrt";
 extern "C" fn libmExp(x: float): float = "lyr_exp";
 extern "C" fn libmLn(x: float): float = "lyr_log";
