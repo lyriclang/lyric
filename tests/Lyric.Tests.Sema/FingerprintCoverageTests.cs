@@ -48,7 +48,7 @@ public class FingerprintCoverageTests
         "InterfaceDecl.Attributes", "InterfaceDecl.Generics", "InterfaceDecl.Interfaces", "InterfaceDecl.IsSealed", "InterfaceDecl.Members", "InterfaceDecl.Name",
         "InterfaceDecl.Statics", "InterfaceDecl.Types", "InterfaceDecl.Visibility",
         "Module.Attributes", "Module.Declarations",
-        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner",
+        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
         "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
         "StaticBindingDecl.Attributes", "StaticBindingDecl.Binding", "StaticBindingDecl.Name", "StaticBindingDecl.Visibility",
         "StructDecl.Attributes", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.Members", "StructDecl.Name", "StructDecl.Visibility",
@@ -59,6 +59,7 @@ public class FingerprintCoverageTests
     /// <summary>Not in the text, and why.</summary>
     private static readonly Dictionary<string, string> NotWritten = new()
     {
+        ["Module.NamesPointers"] = "follows from the pointer types the declarations write",
         ["AssociatedTypeDecl.BoundsBracketed"] = "how the source wrote a list, for the formatter",
         ["ClassDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["EnumDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",

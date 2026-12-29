@@ -309,13 +309,15 @@ public static class TypeFacts
 
     /// <summary>Would this type, written bare before a suffix — '[]', '[3]' — take the suffix
     /// for itself? An optional, a function type, and whatever ends in a set.</summary>
-    private static bool TakesTheSuffix(LyrType type) => type is Optional or FnType || EndsInASet(type);
+    private static bool TakesTheSuffix(LyrType type) =>
+        type is Optional or FnType || PointerTypes.TryRead(type, out _, out _) || EndsInASet(type);
 
     /// <summary>Does the type's text end in a thrown set — its own, or, a '?' in front, that of
     /// what it is the optional of?</summary>
     private static bool EndsInASet(LyrType type) => type switch
     {
         Optional optional => EndsInASet(optional.Inner),
+        GenericInstance { Arguments: [var pointee] } pointer when PointerTypes.IsPointer(pointer.Definition) => EndsInASet(pointee),
         FnType { Throws.Length: > 0 } or GenericInstance { Throws: not null } or CoroutineOf { Throws.Length: > 0 } => true,
         _ => false,
     };
@@ -325,6 +327,7 @@ public static class TypeFacts
     private static bool CouldTakeASet(LyrType type) => type switch
     {
         Optional optional => CouldTakeASet(optional.Inner),
+        GenericInstance { Arguments: [var pointee] } pointer when PointerTypes.IsPointer(pointer.Definition) => CouldTakeASet(pointee),
         FnType or CoroutineOf => true,
         GenericInstance { Definition: { Name: "Task", Home.FullName: "std.task" } } => true,
         _ => false,
@@ -368,6 +371,8 @@ public static class TypeFacts
             };
             case NamedRef n: return name(n.Symbol);
             case TypeParamType tp: return tp.Param.Name;
+            case GenericInstance { Arguments: [var pointee] } pointer when PointerTypes.IsPointer(pointer.Definition):
+                return (pointer.Definition.Name == "Ptr" ? "*mut " : "*") + Render(pointee, name);
             case GenericInstance gi:
                 var fixations = gi.Fixations is { Length: > 0 } fs ? fs.Select(f => $"{f.Member.Name} = {Render(f.Type, name)}") : [];
                 return name(gi.Definition) + "<" + string.Join(", ", gi.Arguments.Select(a => Render(a, name)).Concat(fixations)) + ">"

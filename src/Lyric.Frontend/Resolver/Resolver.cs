@@ -1363,6 +1363,7 @@ public sealed class Resolver
                 foreach (var a in n.TypeArguments) BindType(a, scope);
                 break;
             case NullableType nn: BindType(nn.Inner, scope); break;
+            case PointerType pointer: BindType(pointer.Inner, scope); break;
             case ThrowingType th:
                 BindType(th.Inner, scope);
                 foreach (var t in th.Thrown) BindType(t, scope);

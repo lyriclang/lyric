@@ -681,6 +681,8 @@ public sealed partial class TypeChecker
     private LyrType CheckCall(CallExpr call, SymbolTable scope, LyrType? expected = null)
     {
         call = MeantAsNamed(call, scope);
+        foreach (var argument in call.Arguments)
+            if (argument is UnaryExpr { Operator: UnaryOp.Place }) _argumentMarks.Add(argument);
         var type = CheckCallAsMeant(call, scope, expected);
         foreach (var argument in call.Arguments)
             if (_assigningArguments.Remove(argument, out var assigns)) _de.Report(assigns);
@@ -971,8 +973,9 @@ public sealed partial class TypeChecker
 
         for (var i = 0; i < args.Length; i++)
             if (args[i] is { } given && given is not LambdaExpr && !asTarget[i] && !asNumericLiteral[i])
-                argTypes[i] = given is UnaryExpr { Operator: UnaryOp.Place } mark && fn.PlaceAt(i)
-                    ? CheckPlaceArgument(mark, scope)
+                argTypes[i] = given is UnaryExpr { Operator: UnaryOp.Place } mark
+                    ? fn.PlaceAt(i) ? CheckPlaceArgument(mark, scope)
+                    : CheckMarked(mark, scope, fn, decl, i, ConcreteExpectation(expecting, decl, i, Spreads(call, given)))
                     : CheckExpr(given, scope, ConcreteExpectation(expecting, decl, i, Spreads(call, given)));
 
         // Phase B: type arguments from the eagerly typed arguments.
@@ -1331,6 +1334,16 @@ public sealed partial class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
+                // an array or a view where a C function takes a pointer: its first element's
+                // address, for the call
+                if ((decl?.Extern is { Abi: "C" } || fn.IsC) && argTypes[i] is { IsError: false } viewed
+                    && ViewForPointer(a, viewed, fn.Parameters[i]))
+                    continue;
+                // an address handed to C is good for the call; one handed to Lyric is the
+                // program's word that nothing keeps it too long
+                if (a is UnaryExpr { Operator: UnaryOp.Place } && _result.IsAddress(a)
+                    && !(decl?.Extern is { Abi: "C" } || fn.IsC))
+                    AddressInUnsafe(a.Span);
                 var p = ps is not null && i < ps.Length ? ps[i] : null;
                 CheckAssignable(a, argTypes[i]!, fn.Parameters[i], a.Span, p?.Name, p?.Type.Span);
                 continue;

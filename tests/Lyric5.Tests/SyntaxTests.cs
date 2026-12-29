@@ -177,6 +177,16 @@ public class SyntaxTests
         Assert.Equal("while (x < 3) {\n    x++;\n}", bridge.SourceOfStatements(array, new IrArrayType(type)));
     }
 
+    [Theory]
+    [InlineData("fn f(p: *int32): void {}")]
+    [InlineData("fn f(p: ?*mut uint8, q: *mut *int, r: *uint8[4], s: (*uint8)[4]): void {}")]
+    public void A_raw_pointer_type_survives_the_round_trip(string text)
+    {
+        var (before, after) = RoundTrip(Parse("pointer.lyr", text).Declarations[0]);
+        Assert.Equal(before, after);
+        Assert.Contains("*", after);
+    }
+
     [Fact]
     public void A_text_that_is_no_syntax_is_a_panic()
     {

@@ -815,10 +815,10 @@ internal sealed partial class TypeTable
         }
     }
 
-    /// <summary>Whether <paramref name="symbol"/> is std.ffi's <c>Ptr</c> or <c>CStr</c>.</summary>
+    /// <summary>Whether <paramref name="symbol"/> is one of std.ffi's pointers or <c>CStr</c>.</summary>
     private bool IsAddressType(TypeSymbol symbol) =>
         Compilation?.FindModule(["std", "ffi"])?.Members is { } ffi
-        && (ReferenceEquals(ffi.LookupLocal("Ptr"), symbol) || ReferenceEquals(ffi.LookupLocal("CStr"), symbol));
+        && (PointerTypes.IsPointer(symbol) || ReferenceEquals(ffi.LookupLocal("CStr"), symbol));
 
     /// <summary>
     /// An enum becomes ONE enum entry plus ONE LAYOUT ENTRY PER VARIANT. Slot 0 of every variant is its
@@ -1081,6 +1081,7 @@ internal sealed partial class TypeTable
         NamedType named => named.TypeArguments.Any(MentionsAssociated),
         ArrayType array => MentionsAssociated(array.Element),
         NullableType option => MentionsAssociated(option.Inner),
+        PointerType pointer => MentionsAssociated(pointer.Inner),
         AST.TupleType tuple => tuple.Elements.Any(MentionsAssociated),
         FunctionType fn => fn.Parameters.Any(MentionsAssociated) || MentionsAssociated(fn.ReturnType),
         _ => false,
@@ -1260,6 +1261,9 @@ internal sealed partial class TypeTable
         if (node is NullableType option)
             return new IrOptionalType(ValueOf(Lower(option.Inner, option.Inner.Span)));
 
+        if (node is PointerType pointer)
+            return InstanceType(PointerOf(pointer, span, null), span);
+
         // 'Coroutine<int> throws E' is the same coroutine at runtime. What may come out of a pull
         // is a question the compiler answers and the machine never asks: the frame, its state and
         // its resume protocol are identical, and an exception leaves it the way it leaves any
@@ -1375,6 +1379,13 @@ internal sealed partial class TypeTable
                   + "name that means a type parameter no substitution bound"
                 : "a type this lowering cannot resolve", node.Span);
     }
+
+    /// <summary>The library's struct a written pointer type stands for, at what it points at.</summary>
+    private GenericInstance PointerOf(PointerType written, Core.Span span, SymbolTable? fallbackScope) =>
+        new(PointerTypes.Definition(Compilation!, written.Mutable)
+                ?? throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
+                    "a pointer type needs the standard library's 'std.ffi'", written.Span),
+            [Resolve(written.Inner, span, fallbackScope)]);
 
     /// <summary>The IR type of an instance: a reference, a value, an enum or an interface, depending on
     /// what the definition is.</summary>
@@ -1645,6 +1656,7 @@ internal sealed partial class TypeTable
         if (node is ArrayType { Length: { } n } inline) return new InlineArrayOf(Resolve(inline.Element, span, fallbackScope), n);
         if (node is ArrayType array) return new ArrayOf(Resolve(array.Element, span, fallbackScope));
         if (node is NullableType option) return new Optional(Resolve(option.Inner, span, fallbackScope));
+        if (node is PointerType pointer) return PointerOf(pointer, span, fallbackScope);
         if (node is ThrowingType throwing) return Resolve(throwing.Inner, span, fallbackScope);
 
         // A tuple as a type argument: 'Iterator<(int, T)>'. That is the signature of 'enumerate' and

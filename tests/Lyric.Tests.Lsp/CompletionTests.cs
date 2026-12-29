@@ -60,6 +60,21 @@ public sealed class CompletionTests
     }
 
     [Fact]
+    public void A_pointer_offers_its_own_members_and_the_fields_it_points_at()
+    {
+        var labels = Labels(
+            "@Layout(C)\nstruct Point { x: int, y: int }\n"
+            + "extern \"C\" fn origin(): *Point;\n"
+            + "fn main(): int {\n    let p = origin();\n    return p.$;\n}\n");
+
+        Assert.Contains("x", labels);
+        Assert.Contains("y", labels);
+        Assert.Contains("offset", labels);
+        Assert.DoesNotContain("write", labels);
+        Assert.DoesNotContain("raw", labels);
+    }
+
+    [Fact]
     public void An_instance_method_is_offered()
     {
         var labels = Labels(

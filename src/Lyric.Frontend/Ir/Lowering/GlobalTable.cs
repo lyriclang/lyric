@@ -36,6 +36,9 @@ internal sealed class GlobalTable
 
     public bool IsEmpty => _defs.Count == 0;
 
+    /// <summary>The module bindings a program takes the address of.</summary>
+    private readonly HashSet<GlobalSymbol> _addressed = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Collects all globals of a compilation. Runs BEFORE the function lowering: a function body may
     /// read a global that stands later in the source.
@@ -44,6 +47,14 @@ internal sealed class GlobalTable
     /// no slot and no initializer.</param>
     public void Collect(Compilation compilation, TypeResult types, TypeTable typeTable, Func<Decl, bool>? built = null)
     {
+        foreach (var mark in types.AddressMarks)
+        {
+            if (mark is not UnaryExpr { Operand: var operand }) continue;
+            var named = types.RefOf(operand);
+            if (named is ImportBindingSymbol { Target: var imported }) named = imported;
+            if (named is GlobalSymbol global) _addressed.Add(global);
+        }
+
         foreach (var module in compilation.InitializationOrder())
         {
             // Native modules are NOT skipped. "They only declare signatures" holds for bodyless 'fn',
@@ -183,8 +194,8 @@ internal sealed class GlobalTable
             AddConstant(symbol, binding, module, name, types, typeTable);
             return;
         }
-        // a 'var' is written, so it is a slot
-        if (binding.IsMutable)
+        // a 'var' is written, and one whose address is taken has to lie somewhere: both a slot
+        if (binding.IsMutable || _addressed.Contains(symbol))
         {
             Add(symbol, binding, module, name, types, typeTable);
             return;

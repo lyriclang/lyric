@@ -758,6 +758,12 @@ public sealed partial class TypeChecker
             case TupleOf pt when arg is TupleOf at && pt.Elements.Length == at.Elements.Length:
                 for (var i = 0; i < pt.Elements.Length; i++) UnifyInfer(pt.Elements[i], at.Elements[i], map, argSpan);
                 break;
+            // '*mut int' where '*T' is asked binds 'T' with 'int', as the coercion will read it.
+            // Where '*void' is asked nothing is left to bind.
+            case GenericInstance pp when PointerTypes.TryRead(pp, out var wantedPointee, out _)
+                && PointerTypes.TryRead(arg, out var givenPointee, out _):
+                UnifyInfer(wantedPointee, givenPointee, map, argSpan);
+                break;
             case GenericInstance pg when arg is GenericInstance ag
                 && ReferenceEquals(pg.Definition, ag.Definition) && pg.Arguments.Length == ag.Arguments.Length:
                 for (var i = 0; i < pg.Arguments.Length; i++) UnifyInfer(pg.Arguments[i], ag.Arguments[i], map, argSpan);

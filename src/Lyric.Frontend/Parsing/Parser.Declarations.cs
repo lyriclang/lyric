@@ -79,6 +79,7 @@ public sealed partial class Parser
         return new Module(header, decls.ToArray(), Span.Union(start, end))
         {
             Attributes = moduleAttributes,
+            NamesPointers = _namesPointers,
             MayHoldConstants = _readConst,
             MayNameLengths = _readNamedLength,
         };

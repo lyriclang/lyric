@@ -212,6 +212,7 @@ public sealed class SemaRules
                 foreach (var a in n.TypeArguments) Names(a, level, what);
                 break;
             case NullableType o: Names(o.Inner, level, what); break;
+            case PointerType pointer: Names(pointer.Inner, level, what); break;
             case FieldTypeByInfo byInfo: Names(byInfo.Owner, level, what); break;
             case ThrowingType t:
                 Names(t.Inner, level, what);
@@ -624,6 +625,8 @@ public sealed class SemaRules
 
     private void WalkExpr(Expr expr)
     {
+        if (expr is CallExpr made)
+            foreach (var argument in made.Arguments) CheckViewArgument(argument);
         switch (expr)
         {
             case AssignExpr a:
@@ -663,6 +666,11 @@ public sealed class SemaRules
 
             // '&x' hands the call a place it may write (03 §2.3a): the rule of a write. A mark the
             // checker refused — no place parameter takes it — has the error type and one message.
+            case UnaryExpr { Operator: UnaryOp.Place } address when _types.IsAddress(address):
+                CheckAddress(address);
+                WalkExpr(address.Operand);
+                return;
+
             case UnaryExpr { Operator: UnaryOp.Place } place:
                 if (!_types.TypeOf(place).IsError && WhyNotAPlaceArgument(place.Operand) is { } why)
                     _de.Report("LYR-SEM0156", Severity.Error, place.Operand.Span,
@@ -846,6 +854,24 @@ public sealed class SemaRules
             case MemberExpr { IsOptional: true }:
                 return "'?.' reads a value that may be absent and does not assign through it; narrow first";
 
+            // 'p.x' through a pointer: the pointer is a reference, which starts the chain anew.
+            case MemberExpr through when _types.IsPointeeField(through):
+            {
+                if (WhyNotWrittenThrough(through.Target) is { } readOnly) return readOnly;
+                PointerTypes.TryRead(_types.TypeOf(through.Target), out var pointee, out _);
+                return TypeFacts.SymbolOf(pointee)?.Members.LookupLocal(through.Member)
+                    is FieldSymbol { Declaration: FieldDecl { IsVar: false } }
+                    ? $"field '{through.Member}' of '{TypeFacts.Display(pointee)}' is not declared 'var'"
+                    : null;
+            }
+
+            // 'p.offset = v' where the pointer has a method of the name: the field is behind it
+            case MemberExpr behind when _types.RefOf(behind) is FunctionSymbol
+                                        && PointerTypes.TryRead(_types.TypeOf(behind.Target), out var pointedAt, out _)
+                                        && TypeFacts.SymbolOf(pointedAt)?.Members.LookupLocal(behind.Member) is FieldSymbol:
+                return $"'{behind.Member}' of '{TypeFacts.Display(_types.TypeOf(behind.Target))}' is the pointer's own method; "
+                       + $"the field is 'p[0].{behind.Member}'";
+
             case MemberExpr m:
             {
                 // 'Type.NAME' names a 'static let', and that is a constant (Lyric 4 let the
@@ -880,7 +906,7 @@ public sealed class SemaRules
 
                 var owner = TypeFacts.SymbolOf(baseType)!;
                 if (owner.Members.LookupLocal(m.Member) is not FieldSymbol { Declaration: FieldDecl field })
-                    return $"'{m.Member}' is not a field of '{owner.Name}'";
+                    return $"'{m.Member}' is not a field of '{PointerTypes.Shown(owner)}'";
                 if (!field.IsVar)
                     return $"field '{m.Member}' of '{owner.Name}' is not declared 'var'";
 
@@ -891,6 +917,10 @@ public sealed class SemaRules
             // 'var' local, a 'var' field of a place, an element of an array — as a struct field is.
             case IndexExpr ix when _types.TypeOf(ix.Target) is InlineArrayOf:
                 return WhyNotAPlace(ix.Target);
+
+            case IndexExpr ix when _types.OperatorCallOf(ix) is null
+                                   && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _):
+                return WhyNotWrittenThrough(ix.Target);
 
             // An element is writable as soon as the container is a REFERENCE, exactly like a class
             // field. A 'let' pins the name, not the object behind it.
@@ -904,6 +934,93 @@ public sealed class SemaRules
                 return "it is not a place a value is stored in";
         }
     }
+
+    /// <summary>What C writes through a '*mut' has to stay written. An inline array is written
+    /// where it lies, so it is a place that may be written; an array or a view of a constant would
+    /// be a copy made for the call, and what C writes into it is lost.</summary>
+    private void CheckViewArgument(Expr argument)
+    {
+        if (_types.ViewArgumentOf(argument) is not true) return;
+        var given = _types.TypeOf(argument);
+        var why = ConstantRootOf(argument) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation; copy it into a "
+              + $"'{(given is InlineArrayOf ? "var" : "let")}' first"
+            : given is InlineArrayOf ? WhyNotAPlace(argument) : null;
+        if (why is null) return;
+        _de.Report("LYR-SEM0156", Severity.Error, argument.Span,
+            $"'{TypeFacts.Display(given)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
+    }
+
+    /// <summary><c>&amp;x</c> as a pointer: one that writes needs a place that may be written, one
+    /// that reads a place.</summary>
+    private void CheckAddress(UnaryExpr mark)
+    {
+        if (!PointerTypes.TryRead(_types.TypeOf(mark), out var element, out var writes)) return;
+        if ((writes ? WhyNotAPlaceArgument(mark.Operand) : WhyNoAddress(mark.Operand)) is not { } why) return;
+        _de.Report("LYR-SEM0156", Severity.Error, mark.Operand.Span,
+            writes
+                ? $"'&' gives a '*mut {TypeFacts.Display(element)}' here, which writes, and this is no place to write — {why}"
+                : $"'&' gives no address of this — {why}");
+    }
+
+    /// <summary>Why an expression names no storage to point at, or <c>null</c> where it does;
+    /// whether it may be written is another question.</summary>
+    private string? WhyNoAddress(Expr expr)
+    {
+        if (expr is FieldByInfoExpr byInfo)
+        {
+            if (_types.FieldMemberOf(byInfo) is not { } member) return null;
+            expr = member;
+        }
+
+        // a constant is a value of the translation, and there is no place to point at
+        if (ConstantRootOf(expr) is { } constantName)
+            return $"'{constantName}' is a 'const', a value of the translation";
+
+        const string temporary = "the value is a temporary; bind it first";
+        switch (expr)
+        {
+            case IdentifierExpr id:
+                var referenced = _types.RefOf(id);
+                if (referenced is ImportBindingSymbol { Target: var imported }) referenced = imported;
+                return referenced is LocalSymbol or ParameterSymbol or GlobalSymbol { Declaration: GlobalBindingDecl }
+                    ? null
+                    : $"'{id.Name}' is not a variable";
+            case ThisExpr:
+                return null;
+            case MemberExpr { IsOptional: true }:
+                return "'?.' gives a value and no place; narrow first";
+            case MemberExpr through when _types.IsPointeeField(through):
+                return null;
+            case MemberExpr m:
+                if (_types.RefOf(m) is GlobalSymbol global)
+                    return global.Declaration is GlobalBindingDecl ? null : $"'{m.Member}' is a constant";
+                return TypeFacts.KindOf(_types.TypeOf(m.Target)) switch
+                {
+                    TypeSymbolKind.Class => null,
+                    TypeSymbolKind.Struct => WhyNoAddress(m.Target),
+                    _ => temporary,
+                };
+            case IndexExpr ix when _types.TypeOf(ix.Target) is ArrayOf or SliceOf:
+                return null;
+            case IndexExpr ix when _types.TypeOf(ix.Target) is InlineArrayOf:
+                return WhyNoAddress(ix.Target);
+            case IndexExpr ix when _types.OperatorCallOf(ix) is null
+                                   && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _):
+                return null;
+            case IndexExpr:
+                return "an element of a container is a copy its 'get' hands out, with no place of its own";
+            default:
+                return temporary;
+        }
+    }
+
+    /// <summary>Why nothing is written where the pointer points: it only reads.</summary>
+    private string? WhyNotWrittenThrough(Expr pointer) =>
+        PointerTypes.TryRead(_types.TypeOf(pointer), out var element, out var writes) && !writes
+            ? $"'*{TypeFacts.Display(element)}' only reads; 'p as *mut {TypeFacts.Display(element)}', in an 'unsafe' block, "
+              + "is a pointer that writes"
+            : null;
 
     /// <summary>Whether the file is the program's own, as against the standard library or a dependency:
     /// a repair is offered only where the text can be changed.</summary>
@@ -1071,6 +1188,7 @@ public sealed class SemaRules
     /// </summary>
     private string? WhyNotAPlaceArgument(Expr expr) =>
         expr is IndexExpr ix && _types.TypeOf(ix.Target) is not (ArrayOf or SliceOf or InlineArrayOf or ErrorType)
+        && !(_types.OperatorCallOf(ix) is null && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _))
             ? "an element of a container is a copy its 'get' hands out, with no place of its own"
             : WhyNotWritable(expr);
 
@@ -1114,6 +1232,9 @@ public sealed class SemaRules
             // that value is one, like a field of a struct.
             case IndexExpr ix when _types.TypeOf(ix.Target) is InlineArrayOf:
                 return WhyNotAPlace(ix.Target);
+            case IndexExpr ix when _types.OperatorCallOf(ix) is null
+                                   && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _):
+                return WhyNotWrittenThrough(ix.Target);
             case IndexExpr:
                 return "the element is a copy a 'get' handed out, not a place; assign the whole element instead";
             // a '!' that does nothing (LYR-SEM0240) still gives a value and no place

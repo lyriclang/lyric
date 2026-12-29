@@ -123,6 +123,7 @@ public static class ScopeCompletion
                 case ArrayType:
                 case AST.TupleType:
                 case NullableType:
+                case PointerType:
                 case ThrowingType:
                 case FunctionType:
                 case ThrowsClause:

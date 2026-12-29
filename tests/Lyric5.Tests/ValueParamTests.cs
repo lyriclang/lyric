@@ -284,6 +284,56 @@ public class ValueParamTests
         Assert.Equal("x 1 3\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    [Fact]
+    public void A_pointer_reaches_an_array_of_any_length()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.ffi;
+            import std.io { println };
+
+            extern "C" {
+                fn strlen(s: *uint8): uint;
+            }
+
+            struct Ring<const N: int> {
+                var items: int32[N],
+            }
+
+            fn bump<const N: int>(p: *mut Ring<N>): int32 {
+                var sum = 0i32;
+                unsafe {
+                    for (i in 0..N) {
+                        p.items[i] += 1i32;
+                        sum += p.items[i];
+                    }
+                }
+                return sum;
+            }
+
+            fn last<const N: int>(a: *int32[N]): int32 {
+                unsafe {
+                    return a[0][N - 1];
+                }
+            }
+
+            fn length<const N: int>(bytes: uint8[N]): uint {
+                return strlen(bytes);
+            }
+
+            fn main(): void {
+                let rings: Ring<2>[] = [Ring<2> { items = [1i32, 2i32] }];
+                var ring = Ring { items = [1i32, 2i32, 3i32] };
+                let p: *mut Ring<2> = rings.asPtr();
+                unsafe {
+                    println(f"{bump(p)} {rings[0].items} {last(&ring.items)}");
+                }
+                let text: uint8[3] = [104u8, 105u8, 0u8];
+                println(f"{length(text)}");
+            }
+            """));
+        Assert.Equal("5 [2, 3] 3\n2\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],
