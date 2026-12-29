@@ -322,7 +322,7 @@ public sealed partial class Parser
         var op = text.SequenceEqual("and") ? TokenKind.AmpAmp
             : text.SequenceEqual("or") ? TokenKind.PipePipe
             : (TokenKind?)null;
-        if (op is null || !(BeginsOperand(_buffer.Peek(1)) || _buffer.Peek(1).TokenKind == TokenKind.LParen)) return null;
+        if (op is null || !(OperandFollows() || _buffer.Peek(1).TokenKind == TokenKind.LParen)) return null;
         return _sm.LocateEnd(Whole(left)).Line == _sm.LocateStart(cur.Span).Line ? op : null;
     }
 
@@ -335,16 +335,25 @@ public sealed partial class Parser
             [DiagnosticNote.Suggest($"write '{written}'", new Replacement(span, written, Applicability.Safe))]));
     }
 
-    /// <summary>A token that begins an operand and continues none: after a name, nothing Lyric
-    /// writes.</summary>
+    /// <summary>Whether what follows the name at the cursor begins an operand of its own, which Lyric
+    /// never writes behind a name. 'with {' continues the name: it copies the value the name holds.</summary>
+    private bool OperandFollows()
+    {
+        var next = _buffer.Peek(1);
+        return BeginsOperand(next) && !(next.TokenKind == TokenKind.Identifier && _sm.Slice(next.Span).SequenceEqual("with")
+                                        && _buffer.Peek(2).TokenKind == TokenKind.LBrace);
+    }
+
+    /// <summary>A token that begins an operand.</summary>
     private static bool BeginsOperand(Token token) => token.TokenKind is TokenKind.Identifier or TokenKind.IntLiteral
         or TokenKind.FloatLiteral or TokenKind.StringLiteral or TokenKind.CharLiteral or TokenKind.True
         or TokenKind.False or TokenKind.Null or TokenKind.Exclamation;
 
     /// <summary><c>not x</c>, another language's <c>!x</c>. Not <c>not(x)</c>, which calls a function
-    /// of that name.</summary>
+    /// of that name, nor <c>not!</c>, which unwraps a value of that name.</summary>
     private bool NotAhead() =>
-        _sm.Slice(_buffer.Current.Span).SequenceEqual("not") && BeginsOperand(_buffer.Peek(1))
+        _sm.Slice(_buffer.Current.Span).SequenceEqual("not") && OperandFollows()
+        && _buffer.Peek(1).TokenKind != TokenKind.Exclamation
         && _sm.LocateEnd(_buffer.Current.Span).Line == _sm.LocateStart(_buffer.Peek(1).Span).Line;
 
     /// <summary>Said once and read as <c>!x</c>. The change waits for a reader where a comparison

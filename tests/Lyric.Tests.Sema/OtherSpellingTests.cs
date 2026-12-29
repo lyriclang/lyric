@@ -73,12 +73,26 @@ public class OtherSpellingTests
         Assert.Equal(Applicability.NeedsReview, error.Notes!.Select(n => n.Fix).OfType<Replacement>().Single().Applicability);
     }
 
-    /// <summary>The words stay names: a variable, a call.</summary>
-    [Fact]
-    public void And_or_and_not_are_names_where_a_name_stands()
+    /// <summary>The words stay names: a variable, a call, a value copied or unwrapped.</summary>
+    [Theory]
+    [InlineData("fn not(b: bool): bool { return !b; }\nfn f(and: bool, or: bool) { let _ = not(and) && or; }")]
+    [InlineData("struct P { x: int, }\nfn f() { let not = P { x = 0 }; let b = not with { x = 1 }; let _ = b; }")]
+    [InlineData("fn f(not: ?int) { let v = not!; let _ = v + not!; }")]
+    [InlineData("fn and(x: bool): bool { return x; }\nfn or(x: bool): bool { return x; }\nfn f(a: bool) { and(a); let _ = or(a) && and(a); }")]
+    [InlineData("fn f(and: bool, or: bool) { let _ = and && or; let _ = or || and; let _ = !and == or; }")]
+    [InlineData("fn f(not: int, or: int) { let _ = not + or; let _ = or - not; }")]
+    public void And_or_and_not_are_names_where_a_name_stands(string program)
     {
-        var de = Check("fn not(b: bool): bool { return !b; }\nfn f(and: bool, or: bool) { let _ = not(and) && or; }");
+        var de = Check(program);
         Assert.DoesNotContain(de.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    /// <summary>A body without braces stays one message: the 'or' behind ')' calls a function.</summary>
+    [Fact]
+    public void A_call_of_or_behind_a_condition_is_no_word_operator()
+    {
+        var error = OnlyError("fn or(x: bool) { }\nfn f(a: bool) { if (a) or(a); }");
+        Assert.Equal("LYR-PAR0017", error.Code);
     }
 
     [Theory]
