@@ -1,8 +1,8 @@
 //! Provides vectors of a fixed length, computed with the processor's vector instructions.
 //!
 //! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64,
-//! written at every use. Arithmetic works element by element, and a value of the element type on
-//! the right stands for a vector of that value.
+//! written at every use. Arithmetic works element by element, a value of the element type beside
+//! a vector stands for a vector of that value, and a comparison gives a [Mask].
 //!
 //! # Examples
 //!
@@ -18,7 +18,7 @@
 //! ```output
 //! 34.0
 //! ```
-import std.core { Add, Sub, Mul, Div, Neg, Clone, Signed };
+import std.core { Add, Sub, Mul, Div, Neg, BitAnd, BitOr, BitXor, Clone, Signed };
 
 /// The element types whose vectors compute in floating point: `float32` and `float`. A program
 /// does not add to it.
@@ -51,6 +51,81 @@ fn smallestF<T, const N: int>(a: T[N]): T;
 fn largestF<T, const N: int>(a: T[N]): T;
 fn loadFrom<T, const N: int>(xs: Slice<T>, at: int): T[N];
 fn storeTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int): void;
+// A mask is an array of the vector's element type whose elements have all their bits set or none.
+fn eqF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn neF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn ltF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn leF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn gtF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn geF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn selectF<T, const N: int>(mask: T[N], a: T[N], b: T[N]): T[N];
+fn anyF<T, const N: int>(mask: T[N]): bool;
+fn allF<T, const N: int>(mask: T[N]): bool;
+fn countF<T, const N: int>(mask: T[N]): int;
+fn firstF<T, const N: int>(mask: T[N]): int;
+fn andF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn orF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn xorF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn loadPartialFrom<T, const N: int>(xs: Slice<T>, at: int): T[N];
+fn partialMask<T, const N: int>(xs: Slice<T>, at: int): T[N];
+fn storePartialTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int, mask: T[N]): void;
+
+/// One truth value per element of a [Vec] of `N` elements of the type `T`: what a comparison
+/// gives.
+pub struct Mask<T :: [FloatLane], const N: int> {
+    lanes: T[N],
+}
+
+extend<T :: [FloatLane], const N: int> Mask<T, N> {
+    /// Returns the elements of `a` where the mask is set and those of `b` elsewhere.
+    pub inline fn select(a: Vec<T, N>, b: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = selectF<T, N>(this.lanes, a.lanes, b.lanes) };
+    }
+
+    /// Returns whether an element is set.
+    pub inline fn any(): bool {
+        return anyF<T, N>(this.lanes);
+    }
+
+    /// Returns whether every element is set.
+    pub inline fn all(): bool {
+        return allF<T, N>(this.lanes);
+    }
+
+    /// Returns whether no element is set.
+    pub inline fn none(): bool {
+        return !anyF<T, N>(this.lanes);
+    }
+
+    /// Returns how many elements are set.
+    pub inline fn count(): int {
+        return countF<T, N>(this.lanes);
+    }
+
+    /// Returns the index of the first set element, or `null` where none is set.
+    pub inline fn first(): ?int {
+        let at = firstF<T, N>(this.lanes);
+        return if (at < 0) null else at;
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitAnd {
+    inline fn bitAnd(rhs: Mask<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = andF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitOr {
+    inline fn bitOr(rhs: Mask<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = orF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Mask<T, N> :: BitXor {
+    inline fn bitXor(rhs: Mask<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = xorF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
 
 extend<T :: [FloatLane], const N: int> Vec<T, N> {
     /// Returns the vector of the array's elements.
@@ -125,6 +200,57 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> {
     /// Returns the greatest element; NaN where one is NaN.
     pub inline fn largest(): T {
         return largestF<T, N>(this.lanes);
+    }
+
+    /// Returns where an element equals the one in `other`.
+    pub inline fn eq(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = eqF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns where an element differs from the one in `other`.
+    pub inline fn ne(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = neF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns where an element is less than the one in `other`.
+    pub inline fn lt(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = ltF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns where an element is at most the one in `other`.
+    pub inline fn le(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = leF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns where an element is greater than the one in `other`.
+    pub inline fn gt(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = gtF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns where an element is at least the one in `other`.
+    pub inline fn ge(other: Vec<T, N>): Mask<T, N> {
+        return Mask<T, N> { lanes = geF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns the elements from `at` on, as many as there are up to `N`, the others zero, and the
+    /// mask of those that were read. `at` may be the length.
+    ///
+    /// # Panics
+    ///
+    /// Panics (RT0003) where `at` lies outside `0` to the slice's length.
+    pub static inline fn loadPartial(xs: Slice<T>, at: int): (Vec<T, N>, Mask<T, N>) {
+        let values = Vec<T, N> { lanes = loadPartialFrom<T, N>(xs, at) };
+        return (values, Mask<T, N> { lanes = partialMask<T, N>(xs, at) });
+    }
+
+    /// Writes the elements the mask has set to their places from `at` on and no others.
+    ///
+    /// # Panics
+    ///
+    /// Panics (RT0003), before anything is written, where `at` lies outside `0` to the slice's
+    /// length or a set element has no place in the slice.
+    pub inline fn storePartial(xs: Slice<T>, at: int, taken: Mask<T, N>): void {
+        storePartialTo<T, N>(this.lanes, xs, at, taken.lanes);
     }
 }
 

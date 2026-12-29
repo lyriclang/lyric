@@ -587,5 +587,8 @@
 /* A slice of std.simd's elements is a struct of a pointer and a length. */
 #define LYR_SIMD_LOAD(like, xs, at) LYR_VEC_LOAD(like, (xs).ptr, at, (xs).len)
 #define LYR_SIMD_STORE(a, xs, at) LYR_VEC_STORE(a, (xs).ptr, at, (xs).len)
+#define LYR_SIMD_LOAD_PARTIAL(like, xs, at) LYR_VEC_LOAD_PARTIAL(like, (xs).ptr, at, (xs).len)
+#define LYR_SIMD_PARTIAL_MASK(like, xs, at) LYR_VEC_PARTIAL_MASK(like, at, (xs).len)
+#define LYR_SIMD_STORE_PARTIAL(a, xs, at, mask) LYR_VEC_STORE_PARTIAL(a, (xs).ptr, at, (xs).len, mask)
 
 #endif

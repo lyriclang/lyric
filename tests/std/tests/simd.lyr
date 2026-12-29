@@ -1,5 +1,5 @@
 // std.simd: each operation of a vector against the same operation on each of its numbers.
-import std.test { assertEq, assertPanics };
+import std.test { assertEq, assertFalse, assertPanics, assertTrue };
 import std.math;
 import std.simd { Vec };
 
@@ -124,4 +124,91 @@ fn loadAndStoreOutsideTheSlicePanic(): void {
     assertPanics(() => {
         Vec<float, 4>.splat(0.0).store(xs[..], at: 7);
     });
+}
+
+let compareA: float[4] = [1.0, float.nan, 3.0, -0.0];
+let compareB: float[4] = [2.0, float.nan, 3.0, 0.0];
+
+@Test
+fn aComparisonSaysWhereItHolds(): void {
+    let a = Vec<float, 4>.from(compareA);
+    let b = Vec<float, 4>.from(compareB);
+    let one = Vec<float, 4>.splat(1.0);
+    let zero = Vec<float, 4>.splat(0.0);
+    let eq = a.eq(b).select(one, zero).toArray();
+    let ne = a.ne(b).select(one, zero).toArray();
+    let lt = a.lt(b).select(one, zero).toArray();
+    let le = a.le(b).select(one, zero).toArray();
+    let gt = a.gt(b).select(one, zero).toArray();
+    let ge = a.ge(b).select(one, zero).toArray();
+    for (i in 0..4) {
+        assertEq(eq[i], if (compareA[i] == compareB[i]) 1.0 else 0.0);
+        assertEq(ne[i], if (compareA[i] != compareB[i]) 1.0 else 0.0);
+        assertEq(lt[i], if (compareA[i] < compareB[i]) 1.0 else 0.0);
+        assertEq(le[i], if (compareA[i] <= compareB[i]) 1.0 else 0.0);
+        assertEq(gt[i], if (compareA[i] > compareB[i]) 1.0 else 0.0);
+        assertEq(ge[i], if (compareA[i] >= compareB[i]) 1.0 else 0.0);
+    }
+}
+
+@Test
+fn aMaskCountsAndCombines(): void {
+    let v = Vec<float32, 8>.from(narrowA);
+    let zero = Vec<float32, 8>.splat(0.0);
+    let positive = v.gt(zero);
+    let large = v.gt(Vec<float32, 8>.splat(2.0));
+    var expected = 0;
+    for (i in 0..8) {
+        if (narrowA[i] > 0.0) {
+            expected += 1;
+        }
+    }
+    assertEq(positive.count(), expected);
+    assertEq(positive.first(), 0);
+    assertTrue(positive.any());
+    assertFalse(positive.all());
+    assertFalse(positive.none());
+    assertTrue(zero.eq(zero).all());
+    assertTrue(zero.lt(zero).none());
+    assertEq(zero.lt(zero).first(), null);
+    assertEq((positive & large).count(), large.count());
+    assertEq((positive | large).count(), positive.count());
+    assertEq((positive ^ large).count(), positive.count() - large.count());
+}
+
+@Test
+fn loadPartialAndStorePartialTakeWhatThereIs(): void {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let (rest, taken) = Vec<float, 4>.loadPartial(xs[..], at: 4);
+    assertEq(taken.count(), 2);
+    assertEq(rest.sum(), 11.0);
+    let (nothing, none) = Vec<float, 4>.loadPartial(xs[..], at: 6);
+    assertTrue(none.none());
+    assertEq(nothing.sum(), 0.0);
+    let (full, all) = Vec<float, 4>.loadPartial(xs[..], at: 1);
+    assertTrue(all.all());
+    assertEq(full.sum(), 14.0);
+    (rest * 10.0).storePartial(xs[..], at: 4, taken: taken);
+    nothing.storePartial(xs[..], at: 6, taken: none);
+    let expected = [1.0, 2.0, 3.0, 4.0, 50.0, 60.0];
+    for (i in 0..6) {
+        assertEq(xs[i], expected[i]);
+    }
+    full.storePartial(xs[..], at: 0, taken: full.gt(Vec<float, 4>.splat(3.0)));
+    assertEq(xs[0], 1.0);
+    assertEq(xs[2], 4.0);
+    assertEq(xs[3], 5.0);
+}
+
+@Test
+fn thePartialOperationsPanicOutsideTheSlice(): void {
+    let xs = [0.0] * 6;
+    assertPanics(() => {
+        let _ = Vec<float, 4>.loadPartial(xs[..], at: 7);
+    });
+    assertPanics(() => {
+        let ones = Vec<float, 4>.splat(1.0);
+        ones.storePartial(xs[..], at: 4, taken: ones.eq(ones));
+    });
+    assertEq(xs[4], 0.0);
 }
