@@ -1,7 +1,8 @@
 //! Provides vectors of a fixed length, computed with the processor's vector instructions.
 //!
 //! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64
-//! (another count is refused, `LYR-CT0008`), written in the type. A function may take it as a parameter `const N: int` and read it from its
+//! (another count is refused, `LYR-CT0008`), written in the type. A function may take it as a
+//! parameter `const N: int` and read it from its
 //! arguments. `T` is an integer type, `float32` or `float`. Arithmetic works element
 //! by element, a value of the element type beside a vector stands for a vector of that value, and
 //! a comparison gives a [Mask]. Integer elements also have `& | ^ ~` and `<< >>`.
