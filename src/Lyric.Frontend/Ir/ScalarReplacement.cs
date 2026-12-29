@@ -258,7 +258,7 @@ internal static class ScalarReplacement
                     // is DEEP across struct-typed fields, and the field-wise one below is not.
                     case StructCopy c:
                         Note(c.Value, Touch.CopySource, c);
-                        if (!module.Types[c.Type.Value].FieldTypes
+                        if (!module.Types[c.Type.Value].IsUnion && !module.Types[c.Type.Value].FieldTypes
                                 .Any(t => t is IrStructType))
                             allocations[c.Dest.Value] = new Allocation
                             {

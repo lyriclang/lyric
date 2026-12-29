@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Lyric.AST;
 using Lyric.Core;
@@ -130,17 +131,22 @@ public sealed partial class TypeChecker
             case UnaryExpr u: return CheckUnary(u, scope);
             case PostfixExpr p: return CheckPostfix(p, scope);
             // '[x] * 64' where a 'T[64]' is expected builds the inline array at compile time:
-            // the count is a literal equal to the type's length.
-            case BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } one, Right: IntLiteralExpr count } repeat
-                when expected is InlineArrayOf inline:
+            // the count is fixed when compiling and equal to the type's length.
+            case BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } one } repeat
+                when expected is InlineArrayOf inline && FixedCount(repeat.Right, scope) is { } made:
             {
                 var element = CheckExpr(one.Elements[0], scope, inline.Element);
                 CheckAssignable(one.Elements[0], element, inline.Element, one.Elements[0].Span);
                 _result.SetType(one, inline);
-                _result.SetType(count, LyrType.Int);
-                if (count.Value != (ulong)inline.Length)
+                if (CheckExpr(repeat.Right, scope, LyrType.Int) is var counted && !counted.IsError && !TypeFacts.IsInteger(counted))
+                    return Report(repeat.Right.Span, "LYR-SEM0001", $"a count is an integer, not '{TypeFacts.Display(counted)}'");
+                if (made.Parameter is null && CountOverflow(repeat.Right, scope) is { } overflow)
+                    return Report(overflow.Span, "LYR-SEM0244",
+                        $"the count cannot be computed for a length: arithmetic overflow in '{overflow.Type}' (LYR-RT0002 at run time)");
+                if (!ReferenceEquals(made.Parameter, inline.Param) || made.Parameter is null && made.Number != inline.Length)
                     return Report(repeat.Span, "LYR-SEM0228",
-                        $"'{TypeFacts.Display(inline)}' holds {inline.Length} elements; the repetition makes {count.Value}");
+                        $"'{TypeFacts.Display(inline)}' holds {inline.Param?.Name ?? inline.Length.ToString(CultureInfo.InvariantCulture)} "
+                        + $"elements; the repetition makes {made.Parameter?.Name ?? made.Number.ToString(CultureInfo.InvariantCulture)}");
                 return inline;
             }
             case BinaryExpr b: return CheckBinary(b, scope);
@@ -166,6 +172,11 @@ public sealed partial class TypeChecker
             {
                 var before = _de.Count;
                 var type = CheckMember(mem, scope, expected);
+                if (!type.IsError)
+                {
+                    RequireUnsafeUnionRead(mem);
+                    RefuseOptionalBits(mem);
+                }
                 if (!_calleePosition.Contains(mem) && !type.IsError)
                     type = CheckMemberValue(mem, type, scope, expected);
                 // a local that hides a module or a prelude name, where the member is the hidden one's
@@ -745,6 +756,11 @@ public sealed partial class TypeChecker
             return target;
         }
 
+        // a 'bits' value and the integer it is stored in are one another's bits
+        if (BitsBacking(op) is { } stored && stored.Equals(target)
+            || BitsBacking(target) is { } into && into.Equals(op))
+            return target;
+
         // '*T' as '*mut T': no conversion, the program's word that the memory may be written.
         if (PointerTypes.Unlocks(op, target))
         {
@@ -1289,11 +1305,30 @@ public sealed partial class TypeChecker
     /// have too; no field needs <c>var</c>, since nothing is written in place. The values
     /// see the old <c>p</c>: they are expressions over it, and the copy is what changes.
     /// </summary>
+    /// <summary>What an assignment writes and does not read.</summary>
+    private readonly HashSet<Expr> _written = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Which field a union holds is the program's to know: reading one is read in an
+    /// <c>unsafe</c> block, writing one is not.</summary>
+    private void RequireUnsafeUnionRead(MemberExpr mem)
+    {
+        var holder = _result.TypeOf(mem.Target);
+        if (_result.IsPointeeField(mem) && PointerTypes.TryRead(holder!, out var pointee, out _)) holder = pointee;
+        if (holder is not NamedRef { Symbol: var union } || !IsUnion(union) || _written.Contains(mem)
+            || union.Members.LookupLocal(mem.Member) is not FieldSymbol)
+            return;
+        for (var i = 0; i < _unsafeOperations.Count; i++) _unsafeOperations[i]++;
+        if (_unsafeDepth == 0)
+            _de.Report("LYR-SEM0233", Severity.Error, mem.Span,
+                $"'.{mem.Member}' of 'union {union.Name}' reads bytes another field may have written, which the "
+                + "compiler cannot check: read it in an 'unsafe { … }' block");
+    }
+
     private LyrType CheckWith(WithExpr w, SymbolTable scope)
     {
         var target = CheckExpr(w.Target, scope);
         if (target.IsError) { foreach (var f in w.Fields) CheckExpr(f.Value, scope); return LyrType.Error; }
-        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct)
+        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct || TypeFacts.SymbolOf(target) is { } held && (IsUnion(held) || IsBits(held)))
         {
             foreach (var f in w.Fields) CheckExpr(f.Value, scope);
             return Report(w.Span, "LYR-SEM0116",
@@ -1531,6 +1566,8 @@ public sealed partial class TypeChecker
                 var given = prechecked is not null && prechecked.TryGetValue(field, out var early)
                     ? early : CheckExpr(field.Value, scope, ft);
                 CheckAssignable(field.Value, given, ft, field.Span);
+                CheckBitsValue(fs, field.Value);
+                if (IsBits(ts)) RefuseNullInBits(fs, field.Value, given);
             }
             else
             {
@@ -1539,7 +1576,13 @@ public sealed partial class TypeChecker
             }
         }
 
-        ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
+        // what a 'bits' value's text leaves out is zero bits
+        if (IsBits(ts)) { }
+        else if (!IsUnion(ts))
+            ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
+        else if (si.Fields.Length != 1)
+            _de.Report("LYR-SEM0106", Severity.Error, si.Span,
+                $"initializer for 'union {ts.Name}' writes {si.Fields.Length} fields: a value holds one");
         return result;
     }
 
@@ -1630,7 +1673,7 @@ public sealed partial class TypeChecker
         HashSet<string> given, StructInitField[] written, int rounds)
     {
         // A '?T' field has the default 'null' without saying so.
-        var missing = declared.Where(f => f.Default is null && f.Type is not NullableType && !given.Contains(f.Name))
+        var missing = declared.Where(f => f.Default is null && !f.Recovered && f.Type is not NullableType && !given.Contains(f.Name))
             .Select(f => f.Name).ToArray();
         if (missing.Length == 0) return;
 

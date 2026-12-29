@@ -71,9 +71,20 @@ public sealed partial class TypeChecker
     private LyrType ResolveType(TypeNode node, SymbolTable scope)
     {
         if (++_depth > MaxNesting || !StackGuard.HasRoom()) return Deeper(node.Span);
-        try { return ResolveTypeInner(node, scope); }
+        // what stands directly behind a pointer may be a type without content; what stands in it
+        // may not
+        var behind = _behindPointer;
+        _behindPointer = false;
+        try { return ResolveTypeInner(node, scope, behind); }
         finally { _depth--; }
     }
+
+    /// <summary>Set for the one type a pointer points at, while it is resolved.</summary>
+    private bool _behindPointer;
+
+    /// <summary>Whether a type is a C struct of which only the name is known.</summary>
+    internal static bool IsOpaque(LyrType type) =>
+        type is NamedRef { Symbol.Declaration: StructDecl { OpaqueIn: not null } };
 
     /// <summary>Whether the name of a length means, in this scope, the constant its value was
     /// read from. The values are read before any scope exists; a nearer name of another kind — a
@@ -106,7 +117,7 @@ public sealed partial class TypeChecker
         };
     }
 
-    private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope)
+    private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope, bool behind)
     {
         switch (node)
         {
@@ -182,8 +193,14 @@ public sealed partial class TypeChecker
                         { Result = n.TypeArguments.Length == 2 ? ResolveType(n.TypeArguments[1], scope) : LyrType.Void };
                 }
                 // 'Pair<int>' of 'type Pair<T> = (T, T)' is '(int, int)'.
-                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasSymbol)
-                    return ExpandAlias(aliasSymbol, scope, n, n.Span);
+                if (!behind && sym is TypeSymbol { Declaration: StructDecl { OpaqueIn: not null } } opaque)
+                    return Report(nNameAt, "LYR-SEM0099",
+                        $"'{opaque.Name}' is a C type without content: nothing holds a value of it — "
+                        + $"it stands behind a pointer, '*{opaque.Name}' or '*mut {opaque.Name}'");
+                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias })
+                    _behindPointer = behind;
+                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliased)
+                    return ExpandAlias(aliased, scope, n, n.Span);
                 if (sym is TypeSymbol { Kind: not (TypeSymbolKind.Builtin or TypeSymbolKind.Alias) } gts
                     && (gts.Generics.Length > 0 || n.TypeArguments.Length > 0))
                 {
@@ -247,6 +264,7 @@ public sealed partial class TypeChecker
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
             case PointerType pointer:
             {
+                _behindPointer = true;
                 var pointee = ResolveType(pointer.Inner, scope);
                 return PointerTypes.Definition(_comp, pointer.Mutable) is { } definition
                     ? new GenericInstance(definition, [pointee])
@@ -433,6 +451,7 @@ public sealed partial class TypeChecker
         List<(AssociatedTypeSymbol, LyrType)>? fixations = null;
         for (var i = 0; i < n.TypeArguments.Length; i++)
         {
+            _behindPointer = PointerTypes.IsPointer(ts);
             var resolved = ResolveType(n.TypeArguments[i], scope);
             if (n.ArgumentNames is { } names && i < names.Length && names[i] is { } fixes)
             {
@@ -638,7 +657,7 @@ public sealed partial class TypeChecker
     /// <summary>The compiler instructions of <c>std.core</c> beside <c>@Test</c>, <c>@Bench</c> and
     /// <c>@callerExpr</c> (the closed list of T2): what changes what the compiler does.</summary>
     private static readonly string[] CompilerInstructions =
-        ["Deprecated", "AlwaysInline", "NoInline", "Cold", "MustUse", "NonExhaustive", "callerLine", "callerFile", "Allow", "Warn", "Deny", "When", "Shared", "SeesConformer", "Layout", "Export"];
+        ["Deprecated", "AlwaysInline", "NoInline", "Cold", "MustUse", "NonExhaustive", "callerLine", "callerFile", "Allow", "Warn", "Deny", "When", "Shared", "SeesConformer", "Layout", "Export", "Packed", "Align"];
 
     /// <summary>Whether this is one of <see cref="CompilerInstructions"/>, by identity.</summary>
     private bool IsCompilerInstruction(TypeSymbol ts) =>

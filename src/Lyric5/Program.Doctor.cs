@@ -30,6 +30,7 @@ public static partial class Program
             new("toolchain", $"lyric {DisplayVersion()} in {ToolchainHome.Running(AppContext.BaseDirectory)}", false),
         };
         found.AddRange(DoctorCompiler());
+        found.Add(DoctorCpu());
         found.Add(DoctorWritable("home", home.Root, "set LYRIC_HOME to a directory you may write to"));
         found.Add(DoctorWritable("cache", UserCache.Root, "set LYRIC_CACHE to a directory you may write to"));
         found.AddRange(DoctorDefault(home));
@@ -44,6 +45,17 @@ public static partial class Program
         var problems = found.Count(f => f.Problem);
         Console.Out.WriteLine(problems == 0 ? "no problems found" : problems == 1 ? "1 problem found" : $"{problems} problems found");
         return problems == 0 ? 0 : 1;
+    }
+
+    /// <summary>The level of x86-64 this machine's CPU reaches, which says what <c>targetCpu</c>
+    /// may name for what runs here.</summary>
+    private static Finding DoctorCpu()
+    {
+        const string rule = "a build is for the baseline CPU of its target unless targetCpu names more";
+        var target = Target.Host;
+        if (target.Arch != "x86_64") return new Finding("cpu", $"{target.Arch}; {rule}", false);
+        var level = TargetCpus.HostLevel;
+        return new Finding("cpu", $"{(level == 1 ? "x86-64" : $"x86-64-v{level}")}; {rule}", false);
     }
 
     /// <summary>The C compiler: found, the version this toolchain is tested with, and able to

@@ -70,13 +70,15 @@ public static class Metadata
                 json.WriteStartObject();
                 json.WriteString("name", profile.Name);
                 json.WriteString("base", profile.Base.Name());
-                json.WriteNumber("opt", profile.Opt);
+                if (profile.OptSize) json.WriteString("opt", "size");
+                else json.WriteNumber("opt", profile.Opt);
                 json.WriteBoolean("debugInfo", profile.DebugInfo);
                 json.WriteBoolean("lto", profile.Lto);
                 json.WriteBoolean("denyWarnings", profile.DenyWarnings);
                 json.WriteBoolean("overflowChecks", profile.OverflowChecks);
                 json.WriteBoolean("fastMath", profile.FastMath);
                 json.WriteString("gc", profile.Gc.Name());
+                json.WriteString("targetCpu", profile.TargetCpu);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

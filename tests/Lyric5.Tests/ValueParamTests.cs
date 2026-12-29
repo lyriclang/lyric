@@ -461,6 +461,53 @@ public class ValueParamTests
         Assert.Equal("0\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    [Fact]
+    public void A_repetition_takes_a_count_that_is_fixed_when_compiling()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/sizes.lyr", "pub const side = 2;\npub const wide = two();\n\nfn two(): int {\n    return 2;\n}\n\npub struct S {\n    pub const n = 3;\n}\n"),
+            ("src/main.lyr", """
+            import std.io { println };
+            import app.sizes;
+            import app.sizes { side, wide, S };
+
+            const depth = 4;
+
+            struct Grid {
+                cells: int[4],
+            }
+
+            fn fill<const N: int>(x: int): int[N] {
+                return [x] * N;
+            }
+
+            fn main(): void {
+                const two = 2;
+                var a: int[4] = [1] * depth;
+                var b: int[depth] = [2] * (two * two);
+                let c: int[2] = [3] * side;
+                let d: int[3] = [4] * S.n;
+                let e: int[2] = [5] * sizes.side;
+                let f: int[2] = [6] * wide;
+                let g = Grid { cells = [7] * depth };
+                let h: int[] = [8] * depth;
+                println(f"{a} {b} {c} {d} {e} {f} {g.cells} {h} {fill<3>(9)}");
+            }
+
+            """));
+        Assert.Equal("[1, 1, 1, 1] [2, 2, 2, 2] [3, 3] [4, 4, 4] [5, 5] [6, 6] [7, 7, 7, 7] [8, 8, 8, 8] [9, 9, 9]\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Theory]
+    [InlineData("fn f<const N: int, const M: int>(x: int): int[N] {\n    return [x] * M;\n}\n", "holds N elements; the repetition makes M")]
+    [InlineData("fn f<const N: int>(): int[N] {\n    return [0] * 4;\n}\n", "holds N elements; the repetition makes 4")]
+    [InlineData("const depth = 4;\n\nfn f(): void {\n    let a: int[3] = [0] * depth;\n}\n", "holds 3 elements; the repetition makes 4")]
+    [InlineData("fn f(n: int): void {\n    let a: int[4] = [0] * n;\n}\n", "cannot assign 'int[]' to 'int[4]'")]
+    [InlineData("const c: uint8 = 200;\n\nfn f(): void {\n    let a: int[400] = [0] * (c + c);\n}\n", "arithmetic overflow in 'uint8'")]
+    [InlineData("const c: int8 = 100;\n\nfn f(): void {\n    let a: int[2] = [0] * ((c + c) / c);\n}\n", "arithmetic overflow in 'int8'")]
+    public void A_repetition_of_another_length_is_refused(string declaration, string expected)
+        => Says(declaration + "\nfn main(): void {}\n", expected);
+
     private static void Says((string, string) main, (string, string) lib, string expected)
     {
         var dir = Package(("lyric.toml", AppManifest), main, lib);

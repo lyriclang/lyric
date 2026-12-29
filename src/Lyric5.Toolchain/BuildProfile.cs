@@ -33,6 +33,21 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     /// <summary>The runtime linkage mode: statically archived <c>liblyr.a</c> or dynamically linked <c>liblyric</c>.</summary>
     public RuntimeLinkage Runtime { get; init; } = RuntimeLinkage.Static;
 
+    /// <summary><c>opt = "size"</c>: the C compiler optimizes for a small binary (<c>-Os</c>,
+    /// as small as <c>-Oz</c> gives and faster where the two differ). <see cref="Opt"/> is 2 then,
+    /// which is what the compiler's own optimizer goes by.</summary>
+    public bool OptSize { get; init; }
+
+    /// <summary>The level as the manifest writes it: <c>0</c> to <c>3</c> or <c>size</c>.</summary>
+    public string OptName => OptSize ? "size" : Opt.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The C compiler's optimization flag.</summary>
+    public string OptFlag => OptSize ? "-Os" : $"-O{Opt}";
+
+    /// <summary>The CPU the build may assume (<see cref="TargetCpus"/>): the program's C units, the
+    /// packages' and the runtime's are compiled for it. The baseline unless named.</summary>
+    public string TargetCpu { get; init; } = TargetCpus.Baseline;
+
     /// <summary>What a library's build adds to every unit, the runtime's among them: code a library
     /// may be loaded anywhere with, and for a shared library every symbol hidden but its API's
     /// (<c>lyric build --lib</c>). Empty for a program.</summary>
@@ -74,7 +89,7 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
             // Memory is read through another type than it was written with (Ptr.cast, a byte
             // buffer read as words): the language allows it, so the C compiler must not assume
             // otherwise.
-            var flags = new List<string> { $"-O{Opt}", DebugInfo ? "-g" : "-g0" };
+            var flags = new List<string> { OptFlag, DebugInfo ? "-g" : "-g0" };
             flags.Add("-fno-strict-aliasing");
             if (Base == Profile.Release) flags.Add("-DNDEBUG");
             if (Base is Profile.Asan or Profile.Tsan) flags.Add("-fno-omit-frame-pointer");
