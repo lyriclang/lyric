@@ -111,4 +111,37 @@ public sealed class OperatorGenericConformanceRunTests
 
         Assert.Equal("1 2 26 122 122 26\n0\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    [Fact]
+    public void A_scalars_open_block_is_bound_by_the_operand()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.core { Mul };
+            import std.io { println };
+
+            struct W<T> { a: T }
+            extend<T :: [Mul<float32, Out = T>]> float32 :: [Mul<W<T>>] {
+                type Out = W<T>;
+                fn mul(rhs: W<T>): W<T> { return W<T> { a = rhs.a * this }; }
+            }
+
+            fn lead<L :: [Mul<W<float32>, Out = W<float32>>]>(l: L, v: W<float32>): W<float32> { return l * v; }
+            fn any<E :: [Mul<float32, Out = E>]>(s: float32, v: W<E>): W<E> { return s * v; }
+
+            fn folded(): float32 {
+                let v = W<float32> { a = 3.0 };
+                return (2.0 * v).a;
+            }
+
+            fn main(): void {
+                let v = W<float32> { a = 3.0 };
+                let s: float32 = 4.0;
+                println(f"{(s * v).a} {(2.0 * v).a} {s * s} {lead(s, v).a} {any(5.0, v).a}");
+                let c: float32 = comptime folded();
+                println(f"{c} {folded()}");
+            }
+            """));
+
+        Assert.Equal("12.0 6.0 16.0 12.0 15.0\n6.0 6.0\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
 }

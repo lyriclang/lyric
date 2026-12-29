@@ -6734,6 +6734,29 @@ internal sealed class FunctionLowerer
         return result;
     }
 
+    /// <summary>The block whose own parameters the bound's instance of the interface binds, with
+    /// its method of the name, or none.</summary>
+    private (FunctionSymbol Method, ExtensionBlock Block, IReadOnlyDictionary<GenericParamSymbol, LyrType> Map)? OpenBlockFor(
+        MemberExpr member, LyrType concrete)
+    {
+        if (_typeTable.Compilation is not { } compilation || _types.BlockBinding is not { } bind
+            || _types.RefOf(member) is not FunctionSymbol promised
+            || TypeTable.InterfaceOwning(promised) is not { Generics.Length: > 0 } iface
+            || (TypeFacts.SymbolOf(concrete) ?? _typeTable.BuiltinSymbolOf(concrete)) is not { } owner)
+            return null;
+        LyrType? instance = null;
+        foreach (var block in compilation.Extensions.Blocks)
+        {
+            if (!ReferenceEquals(block.Target, owner) || block.Generics.Length == 0
+                || block.MethodScope.LookupLocal(member.Member) is not FunctionSymbol method) continue;
+            instance ??= ConstraintInstance(member, iface, member.Span);
+            if (instance is null) return null;
+            if (bind(block, concrete, instance) is { Opened.Length: > 0 } bound)
+                return (method, block, bound.Subst);
+        }
+        return null;
+    }
+
     /// <summary>The static member the constraint promised, on the type the parameter stands for:
     /// the type's own, or a static of a visible extend block — a builtin's through its symbol. Of
     /// several of the name (08 §1.2: `parse(s)` beside `parse(s, radix)`) the one the conformance
@@ -6995,6 +7018,11 @@ internal sealed class FunctionLowerer
     /// </summary>
     private TempId? LowerConstraintCall(MemberExpr member, LyrType concrete, CallExpr expr)
     {
+        // 'extend<T> float32 :: [Mul<W<T>>]' (05 §13 rule 9): the bound's instance binds 'T', and
+        // the method is that block's, whatever else of the name the type has.
+        if (OpenBlockFor(member, concrete) is { } opening)
+            return LowerBlockMethodCall(member, opening.Method, opening.Block, concrete, expr, open: opening.Map);
+
         // An interface's private helper is never overridden: a conformer's method of its
         // name is the conformer's own, which the defaults do not call — the helper's instance for
         // the type, as a default's is.
@@ -7975,6 +8003,15 @@ internal sealed class FunctionLowerer
                 when SubstituteType(ReceiverType(member.Target)) is GenericInstance
                      { Definition.Kind: TypeSymbolKind.Interface } genericIface:
                 return LowerVirtualCall(member, genericIface, expr);
+
+            // A method of a block whose parameter the call bound, not the receiver (05 §13
+            // rule 9): 'extend<T> float32 :: [Mul<W<T>>]' is one function per T, on a scalar too.
+            case MemberExpr member
+                when _types.OpenBlockArgumentsOf(expr) is not null
+                     && _types.RefOf(member) is FunctionSymbol opened
+                     && _typeTable.BlockOf(opened) is { Generics.Length: > 0 } openBlock
+                     && ReceiverType(member.Target) is not (TypeParamType or AssocOf):
+                return LowerBlockMethodCall(member, opened, openBlock, SubstituteType(ReceiverType(member.Target)), expr);
 
             // The receiver is a TYPE PARAMETER with a constraint: 'fn total<T :: [P]>(x: T)
             // { x.price(); }'. The sema binds 'price' to the interface, where it has no body. In an

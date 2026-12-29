@@ -1223,7 +1223,7 @@ public sealed partial class TypeChecker
         {
             if (!ReferenceEquals(block.Target, ts)) continue;
             if (!Reaches(block)) continue;
-            if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 })
+            if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 } && OpenParametersOf(block).Length == 0)
             {
                 foreach (var node in block.Decl.Interfaces)
                     if (NodeReaches(node, DeclarationScope(ts), iface, wanted, ofInstance, self))
@@ -1512,7 +1512,9 @@ public sealed partial class TypeChecker
             {
                 var all = true;
                 foreach (var (member, fixedTo) in fixations)
-                    if (!LyrType.Equal(ResolveAssociated(self, member, Substitute(declared, selfMap)), Substitute(fixedTo, ofInstance))) { all = false; break; }
+                    // A generic block answers in its own parameters: 'type Out = W<T>'.
+                    if (!LyrType.Equal(Substitute(ResolveAssociated(self, member, Substitute(Substitute(declared, selfMap), ofInstance), _result), ofInstance),
+                            Substitute(fixedTo, ofInstance))) { all = false; break; }
                 if (!all) continue;
             }
             return true;
