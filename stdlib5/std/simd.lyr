@@ -189,3 +189,69 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> :: Neg {
         return Vec<T, N> { lanes = negF<T, N>(this.lanes) };
     }
 }
+
+// A number on the left of an operator: the number in every lane, then the operator.
+
+extend<const N: int> float32 :: Add<Vec<float32, N>> {
+    type Out = Vec<float32, N>;
+
+    fn add(rhs: Vec<float32, N>): Vec<float32, N> {
+        return Vec<float32, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> float32 :: Sub<Vec<float32, N>> {
+    type Out = Vec<float32, N>;
+
+    fn sub(rhs: Vec<float32, N>): Vec<float32, N> {
+        return Vec<float32, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> float32 :: Mul<Vec<float32, N>> {
+    type Out = Vec<float32, N>;
+
+    fn mul(rhs: Vec<float32, N>): Vec<float32, N> {
+        return Vec<float32, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> float32 :: Div<Vec<float32, N>> {
+    type Out = Vec<float32, N>;
+
+    fn div(rhs: Vec<float32, N>): Vec<float32, N> {
+        return Vec<float32, N>.splat(this) / rhs;
+    }
+}
+
+extend<const N: int> float :: Add<Vec<float, N>> {
+    type Out = Vec<float, N>;
+
+    fn add(rhs: Vec<float, N>): Vec<float, N> {
+        return Vec<float, N>.splat(this) + rhs;
+    }
+}
+
+extend<const N: int> float :: Sub<Vec<float, N>> {
+    type Out = Vec<float, N>;
+
+    fn sub(rhs: Vec<float, N>): Vec<float, N> {
+        return Vec<float, N>.splat(this) - rhs;
+    }
+}
+
+extend<const N: int> float :: Mul<Vec<float, N>> {
+    type Out = Vec<float, N>;
+
+    fn mul(rhs: Vec<float, N>): Vec<float, N> {
+        return Vec<float, N>.splat(this) * rhs;
+    }
+}
+
+extend<const N: int> float :: Div<Vec<float, N>> {
+    type Out = Vec<float, N>;
+
+    fn div(rhs: Vec<float, N>): Vec<float, N> {
+        return Vec<float, N>.splat(this) / rhs;
+    }
+}

@@ -42,6 +42,26 @@ fn aNumberOnTheRightGoesToEachNumber(): void {
 }
 
 @Test
+fn aNumberOnTheLeftGoesToEachNumber(): void {
+    let a = Vec<float, 4>.from(wideA);
+    let sum = (2.5 + a).toArray();
+    let difference = (2.5 - a).toArray();
+    let product = (2.5 * a).toArray();
+    let quotient = (2.5 / a).toArray();
+    let narrow: float32 = 2.5;
+    let narrowed = (narrow - Vec<float32, 8>.from(narrowA)).toArray();
+    for (i in 0..4) {
+        assertEq(sum[i], 2.5 + wideA[i]);
+        assertEq(difference[i], 2.5 - wideA[i]);
+        assertEq(product[i], 2.5 * wideA[i]);
+        assertEq(quotient[i], 2.5 / wideA[i]);
+    }
+    for (i in 0..8) {
+        assertEq(narrowed[i], narrow - narrowA[i]);
+    }
+}
+
+@Test
 fn theMethodsWorkOnEachNumber(): void {
     let a = Vec<float, 4>.from(wideA);
     let b = Vec<float, 4>.from(wideB);
