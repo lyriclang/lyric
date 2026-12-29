@@ -144,7 +144,7 @@ Many languages forbid implementing a foreign interface for a foreign type (an "o
 
 In exchange, Lyric enforces **whole-program coherence**: across the entire compiled program, there can be at most **one** conformance for any `(Type, Interface)` pair (and no overlapping generic/concrete specializations). If two `extend` blocks or a type's declaration and an `extend` block implement the same interface for overlapping types, the compiler rejects the build with `LYR-SEM0133`.
 
-A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (`foreign-conformance`). It stays quiet where a type of your own stands in the interface's argument, as in `extend float :: Mul<Matrix>`: nobody else can write that one.
+A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (`foreign-conformance`).
 
 Conformance `extend` blocks also cannot carry `pub`, `internal`, or `private` visibility modifiers (`LYR-SEM0150`): a conformance is visible everywhere both the type and the interface are visible, ensuring `Set<Foo>` or `==` behaves identically throughout the entire program.
 

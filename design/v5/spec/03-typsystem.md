@@ -348,7 +348,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M6-16 | **`Task<T> throws E`** trägt seine Fehlermenge wie ein Funktionstyp und eine Koroutine: am Typ, nur statisch, ohne zweiten Typparameter | T17 |
 | M5-7, M6-6 | **`throws` hinter einem Rückgabetyp, der selbst eine Menge tragen kann** (Funktionstyp, `Task`, `Coroutine`), ist ohne Klammern ein Fehler: `(fn() -> int) throws E` oder `(fn() -> int throws E)`. Ausnahme: das `throws` einer Generatorfunktion gehört ihrem Generator | T17 |
 | M4-1 | Die **Wertform eines Interfaces mit fixiertem assoziiertem Typ** (`Iterator<Item = int>` als Wert) kommt mit M8c | T6 |
-| M4-5 | X3 bleibt, es gibt keine Orphan-Regel. Ein **Lint** (M12) warnt bei einer Konformanz, deren Typ und Interface beide aus anderen Paketen stammen. Er schweigt, sobald in einem Argument des Interfaces, auch verschachtelt, ein Typ des eigenen Pakets steht (`Mul<Matrix<float32>>`); ein Typparameter des Blocks zählt nicht, ein benanntes Argument (`Out = Vec3`) allein auch nicht (Maintainer 2026-12-29) | T7 X3 |
+| M4-5 | X3 bleibt, es gibt keine Orphan-Regel. Ein **Lint** (M12) warnt bei einer Konformanz, deren Typ und Interface beide aus anderen Paketen stammen | T7 X3 |
 
 ## Review 2026-10-07 — die offenen Punkte nach M8a
 
