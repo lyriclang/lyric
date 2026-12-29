@@ -1,0 +1,1 @@
+- **The nightly macOS run starts what had no runner once more, and checks one commit once:** a job GitHub could not give a Mac was already no red and no mark; the run now dispatches itself one more time for it (`attempt=2`, never a third). A release branch on the same commit as the dev version is checked together with develop.

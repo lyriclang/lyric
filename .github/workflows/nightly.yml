@@ -33,6 +33,10 @@ on:
         description: The version whose Mac archives are delivered whatever its check said (the maintainer's decision)
         type: string
         default: ""
+      attempt:
+        description: Set by the run itself when it starts once more what had no runner; leave it
+        type: string
+        default: "1"
 
 permissions:
   contents: read
@@ -58,6 +62,7 @@ jobs:
       release_branch: ${{ steps.plan.outputs.release_branch }}
       release_commit: ${{ steps.plan.outputs.release_commit }}
       release_state: ${{ steps.plan.outputs.release_state }}
+      release_same: ${{ steps.plan.outputs.release_same }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,7 +80,7 @@ jobs:
   # for the stable channel's approval to do it.
   kick:
     name: Start the run on develop
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.attempt != '2'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -101,7 +106,8 @@ jobs:
       issues: write
     with:
       ref: ${{ needs.plan.outputs.dev_commit }}
-      name: develop
+      # a release branch on the same commit is checked with it: the mark is the commit's
+      name: ${{ needs.plan.outputs.release_same == 'true' && format('develop and {0}', needs.plan.outputs.release_branch) || 'develop' }}
       channel: dev
       version: ${{ needs.plan.outputs.dev_version }}
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
@@ -142,3 +148,26 @@ jobs:
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
       skip_check: ${{ needs.plan.outputs.stable_state == 'green' }}
       forced: ${{ needs.plan.outputs.stable_forced == 'true' }}
+
+  # A job GitHub could not give a runner (it says "not acquired by Runner of type hosted even after multiple
+  # attempts" after a quarter of an hour to an hour) was not checked: it leaves no mark and no issue. The run
+  # starts itself once more for it, one time: a run cannot rerun itself while it runs, so it dispatches
+  # another, which plans again and finds the unmarked commits. attempt=2 does not start a third.
+  retry:
+    name: Once more for what had no runner
+    needs: [dev, release, stable]
+    if: >-
+      ${{ always() && github.event_name != 'push' && inputs.attempt != '2'
+      && (needs.dev.outputs.kind == 'none' || needs.release.outputs.kind == 'none' || needs.stable.outputs.kind == 'none') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUES: ${{ github.event_name == 'schedule' || inputs.issues }}
+        run: |
+          set -eu
+          echo "::warning::a macOS check had no runner; it is tried once more"
+          gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f attempt=2 -f issues="$ISSUES"
