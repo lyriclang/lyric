@@ -45,6 +45,11 @@ public sealed partial class TypeChecker
 
             // Typed and checked with the module's bindings (ComputeGlobals).
             if (m is StaticBindingDecl) continue;
+            if (m is ComptimeAssertDecl asserted)
+            {
+                CheckComptimeAssert(asserted.Assert, ts.Members);
+                continue;
+            }
 
             // A field default is an EXPRESSION and has to be checked like any other. Without this
             // visit its type never reaches the side table, the lowering reads an ErrorType at the
@@ -1128,6 +1133,12 @@ public sealed partial class TypeChecker
         _ => ["OnMember", "OnDecl", "OnAny"], // an associated type
     };
 
+    /// <summary>Whether a type is an attribute: a struct declaring one of std.core's markers.</summary>
+    internal static bool IsAttribute(TypeSymbol ts, SymbolTable? core, BindingResult binding) =>
+        ts.Kind == TypeSymbolKind.Struct && core is not null
+        && Enum.GetValues<AttributeSite>().SelectMany(Admitting).Distinct()
+            .Any(name => core.LookupLocal(name) is TypeSymbol marker && Conformance.Implements(ts, marker, binding));
+
     /// <summary>
     /// The attributes of one declaration or of the module header.
     ///
@@ -1222,6 +1233,18 @@ public sealed partial class TypeChecker
         {
             Report(attribute.PathSpan, "LYR-SEM0011", $"unknown type '{written}'",
                 attribute.Path is [var single] ? NameSuggestion.Note(single, NamesIn(scope, typesOnly: true), attribute.PathSpan) : null);
+            foreach (var f in attribute.Fields) CheckExpr(f.Value, scope);
+            return null;
+        }
+        if (attribute.Path is [var hidden] && _comp.PreludeMember(hidden) is TypeSymbol passed
+            && !ReferenceEquals(sym, passed) && IsAttribute(passed, _coreMembers, _binding)
+            && !(sym is TypeSymbol own && IsAttribute(own, _coreMembers, _binding)))
+        {
+            _de.Report(new Diagnostic("LYR-SEM0065", Severity.Error, attribute.PathSpan,
+                $"'@{hidden}' names this module's '{hidden}', which hides the prelude's attribute and is none")
+            {
+                Notes = [DiagnosticNote.Help($"import the attribute under another name, 'import std.core {{ {hidden} as Std{hidden} }};', and write '@Std{hidden}'")],
+            });
             foreach (var f in attribute.Fields) CheckExpr(f.Value, scope);
             return null;
         }

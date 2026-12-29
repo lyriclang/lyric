@@ -287,6 +287,13 @@ public sealed partial class Parser
             return ParseImport(isPublic, start);
         }
 
+        if (AtComptimeAssert())
+        {
+            RejectAttributes(attributes, "a 'comptime assert'");
+            var asserted = ParseComptimeAssert();
+            return new ComptimeAssertDecl(asserted, asserted.Span);
+        }
+
         // 'sealed' before 'interface': a contextual word, and nothing else's.
         var isSealed = false;
         if (AtContextual("sealed"))
@@ -1033,7 +1040,7 @@ public sealed partial class Parser
             // The ',' separates members, and only a FIELD needs it: without the rule `a: int b: int`
             // would be a valid line. Everything else has already closed itself — a block body ends
             // in '}', a bodiless method, a 'static let' and a 'type Item = …' end in ';'.
-            if (member is FunctionDecl or StaticBindingDecl or AssociatedTypeDecl)
+            if (member is FunctionDecl or StaticBindingDecl or AssociatedTypeDecl or ComptimeAssertDecl)
                 _buffer.Match(TokenKind.Comma);
             // A field that ends with ';': the separator a statement takes, said where it stands and
             // read as the ',' it stands for, so the next member is read as it is.
@@ -1057,6 +1064,12 @@ public sealed partial class Parser
         // 'type Item = int;' binds an associated type of a conformance.
         if (AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
             return ParseAssociatedType();
+
+        if (AtComptimeAssert())
+        {
+            var asserted = ParseComptimeAssert();
+            return new ComptimeAssertDecl(asserted, asserted.Span);
+        }
 
         // Member forms: [word] [static] [mut] fn …  |  [word] static let …  |  [word] [var] a
         // field — the word one of 'pub', 'internal', 'private'. 'static' precedes
@@ -1171,13 +1184,14 @@ public sealed partial class Parser
         var methods = new List<FunctionDecl>();
         var boundTypes = new List<AssociatedTypeDecl>();
         var statics = new List<StaticBindingDecl>();
+        var asserts = new List<ComptimeAssertDecl>();
         if (_buffer.Match(TokenKind.Semicolon) || membersBegin)
-            ParseMethodSequence(methods, types: boundTypes, statics: statics);
+            ParseMethodSequence(methods, types: boundTypes, statics: statics, asserts: asserts);
 
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close enum body");
         return new EnumDecl(isPublic, name.Name, generics, interfaces, variants.ToArray(), methods.ToArray(),
             Span.Union(start, close.Span))
-            { Types = boundTypes.ToArray(), Statics = statics.ToArray(), NameSpan = name.Span, InterfacesBracketed = bracketed };
+            { Types = boundTypes.ToArray(), Statics = statics.ToArray(), Asserts = asserts.ToArray(), NameSpan = name.Span, InterfacesBracketed = bracketed };
     }
 
     /// <summary>Does a member of an enum begin here — <c>fn</c>, <c>mut fn</c>, <c>static</c>,
@@ -1188,7 +1202,7 @@ public sealed partial class Parser
     {
         var at = WordOf(_buffer.Current.TokenKind) != VisibilityWord.None ? 1 : 0;
         return _buffer.Peek(at).TokenKind is TokenKind.Fn or TokenKind.Mut or TokenKind.Static or TokenKind.Inline
-            || (at == 0 && AtAttributeStart)
+            || (at == 0 && (AtAttributeStart || AtComptimeAssert()))
             || (AtContextualAt(at, "const") && _buffer.Peek(at + 1).TokenKind == TokenKind.Identifier)
             || (at == 0 && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
                 && _buffer.Peek(2).TokenKind == TokenKind.Equal);
@@ -1355,7 +1369,7 @@ public sealed partial class Parser
     /// <c>static let zero: Self;</c>, a block's constant, an enum's (03 §4.1).
     /// Every member sequence takes one — LYR-PAR0040, which refused it in an enum, is retired.</param>
     private void ParseMethodSequence(List<FunctionDecl> methods, List<StaticBindingDecl> statics,
-        bool allowAttributes = true, List<AssociatedTypeDecl>? types = null)
+        bool allowAttributes = true, List<AssociatedTypeDecl>? types = null, List<ComptimeAssertDecl>? asserts = null)
     {
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
         {
@@ -1369,6 +1383,14 @@ public sealed partial class Parser
             if (types is not null && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
             {
                 types.Add(Begins(first, ParseAssociatedType() with { Attributes = attributes }, attributes));
+                continue;
+            }
+
+            if (asserts is not null && AtComptimeAssert())
+            {
+                RejectAttributes(attributes, "a 'comptime assert'");
+                var asserted = ParseComptimeAssert();
+                asserts.Add(new ComptimeAssertDecl(asserted, asserted.Span));
                 continue;
             }
 

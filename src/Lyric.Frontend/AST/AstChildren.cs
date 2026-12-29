@@ -92,6 +92,15 @@ public static class AstChildren
                 if (f.Body is not null) yield return f.Body;
                 break;
 
+            case ComptimeAssertDecl a:
+                yield return a.Assert;
+                break;
+
+            case ComptimeAssertStmt a:
+                yield return a.Condition;
+                yield return a.Text;
+                break;
+
             case StaticBindingDecl s:
                 yield return s.Binding;
                 break;
@@ -128,6 +137,7 @@ public static class AstChildren
                 foreach (var t in e.Types) yield return t;
                 foreach (var s in e.Statics) yield return s;
                 foreach (var m in e.Methods) yield return m;
+                foreach (var a in e.Asserts) yield return a;
                 break;
 
             case EnumVariant v:

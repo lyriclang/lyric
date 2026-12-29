@@ -74,6 +74,7 @@ public sealed partial class Parser
         TokenKind.Identifier when AtConstDeclaration() => ParseBinding(),
         // a local 'fn'
         TokenKind.Fn when _buffer.Peek(1).TokenKind == TokenKind.Identifier => ParseLocalFunction(),
+        TokenKind.Comptime when AtComptimeAssert() => ParseComptimeAssert(),
         // 'comptime if' and 'comptime for'; 'comptime e;' is an
         // expression statement, as any other expression.
         TokenKind.Comptime when _buffer.Peek(1).TokenKind is TokenKind.If or TokenKind.For => ParseComptimeStatement(),
@@ -532,6 +533,37 @@ public sealed partial class Parser
             : ParseForIn() is ForInStmt f
                 ? f with { Iterable = new ComptimeExpr(f.Iterable, f.Iterable.Span), Comptime = true, Span = Span.Union(kw.Span, f.Span) }
                 : throw new InvalidOperationException("a 'for' parsed as no for statement");
+    }
+
+    private bool AtComptimeAssert() =>
+        _buffer.Check(TokenKind.Comptime) && _buffer.Peek(1).TokenKind == TokenKind.Identifier
+        && _sm.Slice(_buffer.Peek(1).Span).SequenceEqual("assert") && _buffer.Peek(2).TokenKind == TokenKind.LParen;
+
+    /// <summary><c>comptime assert(condition, "text");</c> — a statement and a member, no
+    /// expression, with both arguments.</summary>
+    private ComptimeAssertStmt ParseComptimeAssert()
+    {
+        var kw = _buffer.Advance(); // comptime
+        _buffer.Advance();          // assert
+        _buffer.Advance();          // (
+        var condition = ParseExpr(0);
+        Expr? text = null;
+        if (_buffer.Match(TokenKind.Comma))
+        {
+            text = ParseExpr(0);
+            _buffer.Match(TokenKind.Comma);
+        }
+        _buffer.Expect(TokenKind.RParen, "LYR-PAR0068", "'comptime assert' takes a condition and a text, then ')'");
+        var semi = ExpectSemicolon();
+        if (text is not StringLiteralExpr literal)
+        {
+            if (text is not ErrorExpr)
+                _de.Report("LYR-PAR0068", Severity.Error, text?.Span ?? condition.Span,
+                    "'comptime assert' takes a condition and a text, the text written as a string literal");
+            literal = new StringLiteralExpr("", text?.Span ?? condition.Span);
+        }
+        return new ComptimeAssertStmt(new ComptimeExpr(condition, condition.Span) { AssertText = literal.Value }, literal,
+            Span.Union(kw.Span, semi.Span));
     }
 
     /// <summary>A chain of <c>if</c>s as one compile-time choice. A <c>let</c> condition binds a

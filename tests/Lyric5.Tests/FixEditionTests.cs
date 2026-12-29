@@ -96,6 +96,19 @@ public class FixEditionTests
     }
 
     [Fact]
+    public void A_library_alone_is_moved_too()
+    {
+        var dir = Package(("lyric.toml", "[package]\nname = \"geo\"\nversion = \"1.0.0\"\n"),
+            ("src/lib.lyr", "pub fn zero(xs: Slice<int>): void { xs[0] = 0; }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("pub fn zero(xs: Slice<mut int>)", Text(dir, "src/lib.lyr"));
+        Assert.Contains("edition = \"5.4\"", Text(dir, "lyric.toml"));
+    }
+
+    [Fact]
     public void Plain_fix_leaves_the_signatures_alone()
     {
         var dir = Package(("lyric.toml", AppManifest + "edition = \"5.4\"\n"), ("src/main.lyr", Source));

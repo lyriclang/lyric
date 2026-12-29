@@ -262,11 +262,28 @@ internal sealed partial class WarningAnalyzer
     /// hides nothing then.</summary>
     private bool SameAsPrelude(string[] modulePath, ImportLeaf leaf, string boundName)
     {
-        if (leaf.IsSelf) return false;
-        var targetPath = leaf.Path.Length == 1 ? modulePath : (string[])[.. modulePath, .. leaf.Path[..^1]];
-        if (_comp.FindModule(targetPath)?.Members.LookupLocal(leaf.Path[^1]) is not { } found) return false;
+        var found = Imported(modulePath, leaf);
         var imported = found is ImportBindingSymbol binding ? binding.Target : found;
-        return ReferenceEquals(imported, _comp.PreludeMember(boundName));
+        return imported is not null && ReferenceEquals(imported, _comp.PreludeMember(boundName));
+    }
+
+    /// <summary>What an import leaf names; nothing for 'self'.</summary>
+    private Symbol? Imported(string[] modulePath, ImportLeaf leaf)
+    {
+        if (leaf.IsSelf) return null;
+        var targetPath = leaf.Path.Length == 1 ? modulePath : (string[])[.. modulePath, .. leaf.Path[..^1]];
+        return _comp.FindModule(targetPath)?.Members.LookupLocal(leaf.Path[^1]);
+    }
+
+    /// <summary>Whether the prelude's name is an attribute and what takes it is none: the two are
+    /// never meant for each other — only '@name' reaches an attribute, and that is said there.</summary>
+    private bool HidesOnlyAnAttribute(string name, Symbol? own)
+    {
+        var core = _comp.FindModule(["std", "core"])?.Members;
+        if (_comp.PreludeMember(name) is not TypeSymbol passed || !TypeChecker.IsAttribute(passed, core, _binding))
+            return false;
+        if (own is ImportBindingSymbol binding) own = binding.Target;
+        return !(own is TypeSymbol type && TypeChecker.IsAttribute(type, core, _binding));
     }
 
     /// <summary>
@@ -288,7 +305,8 @@ internal sealed partial class WarningAnalyzer
             {
                 switch (decl)
                 {
-                    case INamedDecl named when decl is not ImportDecl && names.Contains(named.Name):
+                    case INamedDecl named when decl is not ImportDecl && names.Contains(named.Name)
+                        && !HidesOnlyAnAttribute(named.Name, module.Members.LookupLocal(named.Name)):
                         _de.Report("LYR-SEM0153", Severity.Warning, named.NameSpan,
                             $"'{named.Name}' hides {Whose(named.Name)} in this module");
                         break;
@@ -296,7 +314,8 @@ internal sealed partial class WarningAnalyzer
                         var basePath = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
                         WalkPrelude(basePath, selective.EffectiveItems());
                         break;
-                    case ImportDecl { Clause: ImportAlias alias } when names.Contains(alias.Alias):
+                    case ImportDecl { Clause: ImportAlias alias } when names.Contains(alias.Alias)
+                        && !HidesOnlyAnAttribute(alias.Alias, null):
                         _de.Report("LYR-SEM0153", Severity.Warning, alias.Span,
                             $"'{alias.Alias}' hides {Whose(alias.Alias)} in this module");
                         break;
@@ -315,7 +334,8 @@ internal sealed partial class WarningAnalyzer
                         break;
                     case ImportLeaf leaf:
                         var bound = leaf.BoundName(prefix);
-                        if (names.Contains(bound) && !SameAsPrelude(prefix, leaf, bound))
+                        if (names.Contains(bound) && !SameAsPrelude(prefix, leaf, bound)
+                            && !HidesOnlyAnAttribute(bound, Imported(prefix, leaf)))
                             _de.Report("LYR-SEM0153", Severity.Warning, leaf.NameSpan,
                                 $"'{bound}' hides {Whose(bound)} in this module");
                         break;
@@ -1364,6 +1384,7 @@ internal sealed partial class WarningAnalyzer
             case TailExprStmt tail: WalkExpr(tail.Expr); break;
             case ReturnStmt { Value: { } v }: WalkExpr(v); break;
             case BreakStmt { Value: { } bv }: WalkExpr(bv); break;
+            case ComptimeAssertStmt a: WalkExpr(a.Condition); break;
             case YieldStmt { Value: { } v }: WalkExpr(v); break;
             case ThrowStmt t: WalkExpr(t.Value); break;
             case DeferStmt de: WalkStmt(de.Body); break;

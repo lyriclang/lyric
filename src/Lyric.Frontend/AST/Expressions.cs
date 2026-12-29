@@ -54,7 +54,12 @@ public sealed record UnaryExpr(UnaryOp Operator, Expr Operand, Span Span) : Expr
 /// therefore reach: no local, no parameter, no <c>this</c>. The lowering replaces
 /// the expression by the literal the evaluator produced.
 /// </summary>
-public sealed record ComptimeExpr(Expr Inner, Span Span) : Expr(Span);
+public sealed record ComptimeExpr(Expr Inner, Span Span) : Expr(Span)
+{
+    /// <summary>The text of the <c>comptime assert</c> whose condition this is; <c>null</c> for
+    /// every other site.</summary>
+    public string? AssertText { get; init; }
+}
 // 'throw e' in expression position: the type never (§6.9, §9.4). 'throw e;' at statement start stays a
 // ThrowStmt — one form per position, and the statement form has always been the one the flow rules name.
 public sealed record ThrowExpr(Expr Value, Span Span) : Expr(Span);

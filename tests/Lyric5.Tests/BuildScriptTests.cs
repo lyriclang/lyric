@@ -42,6 +42,78 @@ public class BuildScriptTests
         }
         """;
 
+    private const string Answer = """
+        import std.build;
+        import std.fs;
+        import std.path;
+
+        fn main(): void throws Error {
+            try fs.writeText(path.join(build.genDir(), "answer.lyr"), "pub fn answer(): int { return 42; }\n");
+        }
+        """;
+
+    private const string AnsweringLibrary = """
+        import app.gen.answer { answer };
+
+        /// What the script wrote.
+        pub fn asked(): int {
+            return answer();
+        }
+        """;
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("build")]
+    [InlineData("doc")]
+    [InlineData("api")]
+    [InlineData("test")]
+    [InlineData("build --lib")]
+    public void A_librarys_script_runs_before_its_modules_are_read(string verb)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("build.lyr", Answer), ("src/lib.lyr", AnsweringLibrary));
+        var (exit, _, error) = Run([.. verb.Split(' '), "-C", dir]);
+        Assert.True(exit == 0, error);
+        Assert.True(File.Exists(Path.Combine(dir, "gen", "answer.lyr")));
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("build")]
+    [InlineData("doc")]
+    [InlineData("api")]
+    [InlineData("test")]
+    [InlineData("build --lib")]
+    public void A_librarys_broken_script_stops_the_command(string verb)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("build.lyr", "fn main(): void { nothing(); }\n"),
+            ("src/lib.lyr", "pub fn f(): void {}\n"));
+        var (exit, _, error) = Run([.. verb.Split(' '), "-C", dir]);
+        Assert.True(exit == 1, error);
+        Assert.Contains("LYR-BLD0002", error);
+    }
+
+    [Fact]
+    public void What_a_librarys_script_wrote_is_there_for_fix()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("build.lyr", Answer), ("src/lib.lyr", AnsweringLibrary));
+        var (checkedExit, _, checkedError) = Run("check", "-C", dir);
+        Assert.True(checkedExit == 0, checkedError);
+        var (exit, _, error) = Run("fix", "--dry-run", "-C", dir);
+        Assert.True(exit == 0, error);
+    }
+
+    [Fact]
+    public void A_dependencys_script_of_a_library_still_asks_for_trust()
+    {
+        var root = Package(("app/lyric.toml", AppManifest + "\n[dependencies]\ngeo = { path = \"../geo\" }\n"),
+            ("app/src/lib.lyr", "import geo { f };\npub fn g(): void { f(); }\n"),
+            ("geo/lyric.toml", "[package]\nname = \"geo\"\nversion = \"1.0.0\"\n"), ("geo/build.lyr", "fn main(): void {}\n"),
+            ("geo/src/lib.lyr", "pub fn f(): void {}\n"));
+        var (exit, _, error) = Run("check", "-C", Path.Combine(root, "app"));
+        Assert.Equal(1, exit);
+        Assert.Contains("error[LYR-PKG0012]: package 'geo' has a build script", error);
+    }
+
     private static int Runs(string dir) =>
         File.Exists(Path.Combine(dir, "out", "runs.txt")) ? File.ReadAllText(Path.Combine(dir, "out", "runs.txt")).Length : 0;
 

@@ -267,7 +267,7 @@ public static class SourceCompiler
         // it, and the real lowering writes each site's value as a constant.
         types.SourcePlace = SourcePlaceFor(sources, options);
         ComptimeTable? comptime;
-        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+        if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count && !types.HasPerInstanceSites)
         {
             comptime = stdSnapshot.Comptime;
             if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)
@@ -446,10 +446,83 @@ public static class SourceCompiler
         if (instances is null) return false;
         var values = new Dictionary<int, IrConstValue>(rest);
         foreach (var (site, value) in chosen) values[site] = value;
+        ReportFailedAsserts(compilation, types, diagnostics, values, instances, hoisting.Required);
+        if (diagnostics.HasErrors) return false;
         InactiveUses.Check(compilation, binding, types, diagnostics, inactive, values);
         if (diagnostics.HasErrors) return false;
         comptime = new ComptimeTable { Values = values, InstanceValues = instances, Inactive = inactive, Skipped = hoisting.Skipped };
         return true;
+    }
+
+    /// <summary>A <c>comptime assert</c> whose condition came to <c>false</c>: said where the
+    /// instance was asked for, the condition's place beside it.</summary>
+    private static void ReportFailedAsserts(Compilation compilation, TypeResult types, DiagnosticEngine diagnostics,
+        IReadOnlyDictionary<int, IrConstValue> values,
+        IReadOnlyDictionary<(int Site, string Instance), IrConstValue> instances,
+        IReadOnlyDictionary<(int Site, string Instance), Requirement> required)
+    {
+        HashSet<ComptimeExpr>? left = null;
+        for (var i = 0; i < types.ComptimeSites.Count; i++)
+        {
+            var site = types.ComptimeSites[i];
+            if (site.AssertText is not { } text) continue;
+            if (!values.Values.Concat(instances.Values).Any(v => v is BoolConst { Value: false })) return;
+            if ((left ??= LeftOut(compilation, types, values)).Contains(site)) continue;
+            var said = text.Length == 0 ? "" : $": {text}";
+            if (!types.IsPerInstanceSite(site))
+            {
+                if (values.TryGetValue(i, out var value) && value is BoolConst { Value: false })
+                    diagnostics.Report("LYR-CT0008", Severity.Error, site.Span, $"the assertion does not hold{said}");
+                continue;
+            }
+
+            foreach (var (at, asked) in required.Where(r => r.Key.Site == i).OrderBy(r => r.Key.Instance, StringComparer.Ordinal))
+            {
+                if (!instances.TryGetValue(at, out var value) || value is not BoolConst { Value: false }) continue;
+                var with = asked.Values.Length == 0 ? "" : $" (with {asked.Values})";
+                var notes = new List<DiagnosticNote> { new(site.Span, "the condition stands here") };
+                if (asked.Chain.Count > 1)
+                    notes.Add(new(asked.At ?? site.Span, "asked for through " + string.Join(" → ", asked.Chain)));
+                diagnostics.Report(new Diagnostic("LYR-CT0008", Severity.Error, asked.At ?? site.Span,
+                    $"the assertion does not hold{said}{with}", [.. notes]));
+            }
+        }
+    }
+
+    /// <summary>The conditions standing in a branch a <c>comptime if</c> did not choose: they are no
+    /// part of the program. A branch each instance chooses is not among them — there the lowering
+    /// asks only the chosen one.</summary>
+    private static HashSet<ComptimeExpr> LeftOut(Compilation compilation, TypeResult types, IReadOnlyDictionary<int, IrConstValue> values)
+    {
+        var left = new HashSet<ComptimeExpr>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(Node Node, bool Out)>();
+        foreach (var module in compilation.Modules) pending.Push((compilation.AstOf(module), false));
+
+        bool? Chosen(Expr condition) =>
+            condition is ComptimeExpr site && values.GetValueOrDefault(types.ComptimeSites.IndexOf(site)) is BoolConst value
+                ? value.Value : null;
+
+        while (pending.Count > 0)
+        {
+            var (node, outside) = pending.Pop();
+            switch (node)
+            {
+                case ComptimeAssertStmt asserted when outside:
+                    left.Add(asserted.Condition);
+                    break;
+                case IfStmt { Comptime: true } f when Chosen(f.Condition) is { } taken:
+                    pending.Push((f.Condition, outside));
+                    pending.Push((f.Then, outside || !taken));
+                    if (f.Else is { } otherwise) pending.Push((otherwise, outside || taken));
+                    continue;
+                case ComptimeIfExpr f when Chosen(f.Condition) is { } taken:
+                    pending.Push((f.Then, outside || !taken));
+                    pending.Push((f.Else, outside || taken));
+                    continue;
+            }
+            foreach (var child in AstChildren.Of(node)) pending.Push((child, outside));
+        }
+        return left;
     }
 
     /// <summary>A computed length was taken from a program that did not know it: the constant has
@@ -841,7 +914,7 @@ public static class SourceCompiler
             types.SourcePlace = SourcePlaceFor(sources, options);
             ComptimeTable? comptime;
             var evaluated = true;
-            if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count)
+            if (stdSnapshot is not null && types.ComptimeSites.Count == stdSnapshot.Types.ComptimeSites.Count && !types.HasPerInstanceSites)
             {
                 comptime = stdSnapshot.Comptime;
                 if (comptime?.Inactive is { } inactive && !inactive.IsEmpty && comptime.Values is not null)

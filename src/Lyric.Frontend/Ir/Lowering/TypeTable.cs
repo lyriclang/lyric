@@ -662,6 +662,34 @@ internal sealed partial class TypeTable
             $"'{_defs[enumId.Value].Name}' has no variant '{variantName}'", span);
     }
 
+    private Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span>? _asserted;
+
+    /// <summary>The instances interned before anyone listened.</summary>
+    private readonly List<(TypeSymbol, IReadOnlyList<LyrType>, Core.Span)> _untold = [];
+
+    /// <summary>Where the type being resolved stands, for the instances it interns.</summary>
+    private Core.Span? _asking;
+
+    /// <summary>Told of every generic instance the hoisting pass interns, and where it was asked
+    /// for: the conditions of a type's body are asked for each.</summary>
+    public Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span> AssertedInstance
+    {
+        set
+        {
+            _asserted = value;
+            foreach (var (symbol, arguments, at) in _untold) value(symbol, arguments, at);
+            _untold.Clear();
+        }
+    }
+
+    private void Told(TypeSymbol symbol, IReadOnlyList<LyrType> arguments)
+    {
+        if (Comptime is not { Hoist: true }) return;
+        var at = _asking ?? SpanOf(symbol);
+        if (_asserted is null) _untold.Add((symbol, arguments.ToArray(), at));
+        else _asserted(symbol, arguments.ToArray(), at);
+    }
+
     /// <summary>The type a field is declared with, as a value of it is held.</summary>
     public IrType FieldTypeOf(FieldDecl field) => ValueOf(Lower(field.Type, field.Span));
 
@@ -708,6 +736,7 @@ internal sealed partial class TypeTable
             if (inside > 0 && (inside >= TypeGrowth.MaxNesting || !Core.StackGuard.HasRoomFor(256)))
                 throw Growing(symbol);
 
+            Told(symbol, typeArguments);
             var instanceName = InstanceNames.Entry(symbol, typeArguments, Compilation);
 
             var mapping = new Dictionary<string, LyrType>(StringComparer.Ordinal);
@@ -1282,7 +1311,7 @@ internal sealed partial class TypeTable
     /// </remarks>
     private IrType LowerAnswer(AssocOf open, Core.Span span)
     {
-        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, types: Types);
+        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, open.Instance, Types);
         if (answer is AssocOf { Base: not (TypeParamType or AssocOf) })
         {
             var asked = open.Member.Owner is { } owner ? $"{owner.Name}.{open.Member.Name}" : open.Member.Name;
@@ -1398,7 +1427,11 @@ internal sealed partial class TypeTable
             // instance ('Box<T>' in 'Pair<T>').
             if (bound is TypeSymbol generic && (named.TypeArguments.Length > 0 || generic.Generics.Length > 0))
             {
-                var id = Intern(generic, WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span));
+                var arguments = WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span);
+                var outer = _asking;
+                _asking = span;
+                var id = Intern(generic, arguments);
+                _asking = outer;
                 return generic.Kind switch
                 {
                     TypeSymbolKind.Struct => new IrStructType(id),
@@ -1450,7 +1483,10 @@ internal sealed partial class TypeTable
         // A value of an interface with its associated types fixed: an entry of its own.
         if (instance.Definition.Kind == TypeSymbolKind.Interface && instance.Fixations is { Length: > 0 })
             return new IrInterfaceType(InternFixedInterface(instance, span));
+        var outer = _asking;
+        _asking = span;
         var id = Intern(instance.Definition, instance.Arguments);
+        _asking = outer;
         return instance.Definition.Kind switch
         {
             TypeSymbolKind.Struct => new IrStructType(id),
@@ -1566,7 +1602,7 @@ internal sealed partial class TypeTable
         }
         var member = Declaring(interfaces, named.Path[1]);
         if (member is null) return null;
-        var reached = TypeChecker.ResolveAssociated(head, member, types: Types);
+        var reached = TypeChecker.ResolveAssociated(head, member, AskedInstance(named), Types);
         for (var i = 2; i < named.Path.Length; i++)
         {
             // Through the step before's bound, as the checker reads an open path; or what the
@@ -1582,6 +1618,18 @@ internal sealed partial class TypeTable
             reached = TypeChecker.ResolveAssociated(reached, member, types: Types);
         }
         return reached;
+    }
+
+    /// <summary>The conformance a constraint names for a written <c>T.Item</c>, at what the
+    /// parameters are here.</summary>
+    private LyrType? AskedInstance(NamedType named)
+    {
+        if (Types.PathInstance(named) is not { } asked || _substitutions.Count == 0) return null;
+        var here = _substitutions.Peek();
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        foreach (var param in TypeChecker.ParamsIn(asked))
+            if (here.TryGetValue(param.Name, out var bound)) map[param] = bound;
+        return TypeChecker.Substitute(asked, map, Types);
     }
 
     /// <summary>The interfaces a type declares and its targeted blocks add, parents included.</summary>
