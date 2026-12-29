@@ -8707,7 +8707,9 @@ internal sealed partial class FunctionLowerer
             case "sizeOf" or "byteSizeOf" or "byteAlignOf":
             {
                 var size = _slots.NewTemp(u64);
-                _b.Emit(new SizeOf(size, LowerType(SubstituteType(_types.TypeArgumentsOf(expr)[0]), span), span,
+                var measured = SubstituteType(_types.TypeArgumentsOf(expr)[0]);
+                _instances.CheckHasSize(measured, span);
+                _b.Emit(new SizeOf(size, LowerType(measured, span), span,
                     Align: name == "byteAlignOf"));
                 return size;
             }

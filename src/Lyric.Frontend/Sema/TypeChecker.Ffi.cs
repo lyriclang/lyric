@@ -136,6 +136,9 @@ public sealed partial class TypeChecker
                 return null;
             case Optional { Inner: FnType { IsC: true } }:
                 return null;
+            case NamedRef r when IsOpaque(r):
+                return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
+                       + "it has no size and no fields";
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
                 return LayoutOf(s) == "C" ? null
                     : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";

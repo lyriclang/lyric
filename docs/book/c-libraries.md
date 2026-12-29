@@ -185,6 +185,31 @@ fn main(): void {
 2 2
 ```
 
+### A type without content
+
+A library often hands out a pointer to a struct whose content is its own business, as C's own `FILE` is.
+`type Name;` in the block declares it by name:
+
+```lyric,no_run
+import std.ffi { CStr };
+
+extern "C" {
+    type File;
+    fn fopen(path: CStr, mode: CStr): ?*mut File;
+    fn fclose(file: *mut File): int32;
+}
+
+fn main(): void {
+    if (let file = fopen("notes.txt", "r")) {
+        let _ = fclose(file);
+    }
+}
+```
+
+It stands behind a pointer and nowhere else: there is no value of it, no size, no field and no element. Two such
+types are two different types, so a handle of one kind is not accepted where another belongs. Like every
+pointer it widens to `*void`. The name stays the one the C library gives it.
+
 ### Elements and fields
 
 In an `unsafe` block `p[i]` is the `i`th value from where `p` points, and `p.x` the field `x` of

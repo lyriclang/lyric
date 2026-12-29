@@ -585,7 +585,7 @@ public sealed partial class Parser
 
     /// <summary>The functions of an <c>extern</c> block after its first, which
     /// <see cref="ParseTopLevelDecl"/> returned; taken by the list it is read into.</summary>
-    private readonly Queue<FunctionDecl> _blockMembers = new();
+    private readonly Queue<Decl> _blockMembers = new();
 
     /// <summary>Adds the functions an <c>extern</c> block declared after its first.</summary>
     private void TakeBlockMembers(List<Decl> decls)
@@ -609,28 +609,47 @@ public sealed partial class Parser
         var abiTok = _buffer.Advance();
         var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de, _sm);
         _buffer.Advance(); // '{'
-        var members = new List<FunctionDecl>();
+        var members = new List<Decl>();
+        var head = new ExternSpec(abi, null, Span.Union(kw.Span, abiTok.Span)) { AbiSpan = abiTok.Span };
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
         {
             var before = _buffer.Position;
             var memberStart = _buffer.Current.Span;
             var memberAttributes = AtAttributeStart ? ParseAttributeList() : [];
             var own = ParseVisibility();
-            var spec = new ExternSpec(abi, null, Span.Union(kw.Span, abiTok.Span)) { AbiSpan = abiTok.Span };
-            var fn = ParseFunctionDecl(own == VisibilityWord.None ? isPublic : own, memberStart, spec: spec)
-                with { Attributes = memberAttributes };
-            members.Add(fn);
+            var visibility = own == VisibilityWord.None ? isPublic : own;
+            // 'type Name;': a C struct of which only the name is known
+            if (AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
+            {
+                _buffer.Advance(); // 'type'
+                var name = _buffer.Advance();
+                var semi = _buffer.Expect(TokenKind.Semicolon, "LYR-PAR0016", "expected ';' after a type without content");
+                if (memberAttributes.Length > 0)
+                    _de.Report("LYR-PAR0042", Severity.Error, memberAttributes[0].Span,
+                        "a type without content takes no attribute");
+                members.Add(new StructDecl(visibility, _sm.Slice(name.Span).ToString(), [], [], [], Span.Union(memberStart, semi.Span))
+                    { NameSpan = name.Span });
+            }
+            else
+            {
+                members.Add(ParseFunctionDecl(visibility, memberStart, spec: head) with { Attributes = memberAttributes });
+            }
             if (_buffer.Position == before) _buffer.Advance(); // force progress
         }
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close the extern block");
         // the block once it is closed, its span over its functions, and they pointing at it
-        var block = new ExternBlock(isPublic, Span.Union(start, close.Span));
+        var block = new ExternBlock(isPublic, Span.Union(start, close.Span)) { Head = head };
         for (var i = 0; i < members.Count; i++)
-            members[i] = members[i] with { Extern = members[i].Extern! with { Block = block } };
+            members[i] = members[i] switch
+            {
+                FunctionDecl fn => fn with { Extern = fn.Extern! with { Block = block } },
+                StructDecl type => type with { OpaqueIn = block },
+                var other => other,
+            };
         block.Members.AddRange(members);
         if (members.Count == 0)
         {
-            _de.Report("LYR-PAR0032", Severity.Error, close.Span, "an extern block declares functions: expected 'fn'");
+            _de.Report("LYR-PAR0032", Severity.Error, close.Span, "an extern block declares functions and types without content: expected 'fn' or 'type'");
             return new ErrorDecl(Span.Union(start, close.Span));
         }
         foreach (var member in members.Skip(1)) _blockMembers.Enqueue(member);

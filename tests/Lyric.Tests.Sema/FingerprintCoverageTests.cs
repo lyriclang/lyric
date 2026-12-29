@@ -51,7 +51,7 @@ public class FingerprintCoverageTests
         "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
         "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
         "StaticBindingDecl.Attributes", "StaticBindingDecl.Binding", "StaticBindingDecl.Name", "StaticBindingDecl.Visibility",
-        "StructDecl.Attributes", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.Members", "StructDecl.Name", "StructDecl.Visibility",
+        "StructDecl.Attributes", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.Members", "StructDecl.Name", "StructDecl.OpaqueIn", "StructDecl.Visibility",
         "ThrowingType.Inner", "ThrowingType.Thrown", "ThrowsClause.Types", "TupleType.Elements", "TupleType.Labels",
         "TypeAliasDecl.Aliased", "TypeAliasDecl.Attributes", "TypeAliasDecl.Generics", "TypeAliasDecl.IsOpaque", "TypeAliasDecl.Name", "TypeAliasDecl.Visibility",
     ];
@@ -65,6 +65,7 @@ public class FingerprintCoverageTests
         ["EnumDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["ExtendDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["InterfaceDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
+        ["ExternBlock.Head"] = "the ABI, which each function writes; a type in a block is a C one",
         ["StructDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["GenericParam.ConstraintsBracketed"] = "how the source wrote a list, for the formatter",
         ["ClassDecl.IsPublic"] = "computed from the visibility, which is written",

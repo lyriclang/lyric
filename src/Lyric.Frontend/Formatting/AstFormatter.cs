@@ -344,7 +344,7 @@ public sealed class AstFormatter
         // the functions of an extern block go back into the block they were written in
         foreach (var decl in module.Declarations)
         {
-            if (decl is FunctionDecl { Extern.Block: { } block })
+            if ((decl as FunctionDecl)?.Extern?.Block is { } block || (block = (decl as StructDecl)?.OpaqueIn) is not null)
             {
                 if (items.Count == 0 || !ReferenceEquals(items[^1], block)) items.Add(block);
                 continue;
@@ -369,18 +369,23 @@ public sealed class AstFormatter
     /// <summary><c>extern "C" { … }</c>: the block's head once, its functions inside without it.</summary>
     private Doc ExternBlockDoc(ExternBlock block)
     {
-        var first = block.Members[0];
         var head = Doc.Of(Pub(block.Visibility), Doc.From("extern "),
-            _synthesized ? Doc.From(Quote(first.Extern!.Abi)) : Src(first.Extern!.AbiSpan), Doc.From(" "));
+            _synthesized ? Doc.From(Quote(block.Head.Abi)) : Src(block.Head.AbiSpan), Doc.From(" "));
         _inExternBlock = true;
         try
         {
             _blockVisibility = block.Visibility;
-            var body = SequenceDoc(block.Members, FunctionDoc, (_, _) => Air.User, block.Span.Start, block.Span.End);
+            var body = SequenceDoc(block.Members, member => member is FunctionDecl fn
+                    ? FunctionDoc(fn)
+                    : Doc.Of(OwnPub(((StructDecl)member).Visibility), Doc.From($"type {((StructDecl)member).Name};")),
+                (_, _) => Air.User, block.Span.Start, block.Span.End);
             return Doc.Of(head, Doc.From("{"), Doc.IndentOf(Doc.NewLine, body), Doc.NewLine, Doc.From("}"));
         }
         finally { _inExternBlock = false; }
     }
+
+    /// <summary>A block member's visibility word, where it differs from the block's.</summary>
+    private Doc OwnPub(VisibilityWord visibility) => visibility == _blockVisibility ? Doc.Nil : Pub(visibility);
 
     /// <summary>Set while a block's functions are written: their head is the block's.</summary>
     private bool _inExternBlock;
@@ -525,7 +530,7 @@ public sealed class AstFormatter
         var head = new List<Doc>
         {
             Attributes(decl.Attributes),
-            _inExternBlock && decl.Visibility == _blockVisibility ? Doc.Nil : Pub(decl.Visibility),
+            _inExternBlock ? OwnPub(decl.Visibility) : Pub(decl.Visibility),
             decl.Extern is { } abi && !_inExternBlock
                 ? Doc.Of(Doc.From("extern "), _synthesized ? Doc.From(Quote(abi.Abi)) : Src(abi.AbiSpan), Doc.Space) : Doc.Nil,
             decl.IsStatic ? Doc.From("static ") : Doc.Nil,

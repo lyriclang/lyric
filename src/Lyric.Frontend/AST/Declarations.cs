@@ -226,8 +226,11 @@ public sealed record ExternSpec(string Abi, string? Symbol, Span Span) : Node(Sp
 /// </summary>
 public sealed record ExternBlock(VisibilityWord Visibility, Span Span) : Node(Span)
 {
-    /// <summary>The block's functions in their order.</summary>
-    public List<FunctionDecl> Members { get; } = [];
+    /// <summary>The block's functions and types without content, in their order.</summary>
+    public List<Decl> Members { get; } = [];
+
+    /// <summary>The ABI as written, and where.</summary>
+    public required ExternSpec Head { get; init; }
 }
 
 /// <summary>A <c>static let</c> constant in the body of a struct or class, reachable as
@@ -266,6 +269,10 @@ public sealed record FieldDecl(string Name, TypeNode Type, Expr? Default, Span S
 // --- type declarations ---
 public sealed record StructDecl(VisibilityWord Visibility, string Name, GenericParam[] Generics, TypeNode[] Interfaces, Decl[] Members, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The extern block of a <c>type Name;</c>: a C struct of which only the name is
+    /// known. It has no members, and it stands only behind a pointer.</summary>
+    public ExternBlock? OpaqueIn { get; init; }
+
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are
     /// joined by <c>&amp;</c>.</summary>
