@@ -55,6 +55,9 @@ let restartExit: int32 = 75;
 /// Empty where the program runs by itself, and then a test past its time ends the run.
 let stateFile = env("LYRIC_TEST_STATE") ?? "";
 
+/// What `lyric test` says of the process before this one where that ended in the middle of a test, without its count: its exit code.
+let endedWith = env("LYRIC_TEST_ENDED") ?? "";
+
 /// The running test, for the watchdog on a thread of its own: which — `together` while the
 /// parallel ones run —, until when it may run — 0 while none does —, and how many seconds that is.
 class Watch {
@@ -191,7 +194,7 @@ fn quoted(out: StringBuilder, s: string): void {
 /// run by itself ends the run there. Returns the program's exit code: 0 when no test failed, 1 when
 /// one did.
 pub fn run(cases: TestCase[]): int {
-    resume();
+    resume(cases);
     let _ = Thread.spawn(() => try guard(cases));
     let apart = List<int>.new();
     for (i in 0..cases.length()) {
@@ -215,6 +218,7 @@ pub fn run(cases: TestCase[]): int {
         watch.current.store(i);
         watch.seconds.store(c.timeout);
         watch.deadline.store(deadlineAfter(c.timeout));
+        mark(i + 1, f"{i}");
         let held = outcome(c.name, c.body);
         if (!watch.current.compareAndSet(i, -1)) {
             // the watchdog was first: the test is past its time, and it ends the program
@@ -234,6 +238,7 @@ pub fn run(cases: TestCase[]): int {
             tally.failed += 1;
         }
     }
+    mark(cases.length(), "");
     let held = apart.isEmpty() || runApart(cases, apart);
     let exit = sayCount();
     if (!held) {
@@ -269,14 +274,18 @@ fn sayCount(): int {
 
 /// Takes over what a process before this one left: the counts and how far it came. The file holds
 /// the numbers `from passed failed skipped`, then the parallel tests reported, apart by spaces.
-fn resume(): void {
+fn resume(cases: TestCase[]): void {
     if (stateFile == "") {
         return;
     }
     let text = try? readText(stateFile);
     if (let t = text) {
+        let lines = List<string>.new();
+        for (line in t.split('\n')) {
+            lines.push(line.toString());
+        }
         let numbers = List<int>.new();
-        for (word in t.split(' ')) {
+        for (word in lines[0].split(' ')) {
             let number = try? int.parse(word.toString());
             if (let n = number) {
                 numbers.push(n);
@@ -292,20 +301,73 @@ fn resume(): void {
         for (k in 4..numbers.length()) {
             tally.done.push(numbers[k]);
         }
+        // the process before this one ended in a test without its count: what that test was is its failure
+        if (lines.length() > 1) {
+            if (let rest = lines[1].stripPrefix("running ")) {
+                reportEnded(cases, rest.toString());
+            }
+        }
     }
+}
+
+/// Reports the test, or the parallel tests that had not reported, that the process before this one ended in.
+fn reportEnded(cases: TestCase[], running: string): void {
+    let code = if (endedWith == "") "unknown" else endedWith;
+    if (running == "p") {
+        for (i in 0..cases.length()) {
+            let c = cases[i];
+            if (c.skip == "" && c.parallel && !tally.done.contains(i)) {
+                sayFailed(
+                    c.name,
+                    f"the process ended with exit code {code} while the parallel tests ran"
+                );
+                tally.failed += 1;
+                tally.done.push(i);
+            }
+        }
+        return;
+    }
+    let at = try? int.parse(running);
+    if (let i = at) {
+        if (i >= 0 && i < cases.length()) {
+            sayFailed(cases[i].name, f"the process ended with exit code {code} during the test");
+            tally.failed += 1;
+        }
+    }
+}
+
+/// What the state file says: the counts for the next process, and `running` — the test the process
+/// is in, a number, or `p` while the parallel tests run — for `lyric test` to name where the process
+/// ends in it without its count.
+fn stateText(from: int, running: string): string {
+    let out = StringBuilder.new();
+    out.appendStr(f"{from} {tally.passed} {tally.failed} {tally.skipped}");
+    for (i in tally.done) {
+        out.appendStr(f" {i}");
+    }
+    if (running != "") {
+        out.appendStr(f"\nrunning {running}");
+    }
+    return out.toString();
+}
+
+/// Writes down, before a test runs, where the run is: what is printed so far is out, and what the file holds
+/// is what the next process takes over where this one ends in the test. A file that cannot be written
+/// leaves the run as it is, with no test to name.
+fn mark(from: int, running: string): void {
+    if (stateFile == "") {
+        return;
+    }
+    flush();
+    try? writeText(stateFile, stateText(from, running));
 }
 
 /// Writes the counts for the next process and ends this one; where the file cannot be written the
 /// run ends here, as it does with none.
 fn restart(): never {
-    let out = StringBuilder.new();
-    out.appendStr(f"{tally.from} {tally.passed} {tally.failed} {tally.skipped}");
-    for (i in tally.done) {
-        out.appendStr(f" {i}");
-    }
     var written = true;
     try {
-        writeText(stateFile, out.toString());
+        writeText(stateFile, stateText(tally.from, ""));
     } catch (e) {
         println(f"error: {e.message()}");
         written = false;
@@ -333,6 +395,7 @@ fn runApart(cases: TestCase[], chosen: List<int>): bool {
         }
     }
     subtests.apart.store(1);
+    mark(cases.length(), "p");
     let deadline = if (unbounded) 0 else deadlineAfter(longest);
     watch.current.store(together);
     watch.seconds.store(longest);
@@ -367,10 +430,12 @@ fn runApart(cases: TestCase[], chosen: List<int>): bool {
                 tally.failed += 1;
             }
             tally.done.push(i);
+            mark(cases.length(), "p");
         } else if (begun[k].load() == 1) {
             sayFailed(name, f"timed out after {longest} s");
             tally.failed += 1;
             tally.done.push(i);
+            mark(cases.length(), "p");
             held += 1;
         } else {
             waiting.push(i);
