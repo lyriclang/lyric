@@ -631,6 +631,7 @@ public sealed class SemaRules
         switch (expr)
         {
             case AssignExpr a:
+                CheckReboundView(a);
                 if (!_types.TypeOf(a.Target).IsError && WhyNotWritable(a.Target) is { } reason)
                     _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}", Advice(a.Target))
                     {
@@ -1292,6 +1293,73 @@ public sealed class SemaRules
         {
             Labels = ImmutableDeclarationLabels(callee.Target),
         });
+    }
+
+    /// <summary>'var head = bytes[..]; head = reader.take();' — the local was inferred to write,
+    /// and is handed a view that only reads. The local's type is the first place to say so: safe
+    /// where nothing is written through it.</summary>
+    private void CheckReboundView(AssignExpr a)
+    {
+        if (a.Operator is not null || a.Target is not IdentifierExpr
+            || _types.RefOf(a.Target) is not LocalSymbol { Declaration: BindingStmt { Type: null } bound, Type: SliceOf { ReadOnly: false } held } local
+            || _types.TypeOf(a.Value) is not SliceOf { ReadOnly: true } given || !LyrType.Equal(given, held)
+            || !_comp.HoldsBorrowsIn(a.Span.File)) return;
+        var written = _currentMethod?.Body is not { } body || WrittenThrough(body, local, []);
+        var reads = TypeFacts.Display(held);
+        List<DiagnosticNote> notes =
+        [
+            DiagnosticNote.Suggest($"say that '{local.Name}' only reads: '{local.Name}: {reads}'",
+                new Replacement(new Span(bound.NameSpan.File, bound.NameSpan.End, bound.NameSpan.End), $": {reads}",
+                    !written && held.Element is PrimitiveType ? Applicability.Safe : Applicability.NeedsReview)),
+        ];
+        // where the local is written through, what is handed to it has to write
+        if (written && given.WriteNote() is { } note) notes.Add(note);
+        _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, a.Value.Span,
+            $"'{local.Name}' was inferred as a view that is written through, and this one is only read", notes.ToArray()));
+    }
+
+    /// <summary>Whether a use of <paramref name="local"/> asks a view that writes. Anything not
+    /// known to read counts as writing.</summary>
+    private bool WrittenThrough(Node node, LocalSymbol local, List<Node> above)
+    {
+        if (node is IdentifierExpr id && ReferenceEquals(_types.RefOf(id), local)) return !OnlyReadHere(id, above);
+        above.Add(node);
+        var written = AstChildren.Of(node).Any(child => WrittenThrough(child, local, above));
+        above.RemoveAt(above.Count - 1);
+        return written;
+    }
+
+    private bool OnlyReadHere(Expr use, List<Node> above)
+    {
+        if (above.Count == 0) return false;
+        switch (above[^1])
+        {
+            case AssignExpr assign when ReferenceEquals(assign.Target, use): return true; // rebound, not written
+            case ForInStmt loop when ReferenceEquals(loop.Iterable, use): return true;
+            case BinaryExpr { Operator: BinaryOp.Eq or BinaryOp.Ne }: return true;
+            case IndexExpr ix when ReferenceEquals(ix.Target, use) && ix.Index is not SliceRangeExpr:
+            {
+                // the place the element is, or a part of it: read unless something writes there
+                Node place = ix;
+                var at = above.Count - 2;
+                while (at >= 0 && above[at] is MemberExpr or IndexExpr) place = above[at--];
+                return at < 0 || above[at] switch
+                {
+                    AssignExpr assign => !ReferenceEquals(assign.Target, place),
+                    UnaryExpr unary => unary.Operator is UnaryOp.Not or UnaryOp.Neg or UnaryOp.BitNot,
+                    PostfixExpr => false,
+                    _ => true,
+                };
+            }
+            case MemberExpr { Member: "length" }: return true;
+            case CallExpr call when !ReferenceEquals(call.Callee, use):
+            {
+                var at = Array.IndexOf(call.Arguments, use);
+                return at >= 0 && _types.TypeOf(call.Callee) is FnType fn && at < fn.Parameters.Length
+                       && fn.Parameters[at] is SliceOf { ReadOnly: true };
+            }
+            default: return false;
+        }
     }
 
     private const string OnlyRead = "a 'Slice<T>' is only read; a view that is written through is a 'Slice<mut T>'";

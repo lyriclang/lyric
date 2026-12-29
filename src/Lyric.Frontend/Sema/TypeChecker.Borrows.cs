@@ -94,6 +94,21 @@ public sealed partial class TypeChecker
             });
     }
 
+    /// <summary>Whether a <c>return</c> answers from a field: <c>return this.bytes[a..b];</c>.</summary>
+    private static bool ReturnsFromAMember(Node? node) => node switch
+    {
+        null or LambdaExpr => false,
+        ReturnStmt { Value: { } value } => FromAMember(value),
+        _ => AstChildren.Of(node).Any(ReturnsFromAMember),
+    };
+
+    private static bool FromAMember(Expr value) => value switch
+    {
+        IndexExpr ix => FromAMember(ix.Target),
+        MemberExpr => true,
+        _ => false,
+    };
+
     internal bool MayHoldView(LyrType type) => MayHoldView(type, []);
 
     private bool MayHoldView(LyrType type, HashSet<TypeSymbol> seen) => type switch

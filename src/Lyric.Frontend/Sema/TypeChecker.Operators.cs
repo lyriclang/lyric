@@ -1209,7 +1209,12 @@ public sealed partial class TypeChecker
         }
 
         // The lvalue and mutability check happens in SemaRules; only type compatibility here.
-        CheckAssignable(a.Value, value, targetType, a.Span);
+        // a local whose writing view was inferred, taking one that only reads: SemaRules says it,
+        // where every use of the local is known
+        if (!(a.Operator is null && targetSym is LocalSymbol { Declaration: BindingStmt { Type: null } }
+              && targetType is SliceOf { ReadOnly: false } && value is SliceOf { ReadOnly: true }
+              && LyrType.Equal(value, targetType) && _comp.HoldsBorrowsIn(a.Span.File)))
+            CheckAssignable(a.Value, value, targetType, a.Span);
         if (targetSym is not null) _narrowed.Remove(targetSym); // a reassignment drops the narrowing
         if (a.Operator is null or BinaryOp.Coalesce && a.Target is MemberExpr bit && BitsFieldAt(bit) is { } written2)
             RefuseNullInBits(written2, a.Value, value);

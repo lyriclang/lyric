@@ -559,6 +559,9 @@ public sealed partial class TypeChecker
         // 'never' is a return type like any other: 'panic', 'unreachable' and 'todo' say it
         // in their declarations, and so may any function.
         var ret = fn.ReturnType is not null ? ValueTypeAt(ResolveType(fn.ReturnType, _comp.Builtins), null) : LyrType.Void;
+        // 'mut' at this return type is no way out where what is returned is a view some other
+        // declaration says only reads: the type is not offered as a place for it
+        if (ret is SliceOf { ReadOnly: true } view && ReturnsFromAMember(fn.Body)) ret = view with { Written = null };
         return new FnType(ps, CoroutineThrowsOf(fn, ret, _comp.Builtins)) { Throws = DeclaredThrowsOf(fn), Places = PlacesOf(fn), Kept = KeptOf(fn) };
     }
 

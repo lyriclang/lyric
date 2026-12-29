@@ -142,6 +142,40 @@ public class FixEditionTests
         Assert.Contains("pub fn zero(xs: Slice<mut int>)", Text(dir, "src/lib.lyr"));
     }
 
+    private const string Reader = "import std.io { println };\n\nclass Reader { var bytes: Slice<int>,\n"
+        + "    fn take(): Slice<int> { return this.bytes[0..1]; }\n}\n\n"
+        + "fn show(xs: Slice<int>): void { println(f\"{xs[0]}\"); }\n\n";
+
+    [Fact]
+    public void A_local_that_takes_a_reading_view_is_told_so_and_the_reader_stays()
+    {
+        const string source = Reader + "fn main(): void {\n    let a = [1, 2];\n    let r = Reader { bytes = a[..] };\n"
+            + "    var head = a[0..2];\n    show(head);\n    head = r.take();\n    println(f\"{head[0]} {head.length()}\");\n"
+            + "    for (x in head) { show(head); }\n}\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("var head: Slice<int> = a[0..2];", Text(dir, "src/main.lyr"));
+        Assert.Contains("fn take(): Slice<int>", Text(dir, "src/main.lyr"));
+    }
+
+    [Fact]
+    public void A_local_that_is_written_through_is_left_to_the_reader()
+    {
+        const string source = Reader + "fn main(): void {\n    let a = [1, 2];\n    let r = Reader { bytes = a[..] };\n"
+            + "    var head = a[0..2];\n    head[0] = 5;\n    head = r.take();\n    show(head);\n}\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("say that 'head' only reads", error);
+        Assert.Contains("fn take(): Slice<int>", Text(dir, "src/main.lyr"));
+        Assert.Contains("var head = a[0..2];", Text(dir, "src/main.lyr"));
+    }
+
     [Fact]
     public void Plain_fix_leaves_the_signatures_alone()
     {
