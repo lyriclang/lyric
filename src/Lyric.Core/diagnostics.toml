@@ -12343,6 +12343,8 @@ The length of an inline array is part of its type. It is a number or names a 'co
 positive integer value; a constant declared in a function body has to be written as a number or as
 arithmetic over such constants, one of a module or a type may be computed by any code the compiler
 can run. A 'let' is no length.
+A count that fills an inline array, '[x] * n', is a length too: arithmetic in it that leaves its
+type, where the program would panic, gives none.
 '''
 wrong = '''
 let size = 4;
