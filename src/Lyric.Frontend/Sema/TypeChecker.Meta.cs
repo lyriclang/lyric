@@ -277,6 +277,8 @@ public sealed partial class TypeChecker
 
     private void CheckComptimeAssert(ComptimeAssertStmt asserted, SymbolTable scope)
     {
+        // the text is a literal like any other: typed, so that a tool asking about it finds no error
+        _result.SetType(asserted.Text, LyrType.String);
         var site = asserted.Condition;
         var type = CheckComptime(site, scope, LyrType.Bool, mayBePerInstance: true);
         _result.SetType(site, type);

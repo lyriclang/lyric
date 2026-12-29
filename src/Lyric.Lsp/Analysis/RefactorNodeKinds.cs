@@ -66,7 +66,10 @@ public static class RefactorNodeKinds
             typeof(ComptimeExpr), typeof(ComptimeIfExpr), typeof(LoopExpr), typeof(FieldByInfoExpr),
             typeof(PayloadByInfoExpr), typeof(TypePathExpr), typeof(AtIdentifierExpr), typeof(StructInitRound),
             typeof(ReturnStmt), typeof(YieldStmt), typeof(BreakStmt), typeof(ContinueStmt), typeof(ThrowStmt),
-            typeof(DeferStmt), typeof(ImportStmt), typeof(ForInStmt), typeof(WhileStmt), typeof(DoWhileStmt));
+            typeof(DeferStmt), typeof(ImportStmt), typeof(ForInStmt), typeof(WhileStmt), typeof(DoWhileStmt),
+            // asked while compiling, its condition and its text the statement's own: nothing of it
+            // is bound to a name or moved
+            typeof(ComptimeAssertStmt));
 
         Add(NodeVerdict.Opaque,
             typeof(QuoteExpr), typeof(SpliceExpr), typeof(MacroCallExpr), typeof(ErrorExpr), typeof(ErrorStmt),
@@ -75,7 +78,9 @@ public static class RefactorNodeKinds
             typeof(ImportAlias), typeof(GenericParam), typeof(Param), typeof(ThrowsClause), typeof(FunctionDecl),
             typeof(ExternSpec), typeof(ExternBlock), typeof(StaticBindingDecl), typeof(FieldDecl), typeof(StructDecl),
             typeof(ClassDecl), typeof(EnumDecl), typeof(EnumVariant), typeof(InterfaceDecl), typeof(ExtendDecl),
-            typeof(AssociatedTypeDecl), typeof(GlobalBindingDecl), typeof(TypeAliasDecl));
+            typeof(AssociatedTypeDecl), typeof(GlobalBindingDecl), typeof(TypeAliasDecl),
+            // a member or a declaration of its own, as the other declarations
+            typeof(ComptimeAssertDecl));
 
         return table;
     }
