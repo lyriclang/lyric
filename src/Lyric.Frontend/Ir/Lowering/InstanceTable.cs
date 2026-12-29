@@ -425,6 +425,48 @@ internal sealed partial class InstanceTable
             $"'{TypeFacts.Display(type)}' is a C type without content, and it has no size", at));
     }
 
+    /// <summary>
+    /// A generic body asked for with a C type without content may hand pointers to it around and
+    /// nothing else: a value of it — read through a pointer, kept in a local, an optional, an array
+    /// or a field — has no bytes to be made of (<c>LYR-SEM0099</c>). Said at the call that asked
+    /// for the outermost instance, which is where the type was chosen.
+    /// </summary>
+    private void CheckHoldsNoValueWithoutContent(Pending p, IrFunction function, TypeTable typeTable)
+    {
+        foreach (var argument in p.Substitution.Values)
+        {
+            if (!TypeChecker.IsOpaque(argument)) continue;
+            if (typeTable.Lower(argument, p.Asked) is not IrStructType { Type: var opaque }) continue;
+            var seen = new HashSet<TypeId>();
+            bool Holds(IrType type) => type switch
+            {
+                IrStructType s => s.Type == opaque || Within(s.Type),
+                IrRefType r => Within(r.Type),
+                IrEnumType e => Within(e.Type),
+                IrOptionalType o => Holds(o.Inner),
+                IrArrayType a => Holds(a.Element),
+                IrSliceType v => Holds(v.Element),
+                IrInlineArrayType i => Holds(i.Element),
+                IrFunctionType f => f.Parameters.Any(Holds) || Holds(f.Return),
+                IrCoroutineType c => Holds(c.Yield) || Holds(c.Result),
+                IrPlaceType place => Holds(place.Value),
+                _ => false,
+            };
+            bool Within(TypeId id) => seen.Add(id)
+                && (typeTable.Defs[id.Value].FieldTypes.Any(Holds) || typeTable.Defs[id.Value].Variants.Any(Within));
+
+            if (!Holds(function.ReturnType) && !function.Locals.Any(l => Holds(l.Type))
+                && !function.Temps.Any(t => Holds(t.Type))) continue;
+            var outer = _current;
+            while (_pending[outer].Parent >= 0) outer = _pending[outer].Parent;
+            var at = _pending[outer].Asked;
+            if (!Refused.Any(r => r.Span.Equals(at)))
+                Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
+                    $"'{TypeFacts.Display(argument)}' is a C type without content: nothing holds a value of it, "
+                    + $"and '{Shorten(p.Name)}' does — only a pointer to it goes into this function", at));
+        }
+    }
+
     /// <summary>A request, chained to the instance whose body asks for it.</summary>
     private void Add(Pending request, Core.Span asked) =>
         _pending.Add(request with
@@ -583,13 +625,17 @@ internal sealed partial class InstanceTable
             // factory under the instance's name, the body behind it in the instance's terms.
             if (ModuleLowerer.CoroutineReturn(p.Decl) is not null)
             {
-                lowered.AddRange(CoroutineFactory.Split(FunctionLowerer.ForCoroutineBody(p.Decl, $"{p.Name}.<body>",
+                var split = CoroutineFactory.Split(FunctionLowerer.ForCoroutineBody(p.Decl, $"{p.Name}.<body>",
                     p.Receiver, types, functions, imports, typeTable, p.Substitution, globals, lambdas, this,
-                    p.Owner, receiverType: p.ReceiverType), p.Name, p.Id, _ids, p.Decl.Span));
+                    p.Owner, receiverType: p.ReceiverType), p.Name, p.Id, _ids, p.Decl.Span).ToArray();
+                foreach (var (_, part) in split) CheckHoldsNoValueWithoutContent(p, part, typeTable);
+                lowered.AddRange(split);
                 continue;
             }
-            lowered.Add((p.Id, new FunctionLowerer(p.Decl, p.Name, types, functions, imports, typeTable,
-                p.Substitution, globals, lambdas, this, p.Receiver, p.Owner, receiverType: p.ReceiverType).Run()));
+            var function = new FunctionLowerer(p.Decl, p.Name, types, functions, imports, typeTable,
+                p.Substitution, globals, lambdas, this, p.Receiver, p.Owner, receiverType: p.ReceiverType).Run();
+            CheckHoldsNoValueWithoutContent(p, function, typeTable);
+            lowered.Add((p.Id, function));
         }
         _current = -1;
 

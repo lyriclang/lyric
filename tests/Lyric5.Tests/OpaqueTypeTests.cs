@@ -44,6 +44,8 @@ public class OpaqueTypeTests
 
             struct Holder { var held: ?*mut Counter }
 
+            fn keep<T>(p: *mut T): *mut T { return p; }
+
             fn main(): void {
                 if (let c = counter_new()) {
                     let holder = Holder { held = c };
@@ -53,7 +55,8 @@ public class OpaqueTypeTests
                         let any: *mut void = c;
                         counter_bump(any.cast<Counter>());
                     }
-                    println(f"{counter_read(c)} {holder.held == c}");
+                    // a generic function may hand the pointer on
+                    println(f"{counter_read(keep(c))} {holder.held == c}");
                     counter_free(c);
                 }
                 var out: ?*mut Counter = null;
@@ -83,6 +86,20 @@ public class OpaqueTypeTests
     [InlineData("extern \"C\" { type B; fn b(p: *mut B): void; }\nfn f(p: *mut A): void { b(p); }", "LYR-SEM0001]")]
     [InlineData("import std.core { sizeOf };\nfn size<T>(p: *mut T): int { return sizeOf<T>(); }\nfn f(p: *mut A): void { let n = size(p); }",
         "LYR-SEM0099]: 'A' is a C type without content, and it has no size")]
+    [InlineData("fn f(p: *mut A): void { unsafe { let v = p.read(); } }",
+        "LYR-SEM0099]: 'Ptr.read' moves a 'A'")]
+    [InlineData("fn f(p: *mut void): void { unsafe { let v = p.cast<A>().read(); } }",
+        "LYR-SEM0099]: 'Ptr.read' moves a 'A'")]
+    [InlineData("fn f<T>(p: *mut T): void { unsafe { let v = p[0]; } }\nfn g(p: *mut A): void { f(p); }",
+        "LYR-SEM0099]: 'A' is a C type without content: nothing holds a value of it")]
+    [InlineData("fn f<T>(p: *mut T): void { unsafe { p[0] = p[1]; } }\nfn g(p: *mut A): void { f(p); }",
+        "LYR-SEM0099]: 'A' is a C type without content: nothing holds a value of it")]
+    [InlineData("fn f<T>(p: *mut T): void { let a: T[] = []; }\nfn g(p: *mut A): void { f(p); }",
+        "LYR-SEM0099]: 'A' is a C type without content: nothing holds a value of it")]
+    [InlineData("fn f<T>(p: *mut T): void { var v: ?T = null; }\nfn g(p: *mut A): void { f(p); }",
+        "LYR-SEM0099]: 'A' is a C type without content: nothing holds a value of it")]
+    [InlineData("struct B<T> { x: ?T }\nfn f<T>(p: *mut T): void { let b = B<T> { x = null }; }\nfn g(p: *mut A): void { f(p); }",
+        "LYR-SEM0099]: 'A' is a C type without content: nothing holds a value of it")]
     [InlineData("fn step<T>(p: *mut T): *mut T { unsafe { return p.offset(1); } }\nfn f(p: *mut A): void { let q = step(p); }",
         "LYR-SEM0099]: 'A' is a C type without content, and it has no size")]
     public void What_a_type_without_content_may_not_do_is_refused(string lyric, string message)
