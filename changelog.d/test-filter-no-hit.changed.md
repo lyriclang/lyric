@@ -1,0 +1,1 @@
+- **`lyric test --filter` that chooses no test is an error:** it ended with exit code 0 and the line `no test's name holds …`, which a CI job read as a passed run. It is now refused with exit code 2 (`LYR-CLI0003`), naming the filter. Of several filters, those that choose nothing are named in a warning where others choose tests, and the run goes on with those.
