@@ -108,6 +108,26 @@ public class FixEditionTests
         Assert.Contains("edition = \"5.4\"", Text(dir, "lyric.toml"));
     }
 
+    // two programs read one module and ask for the same 'mut'; only one reads the other
+    [Fact]
+    public void Two_programs_asking_one_change_get_it_once()
+    {
+        var dir = Package(
+            ("lyric.toml", "[package]\nname = \"two\"\nversion = \"1.0.0\"\n[[bin]]\nname = \"a\"\nentry = \"src/a.lyr\"\n"
+                + "[[bin]]\nname = \"b\"\nentry = \"src/b.lyr\"\n"),
+            ("src/shared.lyr", "pub fn zero(xs: Slice<int>): void { xs[0] = 0; }\n"),
+            ("src/extra.lyr", "import two.shared { zero };\npub fn twice(xs: Slice<int>): void { zero(xs); }\n"),
+            ("src/a.lyr", "import two.shared { zero };\nfn main(): void { let a = [1]; zero(a[..]); }\n"),
+            ("src/b.lyr", "import two.extra { twice };\nfn main(): void { let a = [1]; twice(a[..]); }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("fn zero(xs: Slice<mut int>)", Text(dir, "src/shared.lyr"));
+        Assert.Contains("fn twice(xs: Slice<mut int>)", Text(dir, "src/extra.lyr"));
+        Assert.DoesNotContain("mut mut", Text(dir, "src/shared.lyr") + Text(dir, "src/extra.lyr"));
+    }
+
     [Fact]
     public void Plain_fix_leaves_the_signatures_alone()
     {
