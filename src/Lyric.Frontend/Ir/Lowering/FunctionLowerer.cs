@@ -3303,6 +3303,23 @@ internal sealed partial class FunctionLowerer
         return load();
     }
 
+    /// <summary>
+    /// What a compound assignment computes from the value read of its place: through the operator
+    /// interface where the sema stored a call, with that value standing for the call's receiver —
+    /// the place is not led to again (08 §3 rule 2) —, and the built-in operation otherwise.
+    /// </summary>
+    private TempId EmitCompound(AssignExpr expr, CallExpr? operatorCall, Expr target, IrType type, TempId current)
+    {
+        if (operatorCall is not null)
+        {
+            _chainReceivers[target] = current;
+            try { return LowerCall(operatorCall) ?? throw Bug("operator compound returned no value"); }
+            finally { _chainReceivers.Remove(target); }
+        }
+        var operand = LowerExpr(expr.Value);
+        return EmitBinary(IrBinKindExtensions.FromAst(expr.Operator!.Value), type, current, operand, expr.Span);
+    }
+
     private TempId LowerAssign(AssignExpr expr)
     {
         // 'this = value' in a 'mut fn' of a struct replaces the caller's value as a whole:
@@ -3314,12 +3331,19 @@ internal sealed partial class FunctionLowerer
             return replacement;
         }
 
+        if (expr.Target is ThisExpr && _types.OperatorCallOf(expr) is { } onThis && ThisSlot is { } held && ThisType is { } heldType)
+        {
+            var whole = EmitCompound(expr, onThis, expr.Target, heldType, LoadValue(held, expr.Target.Span));
+            _b.Emit(new StoreLocal(held, whole, expr.Span));
+            return whole;
+        }
+
         if (expr.Target is FieldByInfoExpr byInfo) return LowerFieldAssign(MemberOfInfo(byInfo), expr);
         if (GlobalOf(expr.Target) is { } global) return LowerGlobalAssign(expr, global);
         if (expr.Target is MemberExpr member) return LowerFieldAssign(member, expr);
         // 'x[k] = v' and 'x[k] op= v' through IndexSet: the write the sema
         // stored, 'x.setIndex(k, …)'.
-        if (expr.Target is IndexExpr own && _types.OperatorCallOf(expr) is { } setCall)
+        if (expr.Target is IndexExpr own && _types.OperatorCallOf(own) is not null && _types.OperatorCallOf(expr) is { } setCall)
             return LowerOwnIndexAssign(own, setCall, expr);
         if (expr.Target is IndexExpr indexed) return LowerElementAssign(indexed, expr);
 
@@ -3347,22 +3371,9 @@ internal sealed partial class FunctionLowerer
                 value => StoreValue(slot, value, expr.Span));
         }
 
-        // Through the operator interface when the sema desugared one: the stored call lowers the
-        // real operand nodes — the identifier receiver loads once, exactly like the read below.
-        if (_types.OperatorCallOf(expr) is { } operatorCall)
-        {
-            var combined = LowerCall(operatorCall)
-                ?? throw Bug("operator compound returned no value");
-            StoreValue(slot, combined, expr.Span);
-            return combined;
-        }
-
         var type = ValueTypeOf(slot);
         var current = LoadValue(slot, expr.Target.Span);
-
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), type,
-            current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, type, current);
         StoreValue(slot, result, expr.Span);
         return result;
     }
@@ -3755,20 +3766,9 @@ internal sealed partial class FunctionLowerer
                 },
                 value => _b.Emit(new StoreField(cell, cellType, new FieldId(0), value, expr.Span)));
 
-        if (_types.OperatorCallOf(expr) is { } operatorCall)
-        {
-            var combined = LowerCall(operatorCall)
-                ?? throw Bug("operator compound returned no value");
-            _b.Emit(new StoreField(cell, cellType, new FieldId(0), combined, expr.Span));
-            return combined;
-        }
-
         var current = _slots.NewTemp(type);
         _b.Emit(new LoadField(current, cell, cellType, new FieldId(0), type, expr.Target.Span));
-
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), type,
-            current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, type, current);
         _b.Emit(new StoreField(cell, cellType, new FieldId(0), result, expr.Span));
         return result;
     }
@@ -3805,9 +3805,7 @@ internal sealed partial class FunctionLowerer
         var current = _slots.NewTemp(fieldType);
         _b.Emit(new LoadField(current, obj, type, field, fieldType, member.Span));
 
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), fieldType,
-            current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, fieldType, current);
         _b.Emit(new StoreField(obj, type, field, result, expr.Span));
         return result;
     }
@@ -3938,10 +3936,9 @@ internal sealed partial class FunctionLowerer
         }
 
         // As on an array's element: read, the right side, the operation, write.
-        var before = load();
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element,
-            before, operand, expr.Span);
+        // The operation is the value argument of the write, 'x[k] op v': its call is stored there.
+        var operation = setCall.Arguments[^1];
+        var result = EmitCompound(expr, _types.OperatorCallOf(operation), own, element, load());
         store(result);
         return result;
     }
@@ -3982,9 +3979,7 @@ internal sealed partial class FunctionLowerer
         var current = _slots.NewTemp(element);
         _b.Emit(new LoadElem(current, array, index, element, indexed.Span, proven, HeldLength(indexed)));
 
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element,
-            current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, element, current);
         _b.Emit(new StoreElem(array, index, result, expr.Span, proven, HeldLength(indexed)));
         return result;
     }
@@ -5742,13 +5737,7 @@ internal sealed partial class FunctionLowerer
         }
         if (expr.Operator is BinaryOp.Coalesce or BinaryOp.LogicalAnd or BinaryOp.LogicalOr)
             return LowerShortCircuitAssign(expr, type, Load, v => _b.Emit(new StoreGlobal(id, v, expr.Span)));
-        if (_types.OperatorCallOf(expr) is { } operatorCall)
-        {
-            var combined = LowerCall(operatorCall) ?? throw Bug("operator compound returned no value");
-            _b.Emit(new StoreGlobal(id, combined, expr.Span));
-            return combined;
-        }
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), type, Load(), LowerExpr(expr.Value), expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, type, Load());
         _b.Emit(new StoreGlobal(id, result, expr.Span));
         return result;
     }
