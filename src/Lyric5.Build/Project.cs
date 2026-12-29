@@ -39,6 +39,9 @@ public sealed record Project(string Source, string Name, string Module, string R
     /// <summary>The name a <c>[[bin]]</c> gives the program; <c>null</c> for every other.</summary>
     public string? Binary { get; init; }
 
+    /// <summary>Whether the manifest says <c>console = false</c> of the program.</summary>
+    public bool Window { get; init; }
+
     /// <summary>The package's <c>tests/</c>, where the program is <c>lyric test</c>'s;
     /// <c>null</c> for every other.</summary>
     public string? TestRoot { get; init; }
@@ -167,9 +170,14 @@ public sealed record Project(string Source, string Name, string Module, string R
         if (!IsUnder(Path.Combine(root, "src"), full))
             return new Project(full, stem, stem, root, null);
         var manifest = Manifest.Read(manifestFile);
-        return ModulePathOf(manifest, full) is { } module
-            ? new Project(full, manifest.Name, module, manifest.Root, manifest) { Graph = Resolve(manifest, offline, locked: locked) }
-            : new Project(full, stem, stem, root, null);
+        if (ModulePathOf(manifest, full) is not { } module) return new Project(full, stem, stem, root, null);
+        // the file may be the entry of a program the manifest names, and say of it what that says
+        var named = manifest.Binaries.FirstOrDefault(b => b.Entry == full);
+        return new Project(full, manifest.Name, module, manifest.Root, manifest)
+        {
+            Graph = Resolve(manifest, offline, locked: locked),
+            Window = named?.Window ?? (module == $"{manifest.Name}.main" && manifest.MainWindow),
+        };
     }
 
     /// <summary>The programs of the package of a directory — the nearest manifest at or above it
@@ -187,7 +195,7 @@ public sealed record Project(string Source, string Name, string Module, string R
         var programs = new List<Project>();
         var main = Path.Combine(manifest.SourceRoot, "main.lyr");
         if (File.Exists(main))
-            programs.Add(new Project(main, manifest.Name, $"{manifest.Name}.main", manifest.Root, manifest) { Graph = graph });
+            programs.Add(new Project(main, manifest.Name, $"{manifest.Name}.main", manifest.Root, manifest) { Graph = graph, Window = manifest.MainWindow });
         foreach (var binary in manifest.Binaries)
         {
             if (!File.Exists(binary.Entry))
@@ -197,6 +205,7 @@ public sealed record Project(string Source, string Name, string Module, string R
             {
                 Graph = graph,
                 Binary = binary.Name,
+                Window = binary.Window,
             });
         }
         if (programs.Count == 0) throw new LibraryException(manifest, graph);

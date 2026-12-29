@@ -139,11 +139,12 @@ public static class BuildStatus
     /// <summary>A profile's key settings as the <c>Finished</c> line summarizes them.</summary>
     public static string ProfileSummary(BuildProfile profile)
     {
-        var details = new List<string> { $"opt {profile.Opt}" };
+        var details = new List<string> { $"opt {profile.OptName}" };
         if (profile.DebugInfo) details.Add("debug info");
         details.Add(profile.OverflowChecks ? "checked" : "wrapping");
         if (profile.Lto) details.Add("lto");
         if (profile.FastMath) details.Add("fast math");
+        if (profile.TargetCpu != TargetCpus.Baseline) details.Add($"cpu {profile.TargetCpu}");
         if (profile.Gc == Collector.Boehm) details.Add("boehm gc");
         if (profile.Runtime == RuntimeLinkage.Shared) details.Add("shared runtime");
         if (profile.DenyWarnings) details.Add("deny warnings");

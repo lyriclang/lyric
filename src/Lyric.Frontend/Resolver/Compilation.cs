@@ -962,6 +962,8 @@ public sealed class Compilation
                 foreach (var statement in block.Statements)
                     if (statement is BindingStmt { IsConst: true } constant) locals.Add(constant.Name);
             if (n is NamedType { IsArgument: true, TypeArguments.Length: 0, Path: [var name] }) arguments.Add(name);
+            if (n is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 }, Right: IdentifierExpr count })
+                arguments.Add(count.Name);
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         return locals.Overlaps(arguments);

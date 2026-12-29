@@ -420,7 +420,10 @@ public sealed partial class TypeChecker
                 : [];
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op}' is not defined for '{TypeFacts.Display(l)}' — equality comes from "
-                + $"'Equatable': declare the type with ':: [Equatable]' "
+                // a 'union' and a 'bits' declaration have no place for a list of interfaces
+                + (TypeFacts.SymbolOf(l) is { } shared && (IsUnion(shared) || IsBits(shared))
+                    ? $"'Equatable': write 'extend {shared.Name} :: [Equatable]' "
+                    : "'Equatable': declare the type with ':: [Equatable]' ")
                 + $"and a 'fn equals(o: {TypeFacts.Display(l)}): bool'", identity);
             return;
         }
@@ -1079,7 +1082,18 @@ public sealed partial class TypeChecker
 
     private LyrType CheckAssign(AssignExpr a, SymbolTable scope)
     {
+        // a plain '=' writes what the target names and reads nothing of it
+        if (a.Operator is null)
+            for (var part = a.Target; ; )
+            {
+                _written.Add(part);
+                if (part is MemberExpr m) part = m.Target;
+                else if (part is IndexExpr ix) part = ix.Target;
+                else break;
+            }
         CheckExpr(a.Target, scope); // binds RefOf
+        if (a.Operator is null && a.Target is MemberExpr into && BitsFieldAt(into) is { } bitsField)
+            CheckBitsValue(bitsField, a.Value);
         // A string's characters are read and not written: the string is immutable, and a
         // view of it reads.
         if (a.Target is IndexExpr { Index: not SliceRangeExpr } ofText
@@ -1110,13 +1124,6 @@ public sealed partial class TypeChecker
                 finally { _typedTarget = outer; }
                 if (computed.IsError) return LyrType.Error;
 
-                // Through an OPERATOR INTERFACE the rule of a field and of an array's element
-                // holds, a simple variable target (below): one question for the three targets,
-                // and not this one's to answer alone.
-                if (_result.OperatorCallOf(operation) is not null)
-                    return Report(a.Span, "LYR-SEM0003",
-                        "compound assignment through an operator interface needs a simple "
-                        + $"variable target — write it out: 'a = a {OperatorText(compound)} b'");
                 if (!IsAssignable(a.Value, computed, element))
                 {
                     CheckAssignable(a.Value, computed, element, a.Span);
@@ -1175,21 +1182,11 @@ public sealed partial class TypeChecker
             finally { _typedTarget = outerTarget; }
 
             // The binary desugars through an operator interface: store the call ON THE ASSIGN,
-            // where the lowering finds it and lowers it whole. For an identifier target that
-            // evaluates the receiver exactly once — a local load has no side effects. A field or
-            // element target would evaluate its object or index a second time through the call,
-            // and whether that is allowed is a language question deliberately not answered by an
-            // implementation detail — those stay written out.
+            // where the lowering finds it. The call's receiver is the target node, for which the
+            // lowering puts the value it has read — so what leads to the place is evaluated once
+            // (08 §3 rule 2), a field and an element as a variable.
             if (_result.OperatorCallOf(binary) is { } operatorCall)
-            {
-                if (a.Target is IdentifierExpr
-                    || (a.Target is MemberExpr memTarget && ModuleGlobalOf(memTarget) is not null))
-                    _result.DesugarOperator(a, operatorCall);
-                else
-                    _de.Report("LYR-SEM0003", Severity.Error, a.Span,
-                        $"compound assignment through an operator interface needs a simple "
-                        + $"variable target — write it out: 'a = a {OperatorText(op)} b'");
-            }
+                _result.DesugarOperator(a, operatorCall);
         }
         else
         {
@@ -1210,6 +1207,8 @@ public sealed partial class TypeChecker
         // The lvalue and mutability check happens in SemaRules; only type compatibility here.
         CheckAssignable(a.Value, value, targetType, a.Span);
         if (targetSym is not null) _narrowed.Remove(targetSym); // a reassignment drops the narrowing
+        if (a.Operator is null or BinaryOp.Coalesce && a.Target is MemberExpr bit && BitsFieldAt(bit) is { } written2)
+            RefuseNullInBits(written2, a.Value, value);
         return targetType;
     }
 

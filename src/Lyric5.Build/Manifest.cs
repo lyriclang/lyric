@@ -61,7 +61,8 @@ public enum GitRefKind { Default, Tag, Branch, Rev }
 /// <summary>A program of the package besides its <c>src/main.lyr</c>:
 /// <c>[[bin]] name = "tool" entry = "src/tool.lyr"</c>.</summary>
 /// <param name="Entry">The entry module's file, absolute: a module of the package.</param>
-public sealed record Binary(string Name, string Entry, int Line);
+/// <param name="Window"><c>console = false</c>: on Windows the program opens no console window.</param>
+public sealed record Binary(string Name, string Entry, int Line, bool Window = false);
 
 /// <summary>The least toolchain that builds the package.</summary>
 public sealed record ToolchainPin(SemVer Minimum, int Line);
@@ -102,6 +103,10 @@ public sealed partial record Manifest(string File, string Name, string Version, 
 
     /// <summary><c>[[bin]]</c>: the programs besides <c>src/main.lyr</c>.</summary>
     public IReadOnlyList<Binary> Binaries { get; init; } = [];
+
+    /// <summary><c>console = false</c> of the <c>[[bin]]</c> that writes out the package's own
+    /// program, <c>src/main.lyr</c>.</summary>
+    public bool MainWindow { get; init; }
 
     /// <summary><c>toolchain</c>: the least toolchain that builds the package; <c>null</c> for any.</summary>
     public ToolchainPin? Toolchain { get; init; }
@@ -255,7 +260,8 @@ public sealed partial record Manifest(string File, string Name, string Version, 
             Include = Patterns(package, "include", file),
             Exclude = Patterns(package, "exclude", file) ?? [],
             Profiles = global::Lyric5.Build.Profiles.Read(document, file),
-            Binaries = ReadBinaries(document, file, name),
+            Binaries = ReadBinaries(document, file, name, out var mainWindow),
+            MainWindow = mainWindow,
             Toolchain = ReadToolchain(package, file),
             TrustedScripts = ReadTrust(document, file),
             ComptimeBudget = ReadComptimeBudget(package, file),
@@ -425,9 +431,10 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     /// <c>.lyr</c> file under <c>src/</c>. One name per program: the package's own,
     /// for <c>src/main.lyr</c>, included. An entry that says just that program again is taken
     /// once and adds none.</summary>
-    private static List<Binary> ReadBinaries(TomlTable document, string file, string package)
+    private static List<Binary> ReadBinaries(TomlTable document, string file, string package, out bool mainWindow)
     {
         var binaries = new List<Binary>();
+        mainWindow = false;
         if (!document.TryGet("bin", out var found)) return binaries;
         if (found is not TomlArray { OfTables: true } tables)
             throw FailAt("LYR-PKG0002", file, KeySpan(document, "bin"), "[[bin]] is an array of tables: [[bin]] name = \"tool\" entry = \"src/tool.lyr\"");
@@ -438,7 +445,7 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         foreach (TomlTable table in tables)
         {
             foreach (var key in table.Keys)
-                if (key is not ("name" or "entry"))
+                if (key is not ("name" or "entry" or "console"))
                     throw FailAt("LYR-PKG0003", file, KeySpan(table, key), $"[[bin]] has no key '{key}'");
             if (!table.TryGet("name", out var given) || given is not string name || !BinaryPattern().IsMatch(name))
                 throw FailAt("LYR-PKG0002", file, table.Contains("name") ? ValueSpan(table, "name") : TableSpan(table),
@@ -451,16 +458,21 @@ public sealed partial record Manifest(string File, string Name, string Version, 
                 || !full.EndsWith(".lyr", StringComparison.Ordinal))
                 throw FailAt("LYR-PKG0002", file, ValueSpan(table, "entry"),
                     $"[[bin]] '{name}' enters at '{entry}', which is no module of the package: a .lyr file under src/");
+            var window = false;
+            if (table.TryGet("console", out var shown))
+                window = shown is bool console ? !console
+                    : throw FailAt("LYR-PKG0002", file, ValueSpan(table, "console"), $"'console' of [[bin]] '{name}' is true or false");
             // the package's own program written out: its name and its entry are the ones it has
             if (name == package && full == main && !restated && System.IO.File.Exists(main))
             {
                 restated = true;
+                mainWindow = window;
                 continue;
             }
             if (binaries.Any(b => b.Name == name) || (name == package && System.IO.File.Exists(main)))
                 throw FailAt("LYR-PKG0002", file, ValueSpan(table, "name"),
                     $"two programs are named '{name}'" + (name == package ? $" — src/main.lyr is '{package}'s" : ""));
-            binaries.Add(new Binary(name, full, table.Line));
+            binaries.Add(new Binary(name, full, table.Line, window));
         }
         return binaries;
     }

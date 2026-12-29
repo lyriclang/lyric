@@ -418,6 +418,7 @@ public static class ModuleLowerer
         var nextId = new FunctionIds(pending.Count);
         var coroutines = new CoroutineTable(nextId);
         var instances = new InstanceTable(nextId, compilation, maxInstances);
+        typeTable.InstanceChain = instances.Chain;
         var lambdas = new LambdaTable(nextId);
         var extensions = new ExtensionTable(nextId, compilation.Extensions);
         typeTable.Extensions = extensions;
@@ -1233,8 +1234,13 @@ public static class ModuleLowerer
                     // stands, the declaration's or its block's: 'Add<W<T>>' is read at the instance.
                     bool IsThisRow(ConformanceSite site)
                     {
-                        if (ofInstance is null) return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
-                        var names = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = ofInstance };
+                        // A bare 'Add' is 'Add<Self>': the type's own Self, generic or not.
+                        var names = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = reached };
+                        if (ofInstance is null)
+                        {
+                            using var plain = typeTable.PushSubstitution(names);
+                            return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                        }
                         if (site.Block is not { } block)
                             for (var g = 0; g < Math.Min(type.Generics.Length, ofInstance.Arguments.Length); g++)
                                 names[type.Generics[g].Name] = ofInstance.Arguments[g];

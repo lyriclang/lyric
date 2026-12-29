@@ -1226,7 +1226,7 @@ public sealed partial class TypeChecker
         // an omitted field as for a written initializer (11 §4 rule 8): its
         // default, 'null' for a '?T', or LYR-SEM0106
         var omitted = variant.Payload.Where((field, i) => values[i] is null
-            && field.Declaration?.Default is null && field.Type is not Optional).Select(field => field.Name).ToArray();
+            && field.Declaration is not ({ Default: not null } or { Recovered: true }) && field.Type is not Optional).Select(field => field.Name).ToArray();
         if (omitted.Length > 0)
             _de.Report("LYR-SEM0106", Severity.Error, vi.Span, omitted.Length == 1
                 ? $"initializer for variant '{variant.Name}' omits field '{omitted[0]}', which has no default"

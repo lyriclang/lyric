@@ -38,8 +38,8 @@ public static class RuntimeArchive
         if (Prebuilt(root, compiler, target, profile) is { } prebuilt) return prebuilt;
         var cache = CacheDir(toolchainVersion);
         // The flags, not the name alone: '--lto' on 'release' is another archive than 'release'. The CPU,
-        // so that an archive remembered from a build for one machine's CPU is not answered.
-        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}|{CBuild.BaselineCpu}|{SourceStamp(root)}";
+        // so that an archive built for one CPU is not answered for another.
+        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}|{TargetCpus.Key(compiler, target, profile.TargetCpu)}|{SourceStamp(root)}";
         string Build()
         {
             using var step = BuildStatus.Begin("Compiling", $"the runtime ({target.Triple}, {profile.Name})");
@@ -69,14 +69,21 @@ public static class RuntimeArchive
             ?? throw new CBuildException("this toolchain carries no runtime source (runtime/include/lyr not found above it)");
         var cache = CacheDir(toolchainVersion);
         var rtProfile = profile with { Runtime = RuntimeLinkage.Static, Linkage = RuntimeLayout.SharedLinkage(target) };
-        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{rtProfile.Name}|{string.Join(' ', rtProfile.Codegen)}|{CBuild.BaselineCpu}|{SourceStamp(root)}";
+        var key = $"{toolchainVersion}|{compiler.Identity}|{target.Triple}|{rtProfile.Name}|{string.Join(' ', rtProfile.Codegen)}|{TargetCpus.Key(compiler, target, rtProfile.TargetCpu)}|{SourceStamp(root)}";
         string Build()
         {
             using var step = BuildStatus.Begin("Compiling", $"the shared runtime ({target.Triple}, {rtProfile.Name})");
             var sharedRoot = Path.Combine(cache, "shared");
             var rtBuild = new CBuild(compiler, target, rtProfile, cache);
             var objects = rtBuild.Compile(RuntimeLayout.Units(root, target, rtProfile.Gc));
-            var outFile = Path.Combine(sharedRoot, target.Triple, rtProfile.Name, RuntimeLayout.SharedLibraryName(target));
+            // the library keeps its name, which the binaries ask for: one built for another CPU
+            // than the baseline lies in a directory of its own
+            var dir = Path.Combine(sharedRoot, target.Triple, rtProfile.Name);
+            if (rtProfile.TargetCpu != TargetCpus.Baseline)
+                dir = Path.Combine(dir, rtProfile.TargetCpu == TargetCpus.Native
+                    ? "native-" + rtBuild.CpuKey[(rtBuild.CpuKey.IndexOf(':') + 1)..]
+                    : rtProfile.TargetCpu);
+            var outFile = Path.Combine(dir, RuntimeLayout.SharedLibraryName(target));
             var built = rtBuild.LinkShared(objects, outFile);
             PruneVersions(Path.Combine(UserCache.Root, "runtime"), toolchainVersion, DateTime.UtcNow - VersionAge);
             return built;
@@ -99,7 +106,8 @@ public static class RuntimeArchive
     /// compiler's kind and version — not its path, which was the packaging machine's —, the target,
     /// the profile and its flags.</summary>
     public static string PrebuiltKey(CCompiler compiler, Target target, BuildProfile profile) =>
-        $"{compiler.Kind}|{compiler.Version}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}";
+        $"{compiler.Kind}|{compiler.Version}|{target.Triple}|{profile.Name}|{string.Join(' ', profile.Codegen)}"
+        + (profile.TargetCpu == TargetCpus.Baseline ? "" : $"|{profile.TargetCpu}");
 
     /// <summary><c>runtime/lib/&lt;triple&gt;/&lt;profile&gt;/</c> under the toolchain's root, where its
     /// archive carries the runtime prebuilt.</summary>

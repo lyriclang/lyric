@@ -17,7 +17,8 @@ public class ChildStdinGuardTests
     private static readonly Dictionary<string, (int Count, string Reason)> Inheriting = new(StringComparer.Ordinal)
     {
         ["src/Lyric5.Toolchain/CCompiler.cs"] =
-            (1, "RunInherited runs a program on the caller's own console, which includes its input"),
+            (2, "lyric run: RunInherited runs a program on the caller's own console, which includes its input, and"
+                + " RunRelayed hands a file or a pipe on to a program without a console"),
         ["src/Lyric5/Program.Switch.cs"] =
             (1, "HandOn passes the whole command line to the toolchain of another version, input included"),
     };

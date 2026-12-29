@@ -211,7 +211,7 @@ public static class ModuleFingerprint
                     break;
                 // a private TYPE is written too: a visible type names it, and what it holds decides what the visible type holds
                 case StructDecl s:
-                    Aggregate("struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
+                    Aggregate(s.OpaqueIn is { } block ? "extern type in " + block.Visibility : s.IsUnion ? "union" : s.Backing is NamedType { Path: var stored } ? "bits " + string.Join('.', stored) : "struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
                     break;
                 case ClassDecl c:
                     Aggregate("class", c.Visibility, c.Name, c.Generics, c.Interfaces, c.Delegates, c.Members, c.Attributes, at);
@@ -263,7 +263,7 @@ public static class ModuleFingerprint
                 {
                     // a private field is written too: it is layout, and decides what the type holds
                     case FieldDecl f when Has(FingerprintFactors.Fields):
-                        Line($"{at}  field {Vis(f.Visibility)}{(f.IsVar ? "var " : "")}{f.Name}: {Type(f.Type)}{(f.Default is { } d ? " = " + Structure(d) : "")}");
+                        Line($"{at}  field {Vis(f.Visibility)}{(f.IsVar ? "var " : "")}{f.Name}: {Type(f.Type)}{(f.BitLow is { } low ? " at " + Structure(low) : "")}{(f.BitHigh is { } high ? "..=" + Structure(high) : "")}{(f.Default is { } d ? " = " + Structure(d) : "")}{(f.Recovered ? " recovered" : "")}");
                         if (Has(FingerprintFactors.Generics)) Attributes(f.Attributes, at + "    ");
                         break;
                     case FunctionDecl fn when Seen(fn.Visibility) && Has(FingerprintFactors.Functions):
@@ -308,7 +308,7 @@ public static class ModuleFingerprint
                     Line($"{at}  variant {v.Name}"
                          + (v.TupleFields is { } tf ? "(" + string.Join(", ", tf.Select(Type)) + ")" : "")
                          + (v.StructFields is { } sf ? " {" + string.Join(", ", sf.Select(f => string.Concat(f.Attributes.Select(a => AttributeText(a) + " ")) + (f.IsVar ? "var " : "") + f.Name + ": " + Type(f.Type)
-                             + (f.Default is { } fd ? " = " + Structure(fd) : ""))) + "}" : "")
+                             + (f.Default is { } fd ? " = " + Structure(fd) : "") + (f.Recovered ? " recovered" : ""))) + "}" : "")
                          + (v.Value is { } value ? " = " + Structure(value) : ""));
                     if (Has(FingerprintFactors.Generics)) Attributes(v.Attributes, at + "    ");
                 }
