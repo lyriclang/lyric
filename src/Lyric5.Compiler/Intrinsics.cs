@@ -53,6 +53,24 @@ public static class Intrinsics
         ["std.core.floatCeil"] = "LYR_FLOAT_CEIL",
         ["std.core.floatRound"] = "LYR_FLOAT_ROUND",
         ["std.core.floatTrunc"] = "LYR_FLOAT_TRUNC",
+        // std.simd's operations on vectors (lyr/simd.h).
+        ["std.simd.splatOf"] = "LYR_VEC_SPLAT",
+        ["std.simd.addF"] = "LYR_VEC_ADD_F",
+        ["std.simd.subF"] = "LYR_VEC_SUB_F",
+        ["std.simd.mulF"] = "LYR_VEC_MUL_F",
+        ["std.simd.divF"] = "LYR_VEC_DIV_F",
+        ["std.simd.negF"] = "LYR_VEC_NEG_F",
+        ["std.simd.minF"] = "LYR_VEC_MIN_F",
+        ["std.simd.maxF"] = "LYR_VEC_MAX_F",
+        ["std.simd.absF"] = "LYR_VEC_ABS_F",
+        ["std.simd.sqrtF"] = "LYR_VEC_SQRT_F",
+        ["std.simd.fmaF"] = "LYR_VEC_FMA_F",
+        ["std.simd.sumF"] = "LYR_VEC_SUM_F",
+        ["std.simd.productF"] = "LYR_VEC_PRODUCT_F",
+        ["std.simd.smallestF"] = "LYR_VEC_MIN_ELEMENT_F",
+        ["std.simd.largestF"] = "LYR_VEC_MAX_ELEMENT_F",
+        ["std.simd.loadFrom"] = "LYR_SIMD_LOAD",
+        ["std.simd.storeTo"] = "LYR_SIMD_STORE",
         // The StringBuilder's bulk copies (measurement point 3): memmove of any element type.
         ["std.core.moveElements"] = "LYR_SLICE_MOVE",
         // StringView: read as the 'Slice<uint8>' it is below the checker; the search, which the
@@ -66,6 +84,10 @@ public static class Intrinsics
 
     /// <summary>The names the <see cref="SubsetGate"/> lets through as <c>CallImport</c>.</summary>
     public static IReadOnlySet<string> Names { get; } = Runtime.Keys.ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Whether the macro takes, before the native's arguments, a value of the result's
+    /// type: a vector built from a number or read from a slice.</summary>
+    public static bool TakesShape(string name) => name is "std.simd.splatOf" or "std.simd.loadFrom";
 
     /// <summary>A C function the program declares (<c>extern "C"</c>): its import is named
     /// <c>C:&lt;symbol&gt;</c>.</summary>

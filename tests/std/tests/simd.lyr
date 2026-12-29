@@ -1,0 +1,107 @@
+// std.simd: each operation of a vector against the same operation on each of its numbers.
+import std.test { assertEq, assertPanics };
+import std.math;
+import std.simd { Vec };
+
+let narrowA: float32[8] = [1.5, -2.25, 3.0, -0.0, 100.5, -7.0, 0.125, 9.0];
+let narrowB: float32[8] = [2.0, 4.0, -0.5, 1.0, -3.0, 0.25, 8.0, -1.5];
+let wideA: float[4] = [1.5, -2.25, 3.0, 100.5];
+let wideB: float[4] = [2.0, 4.0, -0.5, -3.0];
+
+@Test
+fn theOperatorsWorkOnEachNumber(): void {
+    let a = Vec<float32, 8>.from(narrowA);
+    let b = Vec<float32, 8>.from(narrowB);
+    let sum = (a + b).toArray();
+    let difference = (a - b).toArray();
+    let product = (a * b).toArray();
+    let quotient = (a / b).toArray();
+    let negated = (-a).toArray();
+    for (i in 0..8) {
+        assertEq(sum[i], narrowA[i] + narrowB[i]);
+        assertEq(difference[i], narrowA[i] - narrowB[i]);
+        assertEq(product[i], narrowA[i] * narrowB[i]);
+        assertEq(quotient[i], narrowA[i] / narrowB[i]);
+        assertEq(negated[i], -narrowA[i]);
+    }
+}
+
+@Test
+fn aNumberOnTheRightGoesToEachNumber(): void {
+    let a = Vec<float, 4>.from(wideA);
+    let sum = (a + 2.5).toArray();
+    let difference = (a - 2.5).toArray();
+    let product = (a * 2.5).toArray();
+    let quotient = (a / 2.5).toArray();
+    for (i in 0..4) {
+        assertEq(sum[i], wideA[i] + 2.5);
+        assertEq(difference[i], wideA[i] - 2.5);
+        assertEq(product[i], wideA[i] * 2.5);
+        assertEq(quotient[i], wideA[i] / 2.5);
+    }
+}
+
+@Test
+fn theMethodsWorkOnEachNumber(): void {
+    let a = Vec<float, 4>.from(wideA);
+    let b = Vec<float, 4>.from(wideB);
+    let c = Vec<float, 4>.splat(0.5);
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let magnitude = a.abs().toArray();
+    let root = a.abs().sqrt().toArray();
+    let fused = a.fma(b, c).toArray();
+    for (i in 0..4) {
+        assertEq(low[i], math.min(wideA[i], wideB[i]));
+        assertEq(high[i], math.max(wideA[i], wideB[i]));
+        assertEq(magnitude[i], math.abs(wideA[i]));
+        assertEq(root[i], math.sqrt(math.abs(wideA[i])));
+        assertEq(fused[i], math.fma(wideA[i], wideB[i], 0.5));
+    }
+}
+
+@Test
+fn theReductionsGiveOneNumber(): void {
+    let a = Vec<float32, 8>.from(narrowA);
+    var sum = 0.0 as float32;
+    var product = 1.0 as float32;
+    for (i in 0..8) {
+        sum += narrowA[i];
+        product *= narrowA[i];
+    }
+    // Every intermediate sum and product of these numbers is exact, so the order does not show.
+    assertEq(a.sum(), sum);
+    assertEq(a.product(), product);
+    assertEq(a.smallest(), -7.0 as float32);
+    assertEq(a.largest(), 100.5 as float32);
+}
+
+@Test
+fn loadAndStoreMoveTheNumbersAtAnIndex(): void {
+    let xs = [0.0] * 10;
+    for (i in 0..10) {
+        xs[i] = i as float;
+    }
+    let loaded = Vec<float, 4>.load(xs[..], at: 3).toArray();
+    for (i in 0..4) {
+        assertEq(loaded[i], (3 + i) as float);
+    }
+    Vec<float, 4>.splat(-1.0).store(xs[..], at: 6);
+    for (i in 0..10) {
+        assertEq(xs[i], if (i < 6) i as float else -1.0);
+    }
+}
+
+@Test
+fn loadAndStoreOutsideTheSlicePanic(): void {
+    let xs = [0.0] * 10;
+    assertPanics(() => {
+        let _ = Vec<float, 4>.load(xs[..], at: 7);
+    });
+    assertPanics(() => {
+        let _ = Vec<float, 4>.load(xs[..], at: -1);
+    });
+    assertPanics(() => {
+        Vec<float, 4>.splat(0.0).store(xs[..], at: 7);
+    });
+}

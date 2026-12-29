@@ -1,0 +1,191 @@
+//! Provides vectors of a fixed length, computed with the processor's vector instructions.
+//!
+//! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64,
+//! written at every use. Arithmetic works element by element, and a value of the element type on
+//! the right stands for a vector of that value.
+//!
+//! # Examples
+//!
+//! ```lyric
+//! import std.io { println };
+//! import std.simd { Vec };
+//!
+//! let a = Vec<float32, 4>.from([1.0, 2.0, 3.0, 4.0]);
+//! let b = a * a + 1.0;
+//! println(b.sum());
+//! ```
+//!
+//! ```output
+//! 34.0
+//! ```
+import std.core { Add, Sub, Mul, Div, Neg, Clone, Signed };
+
+/// The element types whose vectors compute in floating point: `float32` and `float`. A program
+/// does not add to it.
+pub interface FloatLane :: Signed & Clone {}
+
+extend float32 :: FloatLane {}
+extend float :: FloatLane {}
+
+/// `N` values of the type `T`, one beside the other.
+pub struct Vec<T :: [FloatLane], const N: int> {
+    lanes: T[N],
+}
+
+// The operations: one native each, generic, on the arrays alone; each is a macro of the
+// runtime's lyr/simd.h.
+fn splatOf<T, const N: int>(x: T): T[N];
+fn addF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn subF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn mulF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn divF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn negF<T, const N: int>(a: T[N]): T[N];
+fn minF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn maxF<T, const N: int>(a: T[N], b: T[N]): T[N];
+fn absF<T, const N: int>(a: T[N]): T[N];
+fn sqrtF<T, const N: int>(a: T[N]): T[N];
+fn fmaF<T, const N: int>(a: T[N], b: T[N], c: T[N]): T[N];
+fn sumF<T, const N: int>(a: T[N]): T;
+fn productF<T, const N: int>(a: T[N]): T;
+fn smallestF<T, const N: int>(a: T[N]): T;
+fn largestF<T, const N: int>(a: T[N]): T;
+fn loadFrom<T, const N: int>(xs: Slice<T>, at: int): T[N];
+fn storeTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int): void;
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> {
+    /// Returns the vector of the array's elements.
+    pub static fn from(a: T[N]): Vec<T, N> {
+        return Vec<T, N> { lanes = a };
+    }
+
+    /// Returns the vector whose every element is `x`.
+    pub static fn splat(x: T): Vec<T, N> {
+        return Vec<T, N> { lanes = splatOf<T, N>(x) };
+    }
+
+    /// Returns the elements as an array.
+    pub fn toArray(): T[N] {
+        return this.lanes;
+    }
+
+    /// Returns the `N` elements of `xs` from `at` on. Panics where they do not fit. Any position
+    /// will do, aligned or not.
+    pub static fn load(xs: Slice<T>, at: int): Vec<T, N> {
+        return Vec<T, N> { lanes = loadFrom<T, N>(xs, at) };
+    }
+
+    /// Writes the elements to `xs` from `at` on. Panics where they do not fit.
+    pub fn store(xs: Slice<T>, at: int): void {
+        storeTo<T, N>(this.lanes, xs, at);
+    }
+
+    /// Returns the lesser element of each pair; NaN where either is NaN, and `-0.0` is less than
+    /// `0.0`.
+    pub fn min(other: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = minF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns the greater element of each pair, under the rules of [Vec.min].
+    pub fn max(other: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = maxF<T, N>(this.lanes, other.lanes) };
+    }
+
+    /// Returns each element without its sign.
+    pub fn abs(): Vec<T, N> {
+        return Vec<T, N> { lanes = absF<T, N>(this.lanes) };
+    }
+
+    /// Returns the square root of each element.
+    pub fn sqrt(): Vec<T, N> {
+        return Vec<T, N> { lanes = sqrtF<T, N>(this.lanes) };
+    }
+
+    /// Returns `this * b + c`, each element rounded once. Without the processor's instruction it
+    /// is computed in software, far more slowly.
+    pub fn fma(b: Vec<T, N>, c: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = fmaF<T, N>(this.lanes, b.lanes, c.lanes) };
+    }
+
+    /// Returns the sum of the elements, added in pairs of neighbours, level by level: the same
+    /// bits on every target.
+    pub fn sum(): T {
+        return sumF<T, N>(this.lanes);
+    }
+
+    /// Returns the product of the elements, in the order of [Vec.sum].
+    pub fn product(): T {
+        return productF<T, N>(this.lanes);
+    }
+
+    /// Returns the least element; NaN where one is NaN.
+    pub fn smallest(): T {
+        return smallestF<T, N>(this.lanes);
+    }
+
+    /// Returns the greatest element; NaN where one is NaN.
+    pub fn largest(): T {
+        return largestF<T, N>(this.lanes);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Add {
+    fn add(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = addF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Add<T> {
+    type Out = Vec<T, N>;
+
+    fn add(rhs: T): Vec<T, N> {
+        return this + Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Sub {
+    fn sub(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = subF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Sub<T> {
+    type Out = Vec<T, N>;
+
+    fn sub(rhs: T): Vec<T, N> {
+        return this - Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Mul {
+    fn mul(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = mulF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Mul<T> {
+    type Out = Vec<T, N>;
+
+    fn mul(rhs: T): Vec<T, N> {
+        return this * Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Div {
+    fn div(rhs: Vec<T, N>): Vec<T, N> {
+        return Vec<T, N> { lanes = divF<T, N>(this.lanes, rhs.lanes) };
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Div<T> {
+    type Out = Vec<T, N>;
+
+    fn div(rhs: T): Vec<T, N> {
+        return this / Vec<T, N>.splat(rhs);
+    }
+}
+
+extend<T :: [FloatLane], const N: int> Vec<T, N> :: Neg {
+    fn neg(): Vec<T, N> {
+        return Vec<T, N> { lanes = negF<T, N>(this.lanes) };
+    }
+}

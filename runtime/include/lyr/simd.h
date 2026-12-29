@@ -13,7 +13,6 @@
 #ifndef LYR_SIMD_H
 #define LYR_SIMD_H
 
-#include <math.h>
 #include <stdint.h>
 #include "lyr/numeric.h"
 #include "lyr/panic.h"
@@ -106,7 +105,7 @@
 #define LYR_VEC_DIV_F(a, b) LYR_VEC_BINARY_(lyr_V_, a, b, lyr_x_ / lyr_y_)
 #define LYR_VEC_NEG_F(a) LYR_VEC_UNARY_(lyr_V_, a, -lyr_x_)
 #define LYR_VEC_REM_F(a, b)                                                                         \
-    LYR_VEC_EACH_(a, b, _Generic(lyr_a_.v[0], float: fmodf, double: fmod)(lyr_a_.v[lyr_i_], lyr_b_.v[lyr_i_]))
+    LYR_VEC_EACH_(a, b, _Generic(lyr_a_.v[0], float: __builtin_fmodf, double: __builtin_fmod)(lyr_a_.v[lyr_i_], lyr_b_.v[lyr_i_]))
 
 /* The bits of the quiet NaN, of the sign and of the exponent's all-ones. */
 #define LYR_VEC_NAN_(U) ((U)(sizeof(U) == 4 ? UINT64_C(0x7FC00000) : UINT64_C(0x7FF8000000000000)))
@@ -582,5 +581,11 @@
             if (lyr_set_[lyr_i_])                                                                   \
                 __builtin_memcpy((data) + lyr_to_ + lyr_i_, &lyr_s_.v[lyr_i_], sizeof lyr_s_.v[0]); \
     } while (0)
+
+/* --- What the compiler emits ------------------------------------------------------------------- */
+
+/* A slice of std.simd's elements is a struct of a pointer and a length. */
+#define LYR_SIMD_LOAD(like, xs, at) LYR_VEC_LOAD(like, (xs).ptr, at, (xs).len)
+#define LYR_SIMD_STORE(a, xs, at) LYR_VEC_STORE(a, (xs).ptr, at, (xs).len)
 
 #endif
