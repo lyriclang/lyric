@@ -222,6 +222,26 @@ wrap=4 sat=255 checked=0
 floats in any order: NaN when either value is NaN, and `-0.0` counts as less than `0.0`. A build
 with `fastMath` does not promise this.
 
+A NaN passes through `min` and `max`, so neither replaces one with a default. Code that needs that
+tests for it first, with `isNan`:
+
+```lyric
+import std.io { println };
+import std.math { max };
+
+fn atLeast(x: float): float {
+    return if (x.isNan()) 0.25 else max(0.25, x);
+}
+
+fn main(): void {
+    println(f"{atLeast(float.nan)} {atLeast(2.5)}");
+}
+```
+
+```output
+0.25 2.5
+```
+
 `fma(a, b, c)` is `a * b + c` with a single rounding, the same on every target. Where the processor
 the program is built for has no fused multiply-add instruction — the default on x86-64 — it is
 computed in software and is many times slower than writing `a * b + c`.
