@@ -8,8 +8,8 @@ namespace Lyric5.Toolchain;
 /// <summary>
 /// The CPU a build may assume: the profile's field <c>targetCpu</c> and the flag
 /// <c>--target-cpu</c>. <c>baseline</c>, what every machine of the target has, unless one of them
-/// says more: a level of x86-64 (<c>x86-64-v2</c> to <c>x86-64-v4</c>) or <c>native</c>, the CPU
-/// of the machine that builds.
+/// says more: a level of x86-64 (<c>x86-64-v2</c> to <c>x86-64-v4</c>) or, on the command line
+/// alone, <c>native</c>, the CPU of the machine that builds.
 /// </summary>
 public static class TargetCpus
 {
@@ -103,7 +103,9 @@ public static class TargetCpus
                 return (b & v4) == v4 && (low & 0xE6u) == 0xE6u;
             }
 
-            __attribute__((constructor)) static void lyr_cpu_require(void) {
+            /* 101, the earliest priority a program may name: before the constructors of the packages' C,
+               which is compiled for the CPU asked about */
+            __attribute__((constructor(101))) static void lyr_cpu_require(void) {
                 if (lyr_cpu_has()) return;
                 fputs("lyric: this program is built for {{needs}}, which this CPU does not have; "
                       "build it again with --target-cpu baseline\n", stderr);

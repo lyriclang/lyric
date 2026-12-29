@@ -25,6 +25,9 @@ public class TargetCpuTests
         : !Avx512F.IsSupported || !Avx512BW.IsSupported || !Avx512F.VL.IsSupported ? 3
         : 4;
 
+    /// <summary>A level of x86-64 this machine's CPU lacks, <c>null</c> where it has them all.</summary>
+    private static string? Beyond => X86Host && HostLevel is 2 or 3 ? $"x86-64-v{HostLevel + 1}" : null;
+
     private static List<string> CompilerCommands(string error) => error.Split('\n')
         .Where(l => l.StartsWith("running: ", StringComparison.Ordinal) && l.Contains(" cc ", StringComparison.Ordinal))
         .ToList();
@@ -133,15 +136,46 @@ public class TargetCpuTests
     public void A_program_built_for_more_than_this_CPU_has_says_so()
     {
         // this machine must lack what is built for: a CPU without AVX-512 runs the v4 build
-        if (!X86Host || HostLevel != 3 || CCompiler.Locate() is not { Kind: CCompilerKind.Zig }) return;
+        if (Beyond is not { } beyond || CCompiler.Locate() is not { Kind: CCompilerKind.Zig }) return;
         var dir = AppPackage();
-        var (exit, _, error) = Run("build", "-C", dir, "--target-cpu", "x86-64-v4", "--color", "never");
+        var (exit, _, error) = Run("build", "-C", dir, "--target-cpu", beyond, "--color", "never");
         Assert.True(exit == 0, error);
         var ran = Built(dir);
         Assert.Equal(101, ran.Exit);
-        Assert.Contains("x86-64-v4 (targetCpu), which this CPU does not have", ran.Error);
+        Assert.Contains($"{beyond} (targetCpu), which this CPU does not have", ran.Error);
         Assert.Contains("--target-cpu baseline", ran.Error);
         Assert.DoesNotContain("ran", ran.Out);
+    }
+
+    /// <summary>The package's C is compiled for the CPU too: the question comes before a
+    /// constructor of it, which would run what the CPU lacks.</summary>
+    [Fact]
+    public void The_CPU_is_asked_before_a_constructor_of_the_packages_C()
+    {
+        if (Beyond is not { } beyond || CCompiler.Locate() is not { Kind: CCompilerKind.Zig }) return;
+        var dir = Package(("lyric.toml", AppManifest + "\n[native]\nsources = [\"native/*.c\"]\n"),
+            ("native/early.c", "#include <stdio.h>\n__attribute__((constructor)) static void early(void) { fputs(\"constructor ran\\n\", stderr); }\n"),
+            ("src/main.lyr", "fn main(): void {\n}\n"));
+        // the control: the constructor is linked, and runs where the CPU has what is asked
+        var (exit, _, error) = Run("build", "-C", dir, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Contains("constructor ran", Built(dir).Error);
+
+        (exit, _, error) = Run("build", "-C", dir, "--target-cpu", beyond, "--color", "never");
+        Assert.True(exit == 0, error);
+        var ran = Built(dir);
+        Assert.Equal(101, ran.Exit);
+        Assert.Contains("which this CPU does not have", ran.Error);
+        Assert.DoesNotContain("constructor ran", ran.Error);
+    }
+
+    [Fact]
+    public void The_manifest_does_not_name_native_and_says_the_flag()
+    {
+        var (exit, _, error) = Run("build", "-C", AppPackage("\n[profile.release]\ntargetCpu = \"native\"\n"), "--color", "never");
+        Assert.NotEqual(0, exit);
+        Assert.Contains("LYR-PKG0002", error);
+        Assert.Contains("--target-cpu native", error);
     }
 
     [Fact]

@@ -181,9 +181,11 @@ targetCpu = "x86-64-v3"
 | `x86-64-v2` | SSE4.2 and POPCNT | most x86 processors since about 2009 |
 | `x86-64-v3` | AVX2, BMI2, FMA | Intel since Haswell (2013), AMD since Excavator (2015), except some low-end models |
 | `x86-64-v4` | AVX-512 (F, BW, CD, DQ, VL) | many server processors and AMD since Zen 4; many desktop processors lack it |
-| `native` | whatever the machine that builds has | that machine — not something to ship |
+| `native` (command line only) | whatever the machine that builds has | that machine — not something to ship |
 
-Your code, the C of your packages and the runtime are compiled for it. A program built for more than the baseline asks the CPU before anything of it runs: on one that lacks the level it ends with exit status 101 and says what it was built for, instead of dying with "illegal instruction" somewhere later. Two limits: a static library (`--lib` without `--shared`) does not ask — the program that links it has to — and for `native` the question covers the level of x86-64 alone.
+Your code, the C of your packages and the runtime are compiled for it. A program built for more than the baseline asks the CPU before its own code and the constructors of your C run: on one that lacks the level it ends with exit status 101 and says what it was built for, instead of dying with "illegal instruction" somewhere later. A shared library (`--lib --shared`) asks when it is loaded, and ends the process that loads it the same way. A static library (`--lib` without `--shared`) does not ask — the program that links it has to. For `native` the question covers the level of x86-64 alone.
+
+`native` is a value of `--target-cpu` only, not of a profile: a `lyric.toml` is built on other machines too, and each would build a different program from it.
 
 A level is an error for a target that is not x86-64, and `native` for any target but the machine's own, so a cross build of a package whose profile names one passes `--target-cpu baseline`. Arithmetic gives the same results at every level: a higher one fuses no multiply and add on its own. `lyric doctor` says which level your machine reaches.
 

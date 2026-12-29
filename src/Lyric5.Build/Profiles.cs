@@ -138,9 +138,12 @@ public static partial class Profiles
             string? cpu = null;
             if (table.TryGet("targetCpu", out var named2))
             {
-                cpu = named2 is string word && TargetCpus.All.Contains(word) ? word
+                // 'native' is a word of the command line alone: a manifest is built on other
+                // machines too, and each would build another program from it
+                cpu = named2 is string word && word != TargetCpus.Native && TargetCpus.All.Contains(word) ? word
                     : throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "targetCpu"),
-                        $"'targetCpu' of [profile.{name}] is {string.Join(", ", TargetCpus.All.Take(TargetCpus.All.Count - 1).Select(v => $"\"{v}\""))} or \"{TargetCpus.All[^1]}\"");
+                        $"'targetCpu' of [profile.{name}] is \"baseline\", \"x86-64-v2\", \"x86-64-v3\" or \"x86-64-v4\""
+                        + (named2 is TargetCpus.Native ? " — '--target-cpu native' builds for the machine that builds" : ""));
             }
             string? inherits = null;
             if (table.TryGet("inherits", out var parent))

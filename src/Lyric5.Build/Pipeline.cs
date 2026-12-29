@@ -380,7 +380,9 @@ public static class Pipeline
                 var text = TargetCpus.CheckSource(profile.TargetCpu, level);
                 if (!File.Exists(check) || File.ReadAllText(check) != text) File.WriteAllText(check, text);
                 sources.Add(check);
-                units.Add(new CUnit(check, [], [], Instrument: false, ExtraFlags: paths) { Baseline = true, Shown = "the CPU check" });
+                // the first object of the link: where a priority does not order constructors across
+                // objects (Mach-O), the order of the link does
+                units.Insert(0, new CUnit(check, [], [], Instrument: false, ExtraFlags: paths) { Baseline = true, Shown = "the CPU check" });
             }
             NativeLink? read;
             try { read = Native(project, request.Target, paths, RuntimeLayout.IncludeDir(runtimeRoot), directives, error); }
