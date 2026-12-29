@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace Lyric5.Toolchain;
@@ -105,11 +106,17 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
         var path = FindOnPath(command);
         if (path is null) return null;
         var version = kind == CCompilerKind.Zig ? "version" : "--version";
-        var first = UserCache.Memo("compiler-version", UserCache.FileStamp(path), () =>
+        string first;
+        try
         {
-            var result = ProcessRunner.TryRun(path, [version], TimeSpan.FromSeconds(10));
-            return result is null || result.ExitCode != 0 ? "" : result.Stdout.Split('\n', 2)[0].Trim();
-        });
+            // a run that did not happen throws out of Memo, and so is not remembered
+            first = UserCache.Memo("compiler-version", UserCache.FileStamp(path), () =>
+            {
+                var result = ProcessRunner.Run(path, [version], TimeSpan.FromSeconds(10));
+                return result.ExitCode != 0 ? "" : result.Stdout.Split('\n', 2)[0].Trim();
+            });
+        }
+        catch (TimeoutException) { return null; }
         return first.Length == 0 ? null : new CCompiler(kind, path, first);
     }
 
@@ -133,6 +140,17 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
     }
 
     public override string ToString() => $"{Name} {Version} ({Path})";
+}
+
+/// <summary>A child process that did not start — no memory, no right to run it, no such file.
+/// The system's answer, not a fault of the toolchain, so it is said as one.</summary>
+public sealed class ProcessStartException(string file, Win32Exception cause)
+    : Win32Exception(cause.NativeErrorCode, $"'{file}' could not be started: {Reason(cause)}")
+{
+    /// <summary>The system's own words. .NET wraps them in a sentence that names the file and the
+    /// directory again.</summary>
+    private static string Reason(Win32Exception cause) =>
+        new Win32Exception(cause.NativeErrorCode).Message.TrimEnd('.', ' ');
 }
 
 /// <summary>Runs a process to completion and captures both streams.</summary>
@@ -168,7 +186,7 @@ public static class ProcessRunner
             foreach (var (key, value) in environment) info.Environment[key] = value;
         }
 
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        using var process = Start(info);
         process.StandardInput.Close();
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -201,7 +219,7 @@ public static class ProcessRunner
             WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        using var process = Start(info);
         process.WaitForExit();
         return process.ExitCode;
     }
@@ -230,16 +248,21 @@ public static class ProcessRunner
         if (workingDirectory is not null) info.WorkingDirectory = workingDirectory;
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         foreach (var (name, value) in environment ?? new Dictionary<string, string>()) info.Environment[name] = value;
-        using var process = new Process { StartInfo = info };
+        using var process = Start(info);
         var gate = new object();
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (gate) output(e.Data); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (gate) error(e.Data); };
-        if (!process.Start()) throw new InvalidOperationException($"could not start {file}");
         process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.WaitForExit();
         return process.ExitCode;
+    }
+
+    private static Process Start(ProcessStartInfo info)
+    {
+        try { return Process.Start(info) ?? throw new InvalidOperationException($"could not start {info.FileName}"); }
+        catch (Win32Exception cause) { throw new ProcessStartException(info.FileName, cause); }
     }
 
     public static Result? TryRun(string file, IEnumerable<string> arguments, TimeSpan timeout)

@@ -712,6 +712,10 @@ public sealed partial class CBuild
             Said(tool, arguments);
             return ProcessRunner.Run(tool, arguments, limit, environment: environment);
         }
+        catch (ProcessStartException failure)
+        {
+            throw new CBuildException($"{what}: {failure.Message}\nif the machine is short of memory, compile fewer C units at once with '-j'");
+        }
         catch (TimeoutException)
         {
             if (partial is not null) File.Delete(partial);
