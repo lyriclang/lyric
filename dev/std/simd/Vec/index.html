@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en" data-root="../../../" data-version="dev">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>struct Vec — Lyric</title>
+<link rel="stylesheet" href="../../../site.css" />
+<script src="../../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../../">Lyric</a><span class="version" id="version">dev</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../../book/">Book</a><a class="current" href="../../../std/">std</a><a href="../../../spec/">Spec</a><a href="../../../diagnostics/">Diagnostics</a><a href="../../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">std.simd</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a href="../../../std/simd/">std.simd</a></li>
+<li><a href="../../../std/simd/Lane/">Lane</a></li>
+<li><a href="../../../std/simd/IntLane/">IntLane</a></li>
+<li><a href="../../../std/simd/SignedLane/">SignedLane</a></li>
+<li><a href="../../../std/simd/FloatLane/">FloatLane</a></li>
+<li><a class="current" href="../../../std/simd/Vec/">Vec</a></li>
+<li><a href="../../../std/simd/Mask/">Mask</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <a href="../../../std/simd/">std.simd</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">Vec</span></nav>
+<h1>struct Vec</h1>
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">struct</span> <span class="ty">Vec</span>&lt;<span class="ty">T</span> :: [<a href="../../../std/simd/Lane/"><span class="ty">Lane</span></a>], const <span class="ty">N</span>: <span class="ty">int</span>&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add</code>, <code>Add&lt;T&gt;</code>, <code>Sub</code>, <code>Sub&lt;T&gt;</code>, <code>Mul</code>, <code>Mul&lt;T&gt;</code>, <code>Div</code>, <code>Div&lt;T&gt;</code>, <code>Rem</code>, <code>Rem&lt;T&gt;</code>, <code>Neg</code>, <code>BitAnd</code>, <code>BitAnd&lt;T&gt;</code>, <code>BitOr</code>, <code>BitOr&lt;T&gt;</code>, <code>BitXor</code>, <code>BitXor&lt;T&gt;</code>, <code>BitNot</code>, <code>Shl&lt;int&gt;</code>, <code>Shl&lt;Vec&lt;T, N&gt;&gt;</code>, <code>Shr&lt;int&gt;</code>, <code>Shr&lt;Vec&lt;T, N&gt;&gt;</code>.</p>
+<p><code>N</code> values of the type <code>T</code>, one beside the other.</p>
+<h2 id="methods">Methods</h2>
+<section class="member" id="method.from">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">inline</span> <span class="kw">fn</span> from(a: <span class="ty">T</span>[<span class="ty">N</span>]): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the vector of the array's elements.</p>
+</section>
+<section class="member" id="method.splat">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">inline</span> <span class="kw">fn</span> splat(x: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the vector whose every element is <code>x</code>.</p>
+</section>
+<section class="member" id="method.toArray">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> toArray(): <span class="ty">T</span>[<span class="ty">N</span>]</code></pre>
+<p>Returns the elements as an array.</p>
+</section>
+<section class="member" id="method.load">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">inline</span> <span class="kw">fn</span> load(xs: <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;, at: <span class="ty">int</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the <code>N</code> elements of <code>xs</code> from <code>at</code> on. Panics where they do not fit. Any position
+will do, aligned or not.</p>
+</section>
+<section class="member" id="method.store">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> store(xs: <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;, at: <span class="ty">int</span>): <span class="ty">void</span></code></pre>
+<p>Writes the elements to <code>xs</code> from <code>at</code> on. Panics where they do not fit.</p>
+</section>
+<section class="member" id="method.min">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> min(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the lesser element of each pair; NaN where either is NaN, and <code>-0.0</code> is less than
+<code>0.0</code>.</p>
+</section>
+<section class="member" id="method.max">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> max(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the greater element of each pair, under the rules of <a href="../../../std/simd/Vec/#method.min">Vec.min</a>.</p>
+</section>
+<section class="member" id="method.sum">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> sum(): <span class="ty">T</span></code></pre>
+<p>Returns the sum of the elements. Floating-point elements are added in pairs of neighbours,
+level by level: the same bits on every target.</p>
+<h4 id="panics">Panics</h4>
+<p>Panics (RT0002) where the exact sum of integers does not fit <code>T</code>, in a profile that checks
+overflow.</p>
+</section>
+<section class="member" id="method.product">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> product(): <span class="ty">T</span></code></pre>
+<p>Returns the product of the elements, in the order of <a href="../../../std/simd/Vec/#method.sum">Vec.sum</a>.</p>
+</section>
+<section class="member" id="method.smallest">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> smallest(): <span class="ty">T</span></code></pre>
+<p>Returns the least element; NaN where one is NaN.</p>
+</section>
+<section class="member" id="method.largest">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> largest(): <span class="ty">T</span></code></pre>
+<p>Returns the greatest element; NaN where one is NaN.</p>
+</section>
+<section class="member" id="method.eq">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> eq(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element equals the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.ne">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> ne(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element differs from the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.lt">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> lt(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element is less than the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.le">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> le(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element is at most the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.gt">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> gt(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element is greater than the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.ge">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> ge(other: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns where an element is at least the one in <code>other</code>.</p>
+</section>
+<section class="member" id="method.loadPartial">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">static</span> <span class="kw">inline</span> <span class="kw">fn</span> loadPartial(xs: <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;, at: <span class="ty">int</span>): (<span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;, <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;)</code></pre>
+<p>Returns the elements from <code>at</code> on, as many as there are up to <code>N</code>, the others zero, and the
+mask of those that were read. <code>at</code> may be the length.</p>
+<h4 id="panics">Panics</h4>
+<p>Panics (RT0003) where <code>at</code> lies outside <code>0</code> to the slice's length.</p>
+</section>
+<section class="member" id="method.storePartial">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> storePartial(xs: <span class="ty">Slice</span>&lt;<span class="ty">T</span>&gt;, at: <span class="ty">int</span>, taken: <a href="../../../std/simd/Mask/"><span class="ty">Mask</span></a>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">void</span></code></pre>
+<p>Writes the elements the mask has set to their places from <code>at</code> on and no others.</p>
+<h4 id="panics">Panics</h4>
+<p>Panics (RT0003), before anything is written, where <code>at</code> lies outside <code>0</code> to the slice's
+length or a set element has no place in the slice.</p>
+</section>
+<section class="member" id="method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.add-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.sub-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.mul-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.div-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.rem-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.abs">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> abs(): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns each element without its sign.</p>
+</section>
+<section class="member" id="method.sqrt">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> sqrt(): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns the square root of each element.</p>
+</section>
+<section class="member" id="method.fma">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> fma(b: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;, c: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+<p>Returns <code>this * b + c</code>, each element rounded once. Without the processor's instruction it
+is computed in software, far more slowly.</p>
+</section>
+<section class="member" id="method.neg">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> neg(): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.and">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> and(): <span class="ty">T</span></code></pre>
+<p>Returns the bits of all elements combined with <code>&amp;</code>.</p>
+</section>
+<section class="member" id="method.or">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> or(): <span class="ty">T</span></code></pre>
+<p>Returns the bits of all elements combined with <code>|</code>.</p>
+</section>
+<section class="member" id="method.xor">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">inline</span> <span class="kw">fn</span> xor(): <span class="ty">T</span></code></pre>
+<p>Returns the bits of all elements combined with <code>^</code>.</p>
+</section>
+<section class="member" id="method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitAnd-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitOr-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitXor-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <span class="ty">T</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.bitNot">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitNot(): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.shl">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> shl(rhs: <span class="ty">int</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.shl-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> shl(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.shr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> shr(rhs: <span class="ty">int</span>): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="method.shr-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> shr(rhs: <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;): <span class="ty">Vec</span>&lt;<span class="ty">T</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#methods">Methods</a></li>
+<li class="level-3"><a href="#method.from">from</a></li>
+<li class="level-3"><a href="#method.splat">splat</a></li>
+<li class="level-3"><a href="#method.toArray">toArray</a></li>
+<li class="level-3"><a href="#method.load">load</a></li>
+<li class="level-3"><a href="#method.store">store</a></li>
+<li class="level-3"><a href="#method.min">min</a></li>
+<li class="level-3"><a href="#method.max">max</a></li>
+<li class="level-3"><a href="#method.sum">sum</a></li>
+<li class="level-3"><a href="#method.product">product</a></li>
+<li class="level-3"><a href="#method.smallest">smallest</a></li>
+<li class="level-3"><a href="#method.largest">largest</a></li>
+<li class="level-3"><a href="#method.eq">eq</a></li>
+<li class="level-3"><a href="#method.ne">ne</a></li>
+<li class="level-3"><a href="#method.lt">lt</a></li>
+<li class="level-3"><a href="#method.le">le</a></li>
+<li class="level-3"><a href="#method.gt">gt</a></li>
+<li class="level-3"><a href="#method.ge">ge</a></li>
+<li class="level-3"><a href="#method.loadPartial">loadPartial</a></li>
+<li class="level-3"><a href="#method.storePartial">storePartial</a></li>
+<li class="level-3"><a href="#method.add">add</a></li>
+<li class="level-3"><a href="#method.add-2">add</a></li>
+<li class="level-3"><a href="#method.sub">sub</a></li>
+<li class="level-3"><a href="#method.sub-2">sub</a></li>
+<li class="level-3"><a href="#method.mul">mul</a></li>
+<li class="level-3"><a href="#method.mul-2">mul</a></li>
+<li class="level-3"><a href="#method.div">div</a></li>
+<li class="level-3"><a href="#method.div-2">div</a></li>
+<li class="level-3"><a href="#method.rem">rem</a></li>
+<li class="level-3"><a href="#method.rem-2">rem</a></li>
+<li class="level-3"><a href="#method.abs">abs</a></li>
+<li class="level-3"><a href="#method.sqrt">sqrt</a></li>
+<li class="level-3"><a href="#method.fma">fma</a></li>
+<li class="level-3"><a href="#method.neg">neg</a></li>
+<li class="level-3"><a href="#method.and">and</a></li>
+<li class="level-3"><a href="#method.or">or</a></li>
+<li class="level-3"><a href="#method.xor">xor</a></li>
+<li class="level-3"><a href="#method.bitAnd">bitAnd</a></li>
+<li class="level-3"><a href="#method.bitAnd-2">bitAnd</a></li>
+<li class="level-3"><a href="#method.bitOr">bitOr</a></li>
+<li class="level-3"><a href="#method.bitOr-2">bitOr</a></li>
+<li class="level-3"><a href="#method.bitXor">bitXor</a></li>
+<li class="level-3"><a href="#method.bitXor-2">bitXor</a></li>
+<li class="level-3"><a href="#method.bitNot">bitNot</a></li>
+<li class="level-3"><a href="#method.shl">shl</a></li>
+<li class="level-3"><a href="#method.shl-2">shl</a></li>
+<li class="level-3"><a href="#method.shr">shr</a></li>
+<li class="level-3"><a href="#method.shr-2">shr</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../../nav.js" defer="defer"></script>
+<script src="../../../version.js" defer="defer"></script>
+<script src="../../../search.js" defer="defer"></script>
+</body>
+</html>

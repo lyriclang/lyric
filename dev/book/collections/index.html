@@ -233,6 +233,47 @@ after scope</code></pre>
 <blockquote>
 <p><strong>Note:</strong> Generator functions can also declare <code>throws</code> (<code>fn lines(): Coroutine&lt;string&gt; throws IoError</code>). The errors belong to <code>.next()</code> pulls (and <code>.close()</code> if cleanup throws), not to the initial call that creates the coroutine. See <a href="../../book/tasks-and-coroutines/">Tasks and coroutines</a> for concurrent tasks and <code>Channel&lt;T&gt;</code>.</p>
 </blockquote>
+<h2 id="vectors">Vectors<a class="heading-anchor" href="#vectors" aria-label="Link to this section">#</a></h2>
+<p><code>std.simd</code> computes with several numbers at once. A <code>Vec&lt;T, N&gt;</code> is <code>N</code> numbers of one type side by side, <code>T</code> an integer
+type, <code>float32</code> or <code>float</code>; <code>+ - * / %</code> work on each of them, and a number beside a vector stands for a vector of that
+number. A comparison such as <code>lt</code> gives a <code>Mask</code>, which chooses between two vectors with <code>select</code>; masks combine with <code>&amp; | ^</code> and <code>~</code> negates one. <code>load</code> reads <code>N</code>
+elements of a slice, and <code>loadPartial</code> the rest of a slice that is shorter than the vector.</p>
+<p>Every <code>load</code> checks that its elements lie in the slice. In a loop, take a window once and load at written places inside
+it, as <code>dot</code> does below: the C compiler then drops most of those checks.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.simd { <span class="ty">Vec</span> };
+
+<span class="kw">fn</span> dot(a: <span class="ty">Slice</span>&lt;<span class="ty">float32</span>&gt;, b: <span class="ty">Slice</span>&lt;<span class="ty">float32</span>&gt;): <span class="ty">float32</span> {
+    <span class="kw">var</span> total = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.splat(<span class="num">0.0</span>);
+    <span class="kw">var</span> i = <span class="num">0</span>;
+    <span class="kw">while</span> (i + <span class="num">8</span> &lt;= a.length()) {
+        <span class="kw">let</span> x = a[i..i + <span class="num">8</span>];
+        <span class="kw">let</span> y = b[i..i + <span class="num">8</span>];
+        total = total + <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(x, at: <span class="num">0</span>) * <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(y, at: <span class="num">0</span>);
+        total = total + <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(x, at: <span class="num">4</span>) * <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(y, at: <span class="num">4</span>);
+        i += <span class="num">8</span>;
+    }
+    <span class="kw">while</span> (i &lt; a.length()) {
+        <span class="kw">let</span> (x, _) = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.loadPartial(a, at: i);
+        <span class="kw">let</span> (y, _) = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.loadPartial(b, at: i);
+        total = total + x * y;
+        i += <span class="num">4</span>;
+    }
+    <span class="kw">return</span> total.sum();
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> a = [<span class="num">2.0</span> <span class="kw">as</span> <span class="ty">float32</span>] * <span class="num">19</span>;
+    <span class="kw">let</span> b = [<span class="num">0.5</span> <span class="kw">as</span> <span class="ty">float32</span>] * <span class="num">19</span>;
+    println(<span class="str">f"</span>{dot(a[..], b[..])}<span class="str">"</span>);
+
+    <span class="kw">let</span> v = <span class="ty">Vec</span>&lt;<span class="ty">int32</span>, <span class="num">4</span>&gt;.from([<span class="num">1</span>, -<span class="num">2</span>, <span class="num">3</span>, -<span class="num">4</span>]);
+    <span class="kw">let</span> zero = <span class="ty">Vec</span>&lt;<span class="ty">int32</span>, <span class="num">4</span>&gt;.splat(<span class="num">0</span>);
+    <span class="kw">let</span> positive = v.lt(zero).select(-v, v);
+    println(<span class="str">f"</span>{positive.sum()}<span class="str"> </span>{v.lt(zero).count()}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>19.0
+10 2</code></pre>
 <p>The final chapter of Part II, <a href="../../book/modules-and-packages/">Modules and packages</a>, shows how to organize code across files, visibility boundaries, capability guards, and external packages.</p>
 <nav class="pager" aria-label="Previous and next" data-pagefind-ignore="all"><a class="previous" href="../../book/interfaces-and-generics/">← Interfaces and generics</a><a class="next" href="../../book/modules-and-packages/">Modules and packages →</a></nav>
 </main>
@@ -246,6 +287,7 @@ after scope</code></pre>
 <li class="level-2"><a href="#stringbuilder">StringBuilder</a></li>
 <li class="level-2"><a href="#iterator-iterable-and-lazy-pipelines">Iterator, Iterable, and lazy pipelines</a></li>
 <li class="level-2"><a href="#custom-generators-with-yield-and-co.close">Custom generators with yield and co.close()</a></li>
+<li class="level-2"><a href="#vectors">Vectors</a></li>
 </ul>
 </aside>
 </div>

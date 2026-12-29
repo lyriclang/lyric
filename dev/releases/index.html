@@ -179,7 +179,9 @@ call is that instruction. The results are the same.</li>
 value is NaN, and order <code>-0.0</code> below <code>0.0</code>. Before, <code>min(1.0, float.nan)</code> was <code>1.0</code> while
 <code>min(float.nan, 1.0)</code> was NaN. A NaN they give is <code>float.nan</code>, without the sign or payload of an
 argument. Other <code>Ordered</code> types compare as before. A build with <code>fastMath</code> does not promise the
-two rules.</li>
+two rules.
+Code that relied on <code>min</code> or <code>max</code> to swallow a NaN tests for it itself, with <code>isNan</code>:
+<code>if (x.isNan()) 0.0 else max(0.0, x)</code>.</li>
 <li><strong><code>foreign-conformance</code> (<code>LYR-SEM0211</code>) says nothing where a type of your own stands in the interface's argument:</strong>
 <code>extend float32 :: Mul&lt;Matrix&lt;float32&gt;&gt;</code> is a block no other package can write.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
@@ -681,6 +683,15 @@ that has a fitting conformance; where two have one, it needs a type (<code>LYR-S
 </li>
 <li><p><strong>A block on a scalar may be generic in its operand alone:</strong> <code>extend&lt;T&gt; float32 :: Mul&lt;W&lt;T&gt;&gt;</code> answers <code>s * w</code> and
 <code>2.0 * w</code> for every <code>W&lt;T&gt;</code> the block's constraints admit; the operand binds <code>T</code>.</p>
+</li>
+<li><p><strong><code>std.simd</code>:</strong> <code>Vec&lt;T, N&gt;</code> is a vector of <code>N</code> numbers of one integer or floating-point type with <code>+ - * /</code> on each of its
+numbers, <code>-</code> on a vector of signed numbers, a number on either side of an operator, <code>min</code>, <code>max</code>, <code>abs</code>, <code>sqrt</code>, <code>fma</code>, <code>sum</code>, <code>product</code>, <code>smallest</code>,
+<code>largest</code>, and <code>load</code> and <code>store</code> at an index of a slice. <code>N</code> is written in the type, as in <code>Vec&lt;float32, 8&gt;</code>.
+A comparison (<code>eq ne lt le gt ge</code>) gives a <code>Mask</code>, which chooses with <code>select</code>, answers <code>any</code>, <code>all</code>, <code>none</code>,
+<code>count</code> and <code>first</code>, and combines with <code>&amp; | ^ ~</code>. <code>loadPartial</code> and <code>storePartial</code> take the rest of a slice that is
+shorter than the vector.
+Vectors of integers also have <code>%</code>, <code>&amp; | ^ ~</code>, <code>&lt;&lt; &gt;&gt;</code> by one count or by a vector of counts, and <code>and</code>, <code>or</code>, <code>xor</code>
+over their elements; their arithmetic panics and wraps as that of the numbers does.</p>
 </li>
 <li><p><strong><code>targetCpu</code> in a profile, <code>--target-cpu</code> on the command line:</strong> a build may assume more than the baseline
 CPU of its target — <code>x86-64-v2</code>, <code>x86-64-v3</code>, <code>x86-64-v4</code> or, on the command line only, <code>native</code>. The program,

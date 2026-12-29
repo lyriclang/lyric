@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en" data-root="../../" data-version="dev">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>std.simd — Lyric</title>
+<link rel="stylesheet" href="../../site.css" />
+<script src="../../theme.js"></script>
+</head>
+<body class="reference">
+<header class="topbar">
+<div class="brand"><a class="wordmark" href="../../">Lyric</a><span class="version" id="version">dev</span></div>
+<nav class="areas" aria-label="Areas"><a href="../../book/">Book</a><a class="current" href="../../std/">std</a><a href="../../spec/">Spec</a><a href="../../diagnostics/">Diagnostics</a><a href="../../download/">Download</a></nav>
+<form class="search" role="search"><input type="search" name="q" placeholder="Search" aria-label="Search" autocomplete="off" aria-controls="search-results" aria-expanded="false" disabled="disabled" /><ul class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden="hidden"></ul></form>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark" hidden="hidden">◐</button>
+<a class="github" href="https://github.com/lyriclang/lyric">GitHub</a>
+</header>
+<div class="columns">
+<nav class="sidebar" aria-label="Contents">
+<div class="sidebar-bar"><span class="where">std.simd</span><button class="contents-toggle" type="button" aria-expanded="false" aria-controls="sidebar-box" hidden="hidden">Contents</button></div>
+<ul class="sidebar-box" id="sidebar-box">
+<li><a class="current" href="../../std/simd/">std.simd</a></li>
+<li><a href="../../std/simd/Lane/">Lane</a></li>
+<li><a href="../../std/simd/IntLane/">IntLane</a></li>
+<li><a href="../../std/simd/SignedLane/">SignedLane</a></li>
+<li><a href="../../std/simd/FloatLane/">FloatLane</a></li>
+<li><a href="../../std/simd/Vec/">Vec</a></li>
+<li><a href="../../std/simd/Mask/">Mask</a></li>
+</ul>
+</nav>
+<main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.simd</span></nav>
+<h1>std.simd</h1>
+<p>Provides vectors of a fixed length, computed with the processor's vector instructions.</p>
+<p>A <a href="../../std/simd/Vec/">Vec</a> has the size and alignment of the array <code>T[N]</code>; <code>N</code> is a power of two from 1 to 64,
+written in the type. A function may take it as a parameter <code>const N: int</code> and read it from its
+arguments. <code>T</code> is an integer type, <code>float32</code> or <code>float</code>. Arithmetic works element
+by element, a value of the element type beside a vector stands for a vector of that value, and
+a comparison gives a <a href="../../std/simd/Mask/">Mask</a>. Integer elements also have <code>&amp; | ^ ~</code> and <code>&lt;&lt; &gt;&gt;</code>.</p>
+<h4 id="integers">Integers</h4>
+<p><code>+ - *</code> panic (RT0002) where an element overflows, in a profile that checks overflow, and wrap
+otherwise. <code>/</code> and <code>%</code> panic where a divisor is zero (RT0001) or the smallest value is divided
+by <code>-1</code> (RT0002). A shift count that is negative or not less than the width of <code>T</code> panics
+(RT0002).</p>
+<h4 id="a-pass-over-a-slice">A pass over a slice</h4>
+<p>Every <a href="../../std/simd/Vec/#method.load">Vec.load</a> checks that its elements lie in the slice. A window taken once, with the
+loads at written places inside it, lets the C compiler drop most of those checks:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.simd { <span class="ty">Vec</span> };
+
+<span class="kw">fn</span> sum(xs: <span class="ty">Slice</span>&lt;<span class="ty">float32</span>&gt;): <span class="ty">float32</span> {
+    <span class="kw">var</span> total = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.splat(<span class="num">0.0</span>);
+    <span class="kw">var</span> i = <span class="num">0</span>;
+    <span class="kw">while</span> (i + <span class="num">8</span> &lt;= xs.length()) {
+        <span class="kw">let</span> window = xs[i..i + <span class="num">8</span>];
+        total = total + <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(window, at: <span class="num">0</span>) + <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.load(window, at: <span class="num">4</span>);
+        i += <span class="num">8</span>;
+    }
+    <span class="kw">while</span> (i &lt; xs.length()) {
+        <span class="kw">let</span> (rest, _) = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.loadPartial(xs, at: i);
+        total = total + rest;
+        i += <span class="num">4</span>;
+    }
+    <span class="kw">return</span> total.sum();
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> numbers = [<span class="num">1.0</span> <span class="kw">as</span> <span class="ty">float32</span>] * <span class="num">21</span>;
+    println(sum(numbers[..]));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>21.0</code></pre>
+<h4 id="examples">Examples</h4>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.simd { <span class="ty">Vec</span> };
+
+<span class="kw">let</span> a = <span class="ty">Vec</span>&lt;<span class="ty">float32</span>, <span class="num">4</span>&gt;.from([<span class="num">1.0</span>, <span class="num">2.0</span>, <span class="num">3.0</span>, <span class="num">4.0</span>]);
+<span class="kw">let</span> b = a * a + <span class="num">1.0</span>;
+println(b.sum());</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>34.0</code></pre>
+<h2 id="types">Types</h2>
+<div class="listed"><a href="../../std/simd/Lane/">Lane</a> <span class="kind">interface</span> <span class="summary">— The element types of a vector: the integers and <code>float32</code> and <code>float</code>.</span></div>
+<div class="listed"><a href="../../std/simd/IntLane/">IntLane</a> <span class="kind">interface</span> <span class="summary">— The element types whose vectors compute in integers.</span></div>
+<div class="listed"><a href="../../std/simd/SignedLane/">SignedLane</a> <span class="kind">interface</span> <span class="summary">— The element types whose vectors have a <code>-</code> of their own: the signed integers, <code>float32</code> and <code>float</code>.</span></div>
+<div class="listed"><a href="../../std/simd/FloatLane/">FloatLane</a> <span class="kind">interface</span> <span class="summary">— The element types whose vectors compute in floating point: <code>float32</code> and <code>float</code>.</span></div>
+<div class="listed"><a href="../../std/simd/Vec/">Vec</a> <span class="kind">struct</span> <span class="summary">— <code>N</code> values of the type <code>T</code>, one beside the other.</span></div>
+<div class="listed"><a href="../../std/simd/Mask/">Mask</a> <span class="kind">struct</span> <span class="summary">— One truth value per element of a <a href="../../std/simd/Vec/">Vec</a> of <code>N</code> elements of the type <code>T</code>: what a comparison gives.</span></div>
+<h2 id="extensions">Extensions</h2>
+<section class="member" id="ext.int8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int8</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.int16">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int16</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.int32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int32</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.int">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.uint8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint8</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.uint16">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint16</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.uint32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint32</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.uint">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">uint</span> :: <a href="../../std/simd/IntLane/"><span class="ty">IntLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>IntLane</code>.</p>
+</section>
+<section class="member" id="ext.int8-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int8</span> :: <a href="../../std/simd/SignedLane/"><span class="ty">SignedLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>SignedLane</code>.</p>
+</section>
+<section class="member" id="ext.int16-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int16</span> :: <a href="../../std/simd/SignedLane/"><span class="ty">SignedLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>SignedLane</code>.</p>
+</section>
+<section class="member" id="ext.int32-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int32</span> :: <a href="../../std/simd/SignedLane/"><span class="ty">SignedLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>SignedLane</code>.</p>
+</section>
+<section class="member" id="ext.int-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: <a href="../../std/simd/SignedLane/"><span class="ty">SignedLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>SignedLane</code>.</p>
+</section>
+<section class="member" id="ext.float32">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float32</span> :: <a href="../../std/simd/FloatLane/"><span class="ty">FloatLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>FloatLane</code>.</p>
+</section>
+<section class="member" id="ext.float">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float</span> :: <a href="../../std/simd/FloatLane/"><span class="ty">FloatLane</span></a></code></pre>
+<p class="conforms">Conforms to <code>FloatLane</code>.</p>
+</section>
+<section class="member" id="ext.int8-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-3.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-4.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-5.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-6.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-7.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-8.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-9.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int8-10">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int8</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;int8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int8-10.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-3.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-4.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-5.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-6.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-7.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-8.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-9.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int16-10">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int16</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;int16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int16-10.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-3.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-4.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-5.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-6.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-7.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-8.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-9.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int32-10">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int32</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;int32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int32-10.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-3.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-4.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-5.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-6.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-7.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-8.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-9.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.int-10">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">int</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;int, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.int-10.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">int</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-7.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-8.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint8-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint8</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;uint8, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint8-9.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint8</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-7.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-8.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint16-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint16</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;uint16, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint16-9.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint16</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-7.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-8.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint32-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint32</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;uint32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint32-9.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-7">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/BitAnd/"><span class="ty">BitAnd</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitAnd&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-7.method.bitAnd">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitAnd(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-8">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/BitOr/"><span class="ty">BitOr</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitOr&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-8.method.bitOr">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitOr(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.uint-9">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">uint</span> :: <a href="../../std/core/BitXor/"><span class="ty">BitXor</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>BitXor&lt;Vec&lt;uint, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.uint-9.method.bitXor">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> bitXor(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">uint</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float32-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float32</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;float32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float32-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float32-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float32</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;float32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float32-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float32-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float32</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;float32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float32-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float32-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float32</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;float32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float32-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float32-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float32</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;float32, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float32-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float32</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float-2">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float</span> :: <a href="../../std/core/Add/"><span class="ty">Add</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Add&lt;Vec&lt;float, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float-2.method.add">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> add(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float</span> :: <a href="../../std/core/Sub/"><span class="ty">Sub</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Sub&lt;Vec&lt;float, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float-3.method.sub">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> sub(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float-4">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float</span> :: <a href="../../std/core/Mul/"><span class="ty">Mul</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Mul&lt;Vec&lt;float, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float-4.method.mul">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> mul(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float-5">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float</span> :: <a href="../../std/core/Div/"><span class="ty">Div</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Div&lt;Vec&lt;float, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float-5.method.div">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> div(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+<section class="member" id="ext.float-6">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; <span class="ty">float</span> :: <a href="../../std/core/Rem/"><span class="ty">Rem</span></a>&lt;<a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;&gt;</code></pre>
+<p class="conforms">Conforms to <code>Rem&lt;Vec&lt;float, N&gt;&gt;</code>.</p>
+</section>
+<section class="member" id="ext.float-6.method.rem">
+<pre class="signature"><code class="language-lyric"><span class="kw">inline</span> <span class="kw">fn</span> rem(rhs: <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;): <a href="../../std/simd/Vec/"><span class="ty">Vec</span></a>&lt;<span class="ty">float</span>, <span class="ty">N</span>&gt;</code></pre>
+</section>
+</main>
+<aside class="on-this-page" aria-label="On this page">
+<p class="aside-title">On this page</p>
+<ul>
+<li class="level-2"><a href="#types">Types</a></li>
+<li class="level-2"><a href="#extensions">Extensions</a></li>
+<li class="level-3"><a href="#ext.int8">int8</a></li>
+<li class="level-3"><a href="#ext.int16">int16</a></li>
+<li class="level-3"><a href="#ext.int32">int32</a></li>
+<li class="level-3"><a href="#ext.int">int</a></li>
+<li class="level-3"><a href="#ext.uint8">uint8</a></li>
+<li class="level-3"><a href="#ext.uint16">uint16</a></li>
+<li class="level-3"><a href="#ext.uint32">uint32</a></li>
+<li class="level-3"><a href="#ext.uint">uint</a></li>
+<li class="level-3"><a href="#ext.int8-2">int8</a></li>
+<li class="level-3"><a href="#ext.int16-2">int16</a></li>
+<li class="level-3"><a href="#ext.int32-2">int32</a></li>
+<li class="level-3"><a href="#ext.int-2">int</a></li>
+<li class="level-3"><a href="#ext.float32">float32</a></li>
+<li class="level-3"><a href="#ext.float">float</a></li>
+<li class="level-3"><a href="#ext.int8-3">int8</a></li>
+<li class="level-3"><a href="#ext.int8-4">int8</a></li>
+<li class="level-3"><a href="#ext.int8-5">int8</a></li>
+<li class="level-3"><a href="#ext.int8-6">int8</a></li>
+<li class="level-3"><a href="#ext.int8-7">int8</a></li>
+<li class="level-3"><a href="#ext.int8-8">int8</a></li>
+<li class="level-3"><a href="#ext.int8-9">int8</a></li>
+<li class="level-3"><a href="#ext.int8-10">int8</a></li>
+<li class="level-3"><a href="#ext.int16-3">int16</a></li>
+<li class="level-3"><a href="#ext.int16-4">int16</a></li>
+<li class="level-3"><a href="#ext.int16-5">int16</a></li>
+<li class="level-3"><a href="#ext.int16-6">int16</a></li>
+<li class="level-3"><a href="#ext.int16-7">int16</a></li>
+<li class="level-3"><a href="#ext.int16-8">int16</a></li>
+<li class="level-3"><a href="#ext.int16-9">int16</a></li>
+<li class="level-3"><a href="#ext.int16-10">int16</a></li>
+<li class="level-3"><a href="#ext.int32-3">int32</a></li>
+<li class="level-3"><a href="#ext.int32-4">int32</a></li>
+<li class="level-3"><a href="#ext.int32-5">int32</a></li>
+<li class="level-3"><a href="#ext.int32-6">int32</a></li>
+<li class="level-3"><a href="#ext.int32-7">int32</a></li>
+<li class="level-3"><a href="#ext.int32-8">int32</a></li>
+<li class="level-3"><a href="#ext.int32-9">int32</a></li>
+<li class="level-3"><a href="#ext.int32-10">int32</a></li>
+<li class="level-3"><a href="#ext.int-3">int</a></li>
+<li class="level-3"><a href="#ext.int-4">int</a></li>
+<li class="level-3"><a href="#ext.int-5">int</a></li>
+<li class="level-3"><a href="#ext.int-6">int</a></li>
+<li class="level-3"><a href="#ext.int-7">int</a></li>
+<li class="level-3"><a href="#ext.int-8">int</a></li>
+<li class="level-3"><a href="#ext.int-9">int</a></li>
+<li class="level-3"><a href="#ext.int-10">int</a></li>
+<li class="level-3"><a href="#ext.uint8-2">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-3">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-4">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-5">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-6">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-7">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-8">uint8</a></li>
+<li class="level-3"><a href="#ext.uint8-9">uint8</a></li>
+<li class="level-3"><a href="#ext.uint16-2">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-3">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-4">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-5">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-6">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-7">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-8">uint16</a></li>
+<li class="level-3"><a href="#ext.uint16-9">uint16</a></li>
+<li class="level-3"><a href="#ext.uint32-2">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-3">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-4">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-5">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-6">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-7">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-8">uint32</a></li>
+<li class="level-3"><a href="#ext.uint32-9">uint32</a></li>
+<li class="level-3"><a href="#ext.uint-2">uint</a></li>
+<li class="level-3"><a href="#ext.uint-3">uint</a></li>
+<li class="level-3"><a href="#ext.uint-4">uint</a></li>
+<li class="level-3"><a href="#ext.uint-5">uint</a></li>
+<li class="level-3"><a href="#ext.uint-6">uint</a></li>
+<li class="level-3"><a href="#ext.uint-7">uint</a></li>
+<li class="level-3"><a href="#ext.uint-8">uint</a></li>
+<li class="level-3"><a href="#ext.uint-9">uint</a></li>
+<li class="level-3"><a href="#ext.float32-2">float32</a></li>
+<li class="level-3"><a href="#ext.float32-3">float32</a></li>
+<li class="level-3"><a href="#ext.float32-4">float32</a></li>
+<li class="level-3"><a href="#ext.float32-5">float32</a></li>
+<li class="level-3"><a href="#ext.float32-6">float32</a></li>
+<li class="level-3"><a href="#ext.float-2">float</a></li>
+<li class="level-3"><a href="#ext.float-3">float</a></li>
+<li class="level-3"><a href="#ext.float-4">float</a></li>
+<li class="level-3"><a href="#ext.float-5">float</a></li>
+<li class="level-3"><a href="#ext.float-6">float</a></li>
+</ul>
+</aside>
+</div>
+<footer class="footer"><a href="../../releases/">Releases</a><a href="/legacy/">Lyric 1.0.0–4.5.0 (Legacy)</a><a href="https://github.com/lyriclang/lyric">GitHub</a></footer>
+<script src="../../nav.js" defer="defer"></script>
+<script src="../../version.js" defer="defer"></script>
+<script src="../../search.js" defer="defer"></script>
+</body>
+</html>

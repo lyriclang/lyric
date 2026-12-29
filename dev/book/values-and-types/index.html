@@ -304,6 +304,19 @@ const part = <span class="num">21</span>;
 <p><code>std.math</code>'s <code>min</code> and <code>max</code>, and the iterators' <code>min()</code> and <code>max()</code>, give the same result for
 floats in any order: NaN when either value is NaN, and <code>-0.0</code> counts as less than <code>0.0</code>. A build
 with <code>fastMath</code> does not promise this.</p>
+<p>A NaN passes through <code>min</code> and <code>max</code>, so neither replaces one with a default. Code that needs that
+tests for it first, with <code>isNan</code>:</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.math { max };
+
+<span class="kw">fn</span> atLeast(x: <span class="ty">float</span>): <span class="ty">float</span> {
+    <span class="kw">return</span> <span class="kw">if</span> (x.isNan()) <span class="num">0.25</span> <span class="kw">else</span> max(<span class="num">0.25</span>, x);
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    println(<span class="str">f"</span>{atLeast(<span class="ty">float</span>.nan)}<span class="str"> </span>{atLeast(<span class="num">2.5</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0.25 2.5</code></pre>
 <p><code>fma(a, b, c)</code> is <code>a * b + c</code> with a single rounding, the same on every target. Where the processor
 the program is built for has no fused multiply-add instruction — the default on x86-64 — it is
 computed in software and is many times slower than writing <code>a * b + c</code>.</p>
