@@ -121,9 +121,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The conformance instance a substitution names, where it binds the interface's
-    /// own parameters — the conformance check does; a call site binding 'T' alone does not,
-    /// and the question then takes the conformer's first answer.</summary>
     /// <summary><c>T.Item</c> while <c>T</c> is open, keeping the instance it is asked of.</summary>
     private static AssocOf Open(LyrType @base, AssociatedTypeSymbol member, LyrType? instance) =>
         new(@base, member)
@@ -133,6 +130,9 @@ public sealed partial class TypeChecker
                 : null,
         };
 
+    /// <summary>The conformance instance a substitution names, where it binds the interface's
+    /// own parameters — the conformance check does; a call site binding 'T' alone does not,
+    /// and the question then takes the conformer's first answer.</summary>
     private static LyrType? InstanceFromMap(AssociatedTypeSymbol member, Dictionary<GenericParamSymbol, LyrType> map)
     {
         if (member.Owner is not { Generics.Length: > 0 } owner) return null;
@@ -927,23 +927,34 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>Does this type mention a type parameter the mapping has not bound yet?</summary>
-    private static bool HasOpenParam(LyrType t, Dictionary<GenericParamSymbol, LyrType> map) => t switch
+    private static bool HasOpenParam(LyrType t, Dictionary<GenericParamSymbol, LyrType> map) =>
+        ParamsIn(t).Any(p => !map.ContainsKey(p));
+
+    /// <summary>Every type and value parameter a type names, wherever it stands in it.</summary>
+    internal static IEnumerable<GenericParamSymbol> ParamsIn(LyrType type)
     {
-        TypeParamType tp => !map.ContainsKey(tp.Param),
-        AssocOf a => HasOpenParam(a.Base, map),
-        Optional o => HasOpenParam(o.Inner, map),
-        ArrayOf a => HasOpenParam(a.Element, map),
-        SliceOf s => HasOpenParam(s.Element, map),
-        InlineArrayOf ia => (ia.Param is { } length && !map.ContainsKey(length)) || HasOpenParam(ia.Element, map),
-        TupleOf tu => tu.Elements.Any(e => HasOpenParam(e, map)),
-        FnType f => f.Parameters.Any(p => HasOpenParam(p, map)) || HasOpenParam(f.Return, map)
-                    || f.Throws.Any(t => HasOpenParam(t, map)),
-        GenericInstance g => g.Arguments.Any(a => HasOpenParam(a, map)),
-        RangeOf r => HasOpenParam(r.Element, map),
-        CoroutineOf c => HasOpenParam(c.Yield, map) || HasOpenParam(c.Result, map),
-        ThrownSet set => set.Members.Any(m => HasOpenParam(m, map)),
-        _ => false,
-    };
+        IEnumerable<LyrType> parts = type switch
+        {
+            AssocOf a => a.Instance is { } asked ? [a.Base, asked] : [a.Base],
+            Optional o => [o.Inner],
+            ArrayOf a => [a.Element],
+            SliceOf s => [s.Element],
+            InlineArrayOf ia => [ia.Element],
+            TupleOf tu => tu.Elements,
+            FnType f => [.. f.Parameters, f.Return, .. f.Throws],
+            GenericInstance g => [.. g.Arguments, .. g.Fixations?.Select(f => f.Type) ?? [],
+                .. g.Throws is { } thrown ? new[] { thrown } : []],
+            RangeOf r => [r.Element],
+            CoroutineOf c => [c.Yield, c.Result, .. c.Throws],
+            ThrownSet set => set.Members,
+            _ => [],
+        };
+        if (type is TypeParamType tp) yield return tp.Param;
+        if (type is InlineArrayOf { Param: { } length }) yield return length;
+        foreach (var part in parts)
+            foreach (var param in ParamsIn(part))
+                yield return param;
+    }
 
     /// <summary>Binds every type parameter still open inside <paramref name="wanted"/> to
     /// <see cref="ErrorType"/> — the "already reported here" marker that keeps the downstream

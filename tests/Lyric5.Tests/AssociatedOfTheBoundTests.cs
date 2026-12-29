@@ -95,4 +95,28 @@ public class AssociatedOfTheBoundTests
         Assert.Contains("LYR-SEM0128", error);
         Assert.Contains("'T.Out' is ambiguous", error);
     }
+
+    /// <summary>The bound's argument may hold a parameter of its own anywhere: the lowering binds
+    /// it wherever it stands.</summary>
+    [Theory]
+    [InlineData("U", "Slice<U>", "Slice<float>", "view")]
+    [InlineData("U", "fn(U) -> U", "fn(float) -> float", "(x: float) => x")]
+    [InlineData("const N: int", "float[N]", "float[2]", "pair")]
+    public void The_bound_picks_the_answer_with_a_parameter_inside_its_argument(
+        string parameter, string open, string closed, string argument)
+    {
+        var (exit, error) = Build(("src/main.lyr", $$"""
+            import std.core { Mul };
+            struct Meters { n: float, }
+            extend Meters :: [Mul<Meters>] { type Out = int; fn mul(o: Meters): int { return 0; } }
+            extend Meters :: [Mul<{{closed}}>] { type Out = Meters; fn mul(o: {{closed}}): Meters { return this; } }
+            fn twice<T :: Mul<{{open}}>, {{parameter}}>(a: T, b: {{open}}): T.Out { return a * b; }
+            fn main(): void {
+                let view: Slice<float> = [1.0, 2.0];
+                let pair: float[2] = [1.0, 2.0];
+                let d: Meters = twice(Meters { n = 3.0 }, {{argument}});
+            }
+            """));
+        Assert.True(exit == 0, error);
+    }
 }

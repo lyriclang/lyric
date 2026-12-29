@@ -1535,18 +1535,8 @@ internal sealed partial class TypeTable
         if (Types.PathInstance(named) is not { } asked || _substitutions.Count == 0) return null;
         var here = _substitutions.Peek();
         var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
-        void Collect(LyrType type)
-        {
-            switch (type)
-            {
-                case TypeParamType p when here.TryGetValue(p.Param.Name, out var bound): map[p.Param] = bound; break;
-                case GenericInstance g: foreach (var argument in g.Arguments) Collect(argument); break;
-                case Optional o: Collect(o.Inner); break;
-                case ArrayOf a: Collect(a.Element); break;
-                case TupleOf t: foreach (var element in t.Elements) Collect(element); break;
-            }
-        }
-        Collect(asked);
+        foreach (var param in TypeChecker.ParamsIn(asked))
+            if (here.TryGetValue(param.Name, out var bound)) map[param] = bound;
         return TypeChecker.Substitute(asked, map, Types);
     }
 
