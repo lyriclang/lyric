@@ -273,8 +273,15 @@ public static class ModuleFingerprint
                     case AssociatedTypeDecl a when Has(FingerprintFactors.Interfaces):
                         Associated(a, at + "  ");
                         break;
+                    case ComptimeAssertDecl asserted when Has(FingerprintFactors.Generics):
+                        Assertion(asserted, at + "  ");
+                        break;
                 }
         }
+
+        // asked of every instance an importer makes
+        private void Assertion(ComptimeAssertDecl asserted, string at) =>
+            Line($"{at}assert {Structure(asserted.Assert)}");
 
         private void Static(StaticBindingDecl st, string at)
         {
@@ -316,6 +323,7 @@ public static class ModuleFingerprint
                 foreach (var a in e.Types) Associated(a, at + "  ");
             if (Has(FingerprintFactors.Bindings))
                 foreach (var st in e.Statics.Where(st => Seen(st.Visibility))) Static(st, at + "  ");
+            if (Has(FingerprintFactors.Generics)) foreach (var asserted in e.Asserts) Assertion(asserted, at + "  ");
             if (Has(FingerprintFactors.Generics)) Attributes(e.Attributes, at + "  ");
         }
 

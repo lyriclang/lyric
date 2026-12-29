@@ -846,6 +846,37 @@ pub macro again(n: Expr): Expr {
 }
 '''
 
+[LYR-CT0008]
+title = "an assertion of the translation that does not hold"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The condition of a `comptime assert` is `false`: for the program, or for the instance the report names."
+explanation = '''
+`comptime assert(condition, "text");` asks its condition while the program is compiled. Where the condition names a type parameter or a value parameter it is asked once for each instance the program makes; the report then shows the values, the place that asks for the instance and the instances in between. An instance nothing asks for is not checked.
+
+Ask for an instance the condition holds for, or change the condition.
+'''
+wrong = '''
+fn half<const N: int>(): int {
+    comptime assert(N % 2 == 0, "only an even number has two halves");
+    return N / 2;
+}
+
+fn main(): void {
+    assert(half<3>() == 1);
+}
+'''
+right = '''
+fn half<const N: int>(): int {
+    comptime assert(N % 2 == 0, "only an even number has two halves");
+    return N / 2;
+}
+
+fn main(): void {
+    assert(half<4>() == 2);
+}
+'''
+
 [LYR-ICE0001]
 title = "the toolchain crashed"
 severity = "error"
@@ -3603,6 +3634,27 @@ fn main(): void {
     unsafe { p = alloc<int>(1); }
     unsafe { free(p); }
 }
+'''
+
+[LYR-PAR0068]
+title = "a 'comptime assert' written another way"
+severity = "error"
+area = "11-metaprogramming"
+summary = "`comptime assert` takes a condition and a text, the text a string literal, in parentheses, and ends with `;`."
+explanation = '''
+`comptime assert(condition, "text");` is a statement, a member of a type and a declaration of a module. It gives no value, so it stands nowhere an expression is wanted. Both arguments are written: the condition, and the text the report shows, as a string literal and not as a computed string.
+'''
+wrong = '''
+const width = 8;
+comptime assert(width > 4);
+
+fn main(): void {}
+'''
+right = '''
+const width = 8;
+comptime assert(width > 4, "a row needs more than four cells");
+
+fn main(): void {}
 '''
 
 [LYR-PKG0001]

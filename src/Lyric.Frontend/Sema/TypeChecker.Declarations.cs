@@ -45,6 +45,11 @@ public sealed partial class TypeChecker
 
             // Typed and checked with the module's bindings (ComputeGlobals).
             if (m is StaticBindingDecl) continue;
+            if (m is ComptimeAssertDecl asserted)
+            {
+                CheckComptimeAssert(asserted.Assert, ts.Members);
+                continue;
+            }
 
             // A field default is an EXPRESSION and has to be checked like any other. Without this
             // visit its type never reaches the side table, the lowering reads an ErrorType at the

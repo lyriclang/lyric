@@ -551,6 +551,7 @@ public sealed class SemaRules
             case ContinueStmt co when co.Label is { } target: ResolveLabel(target, co.LabelSpan, "continue"); break;
             case ReturnStmt r: if (r.Value is not null) WalkExpr(r.Value); break;
             case ThrowStmt t: WalkExpr(t.Value); break;
+            case ComptimeAssertStmt a: WalkExpr(a.Condition); break;
             case YieldStmt y: if (y.Value is not null) WalkExpr(y.Value); break;
             case DeferStmt de: WalkStmt(de.Body); break;
             case TryStmt tr: CheckTry(tr); WalkStmt(tr.Body); foreach (var c in tr.Catches) WalkStmt(c.Body); break;

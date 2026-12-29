@@ -361,6 +361,16 @@ public static class AstDumper
 
             // A type-bound constant. It stands in the body of a type but contains an ordinary
             // BindingStmt, hence here rather than with the statements.
+            case ComptimeAssertDecl n:
+                Write(n.Assert, indent, sb);
+                break;
+
+            case ComptimeAssertStmt n:
+                Line(sb, indent, "ComptimeAssert", n.Span);
+                Write(n.Condition, indent + 1, sb);
+                Write(n.Text, indent + 1, sb);
+                break;
+
             case StaticBindingDecl n:
                 Line(sb, indent, $"StaticLet{Vis(n.Visibility)}", n.Span);
                 Write(n.Binding, indent + 1, sb);

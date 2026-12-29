@@ -1019,6 +1019,9 @@ internal sealed partial class FunctionLowerer
 
             // Only in the synthetic global initializer (see GlobalInitializer).
             case GlobalInitStmt g: LowerGlobalInit(g); return true;
+            case ComptimeAssertStmt s:
+                RequestAssert(s.Condition);
+                return true;
             case IfStmt s: return LowerIf(s);
             case WhileStmt s: return LowerWhile(s);
             case DoWhileStmt s: return LowerDoWhile(s);
@@ -3396,8 +3399,12 @@ internal sealed partial class FunctionLowerer
     /// one per instance, for this instance: lowered under its type arguments, once.</summary>
     private void RequestInstanceSite(BindingStmt constant)
     {
-        if (_typeTable.Comptime is not { Hoist: true } table || constant.ConstSite is not { } site
-            || !_types.IsPerInstanceSite(site)) return;
+        if (constant.ConstSite is { } site) RequestInstanceSite(site);
+    }
+
+    private void RequestInstanceSite(ComptimeExpr site)
+    {
+        if (_typeTable.Comptime is not { Hoist: true } table || !_types.IsPerInstanceSite(site)) return;
         var at = (_types.ComptimeSites.IndexOf(site), InstanceKey());
         if (table.InstanceSites.ContainsKey(at)) return;
         table.InstanceSites[at] = default; // a site that asks for itself finds it taken
@@ -3410,6 +3417,31 @@ internal sealed partial class FunctionLowerer
         table.InstanceSites[at] = _lambdas.RegisterBuilt(_ => new FunctionLowerer(decl, name, _types, _functions, _imports,
             _typeTable, _substitution, _globals, _lambdas, _instances, _receiver, _ownerInstance,
             returnTypeOverride: result).Run());
+    }
+
+    /// <summary>A condition of this body: evaluated for this instance, and what asked for the
+    /// instance kept for the report.</summary>
+    private void RequestAssert(ComptimeExpr site)
+    {
+        if (_typeTable.Comptime is not { Hoist: true } table || !_types.IsPerInstanceSite(site)) return;
+        RequestInstanceSite(site);
+        var at = (_types.ComptimeSites.IndexOf(site), InstanceKey());
+        if (table.Required.ContainsKey(at)) return;
+
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<Node>();
+        pending.Push(site.Inner);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is IdentifierExpr id) named.Add(id.Name);
+            else if (node is NamedType { Path: [var single] }) named.Add(single);
+            foreach (var child in AstChildren.Of(node)) pending.Push(child);
+        }
+        var values = string.Join(", ", _substitution.Where(p => named.Contains(p.Key.Name))
+            .Select(p => $"{p.Key.Name} = {TypeFacts.Display(p.Value)}").Order(StringComparer.Ordinal));
+        var (required, chain) = _instances.Requirement();
+        table.Required[at] = new Requirement(required, chain, values);
     }
 
     /// <summary>A site's value from the evaluator; <c>null</c> in the hoisting pass and in a check,

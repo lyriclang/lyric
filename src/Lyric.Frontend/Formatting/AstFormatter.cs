@@ -440,6 +440,7 @@ public sealed class AstFormatter
             InOrder(d.Types, d.Methods, d.Statics), d.Span),
         GlobalBindingDecl d => Doc.Of(Pub(d.Visibility), StmtDoc(d.Binding)),
         StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From(d.Binding.IsConst ? "" : "static "), StmtDoc(d.Binding)),
+        ComptimeAssertDecl d => StmtDoc(d.Assert),
         TypeAliasDecl d => Doc.Of(Pub(d.Visibility),
             Doc.From($"{(d.IsOpaque ? "opaque " : "")}type {d.Name}"), GenericsDoc(d.Generics), Doc.From(" = "),
             TypeDoc(d.Aliased), Doc.From(";")),
@@ -694,7 +695,7 @@ public sealed class AstFormatter
             Doc.From($"enum {decl.Name}"), GenericsDoc(decl.Generics),
             InterfaceListDoc(decl.Interfaces, bracketed: decl.InterfacesBracketed));
 
-        var members = InOrder(decl.Types, decl.Methods, decl.Statics);
+        var members = InOrder(decl.Types, decl.Methods, decl.Statics, decl.Asserts);
         var closing = decl.Span.End - 1;
         if (decl.Variants.Length == 0 && members.Length == 0 && !AnyCommentIn(decl.Span.Start, closing))
             return Doc.Of(head, Doc.From("{ }"));
@@ -765,10 +766,11 @@ public sealed class AstFormatter
 
     /// <summary>A body's members as the source wrote them: the lists the parser keeps apart —
     /// associated types, constants, methods — merged back by position.</summary>
-    private static Decl[] InOrder(AssociatedTypeDecl[] types, FunctionDecl[] methods, StaticBindingDecl[]? statics = null) =>
-        types.Length == 0 && (statics?.Length ?? 0) == 0
+    private static Decl[] InOrder(AssociatedTypeDecl[] types, FunctionDecl[] methods, StaticBindingDecl[]? statics = null,
+        ComptimeAssertDecl[]? asserts = null) =>
+        types.Length == 0 && (statics?.Length ?? 0) == 0 && (asserts?.Length ?? 0) == 0
             ? methods
-            : types.Cast<Decl>().Concat(statics ?? []).Concat(methods).OrderBy(m => m.Span.Start).ToArray();
+            : types.Cast<Decl>().Concat(statics ?? []).Concat(asserts ?? []).Concat(methods).OrderBy(m => m.Span.Start).ToArray();
 
     /// <summary>A body holding methods and associated types — interface, extend and the enum's
     /// second half share the shape. The two lists are parsed apart; the source order is theirs.</summary>
@@ -834,6 +836,8 @@ public sealed class AstFormatter
         ReturnStmt s => s.Value is null
             ? Doc.From("return;")
             : Doc.Of(Doc.From("return "), ExprDoc(s.Value, Assign), Doc.From(";")),
+        ComptimeAssertStmt s => Doc.Of(Doc.From("comptime assert("), ExprDoc(s.Condition.Inner, Assign),
+            Doc.From(", "), ExprDoc(s.Text, Assign), Doc.From(");")),
         YieldStmt s => s.Value is null
             ? Doc.From("yield;")
             : Doc.Of(Doc.From("yield "), ExprDoc(s.Value, Assign), Doc.From(";")),

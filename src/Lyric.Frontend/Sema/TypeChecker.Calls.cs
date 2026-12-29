@@ -2015,6 +2015,7 @@ public sealed partial class TypeChecker
                 case ForInStmt fo: WalkNode(fo.Iterable); WalkNode(fo.Body); return;
                 case ReturnStmt r: WalkNode(r.Value); return;
                 case BreakStmt br: WalkNode(br.Value); return;
+                case ComptimeAssertStmt a: WalkNode(a.Condition); return;
                 case YieldStmt y: WalkNode(y.Value); return;
                 case ThrowStmt t: WalkNode(t.Value); return;
                 case DeferStmt de: WalkNode(de.Body); return;
