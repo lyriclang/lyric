@@ -256,9 +256,9 @@
 <h1>LYR-SEM0153</h1>
 <p class="code-title">a name hides one of the prelude's</p>
 <p class="meta">warning · <a href="../../spec/04-modules/">spec 04-modules</a> · lint <code>prelude-shadowing</code>, group <code>correctness</code>, warn unless said</p>
-<p>A module declares or imports a name the prelude already gives every module (<code>assert</code>, <code>panic</code>, <code>Result</code>, <code>Test</code> …); the module's own wins in that module. The standard library itself is not warned.</p>
+<p>A module declares or imports a name the prelude already gives every module (<code>assert</code>, <code>panic</code>, <code>Result</code>, <code>Box</code> …); the module's own wins in that module. The standard library itself is not warned.</p>
 <h2 id="explanation">Explanation</h2>
-<p>Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of <code>assert(x)</code> takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned.</p>
+<p>Declaring or importing a name the prelude provides is legal: the module's own binding wins inside that module. It is said because a reader of <code>assert(x)</code> takes it for the one every module has. An import that binds the very symbol the prelude passes on hides nothing and is not warned. Where the prelude's name is an attribute (<code>Test</code>, <code>Layout</code>, <code>Cold</code> …) and the module's own is none, nothing is said either: the two are never meant for each other. '@' with that name then names the module's own and is refused (LYR-SEM0065); import the attribute under another name to write it.</p>
 <p>Rename the declaration, or import it under another name.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> assert(x: <span class="ty">bool</span>): <span class="ty">void</span> {

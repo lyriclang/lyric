@@ -256,7 +256,7 @@
 <h1>LYR-SEM0042</h1>
 <p class="code-title">an implementation that does not match the interface's signature</p>
 <p class="meta">error · <a href="../../spec/05-interfaces/">spec 05-interfaces</a></p>
-<p>A method or static that implements an interface member differs from the member's declaration: in parameters, return type, <code>mut</code>, <code>static</code>, place parameters, the errors it throws, or the answer it gives an associated type the interface fixes.</p>
+<p>A method or static that implements an interface member differs from the member's declaration: in parameters, return type, <code>mut</code>, <code>static</code>, place parameters, the errors it throws, or the answer it gives an associated type the interface or the conformance list fixes.</p>
 <h2 id="explanation">Explanation</h2>
 <p>An implementation stands in for the interface's member wherever the interface is used, so it has the member's signature as the interface reads it for the conforming type — <code>Self</code> and associated types replaced by their answers. It may throw less than the member declares, never more.</p>
 <p>Write the implementation with the signature the interface declares.</p>

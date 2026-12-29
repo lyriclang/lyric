@@ -295,6 +295,7 @@ const width = <span class="num">3</span>;
 <li><code>Iterator</code> declares <code>type Item;</code> and <code>type Error :: Error = never;</code> — every iterator chooses what element it yields and whether <code>next()</code> can fail.</li>
 <li><code>Closeable</code> declares <code>type Error :: Error = never;</code> — infallible closers omit <code>Error</code> and default to <code>never</code>.</li>
 </ul>
+<p>A conformance list may answer it where it stands, <code>struct V :: Add&lt;Out = W&gt;</code>; a <code>type Out</code> beside it then has to say the same (<code>LYR-SEM0042</code>). Through a bound, <code>T.Out</code> is the answer of the conformance that bound names: under <code>T :: Mul&lt;float&gt;</code> it is what <code>Mul&lt;float&gt;</code> answers. Under two bounds of one interface it is ambiguous unless both fix it alike (<code>LYR-SEM0128</code>).</p>
 <p>When implementing such an interface, bind the associated type with <code>type Name = ConcreteType;</code>. Outside interfaces, <code>type Alias = ...;</code> also defines concrete module-level type aliases to give complex or domain types readable names:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 

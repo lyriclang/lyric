@@ -253,7 +253,8 @@ and draws no warning (no <code>LYR-SEM0139</code>).</li>
 exit it leaves, while an error is in flight it is appended to it as suppressed.</li>
 <li>A <code>Closeable</code> nothing closes is warned about (<code>LYR-SEM0144</code>, R3): a call's result an expression
 statement drops, or a plain <code>let</code> used only to call its other methods — not closed, not
-<code>using</code>-bound, not stored, returned or passed on.</li>
+<code>using</code>-bound, not stored, returned or passed on. A second name for a variable that is itself
+closed — <code>using</code>-bound, or its <code>close()</code> called — is none (since 5.3.0).</li>
 <li><em>(Informative.)</em> A use after the close is a run-time error once the library's types track it
 (R5); a <code>for</code> loop closes a <code>Closeable</code> iterator (R7) with the iterators.</li>
 </ol>

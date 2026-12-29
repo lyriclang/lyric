@@ -617,6 +617,13 @@ code is no longer reported, and its number is not given again.</p>
 <td>an 'unsafe' block where a value stands</td>
 <td><code>unsafe { … }</code> stands where an expression is wanted — after <code>=</code>, after <code>return</code>, as an argument —; it is a statement and gives no value.</td>
 </tr>
+<tr>
+<td>LYR-PAR0068</td>
+<td>E</td>
+<td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
+<td>a 'comptime assert' written another way</td>
+<td><code>comptime assert</code> takes a condition and a text, the text a string literal, in parentheses, and ends with <code>;</code>.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="a3-res--names-and-modules">A.3 RES — Names and modules<a class="heading-anchor" href="#a3-res--names-and-modules" aria-label="Link to this section">#</a></h2>
@@ -1023,7 +1030,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/05-interfaces/">05-interfaces</a></td>
 <td>an implementation that does not match the interface's signature</td>
-<td>A method or static that implements an interface member differs from the member's declaration: in parameters, return type, <code>mut</code>, <code>static</code>, place parameters, the errors it throws, or the answer it gives an associated type the interface fixes.</td>
+<td>A method or static that implements an interface member differs from the member's declaration: in parameters, return type, <code>mut</code>, <code>static</code>, place parameters, the errors it throws, or the answer it gives an associated type the interface or the conformance list fixes.</td>
 </tr>
 <tr>
 <td>LYR-SEM0043</td>
@@ -1569,7 +1576,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/05-interfaces/">05-interfaces</a></td>
 <td>an associated type that is not answered or not declared</td>
-<td>A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator&lt;Item = int&gt;') names an associated type that the type, the interface or the bound does not declare.</td>
+<td>A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator&lt;Item = int&gt;') names an associated type that the type, the interface or the bound does not declare, or 'T.Item' stands between two bounds of one interface that answer it apart.</td>
 </tr>
 <tr>
 <td>LYR-SEM0129</td>
@@ -1737,7 +1744,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>W</td>
 <td><a href="../../spec/04-modules/">04-modules</a></td>
 <td>a name hides one of the prelude's</td>
-<td>A module declares or imports a name the prelude already gives every module (<code>assert</code>, <code>panic</code>, <code>Result</code>, <code>Test</code> …); the module's own wins in that module. The standard library itself is not warned.</td>
+<td>A module declares or imports a name the prelude already gives every module (<code>assert</code>, <code>panic</code>, <code>Result</code>, <code>Box</code> …); the module's own wins in that module. The standard library itself is not warned.</td>
 </tr>
 <tr>
 <td>LYR-SEM0154</td>
@@ -2728,6 +2735,13 @@ code is no longer reported, and its number is not given again.</p>
 <td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
 <td>a macro expansion that does not end</td>
 <td>The expansion of macro sites does not finish: after 32 rounds a macro's result still holds a site, or every macro still to be expanded waits for a module whose own sites wait for it.</td>
+</tr>
+<tr>
+<td>LYR-CT0008</td>
+<td>E</td>
+<td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
+<td>an assertion of the translation that does not hold</td>
+<td>The condition of a <code>comptime assert</code> is <code>false</code>: for the program, or for the instance the report names.</td>
 </tr>
 </tbody>
 </table>

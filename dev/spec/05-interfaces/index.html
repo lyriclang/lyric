@@ -281,11 +281,17 @@ instance is refused as a whole, its answers with it (<code>LYR-SEM0133</code>). 
 <strong>blanket or shape block</strong> (<a href="#13-generic-extends">§13</a> rules 6–8) answers in its body or by
 a fixation in its list — <code>extend&lt;I :: [Iterator]&gt; I :: [Iterable&lt;Iter = I&gt;]</code> — for every
 type it reaches: a type with no answer of its own is answered there, at the parameters it
-binds, and the block's signatures read the answer.</li>
+binds, and the block's signatures read the answer. <em>since: 5.3.0</em> A fixation in <strong>any</strong>
+conformance list answers: <code>struct V :: [Add&lt;Out = W&gt;]</code> and <code>extend V :: [Add&lt;Out = W&gt;]</code> need
+no <code>type Out</code>; one beside it that says another type is refused (<code>LYR-SEM0042</code>), one that says
+the same is not.</li>
 <li>Through a constraint the associated type is a <strong>type path</strong>, <code>T.Item</code>:
 <code>fn firstOf&lt;T :: [Container]&gt;(c: T): T.Item { return c.first(); }</code> — the answer of whatever
 <code>T</code> becomes, <code>int</code> at <code>firstOf(IntBox { … })</code>. The parameter's constraints declare it
-(<code>LYR-SEM0128</code> where none does). An interface is no head for the path: <code>Container.Item</code> is
+(<code>LYR-SEM0128</code> where none does). <em>since: 5.3.0</em> It is the answer of the conformance <strong>that
+constraint names</strong>: under <code>T :: [Mul&lt;float&gt;]</code>, <code>T.Out</code> is what <code>Mul&lt;float&gt;</code> answers, whichever
+block was written first. Two constraints naming two instances of one interface leave <code>T.Out</code>
+ambiguous (<code>LYR-SEM0128</code>) unless both fix it alike. An interface is no head for the path: <code>Container.Item</code> is
 nobody's answer. Through the path the associated type has <strong>what its bound provides</strong> — the
 members, <code>a.iter().next()</code>, and the constraints the bound reaches, <code>count(a.iter())</code> with
 <code>count&lt;I :: [Iterator]&gt;</code> — and nothing else: without a bound it has no member

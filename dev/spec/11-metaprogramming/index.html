@@ -197,6 +197,17 @@ the initializer of a binding that is reached. A binding nobody reaches is not ev
 its site may reach the world or exceed the budget without an error, as unreached code may
 panic —, and the program carries nothing of it. The standard library's tables cost a build
 only where it reads them.</li>
+<li><strong><code>comptime assert(c, &quot;text&quot;);</code></strong> asks while compiling (since 5.3.0): <code>c</code> is a site of type
+<code>bool</code>, and one that is <code>false</code> is an error (<code>LYR-CT0008</code>) with the text. It is a statement, a
+member of a struct, a class or an enum, and a declaration of a module — no expression —, and
+takes both arguments, the text a string literal (<code>LYR-PAR0068</code>). <code>comptime assert(…)</code> is this
+and never a call of the function <code>assert</code> at compile time. Where <code>c</code> names a type parameter or
+a value parameter it is asked <strong>once for each instance</strong> the program makes — of the function or
+the method it stands in, or of the type whose member it is, whether or not a method of that
+instance is called. The report then names the values of the parameters <code>c</code> names, stands where
+the outermost instance is asked for and lists the instances from there. An instance nothing
+asks for is not checked; a condition that names no parameter is asked once. In a branch a <code>comptime if</code>
+does not choose it is not asked (rule 7), also where each instance chooses for itself.</li>
 </ol>
 <h3 id="21-const">2.1 <code>const</code><a class="heading-anchor" href="#21-const" aria-label="Link to this section">#</a></h3>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>, the cases on <code>const</code>.</p>

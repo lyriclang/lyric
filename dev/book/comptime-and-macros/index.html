@@ -199,6 +199,31 @@ branch is lowered and compiled:</p>
 unused-branch declaration from being built. Each <code>@When</code> declaration keeps its own name within a
 module (selected at call sites with <code>comptime if</code>), and calling a declaration whose <code>@When</code>
 condition is false outside an untaken <code>comptime if</code> branch is a compile error (<code>LYR-CT0006</code>).</p>
+<h2 id="conditions-on-parameters-comptime-assert">Conditions on parameters: <code>comptime assert</code><a class="heading-anchor" href="#conditions-on-parameters-comptime-assert" aria-label="Link to this section">#</a></h2>
+<p>A generic body is checked once, for every argument it could get. What holds only for some of them
+is written as a condition: <code>comptime assert(condition, &quot;text&quot;);</code> in a function, in a struct, class
+or enum, or at module level. It is asked while compiling, once for each instance the program makes,
+and a <code>false</code> one stops the build with the text, the values and the place that asked for the
+instance.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">struct</span> <span class="ty">Ring</span>&lt;const <span class="ty">N</span>: <span class="ty">int</span>&gt; {
+    slots: <span class="ty">int</span>[<span class="ty">N</span>],
+    <span class="kw">comptime</span> assert((<span class="ty">N</span> &amp; (<span class="ty">N</span> - <span class="num">1</span>)) == <span class="num">0</span>, <span class="str">"a ring holds a power of two"</span>);
+
+    <span class="kw">fn</span> wrap(i: <span class="ty">int</span>): <span class="ty">int</span> {
+        <span class="kw">return</span> i &amp; (<span class="ty">N</span> - <span class="num">1</span>);
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> ring = <span class="ty">Ring</span>&lt;<span class="num">8</span>&gt; { slots = [<span class="num">0</span>] * <span class="num">8</span> };
+    println(ring.wrap(<span class="num">11</span>));
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>3</code></pre>
+<p><code>Ring&lt;6&gt;</code> would be refused with <code>LYR-CT0008</code>, also where the <code>6</code> comes from the length of an array
+and passes through other generic functions on the way; the report lists them. A condition that
+names no parameter is asked once. An instance the program never asks for is not checked.</p>
 <h2 id="structural-reflection-with-std.meta-and-comptime-for">Structural reflection with <code>std.meta</code> and <code>comptime for</code><a class="heading-anchor" href="#structural-reflection-with-std.meta-and-comptime-for" aria-label="Link to this section">#</a></h2>
 <p><code>std.meta</code> exposes compile-time information about types, fields, enum variants, members,
 conformances, and attributes:</p>
@@ -411,6 +436,7 @@ languages: <a href="../../book/coming-from-lyric-4/">Coming from Lyric 4 (and ot
 <li class="level-3"><a href="#purity-value-types-and-budgets">Purity, value types, and budgets</a></li>
 <li class="level-2"><a href="#embedding-files-with-embed">Embedding files with embed</a></li>
 <li class="level-2"><a href="#conditional-compilation-comptime-if-and-when">Conditional compilation: comptime if and @When</a></li>
+<li class="level-2"><a href="#conditions-on-parameters-comptime-assert">Conditions on parameters: comptime assert</a></li>
 <li class="level-2"><a href="#structural-reflection-with-std.meta-and-comptime-for">Structural reflection with std.meta and comptime for</a></li>
 <li class="level-2"><a href="#macros-and-std.syntax">Macros and std.syntax</a></li>
 <li class="level-3"><a href="#function-macros-vs-attribute-macros">Function macros vs attribute macros</a></li>

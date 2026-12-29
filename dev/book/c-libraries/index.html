@@ -533,6 +533,8 @@ when linking depends on environment variables, SDK paths, or target checks:
 <code>build.linkFramework(name)</code>, <code>build.pkgConfig(name)</code>, <code>build.besideBinary(paths...)</code>.</li>
 <li><code>build.cEnv()</code> (<code>CC</code>, <code>AR</code>, <code>CFLAGS</code>) and <code>build.vendorDir(name)</code> for driving CMake/Make via
 <code>std.process.Command</code>.</li>
+<li>A script runs before anything reads the package's modules — <code>build</code>, <code>run</code>, <code>check</code>, <code>test</code>, <code>bench</code>,
+<code>doc</code> and <code>api</code> —, in a package with programs and in a library alike.</li>
 <li>Dependency build scripts run only when opted in via <code>[trust] build-scripts = [&quot;dep&quot;]</code> in
 <code>lyric.toml</code>.</li>
 </ul>

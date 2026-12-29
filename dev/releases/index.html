@@ -193,6 +193,9 @@ version has the built-in collector alone.</li>
 stands (<code>fn(int) -&gt; int</code>), <code>a and b</code>, <code>a or b</code> and <code>not a</code> (<code>&amp;&amp;</code>, <code>||</code>, <code>!</code>), and <code>C::R</code> (<code>C.R</code>) are each one message
 that carries the change. <code>println</code>, <code>print</code>, <code>eprintln</code> and <code>eprint</code> without their import are told
 <code>import std.io { println };</code>.</li>
+<li><strong><code>Out = …</code> in a conformance list answers the associated type:</strong> <code>struct V :: Add&lt;Out = W&gt;</code> needs no <code>type Out</code> of its own.
+Before, the list entry had no effect, so a <code>type Out</code> beside it that says something else built. It is an error now
+(<code>LYR-SEM0042</code>): make the two agree, or remove the one in the list.</li>
 <li>A message writes a <code>Ptr&lt;T&gt;</code> as <code>*mut T</code>.</li>
 <li><strong><code>lyric test --filter</code> that chooses no test is an error:</strong> it ended with exit code 0 and the line <code>no test's name holds …</code>, which a CI job read as a passed run. It is now refused with exit code 2 (<code>LYR-CLI0003</code>), naming the filter. Of several filters, those that choose nothing are named in a warning where others choose tests, and the run goes on with those.</li>
 <li><strong><code>lyric test -f</code> compiles what the chosen tests reach:</strong> it compiled the whole package to find
@@ -378,6 +381,15 @@ also hit every <code>using let</code> whose body has a further <code>try</code>:
 value parameter of the length (<code>[x] * N</code>), where only a number written there was taken and the rest was refused as
 <code>cannot assign 'int[]' to 'int[4]'</code>.</p>
 </li>
+<li><p><strong>A name of your own that is no attribute is not warned for hiding one of the prelude's:</strong> a module with its own
+<code>Layout</code>, <code>Test</code> or <code>Cold</code> used to get <code>LYR-SEM0153</code>. Where <code>@Name</code> then meets the module's own, the refusal says
+so and names the way to the attribute: <code>import std.core { Name as StdName };</code>.</p>
+</li>
+<li><p><strong><code>T.Out</code> is the answer of the conformance the bound names,</strong> not of the block written first: with <code>Mul&lt;Meters&gt;</code> and
+<code>Mul&lt;float&gt;</code> blocks, <code>fn twice&lt;T :: Mul&lt;float&gt;&gt;(a: T): T.Out</code> failed to compile in one order of the two. A function
+with two bounds of one interface, <code>T :: Mul&lt;float&gt; &amp; Mul&lt;T&gt;</code>, calls each block, and <code>T.Out</code> there is now ambiguous
+(<code>LYR-SEM0128</code>) unless both bounds fix it alike.</p>
+</li>
 <li><p><strong><code>LYR-ICE0002</code> where a type declares an operator bare and has a second conformance to it:</strong> <code>struct Q :: Mul</code> beside
 <code>extend Q :: [Mul&lt;V&gt;]</code> failed to build, and 5.2 built it.</p>
 </li>
@@ -482,6 +494,12 @@ either endless or too large. Chains that do not end are refused at a depth of 12
 <li><p><strong>A build that fails behind the check says the warnings a successful one says:</strong> it showed those
 of the standard library and of the packages, and the ones <code>@Allow</code> and the lint levels take back,
 and the one error stood among thousands of them.</p>
+</li>
+<li><p><strong>A library's <code>build.lyr</code> runs where its modules are checked:</strong> <code>lyric check</code> and <code>lyric build</code> of a package
+with no program ran none — a broken script passed with exit code 0, and what a script writes into <code>gen/</code> was
+<code>LYR-RES0003</code>. <code>lyric doc</code> and <code>lyric api</code> ran none for any package and did not see <code>gen/</code>. All of them run the
+scripts now, with the same trust rule for a dependency's; a library's check also takes <code>--target</code> and the
+profile's facts.</p>
 </li>
 <li><p><strong>A request the language server fails at is answered:</strong> where a handler threw, the server sent
 nothing, and the editor waited for good. It now answers with an error that names the failure, and
@@ -639,6 +657,12 @@ refused or panics. <code>{c:?}</code> shows the fields, and the integer where a 
 <li><p><code>type Name;</code> in an <code>extern &quot;C&quot;</code> block declares a C struct of which only the name is known, as a library's handle
 is. It stands behind a pointer — <code>*Name</code>, <code>*mut Name</code>, <code>?*mut Name</code> —, two of them are different types, and a
 value, a size or an element of one is refused.</p>
+</li>
+<li><p><strong><code>comptime assert(condition, &quot;text&quot;)</code>:</strong> a condition asked while compiling, in a function, in a struct, class or
+enum, and at module level. Where it names a type or value parameter it is asked for each instance, and a <code>false</code> one
+(<code>LYR-CT0008</code>) shows the text, the values, the place that asks for the instance and the instances in between.
+<code>comptime assert(…)</code> was a call of the function <code>assert</code> at compile time before; it now means this, and needs both
+arguments, the text written as a string literal.</p>
 </li>
 <li><p><code>console = false</code> in <code>[[bin]]</code> of <code>lyric.toml</code> makes a Windows program that opens no console window. <code>lyric run</code> still shows what it writes. Other targets take the key and change nothing.</p>
 </li>

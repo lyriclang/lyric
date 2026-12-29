@@ -256,10 +256,11 @@
 <h1>LYR-SEM0128</h1>
 <p class="code-title">an associated type that is not answered or not declared</p>
 <p class="meta">error · <a href="../../spec/05-interfaces/">spec 05-interfaces</a></p>
-<p>A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator&lt;Item = int&gt;') names an associated type that the type, the interface or the bound does not declare.</p>
+<p>A conformance does not say what an interface's associated type is, or a type path or a fixation ('Iterator&lt;Item = int&gt;') names an associated type that the type, the interface or the bound does not declare, or 'T.Item' stands between two bounds of one interface that answer it apart.</p>
 <h2 id="explanation">Explanation</h2>
 <p>An interface with <code>type Item;</code> asks each conformer to answer it with <code>type Item = …;</code> (unless the interface gives a default). The other direction: <code>T.Item</code>, <code>A.Iter.Count</code> and <code>I&lt;Item = int&gt;</code> name an associated type, and only one the interface or the constraint declares can be named; an interface by itself (<code>Source.Item</code>) names the type of no conformer in particular.</p>
 <p>Answer the associated type in the conforming type or block, or name one that the bound declares — constraining the type parameter by an interface that has it.</p>
+<p>Under two bounds of one interface, <code>T :: Mul&lt;float&gt; &amp; Mul&lt;T&gt;</code>, the two conformances may answer <code>Out</code> differently and <code>T.Out</code> names neither: fix it in the bounds, <code>Mul&lt;float, Out = …&gt;</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">interface</span> <span class="ty">Source</span> {
     type <span class="ty">Item</span>;
