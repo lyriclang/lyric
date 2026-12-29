@@ -91,7 +91,7 @@ internal static class Inliner
                 LocalId? receiver = null;
                 if (callee.ReceiverByRef)
                 {
-                    if (ReceiverLocal(block, ii, call) is not { } local) continue;
+                    if (ReceiverLocal(caller, call) is not { } local) continue;
                     receiver = local;
                 }
 
@@ -113,13 +113,17 @@ internal static class Inliner
     private static bool IsStandard(IrFunction function) =>
         function.Name.StartsWith("std.", StringComparison.Ordinal);
 
-    /// <summary>The caller's local a value method's receiver argument loads, where that load stands
-    /// in the same block before the call; <c>null</c> otherwise.</summary>
-    private static LocalId? ReceiverLocal(IrBlock block, int at, Call call)
+    /// <summary>The caller's local a value method's receiver argument loads; <c>null</c> where it
+    /// is no load of a local. The load need not stand in the call's block: an argument that was
+    /// inlined before has cut the block between the two. A temp is defined once, so the one load
+    /// that defines it is the one that reaches the call.</summary>
+    private static LocalId? ReceiverLocal(IrFunction caller, Call call)
     {
         if (call.Args.Length == 0) return null;
-        for (var i = at - 1; i >= 0; i--)
-            if (block.Insts[i] is LoadLocal load && load.Dest == call.Args[0]) return load.Local;
+        foreach (var block in caller.Blocks)
+            foreach (var op in block.Insts)
+                if (op is LoadLocal load && load.Dest == call.Args[0])
+                    return load.Local;
         return null;
     }
 

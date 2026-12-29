@@ -110,6 +110,23 @@ public class InlinerTests
         Assert.Equal(1, Ops(main).OfType<LoadLocal>().Count(l => l.Local == result.Id));
     }
 
+    // A value method takes the caller's local as its receiver, loaded before the arguments. An
+    // argument that is itself inlined cuts the block between that load and the call.
+    [Fact]
+    public void A_value_method_is_inlined_when_its_argument_was_inlined_first()
+    {
+        var module = Optimized("""
+            struct Pair {
+                n: int,
+                fn plus(m: int): int { return this.n + m; }
+            }
+            fn twice(n: int): int { return n * 2; }
+            fn main(): int { let p = Pair { n = 40 }; return p.plus(twice(1)); }
+            """);
+
+        Assert.DoesNotContain(Ops(Main(module)), op => op is Call);
+    }
+
     // ------------------------------------------------------------------ the boundaries hold
 
     [Fact]
