@@ -56,6 +56,7 @@ public static class AstChildren
             case GenericParam g:
                 foreach (var c in g.Constraints) yield return c;
                 if (g.Default is not null) yield return g.Default;
+                if (g.ValueType is not null) yield return g.ValueType;
                 break;
 
             case Param p:
@@ -538,6 +539,10 @@ public static class AstChildren
 
             case NamedType n:
                 foreach (var a in n.TypeArguments) yield return a;
+                break;
+
+            case ValueTypeNode v:
+                yield return v.Value;
                 break;
 
             case ArrayType a:

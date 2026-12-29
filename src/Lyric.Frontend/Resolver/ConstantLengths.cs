@@ -53,8 +53,9 @@ internal sealed class ConstantLengths
         return null;
     }
 
-    /// <summary>Where a name stands: the module, the blocks around it and the position.</summary>
-    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, int At = int.MaxValue);
+    /// <summary>Where a name stands: the module, the blocks around it, the position and the value
+    /// parameters of the declarations around it.</summary>
+    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, int At = int.MaxValue, string[]? Values = null);
 
     /// <summary>A constant found, and where its initializer's names stand.</summary>
     private readonly record struct Found(BindingStmt Binding, Symbol? Symbol, Place Place);
@@ -79,19 +80,24 @@ internal sealed class ConstantLengths
     public static void Fold(Compilation comp, DiagnosticEngine de)
     {
         var folder = new ConstantLengths(comp, de);
+        var anywhere = HoldsConstants(comp);
         foreach (var module in comp.Modules)
-            if (!comp.IsCached(module) && Concerns(comp.AstOf(module)))
+            if (!comp.IsCached(module) && (anywhere || Concerns(comp.AstOf(module))))
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
     /// <summary>Folds the constants of a module declared anew, and the lengths in it.</summary>
     public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module)
     {
-        if (Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+        if (HoldsConstants(comp) || Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
     }
 
     // a tree with neither a constant nor a length written by a name has nothing to fold
     private static bool Concerns(Module tree) => tree.MayHoldConstants || tree.MayNameLengths;
+
+    // a value argument names a constant like any type argument: where the program declares one, any module may name it
+    private static bool HoldsConstants(Compilation comp) =>
+        comp.Modules.Any(module => !comp.IsCached(module) && comp.AstOf(module).MayHoldConstants);
 
     /// <summary>The numbers of a tree's constants: what a length elsewhere can be made of.</summary>
     public static string Numbers(Node tree)
@@ -117,6 +123,11 @@ internal sealed class ConstantLengths
         while (pending.Count > 0)
         {
             var (node, place) = pending.Pop();
+            var declared = AstChildren.Of(node).OfType<GenericParam>().Where(g => g.ValueType is not null).Select(g => g.Name).ToArray();
+            if (declared.Length > 0) place = place with { Values = [.. place.Values ?? [], .. declared] };
+            if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
+                     && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span.Start })))
+                ValueArgument(argument, place with { At = argument.Span.Start });
             if (node is Block block)
             {
                 var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
@@ -140,9 +151,33 @@ internal sealed class ConstantLengths
         }
     }
 
+    /// <summary>A constant named as a value argument is folded as a length is; a name that is no
+    /// constant is left to the checker, which knows whether it is a type.</summary>
+    private void ValueArgument(NamedType argument, Place place)
+    {
+        var (outcome, number) = Lookup(argument.Path, place, out var found);
+        if (found is not { Binding: { IsConst: true } constant } named) return;
+        _comp.HasNamedLengths = true;
+        if (IsNumber(outcome))
+        {
+            // a constant of a function body is folded where it is asked for
+            constant.FoldedNumber = number;
+        }
+        else if (outcome == Outcome.NotFoldable && named.Symbol is GlobalSymbol symbol)
+            _comp.PendingLengths.Add(new PendingLength(constant, symbol, new NamedLength(argument.Path, argument.Span, [argument.Span])));
+        else if (outcome == Outcome.Failed && Known(constant) is { } failed && _said.Add(constant))
+            _de.Report(failed.Code, Severity.Error, argument.Span, failed.Why);
+    }
+
+    /// <summary>Whether a name is a value parameter here: no constant of a block is nearer.</summary>
+    private bool NamesValueParameter(string name, Place place) =>
+        place.Values?.Contains(name) == true && InBlocks(name, place.At, place.Locals, place.Module) is null;
+
     private void Resolve(NamedLength named, Place place)
     {
         var written = string.Join('.', named.Path);
+        // a value parameter's name: the instance says which number it is
+        if (named.Path is [var parameter] && NamesValueParameter(parameter, place with { At = named.Span.Start })) return;
         var (outcome, value) = Lookup(named.Path, place with { At = named.Span.Start }, out var found);
         named.Symbol = found?.Symbol;
         named.Constant = found?.Binding;

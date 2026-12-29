@@ -5660,6 +5660,70 @@ extend<T :: [Debug]> Slice<T> :: Debug & Display {
     }
 }
 
+extend<T :: [Equatable], const N: int> T[N] :: [Equatable] {
+    fn equals(o: T[N]): bool {
+        var i = 0;
+        while (i < N) {
+            if (this[i] != o[i]) {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+}
+
+extend<T :: [Hashable], const N: int> T[N] :: [Hashable] {
+    fn hash<H :: [Hasher]>(&h: H): void {
+        var i = 0;
+        while (i < N) {
+            this[i].hash(&h);
+            i += 1;
+        }
+    }
+}
+
+extend<T :: [Clone], const N: int> T[N] :: [Clone] {
+    fn clone(): T[N] {
+        var out = this;
+        var i = 0;
+        while (i < N) {
+            out[i] = this[i].clone();
+            i += 1;
+        }
+        return out;
+    }
+}
+
+extend<T :: [Debug], const N: int> T[N] :: Debug & Display {
+    fn debug(): string {
+        let out = StringBuilder.new();
+        this.debugTo(out);
+        return out.toString();
+    }
+
+    fn debugTo(out: StringBuilder): void {
+        out.appendChar('[');
+        var i = 0;
+        while (i < N) {
+            if (i > 0) {
+                out.appendStr(", ");
+            }
+            this[i].debugTo(out);
+            i += 1;
+        }
+        out.appendChar(']');
+    }
+
+    fn show(): string {
+        return this.debug();
+    }
+
+    fn showTo(out: StringBuilder): void {
+        this.debugTo(out);
+    }
+}
+
 /// Returns whether two views hold equal elements in the same order.
 fn sameElements<T :: [Equatable]>(a: Slice<T>, b: Slice<T>): bool {
     if (a.length() != b.length()) {

@@ -1040,6 +1040,7 @@ public sealed partial class TypeChecker
             for (var i = 0; i < args.Length; i++)
             {
                 if (!asTarget[i]) continue;
+                InferFromLiteral(fn.Parameters[i], args[i]!, map, scope);
                 var target = ExpectedParamAt((FnType)Substitute(fn, map), decl, i, false);
                 argTypes[i] = CheckExpr(args[i]!, scope, target is not null && !MentionsTypeParam(target) ? target : null);
                 UnifyInfer(fn.Parameters[i], argTypes[i]!, map, args[i]!.Span);
@@ -1243,7 +1244,7 @@ public sealed partial class TypeChecker
         Optional o => MentionsTypeParam(o.Inner),
         ArrayOf a => MentionsTypeParam(a.Element),
         SliceOf s => MentionsTypeParam(s.Element),
-        InlineArrayOf ia => MentionsTypeParam(ia.Element),
+        InlineArrayOf ia => ia.Param is not null || MentionsTypeParam(ia.Element),
         CoroutineOf c => MentionsTypeParam(c.Yield) || MentionsTypeParam(c.Result),
         ThrownSet set => set.Members.Any(MentionsTypeParam),
         TupleOf t => t.Elements.Any(MentionsTypeParam),
@@ -1957,7 +1958,7 @@ public sealed partial class TypeChecker
         Optional o => ContainsTypeParam(o.Inner),
         ArrayOf a => ContainsTypeParam(a.Element),
         SliceOf s => ContainsTypeParam(s.Element),
-        InlineArrayOf ia => ContainsTypeParam(ia.Element),
+        InlineArrayOf ia => ia.Param is not null || ContainsTypeParam(ia.Element),
         TupleOf tu => tu.Elements.Any(ContainsTypeParam),
         FnType f => ContainsTypeParam(f.Return) || f.Parameters.Any(ContainsTypeParam) || f.Throws.Any(ContainsTypeParam),
         GenericInstance gi => gi.Arguments.Any(ContainsTypeParam),
