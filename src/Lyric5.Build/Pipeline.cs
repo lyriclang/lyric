@@ -934,13 +934,29 @@ public static class Pipeline
     public static int CheckLibraryBeside(Project program, BuildProfile profile, Target target, TextWriter error)
     {
         var manifest = program.Manifest!;
-        if (!File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"))) return 0;
+        if (!HasLibrary(manifest)) return 0;
         using var held = OutLock.Take(program.OutDir, error);
         BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} (its library)");
-        var roots = SourcesOf(manifest);
-        var result = SourceCompiler.CheckProject(roots, OptionsFor(program, profile, target) with { Library = true });
+        var result = LibraryBeside(program, profile, target);
         BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
         return result.Render(error) ? 0 : 1;
+    }
+
+    private static bool HasLibrary(Manifest manifest) =>
+        File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"));
+
+    private static CompileResult LibraryBeside(Project program, BuildProfile? profile, Target? target) =>
+        SourceCompiler.CheckProject(SourcesOf(program.Manifest!), OptionsFor(program, profile, target) with { Library = true });
+
+    /// <summary>What <c>lyric check</c> of a package with programs reads, one compilation each,
+    /// nothing rendered: what <c>lyric fix</c> reads. Each program with what it imports and, where
+    /// <c>src/lib.lyr</c> is, every module under <c>src/</c> —
+    /// <see cref="CheckLibraryBeside"/>'s. <paramref name="programs"/> is all of the package's.</summary>
+    public static IReadOnlyList<Func<CompileResult>> ChecksOf(IReadOnlyList<Project> programs)
+    {
+        List<Func<CompileResult>> checks = [.. programs.Select(program => (Func<CompileResult>)(() => Check(program)))];
+        if (HasLibrary(programs[0].Manifest!)) checks.Add(() => LibraryBeside(programs[0], null, null));
+        return checks;
     }
 
     /// <summary>
@@ -957,7 +973,7 @@ public static class Pipeline
     {
         var first = programs[0];
         var manifest = first.Manifest!;
-        var library = File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"));
+        var library = HasLibrary(manifest);
         var entries = programs.Select(p => p.Module).ToList();
         if ((programs.Count < 2 && !library) || entries.Distinct(StringComparer.Ordinal).Count() != entries.Count) return null;
 

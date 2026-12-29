@@ -63,9 +63,9 @@ public static partial class Program
                     return 2;
                 }
                 var programs = package.Select(p => p with { LintArgs = lints, AsEdition = nextEdition }).ToList();
-                checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
+                checks = [.. Pipeline.ChecksOf(programs)];
                 if (nextEdition is not null && programs[0].Manifest!.Edition == Lyric.Resolver.Editions.Five)
-                    asWritten = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p with { AsEdition = null })))];
+                    asWritten = [.. Pipeline.ChecksOf([.. programs.Select(p => p with { AsEdition = null })])];
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;
