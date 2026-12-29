@@ -730,6 +730,11 @@ public sealed partial class Parser
         {
             end = _buffer.Advance().Span;
         }
+        else if (_buffer.Check(TokenKind.FatArrow))
+        {
+            body = ParseExpressionBody(returnType);
+            end = body.Span;
+        }
         else
         {
             var prev = _buffer.Previous;
@@ -744,6 +749,43 @@ public sealed partial class Parser
             NameSpan = name.Span, Extern = spec, ReturnGrouped = returnGrouped, IsInline = isInline, IsMacro = isMacro,
             CVariadic = cVariadic, KeywordSpan = keyword,
         };
+    }
+
+    /// <summary>
+    /// <c>fn f(): T =&gt; e;</c>, another language's short body: one message, and the block it stands
+    /// for, so that what follows is read as written and the function has the body meant.
+    /// </summary>
+    private Block ParseExpressionBody(TypeNode? returnType)
+    {
+        var arrow = _buffer.Advance().Span;
+        // '=> { … }': the block is there, only the arrow is too much
+        if (_buffer.Check(TokenKind.LBrace))
+        {
+            var block = ParseBlock();
+            _de.Report(new Diagnostic("LYR-PAR0017", Severity.Error, arrow,
+                "a function's body is a block — '=>' stands before a lambda's",
+                [DiagnosticNote.Suggest("remove '=>'",
+                    new Replacement(new Span(arrow.File, arrow.Start, block.Span.Start), "", Applicability.Safe))]));
+            return block;
+        }
+
+        var value = ParseExpr(0);
+        var end = _buffer.Check(TokenKind.Semicolon) ? _buffer.Advance().Span : Whole(value);
+        var whole = new Span(arrow.File, arrow.Start, end.End);
+
+        // Without a return type a call or an assignment is run; anything else was meant to be
+        // returned, and the type it has is the writer's to name.
+        var run = value is CallExpr or AssignExpr;
+        var returns = returnType is null ? !run : !_sm.Slice(returnType.Span).SequenceEqual("void");
+        var written = $"{{ {(returns ? "return " : "")}{_sm.Slice(Whole(value))}; }}";
+        var certain = returnType is not null ? returns || run : run;
+        _de.Report(new Diagnostic("LYR-PAR0017", Severity.Error, arrow,
+            $"a function's body is a block — write '{(returns ? "{ return …; }" : "{ …; }")}'",
+            [DiagnosticNote.Suggest("write the block",
+                new Replacement(whole, written, certain ? Applicability.Safe : Applicability.NeedsReview))]));
+
+        Stmt statement = returns ? new ReturnStmt(value, Whole(value)) : new ExprStmt(value, Whole(value));
+        return new Block([statement], whole);
     }
 
     /// <summary>
@@ -944,12 +986,15 @@ public sealed partial class Parser
 
     private FieldDecl ParseField(Span start, bool isVar, VisibilityWord visibility)
     {
+        // A line that is no field is still read as one; what it names is not asked for later.
+        var recovered = _quoteDepth == 0 && !_buffer.Check(TokenKind.Identifier);
         var name = ExpectNamed("LYR-PAR0026", "field name");
+        recovered |= !_buffer.Check(TokenKind.Colon);
         _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' after field name");
         var type = ParseType();
         Expr? def = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
         return new FieldDecl(name.Name, type, def, Span.Union(start, def?.Span ?? type.Span))
-            { NameSpan = name.Span, IsVar = isVar, Visibility = visibility };
+            { NameSpan = name.Span, IsVar = isVar, Visibility = visibility, Recovered = recovered };
     }
 
     // --- Enums (§3.4) ---
