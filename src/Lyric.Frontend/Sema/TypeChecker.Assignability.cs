@@ -565,7 +565,7 @@ public sealed partial class TypeChecker
         Optional o => MentionsParam(o.Inner, param),
         ArrayOf a => MentionsParam(a.Element, param),
         SliceOf s => MentionsParam(s.Element, param),
-        InlineArrayOf ia => MentionsParam(ia.Element, param),
+        InlineArrayOf ia => ReferenceEquals(ia.Param, param) || MentionsParam(ia.Element, param),
         TupleOf tu => tu.Elements.Any(e => MentionsParam(e, param)),
         FnType f => f.Parameters.Any(p => MentionsParam(p, param)) || MentionsParam(f.Return, param)
                     || f.Throws.Any(t => MentionsParam(t, param)),

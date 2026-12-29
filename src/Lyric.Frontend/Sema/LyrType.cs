@@ -53,7 +53,8 @@ public abstract record LyrType
         (ArrayOf x, ArrayOf y) => Equal(x.Element, y.Element),
         (SliceOf x, SliceOf y) => Equal(x.Element, y.Element),
         (StringViewType, StringViewType) => true,
-        (InlineArrayOf x, InlineArrayOf y) => x.Length == y.Length && Equal(x.Element, y.Element),
+        (InlineArrayOf x, InlineArrayOf y) => x.Length == y.Length && ReferenceEquals(x.Param, y.Param) && Equal(x.Element, y.Element),
+        (ValueArg x, ValueArg y) => x.Value == y.Value,
         (TupleOf x, TupleOf y) => SameSequence(x.Elements, y.Elements),
         // The thrown set counts: 'fn() -> int' and 'fn() -> int throws E' are two types —
         // a set, in any order.
@@ -171,7 +172,10 @@ public sealed record SliceOf(LyrType Element) : LyrType;             // Slice<T>
 /// <summary><c>StringView</c>: a view of a string's bytes — read, never written; a
 /// <c>Slice&lt;uint8&gt;</c> below the checker.</summary>
 public sealed record StringViewType : LyrType;
-public sealed record InlineArrayOf(LyrType Element, int Length) : LyrType; // T[N]: N elements inline, a value
+public sealed record InlineArrayOf(LyrType Element, int Length, GenericParamSymbol? Param = null) : LyrType; // T[N]: N elements inline, a value
+/// <summary>The argument of a value parameter: the <c>8</c> of <c>Vec&lt;float32, 8&gt;</c>. It
+/// stands in the argument lists of instances and nowhere else.</summary>
+public sealed record ValueArg(long Value) : LyrType;
 /// <summary>A tuple; the labels, if any, name elements for <c>.x</c> and are no part of the
 /// type's identity: <c>(x: int, y: int)</c> and <c>(int, int)</c> are one type.</summary>
 public sealed record TupleOf(LyrType[] Elements) : LyrType

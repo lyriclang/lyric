@@ -363,7 +363,9 @@ public sealed partial class TypeChecker
         _de.HomeOf = () => _result.Writing?.FullName;
         try
         {
-            return CheckInner();
+            var checkedTypes = CheckInner();
+            ReportValuesThatAreNoLength();
+            return checkedTypes;
         }
         catch (NestingTooDeep deep)
         {

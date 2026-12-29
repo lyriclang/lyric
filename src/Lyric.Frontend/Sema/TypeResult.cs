@@ -17,6 +17,21 @@ public sealed class TypeResult
     ///. <c>null</c> outside any module's check.</summary>
     public ModuleSymbol? Writing { get; set; }
 
+    // the value parameters the check of a module found to be lengths, by the module's name
+    private readonly Dictionary<string, List<GenericParamSymbol>> _lengthsFound = new(StringComparer.Ordinal);
+
+    internal void LengthFound(GenericParamSymbol parameter, ModuleSymbol? module)
+    {
+        parameter.LengthFound = true;
+        var name = module?.FullName ?? ResultOrigins.None;
+        if (!_lengthsFound.TryGetValue(name, out var found)) _lengthsFound[name] = found = [];
+        found.Add(parameter);
+    }
+
+    /// <summary>The declarations of those of a module: no signature says it, so the fingerprint does.</summary>
+    internal IEnumerable<Node?> LengthsFoundIn(ModuleSymbol module) =>
+        _lengthsFound.TryGetValue(module.FullName, out var found) ? found.Select(p => (Node?)p.Declaration) : [];
+
     /// <summary>The pass of the check that is writing now, counted from the first: where in a program-wide list a module's entry stands
     /// is the pass first and the module's place in the order second.</summary>
     internal int Phase { get; set; }
@@ -77,6 +92,8 @@ public sealed class TypeResult
     public void RemoveFrom(ModuleSymbol module, bool withWhatNamesIt = false)
     {
         var name = module.FullName;
+        if (_lengthsFound.Remove(name, out var lengths))
+            foreach (var parameter in lengths) parameter.LengthFound = false;
         bool Declared(Symbol symbol) => ReferenceEquals(_modules.Of(symbol).Module, module);
         bool Written(Node node) => ReferenceEquals(_modules.Of(node).Module, module);
         bool Block(ExtensionBlock block) => ReferenceEquals(block.Module, module);
