@@ -6228,7 +6228,8 @@ internal sealed class FunctionLowerer
         // are one name: the bound says which was meant.
         && (_types.ConformanceImpl(owner, iface, member.Member,
                 _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked)
-                    : iface.Generics.Length > 0 ? ConstraintInstance(member, iface, member.Span) : null, concrete)
+                    : iface.Generics.Length > 0 && AnswersSeveral(owner, member.Member)
+                    ? ConstraintInstance(member, iface, member.Span) : null, concrete)
             ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)) is { } settled
         && _typeTable.BlockOf(settled) is not null
             ? settled
@@ -6339,6 +6340,14 @@ internal sealed class FunctionLowerer
         result = value;
         return true;
     }
+
+    // Only then is the instance asked of the bound: asking makes a type of it, and every conformer
+    // of that type gets its tables, needed or not.
+    private bool AnswersSeveral(TypeSymbol owner, string member) =>
+        _typeTable.Compilation is { } compilation
+        && compilation.Extensions.Blocks.Count(block => ReferenceEquals(block.Target, owner)
+               && block.MethodScope.LookupLocal(member) is FunctionSymbol)
+           + (owner.Members.LookupLocal(member) is FunctionSymbol ? 1 : 0) > 1;
 
     /// <summary>The instance of <paramref name="iface"/> the receiver's constraint names, in this
     /// instance's terms — <c>From&lt;string&gt;</c> for <c>U :: [From&lt;T&gt;]</c> with <c>T = string</c>:
