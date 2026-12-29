@@ -80,18 +80,29 @@ internal sealed class ConstantLengths
     public static void Fold(Compilation comp, DiagnosticEngine de)
     {
         var folder = new ConstantLengths(comp, de);
+        var anywhere = HoldsConstants(comp);
         foreach (var module in comp.Modules)
-            if (!comp.IsCached(module))
+            if (!comp.IsCached(module) && (anywhere || Concerns(comp.AstOf(module))))
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
     /// <summary>Folds the constants of a module declared anew, and the lengths in it.</summary>
-    public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module) =>
-        new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+    public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module)
+    {
+        if (HoldsConstants(comp) || Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+    }
+
+    // a tree with neither a constant nor a length written by a name has nothing to fold
+    private static bool Concerns(Module tree) => tree.MayHoldConstants || tree.MayNameLengths;
+
+    // a value argument names a constant like any type argument: where the program declares one, any module may name it
+    private static bool HoldsConstants(Compilation comp) =>
+        comp.Modules.Any(module => !comp.IsCached(module) && comp.AstOf(module).MayHoldConstants);
 
     /// <summary>The numbers of a tree's constants: what a length elsewhere can be made of.</summary>
     public static string Numbers(Node tree)
     {
+        if (tree is Module { MayHoldConstants: false }) return "";
         var numbers = new List<string>();
         var pending = new Stack<Node>([tree]);
         while (pending.Count > 0)

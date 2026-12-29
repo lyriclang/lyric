@@ -243,6 +243,47 @@ public class ValueParamTests
             BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>A value argument names a computed constant of another module, from a module that
+    /// declares none, in a round of a 'comptime for' that is read again.</summary>
+    [Fact]
+    public void A_computed_constant_of_another_module_is_a_value_in_a_round()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.core { fields };
+            import app.sizes { width };
+
+            struct Ring<const N: int> {
+                items: int[N],
+
+                fn size(): int {
+                    return N;
+                }
+            }
+
+            struct S {
+                x: int,
+
+                fn loops(): void {
+                    comptime for (f in fields<S>()) {
+                        let v = this.[f];
+                        let r: ?Ring<width> = null;
+                        let q: ?Ring<3> = r;
+                        let a = Ring<width> { items = [1, 2, 3] };
+                        println(f"{f.name} {v} {a.size()}");
+                    }
+                }
+            }
+
+            fn main(): void {
+                let s = S { x = 1 };
+                s.loops();
+            }
+            """),
+            ("src/sizes.lyr", "pub const width = three();\n\nfn three(): int {\n    return 3;\n}\n"));
+        Assert.Equal("x 1 3\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],

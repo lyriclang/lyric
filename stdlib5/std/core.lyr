@@ -2650,6 +2650,28 @@ pub interface Float :: [Signed] {
 
 // The bits as macros; libm's functions are std.math's.
 fn floatBits<T>(x: T): uint64;
+
+// The floating-point operations std.math and the iterators' 'min' and 'max' stand on: one each for
+// both widths, emitted as C builtins and computed the same way at compile time. 'floatMin' and
+// 'floatMax' give the quiet NaN where either side is NaN and order -0.0 below 0.0; 'floatFma'
+// rounds once on every target; 'floatAbs' and the roundings leave a NaN as the C library does.
+// The two built-in floating-point types, told from any other type that conforms to Float: the
+// operations below are theirs alone.
+interface MachineFloat { }
+
+extend float :: [MachineFloat] { }
+
+extend float32 :: [MachineFloat] { }
+
+fn floatMin<T>(a: T, b: T): T;
+fn floatMax<T>(a: T, b: T): T;
+fn floatFma<T>(a: T, b: T, c: T): T;
+fn floatAbs<T>(x: T): T;
+fn floatSqrt<T>(x: T): T;
+fn floatFloor<T>(x: T): T;
+fn floatCeil<T>(x: T): T;
+fn floatRound<T>(x: T): T;
+fn floatTrunc<T>(x: T): T;
 fn floatFromBits<T>(b: uint64, like: T): T;
 fn totalOrderKey<T>(x: T): uint64;
 

@@ -138,6 +138,10 @@ From v1.0 the project follows semantic versioning (`vMAJOR.MINOR.PATCH`):
 - **dev** — development builds with no stability guarantees (`5.1.0-dev.<date>+<sha>` after 5.0.0).
 - **Stable** — signed archives per Tier 1 target (`linux-x64`, `linux-arm64`, `win-x64`, `osx-arm64`) tagged as `vX.Y.Z`.
 
+Windows and Linux are tested in full by every change. macOS is tested as far as possible: nightly, and for every
+release. Its archives follow those of Windows and Linux, usually within a day, and `lyric toolchain install` takes
+the newest version that has one for your system.
+
 ## License
 
 [MIT](LICENSE)

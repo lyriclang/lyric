@@ -639,7 +639,28 @@ public sealed partial class TypeChecker
         var file = original.Span.File;
         if (!_tokens.TryGetValue(file, out var tokens))
             _tokens[file] = tokens = TokenBuffer.Lex(_comp.Sources, file, new DiagnosticEngine(_comp.Sources));
-        return Parser.FunctionAt(_comp.Sources, tokens, original.Span);
+        var fresh = Parser.FunctionAt(_comp.Sources, tokens, original.Span);
+        if (fresh is not null) TakeLengths(original, fresh);
+        return fresh;
+    }
+
+    /// <summary>Gives the nodes parsed again what the resolver read on the first ones: the value of
+    /// every length written by a name, and the number of every constant it folded. The text and the
+    /// spans are the same, so each is found by its place.</summary>
+    private static void TakeLengths(FunctionDecl original, FunctionDecl fresh)
+    {
+        var lengths = new Dictionary<Span, NamedLength>();
+        var numbers = new Dictionary<Span, long>();
+        foreach (var node in Descendants(original))
+            if (node is ArrayType { LengthName: { } named }) lengths[named.Span] = named;
+            else if (node is BindingStmt { FoldedNumber: { } number } constant) numbers[constant.Span] = number;
+        if (lengths.Count == 0 && numbers.Count == 0) return;
+
+        foreach (var node in Descendants(fresh))
+            if (node is BindingStmt constant && numbers.TryGetValue(constant.Span, out var number))
+                constant.FoldedNumber = number;
+            else if (node is ArrayType { LengthName: { } again } && lengths.TryGetValue(again.Span, out var read))
+                (again.Value, again.Symbol, again.Constant) = (read.Value, read.Symbol, read.Constant);
     }
 
     // ------------------------------------------------------------------ variants, payloads, initializers over infos

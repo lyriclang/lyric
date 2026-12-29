@@ -370,6 +370,7 @@ public sealed partial class Parser
         TypeNode? type = _buffer.Match(TokenKind.Colon) ? ParseType() : null;
         Expr? init = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
         var semi = ExpectSemicolon();
+        _readConst = true;
         return new BindingStmt(false, _sm.Slice(nameTok.Span).ToString(), type, init,
             Span.Union(kw.Span, semi.Span)) { NameSpan = nameTok.Span, KeywordSpan = kw.Span, IsConst = true };
     }

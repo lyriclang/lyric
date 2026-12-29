@@ -1,0 +1,122 @@
+name: Mac check
+
+# One commit on a Mac: the macOS jobs of ci.yml, then what follows. A red one is one issue (an open one is
+# added to, none is made twice) and a mark that the commit was seen red, so that it is not checked again until
+# something changes; a job that never got a runner is not red. A green one is marked too and, where the commit
+# is a channel's newest version, its archives are made and added to the channel (mac-follow.yml).
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to check.
+        required: true
+        type: string
+      name:
+        description: What it is, for the issue's title (develop, release/5.2, v5.2.0).
+        required: true
+        type: string
+      channel:
+        description: dev or stable where a green check delivers the version's archives; none otherwise.
+        required: false
+        type: string
+        default: ""
+      version:
+        description: The version of the channel the commit was built as.
+        required: false
+        type: string
+        default: ""
+      issues:
+        description: Open or extend an issue where it is red; else only say so.
+        required: true
+        type: boolean
+      skip_check:
+        description: The commit was checked green before, or the maintainer delivers whatever the check said; only deliver.
+        required: false
+        type: boolean
+        default: false
+      forced:
+        description: Delivered by the maintainer's word although the check was red; the release says so.
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      kind:
+        description: green, red, or none where a job never got a runner (the check is to be tried again); empty where nothing was checked.
+        value: ${{ jobs.mark.outputs.kind }}
+
+jobs:
+  check:
+    name: macOS jobs of ${{ inputs.name }}
+    permissions:
+      contents: read
+    if: ${{ !inputs.skip_check }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      macos_only: true
+      ref: ${{ inputs.ref }}
+
+  # Its own job, so that a red check above still gets its say: the result of a called workflow's jobs is read
+  # from the run, step by step.
+  mark:
+    name: Mark and report
+    needs: check
+    if: ${{ always() && !inputs.skip_check }}
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.verdict.outputs.kind }}
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: The verdict
+        id: verdict
+        env:
+          RESULT: ${{ needs.check.result }}
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ inputs.name }}
+          COMMIT: ${{ inputs.ref }}
+          ISSUES: ${{ inputs.issues }}
+        run: |
+          set -eu
+          # the run's jobs hold every check of the night: this one's are named for it
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]' > all.json
+          cp all.json jobs.json
+          kind=green
+          if [ "$RESULT" != success ]; then
+            kind=red
+            # a check that never ran for want of a runner is no news: it is tried again the next night
+            [ -n "$(python3 tooling/nightly/jobs.py jobs.json "$NAME")" ] || kind=none
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "$kind" > "mac-$kind-$COMMIT"
+          if [ "$kind" = red ]; then
+            [ "$ISSUES" = true ] || export DRY_RUN=1
+            sh tooling/nightly/report.sh "macOS check is red on $NAME" "$COMMIT" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" jobs.json "$NAME"
+          fi
+
+      - name: Mark the commit as seen
+        if: steps.verdict.outputs.kind != 'none'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mac-${{ steps.verdict.outputs.kind }}-${{ inputs.ref }}
+          path: mac-*-${{ inputs.ref }}
+          retention-days: 90
+
+  deliver:
+    name: Add the Mac's archives
+    needs: [check, mark]
+    if: ${{ always() && inputs.channel != '' && (inputs.skip_check || needs.check.result == 'success') && needs.mark.result != 'failure' }}
+    uses: ./.github/workflows/mac-follow.yml
+    permissions:
+      contents: write
+    # an environment's secrets reach a called workflow only through this
+    secrets: inherit
+    with:
+      channel: ${{ inputs.channel }}
+      version: ${{ inputs.version }}
+      ref: ${{ inputs.ref }}
+      forced: ${{ inputs.forced }}

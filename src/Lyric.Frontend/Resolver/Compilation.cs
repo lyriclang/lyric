@@ -726,7 +726,8 @@ public sealed class Compilation
                 decls[k] = replaced;
                 documented.Add((parsed.Declarations[k], replaced));
             }
-            fresh = parsed with { Declarations = decls };
+            // the rewritten declarations hold what the read ones held
+            fresh = parsed with { Declarations = decls, MayHoldConstants = parsed.MayHoldConstants, MayNameLengths = parsed.MayNameLengths };
         }
 
         var map = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
@@ -923,14 +924,22 @@ public sealed class Compilation
 
     private static bool NamesLength(Module tree)
     {
+        if (!tree.MayNameLengths && !tree.MayHoldConstants) return false;
+        // a constant of a block named as a value argument is folded as a length is: by the resolver's walk
+        var locals = new HashSet<string>(StringComparer.Ordinal);
+        var arguments = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<Node>([tree]);
         while (pending.Count > 0)
         {
             var n = pending.Pop();
             if (n is ArrayType { LengthName: not null }) return true;
+            if (n is Block block)
+                foreach (var statement in block.Statements)
+                    if (statement is BindingStmt { IsConst: true } constant) locals.Add(constant.Name);
+            if (n is NamedType { IsArgument: true, TypeArguments.Length: 0, Path: [var name] }) arguments.Add(name);
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
-        return false;
+        return locals.Overlaps(arguments);
     }
 
     private static string PassedOn(Module tree) => string.Join("\n", AllImports(tree).Where(i => i.IsPublic).Select(Sema.NodeText.Skeleton));

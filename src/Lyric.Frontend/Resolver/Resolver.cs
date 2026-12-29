@@ -119,7 +119,11 @@ public sealed class Resolver
             var before = declarations[k];
             declarations[k] = core ? Synthesize(module, before) : before;
             if (!ReferenceEquals(declarations[k], before))
-                _comp.ReplaceAst(module, _comp.AstOf(module) with { Declarations = declarations });
+            {
+                // the synthesis takes interfaces out of declarations: what the tree holds is what it held
+                var tree = _comp.AstOf(module);
+                _comp.ReplaceAst(module, tree with { Declarations = declarations, MayHoldConstants = tree.MayHoldConstants, MayNameLengths = tree.MayNameLengths });
+            }
             var decl = declarations[k];
             switch (decl)
             {

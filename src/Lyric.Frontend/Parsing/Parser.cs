@@ -2087,6 +2087,7 @@ public sealed partial class Parser
                     DiagnosticNote.Help($"write the number, or '{_sm.Slice(type.Span)}[]' for an array whose length the program decides"));
             }
             var close = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0004", "expected ']' to close array type");
+            _readNamedLength |= named is not null;
             type = new ArrayType(type, Span.Union(type.Span, close.Span)) { Length = length, LengthName = named };
         }
 

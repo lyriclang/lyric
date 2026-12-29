@@ -230,6 +230,79 @@ public class ConstTests
         Assert.Equal("2 3 5\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>A round of a 'comptime for' and a default set in place are read again from the
+    /// text: a length written by a name there is the same inline array, and no 'T[]'.</summary>
+    [Fact]
+    public void A_length_keeps_its_value_in_a_body_read_again()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.core { fields };
+            import app.shape { Walks };
+
+            const m = 2;
+            const computed = six();
+
+            fn six(): int {
+                return 6;
+            }
+
+            struct S :: Walks {
+                const t = 4;
+                x: int,
+                y: int,
+
+                fn loops(): void {
+                    const l = 5;
+                    comptime for (f in fields<S>()) {
+                        let v = this.[f];
+                        let a: int[m] = [1, 2];
+                        let b: int[2] = a;
+                        let c: int[S.t] = [1, 2, 3, 4];
+                        let d: int[4] = c;
+                        let e: int[l] = [1, 2, 3, 4, 5];
+                        let g: int[5] = e;
+                        const inner = 1;
+                        let h: int[inner] = [7];
+                        let i: int[1] = h;
+                        let j: int[computed] = [1, 2, 3, 4, 5, 6];
+                        let k: int[6] = j;
+                        println(f"{f.name} {v} {b.length()} {d.length()} {g.length()} {i.length()} {k.length()}");
+                    }
+                }
+            }
+
+            fn main(): void {
+                let s = S { x = 1, y = 2 };
+                s.loops();
+                s.walk();
+            }
+            """),
+            ("src/shape.lyr", """
+            import std.io { println };
+            import std.core { fields };
+
+            const outer = 3;
+
+            pub interface Walks {
+                fn walk(): void {
+                    comptime for (f in fields<Self>()) {
+                        let v = this.[f];
+                        let a: int[outer] = [1, 2, 3];
+                        let b: int[3] = a;
+                        println(f"{f.name} {v} {b.length()}");
+                    }
+                }
+            }
+            """));
+        Assert.Equal("x 1 2 4 5 1 6\ny 2 2 4 5 1 6\nx 1 3\ny 2 3\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Fact]
+    public void A_length_made_of_the_round_is_refused() =>
+        Says("import std.core { fields };\n\nstruct S {\n    x: int,\n\n    fn loops(): void {\n        comptime for (f in fields<S>()) {\n            let v = this.[f];\n            const n = f.name.length();\n            let a: int[n] = [1];\n        }\n    }\n}\n\nfn main(): void {\n    let s = S { x = 1 };\n    s.loops();\n}\n",
+            "'n' cannot be a length");
+
     [Theory]
     [InlineData("fn f(n: int): void {\n    let a: int[n] = [1, 2, 3, 4];\n}")]
     [InlineData("fn f(): void {\n    for (n in 0..1) {\n        let a: int[n] = [1, 2, 3, 4];\n    }\n}")]
