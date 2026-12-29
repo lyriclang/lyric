@@ -79,7 +79,9 @@ public static class FoldingProvider
         {
             if (Foldable(node) && node.Span.File == file)
             {
-                var range = SpanMapper.ToRange(sources, node.Span);
+                // the declaration's own line stays in sight: not the first of its attributes'
+                var range = SpanMapper.ToRange(sources,
+                    node.Span with { Start = Attributed.TextStart(sources.GetText(file), node) });
 
                 // Minus one keeps the closing line visible. A one-line node has nothing to hide.
                 var end = range.End.Line - 1;
