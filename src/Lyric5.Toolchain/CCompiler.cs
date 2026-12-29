@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Lyric5.Toolchain;
@@ -314,7 +315,9 @@ public static class ProcessRunner
         Stream(file, arguments, output.WriteLine, error.WriteLine, workingDirectory);
 
     /// <summary>As the other, each line to a callback of its own — one at a time, never two at once —
-    /// and with variables added to the program's environment (what <c>lyric test --json</c> passes).</summary>
+    /// and with variables added to the program's environment (what <c>lyric test --json</c> passes).
+    /// A callback that throws is not called again; the program is still read to its end, and the
+    /// exception is the caller's once it ended.</summary>
     public static int Stream(string file, IEnumerable<string> arguments, Action<string> output, Action<string> error,
         string? workingDirectory = null, IReadOnlyDictionary<string, string>? environment = null)
     {
@@ -334,11 +337,19 @@ public static class ProcessRunner
         var gate = new object();
         if (!process.Start()) throw new InvalidOperationException($"could not start {file}");
         process.StandardInput.Close();
+        ExceptionDispatchInfo? thrown = null;
         Thread Lines(StreamReader stream, string name, Action<string> each) => OwnThread(name, () =>
         {
             while (stream.ReadLine() is { } line)
             {
-                lock (gate) each(line);
+                lock (gate)
+                {
+                    // after a callback threw, the stream is still read: a child whose pipe nobody
+                    // empties waits in its write for ever
+                    if (thrown is not null) continue;
+                    try { each(line); }
+                    catch (Exception exception) { thrown = ExceptionDispatchInfo.Capture(exception); }
+                }
             }
         });
         var outputs = Lines(process.StandardOutput, "stdout", output);
@@ -346,6 +357,7 @@ public static class ProcessRunner
         process.WaitForExit();
         outputs.Join();
         errors.Join();
+        thrown?.Throw();
         return process.ExitCode;
     }
 

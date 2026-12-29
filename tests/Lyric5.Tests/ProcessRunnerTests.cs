@@ -68,6 +68,34 @@ public class ProcessRunnerTests
         Assert.Equal(0, exit);
         Assert.Equal(text.TrimEnd('\n').Split('\n'), lines);
     }
+
+    /// <summary>A caller's callback that throws — a closed console, a full disk — ends neither the
+    /// reading nor the wait: the child is read to its end, and the caller gets the exception.</summary>
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(ObjectDisposedException))]
+    public void A_callback_that_throws_reaches_the_caller_after_the_child_ended(Type thrown)
+    {
+        var (file, arguments, _) = Children.Writing(5000);
+        var calls = 0;
+        Exception? caught = null;
+        // A thread of the test's own: the test fails, and does not hang, where the child is not read.
+        var run = new Thread(() =>
+        {
+            caught = Record.Exception(() => ProcessRunner.Stream(file, arguments,
+                _ =>
+                {
+                    calls++;
+                    throw (Exception)Activator.CreateInstance(thrown, "the console is gone")!;
+                },
+                _ => { }));
+        }) { IsBackground = true };
+        run.Start();
+
+        Assert.True(run.Join(TimeSpan.FromSeconds(20)), "the child did not end: nobody read what it wrote");
+        Assert.IsType(thrown, caught);
+        Assert.Equal(1, calls);
+    }
 }
 
 [Collection(nameof(FullThreadPool))]
