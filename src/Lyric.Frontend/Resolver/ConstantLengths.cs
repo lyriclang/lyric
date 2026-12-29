@@ -127,7 +127,12 @@ internal sealed class ConstantLengths
             if (declared.Length > 0) place = place with { Values = [.. place.Values ?? [], .. declared] };
             if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
                      && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span.Start })))
-                ValueArgument(argument, place with { At = argument.Span.Start });
+                ValueArgument(argument.Path, argument.Span, place with { At = argument.Span.Start });
+            // the count of '[x] * n' is a number of the translation where an inline array is asked
+            if (node is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } } repeat)
+                foreach (var (path, span) in NamesIn(repeat.Right))
+                    if (!(path is [var counted] && NamesValueParameter(counted, place with { At = span.Start })))
+                        ValueArgument(path, span, place with { At = span.Start });
             if (node is Block block)
             {
                 var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
@@ -153,9 +158,30 @@ internal sealed class ConstantLengths
 
     /// <summary>A constant named as a value argument is folded as a length is; a name that is no
     /// constant is left to the checker, which knows whether it is a type.</summary>
-    private void ValueArgument(NamedType argument, Place place)
+    // the names arithmetic is made of, a dotted one as one path
+    private static IEnumerable<(string[] Path, Span Span)> NamesIn(Expr count)
     {
-        var (outcome, number) = Lookup(argument.Path, place, out var found);
+        switch (count)
+        {
+            case IdentifierExpr id:
+                yield return ([id.Name], id.Span);
+                break;
+            case MemberExpr member:
+                foreach (var (path, _) in NamesIn(member.Target)) yield return ([.. path, member.Member], member.Span);
+                break;
+            case UnaryExpr unary:
+                foreach (var name in NamesIn(unary.Operand)) yield return name;
+                break;
+            case BinaryExpr binary:
+                foreach (var name in NamesIn(binary.Left)) yield return name;
+                foreach (var name in NamesIn(binary.Right)) yield return name;
+                break;
+        }
+    }
+
+    private void ValueArgument(string[] written, Span at, Place place)
+    {
+        var (outcome, number) = Lookup(written, place, out var found);
         if (found is not { Binding: { IsConst: true } constant } named) return;
         _comp.HasNamedLengths = true;
         if (IsNumber(outcome))
@@ -164,9 +190,9 @@ internal sealed class ConstantLengths
             constant.FoldedNumber = number;
         }
         else if (outcome == Outcome.NotFoldable && named.Symbol is GlobalSymbol symbol)
-            _comp.PendingLengths.Add(new PendingLength(constant, symbol, new NamedLength(argument.Path, argument.Span, [argument.Span])));
+            _comp.PendingLengths.Add(new PendingLength(constant, symbol, new NamedLength(written, at, [at])));
         else if (outcome == Outcome.Failed && Known(constant) is { } failed && _said.Add(constant))
-            _de.Report(failed.Code, Severity.Error, argument.Span, failed.Why);
+            _de.Report(failed.Code, Severity.Error, at, failed.Why);
     }
 
     /// <summary>Whether a name is a value parameter here: no constant of a block is nearer.</summary>
