@@ -612,7 +612,7 @@ pub class DeflateReader<R :: [Reader]> :: [Reader] {
         }
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (into.length() == 0) {
             return 0;
         }
@@ -632,7 +632,7 @@ pub class DeflateReader<R :: [Reader]> :: [Reader] {
 
     /// Reads the bytes beyond the deflate stream, for a wrapper's trailer: what the reader has
     /// buffered first, then from `inner`.
-    mut fn readTrailer(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    mut fn readTrailer(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         // the bits left over belong to the trailer as whole bytes
         var n = 0;
         while (n < into.length() && this.bitCount >= 8) {
@@ -662,7 +662,7 @@ pub class DeflateReader<R :: [Reader]> :: [Reader] {
     }
 
     /// Reads exactly `into.length()` trailer bytes; a stream that ends first is corrupt.
-    mut fn readTrailerExact(into: Slice<uint8>, what: string): void throws [IoError, Cancelled] {
+    mut fn readTrailerExact(into: Slice<mut uint8>, what: string): void throws [IoError, Cancelled] {
         var at = 0;
         while (at < into.length()) {
             let n = try this.readTrailer(into[at..into.length()]);
@@ -1677,7 +1677,7 @@ pub class ZlibReader<R :: [Reader]> :: [Reader] {
         this.headerRead = true;
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (this.ended || into.length() == 0) {
             return 0;
         }
@@ -1869,7 +1869,7 @@ pub class GzipReader<R :: [Reader]> :: [Reader] {
         }
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (this.ended || into.length() == 0) {
             return 0;
         }

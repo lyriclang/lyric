@@ -154,7 +154,7 @@ pub class List<T> :: IndexSet<int> & Length & Iterable & AsSlice<T> {
     ///
     /// The members of views reach the elements in place: sorting the view sorts the list. A push
     /// past the room moves the list to a new buffer; a view taken before stays on the old one.
-    pub fn asSlice(): Slice<T> {
+    pub fn asSlice(): Slice<mut T> {
         return this.buffer[..this.count];
     }
 

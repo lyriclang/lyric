@@ -2293,13 +2293,15 @@ public sealed partial class Parser
                 }
                 TypeNode[] args = [];
                 string?[]? names = null;
+                var writable = false;
                 if (_buffer.Check(TokenKind.Less))
                 {
-                    args = ParseTypeArguments(out var closeSpan, out names);
+                    writable = _buffer.Peek(1).TokenKind == TokenKind.Mut;
+                    args = ParseTypeArguments(out var closeSpan, out names, allowMut: true);
                     end = closeSpan;
                 }
                 return new NamedType(path.ToArray(), args, Span.Union(cur.Span, end))
-                    { NameSpan = nameSpan, ArgumentNames = names };
+                    { NameSpan = nameSpan, ArgumentNames = names, WritableView = writable };
             }
             default:
                 _de.Report("LYR-PAR0011", Severity.Error, cur.Span, $"expected a type, got {Shown(cur)}");
@@ -2441,11 +2443,12 @@ public sealed partial class Parser
 
     /// <param name="names">'Item = int': the associated type an argument fixes, by
     /// index, <c>null</c> for a positional one; <c>null</c> as a whole when none is named.</param>
-    private TypeNode[] ParseTypeArguments(out Span closeSpan, out string?[]? names)
+    private TypeNode[] ParseTypeArguments(out Span closeSpan, out string?[]? names, bool allowMut = false)
     {
         _buffer.Expect(TokenKind.Less, "LYR-PAR0009", "expected '<' to open type arguments");
         var args = new List<TypeNode>();
         List<string?>? written = null;
+        if (allowMut) _buffer.Match(TokenKind.Mut); // 'Slice<mut T>', which the caller saw
         do
         {
             string? name = null;

@@ -566,7 +566,7 @@ class Conn {
     }
 
     /// Reads bytes into `into`, from the buffer first; 0 at the end of the stream.
-    mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (this.start < this.end) {
             let n = if (this.end - this.start < into.length()) this.end - this.start
                 else into.length();
@@ -721,7 +721,7 @@ pub class Body :: [Reader] {
         };
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (this.done || into.length() == 0) {
             return 0;
         }

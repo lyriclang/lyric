@@ -48,7 +48,7 @@ public class FingerprintCoverageTests
         "InterfaceDecl.Attributes", "InterfaceDecl.Generics", "InterfaceDecl.Interfaces", "InterfaceDecl.IsSealed", "InterfaceDecl.Members", "InterfaceDecl.Name",
         "InterfaceDecl.Statics", "InterfaceDecl.Types", "InterfaceDecl.Visibility",
         "Module.Attributes", "Module.Declarations",
-        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
+        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NamedType.WritableView", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
         "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsKept", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
         "StaticBindingDecl.Attributes", "StaticBindingDecl.Binding", "StaticBindingDecl.Name", "StaticBindingDecl.Visibility",
         "StructDecl.Attributes", "StructDecl.Backing", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.IsUnion", "StructDecl.Members", "StructDecl.Name", "StructDecl.OpaqueIn", "StructDecl.Visibility",

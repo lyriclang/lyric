@@ -32,6 +32,9 @@ public sealed record NamedType(string[] Path, TypeNode[] TypeArguments, Span Spa
     /// argument fixes, by argument index, <c>null</c> where the argument is positional; <c>null</c>
     /// as a whole when none is named.</summary>
     public string?[]? ArgumentNames { get; init; }
+
+    /// <summary><c>Slice&lt;mut T&gt;</c>: the view is written through (edition 5.4).</summary>
+    public bool WritableView { get; init; }
 }
 /// <summary><c>T[]</c>, the length a property of the value; or <c>T[N]</c>, the inline array — a
 /// value of N elements, the length a number or the name of a constant.</summary>

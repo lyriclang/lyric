@@ -1018,12 +1018,12 @@ public static class Pipeline
     public static CompilerOptions CheckOptions(Project project) => OptionsFor(project, null, null);
 
     /// <summary>The front end on a library's modules, nothing rendered: what <c>lyric fix</c> reads.</summary>
-    public static CompileResult Check(LibraryException library, LintArgs? lints) =>
-        CheckPackage(library.Manifest, library.Graph, lints);
+    public static CompileResult Check(LibraryException library, LintArgs? lints, string? asEdition = null) =>
+        CheckPackage(library.Manifest, library.Graph, lints, asEdition);
 
     /// <summary>The front end on every module under a package's <c>src/</c>, a program's as a
     /// library's, nothing rendered: what <c>lyric doc</c> reads.</summary>
-    public static CompileResult CheckPackage(Manifest manifest, PackageGraph graph, LintArgs? lints = null)
+    public static CompileResult CheckPackage(Manifest manifest, PackageGraph graph, LintArgs? lints = null, string? asEdition = null)
     {
         var roots = SourcesOf(manifest);
         var levels = graph.Packages.ToDictionary(p => p.Key,
@@ -1033,7 +1033,8 @@ public static class Pipeline
             StdlibRoot = StdlibRoot, PackageRoots = graph.SourceRoots,
             EmbedMissing = EmbedMissing(graph),
             PackageDependencies = graph.Declared,
-            PackageEditions = graph.Editions,
+            PackageEditions = asEdition is null ? graph.Editions
+                : new Dictionary<string, string>(graph.Editions, StringComparer.Ordinal) { [manifest.Name] = asEdition },
             PackageBindingRoots = Bindings.Roots(Path.Combine(manifest.Root, "out", "cache"), graph, null),
             LintLevels = LintLevelsOf(levels, manifest.Name, null), RootPackage = manifest.Name,
             WarnDeps = (lints ?? LintArgs.None).WarnDeps,

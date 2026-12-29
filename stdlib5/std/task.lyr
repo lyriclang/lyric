@@ -2513,7 +2513,7 @@ extern "C" fn wakePoller(poller: int): void = "lyr_task_wake";
 extern "C" fn armOnPoller(fd: int, interest: int, token: int): int = "lyr_task_arm";
 extern "C" fn forgetOnPoller(fd: int): void = "lyr_task_forget";
 
-inline fn takeFromPoller(into: Slice<int>): int {
+inline fn takeFromPoller(into: Slice<mut int>): int {
     return takeFromPollerRaw(sliceAddress(into), into.length());
 }
 

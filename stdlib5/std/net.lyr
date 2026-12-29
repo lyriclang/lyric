@@ -53,7 +53,7 @@ extern "C" fn netConnectRaw(
 ): int = "lyr_net_connect";
 extern "C" fn netConnected(fd: int): int = "lyr_net_connected";
 
-inline fn netRecv(fd: int, into: Slice<uint8>): int {
+inline fn netRecv(fd: int, into: Slice<mut uint8>): int {
     return netRecvRaw(fd, sliceAddress(into), into.length());
 }
 
@@ -67,7 +67,7 @@ extern "C" fn netSendRaw(fd: int, fromAt: uint, fromLength: int): int = "lyr_net
 extern "C" fn netShutdown(fd: int, how: int): int = "lyr_net_shutdown";
 extern "C" fn netSetNoDelay(fd: int, on: int): int = "lyr_net_set_nodelay";
 
-inline fn netName(fd: int, peer: int, into: Slice<uint8>): int {
+inline fn netName(fd: int, peer: int, into: Slice<mut uint8>): int {
     return netNameRaw(fd, peer, sliceAddress(into), into.length());
 }
 
@@ -93,7 +93,7 @@ extern "C" fn netSendToRaw(
     port: int
 ): int = "lyr_net_sendto";
 
-inline fn netRecvFrom(fd: int, into: Slice<uint8>, sender: Slice<uint8>): int {
+inline fn netRecvFrom(fd: int, into: Slice<mut uint8>, sender: Slice<mut uint8>): int {
     return netRecvFromRaw(
         fd,
         sliceAddress(into),
@@ -111,7 +111,7 @@ extern "C" fn netRecvFromRaw(
     senderLength: int
 ): int = "lyr_net_recvfrom";
 
-inline fn netResolve(host: string, into: Slice<uint8>): int {
+inline fn netResolve(host: string, into: Slice<mut uint8>): int {
     return netResolveRaw(host, sliceAddress(into), into.length());
 }
 
@@ -699,7 +699,7 @@ pub class TcpStream :: Reader & Writer & Closeable {
     /// # Errors
     /// Throws [IoError] — `Closed` after `close()` —, and [Cancelled] when the waiting task is
     /// cancelled.
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         loop {
             try this.stillOpen("read");
             if (into.isEmpty()) {
@@ -881,7 +881,7 @@ pub class UdpSocket :: [Closeable] {
     /// # Errors
     /// Throws [IoError] — `Closed` after `close()` —, and [Cancelled] when the waiting task is
     /// cancelled.
-    pub mut fn recvFrom(into: Slice<uint8>): (int, SocketAddr) throws [IoError, Cancelled] {
+    pub mut fn recvFrom(into: Slice<mut uint8>): (int, SocketAddr) throws [IoError, Cancelled] {
         let sender: uint8[] = [0u8] * 19;
         loop {
             try this.stillOpen("received");

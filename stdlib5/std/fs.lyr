@@ -61,7 +61,7 @@ import std.time { Instant, instantOfEpochNanos };
 
 extern "C" fn fsOpen(path: string, how: int): int = "lyr_fs_open";
 
-inline fn fsRead(file: int, into: Slice<uint8>): int {
+inline fn fsRead(file: int, into: Slice<mut uint8>): int {
     return fsReadRaw(file, sliceAddress(into), into.length());
 }
 
@@ -75,7 +75,7 @@ extern "C" fn fsWriteRaw(file: int, fromAt: uint, fromLength: int): int = "lyr_f
 extern "C" fn fsSeek(file: int, offset: int, whence: int): int = "lyr_fs_seek";
 extern "C" fn fsClose(file: int): int = "lyr_fs_close";
 
-inline fn fsStat(path: string, follow: int, into: Slice<int>): int {
+inline fn fsStat(path: string, follow: int, into: Slice<mut int>): int {
     return fsStatRaw(path, follow, sliceAddress(into), into.length());
 }
 
@@ -91,20 +91,20 @@ extern "C" fn fsRemove(path: string): int = "lyr_fs_unlink";
 extern "C" fn fsRename(from: string, to: string): int = "lyr_fs_rename";
 extern "C" fn fsDirOpen(path: string): int = "lyr_fs_dir_open";
 
-inline fn fsDirNext(dir: int, into: Slice<uint8>): int {
+inline fn fsDirNext(dir: int, into: Slice<mut uint8>): int {
     return fsDirNextRaw(dir, sliceAddress(into), into.length());
 }
 
 extern "C" fn fsDirNextRaw(dir: int, intoAt: uint, intoLength: int): int = "lyr_fs_dir_next";
 extern "C" fn fsDirClose(dir: int): int = "lyr_fs_dir_close";
 
-inline fn fsCanonical(path: string, into: Slice<uint8>): int {
+inline fn fsCanonical(path: string, into: Slice<mut uint8>): int {
     return fsCanonicalRaw(path, sliceAddress(into), into.length());
 }
 
 extern "C" fn fsCanonicalRaw(path: string, intoAt: uint, intoLength: int): int = "lyr_fs_canonical";
 
-inline fn fsAbsolute(path: string, into: Slice<uint8>): int {
+inline fn fsAbsolute(path: string, into: Slice<mut uint8>): int {
     return fsAbsoluteRaw(path, sliceAddress(into), into.length());
 }
 
@@ -209,7 +209,7 @@ pub class File :: Reader & Writer & Seek & Closeable {
     ///
     /// # Errors
     /// Throws [IoError]: `Closed` after `close()`, else the system's failure with the path.
-    pub mut fn read(into: Slice<uint8>): int throws IoError {
+    pub mut fn read(into: Slice<mut uint8>): int throws IoError {
         try this.stillOpen("read");
         if (into.isEmpty()) {
             return 0;
@@ -948,7 +948,7 @@ fn statOf(name: string, follow: bool = true): Metadata throws IoError {
 
 /// Returns the path the system writes into a buffer through `call`. Where the buffer is too small
 /// the system answers the room it needs, and the call is repeated with that much.
-fn pathFrom(name: string, doing: string, call: fn(Slice<uint8>) -> int): string throws IoError {
+fn pathFrom(name: string, doing: string, call: fn(Slice<mut uint8>) -> int): string throws IoError {
     var room = 1024;
     loop {
         let buffer: uint8[] = [0u8] * room;

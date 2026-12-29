@@ -401,7 +401,7 @@ public static class ModuleFingerprint
             };
             if (n.TypeArguments.Length == 0) return head;
             var args = n.TypeArguments.Select((a, i) => (n.ArgumentNames?[i] is { } an ? an + " = " : "") + Type(a));
-            return head + "<" + string.Join(", ", args) + ">";
+            return head + (n.WritableView ? "<mut " : "<") + string.Join(", ", args) + ">";
         }
 
         // a symbol by its module and its name; a type parameter by its name, an import by what it brings

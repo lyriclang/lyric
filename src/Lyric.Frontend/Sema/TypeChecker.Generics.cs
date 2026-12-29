@@ -51,7 +51,7 @@ public sealed partial class TypeChecker
             TypeParamType tp => map.TryGetValue(tp.Param, out var m) ? m : tp,
             Optional o => new Optional(Substitute(o.Inner, map, keepSet: false, resolvedTypes)),
             ArrayOf a => new ArrayOf(Substitute(a.Element, map, keepSet: false, resolvedTypes)),
-            SliceOf s => new SliceOf(Substitute(s.Element, map, keepSet: false, resolvedTypes)),
+            SliceOf s => s with { Element = Substitute(s.Element, map, keepSet: false, resolvedTypes) },
             InlineArrayOf { Param: { } length } ia when map.TryGetValue(length, out var given) => given switch
             {
                 // no length: said where the value is written
@@ -219,7 +219,7 @@ public sealed partial class TypeChecker
             AssocOf { Base: TypeParamType tp } a when FixedAnswer(tp.Param, a.Member) is { } answer => answer,
             Optional o => new Optional(Fix(o.Inner)),
             ArrayOf ar => new ArrayOf(Fix(ar.Element)),
-            SliceOf s => new SliceOf(Fix(s.Element)),
+            SliceOf s => s with { Element = Fix(s.Element) },
             InlineArrayOf ia => new InlineArrayOf(Fix(ia.Element), ia.Length),
             TupleOf tu => new TupleOf(tu.Elements.Select(Fix).ToArray()) { Labels = tu.Labels },
             FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = f.Throws, Places = f.Places, Kept = f.Kept, IsC = f.IsC },
@@ -251,7 +251,7 @@ public sealed partial class TypeChecker
                 && Array.FindIndex(fixations, f => ReferenceEquals(f.Member, a.Member)) is var i && i >= 0 => fixations[i].Type,
             Optional o => new Optional(Fix(o.Inner)),
             ArrayOf ar => new ArrayOf(Fix(ar.Element)),
-            SliceOf s => new SliceOf(Fix(s.Element)),
+            SliceOf s => s with { Element = Fix(s.Element) },
             InlineArrayOf ia => new InlineArrayOf(Fix(ia.Element), ia.Length),
             TupleOf tu => new TupleOf(tu.Elements.Select(Fix).ToArray()) { Labels = tu.Labels },
             FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = ThrownAfter(f.Throws.Select(Fix)), Places = f.Places, Kept = f.Kept, IsC = f.IsC },

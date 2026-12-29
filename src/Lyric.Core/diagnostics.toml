@@ -12454,3 +12454,36 @@ fn main(): void {
     put(store, numbers[0..]);
 }
 '''
+
+[LYR-SEM0247]
+title = "a view without 'mut' is only read"
+severity = "error"
+area = "03-types"
+summary = "In edition 5.4 a `Slice<T>` only reads; a view that is written through is a `Slice<mut T>`."
+explanation = '''
+From edition 5.4 a `Slice<T>` only reads. A function that writes the elements takes a
+`Slice<mut T>`, and so does every place such a view is handed on to. A `T[]` goes into both; a
+`Slice<mut T>` goes where a `Slice<T>` is wanted, never the other way round.
+'''
+wrong = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+edition = "5.4"
+//- src/main.lyr
+fn zero(xs: Slice<mut int>): void { xs[0] = 0; }
+fn f(xs: Slice<int>): void { zero(xs); }
+fn main(): void { f([1, 2]); }
+'''
+right = '''
+//- lyric.toml
+[package]
+name = "app"
+version = "0.1.0"
+edition = "5.4"
+//- src/main.lyr
+fn zero(xs: Slice<mut int>): void { xs[0] = 0; }
+fn f(xs: Slice<mut int>): void { zero(xs); }
+fn main(): void { f([1, 2]); }
+'''

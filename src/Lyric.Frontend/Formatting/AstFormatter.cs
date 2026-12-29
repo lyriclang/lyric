@@ -1722,7 +1722,7 @@ public sealed class AstFormatter
 
     private Doc TypeDoc(TypeNode type) => type switch
     {
-        NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames)),
+        NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames, n.WritableView)),
         NullableType n => Doc.Of(Doc.From("?"), TypeDoc(n.Inner)),
         ValueTypeNode v => Src(v.Span),
         PointerType n => Doc.Of(Doc.From(n.Mutable ? "*mut " : "*"), TypeDoc(n.Inner)),
@@ -1792,10 +1792,10 @@ public sealed class AstFormatter
     };
 
     /// <param name="names">The associated type an argument fixes, 'Iterator&lt;Item = int&gt;'.</param>
-    private Doc TypeArgsDoc(TypeNode[] arguments, string?[]? names = null) =>
+    private Doc TypeArgsDoc(TypeNode[] arguments, string?[]? names = null, bool writableView = false) =>
         arguments.Length == 0
             ? Doc.Nil
-            : Doc.Of(Doc.From("<"),
+            : Doc.Of(Doc.From(writableView ? "<mut " : "<"),
                 Doc.Join(Doc.From(", "), arguments.Select((a, i) =>
                     names is not null && i < names.Length && names[i] is { } fixes
                         ? Doc.Of(Doc.From($"{fixes} = "), TypeDoc(a))

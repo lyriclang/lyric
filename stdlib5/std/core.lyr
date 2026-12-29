@@ -969,7 +969,7 @@ pub interface Length {
 /// `list[a..b]` is `list.asSlice()[a..b]`, a `Slice<T>` over the elements, no copy. An array's,
 /// a view's and a string's range are built in.
 pub interface AsSlice<T> {
-    fn asSlice(): Slice<T>;
+    fn asSlice(): Slice<mut T>;
 }
 
 /// The operator `in`: `x in xs` is `xs.contains(x)`.
@@ -3776,7 +3776,7 @@ extern "C" fn copyBytes(into: uint8[], from: uint8[], count: int): void = "lyr_b
 ///
 /// The two views of one element type may overlap either way. The counts are the caller's to
 /// check; [Slice.copyInto] does, and the collections call this where they have.
-fn moveElements<T>(into: Slice<T>, from: Slice<T>, count: int): void;
+fn moveElements<T>(into: Slice<mut T>, from: Slice<T>, count: int): void;
 /// Ends the process for a range `low..high` outside `length` (`LYR-RT0003`), as `xs[a..b]`
 /// does.
 extern "C" fn panicRange(low: int, high: int, length: int): never = "lyr_panic_range";
@@ -5015,7 +5015,7 @@ extend<T> Slice<T> {
     ///
     /// # Panics
     /// When `into` is shorter (`LYR-RT0003`).
-    pub fn copyInto(into: Slice<T>): void {
+    pub fn copyInto(into: Slice<mut T>): void {
         let n = this.length();
         if (into.length() < n) {
             panicRange(0, n, into.length());
@@ -5040,7 +5040,10 @@ extend<T> Slice<T> {
     pub fn last(): ?T {
         return this.get(this.length() - 1);
     }
+}
 
+/// The members that write the elements of a view.
+extend<T> Slice<mut T> {
     /// Exchanges the elements at `i` and `j`.
     ///
     /// # Panics
@@ -5107,7 +5110,7 @@ extend StringView :: [Contains<char>] { }
 /// the members of its view.
 extend string :: [Contains<char>] { }
 
-extend<T :: [Clone]> Slice<T> {
+extend<T :: [Clone]> Slice<mut T> {
     /// Sets every element to a clone of `v`, so no object is shared into several slots.
     pub fn fill(v: T): void {
         var i = 0;
@@ -5120,7 +5123,7 @@ extend<T :: [Clone]> Slice<T> {
 
 // --- ordering: `sort` and `sortBy` stable, through a buffer of the length;
 // `sortUnstable` in place.
-extend<T> Slice<T> {
+extend<T> Slice<mut T> {
     /// Sorts the elements in the order `cmp` gives, equal ones keeping theirs.
     ///
     /// A merge sort: runs of 16 sorted by insertion, then merged pairwise through a buffer of the
@@ -5170,7 +5173,7 @@ extend<T> Slice<T> {
     }
 }
 
-extend<T :: [TotalOrder]> Slice<T> {
+extend<T :: [TotalOrder]> Slice<mut T> {
     /// Sorts the elements in ascending order, equal ones keeping theirs.
     ///
     /// `sortBy`'s merge sort with `totalCompare` called directly.
@@ -5232,7 +5235,7 @@ fn isGreater(o: Ordering): bool {
 }
 
 /// Sorts a run by insertion as `sortRunBy` does, under the type's own order.
-fn sortRun<T :: [TotalOrder]>(xs: Slice<T>): void {
+fn sortRun<T :: [TotalOrder]>(xs: Slice<mut T>): void {
     var i = 1;
     while (i < xs.length()) {
         let x = xs[i];
@@ -5257,7 +5260,7 @@ fn sortBuffer<T>(xs: Slice<T>): T[] {
 }
 
 /// Merges runs as `mergeRunsBy` does, under the type's own order.
-fn mergeRuns<T :: [TotalOrder]>(src: Slice<T>, dst: Slice<T>, width: int): void {
+fn mergeRuns<T :: [TotalOrder]>(src: Slice<T>, dst: Slice<mut T>, width: int): void {
     let n = src.length();
     var lo = 0;
     while (lo < n) {
@@ -5289,7 +5292,7 @@ fn mergeRuns<T :: [TotalOrder]>(src: Slice<T>, dst: Slice<T>, width: int): void 
 ///
 /// # Errors
 /// What `cmp` throws; every element is then still in a slot.
-fn sortRunBy<T, E :: [Error]>(xs: Slice<T>, cmp: fn(T, T) -> Ordering throws E): void throws E {
+fn sortRunBy<T, E :: [Error]>(xs: Slice<mut T>, cmp: fn(T, T) -> Ordering throws E): void throws E {
     // By swaps, not by a hole: a comparison that throws finds every element in a slot.
     var i = 1;
     while (i < xs.length()) {
@@ -5310,7 +5313,7 @@ fn sortRunBy<T, E :: [Error]>(xs: Slice<T>, cmp: fn(T, T) -> Ordering throws E):
 /// What `cmp` throws.
 fn mergeRunsBy<T, E :: [Error]>(
     src: Slice<T>,
-    dst: Slice<T>,
+    dst: Slice<mut T>,
     width: int,
     cmp: fn(T, T) -> Ordering throws E
 ): void throws E {
@@ -5343,7 +5346,7 @@ fn mergeRunsBy<T, E :: [Error]>(
 ///
 /// The smaller side goes by recursion and the larger by the loop, insertion below 17 elements,
 /// a heap sort once `depth` partitions are spent.
-fn introSort<T :: [TotalOrder]>(xs: Slice<T>, depth: int): void {
+fn introSort<T :: [TotalOrder]>(xs: Slice<mut T>, depth: int): void {
     var view = xs;
     var left = depth;
     while (view.length() > 16) {
@@ -5369,7 +5372,7 @@ fn introSort<T :: [TotalOrder]>(xs: Slice<T>, depth: int): void {
 /// Every element before the returned index is at most the pivot, every one from it at least,
 /// and both sides hold one. A sorted part is left as it is; equal elements are split between
 /// the sides.
-fn partitionHoare<T :: [TotalOrder]>(xs: Slice<T>): int {
+fn partitionHoare<T :: [TotalOrder]>(xs: Slice<mut T>): int {
     let n = xs.length();
     let pivot = medianOfThree(xs[0], xs[n / 2], xs[n - 1]);
     var i = 0;
@@ -5415,7 +5418,7 @@ fn medianOfThree<T :: [TotalOrder]>(a: T, b: T, c: T): T {
 /// Sorts by heap sort, `O(n log n)` whatever the order.
 ///
 /// A max-heap is built in place, its top swapped to the end one at a time.
-fn heapSort<T :: [TotalOrder]>(xs: Slice<T>): void {
+fn heapSort<T :: [TotalOrder]>(xs: Slice<mut T>): void {
     let n = xs.length();
     var start = n / 2 - 1;
     while (start >= 0) {
@@ -5430,7 +5433,7 @@ fn heapSort<T :: [TotalOrder]>(xs: Slice<T>): void {
     }
 }
 
-fn siftDown<T :: [TotalOrder]>(xs: Slice<T>, root: int, end: int): void {
+fn siftDown<T :: [TotalOrder]>(xs: Slice<mut T>, root: int, end: int): void {
     var r = root;
     while (true) {
         var child = 2 * r + 1;

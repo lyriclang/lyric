@@ -969,7 +969,7 @@ public sealed partial class TypeChecker
             // '..rest' binds a view of the elements it covers, never a copy.
             if (element is RestPattern { Name: { } restName } rest)
             {
-                var local = new LocalSymbol(restName, new SliceOf(array.Element), mutable, rest);
+                var local = new LocalSymbol(restName, new SliceOf(array.Element, scrutinee is SliceOf { ReadOnly: true }), mutable, rest);
                 DeclareBinding(scope, local, rest.Span);
                 _result.BindRef(rest, local);
                 continue;

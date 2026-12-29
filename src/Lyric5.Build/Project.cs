@@ -141,12 +141,18 @@ public sealed record Project(string Source, string Name, string Module, string R
     {
         get
         {
-            if (Manifest is not { } own || ModuleRoots is null) return Graph?.Editions;
-            var editions = ModuleRoots.ToDictionary(m => m.Key, _ => own.Edition, StringComparer.Ordinal);
+            if (Manifest is not { } own || ModuleRoots is null && AsEdition is null) return Graph?.Editions;
+            var roots = ModuleRoots?.Keys ?? [];
+            var editions = roots.ToDictionary(m => m, _ => AsEdition ?? own.Edition, StringComparer.Ordinal);
             foreach (var (name, edition) in Graph?.Editions ?? editions) editions[name] = edition;
+            if (AsEdition is not null) editions[Name] = AsEdition;
             return editions;
         }
     }
+
+    /// <summary>The edition the package's own code is read in instead of its manifest's:
+    /// <c>lyric fix --edition</c> asks what the next one would say.</summary>
+    public string? AsEdition { get; init; }
 
     /// <summary>A single file's own module spaces by name — a build script's <c>build/</c>
     /// —; <c>null</c> for every other.</summary>

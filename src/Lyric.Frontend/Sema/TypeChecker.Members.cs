@@ -431,6 +431,11 @@ public sealed partial class TypeChecker
             _result.BindRef(mem, found);
             if (found.IsStatic)
                 return Report(span, "LYR-SEM0074", $"'{mem.Member}' is a static extension and belongs to the type — the instance form is an error");
+            if (receiver is SliceOf { ReadOnly: true } onlyRead && BlockTargetType(block) is SliceOf { ReadOnly: false }
+                && _comp.HoldsBorrowsIn(span.File))
+                _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, span,
+                    $"'{mem.Member}' is a method of 'Slice<mut T>', and this view is only read",
+                    onlyRead.WriteNote() is { } note ? [note] : null));
             var member = Substitute(FnTypeOf(found), map);
             // A block on 'Coroutine<Y, R>' reaches a coroutine whatever its pulls throw: where
             // its member names the target, 'equals(o: Coroutine<Y, R>)', it names the receiver, or
@@ -592,7 +597,7 @@ public sealed partial class TypeChecker
                 && Array.FindIndex(answers, f => ReferenceEquals(f.Member, a.Member)) is var i && i >= 0 => answers[i].Type,
             Optional o => new Optional(Fix(o.Inner)),
             ArrayOf ar => new ArrayOf(Fix(ar.Element)),
-            SliceOf s => new SliceOf(Fix(s.Element)),
+            SliceOf s => s with { Element = Fix(s.Element) },
             InlineArrayOf ia => new InlineArrayOf(Fix(ia.Element), ia.Length),
             TupleOf tu => new TupleOf(tu.Elements.Select(Fix).ToArray()) { Labels = tu.Labels },
             FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = ThrownAfter(f.Throws.Select(Fix)), Places = f.Places, Kept = f.Kept, IsC = f.IsC },

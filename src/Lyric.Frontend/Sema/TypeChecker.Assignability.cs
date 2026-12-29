@@ -314,6 +314,28 @@ public sealed partial class TypeChecker
     /// and nothing writes it back — an arm unification — because a yes on either ground alone
     /// leaves the value at its own type while the result claims the target's; coercion happens
     /// after the unification, never inside it.</param>
+    /// <summary>Whether a view that only reads would be taken for one that writes.</summary>
+    private static bool DropsReadOnly(LyrType from, LyrType to) => (from, to) switch
+    {
+        (SliceOf f, SliceOf t) => f.ReadOnly && !t.ReadOnly || DropsReadOnly(f.Element, t.Element),
+        (Optional f, Optional t) => DropsReadOnly(f.Inner, t.Inner),
+        (_, Optional t) => DropsReadOnly(from, t.Inner),
+        (TupleOf f, TupleOf t) when f.Elements.Length == t.Elements.Length =>
+            f.Elements.Zip(t.Elements).Any(pair => DropsReadOnly(pair.First, pair.Second)),
+        _ => false,
+    };
+
+    /// <summary>The view in <paramref name="from"/> that would be written through.</summary>
+    private static SliceOf? Narrowed(LyrType from, LyrType to) => (from, to) switch
+    {
+        (SliceOf f, SliceOf t) => f.ReadOnly && !t.ReadOnly ? f : Narrowed(f.Element, t.Element),
+        (Optional f, Optional t) => Narrowed(f.Inner, t.Inner),
+        (_, Optional t) => Narrowed(from, t.Inner),
+        (TupleOf f, TupleOf t) when f.Elements.Length == t.Elements.Length =>
+            f.Elements.Zip(t.Elements).Select(p => Narrowed(p.First, p.Second)).FirstOrDefault(v => v is not null),
+        _ => null,
+    };
+
     private bool IsAssignable(Expr expr, LyrType from, LyrType to, bool coercionSite = true)
     {
         if (from.IsError || to.IsError) return true;      // poison: no follow-up errors
@@ -324,6 +346,15 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0246", Severity.Error, expr.Span,
                 "this function may keep a view it is handed, and a function of this type promises not to: "
                 + "write 'keep' before that parameter in the function type, or keep a copy inside");
+            return true;
+        }
+        if (DropsReadOnly(from, to) && _comp.HoldsBorrowsIn(expr.Span.File))
+        {
+            if (_probing) return false;
+            var note = Narrowed(from, to)?.WriteNote();
+            _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, expr.Span,
+                "this view is only read, and here it goes where it is written through: that takes a "
+                + "'Slice<mut T>', or a copy of the elements", note is { } n ? [n] : null));
             return true;
         }
         if (LyrType.Equal(from, to)) return true;

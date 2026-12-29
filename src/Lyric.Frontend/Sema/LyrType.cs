@@ -1,4 +1,6 @@
 using Lyric.Resolver;
+using Lyric.AST;
+using Lyric.Core;
 
 namespace Lyric.Sema;
 
@@ -160,7 +162,27 @@ public sealed record ThrownSet : LyrType
 public sealed record AssocOf(LyrType Base, AssociatedTypeSymbol Member) : LyrType;
 public sealed record Optional(LyrType Inner) : LyrType;              // ?T
 public sealed record ArrayOf(LyrType Element) : LyrType;             // T[]
-public sealed record SliceOf(LyrType Element) : LyrType;             // Slice<T>: a view of T[]
+/// <summary><c>Slice&lt;T&gt;</c>: a view of <c>T[]</c>. <paramref name="ReadOnly"/> is the view
+/// written without <c>mut</c> where that means it (edition 5.4 and std): only code of those reads
+/// the flag, and <see cref="LyrType.Equal"/> does not, so it changes no type's identity.</summary>
+public sealed record SliceOf(LyrType Element, bool ReadOnly = false) : LyrType
+{
+    /// <summary>The annotation a view that only reads was written as: where 'mut' would go.
+    /// No part of the type.</summary>
+    public NamedType? Written { get; init; }
+
+    public bool Equals(SliceOf? other) => other is not null && Element == other.Element && ReadOnly == other.ReadOnly;
+
+    public override int GetHashCode() => HashCode.Combine(Element, ReadOnly);
+
+    /// <summary>The change that makes the view one that writes, where it was written in an
+    /// annotation: 'mut ' before the element type.</summary>
+    public DiagnosticNote? WriteNote() =>
+        ReadOnly && Written is { TypeArguments: [{ Span.File.IsValid: true } element] }
+            ? DiagnosticNote.Suggest("a view that is written through is a 'Slice<mut T>'",
+                new Replacement(new Span(element.Span.File, element.Span.Start, element.Span.Start), "mut ", Applicability.NeedsReview))
+            : null;
+}
 /// <summary><c>StringView</c>: a view of a string's bytes — read, never written; a
 /// <c>Slice&lt;uint8&gt;</c> below the checker.</summary>
 public sealed record StringViewType : LyrType;

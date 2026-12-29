@@ -196,7 +196,7 @@ public static class AstDumper
                 foreach (var t in n.Thrown) Write(t, indent + 1, sb);
                 break;
             case NamedType n:
-                Line(sb, indent, $"NamedType {string.Join('.', n.Path)}", n.Span);
+                Line(sb, indent, $"NamedType {string.Join('.', n.Path)}{(n.WritableView ? " mut" : "")}", n.Span);
                 for (var i = 0; i < n.TypeArguments.Length; i++)
                 {
                     if (n.ArgumentNames is { } names && i < names.Length && names[i] is { } fixes)

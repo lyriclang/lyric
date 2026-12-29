@@ -137,7 +137,7 @@ pub class Random {
     ///
     /// Each draw gives eight bytes, the low byte first; a tail of fewer than eight takes a draw's
     /// low bytes.
-    pub mut fn nextBytes(into: Slice<uint8>): void {
+    pub mut fn nextBytes(into: Slice<mut uint8>): void {
         var i = 0;
         while (i < into.length()) {
             let x = this.nextUint64();
@@ -166,7 +166,7 @@ pub class Random {
     }
 
     /// Shuffles `s` in place, each of its orders alike (Fisher–Yates, from the back).
-    pub mut fn shuffle<T>(s: Slice<T>): void {
+    pub mut fn shuffle<T>(s: Slice<mut T>): void {
         var i = s.length() - 1;
         while (i > 0) {
             s.swap(i, this.nextInRange(0..i + 1));
@@ -295,6 +295,6 @@ pub fn nextFloat(): float {
 }
 
 /// Shuffles `s` in place with the thread's generator.
-pub fn shuffle<T>(s: Slice<T>): void {
+pub fn shuffle<T>(s: Slice<mut T>): void {
     thread().shuffle(s);
 }

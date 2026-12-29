@@ -40,20 +40,20 @@ extern "C" fn lyr_clock_monotonic_ns(): int;
 // The runtime's file and environment calls, as std.fs and std.os bind them (Intrinsics.cs).
 extern "C" fn zoneFileOpen(path: string, how: int): int = "lyr_fs_open";
 
-inline fn zoneFileRead(file: int, into: Slice<uint8>): int {
+inline fn zoneFileRead(file: int, into: Slice<mut uint8>): int {
     return zoneFileReadRaw(file, sliceAddress(into), into.length());
 }
 
 extern "C" fn zoneFileReadRaw(file: int, intoAt: uint, intoLength: int): int = "lyr_fs_read";
 extern "C" fn zoneFileClose(file: int): int = "lyr_fs_close";
 
-inline fn zoneEnv(name: string, into: Slice<uint8>): int {
+inline fn zoneEnv(name: string, into: Slice<mut uint8>): int {
     return zoneEnvRaw(name, sliceAddress(into), into.length());
 }
 
 extern "C" fn zoneEnvRaw(name: string, intoAt: uint, intoLength: int): int = "lyr_os_env";
 
-inline fn zoneSystemRule(into: Slice<int>): int {
+inline fn zoneSystemRule(into: Slice<mut int>): int {
     return zoneSystemRuleRaw(sliceAddress(into), into.length());
 }
 

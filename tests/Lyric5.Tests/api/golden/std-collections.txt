@@ -75,7 +75,7 @@ std.collections.List :: FromIterator<T>
 std.collections.List :: IndexSet<int>
 std.collections.List :: Iterable
 std.collections.List :: Length
-pub fn std.collections.List.asSlice(): Slice<T>
+pub fn std.collections.List.asSlice(): Slice<mut T>
 pub mut fn std.collections.List.clear(): void
 fn std.collections.List.clone(): List<T>
 fn std.collections.List.contains(x: T): bool

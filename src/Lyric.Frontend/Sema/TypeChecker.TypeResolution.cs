@@ -175,7 +175,11 @@ public sealed partial class TypeChecker
                     if (n.TypeArguments.Length != 1)
                         return Report(TypeArgsSpan(n.TypeArguments, nNameAt), "LYR-SEM0026",
                             $"'Slice' expects exactly 1 type argument, got {n.TypeArguments.Length}");
-                    return new SliceOf(ResolveType(n.TypeArguments[0], scope));
+                    var strictViews = _comp.HoldsBorrowsIn(n.Span.File);
+                    if (n.WritableView && !strictViews)
+                        return Report(nNameAt, "LYR-SEM0247", "'Slice<mut T>' is of edition 5.4: in edition 5 every view is written through");
+                    var onlyRead = strictViews && !n.WritableView;
+                    return new SliceOf(ResolveType(n.TypeArguments[0], scope), onlyRead) { Written = onlyRead ? n : null };
                 }
                 if (ReferenceEquals(sym, _stringView)) // StringView becomes the internal StringViewType
                 {

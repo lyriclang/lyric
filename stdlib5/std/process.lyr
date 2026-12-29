@@ -68,7 +68,7 @@ extern "C" fn processNudge(): void = "lyr_process_nudge";
 extern "C" fn processReap(pid: int): int = "lyr_process_reap";
 extern "C" fn processSignal(pid: int, number: int): int = "lyr_process_signal";
 
-inline fn processRead(fd: int, into: Slice<uint8>): int {
+inline fn processRead(fd: int, into: Slice<mut uint8>): int {
     return processReadRaw(fd, sliceAddress(into), into.length());
 }
 
@@ -343,7 +343,7 @@ pub class PipeReader :: Reader & Closeable {
     /// # Errors
     /// Throws [IoError] — `Closed` for a closed pipe —, and [Cancelled] when the waiting task is
     /// cancelled.
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         loop {
             try this.stillOpen("read");
             if (into.isEmpty()) {

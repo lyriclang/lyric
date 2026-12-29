@@ -180,14 +180,14 @@ pub fn pid(): int {
 }
 
 /// Returns the text the runtime writes into a buffer (lyr/os.h), and throws its failure.
-fn textFrom(doing: string, call: fn(Slice<uint8>) -> int): string throws IoError {
+fn textFrom(doing: string, call: fn(Slice<mut uint8>) -> int): string throws IoError {
     let (bytes, length) = try bytesFrom(doing, call);
     return string.fromUtf8Lossy(bytes[..length]);
 }
 
 /// Returns the text the runtime writes into a buffer, or `null` for any failure — a variable not
 /// set, an argument that is not there.
-fn textOf(call: fn(Slice<uint8>) -> int): ?string {
+fn textOf(call: fn(Slice<mut uint8>) -> int): ?string {
     try {
         return textFrom("read", call);
     } catch (_: IoError) {
@@ -196,7 +196,7 @@ fn textOf(call: fn(Slice<uint8>) -> int): ?string {
 }
 
 /// Returns the bytes the runtime writes into a buffer and how many, none for a failure.
-fn viewOf(call: fn(Slice<uint8>) -> int): (uint8[], int) {
+fn viewOf(call: fn(Slice<mut uint8>) -> int): (uint8[], int) {
     try {
         return bytesFrom("read", call);
     } catch (_: IoError) {
@@ -207,7 +207,7 @@ fn viewOf(call: fn(Slice<uint8>) -> int): (uint8[], int) {
 
 /// Returns the bytes the runtime writes into a buffer, and how many. Where the buffer is too small
 /// the runtime answers the room it needs, and the call is repeated with that much.
-fn bytesFrom(doing: string, call: fn(Slice<uint8>) -> int): (uint8[], int) throws IoError {
+fn bytesFrom(doing: string, call: fn(Slice<mut uint8>) -> int): (uint8[], int) throws IoError {
     var room = 512;
     loop {
         let buffer: uint8[] = [0u8] * room;
@@ -227,40 +227,40 @@ extern "C" fn osArch(): int = "lyr_os_arch";
 extern "C" fn osPid(): int = "lyr_os_pid";
 extern "C" fn osArgCount(): int = "lyr_os_arg_count";
 
-inline fn osArg(i: int, into: Slice<uint8>): int {
+inline fn osArg(i: int, into: Slice<mut uint8>): int {
     return osArgRaw(i, sliceAddress(into), into.length());
 }
 
 extern "C" fn osArgRaw(i: int, intoAt: uint, intoLength: int): int = "lyr_os_arg";
 
-inline fn osEnv(name: string, into: Slice<uint8>): int {
+inline fn osEnv(name: string, into: Slice<mut uint8>): int {
     return osEnvRaw(name, sliceAddress(into), into.length());
 }
 
 extern "C" fn osEnvRaw(name: string, intoAt: uint, intoLength: int): int = "lyr_os_env";
 
-inline fn osEnvs(into: Slice<uint8>): int {
+inline fn osEnvs(into: Slice<mut uint8>): int {
     return osEnvsRaw(sliceAddress(into), into.length());
 }
 
 extern "C" fn osEnvsRaw(intoAt: uint, intoLength: int): int = "lyr_os_envs";
 extern "C" fn osSetEnv(name: string, value: string): int = "lyr_os_set_env";
 
-inline fn osCwd(into: Slice<uint8>): int {
+inline fn osCwd(into: Slice<mut uint8>): int {
     return osCwdRaw(sliceAddress(into), into.length());
 }
 
 extern "C" fn osCwdRaw(intoAt: uint, intoLength: int): int = "lyr_os_cwd";
 extern "C" fn osSetCwd(path: string): int = "lyr_os_set_cwd";
 
-inline fn osHostname(into: Slice<uint8>): int {
+inline fn osHostname(into: Slice<mut uint8>): int {
     return osHostnameRaw(sliceAddress(into), into.length());
 }
 
 extern "C" fn osHostnameRaw(intoAt: uint, intoLength: int): int = "lyr_os_hostname";
 extern "C" fn osExit(code: int): never = "lyr_os_exit";
 
-inline fn osTempRoot(into: Slice<uint8>): int {
+inline fn osTempRoot(into: Slice<mut uint8>): int {
     return osTempRootRaw(sliceAddress(into), into.length());
 }
 

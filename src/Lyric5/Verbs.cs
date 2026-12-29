@@ -85,6 +85,7 @@ internal static class Verbs
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
             [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
+                new("--edition", null, "move the package to edition 5.4: set it in lyric.toml and make the changes it asks for"),
                 new("--from-4", null, "migrate a Lyric 4 program — the lyric.json here, or the file — to Lyric 5")], Lints: true, Json: true),
         new("fmt", "[<file.lyr>…]", "put the package's Lyric files — src/, tests/, build.lyr — or the files in the one form",
             [Dir, new("--check", null, "write nothing; name each file that would change, and fail if one would"),

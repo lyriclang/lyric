@@ -21,6 +21,8 @@ public static partial class Program
             if (Lyric.Core.Rendering.RenderStyle.Current.Events is not null) return Unknown("'--json' does not go with '--from-4'");
             return FixFrom4(file, Path.GetFullPath(from ?? Directory.GetCurrentDirectory()), dryRun);
         }
+        var nextEdition = parsed.Flags.Contains("--edition") ? Lyric.Resolver.Editions.FiveFour : null;
+        if (nextEdition is not null && file is not null) return Unknown("'--edition' migrates a package: a file alone has no edition to set");
         var offline = parsed.Flags.Contains("--offline");
         var baseDirectory = Path.GetFullPath(from ?? Directory.GetCurrentDirectory());
         if (!Directory.Exists(baseDirectory))
@@ -57,7 +59,7 @@ public static partial class Program
                     Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fix <file.lyr> fixes one file alone");
                     return 2;
                 }
-                var programs = package.Select(p => p with { LintArgs = lints }).ToList();
+                var programs = package.Select(p => p with { LintArgs = lints, AsEdition = nextEdition }).ToList();
                 checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
@@ -71,10 +73,42 @@ public static partial class Program
         }
         catch (LibraryException library)
         {
-            checks = [() => Pipeline.Check(library, lints)];
+            checks = [() => Pipeline.Check(library, lints, nextEdition)];
             ours = path => Under(library.Manifest.SourceRoot, path, comparison);
             root = library.Manifest.Root;
         }
-        return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
+        if (nextEdition is null) return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
+
+        // moving to the next edition takes the changes it asks for, which in any other run are
+        // the reader's to decide
+        var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error,
+            (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156");
+        SetEdition(Path.Combine(root, "lyric.toml"), nextEdition, dryRun);
+        return exit;
+    }
+
+    /// <summary>Writes the edition into <c>[package]</c>, or shows the change.</summary>
+    private static void SetEdition(string manifest, string edition, bool dryRun)
+    {
+        var before = File.ReadAllText(manifest);
+        var newline = before.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var line = $"edition = \"{edition}\"";
+        var lines = before.Split(newline).ToList();
+        var table = lines.FindIndex(l => l.Trim() == "[package]");
+        if (table < 0) return;
+        var end = lines.FindIndex(table + 1, l => l.TrimStart().StartsWith('['));
+        if (end < 0) end = lines.Count;
+        var written = lines.FindIndex(table + 1, end - table - 1, l => l.TrimStart().StartsWith("edition", StringComparison.Ordinal));
+        if (written >= 0) lines[written] = line;
+        else
+        {
+            var at = end;
+            while (at > table + 1 && lines[at - 1].Trim().Length == 0) at--;
+            lines.Insert(at, line);
+        }
+        var after = string.Join(newline, lines);
+        if (after == before) return;
+        if (dryRun) FixRun.Diff(Console.Out, "lyric.toml", before, after);
+        else File.WriteAllText(manifest, after);
     }
 }

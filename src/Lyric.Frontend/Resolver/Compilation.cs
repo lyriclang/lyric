@@ -154,8 +154,9 @@ public sealed class Compilation
 
     /// <summary>The edition <paramref name="module"/> is read in: its package's, the toolchain's
     /// for <c>std</c>, <see cref="Editions.Default"/> for a file outside every package.</summary>
-    /// <summary>Whether what this file writes is held to the borrow rules' signatures: a
-    /// package of edition 5.4, and std, whose signatures those packages rely on.</summary>
+    /// <summary>Whether what this file writes is held to the signatures the borrow rules read —
+    /// 'keep', and a view without 'mut' only reads: a package of edition 5.4, and std, whose
+    /// signatures those packages rely on.</summary>
     public bool HoldsBorrowsIn(FileId file)
     {
         if (_heldFiles is null || _heldFilesOver != Modules.Count)

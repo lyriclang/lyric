@@ -631,7 +631,7 @@ public sealed class SemaRules
         {
             case AssignExpr a:
                 if (!_types.TypeOf(a.Target).IsError && WhyNotWritable(a.Target) is { } reason)
-                    _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}", Repair(a.Target))
+                    _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, a.Target.Span, $"cannot assign to this target — {reason}", Advice(a.Target))
                     {
                         Labels = ImmutableDeclarationLabels(a.Target),
                     });
@@ -766,7 +766,7 @@ public sealed class SemaRules
     {
         if (_types.TypeOf(operand).IsError || WhyNotWritable(operand) is not { } reason) return;
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, operand.Span,
-            $"cannot increment or decrement this target — {reason}", Repair(operand))
+            $"cannot increment or decrement this target — {reason}", Advice(operand))
         {
             Labels = ImmutableDeclarationLabels(operand),
         });
@@ -927,6 +927,8 @@ public sealed class SemaRules
             // A type's own index: the checker desugared it and asked IndexSet of a write.
             case IndexExpr ix when _types.OperatorCallOf(ix) is not null:
                 return null;
+            case IndexExpr ix when ReadsOnly(ix):
+                return OnlyRead;
             case IndexExpr ix:
                 return IsIndexableTarget(_types.TypeOf(ix.Target)) ? null : "the target is not indexable";
 
@@ -942,13 +944,15 @@ public sealed class SemaRules
     {
         if (_types.ViewArgumentOf(argument) is not true) return;
         var given = _types.TypeOf(argument);
-        var why = ConstantRootOf(argument) is { } constant
+        var why = given is SliceOf { ReadOnly: true } && _comp.HoldsBorrowsIn(argument.Span.File) ? OnlyRead
+            : ConstantRootOf(argument) is { } constant
             ? $"'{constant}' is a 'const', a value of the translation; copy it into a "
               + $"'{(given is InlineArrayOf ? "var" : "let")}' first"
             : given is InlineArrayOf ? WhyNotAPlace(argument) : null;
         if (why is null) return;
-        _de.Report("LYR-SEM0156", Severity.Error, argument.Span,
-            $"'{TypeFacts.Display(given)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
+        _de.Report(new Diagnostic("LYR-SEM0156", Severity.Error, argument.Span,
+            $"'{TypeFacts.Display(given)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}",
+            (given as SliceOf)?.WriteNote() is { } note ? [note] : null));
     }
 
     /// <summary><c>&amp;x</c> as a pointer: one that writes needs a place that may be written, one
@@ -957,10 +961,11 @@ public sealed class SemaRules
     {
         if (!PointerTypes.TryRead(_types.TypeOf(mark), out var element, out var writes)) return;
         if ((writes ? WhyNotAPlaceArgument(mark.Operand) : WhyNoAddress(mark.Operand)) is not { } why) return;
-        _de.Report("LYR-SEM0156", Severity.Error, mark.Operand.Span,
+        _de.Report(new Diagnostic("LYR-SEM0156", Severity.Error, mark.Operand.Span,
             writes
                 ? $"'&' gives a '*mut {TypeFacts.Display(element)}' here, which writes, and this is no place to write — {why}"
-                : $"'&' gives no address of this — {why}");
+                : $"'&' gives no address of this — {why}",
+            writes ? Advice(mark.Operand) : null));
     }
 
     /// <summary>Why an expression names no storage to point at, or <c>null</c> where it does;
@@ -1244,6 +1249,8 @@ public sealed class SemaRules
                 return _thisMut ? null : NotMutReason;
             case IdentifierExpr or MemberExpr:
                 return WhyNotWritable(expr);
+            case IndexExpr ix when ReadsOnly(ix):
+                return OnlyRead;
             case IndexExpr ix when _types.TypeOf(ix.Target) is ArrayOf or SliceOf or ErrorType:
                 return null; // an array element is a place in the array's block, through a view too
             // An element of an inline array lies in the value that holds it: a place when
@@ -1284,6 +1291,26 @@ public sealed class SemaRules
         {
             Labels = ImmutableDeclarationLabels(callee.Target),
         });
+    }
+
+    private const string OnlyRead = "a 'Slice<T>' is only read; a view that is written through is a 'Slice<mut T>'";
+
+    private bool ReadsOnly(IndexExpr ix) =>
+        _types.TypeOf(ix.Target) is SliceOf { ReadOnly: true } && _comp.HoldsBorrowsIn(ix.Span.File);
+
+    /// <summary>What to do about a write that is refused: 'mut' where a view is in the way, else
+    /// the repair of the binding.</summary>
+    private DiagnosticNote[]? Advice(Expr target)
+    {
+        for (var at = target; ;)
+            switch (at)
+            {
+                case IndexExpr ix when ReadsOnly(ix):
+                    return ((SliceOf)_types.TypeOf(ix.Target)).WriteNote() is { } note ? [note] : null;
+                case IndexExpr ix: at = ix.Target; break;
+                case MemberExpr m: at = m.Target; break;
+                default: return Repair(target)?.ToArray();
+            }
     }
 
     /// <summary>An array or a view: both are references, so the element is writable — a <c>let</c>

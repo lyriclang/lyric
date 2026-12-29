@@ -108,7 +108,7 @@ fn flushed(stream: int): int {
 // time; the standard output and error as `Writer`s over the buffers print writes into.
 // ---------------------------------------------------------------------------------------------
 
-inline fn consoleRead(into: Slice<uint8>): int {
+inline fn consoleRead(into: Slice<mut uint8>): int {
     return consoleReadRaw(sliceAddress(into), into.length());
 }
 
@@ -173,7 +173,7 @@ pub class Stdin :: [Reader] {
     /// # Errors
     ///
     /// Throws `IoError` where the read fails.
-    pub mut fn read(into: Slice<uint8>): int throws IoError {
+    pub mut fn read(into: Slice<mut uint8>): int throws IoError {
         let source = this.text.source;
         let turn = this.turn;
         return try uncancelled(() => try inTurn(turn, () => try source.read(into)));
@@ -211,7 +211,7 @@ pub struct StdinLinesIter :: [Iterator] {
 /// The console's input as bytes, unbuffered (lyr/console.h): what `stdin()` reads through its
 /// buffer. A second one beside it would take bytes the buffer is owed: read through `stdin()`.
 pub class ConsoleReader :: [Reader] {
-    pub mut fn read(into: Slice<uint8>): int throws IoError {
+    pub mut fn read(into: Slice<mut uint8>): int throws IoError {
         if (into.isEmpty()) {
             return 0;
         }
@@ -457,7 +457,7 @@ fn kindText(kind: IoErrorKind): string {
 /// alone: an implementation throws at most what the member allows. Code over any reader
 /// (`R :: [Reader]`) is told both.
 pub interface Reader {
-    mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled];
+    mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled];
 }
 
 /// A sink of bytes. `write` takes from the front of the slice and returns how many bytes it took — **maybe fewer** than it was handed; `writeAll` takes the rest. `flush` hands on what a
@@ -494,7 +494,7 @@ extend<R :: [Reader]> R {
     ///
     /// Throws `UnexpectedEof` where the source ends before, the bytes that came in the detail,
     /// and what the reader's `read` throws.
-    pub mut fn readExact(into: Slice<uint8>): void throws [IoError, Cancelled] {
+    pub mut fn readExact(into: Slice<mut uint8>): void throws [IoError, Cancelled] {
         var at = 0;
         while (at < into.length()) {
             let n = try this.read(into[at..]);
@@ -612,7 +612,7 @@ pub class ByteReader :: Reader & Seek {
         return ByteReader { bytes = bytes };
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws IoError {
+    pub mut fn read(into: Slice<mut uint8>): int throws IoError {
         let rest = if (this.at < this.bytes.length()) this.bytes.length() - this.at else 0;
         let n = if (into.length() < rest) into.length() else rest;
         if (n == 0) {
@@ -659,7 +659,7 @@ pub class ByteBuffer :: Reader & Writer {
         return from.length();
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws IoError {
+    pub mut fn read(into: Slice<mut uint8>): int throws IoError {
         let held = this.end - this.start;
         let n = if (into.length() < held) into.length() else held;
         this.data[this.start..this.start + n].copyInto(into);
@@ -720,7 +720,7 @@ pub class BufReader<R :: [Reader]> :: [Reader] {
         return BufReader { inner = inner, held = [0u8] * bufferSize };
     }
 
-    pub mut fn read(into: Slice<uint8>): int throws [IoError, Cancelled] {
+    pub mut fn read(into: Slice<mut uint8>): int throws [IoError, Cancelled] {
         if (into.isEmpty()) {
             return 0;
         }

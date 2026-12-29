@@ -19,7 +19,7 @@ public static class FixRun
     /// <param name="ours">Whether a file is the package's own: a dependency's and std's are not changed.</param>
     /// <param name="root">What the paths said are relative to.</param>
     public static int Run(IReadOnlyList<Func<CompileResult>> checks, Func<string, bool> ours, string root, bool dryRun,
-        TextWriter output, TextWriter error)
+        TextWriter output, TextWriter error, Func<string, Replacement, bool>? alsoTake = null)
     {
         var events = Lyric.Core.Rendering.RenderStyle.Current.Events;
         var changed = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -27,7 +27,7 @@ public static class FixRun
         for (var pass = 0; ; pass++)
         {
             results = [.. checks.Select(check => check())];
-            var fixes = SafeFixes(results, ours);
+            var fixes = SafeFixes(results, ours, alsoTake);
             if (fixes.Count == 0 || pass == Passes) break;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
@@ -64,14 +64,15 @@ public static class FixRun
 
     /// <summary>The changes one pass makes: by file, those that do not overlap one before them.</summary>
     private static Dictionary<string, List<(Replacement Fix, string Code, int Line, int Column)>> SafeFixes(
-        List<CompileResult> results, Func<string, bool> ours)
+        List<CompileResult> results, Func<string, bool> ours, Func<string, Replacement, bool>? alsoTake)
     {
         var byPath = new Dictionary<string, List<(Replacement Fix, string Code, int Line, int Column)>>(StringComparer.Ordinal);
         foreach (var result in results)
             foreach (var diagnostic in result.Diagnostics.Diagnostics)
                 foreach (var note in diagnostic.Notes ?? [])
                 {
-                    if (note.Fix is not { Applicability: Applicability.Safe } fix || !fix.Span.File.IsValid) continue;
+                    if (note.Fix is not { } fix || !fix.Span.File.IsValid
+                        || fix.Applicability != Applicability.Safe && alsoTake?.Invoke(diagnostic.Code, fix) != true) continue;
                     if (result.Sources.OriginOf(fix.Span.File) is not null) continue;
                     var path = Path.GetFullPath(result.Sources.GetPath(fix.Span.File));
                     if (!ours(path)) continue;
