@@ -42,8 +42,39 @@ public class FixEditionTests
         var (_, output, error) = RunRaw("fix", "--edition", "--dry-run", "-C", dir, "--color", "never");
 
         Assert.Contains("Slice<mut int>", output);
-        Assert.Contains("+edition = \"5.4\"", output);
         Assert.DoesNotContain("mut", Text(dir, "src/main.lyr"));
+        Assert.DoesNotContain("edition", Text(dir, "lyric.toml"));
+    }
+
+    [Fact]
+    public void With_an_error_left_the_changes_stay_and_the_edition_does_not_move()
+    {
+        const string source = Source + "class Store { var held: Slice<int>, }\nfn hold(s: Store, xs: Slice<int>): void { s.held = xs; }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("LYR-SEM0246", error);
+        Assert.Contains("write 'edition = \"5.4\"' under [package] yourself", error);
+        Assert.Contains("fn zero(xs: Slice<mut int>)", Text(dir, "src/main.lyr"));
+        Assert.DoesNotContain("edition", Text(dir, "lyric.toml"));
+        // what was written builds where the edition still is
+        var (checkedExit, checkedOutput, checkedError) = RunRaw("check", "-C", dir, "--color", "never");
+        Assert.True(checkedExit == 0, checkedOutput + checkedError);
+    }
+
+    [Fact]
+    public void A_package_that_does_not_build_is_left_as_it_is()
+    {
+        const string source = Source + "fn broken(): void { let s: string = 5; }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("Nothing changed", error);
+        Assert.Equal(source, Text(dir, "src/main.lyr").ReplaceLineEndings("\n"));
         Assert.DoesNotContain("edition", Text(dir, "lyric.toml"));
     }
 

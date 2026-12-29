@@ -34,6 +34,9 @@ public static partial class Program
         static bool Under(string dir, string path, StringComparison comparison) =>
             path.StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison);
         List<Func<Lyric.Compiler.CompileResult>> checks;
+        // the package as it stands, for '--edition' from the first edition: what already fails
+        // there is not to be migrated
+        List<Func<Lyric.Compiler.CompileResult>> asWritten = [];
         Func<string, bool> ours;
         string root;
         try
@@ -61,6 +64,8 @@ public static partial class Program
                 }
                 var programs = package.Select(p => p with { LintArgs = lints, AsEdition = nextEdition }).ToList();
                 checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
+                if (nextEdition is not null && programs[0].Manifest!.Edition == Lyric.Resolver.Editions.Five)
+                    asWritten = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p with { AsEdition = null })))];
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;
@@ -74,21 +79,39 @@ public static partial class Program
         catch (LibraryException library)
         {
             checks = [() => Pipeline.Check(library, lints, nextEdition)];
+            if (nextEdition is not null && library.Manifest.Edition == Lyric.Resolver.Editions.Five)
+                asWritten = [() => Pipeline.Check(library, lints)];
             ours = path => Under(library.Manifest.SourceRoot, path, comparison);
             root = library.Manifest.Root;
         }
         if (nextEdition is null) return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
 
+        foreach (var check in asWritten)
+        {
+            var result = check();
+            if (!result.Diagnostics.Diagnostics.Any(d => d.Severity == Lyric.Core.Severity.Error)) continue;
+            result.Render(Console.Error);
+            Console.Error.WriteLine("       Nothing changed: the package does not build in its own edition; fix that first");
+            return 1;
+        }
+
         // moving to the next edition takes the changes it asks for, which in any other run are
         // the reader's to decide
         var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error,
             (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156");
-        SetEdition(Path.Combine(root, "lyric.toml"), nextEdition, dryRun);
+        // the manifest last: with errors left the package stays in the edition it builds in
+        if (dryRun)
+            Console.Error.WriteLine($"       The edition is set to {nextEdition} once no error is left");
+        else if (exit == 0)
+            SetEdition(Path.Combine(root, "lyric.toml"), nextEdition);
+        else
+            Console.Error.WriteLine($"       The edition stays as it was while errors are left; "
+                + $"write 'edition = \"{nextEdition}\"' under [package] yourself to see them in the editor");
         return exit;
     }
 
-    /// <summary>Writes the edition into <c>[package]</c>, or shows the change.</summary>
-    private static void SetEdition(string manifest, string edition, bool dryRun)
+    /// <summary>Writes the edition into <c>[package]</c>.</summary>
+    private static void SetEdition(string manifest, string edition)
     {
         var before = File.ReadAllText(manifest);
         var newline = before.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -107,8 +130,6 @@ public static partial class Program
             lines.Insert(at, line);
         }
         var after = string.Join(newline, lines);
-        if (after == before) return;
-        if (dryRun) FixRun.Diff(Console.Out, "lyric.toml", before, after);
-        else File.WriteAllText(manifest, after);
+        if (after != before) File.WriteAllText(manifest, after);
     }
 }

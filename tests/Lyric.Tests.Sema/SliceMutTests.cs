@@ -45,6 +45,14 @@ public class SliceMutTests
     [InlineData("fn head(xs: Slice<mut int>): Slice<int> { return xs; }")]
     public void What_only_reads_or_has_mut_passes(string source) => Assert.Empty(Codes(source, "5.4"));
 
+    // what 'lyric fix --edition' writes has to build where the edition is not yet set
     [Fact]
-    public void Mut_is_of_edition_5_4() => Assert.Equal(["LYR-SEM0247"], Codes(Writer, "5"));
+    public void Edition_5_takes_mut_and_means_nothing_else_by_it() =>
+        Assert.Empty(Codes(Writer + "fn f(xs: Slice<int>): void { zero(xs); xs[0] = 1; }", "5"));
+
+    [Theory]
+    [InlineData("class Bag<T> { }\nfn f(b: Bag<mut int>): void { }", "5")]
+    [InlineData("class Bag<T> { }\nfn f(b: Bag<mut int>): void { }", "5.4")]
+    public void Mut_stands_in_a_slice_alone(string source, string edition) =>
+        Assert.Equal(["LYR-SEM0247"], Codes(source, edition));
 }

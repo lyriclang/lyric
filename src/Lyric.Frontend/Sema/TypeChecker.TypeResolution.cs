@@ -170,14 +170,16 @@ public sealed partial class TypeChecker
                     return Report(nNameAt, "LYR-SEM0245", $"'{sym.Name}' is a value parameter, no type");
                 if (sym is GenericParamSymbol gp)
                     return _selfAs is { } selfAs && ReferenceEquals(selfAs.Param, gp) ? selfAs.Type : new TypeParamType(gp);
+                if (n.WritableView && !ReferenceEquals(sym, _slice))
+                    return Report(nNameAt, "LYR-SEM0247", "'mut' in type arguments is written in 'Slice<mut T>' alone");
                 if (ReferenceEquals(sym, _slice)) // Slice<T> becomes the internal SliceOf
                 {
                     if (n.TypeArguments.Length != 1)
                         return Report(TypeArgsSpan(n.TypeArguments, nNameAt), "LYR-SEM0026",
                             $"'Slice' expects exactly 1 type argument, got {n.TypeArguments.Length}");
+                    // edition 5 takes 'mut' too and writes through every view as before: what
+                    // 'lyric fix --edition' writes builds in both
                     var strictViews = _comp.HoldsBorrowsIn(n.Span.File);
-                    if (n.WritableView && !strictViews)
-                        return Report(nNameAt, "LYR-SEM0247", "'Slice<mut T>' is of edition 5.4: in edition 5 every view is written through");
                     var onlyRead = strictViews && !n.WritableView;
                     return new SliceOf(ResolveType(n.TypeArguments[0], scope), onlyRead) { Written = onlyRead ? n : null };
                 }

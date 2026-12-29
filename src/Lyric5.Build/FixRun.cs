@@ -15,6 +15,10 @@ public static class FixRun
 {
     private const int Passes = 10;
 
+    // moving to an edition goes on until nothing new comes: each pass reaches one level of calls
+    // further, and a change once made is not asked for again
+    private const int MigrationPasses = 200;
+
     /// <param name="checks">The front end on each program of the package, or on the library.</param>
     /// <param name="ours">Whether a file is the package's own: a dependency's and std's are not changed.</param>
     /// <param name="root">What the paths said are relative to.</param>
@@ -28,7 +32,7 @@ public static class FixRun
         {
             results = [.. checks.Select(check => check())];
             var fixes = SafeFixes(results, ours, alsoTake);
-            if (fixes.Count == 0 || pass == Passes) break;
+            if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses)) break;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
                 var before = File.ReadAllText(path);
