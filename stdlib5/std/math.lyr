@@ -8,7 +8,8 @@
 //!
 //! [sqrt], [abs], [fma], [min], [max], [floor], [ceil], [round] and [trunc] are built in and
 //! work in the argument's own width. The other floating-point functions compute in `float` and
-//! round a `float32` result once, at the end. All give the same bits on every tier-1 target.
+//! round a `float32` result once, at the end. All give the same bits on every tier-1 target,
+//! with one exception: which NaN [sqrt] gives for a number below zero is the target's choice.
 //!
 //! # Examples
 //!
