@@ -57,7 +57,8 @@ public sealed class DocLinks
             // a type parameter of the declaration, or of the type around it, is a name its text may use
             var generics = outer.Concat(GenericsOf(node)).Select(g => g.Name).ToHashSet(StringComparer.Ordinal);
             var lineStarts = fileText is not null && node.Span.File == file
-                ? DeclDocLineStarts(fileText, node.Span.Start, text)
+                // above the declaration's attributes, or between them and the declaration
+                ? DeclDocLineStarts(fileText, node.Span.Start, text) ?? DeclDocLineStarts(fileText, Attributed.TextStart(fileText, node), text)
                 : null;
             foreach (Match m in DocLink.Matches(Prose(text)))
             {

@@ -718,18 +718,27 @@ public sealed partial class TypeChecker
     /// <summary>The edit that writes <c>import M;</c> into the module being checked. It is safe: the
     /// program it is offered for does not compile, and the import only makes visible what the module
     /// asked for by name. <c>null</c> where the file is not the program's own.</summary>
-    private Replacement? ImportFix(string module)
+    private Replacement? ImportFix(string module, Applicability applicability = Applicability.Safe)
     {
         if (_currentModule is not { } current || _comp.Unwatched(current) || _comp.IsNative(current)) return null;
-        return ImportSite.Import(_comp.Sources, _comp.AstOf(current), module, Applicability.Safe);
+        return ImportSite.Import(_comp.Sources, _comp.AstOf(current), module, applicability);
     }
 
     /// <summary>The import a function of <c>std.core</c> needs that the preamble does not bind, as
-    /// <c>arrayOf</c>; <c>null</c> for a name it has no public function of.</summary>
-    private DiagnosticNote? CoreImport(string name) =>
+    /// <c>arrayOf</c>; <c>null</c> for a name it has no public function of. Safe where the name is
+    /// written and unknown; where a message only advises the function, the import repairs nothing by
+    /// itself and waits for the reader.</summary>
+    private DiagnosticNote? CoreImport(string name, Applicability applicability = Applicability.Safe) =>
         _comp.FindModule(["std", "core"])?.Members.LookupLocal(name) is FunctionSymbol found
-        && _currentModule is { } from && _comp.Visible(found, from) && ImportFix($"std.core {{ {name} }}") is { } write
+        && _currentModule is { } from && _comp.Visible(found, from) && ImportFix($"std.core {{ {name} }}", applicability) is { } write
             ? DiagnosticNote.Suggest($"write 'import std.core {{ {name} }};'", write)
+            : null;
+
+    /// <summary>The import a print function of <c>std.io</c> needs, which the preamble does not
+    /// bind: <c>println</c> is the first name a program of another language writes.</summary>
+    private DiagnosticNote? PrintImport(string name) =>
+        name is "println" or "print" or "eprintln" or "eprint" && ImportFix($"std.io {{ {name} }}") is { } write
+            ? DiagnosticNote.Suggest($"write 'import std.io {{ {name} }};'", write)
             : null;
 
     private DiagnosticNote? ImportNote(string? module) =>
