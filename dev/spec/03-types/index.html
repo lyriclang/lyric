@@ -530,7 +530,8 @@ A range on a value of any other type has no view to take (<code>LYR-SEM0007</cod
 </ol>
 <h3 id="53-tn">5.3 <code>T[N]</code><a class="heading-anchor" href="#53-tn" aria-label="Link to this section">#</a></h3>
 <ol>
-<li><code>T[N]</code> is a <strong>value</strong> of exactly <code>N</code> elements, <code>N</code> a positive decimal literal, laid out
+<li><code>T[N]</code> is a <strong>value</strong> of exactly <code>N</code> elements, <code>N</code> a positive decimal literal or the name of a
+constant (rule 7), laid out
 inline where it lies — in a local, in a struct, in an object, in an element of an array —
 with the size and the identity of a struct (<a href="#21-values-and-references">§2.1</a>): a binding,
 an assignment, an argument and a return <strong>copy</strong> it. The length is part of the type:
@@ -565,6 +566,16 @@ neither leaves the array neither (<code>LYR-SEM0059</code> for <code>==</code>).
 (<a href="../../spec/12-stdlib/#arrays-and-views">12 §Arrays and views</a>): <code>[1, 2, 3]</code>, each element in its debug text, the display text
 the same — <code>{x.toBytesLE()}</code>, and a width pads it. Wherever it lies: <code>names.show()</code> on an array
 in a frame is its own member, not a view's (M8c S16).</li>
+<li>A <strong>length may name a constant</strong> (<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a>): <code>int[size]</code>,
+<code>int[Frame.size]</code>. The type is the one the number gives — <code>int[size]</code> with <code>size</code> of 4 is
+<code>int[4]</code>. A constant of a module or a type may be computed by anything its evaluation allows
+(<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a> rule 1); one declared in a block names a length only
+where its value is written as a number, as <code>-</code>, <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, <code>&lt;&lt;</code> or <code>&gt;&gt;</code> over
+numbers and other constants, or as another constant's name. A constant whose value depends on a
+length that names it — directly, through the functions it calls, or through other constants —
+is a circle (<code>LYR-SEM0242</code>), and the error names it. A name that is no constant and a value
+that is no positive integer are refused (<code>LYR-SEM0244</code>). The brackets hold one number or one
+name, no computation.</li>
 </ol>
 <h2 id="6-tuples">6. Tuples<a class="heading-anchor" href="#6-tuples" aria-label="Link to this section">#</a></h2>
 <p>Positional elements in one value

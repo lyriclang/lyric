@@ -239,7 +239,12 @@ call's type arguments. On a value of the parameter
 it is not reached (<code>LYR-SEM0055</code>). A static function <strong>with a body is a default</strong> (M9a S11): a
 conformer without a static of the name takes it, set in place for the conformer as an instance
 default is (<a href="../../spec/11-metaprogramming/">11 §4</a> rule 5), <code>Self</code> the conformer — <code>E.m(…)</code> and
-<code>T.m(…)</code> are its instance; the conformer's own static of the name replaces it.</li>
+<code>T.m(…)</code> are its instance; the conformer's own static of the name replaces it.
+A <strong>constant</strong> is a static member too: <code>const size: int;</code>, without a value
+(<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a> rule 2). A conformer answers it with a <code>const</code> of the
+name and the type, in its body or its conformance block; a <code>static let</code> does not
+(<code>LYR-SEM0042</code>), since it is set when the program starts. A <code>const</code> answers a <code>static let</code> the
+interface asks for. Through a type parameter <code>T.size</code> is the conformer's constant.</li>
 <li>An interface that names <code>Self</code> beyond the receiver, declares a static member or a generic
 one — abstract or with a default (§1 rule 5) —, is a <strong>constraint only</strong> (04 D9): no value of it arises — a table would hold no one function for
 such a member — and the transition says so (<code>LYR-SEM0126</code>). A type written for a value — a

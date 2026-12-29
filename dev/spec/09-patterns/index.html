@@ -75,7 +75,12 @@ bound. Without <code>else</code> the pattern is irrefutable, or the statement is
 name spells. A bare name that spells a variant of the scrutinee's enum is refused
 (<code>LYR-SEM0111</code>), and the diagnostic names the two forms that test the variant: it would
 otherwise match every value under the variant's name, and a typo in a variant would match
-in silence.</li>
+in silence.
+A <strong>qualified</strong> name of a constant (<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a>) —
+<code>Frame.size</code>, <code>limits.max</code> — is no variant: it matches the value equal to the constant's, as a
+literal of it does. The constant is an integer, a float, a <code>char</code>, a <code>bool</code> or a <code>string</code>
+(<code>LYR-SEM0029</code> otherwise). A constant pattern counts nothing for exhaustiveness
+(<a href="#3-exhaustiveness">§3</a>). A bare name binds, whether a constant has that name or not.</li>
 <li><strong>Literal.</strong> An integer, float, character, string, <code>bool</code> or <code>null</code> literal matches the
 value equal to it, by the equality of the scrutinee's type; a negative number literal is a
 literal. A <code>null</code> literal stands against an optional only (<a href="../../spec/03-types/#32-tests-and-narrowing">03 §3.2</a>).

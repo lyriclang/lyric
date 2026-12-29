@@ -198,6 +198,32 @@ its site may reach the world or exceed the budget without an error, as unreached
 panic —, and the program carries nothing of it. The standard library's tables cost a build
 only where it reads them.</li>
 </ol>
+<h3 id="21-const">2.1 <code>const</code><a class="heading-anchor" href="#21-const" aria-label="Link to this section">#</a></h3>
+<p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>, the cases on <code>const</code>.</p>
+<ol>
+<li><strong><code>const name: T = e;</code></strong> declares a constant, with or without <code>: T</code>, at the top of a module, in
+the body of a type or of a conformance block, or in a block. It has the visibility any such
+declaration has. <code>e</code> is evaluated whole while the program is compiled, as a <code>comptime</code> site's
+is (rules 1 to 5), without the word being written: its value is of a value type, and a panic,
+a call that reaches the world and an exceeded budget are errors at the constant.</li>
+<li>A constant of a module or a type and a local one <strong>have a value</strong> (<code>LYR-SEM0243</code> otherwise).
+An interface declares one without, for its conformers (<a href="../../spec/05-interfaces/#7-self-and-static-members">05 §7</a> rule 2).</li>
+<li>Constants of a module or a type have <strong>no order</strong>: one may name a constant declared later, or
+in another module. Constants that need each other in a circle are refused (<code>LYR-SEM0242</code>),
+and the error names the circle. A local constant is bound from its statement on, as <code>let</code> is.</li>
+<li>A constant's value <strong>reads no <code>let</code>, <code>var</code> or <code>static let</code></strong> (<code>LYR-SEM0241</code>), whatever they
+hold. Nothing assigns to a constant.</li>
+<li>A constant is <strong>no variable</strong>: every read of it is its value, and the program sets nothing at
+its start for it. An array taken from a constant as a value is the taker's own, a fresh one
+each time (§2 rule 1). Nothing is written through the constant's name: an assignment to an
+element or field of it and a <code>mut fn</code> called on one are errors (<code>LYR-SEM0019</code> for the call).</li>
+<li>A local constant of a <strong>generic function</strong> whose value names a type parameter — <code>sizeOf&lt;T&gt;()</code>,
+<code>T.size</code> — is evaluated once for each instance the program makes; an instance whose evaluation
+fails is an error at the constant. A constant of a module or of a type names no type
+parameter.</li>
+<li>A constant may be a <strong>pattern</strong> by its qualified name (<a href="../../spec/09-patterns/#2-the-forms">09 §2</a>
+rule 2) and the <strong>length</strong> of an inline array (<a href="../../spec/03-types/#53-tn">03 §5.3</a> rule 7).</li>
+</ol>
 <h2 id="3-target-profile-when">3. Target, profile, <code>@When</code><a class="heading-anchor" href="#3-target-profile-when" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/09-metaprogrammierung.md">09 A6</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2 P11</a>)</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/11-metaprogramming/</code>; what a cross-build emits, the toolchain's
@@ -444,6 +470,7 @@ message names both. One mistake is said once, though a macro spliced the argumen
 <li class="level-2"><a href="#scope">Scope</a></li>
 <li class="level-2"><a href="#1-attributes">1. Attributes</a></li>
 <li class="level-2"><a href="#2-comptime">2. comptime</a></li>
+<li class="level-3"><a href="#21-const">2.1 const</a></li>
 <li class="level-2"><a href="#3-target-profile-when">3. Target, profile, @When</a></li>
 <li class="level-2"><a href="#4-type-information">4. Type information</a></li>
 <li class="level-2"><a href="#5-macros">5. Macros</a></li>

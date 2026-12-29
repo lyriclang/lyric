@@ -121,7 +121,7 @@ TopLevelDecl    = ImportDecl
                 | { Attribute } [ Visibility ] Declaration .
 Visibility      = 'pub' | 'internal' | 'private' .
 Declaration     = FunctionDecl | StructDecl | ClassDecl | EnumDecl | InterfaceDecl | ExtendDecl
-                | GlobalBinding | TypeAlias | ExternDecl | ExternBlock .
+                | GlobalBinding | ConstBinding | TypeAlias | ExternDecl | ExternBlock .
 Name            = IDENTIFIER | Splice .
 
 ImportDecl      = [ 'pub' ] 'import' Path [ ImportList | 'as' IDENTIFIER ] ';' .
@@ -155,6 +155,7 @@ ExternFunction  = [ 'inline' ] [ 'mut' ] 'fn' Name [ GenericParams ] '(' [ Exter
 ExternParams    = '...' | Param { ',' Param } [ ',' [ '...' ] ] .
 
 GlobalBinding   = ( 'let' | 'var' ) IDENTIFIER [ ':' Type ] [ '=' Expr ] ';' .
+ConstBinding    = 'const' IDENTIFIER [ ':' Type ] [ '=' Expr ] ';' .
 TypeAlias       = 'type' Name [ GenericParams ] '=' Type ';' .
 
 GenericParams   = '&lt;' GenericParam { ',' GenericParam } [ ',' ] '&gt;' .
@@ -191,7 +192,7 @@ ExtendDecl      = 'extend' [ GenericParams ] Type [ '::' Bounds ] '{' { MemberDe
 
 MemberDecl      = { Attribute } MemberBody .
 MemberBody      = AssociatedType
-                | [ Visibility ] ( 'static' StaticBinding | [ 'static' ] FunctionDecl ) .
+                | [ Visibility ] ( 'static' StaticBinding | ConstBinding | [ 'static' ] FunctionDecl ) .
 StaticBinding   = ( 'let' | 'var' ) IDENTIFIER [ ':' Type ] [ '=' Expr ] ';' .
 AssociatedType  = 'type' Name [ '::' Bounds ] [ '=' Type ] ';' .</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ol start="5">
@@ -205,7 +206,7 @@ enum's, an interface's or an <code>extend</code> block's <code>::</code> it has 
 <h2 id="3-types">3. Types<a class="heading-anchor" href="#3-types" aria-label="Link to this section">#</a></h2>
 <div class="code-block"><pre><code class="language-ebnf">Type            = { '?' | '??' } TypeCore [ 'throws' [ TypeSet ] ] .
 ReturnType      = { '?' | '??' } TypeCore .
-TypeCore        = TypeAtom [ '.' '[' IDENTIFIER ']' ] { '[' [ INT_LITERAL ] ']' } .
+TypeCore        = TypeAtom [ '.' '[' IDENTIFIER ']' ] { '[' [ INT_LITERAL | Path ] ']' } .
 TypeAtom        = Path [ TypeArgs ]
                 | FunctionType
                 | 'extern' STRING_LITERAL FunctionType
@@ -241,6 +242,7 @@ Statement       = ';'
                 | 'unsafe' Block
                 | LocalImport
                 | LetStmt
+                | ConstBinding
                 | 'using' 'let' IDENTIFIER [ ':' Type ] '=' Expr ';'
                 | FunctionDecl
                 | IfStmt

@@ -523,6 +523,10 @@ compiler of a package that asks for another version) is a <code>note</code>, not
 — one line each, <code>ok</code>, <code>note</code> or <code>problem</code> with a <code>= help:</code> line, and exit 1 where anything is wrong.
 <code>lyric check</code> no longer lists <code>-j</code> and <code>--no-cache</code>, which it never used, and refuses them.</p>
 </li>
+<li><p><code>const</code> is a third kind of binding, a value computed while compiling: at the top of a module, in
+a type, an interface or a block, in any order, as the length of an inline array <code>T[size]</code> and, by
+its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
+</li>
 <li><p><strong><code>std.math.fma(a, b, c)</code></strong> gives <code>a * b + c</code> rounded once, for <code>float</code> and <code>float32</code>, with the
 same bits on every target. Where the processor has no fused multiply-add it is computed in
 software, which is many times slower than <code>a * b + c</code>.</p>

@@ -54,7 +54,7 @@
 <p>Every value in Lyric has a type known at compile time. Most of the time, the compiler infers a local binding's type from its initializer; you write <code>: Type</code> when you want to state your intent explicitly or when an expression—like <code>null</code> or <code>[]</code>—needs context to pick a concrete type.</p>
 <p>This chapter introduces Lyric's fundamental types: bindings and compile-time constants, the complete numeric tower, text and characters, optional values, arrays, inline arrays, slices, tuples, and explicit conversions.</p>
 <h2 id="bindings-and-constants">Bindings and constants<a class="heading-anchor" href="#bindings-and-constants" aria-label="Link to this section">#</a></h2>
-<p>Lyric has two binding keywords (<code>let</code> and <code>var</code>) and a <code>comptime</code> modifier for expressions evaluated while the compiler runs. Unlike C or Rust, Lyric does not use a separate <code>const</code> keyword: an immutable <code>let</code> binding paired with a literal expression or <code>comptime</code> serves as a constant.</p>
+<p>Lyric has three kinds of binding: <code>let</code>, <code>var</code> and <code>const</code>.</p>
 <table>
 <thead>
 <tr>
@@ -68,7 +68,7 @@
 <tr>
 <td><code>let x = expr;</code></td>
 <td>No</td>
-<td>Run time (or constant-folded if pure literals)</td>
+<td>Run time</td>
 <td>Default local and module-level values</td>
 </tr>
 <tr>
@@ -78,14 +78,16 @@
 <td>Counters, accumulators, and mutable locals</td>
 </tr>
 <tr>
-<td><code>let x = comptime expr;</code></td>
+<td><code>const x = expr;</code></td>
 <td>No</td>
-<td>Compile time</td>
-<td>Lookup tables, build-target checks, validated constants</td>
+<td>While compiling</td>
+<td>Limits, sizes, lookup tables, array lengths</td>
 </tr>
 </tbody>
 </table>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+const tableSize = square(<span class="num">8</span>);
 
 <span class="kw">fn</span> square(n: <span class="ty">int</span>): <span class="ty">int</span> {
     <span class="kw">return</span> n * n;
@@ -95,10 +97,53 @@
     <span class="kw">let</span> limit = <span class="num">10</span>;
     <span class="kw">var</span> count = <span class="num">0</span>;
     count += limit;
-    <span class="kw">let</span> tableSize = <span class="kw">comptime</span> square(<span class="num">8</span>);
     println(<span class="str">f"</span>{limit}<span class="str"> </span>{count}<span class="str"> </span>{tableSize}<span class="str">"</span>);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>10 10 64</code></pre>
+<h3 id="const"><code>const</code><a class="heading-anchor" href="#const" aria-label="Link to this section">#</a></h3>
+<p>The whole initializer of a <code>const</code> runs while compiling, without a written <code>comptime</code>, under the same rules: no input or output, and a value the program can hold as a literal. A panic or a call that cannot run is an error at the <code>const</code>.</p>
+<p>A <code>const</code> stands at the top of a module, in the body of a type, in an interface, or in a block. At the top of a module and in a type it has no order: it may name a constant declared further down or in another module. In a block it is bound from its statement on, as <code>let</code> is. Constants that depend on each other in a circle are an error that names the circle. A <code>const</code> reads no <code>let</code> and no <code>static let</code>, and nothing assigns to it. No variable stands for it in the built program: each read is the value, so writing through an array read from a <code>const</code> changes a copy of your own, never the constant.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+const total = part * <span class="num">2</span>;
+const part = <span class="num">21</span>;
+
+<span class="kw">interface</span> <span class="ty">Sized</span> {
+    const size: <span class="ty">int</span>;
+}
+
+<span class="kw">struct</span> <span class="ty">Frame</span> :: [<span class="ty">Sized</span>] {
+    <span class="kw">var</span> id: <span class="ty">int</span>,
+    const size = <span class="num">4</span>;
+    const cells = <span class="ty">Frame</span>.size * <span class="ty">Frame</span>.size;
+}
+
+<span class="kw">fn</span> bytes&lt;<span class="ty">T</span> :: [<span class="ty">Sized</span>]&gt;(): <span class="ty">int</span> {
+    const doubled = <span class="ty">T</span>.size * <span class="num">2</span>;
+    <span class="kw">return</span> doubled;
+}
+
+<span class="kw">fn</span> describe(n: <span class="ty">int</span>): <span class="ty">string</span> {
+    <span class="kw">return</span> <span class="kw">match</span> (n) {
+        <span class="ty">Frame</span>.size =&gt; <span class="str">"one frame"</span>,
+        <span class="ty">Frame</span>.cells =&gt; <span class="str">"a square"</span>,
+        _ =&gt; <span class="str">"something else"</span>,
+    };
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> buffer: <span class="ty">int</span>[<span class="ty">Frame</span>.size] = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>];
+    println(<span class="str">f"</span>{total}<span class="str"> </span>{bytes&lt;<span class="ty">Frame</span>&gt;()}<span class="str"> </span>{buffer.length()}<span class="str"> </span>{describe(<span class="num">16</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>42 8 4 a square</code></pre>
+<ul>
+<li>In a generic function, a <code>const</code> whose value names a type parameter is computed once for each instance — also one that stands behind an <code>if</code> that returns before it, so it must be computable for every instance the program makes. <code>sizeOf&lt;T&gt;()</code> cannot be used there yet: it describes memory, which the evaluation does not have.</li>
+<li>A <code>match</code> compares against a qualified name of a constant, such as <code>Frame.size</code>. A bare name in a pattern always binds a new variable.</li>
+<li>A <code>const</code> of a number, a <code>bool</code>, a <code>char</code> or a <code>string</code> can be a pattern. A <code>match</code> that tests only constants still needs <code>_</code>.</li>
+<li>A <code>const</code> can be the length of an inline array, <code>T[size]</code>. The name means what it means in an expression at that place; a nearer name that is no constant is an error. Its value may come from any code the compiler can run. A constant whose value depends on a length that names it is an error, which names the circle.</li>
+<li>Reading an element or a field of a <code>const</code>, its <code>length()</code> and a <code>for</code> over it copy nothing: its arrays are part of the program. Used as a whole value, a <code>const</code> gives a new array, as a literal does.</li>
+<li><code>const</code> is not a reserved word: a variable or function of that name keeps working.</li>
+</ul>
 <blockquote>
 <p><strong>Note:</strong> Pure literal expressions—such as <code>64 * 1024</code>—are folded at compile time without needing <code>comptime</code> and adapt smoothly to the numeric type that expects them, as you will see next.</p>
 </blockquote>
@@ -482,6 +527,7 @@ parse=42 bad=-1</code></pre>
 <p class="aside-title">On this page</p>
 <ul>
 <li class="level-2"><a href="#bindings-and-constants">Bindings and constants</a></li>
+<li class="level-3"><a href="#const">const</a></li>
 <li class="level-2"><a href="#numbers">Numbers</a></li>
 <li class="level-3"><a href="#the-numeric-tower">The numeric tower</a></li>
 <li class="level-3"><a href="#checked-wrapping-and-saturating-arithmetic">Checked, wrapping, and saturating arithmetic</a></li>

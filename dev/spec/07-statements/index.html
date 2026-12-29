@@ -194,7 +194,9 @@ the same block is refused (<code>LYR-SEM0176</code>). A <strong>parameter</stron
 block, as in C#, Java and Go: a <code>let</code> of its name there is refused too — a lambda's parameter
 likewise. A block further in may bind the name again; its binding hides the outer one until
 that block ends. <strong><code>_</code></strong> binds nothing (<a href="../../spec/09-patterns/">09 §1</a> rule 1): <code>let _ = e;</code> keeps a
-value nobody reads, as often in a block as it is written.</li>
+value nobody reads, as often in a block as it is written.
+<strong><code>const</code></strong> binds a constant, a value of the translation
+(<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a>); the block's rules for names hold for it.</li>
 <li>A binding takes its <strong>type</strong> from what it writes, <code>var n: int;</code>, or from its initializer,
 <code>let n = 1;</code> (03 T8). One with neither, <code>var x;</code>, and one whose initializer fixes no type on
 its own — <code>null</code>, <code>[]</code> — are refused (<code>LYR-SEM0010</code>): <code>let y: ?string = null;</code> is the form.

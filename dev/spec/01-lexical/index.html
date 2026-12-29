@@ -81,7 +81,8 @@ and read as that name, so nothing further is reported about it.</li>
 <code>opaque</code> before <code>type</code> (and refused there, <a href="../../spec/03-types/#10-aliases">03 §10</a>), <code>throws</code> after a
 signature, <code>extern</code> before its ABI string, <code>sealed</code> before <code>interface</code>, <code>by</code> in a conformance
 list, <code>with</code> after an expression, <code>loop</code> before its <code>{</code> (<a href="../../spec/07-statements/#1-loop-and-the-jumps">07 §1</a>),
-and <code>using</code> before <code>let</code> or <code>var</code> (<a href="../../spec/06-errors/#7-closing-using">06 §7</a>).</li>
+and <code>using</code> before <code>let</code> or <code>var</code> (<a href="../../spec/06-errors/#7-closing-using">06 §7</a>), and <code>const</code> before the name of
+a constant (<a href="../../spec/11-metaprogramming/#21-const">11 §2.1</a>).</li>
 <li><code>module</code> and <code>params</code> are names (08 Y1: they were Lyric 4's words). At their old places —
 <code>module a.b;</code> at the start of a file, <code>params xs: T[]</code> in a list of parameters — they are read
 as they were, to be refused with what replaced them (<code>module;</code> alone is Lyric 5's header,

@@ -2334,6 +2334,34 @@ code is no longer reported, and its number is not given again.</p>
 <td>a force-unwrap of a value that is never null</td>
 <td>A <code>!</code> stands on a value that is never <code>null</code> — a name proven present, or a value whose type is not optional — so it does nothing: the expression is the value.</td>
 </tr>
+<tr>
+<td>LYR-SEM0241</td>
+<td>E</td>
+<td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
+<td>a constant that reads a binding the program sets</td>
+<td>The value of a <code>const</code> names a <code>let</code>, a <code>var</code> or a <code>static let</code>, which is set when the program starts.</td>
+</tr>
+<tr>
+<td>LYR-SEM0242</td>
+<td>E</td>
+<td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
+<td>a constant that depends on itself</td>
+<td>The value of a <code>const</code> needs that same constant, directly or through other constants and functions.</td>
+</tr>
+<tr>
+<td>LYR-SEM0243</td>
+<td>E</td>
+<td><a href="../../spec/11-metaprogramming/">11-metaprogramming</a></td>
+<td>a constant without a value</td>
+<td>A <code>const</code> has no initializer.</td>
+</tr>
+<tr>
+<td>LYR-SEM0244</td>
+<td>E</td>
+<td><a href="../../spec/03-types/">03-types</a></td>
+<td>a length that is no constant number</td>
+<td>The length in 'T[N]' is a number or a 'const' whose value is a positive number.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="a5-mac--macros">A.5 MAC — Macros<a class="heading-anchor" href="#a5-mac--macros" aria-label="Link to this section">#</a></h2>

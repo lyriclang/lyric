@@ -78,6 +78,8 @@ program. Any ordinary pure function can run at compile time:</p>
     println(table[<span class="num">7</span>]);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>49</code></pre>
+<p>A value computed once and used by name is better written as a
+<a href="../../book/values-and-types/#const"><code>const</code></a>, which needs no <code>comptime</code>.</p>
 <p>For multi-step setup with temporary locals, use a block: <code>comptime { ... }</code>, whose trailing
 expression is the result:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
