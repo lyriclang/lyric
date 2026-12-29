@@ -396,11 +396,14 @@ public class VendorTests
 public class SourceTreeLoadOnAFullPoolTests
 {
     /// <summary>
-    /// A tree's URL is loaded by a build that waits for it, so the load connects and reads on that
-    /// thread: on a busy pool a load that awaited inside waited for a pool thread to come free.
+    /// A tree's URL is loaded in a process whose pool is busy, and the load comes through with its
+    /// answer. It does not check that the load connects and reads on the calling thread, and how long
+    /// it takes is not bounded: the handler makes each new connection on a pool thread (see
+    /// <see cref="ToolchainFetch.Client"/>), so this load waits for the pool to grow as one that
+    /// awaited inside did, and no bound told the two apart.
     /// </summary>
     [Fact]
-    public void A_busy_thread_pool_does_not_hold_the_load()
+    public void A_busy_thread_pool_does_not_fail_the_load()
     {
         using var server = new ToolchainFixture.MirrorServer();
         // Not disposed: blocked work the pool has not started yet waits on it after the test returns.
@@ -410,12 +413,10 @@ public class SourceTreeLoadOnAFullPoolTests
             ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(), null);
         try
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             // a file the server lacks: one request and its answer, nothing kept
             var e = Assert.Throws<ManifestException>(() => SourceTrees.Hash($"{server.Address}/nothing-here", offline: false, "lyric.json"));
-            clock.Stop();
+            Assert.Equal("LYR-PKG0007", e.Code);
             Assert.Contains("the server answers 404", e.Message);
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the load took {clock.Elapsed}");
         }
         finally
         {
