@@ -72,6 +72,21 @@ import std.core { Closeable, sizeOf, alignOf };
 import std.ffi { Ptr, copyBytes };
 import std.task { atomicLoad, atomicStore, atomicCompareAndSet, atomicFetchAndAdd };
 
+// The memory of `count` values of `T`, for a new owner.
+fn block<T>(count: int): uint {
+    let at = lyr_raw_alloc(count, sizeOf<T>() as uint);
+    // Never runs: a negative `count` panics above. It is here because the compiler refuses a `T`
+    // that holds a reference where a value of it is moved through raw memory — without it an owner
+    // of `string` would be refused at its first access instead of where it is asked for. It goes
+    // once a bound on `T` says the same.
+    if (count < 0) {
+        unsafe {
+            let _ = Ptr<T>.fromAddress(at)[0];
+        }
+    }
+    return at;
+}
+
 // The `state` of an owner is the number of open loans where it is not negative.
 let changing: int = -1;
 let closed: int = -2;
@@ -125,7 +140,7 @@ pub class RawArray<T> :: Closeable & IndexSet<int> & Length {
     /// # Panics
     /// Where `length` is negative, and where C's heap has no memory left.
     pub static fn new(length: int): RawArray<T> {
-        return RawArray<T> { base = lyr_raw_alloc(length, sizeOf<T>() as uint), count = length };
+        return RawArray<T> { base = block<T>(length), count = length };
     }
 
     /// Returns the number of elements; 0 once it is closed.
@@ -289,7 +304,7 @@ pub class RawList<T> :: Closeable & IndexSet<int> & Length {
     /// # Panics
     /// Where C's heap has no memory left.
     pub static fn new(): RawList<T> {
-        return RawList<T> { base = lyr_raw_alloc(8, sizeOf<T>() as uint), room = 8 };
+        return RawList<T> { base = block<T>(8), room = 8 };
     }
 
     /// Returns the number of elements; 0 once it is closed.

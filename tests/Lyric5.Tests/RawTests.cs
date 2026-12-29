@@ -188,5 +188,38 @@ public class RawTests
         block.Insts[at + 1] = new Call(null, new FunctionId(0), [], mark.Span);
         Assert.Contains(IrVerifier.Verify(module), f => f.Contains("may stop", StringComparison.Ordinal));
     }
+
+    // What another thread may still be reading is not given back under it. One thread and an
+    // address held in a local stand in for the reader that lost the race: the list moves on, blocks
+    // of the old one's size are taken and written, and the address still reads the old value.
+    [Theory]
+    [InlineData("immix")]
+    [InlineData("boehm")]
+    public void A_block_let_go_of_stays_while_an_address_points_into_it(string gc)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.raw { RawArray, RawList };
+            fn main(): void {
+                let l = RawList<int>.new();
+                for (_ in 0..8) {
+                    l.push(7);
+                }
+                let old = l.asPtr();
+                l.push(7);
+                for (_ in 0..200) {
+                    let filler = RawArray<int>.new(8);
+                    filler.set(0, 99);
+                    filler.close();
+                }
+                unsafe {
+                    println(old[0]);
+                }
+                l.close();
+            }
+
+            """));
+        Assert.Equal("7\n", BuildAndRun(dir, "app", "build", "-C", dir, "--gc", gc));
+    }
 }
 
