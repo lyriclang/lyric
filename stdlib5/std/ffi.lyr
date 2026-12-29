@@ -69,7 +69,10 @@ pub struct Ptr<T> {
 
     /// Constructs a pointer from a raw `uint` address. Unsafe: the address must be non-null and
     /// point to valid memory for `T`.
-    pub static fn fromAddress(address: uint): Ptr<T> {
+    ///
+    /// `inline`, because std.raw reads an element between a check and no call: a thread must not
+    /// be able to stop for the collector there, and a call may stop at the callee's entry.
+    pub static inline fn fromAddress(address: uint): Ptr<T> {
         return Ptr<T> { raw = address };
     }
 

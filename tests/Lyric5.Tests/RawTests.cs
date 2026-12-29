@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using static Lyric5.Tests.PackageFixture;
 
 namespace Lyric5.Tests;
@@ -80,4 +81,62 @@ public class RawTests
             let k = Keep { };
             l.update(0) { &n => k.f = () => n; };
             """));
+
+    // A get and a set take no loan: what another thread lets go of is freed once every thread has
+    // stopped for the collector. That holds only while a thread cannot stop between the check of
+    // the length and the access, so the C of such a function must have no poll and no call after
+    // its entry — a call may stop at the callee's entry — but the panic that does not return.
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void Nothing_stops_between_the_check_and_the_access(string profile)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.raw { Arena, ArenaArray, RawArray, RawList };
+            struct P { x: int, y: int }
+            @NoInline
+            fn probeList(a: RawList<P>): void { let p = a.get(1); a.set(0, p); }
+            @NoInline
+            fn probeArray(a: RawArray<P>): void { let p = a.get(1); a.set(0, p); }
+            @NoInline
+            fn probeArena(a: ArenaArray<P>): void { let p = a.get(1); a.set(0, p); }
+            fn main(): void {
+                using let l = RawList<P>.new();
+                l.push(P { x = 1, y = 2 });
+                l.push(P { x = 3, y = 4 });
+                probeList(l);
+                using let r = RawArray<P>.new(2);
+                probeArray(r);
+                using let arena = Arena.new();
+                probeArena(arena.array<P>(2));
+            }
+
+            """));
+        var (exit, _, error) = Run("build", "-C", dir, "--profile", profile);
+        Assert.True(exit == 0, error);
+
+        var bodies = new Dictionary<string, string>();
+        foreach (var unit in Directory.GetFiles(Path.Combine(dir, "out", "cache", "units"), "*.c"))
+        {
+            var text = File.ReadAllText(unit).Replace("\r\n", "\n");
+            foreach (Match m in Regex.Matches(text, @"^[^\n;]*\blyr__\w*_(probe[A-Z][a-z]+)\([^\n;]*\{\n(.*?)^\}", RegexOptions.Multiline | RegexOptions.Singleline))
+                bodies[m.Groups[1].Value] = Regex.Replace(m.Groups[2].Value, @"^#line.*\n", "", RegexOptions.Multiline);
+        }
+        Assert.Equal(["probeArena", "probeArray", "probeList"], bodies.Keys.Order(StringComparer.Ordinal));
+
+        foreach (var (name, body) in bodies)
+        {
+            var start = body.IndexOf("bb0:", StringComparison.Ordinal);
+            Assert.True(start >= 0, name);
+            var code = body[start..];
+            Assert.Contains("LYR_ATOMIC_LOAD(", code);
+            var others = Regex.Matches(code, @"\b([A-Za-z_]\w*)\(")
+                .Select(m => m.Groups[1].Value)
+                .Where(called => !Regex.IsMatch(called,
+                    "^(if|switch|sizeof|memcpy|INT64_C|UINT64_C|LYR_ATOMIC_LOAD|LYR_UNREACHABLE|LYR_UNLIKELY|LYR_LIKELY|LYR_CHECKED_\\w+|LYR_WRAP_\\w+|lyr__std_raw_(outOfRange|stale)\\w*)$"))
+                .Distinct()
+                .ToList();
+            Assert.True(others.Count == 0, $"{name} ({profile}) may stop in: {string.Join(", ", others)}");
+        }
+    }
 }
