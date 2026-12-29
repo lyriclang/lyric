@@ -113,7 +113,7 @@ public static class Pipeline
 
     private static ScriptSource SourceOf(Project project) =>
         project.EntryText is { } text
-            ? ScriptSource.FromText(project.Module, text)
+            ? ScriptSource.FromText(project.Module, text, project.EntryPath)
             : ScriptSource.FromDisk(project.Source, project.Module);
 
     private static CompilerOptions OptionsFor(Project project, BuildProfile? profile, Target? target)
@@ -313,8 +313,6 @@ public static class Pipeline
         List<string> sources;
         string hdrDir;
         var shownMap = new Dictionary<string, string>(StringComparer.Ordinal);
-        // the front end's answer where it ran: a failed link points at the declarations it read
-        CompileResult? compiled = null;
         if (File.Exists(manifest))
         {
             DiagnosticStore.Replay(said, error);
@@ -331,54 +329,10 @@ public static class Pipeline
         {
             BuildStatus.Say("Compiling", Described(project));
             SayPackages(project, request.ToolchainVersion);
-            var result = CompileSaying(project, error, request.Profile, request.Target);
-            if (result is null) return (1, null);
-            compiled = result;
-            var read = result.Embedded.Select(file => $"{FileKey(file)} {file}").ToList();
-            var paths = new List<string>();
-            using (var emitting = BuildStatus.Begin("Emitting", "the C"))
-            {
-                var units = CEmitter.EmitUnits(result.Ir!, result.Sources, StdlibRoot,
-                    request.Profile.OverflowChecks, request.Profile.Opt >= 1, partBudget: PartBudget);
-                hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, units.HeaderText)));
-                WriteOnce(Path.Combine(hdrDir, "prog.h"), units.HeaderText);
-
-                var entryPath = Path.Combine(cacheDir, "units", $"entry-{Key(Placeless(project, units.EntryText))}.c");
-                WriteOnce(entryPath, units.EntryText);
-                paths.Add(entryPath);
-                shownMap[entryPath] = project.BinaryName;
-
-                foreach (var mod in units.Modules)
-                {
-                    var modPath = Path.Combine(cacheDir, "units", $"mod-{Key(Placeless(project, mod.Text))}.c");
-                    WriteOnce(modPath, mod.Text);
-                    paths.Add(modPath);
-                    shownMap[modPath] = $"{project.BinaryName} ({mod.Module})";
-                }
-
-                foreach (var inst in units.Instances)
-                {
-                    var instPath = Path.Combine(cacheDir, "units", $"inst-{Key(Placeless(project, inst.Text))}.c");
-                    WriteOnce(instPath, inst.Text);
-                    paths.Add(instPath);
-                    shownMap[instPath] = $"{project.BinaryName} (a generic instance)";
-                }
-
-                emitting.What = paths.Count == 1 ? "1 C unit" : $"{paths.Count} C units";
-            }
-            WriteOnce(names, string.Concat(CEmitter.DebugNames(result.Ir!, result.Sources).Select(line => line + "\n")));
-            if (project.Library is not null && RuntimeArchive.SourceRoot() is { } api)
-                WriteOnce(header, CEmitter.Header(result.Ir!, project.Name,
-                    File.ReadAllText(Path.Combine(RuntimeLayout.IncludeDir(api), "lyric.h"))));
-            if (read.Count > 0) File.WriteAllLines(embeds, read);
-            else File.Delete(embeds);
-            WriteOnce(hdrRecord, hdrDir + "\n");
-            WriteOnce(shownRecord, string.Concat(shownMap.Select(kv => $"{kv.Key}\t{kv.Value}\n")));
-            // findings that cannot be read back — in a synthesized file — leave the units unlisted:
-            // the next build runs the front end again and says them itself
-            if (DiagnosticStore.Save(said, result.Sources, result.Diagnostics.Diagnostics))
-                WriteOnce(manifest, string.Join("\n", paths) + "\n");
-            sources = paths;
+            if (EmitC(request, error, cacheDir, manifest, shownMap) is not { } emitted) return (1, null);
+            (sources, hdrDir) = emitted;
+            // the program and its C are garbage now, and what follows takes long
+            FrontEndMemory.Release();
         }
 
         LinkSite? site = null;
@@ -515,10 +469,88 @@ public static class Pipeline
             // a link whose failure the build can read is said as its findings; the rest as it is
             if (failure.LinkerOutput is { } linker && site is not null)
                 LinkReport.Say(linker, failure.Message, request.Target, site,
-                    () => compiled ?? Compile(project, TextWriter.Null, request.Profile, request.Target), error);
+                    () => Compile(project, TextWriter.Null, request.Profile, request.Target), error);
             else Say.Error(error, "LYR-BLD0001", failure.Message);
             return (2, null);
         }
+    }
+
+    /// <summary>The front end over <paramref name="request"/>'s program and its C, written into the
+    /// cache with what stands beside the units (<paramref name="manifest"/>): the units' paths and
+    /// the header's directory, <c>null</c> for a program the compiler refuses. A method of its own,
+    /// so that nothing of the front end is reachable from <see cref="Build"/> once it has returned.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (List<string> Sources, string HdrDir)? EmitC(BuildRequest request, TextWriter error, string cacheDir, string manifest,
+        Dictionary<string, string> shownMap)
+    {
+        var project = request.Project;
+        var embeds = manifest + ".embeds";
+        var hdrRecord = manifest + ".hdr";
+        var shownRecord = manifest + ".shown";
+        var said = manifest + ".said";
+        var names = manifest + ".names";
+        var header = manifest + ".h";
+        string hdrDir;
+        var result = CompileSaying(project, error, request.Profile, request.Target);
+        if (result is null) return null;
+        FrontEndMemory.Watch.Value?.Held(result);
+        FrontEndMemory.Watch.Value?.Held(result.Ir!);
+        FrontEndMemory.Watch.Value?.Held(result.Sources);
+        var read = result.Embedded.Select(file => $"{FileKey(file)} {file}").ToList();
+        var paths = new List<string>();
+        using (var emitting = BuildStatus.Begin("Emitting", "the C"))
+        {
+            // each unit is written as it comes and let go: the C of a large program is several
+            // times the program it was written from
+            var modules = new List<(CEmitter.Piece Piece, string Path)>();
+            var instances = new List<string>();
+            var entryPath = "";
+            hdrDir = "";
+            foreach (var piece in CEmitter.Pieces(result.Ir!, result.Sources, StdlibRoot,
+                request.Profile.OverflowChecks, request.Profile.Opt >= 1, partBudget: PartBudget))
+            {
+                if (piece.Kind == CEmitter.PieceKind.Header)
+                {
+                    hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, piece.Text)));
+                    WriteOnce(Path.Combine(hdrDir, "prog.h"), piece.Text);
+                    continue;
+                }
+                var prefix = piece.Kind switch { CEmitter.PieceKind.Entry => "entry", CEmitter.PieceKind.Module => "mod", _ => "inst" };
+                var path = Path.Combine(cacheDir, "units", $"{prefix}-{Key(Placeless(project, piece.Text))}.c");
+                WriteOnce(path, piece.Text);
+                if (piece.Kind == CEmitter.PieceKind.Entry) entryPath = path;
+                else if (piece.Kind == CEmitter.PieceKind.Module) modules.Add((piece with { Text = "" }, path));
+                else instances.Add(path);
+            }
+
+            paths.Add(entryPath);
+            shownMap[entryPath] = project.BinaryName;
+            foreach (var (module, path) in modules.OrderBy(m => m.Piece.Order, CEmitter.ModuleOrder))
+            {
+                paths.Add(path);
+                shownMap[path] = $"{project.BinaryName} ({module.Name})";
+            }
+            foreach (var path in instances)
+            {
+                paths.Add(path);
+                shownMap[path] = $"{project.BinaryName} (a generic instance)";
+            }
+
+            emitting.What = paths.Count == 1 ? "1 C unit" : $"{paths.Count} C units";
+        }
+        WriteOnce(names, string.Concat(CEmitter.DebugNames(result.Ir!, result.Sources).Select(line => line + "\n")));
+        if (project.Library is not null && RuntimeArchive.SourceRoot() is { } api)
+            WriteOnce(header, CEmitter.Header(result.Ir!, project.Name,
+                File.ReadAllText(Path.Combine(RuntimeLayout.IncludeDir(api), "lyric.h"))));
+        if (read.Count > 0) File.WriteAllLines(embeds, read);
+        else File.Delete(embeds);
+        WriteOnce(hdrRecord, hdrDir + "\n");
+        WriteOnce(shownRecord, string.Concat(shownMap.Select(kv => $"{kv.Key}\t{kv.Value}\n")));
+        // findings that cannot be read back — in a synthesized file — leave the units unlisted:
+        // the next build runs the front end again and says them itself
+        if (DiagnosticStore.Save(said, result.Sources, result.Diagnostics.Diagnostics))
+            WriteOnce(manifest, string.Join("\n", paths) + "\n");
+        return (paths, hdrDir);
     }
 
     /// <summary>What a library's units are compiled with, the runtime's among them: code that may be

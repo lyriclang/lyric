@@ -1165,6 +1165,11 @@ public static class ModuleLowerer
         var interfaces = interned.Where(t => t.Symbol.Kind == TypeSymbolKind.Interface).ToList();
         if (interfaces.Count == 0 && typeTable.FixedInterfaces.Count == 0) return impls;
 
+        // The types a value of is made into an interface value: only theirs are dispatched through.
+        // Every table of such a type is built, not the one of the interface alone — the pruning keeps
+        // them all, and an upcast or a type test reaches them.
+        var held = typeTable.Lifted.Select(l => l.Concrete).ToHashSet();
+
         foreach (var (type, typeId) in interned
                      .Where(t => t.Symbol.Kind is TypeSymbolKind.Class or TypeSymbolKind.Struct
                                  or TypeSymbolKind.Enum)
@@ -1187,6 +1192,9 @@ public static class ModuleLowerer
                 // 'Any' is conformed to by every struct, class and enum, undeclared:
                 // its row is the descriptor alone.
                 var isAny = ReferenceEquals(iface, compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any"));
+                // A table with methods asks for their instances: one nothing dispatches through
+                // would ask for what no code calls. 'Any' and a table without a method ask for none.
+                if (!isAny && !held.Contains(typeId) && typeTable.MethodSlotsOf(ifaceId).Length > 0) continue;
                 LyrType reached = ofInstance is not null ? ofInstance : new NamedRef(type);
                 var ifaceInstance = typeTable.InstanceOf(ifaceId);
                 if (!isAny && !Conformance.Implements(type, iface, binding) && viaExtension.Count == 0)
@@ -1218,9 +1226,22 @@ public static class ModuleLowerer
                 if (sites.Count > 1)
                 {
                     var span = type.Declaration?.Span ?? default;
-                    var exact = sites
-                        .Where(site => typeTable.InterfaceOf(site.Node, span).Type == ifaceId)
-                        .ToList();
+                    // Of a generic type's instance, a list names the parameters of where it
+                    // stands, the declaration's or its block's: 'Add<W<T>>' is read at the instance.
+                    bool IsThisRow(ConformanceSite site)
+                    {
+                        if (ofInstance is null) return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                        var names = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = ofInstance };
+                        if (site.Block is not { } block)
+                            for (var g = 0; g < Math.Min(type.Generics.Length, ofInstance.Arguments.Length); g++)
+                                names[type.Generics[g].Name] = ofInstance.Arguments[g];
+                        else if (types.BlockBinding?.Invoke(block, ofInstance, null) is { } bound)
+                            foreach (var (parameter, argument) in bound.Subst) names[parameter.Name] = argument;
+                        else if (block.Generics.Length > 0) return false; // no block of this instance
+                        using var scope = typeTable.PushSubstitution(names);
+                        return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                    }
+                    var exact = sites.Where(IsThisRow).ToList();
 
                     // Nothing matched exactly: the conformance is reached through a parent, where
                     // the instance stands on the child. Left to the chain, as before.
@@ -1605,6 +1626,8 @@ public static class ModuleLowerer
                 IrEnumType e => e.Type,
                 _ => throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable, $"'{type.Name}' delegates '{iface.Name}' to '{field}', whose type cannot carry an interface value", type.Declaration?.Span ?? default),
             };
+            // the field's value is dispatched through here: its table is wanted
+            typeTable.MarkLifted(concrete, ifaceId);
             foreach (var row in rows)
                 if (row.Type == concrete && row.Interface == ifaceId && slot < row.Methods.Length)
                 {

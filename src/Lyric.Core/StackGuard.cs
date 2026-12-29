@@ -99,6 +99,14 @@ public static class CompilerPosition
         _at = default;
     }
 
+    /// <summary><see cref="End"/>, and the sources are let go too: a build gives back what the
+    /// front end held before it runs the C compiler.</summary>
+    public static void Forget()
+    {
+        End();
+        _sources = null;
+    }
+
     /// <summary>"checking 'total' at src/main.lyr:5:1" — or <c>null</c> before the first
     /// declaration, or where the place cannot be read back.</summary>
     public static string? Describe()

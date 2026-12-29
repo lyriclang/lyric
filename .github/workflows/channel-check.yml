@@ -12,6 +12,11 @@ on:
       version:
         required: true
         type: string
+      macos:
+        description: The Mac's archive as well. The dev channel leaves it to the nightly run, so that no Mac holds back what Windows and Linux have.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -23,10 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { rid: linux-x64, os: ubuntu-latest }
-          - { rid: win-x64,   os: windows-latest }
-          - { rid: osx-arm64, os: macos-latest }
+        include: >-
+          ${{ fromJSON(inputs.macos
+          && '[{"rid": "linux-x64", "os": "ubuntu-latest"}, {"rid": "win-x64", "os": "windows-latest"}, {"rid": "osx-arm64", "os": "macos-latest"}]'
+          || '[{"rid": "linux-x64", "os": "ubuntu-latest"}, {"rid": "win-x64", "os": "windows-latest"}]') }}
 
     steps:
       - name: This target's archive
@@ -100,8 +105,24 @@ jobs:
             [ "$out" = "lyric $VERSION" ]
           }
 
-          block github.com objects.githubusercontent.com release-assets.githubusercontent.com
-          from mirror
+          # A mirror that cannot be reached at all (curl's 6, 7 and 28: no such name, no connection, no
+          # connection in time) is said and left out: GitHub carries the channel alone then. One that
+          # answers, badly or not, is held to what it serves: a 404, a 500 or a certificate gone bad fails.
+          code=0
+          curl -fsS --connect-timeout 20 --max-time 300 -o /dev/null "https://dl.lyriclang.de/$CHANNEL.json" || code=$?
+          case "$code" in
+            0)
+              block github.com objects.githubusercontent.com release-assets.githubusercontent.com
+              from mirror
+              ;;
+            6 | 7 | 28)
+              echo "::warning::the mirror cannot be reached: the channel is checked from GitHub alone"
+              ;;
+            *)
+              echo "::error::the mirror answers wrongly (curl exit $code)"
+              exit 1
+              ;;
+          esac
 
           block dl.lyriclang.de
           from github

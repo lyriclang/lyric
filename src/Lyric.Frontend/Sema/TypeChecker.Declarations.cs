@@ -648,8 +648,8 @@ public sealed partial class TypeChecker
             if (!isCached)
             {
                 foreach (var (priorSite, priorTarget, priorInstance, priorIface, priorAt, _) in seen)
-                    if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
-                        && TypeFacts.Overlaps(priorIface, ifaceInstance))
+                    if (priorSite != site && ReferenceEquals(priorTarget, target)
+                        && TypeFacts.CanMeet((priorInstance, instance), (priorIface, ifaceInstance)))
                     {
                         _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, NodeSpan(node),
                             $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization")

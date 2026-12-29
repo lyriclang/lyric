@@ -252,6 +252,66 @@ public static class TypeFacts
         return LyrType.Equal(a, b);
     }
 
+    /// <summary>
+    /// Whether one assignment of the type parameters makes every pair equal: unification, a
+    /// parameter binding the same type wherever it stands and none bound to a type that holds it —
+    /// <c>T</c> never is <c>W&lt;T&gt;</c>. A shape it does not look into meets only its equal.
+    /// </summary>
+    public static bool CanMeet(params (LyrType A, LyrType B)[] pairs)
+    {
+        var bound = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        return pairs.All(p => Unify(p.A, p.B, bound));
+    }
+
+    private static bool Unify(LyrType a, LyrType b, Dictionary<GenericParamSymbol, LyrType> bound)
+    {
+        while (a is TypeParamType ta && bound.TryGetValue(ta.Param, out var at)) a = at;
+        while (b is TypeParamType tb && bound.TryGetValue(tb.Param, out var bt)) b = bt;
+        if (a is TypeParamType x)
+        {
+            if (b is TypeParamType y && ReferenceEquals(x.Param, y.Param)) return true;
+            if (Holds(b, x.Param, bound)) return false;
+            bound[x.Param] = b;
+            return true;
+        }
+        if (b is TypeParamType) return Unify(b, a, bound);
+        bool All(IEnumerable<LyrType> first, IEnumerable<LyrType> second) =>
+            first.Zip(second).All(p => Unify(p.First, p.Second, bound));
+        return (a, b) switch
+        {
+            (GenericInstance g, GenericInstance h) => ReferenceEquals(g.Definition, h.Definition)
+                && g.Arguments.Length == h.Arguments.Length && All(g.Arguments, h.Arguments),
+            (ArrayOf g, ArrayOf h) => Unify(g.Element, h.Element, bound),
+            (SliceOf g, SliceOf h) => Unify(g.Element, h.Element, bound),
+            (InlineArrayOf g, InlineArrayOf h) => g.Length == h.Length && Unify(g.Element, h.Element, bound),
+            (Optional g, Optional h) => Unify(g.Inner, h.Inner, bound),
+            (TupleOf g, TupleOf h) => g.Elements.Length == h.Elements.Length && All(g.Elements, h.Elements),
+            (FnType g, FnType h) => g.Parameters.Length == h.Parameters.Length && g.Throws.Length == h.Throws.Length
+                && All(g.Parameters, h.Parameters) && Unify(g.Return, h.Return, bound),
+            (CoroutineOf g, CoroutineOf h) => Unify(g.Yield, h.Yield, bound) && Unify(g.Result, h.Result, bound),
+            _ => LyrType.Equal(a, b),
+        };
+    }
+
+    private static bool Holds(LyrType type, GenericParamSymbol param, Dictionary<GenericParamSymbol, LyrType> bound)
+    {
+        if (type is TypeParamType p)
+            return ReferenceEquals(p.Param, param) || bound.TryGetValue(p.Param, out var through) && Holds(through, param, bound);
+        bool Any(IEnumerable<LyrType> parts) => parts.Any(t => Holds(t, param, bound));
+        return type switch
+        {
+            GenericInstance g => Any(g.Arguments),
+            ArrayOf a => Holds(a.Element, param, bound),
+            SliceOf s => Holds(s.Element, param, bound),
+            InlineArrayOf i => Holds(i.Element, param, bound),
+            Optional o => Holds(o.Inner, param, bound),
+            TupleOf t => Any(t.Elements),
+            FnType f => Any(f.Parameters) || Holds(f.Return, param, bound),
+            CoroutineOf c => Holds(c.Yield, param, bound) || Holds(c.Result, param, bound),
+            _ => false,
+        };
+    }
+
     /// <summary>Would this type, written bare before a suffix — '[]', '[3]' — take the suffix
     /// for itself? An optional, a function type, and whatever ends in a set.</summary>
     private static bool TakesTheSuffix(LyrType type) => type is Optional or FnType || EndsInASet(type);
