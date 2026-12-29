@@ -261,7 +261,7 @@ public static class ModuleFingerprint
                 {
                     // a private field is written too: it is layout, and decides what the type holds
                     case FieldDecl f when Has(FingerprintFactors.Fields):
-                        Line($"{at}  field {Vis(f.Visibility)}{(f.IsVar ? "var " : "")}{f.Name}: {Type(f.Type)}{(f.BitLow is { } low ? " at " + Structure(low) : "")}{(f.BitHigh is { } high ? "..=" + Structure(high) : "")}{(f.Default is { } d ? " = " + Structure(d) : "")}");
+                        Line($"{at}  field {Vis(f.Visibility)}{(f.IsVar ? "var " : "")}{f.Name}: {Type(f.Type)}{(f.BitLow is { } low ? " at " + Structure(low) : "")}{(f.BitHigh is { } high ? "..=" + Structure(high) : "")}{(f.Default is { } d ? " = " + Structure(d) : "")}{(f.Recovered ? " recovered" : "")}");
                         if (Has(FingerprintFactors.Generics)) Attributes(f.Attributes, at + "    ");
                         break;
                     case FunctionDecl fn when Seen(fn.Visibility) && Has(FingerprintFactors.Functions):
@@ -306,7 +306,7 @@ public static class ModuleFingerprint
                     Line($"{at}  variant {v.Name}"
                          + (v.TupleFields is { } tf ? "(" + string.Join(", ", tf.Select(Type)) + ")" : "")
                          + (v.StructFields is { } sf ? " {" + string.Join(", ", sf.Select(f => string.Concat(f.Attributes.Select(a => AttributeText(a) + " ")) + (f.IsVar ? "var " : "") + f.Name + ": " + Type(f.Type)
-                             + (f.Default is { } fd ? " = " + Structure(fd) : ""))) + "}" : "")
+                             + (f.Default is { } fd ? " = " + Structure(fd) : "") + (f.Recovered ? " recovered" : ""))) + "}" : "")
                          + (v.Value is { } value ? " = " + Structure(value) : ""));
                     if (Has(FingerprintFactors.Generics)) Attributes(v.Attributes, at + "    ");
                 }
