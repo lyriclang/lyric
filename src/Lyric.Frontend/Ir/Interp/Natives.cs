@@ -335,6 +335,31 @@ public sealed class Natives(Interpreter interpreter)
             var all = narrow ? 0xFFFF_FFFFUL : ulong.MaxValue;
             return Value.Uint((key & sign) != 0 ? ~key & all : key | sign);
         },
+        // The floating-point operations (numeric.h). A float32 goes through double as the C does,
+        // and min, max and a NaN from fma are the quiet NaN.
+        ["std.core.floatMin"] = (a, t, _) => Extreme(K(t[0]), a[0], a[1], least: true),
+        ["std.core.floatMax"] = (a, t, _) => Extreme(K(t[0]), a[0], a[1], least: false),
+        ["std.core.floatFma"] = (a, t, _) =>
+        {
+            if (K(t[0]) == IrScalar.F32)
+            {
+                var narrow = MathF.FusedMultiplyAdd(a[0].AsSingle, a[1].AsSingle, a[2].AsSingle);
+                return float.IsNaN(narrow) ? QuietNaN(IrScalar.F32) : Value.Single(narrow);
+            }
+            var wide = Math.FusedMultiplyAdd(a[0].AsDouble, a[1].AsDouble, a[2].AsDouble);
+            return double.IsNaN(wide) ? QuietNaN(IrScalar.F64) : Value.Double(wide);
+        },
+        ["std.core.floatAbs"] = (a, t, _) =>
+        {
+            if (K(t[0]) == IrScalar.F32)
+                return float.IsNaN(a[0].AsSingle) ? a[0] : Value.Single(MathF.Abs(a[0].AsSingle));
+            return double.IsNaN(a[0].AsDouble) ? a[0] : Value.Double(Math.Abs(a[0].AsDouble));
+        },
+        ["std.core.floatSqrt"] = (a, t, _) => ByDouble(K(t[0]), a[0], Sqrt),
+        ["std.core.floatFloor"] = (a, t, _) => ByDouble(K(t[0]), a[0], Math.Floor),
+        ["std.core.floatCeil"] = (a, t, _) => ByDouble(K(t[0]), a[0], Math.Ceiling),
+        ["std.core.floatRound"] = (a, t, _) => ByDouble(K(t[0]), a[0], HalfAway),
+        ["std.core.floatTrunc"] = (a, t, _) => ByDouble(K(t[0]), a[0], Math.Truncate),
         // An object's address at run time; at compile time a number per object, in the order asked —
         // the same each run, which an address is not.
         ["std.core.identityOf"] = (a, _, _) => Value.Int(_identities.GetValue(a[0].Ref!, _ => new StrongBox<long>(_nextIdentity++)).Value!),
@@ -385,14 +410,7 @@ public sealed class Natives(Interpreter interpreter)
         ["C:lyr_tanh"] = (a, _, _) => Value.Double(Libm.Tanh(a[0].AsDouble)),
         ["C:lyr_cbrt"] = (a, _, _) => Value.Double(Libm.Cbrt(a[0].AsDouble)),
         ["C:lyr_hypot"] = (a, _, _) => Value.Double(Libm.Hypot(a[0].AsDouble, a[1].AsDouble)),
-        ["C:round"] = (a, _, _) =>
-        {
-            // a half away from zero: the part after the point is exact below 2^52, and above
-            // every double is whole; -0.3 stays -0.0, NaN and the infinities stay
-            var x = a[0].AsDouble;
-            var whole = Math.Truncate(x);
-            return Value.Double(Math.Abs(x - whole) >= 0.5 ? whole + Math.CopySign(1.0, x) : whole);
-        },
+        ["C:round"] = (a, _, _) => Value.Double(HalfAway(a[0].AsDouble)),
 
         // --- std.hash's key: drawn from the system per process at run time, fixed at compile
         // time — a Map walked in a 'comptime' site walks the same way in every build.
@@ -431,6 +449,37 @@ public sealed class Natives(Interpreter interpreter)
             return old;
         },
     };
+
+    private static Value QuietNaN(IrScalar k) =>
+        k == IrScalar.F32 ? new Value(0x7FC0_0000UL, null) : new Value(0x7FF8_0000_0000_0000UL, null);
+
+    private static Value Extreme(IrScalar k, Value a, Value b, bool least)
+    {
+        double x = k == IrScalar.F32 ? a.AsSingle : a.AsDouble;
+        double y = k == IrScalar.F32 ? b.AsSingle : b.AsDouble;
+        if (double.IsNaN(x) || double.IsNaN(y)) return QuietNaN(k);
+        if (x < y) return least ? a : b;
+        if (y < x) return least ? b : a;
+        // equal: the bits differ only between -0.0 and 0.0
+        return new Value(least ? a.Bits | b.Bits : a.Bits & b.Bits, null);
+    }
+
+    private static Value ByDouble(IrScalar k, Value x, Func<double, double> operation) =>
+        k == IrScalar.F32 ? Value.Single((float)operation(x.AsSingle)) : Value.Double(operation(x.AsDouble));
+
+    /// <summary>The square root; below zero the NaN the target's processor makes, which x86 gives
+    /// with the sign set and AArch64 without.</summary>
+    private double Sqrt(double x) =>
+        x < 0 ? BitConverter.UInt64BitsToDouble(Facts.Arch == 2 ? 0x7FF8_0000_0000_0000UL : 0xFFF8_0000_0000_0000UL)
+            : Math.Sqrt(x);
+
+    /// <summary>C's <c>round</c>, a half away from zero: the part after the point is exact below
+    /// 2^52, and above every double is whole; -0.3 stays -0.0, NaN and the infinities stay.</summary>
+    private static double HalfAway(double x)
+    {
+        var whole = Math.Truncate(x);
+        return Math.Abs(x - whole) >= 0.5 ? whole + Math.CopySign(1.0, x) : whole;
+    }
 
     private static ulong Masked(ulong bits, int width) => width == 64 ? bits : bits & ((1UL << width) - 1);
 
