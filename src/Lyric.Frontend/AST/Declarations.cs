@@ -167,6 +167,10 @@ public sealed record Param(bool IsParams, string Name, TypeNode Type, Expr? Defa
     /// caller, which the function reads and writes, not a value.</summary>
     public bool IsPlace { get; init; }
 
+    /// <summary><c>keep x: T</c>: the function may keep the view it is given beyond the call, so
+    /// the caller hands a managed one.</summary>
+    public bool IsKept { get; init; }
+
     /// <summary><c>nums: int...</c>: the variadic parameter, written with
     /// the element type — <see cref="Param.Type"/> is the array, and <see cref="Param.IsParams"/>
     /// holds too, as it does for the old word the checker refuses.</summary>
@@ -177,12 +181,19 @@ public sealed record Param(bool IsParams, string Name, TypeNode Type, Expr? Defa
 /// <see cref="Types"/> empty is the bare form, which means <c>throws Error</c>.</summary>
 public sealed record ThrowsClause(TypeNode[] Types, Span Span) : Node(Span);
 
+/// <summary>What a signature says it keeps beyond the call, after its return type and before its
+/// <c>throws</c>: <c>keep this</c>, <c>keep I.Item</c>, or a list of them.</summary>
+public sealed record KeepsClause(bool This, TypeNode[] Types, Span Span) : Node(Span);
+
 /// <param name="IsStatic">A member without a receiver: no <c>this</c>, reachable only through
 /// the type. Always <c>false</c> at top level.</param>
 public sealed record FunctionDecl(
     VisibilityWord Visibility, bool IsMut, bool IsStatic, string Name, GenericParam[] Generics, Param[] Parameters,
     TypeNode? ReturnType, ThrowsClause? Throws, Block? Body, Span Span) : Decl(Span), INamedDecl // Body == null means abstract or declared with ';'
 {
+    /// <summary>What the function keeps beyond the call; <c>null</c> where it says nothing.</summary>
+    public KeepsClause? Keeps { get; init; }
+
     public bool IsPublic => Visibility == VisibilityWord.Pub;
 
     /// <summary>On an interface member: <c>private fn</c> with a body —

@@ -537,6 +537,7 @@ public sealed class AstFormatter
         };
 
         if (decl.ReturnType is { } ret) head.Add(Doc.Of(Doc.From(": "), ReturnDoc(ret, decl.Throws, decl.ReturnGrouped)));
+        if (decl.Keeps is { } keeps) head.Add(KeepsDoc(keeps));
         if (decl.Throws is { } throws) head.Add(ThrowsDoc(throws));
 
         if (decl.Extern is { Symbol: { } symbolText } spec)
@@ -586,12 +587,30 @@ public sealed class AstFormatter
             Doc.LineOrNothing, Doc.From(")"));
     }
 
+    /// <summary>One kept thing without brackets, several in them — the list rule of
+    /// <c>throws</c>.</summary>
+    private Doc KeepsDoc(KeepsClause keeps)
+    {
+        var items = new List<Doc>();
+        if (keeps.This) items.Add(Doc.From("this"));
+        foreach (var type in keeps.Types) items.Add(TypeDoc(type));
+        var parts = new List<Doc> { Doc.From(items.Count == 1 ? " keep " : " keep [") };
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i > 0) parts.Add(Doc.From(", "));
+            parts.Add(items[i]);
+        }
+        if (items.Count != 1) parts.Add(Doc.From("]"));
+        return new Doc.Concat(parts);
+    }
+
     private Doc ParamDoc(Param parameter)
     {
         var parts = new List<Doc>();
         // '@callerExpr(actual)' stands before the name, on the parameter's line.
         foreach (var attribute in parameter.Attributes) parts.Add(Doc.Of(AttributeDoc(attribute), Doc.Space));
         if (parameter.IsParams && !parameter.IsEllipsis) parts.Add(Doc.From("params "));
+        if (parameter.IsKept) parts.Add(Doc.From("keep "));
         if (parameter.IsPlace) parts.Add(Doc.From("&"));
         parts.Add(Doc.From($"{parameter.Name}: "));
         if (parameter is { IsEllipsis: true, Type: ArrayType variadic })

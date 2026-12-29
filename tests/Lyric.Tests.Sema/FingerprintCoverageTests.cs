@@ -13,7 +13,7 @@ public class FingerprintCoverageTests
 {
     private static readonly Type[] Others =
     [
-        typeof(Param), typeof(GenericParam), typeof(EnumVariant), typeof(AttributeNode), typeof(ThrowsClause), typeof(ExternSpec),
+        typeof(Param), typeof(GenericParam), typeof(EnumVariant), typeof(AttributeNode), typeof(ThrowsClause), typeof(KeepsClause), typeof(ExternSpec),
         typeof(ExternBlock), typeof(BindingStmt), typeof(Lyric.AST.Module),
     ];
 
@@ -39,7 +39,7 @@ public class FingerprintCoverageTests
         "FieldDecl.Attributes", "FieldDecl.Default", "FieldDecl.IsVar", "FieldDecl.Name", "FieldDecl.Type", "FieldDecl.Visibility",
         "FieldTypeByInfo.Info", "FieldTypeByInfo.Owner",
         "FunctionDecl.Attributes", "FunctionDecl.CVariadic", "FunctionDecl.Extern", "FunctionDecl.Generics", "FunctionDecl.IsInline", "FunctionDecl.IsMacro",
-        "FunctionDecl.IsMut", "FunctionDecl.IsPrivateHelper", "FunctionDecl.IsStatic", "FunctionDecl.Name", "FunctionDecl.Parameters", "FunctionDecl.ReturnGrouped",
+        "FunctionDecl.IsMut", "FunctionDecl.IsPrivateHelper", "FunctionDecl.IsStatic", "FunctionDecl.Keeps", "FunctionDecl.Name", "FunctionDecl.Parameters", "FunctionDecl.ReturnGrouped",
         "FunctionDecl.ReturnType", "FunctionDecl.Throws", "FunctionDecl.Visibility",
         "FunctionType.Abi", "FunctionType.Parameters", "FunctionType.Places", "FunctionType.ReturnGrouped", "FunctionType.ReturnType", "FunctionType.Throws",
         "GenericParam.Constraints", "GenericParam.Default", "GenericParam.Name", "GenericParam.ValueType", "ValueTypeNode.Value",
@@ -49,10 +49,10 @@ public class FingerprintCoverageTests
         "InterfaceDecl.Statics", "InterfaceDecl.Types", "InterfaceDecl.Visibility",
         "Module.Attributes", "Module.Declarations",
         "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
-        "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
+        "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsKept", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
         "StaticBindingDecl.Attributes", "StaticBindingDecl.Binding", "StaticBindingDecl.Name", "StaticBindingDecl.Visibility",
         "StructDecl.Attributes", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.Members", "StructDecl.Name", "StructDecl.Visibility",
-        "ThrowingType.Inner", "ThrowingType.Thrown", "ThrowsClause.Types", "TupleType.Elements", "TupleType.Labels",
+        "ThrowingType.Inner", "ThrowingType.Thrown", "KeepsClause.This", "KeepsClause.Types", "ThrowsClause.Types", "TupleType.Elements", "TupleType.Labels",
         "TypeAliasDecl.Aliased", "TypeAliasDecl.Attributes", "TypeAliasDecl.Generics", "TypeAliasDecl.IsOpaque", "TypeAliasDecl.Name", "TypeAliasDecl.Visibility",
     ];
 

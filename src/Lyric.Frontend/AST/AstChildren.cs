@@ -69,6 +69,10 @@ public static class AstChildren
                 foreach (var thrown in t.Types) yield return thrown;
                 break;
 
+            case KeepsClause k:
+                foreach (var kept in k.Types) yield return kept;
+                break;
+
             // The ABI and the symbol are strings, not nodes: a leaf. The block a function was
             // written in is the formatter's; its functions are the module's declarations, walked
             // there — a walk into the block would reach each of them twice.
@@ -83,6 +87,7 @@ public static class AstChildren
                 foreach (var g in f.Generics) yield return g;
                 foreach (var p in f.Parameters) yield return p;
                 if (f.ReturnType is not null) yield return f.ReturnType;
+                if (f.Keeps is not null) yield return f.Keeps;
                 if (f.Throws is not null) yield return f.Throws;
                 if (f.Body is not null) yield return f.Body;
                 break;

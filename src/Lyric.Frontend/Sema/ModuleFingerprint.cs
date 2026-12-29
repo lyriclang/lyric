@@ -240,11 +240,13 @@ public static class ModuleFingerprint
         {
             var flags = (fn.IsMut ? "mut " : "") + (fn.IsStatic ? "static " : "") + (fn.IsInline ? "inline " : "") + (fn.IsMacro ? "macro " : "");
             var ps = string.Join(", ", fn.Parameters.Select(p =>
-                (p.IsParams ? "params " : "") + (p.IsEllipsis ? "ellipsis " : "") + (p.IsPlace ? "&" : "") + string.Concat(p.Attributes.Select(a => AttributeText(a) + " "))
+                (p.IsParams ? "params " : "") + (p.IsEllipsis ? "ellipsis " : "") + (p.IsKept ? "keep " : "") + (p.IsPlace ? "&" : "") + string.Concat(p.Attributes.Select(a => AttributeText(a) + " "))
                 + p.Name + ": " + Type(p.Type) + (p.Default is { } d ? " = " + Structure(d) : "")));
             var extern_ = fn.Extern is { } x ? $" extern \"{x.Abi}\"{(x.Symbol is { } s ? " = " + s : "")}{(x.Block is { } eb ? " block " + eb.Visibility : "")}{(fn.CVariadic is not null ? " ..." : "")}" : "";
             Line($"{at}{Vis(fn.Visibility)}{flags}fn {fn.Name}{GenericsText(fn.Generics)}({ps}): {(fn.ReturnType is { } r ? Type(r) : "void")}"
-                 + (fn.ReturnGrouped ? " grouped" : "") + (fn.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "")
+                 + (fn.ReturnGrouped ? " grouped" : "")
+                 + (fn.Keeps is { } k ? " keep [" + (k.This ? "this; " : "") + string.Join(", ", k.Types.Select(Type)) + "]" : "")
+                 + (fn.Throws is { } t ? " throws [" + string.Join(", ", t.Types.Select(Type)) + "]" : "")
                  + extern_ + (fn.Body is null ? " abstract" : "")
                  + (Has(FingerprintFactors.Bodies) && fn.Body is { } body && Reads(fn, body, ofInterface) ? " body " + Structure(body) : ""));
             if (Has(FingerprintFactors.Generics)) Attributes(fn.Attributes, at + "  ");

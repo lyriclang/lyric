@@ -278,9 +278,13 @@ public static class AstDumper
                 if (n.Default is { } fallback) { Line(sb, indent + 1, "Default", fallback.Span); Write(fallback, indent + 2, sb); }
                 break;
             case Param n:
-                Line(sb, indent, $"Param {n.Name}{(n.IsParams ? " (params)" : "")}{(n.IsPlace ? " (place)" : "")}", n.Span);
+                Line(sb, indent, $"Param {n.Name}{(n.IsParams ? " (params)" : "")}{(n.IsKept ? " (keep)" : "")}{(n.IsPlace ? " (place)" : "")}", n.Span);
                 Write(n.Type, indent + 1, sb);
                 if (n.Default is not null) Write(n.Default, indent + 1, sb);
+                break;
+            case KeepsClause n:
+                Line(sb, indent, n.This ? "Keeps this" : "Keeps", n.Span);
+                foreach (var t in n.Types) Write(t, indent + 1, sb);
                 break;
             case ThrowsClause n:
                 Line(sb, indent, n.Types.Length == 0 ? "Throws (Error)" : "Throws", n.Span);
@@ -292,6 +296,7 @@ public static class AstDumper
                 foreach (var g in n.Generics) Write(g, indent + 1, sb);
                 foreach (var p in n.Parameters) Write(p, indent + 1, sb);
                 if (n.ReturnType is not null) Write(n.ReturnType, indent + 1, sb);
+                if (n.Keeps is not null) Write(n.Keeps, indent + 1, sb);
                 if (n.Throws is not null) Write(n.Throws, indent + 1, sb);
                 if (n.Body is not null) Write(n.Body, indent + 1, sb);
                 break;

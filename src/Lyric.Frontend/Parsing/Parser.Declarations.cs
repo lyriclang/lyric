@@ -699,6 +699,9 @@ public sealed partial class Parser
             returnGrouped = ReferenceEquals(_groupedType, returnType);
         }
 
+        KeepsClause? keeps = null;
+        if (AtContextual("keep")) keeps = ParseKeeps(_buffer.Advance().Span);
+
         ThrowsClause? throws = null;
         if (AtContextual("throws")) throws = ParseThrowsTypes(_buffer.Advance().Span);
 
@@ -742,8 +745,45 @@ public sealed partial class Parser
             Span.Union(start, end))
         {
             NameSpan = name.Span, Extern = spec, ReturnGrouped = returnGrouped, IsInline = isInline, IsMacro = isMacro,
-            CVariadic = cVariadic, KeywordSpan = keyword,
+            CVariadic = cVariadic, KeywordSpan = keyword, Keeps = keeps,
         };
+    }
+
+    /// <summary>What follows a signature's <c>keep</c>: <c>this</c> or a type, or a bracketed list
+    /// of them.</summary>
+    private KeepsClause ParseKeeps(Span keyword)
+    {
+        var self = false;
+        var types = new List<TypeNode>();
+        var end = keyword;
+
+        void One()
+        {
+            if (_buffer.Check(TokenKind.This))
+            {
+                self = true;
+                end = _buffer.Advance().Span;
+                return;
+            }
+            var type = ParseType(allowThrows: false);
+            types.Add(type);
+            end = type.Span;
+        }
+
+        if (_buffer.Match(TokenKind.LBracket))
+        {
+            do
+            {
+                if (_buffer.Check(TokenKind.RBracket)) break;
+                One();
+            } while (_buffer.Match(TokenKind.Comma));
+            var close = _buffer.Expect(TokenKind.RBracket, "LYR-PAR0008", "expected ']' to close the list of 'keep'");
+            end = close.Span;
+        }
+        else
+            One();
+
+        return new KeepsClause(self, types.ToArray(), Span.Union(keyword, end));
     }
 
     /// <summary>
@@ -822,6 +862,9 @@ public sealed partial class Parser
                 _buffer.Advance();
                 isParams = true;
             }
+            // 'keep x: T': a word before the name; 'keep: T' is a parameter of that name.
+            var isKept = AtContextual("keep") && _buffer.Peek(1).TokenKind is TokenKind.Identifier or TokenKind.Amp;
+            if (isKept) _buffer.Advance();
             // '&x: T': the mark at the parameter, never at the type.
             var isPlace = _buffer.Match(TokenKind.Amp);
             var name = ExpectNamed("LYR-PAR0026", "parameter name");
@@ -832,7 +875,7 @@ public sealed partial class Parser
             if (isEllipsis) type = new ArrayType(type, Span.Union(type.Span, _buffer.Advance().Span));
             Expr? def = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
             parameters.Add(new Param(isParams || isEllipsis, name.Name, type, def, Span.Union(start, def?.Span ?? type.Span))
-                { NameSpan = name.Span, Attributes = attributes, IsPlace = isPlace, IsEllipsis = isEllipsis });
+                { NameSpan = name.Span, Attributes = attributes, IsPlace = isPlace, IsEllipsis = isEllipsis, IsKept = isKept });
         } while (_buffer.Match(TokenKind.Comma));
         return parameters.ToArray();
     }
