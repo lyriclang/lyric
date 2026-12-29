@@ -62,6 +62,40 @@ Notice how `Square.describe()` calls `Shape.describe(this)` to reuse and extend 
 
 > **Warning:** Always join multiple conformances with `&` (`:: Shape & Labelled`), never commas or brackets. In Lyric, `[A, B]` denotes an error union *set* (as in `throws [A, B]`), whereas `&` means *all of these interfaces*.
 
+## Operators on your own types
+
+An operator on a type of your own is a method of an interface of `std.core`: `a + b` is `a.add(b)` through `Add`, `a * b` is `a.mul(b)` through `Mul`, and so on. The compound forms follow from it: `a += b` is `a = a.add(b)` on any `var` place (a variable, a field, an element), and there is nothing more to declare. What leads to the place is evaluated once, so `xs[next()] += b` calls `next` once.
+
+```lyric
+import std.io { println };
+import std.core { Add };
+
+struct Money :: Add {
+    cents: int,
+    fn add(rhs: Money): Money {
+        return Money { cents = this.cents + rhs.cents };
+    }
+}
+
+struct Account {
+    var balance: Money,
+}
+
+fn main(): void {
+    var account = Account { balance = Money { cents = 100 } };
+    account.balance += Money { cents = 50 };
+
+    let drawers = [Money { cents = 1 }];
+    drawers[0] += Money { cents = 2 };
+
+    println(f"{account.balance.cents} {drawers[0].cents}");
+}
+```
+
+```output
+150 3
+```
+
 ## Automatic conformance synthesis
 
 For core structural interfaces, you do not have to write boilerplate field-by-field implementations by hand. Simply naming `Equatable`, `Hashable`, `Ordered`, `TotalOrder`, `Clone`, `Default`, `Display`, or `Debug` after `::` without defining its method tells the compiler to synthesize the implementation automatically from the type's fields or enum variants:
@@ -225,6 +259,8 @@ fn main(): void {
 max = 9
 max = plum
 ```
+
+Since every set of type arguments gets its own copy, a program has to ask for finitely many of them. A function or a type that uses itself with a type built from its own — `mk<(T, T)>` inside `mk<T>` — is refused (`LYR-SEM0197`), however small the numbers it would run with.
 
 Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>` and `Pair<int, string>` is unrelated to `Pair<int8, string>`.
 

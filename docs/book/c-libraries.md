@@ -82,6 +82,112 @@ By default, the compiler is free to reorder or optimize struct fields. Mark a st
 keep its fields in declaration order using the target's C ABI alignment and padding rules. Use `var`
 on fields that C or Lyric mutates in place.
 
+### Without padding, or aligned further
+
+`@Packed` lays a struct out without padding, as the record of a file or a packet often is, and `@Align(n)` aligns it
+to `n` bytes, a power of two up to 16:
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+@Packed
+struct Header { var kind: uint8, var length: int32, var tag: uint8[3] }
+
+@Align(16)
+struct Lane { var value: float32 }
+
+fn main(): void {
+    var header = Header { kind = 1u8, length = 40i32, tag = [1u8, 2u8, 3u8] };
+    header.length += 2i32;
+    println(f"{sizeOf<Header>()} {header.length} {sizeOf<Lane>()}");
+}
+```
+
+```output
+8 42 16
+```
+
+Both say only how the struct lies; to cross into C it says `@Layout(C)` as well. A field of a packed struct is read
+and written like any other, but one that C would align — an `int32` after a byte — gives no address: `&header.length`
+and a `&` argument are refused, and a copy in a variable is what a pointer can take. Its fields are numbers, `bool`,
+`char`, raw pointers, `@Layout` enums, other packed structs and inline arrays of bytes.
+
+### Unions
+
+`union` declares fields that share one storage, laid out as C's union: its size is the largest field's.
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+union Number { i: int64, d: float64, bytes: uint8[8] }
+
+fn main(): void {
+    var n = Number { d = 1.5 };
+    println(f"{sizeOf<Number>()}");
+    unsafe {
+        println(f"{n.bytes[7]}");
+    }
+    n.i = 41;
+    unsafe {
+        println(f"{n.i}");
+    }
+}
+```
+
+```output
+8
+63
+41
+```
+
+A value is written with exactly one field. Writing a field needs no `unsafe`; reading one does, as nothing records
+which field was written last. The fields are what C holds — numbers, `bool`, `char`, raw pointers, `@Layout(C)`
+structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
+has no `==` and no interfaces, and is not evaluated at compile time. `{n:?}` shows `Number { .. }`, the name alone.
+
+### Bit fields
+
+`bits` names ranges of the bits of one unsigned integer, the way a register or a flags word is described.
+
+```lyric
+import std.io { println };
+
+enum Speed { Slow, Fast, Turbo }
+
+bits Control: uint32 {
+    ready: bool at 0,
+    mode: uint8 at 1..=3,
+    speed: ?Speed at 4..=5,
+    offset: int8 at 8..=11,
+}
+
+fn main(): void {
+    var control = Control { ready = true, mode = 3u8, offset = -2i8 };
+    println(f"{control as uint32}");
+    control.mode += 1u8;
+    control.speed = Speed.Turbo;
+    println(f"{control.mode} {control.offset} {control as uint32}");
+}
+```
+
+```output
+3591
+4 -2 3625
+```
+
+A field is a `bool` of one bit, an integer of as many bits as its range has — a signed one carries its sign — or an
+enum whose variants carry nothing. A variant's bits are the integer it has (`= 2`), else its position. Where not
+every pattern of the range names a variant, the field is `?E`, and `null` is what the others read as; it is
+written an `E`, never `null`. Bit ranges do
+not overlap, and the compiler computes the shifts itself, so the layout is the same on every target.
+
+An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
+does not fit is refused where it is written as a literal, and panics where it is computed. `as` gives the integer
+and takes one back. A field has no address, a value has no `==`, `{control:?}` shows the fields as a struct's are shown, followed by the integer where a bit no field names is set, and `bits`, `at` stay names elsewhere. A `bits`
+value crosses into C as a struct of its one integer.
+
 ### Enums and `CEnum`
 
 An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width
@@ -184,6 +290,31 @@ fn main(): void {
 ```output
 2 2
 ```
+
+### A type without content
+
+A library often hands out a pointer to a struct whose content is its own business, as C's own `FILE` is.
+`type Name;` in the block declares it by name:
+
+```lyric,no_run
+import std.ffi { CStr };
+
+extern "C" {
+    type File;
+    fn fopen(path: CStr, mode: CStr): ?*mut File;
+    fn fclose(file: *mut File): int32;
+}
+
+fn main(): void {
+    if (let file = fopen("notes.txt", "r")) {
+        let _ = fclose(file);
+    }
+}
+```
+
+It stands behind a pointer and nowhere else: there is no value of it, no size, no field and no element. Two such
+types are two different types, so a handle of one kind is not accepted where another belongs. Like every
+pointer it widens to `*void`, and `p.cast<File>()` comes back from there. The name stays the one the C library gives it.
 
 ### Elements and fields
 
@@ -456,7 +587,7 @@ include = ["@raylib/src"]
 A program and its C are compiled for the baseline CPU of the target, so what is built on a new
 machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
 itself — `__attribute__((target("avx2")))` on the function that uses them, after a check at run
-time that the processor has them.
+time that the processor has them. A package that may assume them builds with [`targetCpu`](getting-started.md#the-cpu-a-build-may-assume), which compiles this C for that CPU too.
 
 ## Bindings from headers (`lyric bindgen`)
 

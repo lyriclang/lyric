@@ -427,6 +427,8 @@ fn main(): void {
 a=99 b=1 len=3
 ```
 
+A `T[N]` is also filled by `[x] * n` when the count is fixed when the program is compiled: a number, a `const` or arithmetic over them. `let cells: int[depth * 2] = [0] * (depth * 2);` is one value on the stack.
+
 ### Slices: `Slice<T>`
 
 A **`Slice<T>`** is a borrowed, non-owning view over a contiguous range of elements inside an array (`T[]`), another slice, or a heap-allocated inline array. Take a slice using range indexing (`xs[a..b]`, `xs[..n]`, `xs[n..]`, or `xs[..]`) without copying elements:

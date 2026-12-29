@@ -1,0 +1,1 @@
+- `console = false` in `[[bin]]` of `lyric.toml` makes a Windows program that opens no console window. `lyric run` still shows what it writes. Other targets take the key and change nothing.

@@ -52,7 +52,7 @@ internal static class Verbs
     /// <summary>The profile's fields, for one build (spec 15 §4).</summary>
     public static readonly Opt[] Fields =
     [
-        new("--opt", "<0-3>", "the profile's optimization level"),
+        new("--opt", "<0-3|size>", "the profile's optimization level, or size for a small binary"),
         new("--gc", "<immix|boehm>", "the profile's collector"),
         new("--runtime", "<static|shared>", "link against the static runtime or shared liblyric"),
         new("--lto", null, "link-time optimization", Negatable: true),
@@ -60,6 +60,7 @@ internal static class Verbs
         new("--deny-warnings", null, "every warning an error", Negatable: true),
         new("--overflow-checks", null, "integer overflow panics", Negatable: true),
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
+        new("--target-cpu", "<cpu>", "the CPU the build may assume: baseline, x86-64-v2, x86-64-v3, x86-64-v4 or native"),
     ];
 
     private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Timings, Quiet];
@@ -200,7 +201,12 @@ internal static class Verbs
             {
                 var spellings = verb.Options.Concat(Global).SelectMany(o => new[] { o.Name, o.Alias, o.Negatable ? "--no-" + o.Name[2..] : null })
                     .OfType<string>();
-                exit = refuse($"unknown option '{arg}' for '{verb.Name}'{Suggest.DidYouMean(name, spellings)}");
+                exit = refuse($"unknown option '{arg}' for '{verb.Name}'" + name switch
+                {
+                    "--strip" => " — --no-debug-info leaves the debug information out of the binary",
+                    "--panic" => " — a panic ends the program at once, so there is nothing to choose",
+                    _ => Suggest.DidYouMean(name, spellings),
+                });
                 return null;
             }
             if (option.Value is null)

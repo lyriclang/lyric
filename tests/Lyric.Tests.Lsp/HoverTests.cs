@@ -207,6 +207,14 @@ public sealed class HoverTests
             """));
     }
 
+    [Theory]
+    [InlineData("union UU { a: int }\nfn f(x: U$U): void { }\n", "union UU")]
+    [InlineData("bits B$B: uint32 { on: bool at 0 }\n", "bits BB")]
+    public void A_union_and_bits_are_named_by_their_word(string program, string shown)
+    {
+        Assert.Contains(shown, Text(program));
+    }
+
     private const string AliasProgram =
         "enum Color { Red, Num(int) }\ntype C = Color;\nstruct P { x: int }\ntype Q = P;\n"
         + "fn f(c: C, p: Q): int {\n    let Q { x } = p;\n    return x + match (c) { C.Red => 1, C.Num(n) => n };\n}\n";

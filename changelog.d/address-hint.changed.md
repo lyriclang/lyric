@@ -1,0 +1,1 @@
+- `&x` written as a value outside an `unsafe` block now says that an address needs one.

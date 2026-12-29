@@ -704,7 +704,7 @@ public static class CodeActionProvider
         for (var i = 0; i < iface.Generics.Length && i < written.TypeArguments.Length; i++)
             map[iface.Generics[i].Name] = new TypeArgumentText(
                 snapshot.Sources.Slice(written.TypeArguments[i].Span).ToString().Trim(),
-                written.TypeArguments[i] is NullableType or FunctionType or ThrowingType);
+                written.TypeArguments[i] is NullableType or FunctionType or ThrowingType or PointerType);
         return map;
     }
 
@@ -788,7 +788,7 @@ public static class CodeActionProvider
             foreach (var child in AstChildren.Of(node))
                 Collect(child, node switch
                 {
-                    ArrayType or NullableType or ThrowingType => true,
+                    ArrayType or NullableType or ThrowingType or PointerType => true,
                     // a 'throws' behind the return type would be taken by a function type written there
                     FunctionType { Throws: not null } f => ReferenceEquals(child, f.ReturnType),
                     FunctionDecl { Throws: not null } d => ReferenceEquals(child, d.ReturnType),
