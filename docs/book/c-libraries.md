@@ -624,6 +624,8 @@ C compiler is asked for each struct's size, alignment and field offsets. A point
     `build.linkFramework(name)`, `build.pkgConfig(name)`, `build.besideBinary(paths...)`.
   - `build.cEnv()` (`CC`, `AR`, `CFLAGS`) and `build.vendorDir(name)` for driving CMake/Make via
     `std.process.Command`.
+  - A script runs before anything reads the package's modules — `build`, `run`, `check`, `test`, `bench`,
+    `doc` and `api` —, in a package with programs and in a library alike.
   - Dependency build scripts run only when opted in via `[trust] build-scripts = ["dep"]` in
     `lyric.toml`.
 - **Exporting Lyric to C**: mark `pub fn`s with `@Export` (or `@Export("c_symbol")`) in
