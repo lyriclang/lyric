@@ -387,10 +387,22 @@ initializer that does more than give its value — <code>let read = announced(an
 </li>
 <li><p><strong>The conformance gate runs as the next release:</strong> it took the version from the built binary, <code>&lt;Version&gt;</code>, so every case that names the next release with <code>since:</code> was skipped (nine, in both profiles, with a green gate). It reads <code>DevVersion</code> from <code>Directory.Build.props</code> now, and says the number of cases <code>since:</code>/<code>until:</code> skip as a warning on the run.</p>
 </li>
+<li><p><strong>A module with many conformance blocks on a scalar no longer slows every check of a program that imports it:</strong> a
+question whether a type conforms to an interface looks only into the blocks that can give it.</p>
+</li>
 <li><p><strong>Development builds are numbered 5.2.0-dev.<date>+<sha>:</strong> they were stamped 5.0.0-dev, which sorts below 5.1.1, so a package with <code>toolchain = &quot;5.1.1&quot;</code> took a dev build for too old. The number is <code>DevVersion</code> in <code>Directory.Build.props</code>, read by the Dev build and the release dry run, and a test keeps it larger than the release version. Old pins by day (<code>5.0.0-dev.20261119</code>) take the new builds, and <code>toolchain update</code> moves from the old numbers to the new.</p>
 </li>
 <li><p>A diagnostic of a doc test names the source file, line and column, where it named the
 generated module and counted from the start of the block (<a href="https://github.com/lyriclang/lyric/issues/860">#860</a>).</p>
+</li>
+<li><p><strong>What is evaluated first is the value it was then</strong> (08 §5 rule 1): a struct, an enum, an optional
+of one and an inline array were handed on as their place. Where the rest of the expression wrote
+that place, the program computed with the new value, without a word: <code>box.v + box.change()</code>, an
+argument, a part of a literal, one side of <code>==</code>, a <code>return</code> with a <code>defer</code> behind it. Such a value
+is now copied where something evaluated after it can write it.</p>
+</li>
+<li><p><strong>A receiver is evaluated before the arguments</strong> also for a default method of an interface called
+on a class and for a call through a constraint; both evaluated the arguments first.</p>
 </li>
 <li><p>A <code>float32</code> constant written as arithmetic on literals had a silently wrong value where rounding at
 each step differs from rounding once: <code>16777216.0 + 1.0 + 1.0</code> was <code>16777218.0</code>, and the same sum
@@ -401,6 +413,10 @@ also no longer ends a build in <code>LYR-ICE0001</code> when the IR is verified.
 each, for as long as the process ran — about 7 MB a day at 10 collections a second. The pauses are
 counted in a histogram of a fixed size now. The 50th and the 99th percentile that <code>lyr_gc_stats()</code>
 gives are within 1.6 % of the pause at their rank; the counts, the total and the maximum stay exact.</p>
+</li>
+<li><p><strong>An object no longer outlives its last reference in about one program start in a thousand:</strong> where the heap began
+at a multiple of 4 GiB, two small numbers side by side on a stack were read as its address, and the first object of the
+program stayed alive with everything it holds. The heap now begins at no such address.</p>
 </li>
 <li><p><strong>A module's initializer no longer reaches a <code>Debug</code> the type does not have:</strong> <code>let held = Work { }.debug();</code>,
 with a function among <code>Work</code>'s fields, stopped with <code>LYR-ICE0002</code>, a <code>static let</code> alike, and

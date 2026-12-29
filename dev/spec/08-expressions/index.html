@@ -221,6 +221,15 @@ initializer in the order they stand. An assignment evaluates its target before i
 (§3 rule 1).</li>
 <li><code>a &amp;&amp; b</code> evaluates <code>b</code> only when <code>a</code> is <code>true</code>, <code>a || b</code> only when <code>a</code> is <code>false</code>, <code>a ?? b</code> only
 when <code>a</code> is <code>null</code> (§2 rule 3).</li>
+<li><strong>What is evaluated first is the value it was then.</strong> A value read from a place — a receiver, an
+operand, an argument, a part of a literal, a returned value — is what the place held when it was
+read: what is evaluated after it, or a <code>defer</code>, writing that place does not change it
+(<code>box.v + box.change()</code> adds to the old <code>box.v</code>). This holds for every type that is a value
+(<a href="../../spec/03-types/">03 §2.1</a>): a struct, a tuple, an enum, an inline array, an optional of one. The
+receiver of a <code>mut fn</code> and a place argument (<a href="../../spec/03-types/">03 §2.3a</a>) are the place itself.
+The rule reaches to where the call begins: whether a method without <code>mut</code> sees a write to its
+receiver's place that happens while the method runs is not settled, and no program should build
+on it.</li>
 </ol>
 <h2 id="6--and---">6. <code>++</code> and <code>--</code><a class="heading-anchor" href="#6--and---" aria-label="Link to this section">#</a></h2>
 <ol>
