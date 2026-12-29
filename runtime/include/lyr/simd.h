@@ -195,6 +195,10 @@
 #define LYR_VEC_SUB_I(a, b)                                                                         \
     LYR_VEC_CHECKED_(a, b, -, "-", (lyr_x_ ^ lyr_y_) & (lyr_x_ ^ lyr_s_), lyr_x_ < lyr_y_)
 
+/* The negation is the difference from zero, and overflows where the element is its type's smallest. */
+#define LYR_VEC_NEG_I(a) LYR_VEC_SUB_I(((__typeof__(a)){0}), a)
+#define LYR_VEC_NEG_WRAP_I(a) LYR_VEC_SUB_WRAP_I(((__typeof__(a)){0}), a)
+
 /* The product in twice the width, compared with the narrow product widened again; 64-bit
  * elements have no wider vector and are tested one by one. */
 #define LYR_VEC_MUL_I(a, b)                                                                         \

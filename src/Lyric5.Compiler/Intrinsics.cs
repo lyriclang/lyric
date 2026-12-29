@@ -118,6 +118,7 @@ public static class Intrinsics
         ["std.simd.vadd"] = ("LYR_VEC_ADD_I", "LYR_VEC_ADD_WRAP_I"),
         ["std.simd.vsub"] = ("LYR_VEC_SUB_I", "LYR_VEC_SUB_WRAP_I"),
         ["std.simd.vmul"] = ("LYR_VEC_MUL_I", "LYR_VEC_MUL_WRAP_I"),
+        ["std.simd.vneg"] = ("LYR_VEC_NEG_I", "LYR_VEC_NEG_WRAP_I"),
         ["std.simd.vdiv"] = ("LYR_VEC_DIV_I", "LYR_VEC_DIV_I"),
         ["std.simd.vrem"] = ("LYR_VEC_REM_I", "LYR_VEC_REM_I"),
         ["std.simd.vmin"] = ("LYR_VEC_MIN_I", "LYR_VEC_MIN_I"),

@@ -641,3 +641,16 @@ fn theRestOfAnIntegerSliceIsTakenInPart(): void {
     (rest * 10).storePartial(xs[..], at: 4, taken: taken);
     assertEq(xs[4] + xs[5], 110);
 }
+
+@Test
+fn theMinusOfASignedVectorNegatesEachNumber(): void {
+    let small = (-Vec<int8, 4>.from([-100, 7, 0, 127])).toArray();
+    let expected: int8[4] = [100, -7, 0, -127];
+    for (i in 0..4) {
+        assertEq(small[i], expected[i]);
+    }
+    assertEq((-Vec<int, 2>.from([5, -9])).sum(), 4);
+    assertPanics(() => {
+        let _ = -Vec<int8, 4>.splat(int8.min);
+    });
+}

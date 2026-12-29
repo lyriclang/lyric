@@ -236,7 +236,7 @@ fn main(): void {
 
     let v = Vec<int32, 4>.from([1, -2, 3, -4]);
     let zero = Vec<int32, 4>.splat(0);
-    let positive = v.lt(zero).select(zero - v, v);
+    let positive = v.lt(zero).select(-v, v);
     println(f"{positive.sum()} {v.lt(zero).count()}");
 }
 ```

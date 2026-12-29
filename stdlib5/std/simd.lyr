@@ -64,26 +64,46 @@
 //! ```
 import std.core { Add, Sub, Mul, Div, Rem, Neg, BitAnd, BitOr, BitXor, BitNot, Shl, Shr };
 
-/// The element types of a vector: the integers and `float32` and `float`. A program does not add
-/// to it.
-pub interface Lane {}
+/// The element types of a vector: the integers and `float32` and `float`.
+pub sealed interface Lane { }
 
 /// The element types whose vectors compute in integers.
-pub interface IntLane :: Lane {}
+pub sealed interface IntLane :: Lane { }
+
+/// The element types whose vectors have a `-` of their own: the signed integers, `float32` and
+/// `float`.
+pub sealed interface SignedLane :: Lane { }
 
 /// The element types whose vectors compute in floating point: `float32` and `float`.
-pub interface FloatLane :: Lane {}
+pub sealed interface FloatLane :: SignedLane { }
 
-extend int8 :: IntLane {}
-extend int16 :: IntLane {}
-extend int32 :: IntLane {}
-extend int :: IntLane {}
-extend uint8 :: IntLane {}
-extend uint16 :: IntLane {}
-extend uint32 :: IntLane {}
-extend uint :: IntLane {}
-extend float32 :: FloatLane {}
-extend float :: FloatLane {}
+extend int8 :: IntLane { }
+
+extend int16 :: IntLane { }
+
+extend int32 :: IntLane { }
+
+extend int :: IntLane { }
+
+extend uint8 :: IntLane { }
+
+extend uint16 :: IntLane { }
+
+extend uint32 :: IntLane { }
+
+extend uint :: IntLane { }
+
+extend int8 :: SignedLane { }
+
+extend int16 :: SignedLane { }
+
+extend int32 :: SignedLane { }
+
+extend int :: SignedLane { }
+
+extend float32 :: FloatLane { }
+
+extend float :: FloatLane { }
 
 /// `N` values of the type `T`, one beside the other.
 pub struct Vec<T :: [Lane], const N: int> {
@@ -405,7 +425,7 @@ extend<T :: [FloatLane], const N: int> Vec<T, N> {
     }
 }
 
-extend<T :: [FloatLane], const N: int> Vec<T, N> :: Neg {
+extend<T :: [SignedLane], const N: int> Vec<T, N> :: Neg {
     inline fn neg(): Vec<T, N> {
         return Vec<T, N> { lanes = vneg<T, N>(this.lanes) };
     }
