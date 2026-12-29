@@ -133,6 +133,90 @@ LYR_RT_API LYR_NORETURN void lyr_panic_shift(int64_t count, int bits);
                                            & LYR_MASK_(lyr_x_));                                    \
     })
 
+/* std.core's floating-point operations, one macro each for both widths. They are C builtins, so
+ * the C compiler puts the processor's instruction in place where it has one.
+ *
+ * The roundings and the square root compute a float32 by way of double, which is exact for all of
+ * them; the C compiler narrows the pair of conversions to the single-precision instruction. */
+/* '__builtin_sqrt' keeps a call of the C library for the sake of errno, which nothing here reads;
+ * the elementwise builtin is the instruction alone. A compiler without it takes the former. */
+#if __has_builtin(__builtin_elementwise_sqrt)
+#  define LYR_SQRT_(x) __builtin_elementwise_sqrt(x)
+#else
+#  define LYR_SQRT_(x) __builtin_sqrt(x)
+#endif
+#define LYR_FLOAT_SQRT(x) ((LYR_VALUE_TYPE_(x))LYR_SQRT_((double)(x)))
+#define LYR_FLOAT_FLOOR(x) ((LYR_VALUE_TYPE_(x))__builtin_floor((double)(x)))
+#define LYR_FLOAT_CEIL(x) ((LYR_VALUE_TYPE_(x))__builtin_ceil((double)(x)))
+#define LYR_FLOAT_ROUND(x) ((LYR_VALUE_TYPE_(x))__builtin_round((double)(x)))
+#define LYR_FLOAT_TRUNC(x) ((LYR_VALUE_TYPE_(x))__builtin_trunc((double)(x)))
+
+/* The NaN tests are on the bits, so that no assumption about NaN can take them away. */
+static inline __attribute__((always_inline)) int lyr_nan_f64(double x) {
+    uint64_t b;
+    __builtin_memcpy(&b, &x, 8);
+    return (b << 1) > UINT64_C(0xFFE0000000000000);
+}
+static inline __attribute__((always_inline)) int lyr_nan_f32(float x) {
+    uint32_t b;
+    __builtin_memcpy(&b, &x, 4);
+    return (b << 1) > UINT32_C(0xFF000000);
+}
+
+/* A magnitude; a NaN stays as it is, its sign with it. */
+static inline __attribute__((always_inline)) double lyr_abs_f64(double x) {
+    return lyr_nan_f64(x) ? x : __builtin_fabs(x);
+}
+static inline __attribute__((always_inline)) float lyr_abs_f32(float x) {
+    return lyr_nan_f32(x) ? x : __builtin_fabsf(x);
+}
+#define LYR_FLOAT_ABS(x) _Generic((x), float: lyr_abs_f32, double: lyr_abs_f64)(x)
+
+/* The lesser and the greater, the same in either order: the quiet NaN where either side is NaN;
+ * of two equal values — which differ in their bits only as -0.0 and 0.0 do — the one with the
+ * sign (the lesser) or without it (the greater). */
+#define LYR_EXTREME_(name, T, U, nan, is_nan, better, join)                                        \
+    static inline __attribute__((always_inline)) T name(T a, T b) {                                \
+        if (is_nan(a) || is_nan(b)) return nan;                                                    \
+        if (a better b) return a;                                                                  \
+        if (b better a) return b;                                                                  \
+        U x, y;                                                                                    \
+        __builtin_memcpy(&x, &a, sizeof x);                                                        \
+        __builtin_memcpy(&y, &b, sizeof y);                                                        \
+        x = x join y;                                                                              \
+        __builtin_memcpy(&a, &x, sizeof a);                                                        \
+        return a;                                                                                  \
+    }
+LYR_EXTREME_(lyr_min_f64, double, uint64_t, __builtin_nan(""), lyr_nan_f64, <, |)
+LYR_EXTREME_(lyr_max_f64, double, uint64_t, __builtin_nan(""), lyr_nan_f64, >, &)
+LYR_EXTREME_(lyr_min_f32, float, uint32_t, __builtin_nanf(""), lyr_nan_f32, <, |)
+LYR_EXTREME_(lyr_max_f32, float, uint32_t, __builtin_nanf(""), lyr_nan_f32, >, &)
+#undef LYR_EXTREME_
+#define LYR_FLOAT_MIN(a, b) _Generic((a), float: lyr_min_f32, double: lyr_min_f64)((a), (b))
+#define LYR_FLOAT_MAX(a, b) _Generic((a), float: lyr_max_f32, double: lyr_max_f64)((a), (b))
+
+/* a * b + c with one rounding: the processor's instruction where the target has it, else the
+ * runtime's software form (third_party/musl-math). A NaN result is the quiet NaN, so that the
+ * bits do not depend on which of the two computed it. */
+#if defined(__FMA__) || defined(__aarch64__)
+#  define LYR_FMA_F64_(a, b, c) __builtin_fma((a), (b), (c))
+#  define LYR_FMA_F32_(a, b, c) __builtin_fmaf((a), (b), (c))
+#else
+double lyr_fma(double x, double y, double z);
+float lyr_fmaf(float x, float y, float z);
+#  define LYR_FMA_F64_(a, b, c) lyr_fma((a), (b), (c))
+#  define LYR_FMA_F32_(a, b, c) lyr_fmaf((a), (b), (c))
+#endif
+static inline __attribute__((always_inline)) double lyr_fma_f64(double a, double b, double c) {
+    double r = LYR_FMA_F64_(a, b, c);
+    return lyr_nan_f64(r) ? __builtin_nan("") : r;
+}
+static inline __attribute__((always_inline)) float lyr_fma_f32(float a, float b, float c) {
+    float r = LYR_FMA_F32_(a, b, c);
+    return lyr_nan_f32(r) ? __builtin_nanf("") : r;
+}
+#define LYR_FLOAT_FMA(a, b, c) _Generic((a), float: lyr_fma_f32, double: lyr_fma_f64)((a), (b), (c))
+
 /* A float to an integer: toward zero; beyond the range, the nearest bound;
  * NaN gives 0. C leaves an out-of-range conversion undefined, so the bounds are tested first,
  * on the double, against the first value OUTSIDE the range in each direction — those are exact
