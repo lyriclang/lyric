@@ -244,4 +244,71 @@ public class DeferReplayTests
             }
             """));
     }
+
+    /// <summary>A <c>using let</c> closes at every exit, also with further <c>try</c> in its body:
+    /// what the close throws arrives. Here a buffered writer whose target takes nothing, so the
+    /// held bytes fail when the writer closes.</summary>
+    [Fact]
+    public void A_failing_close_arrives_from_a_using_let_with_a_try_in_its_body()
+    {
+        Assert.Equal(
+            "normal\ncaught disk full\nearly\ncaught disk full\nlater\ncaught disk full\nloop\ncaught disk full\n",
+            Output("""
+                import std.io { println, BufWriter, IoError, Writer };
+                import std.task { Cancelled };
+
+                class Full :: Writer {
+                    var asked: int = 0,
+
+                    mut fn write(from: Slice<uint8>): int throws [IoError, Cancelled] {
+                        this.asked += 1;
+                        throw IoError { kind = .Other { code = 0 }, detail = "disk full" };
+                    }
+                }
+
+                fn ok(): void throws IoError { }
+
+                fn normal(): void throws [IoError, Cancelled] {
+                    using let w = BufWriter.new(Full { });
+                    let n = try w.write("abc".bytes());
+                    try ok();
+                    println("normal");
+                }
+
+                fn early(stop: bool): void throws [IoError, Cancelled] {
+                    using let w = BufWriter.new(Full { });
+                    let n = try w.write("abc".bytes());
+                    try ok();
+                    if (stop) {
+                        println("early");
+                        return;
+                    }
+                    try ok();
+                    println("late");
+                }
+
+                fn later(): void throws [IoError, Cancelled] {
+                    using let w = BufWriter.new(Full { });
+                    try ok();
+                    let n = try w.write("abc".bytes());
+                    println("later");
+                }
+
+                fn looped(): void throws [IoError, Cancelled] {
+                    for (i in 0..2) {
+                        using let w = BufWriter.new(Full { });
+                        let n = try w.write("abc".bytes());
+                        try ok();
+                        println("loop");
+                    }
+                }
+
+                fn main(): void {
+                    try { try normal(); println("lost"); } catch (e: IoError) { println(f"caught {e.detail}"); } catch (e) { }
+                    try { try early(true); println("lost"); } catch (e: IoError) { println(f"caught {e.detail}"); } catch (e) { }
+                    try { try later(); println("lost"); } catch (e: IoError) { println(f"caught {e.detail}"); } catch (e) { }
+                    try { try looped(); println("lost"); } catch (e: IoError) { println(f"caught {e.detail}"); } catch (e) { }
+                }
+                """));
+    }
 }
