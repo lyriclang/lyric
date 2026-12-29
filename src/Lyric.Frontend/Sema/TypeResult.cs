@@ -176,6 +176,10 @@ public sealed class TypeResult
     /// </summary>
     public bool NestingExceeded { get; internal set; }
 
+    /// <summary>How many interfaces' parent chains the conformance search has walked: a step count a
+    /// test holds against the number of blocks, where a clock would not.</summary>
+    public int InterfaceWalks { get; internal set; }
+
     /// <summary>In a query that marked a position: what that position expects and how a symbol's
     /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
     public MarkerExpectation? Expectation { get; internal set; }
