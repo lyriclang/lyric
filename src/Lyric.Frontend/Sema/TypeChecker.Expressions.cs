@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Lyric.AST;
 using Lyric.Core;
@@ -130,17 +131,22 @@ public sealed partial class TypeChecker
             case UnaryExpr u: return CheckUnary(u, scope);
             case PostfixExpr p: return CheckPostfix(p, scope);
             // '[x] * 64' where a 'T[64]' is expected builds the inline array at compile time:
-            // the count is a literal equal to the type's length.
-            case BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } one, Right: IntLiteralExpr count } repeat
-                when expected is InlineArrayOf inline:
+            // the count is fixed when compiling and equal to the type's length.
+            case BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } one } repeat
+                when expected is InlineArrayOf inline && FixedCount(repeat.Right, scope) is { } made:
             {
                 var element = CheckExpr(one.Elements[0], scope, inline.Element);
                 CheckAssignable(one.Elements[0], element, inline.Element, one.Elements[0].Span);
                 _result.SetType(one, inline);
-                _result.SetType(count, LyrType.Int);
-                if (count.Value != (ulong)inline.Length)
+                if (CheckExpr(repeat.Right, scope, LyrType.Int) is var counted && !counted.IsError && !TypeFacts.IsInteger(counted))
+                    return Report(repeat.Right.Span, "LYR-SEM0001", $"a count is an integer, not '{TypeFacts.Display(counted)}'");
+                if (made.Parameter is null && CountOverflow(repeat.Right, scope) is { } overflow)
+                    return Report(overflow.Span, "LYR-SEM0244",
+                        $"the count cannot be computed for a length: arithmetic overflow in '{overflow.Type}' (LYR-RT0002 at run time)");
+                if (!ReferenceEquals(made.Parameter, inline.Param) || made.Parameter is null && made.Number != inline.Length)
                     return Report(repeat.Span, "LYR-SEM0228",
-                        $"'{TypeFacts.Display(inline)}' holds {inline.Length} elements; the repetition makes {count.Value}");
+                        $"'{TypeFacts.Display(inline)}' holds {inline.Param?.Name ?? inline.Length.ToString(CultureInfo.InvariantCulture)} "
+                        + $"elements; the repetition makes {made.Parameter?.Name ?? made.Number.ToString(CultureInfo.InvariantCulture)}");
                 return inline;
             }
             case BinaryExpr b: return CheckBinary(b, scope);

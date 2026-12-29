@@ -60,6 +60,78 @@ public sealed partial class TypeChecker
             UnifyInfer(inline.Element, CheckExpr(literal.Elements[0], scope, null), map, literal.Elements[0].Span);
     }
 
+    /// <summary>The count of <c>[x] * n</c> where it is fixed when compiling: a number, arithmetic
+    /// over numbers and constants, or a value parameter by itself; <c>null</c> otherwise.</summary>
+    private (long Number, GenericParamSymbol? Parameter)? FixedCount(Expr count, SymbolTable scope)
+    {
+        if (CountNamed(count, scope) is GenericParamSymbol { ValueType: not null } parameter) return (0, parameter);
+        return FixedNumber(count, scope) is { } number ? (number, null) : null;
+    }
+
+    private Symbol? CountNamed(Expr named, SymbolTable scope)
+    {
+        var symbol = named switch
+        {
+            IdentifierExpr id => scope.Lookup(id.Name),
+            MemberExpr member => CountNamed(member.Target, scope) switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(member.Member),
+                TypeSymbol type => type.Members.LookupLocal(member.Member),
+                _ => null,
+            },
+            _ => null,
+        };
+        return symbol is ImportBindingSymbol import ? import.Target : symbol;
+    }
+
+    private long? FixedNumber(Expr expr, SymbolTable scope)
+    {
+        switch (expr)
+        {
+            case IntLiteralExpr literal:
+                return literal.Value <= long.MaxValue ? (long)literal.Value : null;
+            case UnaryExpr { Operator: UnaryOp.Neg } negated:
+                return FixedNumber(negated.Operand, scope) is { } value && value != long.MinValue ? -value : null;
+            case BinaryExpr { Operator: BinaryOp.Add or BinaryOp.Sub or BinaryOp.Mul or BinaryOp.Div } binary:
+                if (FixedNumber(binary.Left, scope) is not { } left || FixedNumber(binary.Right, scope) is not { } right) return null;
+                try
+                {
+                    return checked(binary.Operator switch
+                    {
+                        BinaryOp.Add => left + right,
+                        BinaryOp.Sub => left - right,
+                        BinaryOp.Mul => left * right,
+                        _ => left / right,
+                    });
+                }
+                catch (ArithmeticException) { return null; }
+            default:
+                return CountNamed(expr, scope) switch
+                {
+                    GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsConst: true } global } } => global.FoldedNumber,
+                    GlobalSymbol { Declaration: StaticBindingDecl { Binding: { IsConst: true } member } } => member.FoldedNumber,
+                    LocalSymbol { Declaration: BindingStmt { IsConst: true } local } => local.FoldedNumber,
+                    _ => null,
+                };
+        }
+    }
+
+    /// <summary>The first arithmetic in a fixed count that leaves its own type: the program would
+    /// panic there, so it is no count.</summary>
+    private (Span Span, string Type)? CountOverflow(Expr expr, SymbolTable scope)
+    {
+        if (expr is UnaryExpr unary) return CountOverflow(unary.Operand, scope) ?? Leaves();
+        if (expr is not BinaryExpr binary) return null;
+        return CountOverflow(binary.Left, scope) ?? CountOverflow(binary.Right, scope) ?? Leaves();
+
+        (Span, string)? Leaves()
+        {
+            if (_result.TypeOf(expr) is not PrimitiveType type || FixedNumber(expr, scope) is not { } value) return null;
+            var (min, max) = IntegerRange(TypeFacts.Display(type));
+            return value < min || value > max ? (expr.Span, TypeFacts.Display(type)) : null;
+        }
+    }
+
     /// <summary>A value parameter takes a value and a type parameter a type.</summary>
     private bool CheckValueArgument(GenericParamSymbol parameter, LyrType argument, Span at)
     {
