@@ -9359,7 +9359,7 @@ internal sealed class FunctionLowerer
         ArrayOf a => new ArrayOf(SubstituteType(a.Element)),
         SliceOf s => new SliceOf(SubstituteType(s.Element)),
         InlineArrayOf { Param: { } length } ia when _substitution.TryGetValue(length, out var given) && given is ValueArg value
-            => new InlineArrayOf(SubstituteType(ia.Element), (int)value.Value),
+            => new InlineArrayOf(SubstituteType(ia.Element), checked((int)value.Value)),
         InlineArrayOf ia => ia with { Element = SubstituteType(ia.Element) },
         RangeOf r => new RangeOf(SubstituteType(r.Element)),
         Optional o => new Optional(SubstituteType(o.Inner)),

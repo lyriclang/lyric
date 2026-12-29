@@ -186,6 +186,44 @@ Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>`
 
 A bound is checked wherever a type with arguments is written: in a parameter, a result or an annotation, and as much in a struct or class field, in the payload of an enum variant, inside arrays, optionals, tuples and function types there, and on the right of an alias without parameters (once, where the alias is declared). `struct W<U> { a: Set<U> }` is refused for the same reason `fn f<U>(a: Set<U>)` is: `U` is not `Hashable` unless `U :: Hashable` says so. An alias with parameters is checked at each use, where its arguments are known. The same holds for an argument an `extend` block writes in its target: `extend Set<NoHash> { … }` is refused, while `extend<T :: Hashable> Set<T> { … }` takes the bound with it.
 
+### Value parameters
+
+A generic parameter written `const N: int` stands for a number instead of a type. The body reads `N` like any value, `int[N]` is an inline array of that length, and each value gets an instance of its own:
+
+```lyric
+import std.io { println };
+
+struct Ring<const N: int> {
+    items: int[N],
+
+    fn size(): int {
+        return N;
+    }
+}
+
+const width = 3;
+
+fn last<const N: int>(ring: Ring<N>): int {
+    return ring.items[N - 1];
+}
+
+fn main(): void {
+    let small = Ring<width> { items = [1, 2, 3] };
+    let inferred = Ring { items = [4, 5] };
+    println(f"{small.size()} {last(small)}");
+    println(f"{inferred.size()} {last(inferred)}");
+}
+```
+
+```output
+3 3
+2 5
+```
+
+The argument is a number, a `const`, or a value parameter of the surrounding declaration. Where it is left out it is read off the arguments: from a generic type, from the length of a `T[N]`, or from the elements of an array literal. `Ring<3>` and `Ring<4>` are different types.
+
+A value that becomes the length of an inline array is positive; the compiler refuses `0` where it is written, even if it is handed on through several declarations first. So far a value parameter is an `int`, has no default, and an argument is not an expression like `N + 1`.
+
 ## Associated types and `type` aliases
 
 An interface can declare **associated types** (`type Item;`, `type Error :: Error = never;`) when each conforming type determines an output or error type of its own. Standard library interfaces rely on this heavily:

@@ -319,6 +319,47 @@ public class ValueParamTests
     public void A_wrong_parameter_is_said(string declaration, string expected) =>
         Says(declaration + "\n\nfn main(): void {\n}\n", expected);
 
+    // the value is no length, however far it is handed on and in whichever order the declarations are written
+    [Theory]
+    [InlineData("fn main(): void {\n    let n = early<0>();\n}\n\nfn early<const N: int>(): int {\n    let a: ?int[N] = null;\n    return N;\n}\n", "main.lyr:2:19", "it cannot be 0")]
+    [InlineData("fn early<const N: int>(): int {\n    let a: ?int[N] = null;\n    return N;\n}\n\nfn main(): void {\n    let n = early<0>();\n}\n", "main.lyr:7:19", "it cannot be 0")]
+    [InlineData("fn main(): void {\n    let n = outer<0>();\n}\n\nfn outer<const M: int>(): int {\n    return inner<M>();\n}\n\nfn inner<const N: int>(): int {\n    let r: ?Ring<N> = null;\n    return N;\n}\n\nstruct Ring<const K: int> {\n    items: int[K],\n}\n", "main.lyr:2:19", "it cannot be 0")]
+    [InlineData("const big = 5000000000;\n\nfn main(): void {\n    let n = outer<big>();\n}\n\nfn outer<const M: int>(): int {\n    return inner<M>();\n}\n\nfn inner<const N: int>(): int {\n    let a: ?int[N] = null;\n    return N;\n}\n", "main.lyr:4:19", "it cannot be 5000000000")]
+    [InlineData("struct Outer<const M: int> {\n    inner: ?Ring<M>,\n}\n\nstruct Ring<const K: int> {\n    items: int[K],\n}\n\nfn main(): void {\n    let o: ?Outer<0> = null;\n}\n", "main.lyr:10:19", "it cannot be 0")]
+    public void A_value_that_is_no_length_is_said_where_it_is_written(string main, string at, string expected)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 1, $"exit {exit}\n{error}");
+        Assert.DoesNotContain("LYR-ICE", error);
+        Assert.Contains("LYR-SEM0245", error);
+        Assert.Contains(at, error);
+        Assert.Contains(expected, error);
+    }
+
+    [Fact]
+    public void A_value_handed_on_to_a_length_in_another_module_is_said() =>
+        Says(("src/main.lyr", "import app.deep { outer };\n\nfn main(): void {\n    let n = outer<0>();\n}\n"),
+            ("src/deep.lyr", "pub fn outer<const M: int>(): int {\n    return inner<M>();\n}\n\nfn inner<const N: int>(): int {\n    let a: ?int[N] = null;\n    return N;\n}\n"),
+            "it cannot be 0");
+
+    [Fact]
+    public void A_value_that_is_no_length_of_anything_may_be_zero()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr",
+            "import std.io { println };\n\nfn main(): void {\n    println(f\"{count<0>()}\");\n}\n\nfn count<const N: int>(): int {\n    return N;\n}\n"));
+        Assert.Equal("0\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    private static void Says((string, string) main, (string, string) lib, string expected)
+    {
+        var dir = Package(("lyric.toml", AppManifest), main, lib);
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.True(exit == 1, $"exit {exit}\n{error}");
+        Assert.DoesNotContain("LYR-ICE", error);
+        Assert.Contains(expected, error);
+    }
+
     private static void Says(string main, string expected)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", main));

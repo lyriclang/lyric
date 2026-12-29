@@ -15,7 +15,7 @@ internal sealed partial class TypeTable
     {
         if (node.LengthName is not { Path: [var name] } || _binding.Resolve(node) is not GenericParamSymbol) return null;
         if (_substitutions.Count > 0 && _substitutions.Peek().TryGetValue(name, out var given) && given is ValueArg value)
-            return (int)value.Value;
+            return checked((int)value.Value);
         throw new InternalCompilationException($"the value of '{name}' is not known where 'T[{name}]' is lowered");
     }
 

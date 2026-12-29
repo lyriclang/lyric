@@ -54,6 +54,8 @@ public sealed partial class TypeChecker
             SliceOf s => new SliceOf(Substitute(s.Element, map, keepSet: false, resolvedTypes)),
             InlineArrayOf { Param: { } length } ia when map.TryGetValue(length, out var given) => given switch
             {
+                // no length: said where the value is written
+                ValueArg v when v.Value <= 0 || v.Value > int.MaxValue => LyrType.Error,
                 ValueArg v => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), (int)v.Value),
                 TypeParamType forwarded => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), 0, forwarded.Param),
                 _ => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), ia.Length, length),

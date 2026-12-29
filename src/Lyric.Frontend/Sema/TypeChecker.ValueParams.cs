@@ -84,12 +84,40 @@ public sealed partial class TypeChecker
                 + $"not '{TypeFacts.Display(argument)}'");
             return false;
         }
-        if (parameter.UsedAsLength && argument is ValueArg { Value: <= 0 or > int.MaxValue } length)
+        switch (argument)
         {
-            _de.Report("LYR-SEM0245", Severity.Error, at,
-                $"'{parameter.Name}' is the length of an inline array, which is positive — it cannot be {length.Value}");
-            return false;
+            case ValueArg { Value: <= 0 or > int.MaxValue } written when !_de.IsMuted:
+                _noLength.Add((parameter, written.Value, at, _result.Writing?.FullName));
+                break;
+            case TypeParamType forwarded:
+                _forwardedValues.Add((forwarded.Param, parameter));
+                break;
         }
         return true;
+    }
+
+    // Whether a value is a length is known only when every body is read: values that are none wait, with what was handed on
+    private readonly List<(GenericParamSymbol Parameter, long Value, Span At, string? Home)> _noLength = [];
+    private readonly List<(GenericParamSymbol From, GenericParamSymbol To)> _forwardedValues = [];
+
+    /// <summary>A value parameter whose value is handed on to a length is one itself; then the
+    /// values that are no length are said, each where it is written.</summary>
+    private void ReportValuesThatAreNoLength()
+    {
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var (from, to) in _forwardedValues)
+                if (to.UsedAsLength && !from.UsedAsLength) from.UsedAsLength = changed = true;
+        }
+        var home = _de.HomeOf;
+        foreach (var (parameter, value, at, module) in _noLength.Distinct())
+        {
+            if (!parameter.UsedAsLength) continue;
+            _de.HomeOf = () => module;
+            _de.Report("LYR-SEM0245", Severity.Error, at,
+                $"'{parameter.Name}' is the length of an inline array, which is positive — it cannot be {value}");
+        }
+        _de.HomeOf = home;
     }
 }

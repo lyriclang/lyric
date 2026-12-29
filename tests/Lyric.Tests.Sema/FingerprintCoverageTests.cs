@@ -79,7 +79,7 @@ public class FingerprintCoverageTests
         ["ImportSelective.Items"] = "the same names as Names and Renames, with their positions",
         ["ImportSelective.NameSpans"] = "positions",
         ["ExternSpec.SymbolSpan"] = "a position",
-        ["ArrayType.LengthName"] = "the value of the constant is the length, and the length is written",
+        ["ArrayType.LengthName"] = "its path is written where the node has no number of its own",
         ["NamedType.QuotedFrom"] = "set only in what a quote writes, which is the build's stage and not the module's interface",
         ["NamedType.IsArgument"] = "that the name stands in an argument list, which the list around it writes",
         ["Module.MayHoldConstants"] = "what the parser says of the tree for the walks over it, decided by what is written",

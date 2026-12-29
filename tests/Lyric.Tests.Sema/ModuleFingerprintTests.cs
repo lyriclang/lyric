@@ -183,6 +183,15 @@ public class ModuleFingerprintTests
     }
 
     [Fact]
+    public void A_length_written_by_a_name_is_written_by_it()
+    {
+        const string value = "\npub struct Ring<const N: int, const M: int> { pub items: int[N] }";
+        Assert.Contains("int[N]", Check(Lib + value).Text);
+        Assert.NotEqual(Check(Lib + value).Fingerprint, Check(Lib + value.Replace("int[N]", "int[M]")).Fingerprint);
+        Assert.NotEqual(Check(Lib + value).Fingerprint, Check(Lib + value.Replace("int[N]", "int[]")).Fingerprint);
+    }
+
+    [Fact]
     public void A_static_let_without_a_written_type_has_the_type_the_checker_found_for_it()
     {
         var text = Check(Lib).Text;

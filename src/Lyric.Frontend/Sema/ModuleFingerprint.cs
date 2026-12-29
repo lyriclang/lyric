@@ -377,7 +377,7 @@ public static class ModuleFingerprint
             NamedType n => NamedTypeText(n),
             ValueTypeNode n => Structure(n.Value),
             NullableType n => "?" + Type(n.Inner),
-            ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : "[]"),
+            ArrayType n => Type(n.Element) + (n.Length is { } len ? $"[{len}]" : n.LengthName is { } name ? $"[{string.Join('.', name.Path)}]" : "[]"),
             ThrowingType n => Type(n.Inner) + " throws [" + string.Join(", ", n.Thrown.Select(Type)) + "]",
             TupleType n => "(" + string.Join(", ", n.Elements.Select((e, i) => (n.Labels?[i] is { } l ? l + ": " : "") + Type(e))) + ")",
             FunctionType n => (n.Abi is { } abi ? $"extern \"{abi}\" " : "") + "fn(" + string.Join(", ", n.Parameters.Select((p, i) => (i < n.Places.Length && n.Places[i] ? "&" : "") + Type(p))) + ") -> " + Type(n.ReturnType)
