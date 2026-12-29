@@ -2,7 +2,8 @@
  * A stack is read at every byte, so two numbers side by side are read as one word as well: a small
  * number n behind another small one gives the address n * 4 GiB. This test lets the heap's first
  * object go, which lies where the heap begins, and collects from a frame that holds every n up to
- * the end of a process's addresses. A heap that begins at a multiple of 4 GiB keeps the object.
+ * the end of a process's addresses. A heap that began at a multiple of 4 GiB would keep the object,
+ * so it begins at none, wherever the system puts the reservation.
  * Prints "stack numbers ok". */
 #include "lyr/lyr.h"
 #include "check.h"
@@ -34,6 +35,9 @@ NOINLINE static void collect_beside_numbers(void) {
 
 static int64_t program(void) {
     make_first();
+#ifndef LYR_GC_BOEHM
+    CHECK((uint32_t)lyr_gc_heap_base != 0);  /* no multiple of 4 GiB, whatever the frame holds */
+#endif
     wipe_stack();
     collect_beside_numbers();
     CHECK(deaths == 1);

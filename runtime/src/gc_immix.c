@@ -166,28 +166,33 @@ static void os_discard(void *at, size_t bytes) {
 #endif
 }
 
-/* Where the heap asks to lie. A stack is read at every byte, so two numbers side by side are read
- * as one word too, the upper half of the first below the lower half of the second: a small number
- * n behind another one reads as the address n * 4 GiB. Left to choose, macOS puts a reservation of
- * this size at 112 * 4 GiB exactly, in every process, and a 112 in a frame kept the heap's first
- * object alive, with all it holds. The address asked for has upper and lower halves no count or
- * size is likely to have. Linux and Windows choose addresses that differ by process and are no
- * such multiple: there the system keeps its choice. */
+/* A stack is read at every byte, so two numbers side by side are read as one word too, the upper
+ * half of the first below the lower half of the second: a small number n behind another one reads
+ * as the address n * 4 GiB. The heap therefore begins at no multiple of 4 GiB, or such a pair in a
+ * frame kept its first object alive, with all it holds. Every system can put it there: macOS,
+ * left to choose, puts a reservation of this size at 112 * 4 GiB exactly, in every process;
+ * Windows chooses by process, and about one process in a thousand began its heap there; Linux
+ * chooses by process as well. So reserve_aligned steps over such a start, and macOS is asked for
+ * an address whose upper and lower halves no count or size is likely to have.
+ * A multiple of 4 GiB further inside the reservation is not stepped over: an object that lies on
+ * one, in a heap grown that far, can be kept by such a pair. */
 #if defined(__APPLE__)
 #  define HEAP_WISH ((void *)(uintptr_t)0x5b3d5a400000)
 #else
 #  define HEAP_WISH NULL
 #endif
 
-/* A reservation aligned to `align` (a power of two): reserved larger, the rest given back where
- * the system lets it (POSIX), or kept (Windows, which releases a reservation only whole). */
+/* The heap's reservation: `bytes` aligned to `align` (a power of two), beginning at no multiple of
+ * 4 GiB. Reserved two `align` larger, the rest given back where the system lets it (POSIX), or
+ * kept (Windows, which releases a reservation only whole). */
 static uintptr_t reserve_aligned(size_t bytes, size_t align) {
-    void *raw = os_reserve(bytes + align, HEAP_WISH);
-    if (raw == NULL && HEAP_WISH != NULL) raw = os_reserve(bytes + align, NULL);
+    void *raw = os_reserve(bytes + 2 * align, HEAP_WISH);
+    if (raw == NULL && HEAP_WISH != NULL) raw = os_reserve(bytes + 2 * align, NULL);
     if (raw == NULL) return 0;
     uintptr_t start = ((uintptr_t)raw + align - 1) & ~(uintptr_t)(align - 1);
+    if ((uint32_t)start == 0) start += align;
 #ifndef _WIN32
-    size_t before = start - (uintptr_t)raw, after = align - before;
+    size_t before = start - (uintptr_t)raw, after = 2 * align - before;
     if (before) munmap(raw, before);
     if (after) munmap((void *)(start + bytes), after);
 #endif
