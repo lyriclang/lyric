@@ -206,6 +206,23 @@ lyric build --profile small
 
 A program that prints one line goes from about 270 KB to 90 KB on Windows. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with `release`, and those that spend their time in maps or parsing JSON about a quarter slower. There is no `strip` — `debugInfo = false` is the switch — and no `panic = "abort"`: a panic ends the program at once, nothing is unwound.
 
+### A program without a console window
+
+A window program on Windows says so in the manifest, and then no console window opens with it:
+
+```toml
+[[bin]]
+name = "editor"
+entry = "src/editor.lyr"
+console = false
+```
+
+The key is the program's, not a profile's, so a package can have window programs and console programs. A package whose only program is `src/main.lyr` writes it out to set it: `name` the package's and `entry = "src/main.lyr"`. On Linux and macOS the key changes nothing.
+
+Such a program has the standard streams it was started with. Redirected into a file or a pipe, what it writes arrives as usual; started by a double click or from a terminal, it has none, and `println` goes nowhere without an error. `lyric run` passes your terminal through, so there you see everything as before.
+
+A panic does not stay silent: where nothing can be written, a window shows its first lines before the program ends — the other threads run on until you close it. A host that embeds Lyric as a library, or that takes panics with its own hook, gets no window. One thing to expect: a console program that a window program starts gets a console window of its own from Windows.
+
 During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
 
 ```sh
