@@ -311,6 +311,8 @@ An interface can declare **associated types** (`type Item;`, `type Error :: Erro
 - `Iterator` declares `type Item;` and `type Error :: Error = never;` — every iterator chooses what element it yields and whether `next()` can fail.
 - `Closeable` declares `type Error :: Error = never;` — infallible closers omit `Error` and default to `never`.
 
+A conformance list may answer it where it stands, `struct V :: Add<Out = W>`; a `type Out` beside it then has to say the same (`LYR-SEM0042`). Through a bound, `T.Out` is the answer of the conformance that bound names: under `T :: Mul<float>` it is what `Mul<float>` answers. Under two bounds of one interface it is ambiguous unless both fix it alike (`LYR-SEM0128`).
+
 When implementing such an interface, bind the associated type with `type Name = ConcreteType;`. Outside interfaces, `type Alias = ...;` also defines concrete module-level type aliases to give complex or domain types readable names:
 
 ```lyric
