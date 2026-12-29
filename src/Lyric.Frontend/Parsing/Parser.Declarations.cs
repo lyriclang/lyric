@@ -1362,11 +1362,21 @@ public sealed partial class Parser
         var parameters = new List<GenericParam>();
         do
         {
+            // 'const N: int', a value parameter; 'const' alone stays a parameter's name
+            var isValue = _buffer.Check(TokenKind.Identifier) && _sm.Slice(_buffer.Current.Span) is "const"
+                && _buffer.Peek(1).TokenKind == TokenKind.Identifier;
+            if (isValue) _buffer.Advance();
             var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected type parameter, got {Shown(_buffer.Current)}");
+            TypeNode? valueType = null;
+            if (isValue)
+            {
+                _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' and the type of the value parameter");
+                valueType = ParseType();
+            }
             TypeNode[] constraints = [];
             var constraintsBracketed = true;
-            var end = nameTok.Span;
+            var end = valueType?.Span ?? nameTok.Span;
             if (_buffer.Match(TokenKind.ColonColon)) // T :: I, T :: I & J; a ',' begins the next parameter
             {
                 constraints = ParseBounds("in a constraint", commaEnds: true, out var delegates, out var bySpan, out constraintsBracketed);
@@ -1381,7 +1391,7 @@ public sealed partial class Parser
                 end = fallback.Span;
             }
             parameters.Add(new GenericParam(_sm.Slice(nameTok.Span).ToString(), constraints,
-                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed });
+                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed, ValueType = valueType });
         } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.Greater) && !_buffer.Check(TokenKind.GreaterEqual));
         // A generic parameter list closes with a plain '>', never a '>>' — but an alias's may meet
         // its '=' unspaced, 'type Pair<T>= (T, T);', and the lexer reads that '>='.

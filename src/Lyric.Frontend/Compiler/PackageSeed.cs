@@ -216,19 +216,10 @@ public sealed class PackageSeed
         // by the module that declares them; the package's registry holds the old module's blocks
         // and its importers' too, and a conformance block reaches every module of a program
         var blocks = from.Extensions.Blocks
-            .Where(b => !_stdBlocks.Contains(b) && (set.Contains(b.Module) || from.InlineArrayBlocks.Contains(b.Decl)))
+            .Where(b => !_stdBlocks.Contains(b) && set.Contains(b.Module))
             .ToArray();
 
-        var inline = new HashSet<ExtendDecl>(ReferenceEqualityComparer.Instance);
-        var lengths = new HashSet<int>();
-        foreach (var block in from.InlineArrayBlocks)
-        {
-            if (Std.InlineArrayBlocks.Contains(block)) continue;
-            inline.Add(block);
-            if (block.Target is ArrayType { Length: int len }) lengths.Add(len);
-        }
-
         target.AttachCached(closure, asts, loaded, new HashSet<ModuleSymbol>(ReferenceEqualityComparer.Instance),
-            from.Documentation, blocks, inline, lengths);
+            from.Documentation, blocks);
     }
 }

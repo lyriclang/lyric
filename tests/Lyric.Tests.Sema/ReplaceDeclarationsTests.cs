@@ -118,6 +118,54 @@ public class ReplaceDeclarationsTests
         if (done.Done) Assert.Equal(Said(fresh), Said(carried));
     }
 
+    private const string Deepest = "pub fn deepest<const N: int>(): int { let a: ?int[N] = null; return N; }\n";
+
+    /// <summary>Whether a value handed on is a length is a matter of bodies, two modules away too: an
+    /// edit in place says what a fresh check says, in both directions.</summary>
+    [Theory]
+    [InlineData("b", "return M;", "return inner<M>();")]
+    [InlineData("b", "return inner<M>();", "return M;")]
+    [InlineData("c", "return N;", "return deepest<N>();")]
+    [InlineData("c", "return deepest<N>();", "return N;")]
+    public void A_value_that_becomes_or_stops_being_a_length_says_what_a_fresh_check_says(string edited, string from, string to)
+    {
+        var inB = edited == "b" ? from : "return inner<M>();";
+        var inC = edited == "c" ? from : "return deepest<N>();";
+        var program = new (string Name, string Text)[]
+        {
+            ("d", Deepest),
+            ("c", "import app.d { deepest };\npub fn inner<const N: int>(): int { " + inC + " }\n"),
+            ("b", "import app.c { inner };\npub fn outer<const M: int>(): int { " + inB + " }\n"),
+            ("a", "import app.b { outer };\npub fn run(): int { return outer<0>(); }\n"),
+        };
+        EditSaysWhatAFreshCheckSays(program, edited, from, to);
+    }
+
+    [Theory]
+    [InlineData("return M;", "return Deep<M>();")]
+    [InlineData("return Deep<M>();", "return M;")]
+    public void The_same_within_one_module(string from, string to)
+    {
+        var program = new (string Name, string Text)[]
+        {
+            ("d", Deepest.Replace("deepest", "Deep")),
+            ("b", "import app.d { Deep };\nfn outer<const M: int>(): int { " + from + " }\npub fn run(): int { return outer<0>(); }\n"),
+        };
+        EditSaysWhatAFreshCheckSays(program, "b", from, to);
+    }
+
+    private static void EditSaysWhatAFreshCheckSays((string Name, string Text)[] program, string edited, string from, string to)
+    {
+        var carried = Build(program);
+        var text = program.Single(m => m.Name == edited).Text.Replace(from, to);
+        var fresh = Build(program.Select(m => m.Name == edited ? (m.Name, text) : m).ToArray());
+        Assert.NotEqual(Said(fresh), Said(carried));
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module(edited), text, "t");
+        // where the edit is not taken in place, the editor checks the whole program anew
+        Assert.True(done.Done, "fell back: " + done.Fallback);
+        Assert.Equal(Said(fresh), Said(carried));
+    }
+
     /// <summary>A length the program computes may be made of any function's body: with one, no edit
     /// is taken in place.</summary>
     [Fact]

@@ -18,6 +18,10 @@ public sealed record PointerType(TypeNode Inner, bool Mutable, Span Span) : Type
 /// <see cref="Lyric.Resolver.BuiltinTypes"/> synthesizes, which stand in no text.</remarks>
 public sealed record NamedType(string[] Path, TypeNode[] TypeArguments, Span Span) : TypeNode(Span)
 {
+    /// <summary>Whether the name stands in an argument list, the one place where it may name a
+    /// value: a constant or a value parameter.</summary>
+    public bool IsArgument { get; init; }
+
     public required Span NameSpan { get; init; }
 
     /// <summary>The module a <c>quote</c> wrote this type name in, as

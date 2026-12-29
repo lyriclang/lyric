@@ -493,12 +493,11 @@ public sealed partial class TypeChecker
 
             if (block.IsConstructorTarget)
             {
-                // An inline array is no target. Its members are
+                // An inline array is no target of a program's block. Its members are
                 // the three it has built in and, where it lies in the heap, a view's — so a
-                // block on 'Slice<T>' is the block that reaches it. One on 'T[4]' was taken and
-                // added nothing: its member was "no member" at every call. The one exception is
-                // the compiler's own: 'Equatable' and 'Hashable' per written length.
-                if (block.Decl.Target is ArrayType { Length: not null } && !_comp.InlineArrayBlocks.Contains(block.Decl))
+                // block on 'Slice<T>' is the block that reaches it. The blocks of std.core over
+                // 'T[N]' are the exception: they compare, hash, clone and show every length.
+                if (block.Module.FullName != "std.core" && BlockTargetType(block) is InlineArrayOf)
                 {
                     _de.Report("LYR-SEM0047", Severity.Error, block.Decl.Target.Span,
                         $"an extend block does not target an inline array, '{TypeFacts.Display(BlockTargetType(block))}' — it has "

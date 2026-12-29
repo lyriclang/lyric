@@ -52,7 +52,15 @@ public sealed partial class TypeChecker
             Optional o => new Optional(Substitute(o.Inner, map, keepSet: false, resolvedTypes)),
             ArrayOf a => new ArrayOf(Substitute(a.Element, map, keepSet: false, resolvedTypes)),
             SliceOf s => new SliceOf(Substitute(s.Element, map, keepSet: false, resolvedTypes)),
-            InlineArrayOf ia => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), ia.Length),
+            InlineArrayOf { Param: { } length } ia when map.TryGetValue(length, out var given) => given switch
+            {
+                // no length: said where the value is written
+                ValueArg v when v.Value <= 0 || v.Value > int.MaxValue => LyrType.Error,
+                ValueArg v => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), (int)v.Value),
+                TypeParamType forwarded => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), 0, forwarded.Param),
+                _ => new InlineArrayOf(Substitute(ia.Element, map, keepSet: false, resolvedTypes), ia.Length, length),
+            },
+            InlineArrayOf ia => ia with { Element = Substitute(ia.Element, map, keepSet: false, resolvedTypes) },
             TupleOf t => new TupleOf(t.Elements.Select(e => Substitute(e, map, keepSet: false, resolvedTypes)).ToArray()) { Labels = t.Labels },
             FnType f => new FnType(f.Parameters.Select(p => Substitute(p, map, keepSet: false, resolvedTypes)).ToArray(), Substitute(f.Return, map, keepSet: false, resolvedTypes))
                 { Throws = ThrownAfter(f.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))), Places = f.Places, IsC = f.IsC },
@@ -734,6 +742,11 @@ public sealed partial class TypeChecker
                 if (!arg.IsError) map.TryAdd(tp.Param, arg);
                 break;
             case ArrayOf pa when arg is ArrayOf aa: UnifyInfer(pa.Element, aa.Element, map, argSpan); break;
+            // 'T[N]' binds 'N' to the length the argument has
+            case InlineArrayOf { Param: { } length } pi when arg is InlineArrayOf ai:
+                map.TryAdd(length, ai.Param is { } forwarded ? new TypeParamType(forwarded) : new ValueArg(ai.Length));
+                UnifyInfer(pi.Element, ai.Element, map, argSpan);
+                break;
             case InlineArrayOf pi when arg is InlineArrayOf ai && pi.Length == ai.Length:
                 UnifyInfer(pi.Element, ai.Element, map, argSpan); break;
             case SliceOf ps when arg is SliceOf or ArrayOf:
@@ -850,7 +863,7 @@ public sealed partial class TypeChecker
         Optional o => HasOpenParam(o.Inner, map),
         ArrayOf a => HasOpenParam(a.Element, map),
         SliceOf s => HasOpenParam(s.Element, map),
-        InlineArrayOf ia => HasOpenParam(ia.Element, map),
+        InlineArrayOf ia => (ia.Param is { } length && !map.ContainsKey(length)) || HasOpenParam(ia.Element, map),
         TupleOf tu => tu.Elements.Any(e => HasOpenParam(e, map)),
         FnType f => f.Parameters.Any(p => HasOpenParam(p, map)) || HasOpenParam(f.Return, map)
                     || f.Throws.Any(t => HasOpenParam(t, map)),
@@ -984,7 +997,8 @@ public sealed partial class TypeChecker
             var argAt = writtenArgs is not null && i < writtenArgs.Length && writtenArgs[i].Span.File.IsValid
                 ? writtenArgs[i].Span
                 : span;
-            met &= CheckSatisfies(generics[i], args[i], map, argAt);
+            if (!CheckValueArgument(generics[i], args[i], argAt)) met = false;
+            else if (generics[i].ValueType is null) met &= CheckSatisfies(generics[i], args[i], map, argAt);
         }
         return met;
     }

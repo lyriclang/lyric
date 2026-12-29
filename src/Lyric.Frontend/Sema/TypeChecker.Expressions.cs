@@ -338,6 +338,7 @@ public sealed partial class TypeChecker
             // A type or module name is not a value. As a member TARGET it is legitimate all the same,
             // so no immediate error here; CheckExpr reports it where a value is needed.
             TypeSymbol ts => TypeAsNonValue(ts, id.Span),
+            GenericParamSymbol { ValueType: not null } => LyrType.Int,
             GenericParamSymbol gp => new NonValueType(gp, "type parameter"),
             ModuleSymbol ms => new NonValueType(ms, "module"),
 
@@ -1611,6 +1612,7 @@ public sealed partial class TypeChecker
         {
             if (ts.Members.LookupLocal(field.Name) is not FieldSymbol fs || prechecked.ContainsKey(field)) continue;
             var declared = FieldType(fs);
+            InferFromLiteral(declared, field.Value, map, scope);
             var partial = Substitute(declared, map);
             var given = CheckExpr(field.Value, scope, HasOpenParam(partial, map) ? null : partial);
             prechecked[field] = given;
