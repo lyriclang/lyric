@@ -204,8 +204,9 @@ variants are separated by <code>,</code> and end with <code>;</code> before the 
 enum's, an interface's or an <code>extend</code> block's <code>::</code> it has no place (<code>LYR-PAR0047</code>).</li>
 </ol>
 <h2 id="3-types">3. Types<a class="heading-anchor" href="#3-types" aria-label="Link to this section">#</a></h2>
-<div class="code-block"><pre><code class="language-ebnf">Type            = { '?' | '??' } TypeCore [ 'throws' [ TypeSet ] ] .
-ReturnType      = { '?' | '??' } TypeCore .
+<div class="code-block"><pre><code class="language-ebnf">Type            = { TypePrefix } TypeCore [ 'throws' [ TypeSet ] ] .
+ReturnType      = { TypePrefix } TypeCore .
+TypePrefix      = '?' | '??' | '*' [ 'mut' ] .
 TypeCore        = TypeAtom [ '.' '[' IDENTIFIER ']' ] { '[' [ INT_LITERAL | Path ] ']' } .
 TypeAtom        = Path [ TypeArgs ]
                 | FunctionType
@@ -223,7 +224,10 @@ TupleElement    = [ IDENTIFIER ':' ] Type .</code></pre><button class="copy-code
 <ol>
 <li><code>?</code> makes an optional of what follows it with its suffixes: <code>?T[]</code> is an optional array, an
 array of optionals is <code>(?T)[]</code>; <code>??T</code> is an optional of an optional (<a href="../../spec/03-types/">03 §3</a>).
-<code>T[]</code> is an array, <code>T[4]</code> an inline array of four.</li>
+<code>T[]</code> is an array, <code>T[4]</code> an inline array of four. <code>*T</code> and <code>*mut T</code>, the raw pointer types of
+<a href="../../spec/13-abi/">13 §3 rule 14</a>, bind as <code>?</code> does: <code>*uint8[16]</code> is a pointer to an array,
+<code>(*uint8)[16]</code> an array of pointers, and <code>?*T</code> a pointer that may be null. A <code>*</code> begins a type
+only where a type stands; in an expression it multiplies, as before.</li>
 <li>A function type reaches as far right as it can: <code>fn(int) -&gt; void[]</code> returns <code>void[]</code>, and an
 array of functions is <code>(fn(int) -&gt; void)[]</code>.</li>
 <li><code>throws</code> after a type is the type's own only where a type stands for a value — a field, a
@@ -405,7 +409,7 @@ Shift           = Additive { ( '&lt;&lt;' | '&gt;&gt;' ) Additive } .
 Additive        = Multiplicative { ( '+' | '-' | '+%' | '-%' ) Multiplicative } .
 Multiplicative  = Cast { ( '*' | '/' | '%' | '*%' ) Cast } .
 Cast            = Prefix { 'as' Type } .
-Prefix          = ( '!' | '-' | '~' | '++' | '--' | '^' | 'try' | 'throw' ) Prefix
+Prefix          = ( '!' | '-' | '~' | '++' | '--' | '^' | '&amp;' | 'try' | 'throw' ) Prefix
                 | 'comptime' ( ValueBlock | Prefix )
                 | 'comptime' 'if' '(' Expr ')' Expr 'else' Expr
                 | Postfix .

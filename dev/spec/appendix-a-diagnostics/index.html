@@ -523,8 +523,8 @@ code is no longer reported, and its number is not given again.</p>
 <td>LYR-PAR0054</td>
 <td>E</td>
 <td><a href="../../spec/08-expressions/">08-expressions</a></td>
-<td>'&amp;' outside an argument</td>
-<td>The mark <code>&amp;</code> stands before an operand that is not an argument of a call — in a binding, an operation, a returned value.</td>
+<td>'&amp;' where no address is meant</td>
+<td>The mark <code>&amp;</code> stands before an operand that is no argument of a call and no address: outside an <code>unsafe</code> block, or where no pointer type is expected.</td>
 </tr>
 <tr>
 <td>LYR-PAR0055</td>
@@ -2283,7 +2283,7 @@ code is no longer reported, and its number is not given again.</p>
 <td>E</td>
 <td><a href="../../spec/13-abi/">13-abi</a></td>
 <td>a memory operation outside an unsafe block</td>
-<td>A pointer's <code>read</code>, <code>write</code>, <code>offset</code> or <code>cast</code>, <code>std.ffi</code>'s <code>alloc</code> or <code>free</code>, or <code>GcHandle.from</code>, is called outside an <code>unsafe { … }</code> block.</td>
+<td>A pointer's <code>read</code>, <code>write</code>, <code>offset</code> or <code>cast</code>, <code>std.ffi</code>'s <code>alloc</code> or <code>free</code>, or <code>GcHandle.from</code>, is called outside an <code>unsafe { … }</code> block, and so are <code>p[i]</code> and <code>p.x</code> through a pointer and <code>as</code> from a <code>*T</code> to a <code>*mut T</code>.</td>
 </tr>
 <tr>
 <td>LYR-SEM0234</td>

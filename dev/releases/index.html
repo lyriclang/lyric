@@ -185,6 +185,7 @@ version has the built-in collector alone.</li>
 <li><strong>macOS runs at night:</strong> the Mac is checked every night and for every release instead of in every run, and its archives follow those of Windows and Linux into the dev and the stable channel once that check is green. The index keeps the newest version that has an archive for each system, so a Mac always finds one; <code>tools/Package index --mode add</code> adds archives to a version.</li>
 <li><strong>The Mac no longer holds back the dev channel:</strong> the macOS jobs are out of the normal CI runs and of the dev flow, so Windows and Linux archives are indexed, signed, trial-installed and published without them (a dispatched CI run takes them with the input <code>macos</code>). A toolchain on a Mac installs, and updates to, the newest version that has an archive for it, and says that a newer one has none yet; before, a version without a Mac archive stopped <code>toolchain install dev</code> with an error.</li>
 <li><strong>The nightly macOS run starts what had no runner once more, and checks one commit once:</strong> a job GitHub could not give a Mac was already no red and no mark; the run now has its failed jobs run again (a second run waits for it to end and calls <code>gh run rerun --failed</code>; what was green stays), up to the third attempt. A release branch on the same commit as the dev version is checked together with develop.</li>
+<li>A message writes a <code>Ptr&lt;T&gt;</code> as <code>*mut T</code>.</li>
 <li><strong><code>lyric test -f</code> compiles what the chosen tests reach:</strong> it compiled the whole package to find
 the tests and then compiled the tests. It now finds them in the source and compiles once. A module
 no chosen test imports is not checked, and the run says how many there are (<code>-v</code> names them,
@@ -545,6 +546,23 @@ its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
 <li><p><strong><code>std.math.fma(a, b, c)</code></strong> gives <code>a * b + c</code> rounded once, for <code>float</code> and <code>float32</code>, with the
 same bits on every target. Where the processor has no fused multiply-add it is computed in
 software, which is many times slower than <code>a * b + c</code>.</p>
+</li>
+<li><p>Raw pointer types: <code>*T</code> reads, <code>*mut T</code> writes too, and <code>?*T</code> may be null. <code>*mut T</code> is the same
+type as <code>Ptr&lt;T&gt;</code>, and stands where a <code>*T</code> is expected; C sees <code>const T *</code> and <code>T *</code>. No import
+is needed to write them.</p>
+</li>
+<li><p>Through a pointer <code>p[i]</code> is an element and <code>p.x</code> a field of what it points at, in an <code>unsafe</code>
+block: the memory itself, read and written without copying the whole struct.</p>
+</li>
+<li><p><code>&amp;x</code> is the address of <code>x</code>: handed to a pointer parameter of a C function without more, and in
+an <code>unsafe</code> block wherever a pointer is expected.</p>
+</li>
+<li><p>Where a C function takes a pointer, an array, a view or an inline array may stand; an empty one
+gives an address, never null.</p>
+</li>
+<li><p><code>std.syntax.Type</code> has a variant <code>Pointer(inner, mutable, span)</code>, so <code>quote</code> and macros take
+and give pointer types. <code>Type</code> is <code>@NonExhaustive</code>: a <code>match</code> over it outside <code>std</code> already has
+a <code>_</code> arm, and a pointer type lands there.</p>
 </li>
 <li><p><strong>A scalar or a literal on the left of an operator</strong> asks the scalar's conformance: with
 <code>extend float32 :: Add&lt;W&gt;</code>, <code>s + w</code> is <code>s.add(w)</code>, and so is <code>2.0 + w</code> for the literal. A literal takes the one scalar

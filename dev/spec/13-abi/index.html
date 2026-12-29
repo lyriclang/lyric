@@ -562,6 +562,52 @@ passed, copied — goes to its thread, which runs it in its scheduler's next tur
 waits (10 §2 rule 12): a call from C may come and wake one.</li>
 </ul>
 </li>
+<li><strong>Raw pointer types</strong> <em>(from 5.3)</em>: <code>*T</code> is a pointer that reads, C's <code>const T *</code>, and
+<code>*mut T</code> one that writes too, C's <code>T *</code>; <code>?*T</code> and <code>?*mut T</code> may be null. They are written
+without an import. <code>*mut T</code> and <code>Ptr&lt;T&gt;</code> are one type, and a message writes it <code>*mut T</code>.
+Wherever rules 1 to 13 say <code>Ptr&lt;T&gt;</code>, a <code>*mut T</code> stands as it is and a <code>*T</code> where only reading
+is asked: both are fields of a <code>@Layout(C)</code> struct, parameters and results of C functions, and
+a library's header writes a <code>*T</code> as <code>const</code>.
+<ul>
+<li>A <code>*mut T</code> stands where a <code>*T</code> is expected, and any pointer where a <code>*void</code> is — a <code>*T</code> only
+there, not where a <code>*mut void</code> is, so that nothing gains the right to write. The same holds
+of their optionals. No other pointer type stands for another (<code>LYR-SEM0001</code>).</li>
+<li>A <code>*T</code> has <code>read()</code>, <code>offset(n)</code>, <code>cast&lt;U&gt;()</code> (a <code>*U</code>) and <code>address()</code>, and is <code>Equatable</code>
+and <code>Hashable</code>; it has no <code>write</code> (<code>LYR-SEM0012</code>). <code>read</code>, <code>offset</code> and <code>cast</code> are memory
+operations of rule 8 (<code>LYR-SEM0233</code>).</li>
+<li><code>p as *mut T</code> makes a <code>*T</code> into a <code>*mut T</code>, the same address, and a <code>?*T</code> into a <code>?*mut T</code>;
+the pointee stays, or becomes <code>void</code>. It is written in an <code>unsafe</code> block (<code>LYR-SEM0233</code>):
+nothing checks that the memory may be written. <code>as</code> changes no pointer's pointee beyond that
+(<code>LYR-SEM0006</code>); <code>cast&lt;U&gt;()</code> does.</li>
+<li><code>p[i]</code> is the <code>i</code>th value of the pointee from where <code>p</code> points, a negative <code>i</code> before it, and
+<code>p.x</code> the field <code>x</code> of a <code>@Layout(C)</code> struct there. Both are places in that memory: read and
+written without the whole value being copied, and written only through a <code>*mut T</code>, a field
+only where it is <code>var</code> (<code>LYR-SEM0019</code>). Both are memory operations of rule 8
+(<code>LYR-SEM0233</code>), on what C holds (<code>LYR-SEM0099</code>). A <code>*void</code> has no elements (<code>LYR-SEM0007</code>);
+a <code>?*T</code> is narrowed first. A member of the pointer itself, one of the above or one a block
+adds, comes before a field of the same name, which is then <code>p[0].x</code>; only fields are reached
+through <code>p.</code>, a method of the pointee as <code>p[0].m()</code>. A block that gives <code>Ptr&lt;T&gt;</code> an
+<code>Index&lt;K&gt;</code> keeps what its <code>p[k]</code> means.</li>
+<li><code>&amp;x</code> is the address of the place <code>x</code> where a pointer type is expected: a <code>*mut T</code> where one
+that writes is, of a place that may be written, and a <code>*T</code> of any place — a <code>let</code>, a
+parameter — where reading is asked (<code>LYR-SEM0156</code>); <code>x</code> is what C holds (<code>LYR-SEM0099</code>). A
+<code>const</code> is a value of the translation and no place: <code>&amp;x</code> of it, or of a part of it, is
+<code>LYR-SEM0156</code>. As
+the argument of a C function's pointer parameter it stands as it is, good for the call. It
+stands elsewhere in an <code>unsafe</code> block only: handed to a Lyric function (<code>LYR-SEM0233</code>), and
+as a value of its own, where outside one it is <code>LYR-PAR0054</code>, as it is where no pointer type
+is expected. A variadic argument has no parameter, so <code>&amp;x</code> is none there (<code>LYR-SEM0157</code>).</li>
+<li>Where a C function takes a pointer, an array, a view or an inline array of the pointee's type
+may stand — any where the pointee is <code>void</code> —, and a <code>StringView</code> where a <code>*uint8</code> is: C gets
+the address of the first element, for the call, aligned for the pointee, and an empty one an
+address all the same, never null — a <code>?*T</code> too. An inline array handed to a <code>*mut T</code> is a
+place that may be written (<code>LYR-SEM0156</code>), and C writes it where it lies. An array, a view or
+an inline array of a <code>const</code> stands for a <code>*T</code> and not for a <code>*mut T</code> (<code>LYR-SEM0156</code>): what C
+wrote would be lost. The elements are
+what C holds (<code>LYR-SEM0099</code>). No other value and no other callee takes this step
+(<code>LYR-SEM0001</code>).</li>
+</ul>
+</li>
 </ol>
 <h2 id="4-exports-and-libraries">4. Exports and libraries<a class="heading-anchor" href="#4-exports-and-libraries" aria-label="Link to this section">#</a></h2>
 <p>A Lyric function C calls by a symbol, and the library <code>lyric build --lib</code> makes of a package for

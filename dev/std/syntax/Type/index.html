@@ -78,7 +78,7 @@ arguments that bind an associated type, <code>&quot;&quot;</code> where position
 the module a <code>quote</code> wrote the name in, or <code>null</code>),
 <code>?T</code>, <code>T[]</code> and <code>T[N]</code>, a tuple with its labels (<code>&quot;&quot;</code> where none), a function type with its
 thrown set and which parameters take a place, a throwing type with its set (<code>null</code> for the
-bare <code>throws</code>).</p>
+bare <code>throws</code>), and a raw pointer with whether it writes (<code>*mut T</code>, else <code>*T</code>).</p>
 <h2 id="variants">Variants</h2>
 <section class="member" id="variant.Named">
 <pre class="signature"><code class="language-lyric"><span class="ty">Named</span>(<span class="ty">string</span>[], <span class="ty">Type</span>[], <span class="ty">string</span>[], ?<span class="ty">string</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
@@ -97,6 +97,9 @@ bare <code>throws</code>).</p>
 </section>
 <section class="member" id="variant.Throwing">
 <pre class="signature"><code class="language-lyric"><span class="ty">Throwing</span>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, ?<span class="ty">Type</span>[], <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
+</section>
+<section class="member" id="variant.Pointer">
+<pre class="signature"><code class="language-lyric"><span class="ty">Pointer</span>(<a href="../../../std/core/Box/"><span class="ty">Box</span></a>&lt;<span class="ty">Type</span>&gt;, <span class="ty">bool</span>, <a href="../../../std/syntax/Span/"><span class="ty">Span</span></a>)</code></pre>
 </section>
 <h2 id="methods">Methods</h2>
 <section class="member" id="method.span">
@@ -121,6 +124,7 @@ bare <code>throws</code>).</p>
 <li class="level-3"><a href="#variant.Tuple">Tuple</a></li>
 <li class="level-3"><a href="#variant.Fn">Fn</a></li>
 <li class="level-3"><a href="#variant.Throwing">Throwing</a></li>
+<li class="level-3"><a href="#variant.Pointer">Pointer</a></li>
 <li class="level-2"><a href="#methods">Methods</a></li>
 <li class="level-3"><a href="#method.span">span</a></li>
 <li class="level-3"><a href="#method.toSource">toSource</a></li>

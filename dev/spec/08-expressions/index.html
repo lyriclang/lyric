@@ -82,7 +82,8 @@ parameter without a default that a call gives nothing for is refused (<code>LYR-
 (<code>LYR-SEM0119</code>).</li>
 <li><strong><code>&amp;x</code></strong> marks the argument of a place parameter (<a href="../../spec/03-types/">03 §2.3a</a>): the place <code>x</code>,
 not its value. The mark covers the whole argument and stands at an argument and nowhere else
-(<code>LYR-PAR0054</code>).</li>
+(<code>LYR-PAR0054</code>). <em>From 5.3</em> it also gives the address of <code>x</code> where a pointer is meant
+(<a href="../../spec/13-abi/">13 §3 rule 14</a>).</li>
 <li><strong>The order.</strong> A call through a receiver evaluates the receiver first, then the arguments
 (04 D6: left to right everywhere) — for a member a block gives as for a type's own (M8a S15:
 a block's evaluated its arguments first).</li>

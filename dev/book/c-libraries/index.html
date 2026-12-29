@@ -154,8 +154,107 @@ one C function pointer with <code>NULL</code> representing <code>null</code>, an
     println(<span class="str">f"</span>{r1}<span class="str"> </span>{r2}<span class="str">"</span>);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>-1 42</code></pre>
+<h2 id="raw-pointers-t-and-mut-t">Raw pointers: <code>*T</code> and <code>*mut T</code><a class="heading-anchor" href="#raw-pointers-t-and-mut-t" aria-label="Link to this section">#</a></h2>
+<p>C's pointers are written with a star: <code>*T</code> reads, as C's <code>const T *</code>, and <code>*mut T</code> writes too, as
+<code>T *</code>. A <code>?*T</code> may be null. No import is needed, and the star binds as <code>?</code> does: <code>*uint8[16]</code> is a
+pointer to an array, <code>(*uint8)[16]</code> an array of pointers.</p>
+<p>An array's <code>asPtr()</code>, which <code>import std.ffi</code> brings, gives a <code>*mut T</code>.</p>
+<p>A <code>*mut T</code> stands wherever a <code>*T</code> is expected, and every pointer where a <code>*void</code> is. Nothing goes
+the other way by itself.</p>
+<p><code>p as *mut T</code> turns a <code>*T</code> back into a pointer that writes. Nothing checks that the memory
+may be written, so it is written in an <code>unsafe</code> block:</p>
+<p class="snippet-note no-run">Compiles; not run here</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">fn</span> open(r: *<span class="ty">int32</span>): *<span class="kw">mut</span> <span class="ty">int32</span> {
+    unsafe {
+        <span class="kw">return</span> r <span class="kw">as</span> *<span class="kw">mut</span> <span class="ty">int32</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi;
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> abs(n: <span class="ty">int32</span>): <span class="ty">int32</span>;
+    <span class="kw">fn</span> strlen(s: *<span class="ty">uint8</span>): <span class="ty">uint</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> bytes: <span class="ty">uint8</span>[] = [<span class="num">104u8</span>, <span class="num">105u8</span>, <span class="num">0u8</span>];
+    <span class="kw">let</span> text: *<span class="ty">uint8</span> = bytes.asPtr();
+    println(<span class="str">f"</span>{strlen(text)}<span class="str"> </span>{abs(-<span class="num">2</span>)}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>2 2</code></pre>
+<h3 id="elements-and-fields">Elements and fields<a class="heading-anchor" href="#elements-and-fields" aria-label="Link to this section">#</a></h3>
+<p>In an <code>unsafe</code> block <code>p[i]</code> is the <code>i</code>th value from where <code>p</code> points, and <code>p.x</code> the field <code>x</code> of
+the struct there. Both are the memory itself: a field is read or written without the whole struct
+being copied, and through a <code>*T</code> nothing is written. A negative <code>i</code> is before <code>p</code>; nothing checks
+that any of it is there.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi;
+<span class="kw">import</span> std.io { println };
+
+@Layout(<span class="ty">C</span>)
+<span class="kw">struct</span> <span class="ty">Point</span> { <span class="kw">var</span> x: <span class="ty">int32</span>, <span class="kw">var</span> y: <span class="ty">int32</span> }
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> points: <span class="ty">Point</span>[] = [<span class="ty">Point</span> { x = <span class="num">1i32</span>, y = <span class="num">2i32</span> }, <span class="ty">Point</span> { x = <span class="num">3i32</span>, y = <span class="num">4i32</span> }];
+    <span class="kw">let</span> p: *<span class="kw">mut</span> <span class="ty">Point</span> = points.asPtr();
+    unsafe {
+        p.x = <span class="num">10i32</span>;
+        p[<span class="num">1</span>].y += <span class="num">1i32</span>;
+        println(<span class="str">f"</span>{p.x}<span class="str"> </span>{p[<span class="num">1</span>].x}<span class="str"> </span>{p[<span class="num">1</span>].y}<span class="str">"</span>);
+    }
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>10 3 5</code></pre>
+<p>A field is written where it is declared <code>var</code>, as anywhere else. A member of the pointer itself —
+<code>read</code>, <code>write</code>, <code>offset</code>, <code>cast</code>, <code>address</code>, or one an <code>extend</code> adds — comes before a field of the
+same name: that field is <code>p[0].offset</code>. A method of the struct is called as <code>p[0].sum()</code>.</p>
+<h3 id="addresses">Addresses<a class="heading-anchor" href="#addresses" aria-label="Link to this section">#</a></h3>
+<p><code>&amp;x</code> handed to a pointer parameter of a C function is the address of <code>x</code>, for the call — no
+<code>unsafe</code> block is needed. In an <code>unsafe</code> block <code>&amp;x</code> is also a pointer wherever one is expected: a
+binding with a type, a field, a return, a Lyric function's parameter. A <code>var</code> gives a <code>*mut T</code>; a
+<code>let</code>, a parameter or a field not declared <code>var</code> gives a <code>*T</code> only.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> frexp(x: <span class="ty">float64</span>, exponent: *<span class="kw">mut</span> <span class="ty">int32</span>): <span class="ty">float64</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> exponent: <span class="ty">int32</span> = <span class="num">0i32</span>;
+    <span class="kw">let</span> fraction = frexp(<span class="num">8.0</span>, &amp;exponent);
+    unsafe {
+        <span class="kw">let</span> p: *<span class="kw">mut</span> <span class="ty">int32</span> = &amp;exponent;
+        p[<span class="num">0</span>] += <span class="num">10i32</span>;
+    }
+    println(<span class="str">f"</span>{fraction}<span class="str"> </span>{exponent}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0.5 14</code></pre>
+<p>The address is good for as long as what it names is: a pointer to a local must not be kept beyond
+the function, which nothing checks. A variadic argument of a C function has no parameter type to
+say a pointer is meant; <code>Ptr.of(&amp;x)</code>, in an <code>unsafe</code> block, gives one there.</p>
+<h3 id="arrays-and-views">Arrays and views<a class="heading-anchor" href="#arrays-and-views" aria-label="Link to this section">#</a></h3>
+<p>Where a C function takes a pointer, an array, a <code>Slice&lt;T&gt;</code> or an inline array <code>T[N]</code> of the
+pointee's type may stand: C gets the address of the first element, for the call. A <code>StringView</code>
+stands for a <code>*uint8</code>, which only reads. An empty one gives an address too, never null; nothing is
+there to read. An inline array handed to a <code>*mut</code> has to be a <code>var</code>, as C writes it where it lies.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+
+<span class="kw">extern</span> <span class="str">"C"</span> {
+    <span class="kw">fn</span> memset(to: *<span class="kw">mut</span> <span class="ty">void</span>, byte: <span class="ty">int32</span>, count: <span class="ty">uint</span>): *<span class="kw">mut</span> <span class="ty">void</span>;
+    <span class="kw">fn</span> memcmp(a: *<span class="ty">void</span>, b: *<span class="ty">void</span>, count: <span class="ty">uint</span>): <span class="ty">int32</span>;
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">var</span> buffer: <span class="ty">uint8</span>[<span class="num">4</span>] = [<span class="num">1u8</span>, <span class="num">2u8</span>, <span class="num">3u8</span>, <span class="num">4u8</span>];
+    <span class="kw">let</span> wanted: <span class="ty">uint8</span>[] = [<span class="num">7u8</span>, <span class="num">7u8</span>];
+    memset(buffer, <span class="num">7i32</span>, <span class="num">2</span>);
+    println(<span class="str">f"</span>{memcmp(buffer, wanted, <span class="num">2</span>)}<span class="str"> </span>{buffer[<span class="num">0</span>]}<span class="str"> </span>{buffer[<span class="num">2</span>]}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>0 7 3</code></pre>
 <h2 id="unsafe.and-ptrt"><code>unsafe { ... }</code> and <code>Ptr&lt;T&gt;</code><a class="heading-anchor" href="#unsafe.and-ptrt" aria-label="Link to this section">#</a></h2>
-<p><code>Ptr&lt;T&gt;</code> (<code>std.ffi.Ptr</code>) is a non-null pointer to <code>T</code> (<code>?Ptr&lt;T&gt;</code> may be <code>null</code>). Operations that
+<p><code>Ptr&lt;T&gt;</code> (<code>std.ffi.Ptr</code>) is the same type as <code>*mut T</code>: a non-null pointer to <code>T</code> (<code>?Ptr&lt;T&gt;</code> may be <code>null</code>). Operations that
 dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
 <code>unsafe { ... }</code> statement block, where you take responsibility for pointer validity, alignment, and
 lifetimes:</p>
@@ -361,6 +460,10 @@ duplicate symbols across packages. Build with <code>-v</code> to inspect exact <
 <li class="level-3"><a href="#enums-and-cenum">Enums and CEnum</a></li>
 <li class="level-3"><a href="#layoutc-interfaces-abi-stable-vtables">@Layout(C) interfaces (ABI-stable vtables)</a></li>
 <li class="level-3"><a href="#nullable-c-function-pointers-extern-c-fn">Nullable C function pointers (?extern "C" fn(...))</a></li>
+<li class="level-2"><a href="#raw-pointers-t-and-mut-t">Raw pointers: *T and *mut T</a></li>
+<li class="level-3"><a href="#elements-and-fields">Elements and fields</a></li>
+<li class="level-3"><a href="#addresses">Addresses</a></li>
+<li class="level-3"><a href="#arrays-and-views">Arrays and views</a></li>
 <li class="level-2"><a href="#unsafe.and-ptrt">unsafe { ... } and Ptr&lt;T&gt;</a></li>
 <li class="level-2"><a href="#callbacks-gchandlet-and-errors-across-c">Callbacks, GcHandle&lt;T&gt;, and errors across C</a></li>
 <li class="level-2"><a href="#dynamic-shared-libraries-library">Dynamic shared libraries (Library)</a></li>

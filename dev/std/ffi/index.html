@@ -21,6 +21,7 @@
 <ul class="sidebar-box" id="sidebar-box">
 <li><a class="current" href="../../std/ffi/">std.ffi</a></li>
 <li><a href="../../std/ffi/Ptr/">Ptr</a></li>
+<li><a href="../../std/ffi/ReadPtr/">ReadPtr</a></li>
 <li><a href="../../std/ffi/Callback/">Callback</a></li>
 <li><a href="../../std/ffi/GcHandle/">GcHandle</a></li>
 <li><a href="../../std/ffi/CEnum/">CEnum</a></li>
@@ -59,6 +60,7 @@ function is not unsafe, and neither is <a href="../../std/ffi/Ptr/">Ptr</a> of a
 <pre class="output"><code>5</code></pre>
 <h2 id="types">Types</h2>
 <div class="listed"><a href="../../std/ffi/Ptr/">Ptr</a> <span class="kind">struct</span> <span class="summary">— A pointer to a <code>T</code> in memory C manages, never null: <code>T *</code> where a C function takes or returns one.</span></div>
+<div class="listed"><a href="../../std/ffi/ReadPtr/">ReadPtr</a> <span class="kind">struct</span> <span class="summary">— What <code>*T</code> is: a pointer that reads and never writes, <code>const T *</code> at C's boundary.</span></div>
 <div class="listed"><a href="../../std/ffi/Callback/">Callback</a> <span class="kind">class</span> <span class="summary">— A Lyric closure C calls, with its state: C's <code>void *userdata</code> beside a function pointer.</span></div>
 <div class="listed"><a href="../../std/ffi/GcHandle/">GcHandle</a> <span class="kind">class</span> <span class="summary">— An object of a class held for C: the collector keeps it while the handle does, and <a href="../../std/ffi/GcHandle/#method.asPtr">GcHandle.asPtr</a> is the <code>void *</code> C keeps and hands back — the userdata of a C API that holds a Lyric object across its calls.</span></div>
 <div class="listed"><a href="../../std/ffi/CEnum/">CEnum</a> <span class="kind">interface</span> <span class="summary">— An enum C holds as its integer: <a href="../../std/ffi/CEnum/#method.from">CEnum.from</a> reads the integer C left in a struct's field or handed over as a plain integer, and <a href="../../std/ffi/CEnum/#method.value">CEnum.value</a> gives the integer back.</span></div>
