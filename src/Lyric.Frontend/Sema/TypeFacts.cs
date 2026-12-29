@@ -226,26 +226,76 @@ public static class TypeFacts
         }
     }
 
-    /// <summary>Could the two meet on one type — a parameter on either side stands for anything
-    ///?</summary>
-    public static bool Overlaps(LyrType a, LyrType b)
+    /// <summary>
+    /// Whether one assignment of the type parameters makes every pair equal: unification, a
+    /// parameter binding the same type wherever it stands and none bound to a type that holds it —
+    /// <c>T</c> never is <c>W&lt;T&gt;</c>. A form it does not take apart — a set of types, an
+    /// associated type, a form added later — may meet anything where a parameter could be in it: two
+    /// conformances are refused rather than let through unseen.
+    /// </summary>
+    public static bool CanMeet(params (LyrType A, LyrType B)[] pairs)
     {
-        if (a is TypeParamType || b is TypeParamType) return true;
-        if (a is GenericInstance ga && b is GenericInstance gb)
-            return ReferenceEquals(ga.Definition, gb.Definition) && ga.Arguments.Length == gb.Arguments.Length
-                && ga.Arguments.Zip(gb.Arguments).All(p => Overlaps(p.First, p.Second));
-        if (a is ArrayOf xa && b is ArrayOf xb) return Overlaps(xa.Element, xb.Element);
-        if (a is SliceOf sa && b is SliceOf sb) return Overlaps(sa.Element, sb.Element);
-        if (a is InlineArrayOf ia && b is InlineArrayOf ib) return ia.Length == ib.Length && Overlaps(ia.Element, ib.Element);
-        if (a is Optional oa && b is Optional ob) return Overlaps(oa.Inner, ob.Inner);
-        if (a is TupleOf ta && b is TupleOf tb)
-            return ta.Elements.Length == tb.Elements.Length && ta.Elements.Zip(tb.Elements).All(p => Overlaps(p.First, p.Second));
-        if (a is FnType fa && b is FnType fb)
-            return fa.Parameters.Length == fb.Parameters.Length && fa.Throws.Length == fb.Throws.Length
-                && fa.Parameters.Zip(fb.Parameters).All(p => Overlaps(p.First, p.Second)) && Overlaps(fa.Return, fb.Return);
-        if (a is CoroutineOf ca && b is CoroutineOf cb)
-            return Overlaps(ca.Yield, cb.Yield) && Overlaps(ca.Result, cb.Result);
-        return LyrType.Equal(a, b);
+        var bound = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        return pairs.All(p => Unify(p.A, p.B, bound));
+    }
+
+    private static bool Unify(LyrType a, LyrType b, Dictionary<GenericParamSymbol, LyrType> bound)
+    {
+        while (a is TypeParamType ta && bound.TryGetValue(ta.Param, out var at)) a = at;
+        while (b is TypeParamType tb && bound.TryGetValue(tb.Param, out var bt)) b = bt;
+        if (a is TypeParamType x)
+        {
+            if (b is TypeParamType y && ReferenceEquals(x.Param, y.Param)) return true;
+            if (Holds(b, x.Param, bound)) return false;
+            bound[x.Param] = b;
+            return true;
+        }
+        if (b is TypeParamType) return Unify(b, a, bound);
+        bool All(IEnumerable<LyrType> first, IEnumerable<LyrType> second) =>
+            first.Zip(second).All(p => Unify(p.First, p.Second, bound));
+        return (a, b) switch
+        {
+            (GenericInstance g, GenericInstance h) => ReferenceEquals(g.Definition, h.Definition)
+                && g.Arguments.Length == h.Arguments.Length && All(g.Arguments, h.Arguments),
+            (ArrayOf g, ArrayOf h) => Unify(g.Element, h.Element, bound),
+            (SliceOf g, SliceOf h) => Unify(g.Element, h.Element, bound),
+            (InlineArrayOf g, InlineArrayOf h) => g.Length == h.Length && Unify(g.Element, h.Element, bound),
+            (Optional g, Optional h) => Unify(g.Inner, h.Inner, bound),
+            (TupleOf g, TupleOf h) => g.Elements.Length == h.Elements.Length && All(g.Elements, h.Elements),
+            (FnType g, FnType h) => g.Parameters.Length == h.Parameters.Length && g.Throws.Length == h.Throws.Length
+                && All(g.Parameters, h.Parameters) && Unify(g.Return, h.Return, bound),
+            (CoroutineOf g, CoroutineOf h) => Unify(g.Yield, h.Yield, bound) && Unify(g.Result, h.Result, bound),
+            _ => LyrType.Equal(a, b) || MayHideAParameter(a) || MayHideAParameter(b),
+        };
+    }
+
+    // Of a pair Unify has no arm for. The forms it takes apart and the leaves are answered by the
+    // arms or by equality; two of them that differ in form never meet.
+    private static bool MayHideAParameter(LyrType type) => type switch
+    {
+        PrimitiveType or NamedRef or StringViewType or NeverType or NullType => false,
+        GenericInstance or ArrayOf or SliceOf or InlineArrayOf or Optional or TupleOf or FnType or CoroutineOf => false,
+        ThrownSet set => set.Members.Any(member => member is not (PrimitiveType or NamedRef or StringViewType)),
+        _ => true,
+    };
+
+    private static bool Holds(LyrType type, GenericParamSymbol param, Dictionary<GenericParamSymbol, LyrType> bound)
+    {
+        if (type is TypeParamType p)
+            return ReferenceEquals(p.Param, param) || bound.TryGetValue(p.Param, out var through) && Holds(through, param, bound);
+        bool Any(IEnumerable<LyrType> parts) => parts.Any(t => Holds(t, param, bound));
+        return type switch
+        {
+            GenericInstance g => Any(g.Arguments),
+            ArrayOf a => Holds(a.Element, param, bound),
+            SliceOf s => Holds(s.Element, param, bound),
+            InlineArrayOf i => Holds(i.Element, param, bound),
+            Optional o => Holds(o.Inner, param, bound),
+            TupleOf t => Any(t.Elements),
+            FnType f => Any(f.Parameters) || Holds(f.Return, param, bound),
+            CoroutineOf c => Holds(c.Yield, param, bound) || Holds(c.Result, param, bound),
+            _ => false,
+        };
     }
 
     /// <summary>Would this type, written bare before a suffix — '[]', '[3]' — take the suffix

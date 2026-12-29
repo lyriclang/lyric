@@ -32,6 +32,8 @@
 #define hypot lyr_hypot
 #define expm1 lyr_expm1
 #define scalbn lyr_scalbn
+#define fma lyr_fma
+#define fmaf lyr_fmaf
 
 #define __rem_pio2_large lyr_libm_rem_pio2_large
 #define __rem_pio2 lyr_libm_rem_pio2
@@ -49,7 +51,7 @@
 #define __log2_data lyr_libm_log2_data
 #define __pow_log_data lyr_libm_pow_log_data
 
-/* Export the 19 lyr_* symbols when building liblyric.so / lyric.dll so shared-runtime consumers
+/* Export the 21 lyr_* symbols when building liblyric.so / lyric.dll so shared-runtime consumers
  * link std.math functions under -fvisibility=hidden. */
 #if defined(LYR_BUILDING_RUNTIME_SHARED)
 #  if defined(_WIN32) || defined(__CYGWIN__)
@@ -83,5 +85,7 @@ LYR_MATH_API double cbrt(double);
 LYR_MATH_API double hypot(double, double);
 LYR_MATH_API double expm1(double);
 LYR_MATH_API double scalbn(double, int);
+LYR_MATH_API double fma(double, double, double);
+LYR_MATH_API float fmaf(float, float, float);
 
 #endif

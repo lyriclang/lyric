@@ -240,6 +240,11 @@ public sealed partial class TypeChecker
     /// </summary>
     private LyrType TypeOfGlobalReference(GlobalSymbol symbol, Span span)
     {
+        if (IsConstant(symbol)) return TypeOfConstant(symbol, span);
+        if (_inConst > 0)
+            return Report(span, "LYR-SEM0241",
+                $"a 'const' reads no '{(symbol.Declaration is StaticBindingDecl ? "static let" : "let")}' — "
+                + $"'{symbol.Name}' is set when the program starts; declare it 'const'");
         if (_globals.TryGetValue(symbol, out var type)) return type;
         // a module attached from an earlier check settled its globals there, in the parent's table
         if (_result.TypeOfGlobal(symbol) is { IsError: false } attached) return attached;

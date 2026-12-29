@@ -70,6 +70,8 @@ public sealed partial class Parser
         TokenKind.Pub or TokenKind.Internal or TokenKind.Private when _buffer.Peek(1).TokenKind == TokenKind.Import
             => ParseLocalVisibilityImport(),
         TokenKind.Let or TokenKind.Var => ParseBinding(),
+        // 'const x = …;': contextual, as a name followed by a name starts no expression
+        TokenKind.Identifier when AtConstDeclaration() => ParseBinding(),
         // a local 'fn'
         TokenKind.Fn when _buffer.Peek(1).TokenKind == TokenKind.Identifier => ParseLocalFunction(),
         // 'comptime if' and 'comptime for'; 'comptime e;' is an
@@ -357,8 +359,28 @@ public sealed partial class Parser
         return binding with { IsMutable = false, Span = Span.Union(kw.Span, binding.Span), Cleanup = cleanup };
     }
 
+    /// <summary>Whether <c>const</c> starts a declaration here: the word, and a name after it. It is a
+    /// word of its own nowhere else, so a name <c>const</c> stays a name.</summary>
+    private bool AtConstDeclaration() => AtContextual("const") && _buffer.Peek(1).TokenKind == TokenKind.Identifier;
+
+    /// <summary><c>const Name [: Type] [= Expr];</c>: one name; an interface's requirement has no
+    /// value.</summary>
+    private BindingStmt ParseConst()
+    {
+        var kw = _buffer.Advance(); // contextual 'const'
+        var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0020",
+            $"expected the constant's name, got {Shown(_buffer.Current)}");
+        TypeNode? type = _buffer.Match(TokenKind.Colon) ? ParseType() : null;
+        Expr? init = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
+        var semi = ExpectSemicolon();
+        _readConst = true;
+        return new BindingStmt(false, _sm.Slice(nameTok.Span).ToString(), type, init,
+            Span.Union(kw.Span, semi.Span)) { NameSpan = nameTok.Span, KeywordSpan = kw.Span, IsConst = true };
+    }
+
     private Stmt ParseBinding()
     {
+        if (AtConstDeclaration()) return ParseConst();
         var kw = _buffer.Advance(); // let / var
         var isMutable = kw.TokenKind == TokenKind.Var;
 

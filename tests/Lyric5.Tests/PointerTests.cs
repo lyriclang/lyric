@@ -388,6 +388,110 @@ public class PointerTests
         Assert.Equal("123 23 456 78 1112\n286 912 2224 286\n1 1 1 1 1 1\n1 1 0 1 1\n6 209\n70\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>An array nothing but the C call holds stays while a callback allocates and the
+    /// collector runs: C counts the collections itself, and reads the elements afterwards.</summary>
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void An_array_only_the_c_call_holds_survives_a_collection_in_its_callback(string profile)
+    {
+        var dir = Package(("lyric.toml", Manifest), ("native/kept.c", """
+            #include <stddef.h>
+            #include <stdint.h>
+            size_t lyr_gc_collections(void);
+            int64_t kept(const int64_t *xs, int64_t n, void (*churn)(void), int64_t *collected) {
+                size_t before = lyr_gc_collections();
+                churn();
+                *collected = lyr_gc_collections() > before;
+                int64_t sum = 0;
+                for (int64_t i = 0; i < n; i++) sum += xs[i];
+                return sum;
+            }
+            """), ("src/main.lyr", """
+            import std.io { println };
+
+            extern "C" fn kept(xs: *int, n: int, churn: extern "C" fn() -> void, collected: *mut int): int;
+
+            var last: int[] = [];
+
+            fn churn(): void {
+                for (i in 0..20000) {
+                    last = [-1] * 1000;
+                }
+            }
+
+            fn ones(): int[] {
+                return [7] * 1000;
+            }
+
+            fn main(): void {
+                var collected = 0;
+                let sum = kept(ones(), 1000, churn, &collected);
+                println(f"{sum} {collected}");
+            }
+            """));
+        try
+        {
+            var (exit, _, error) = profile == "release" ? Run("build", "-C", dir, "--release") : Run("build", "-C", dir);
+            Assert.True(exit == 0, error);
+            var host = Lyric5.Toolchain.Target.Host;
+            var ran = Lyric5.Toolchain.ProcessRunner.Run(
+                Path.Combine(dir, "out", profile, host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromMinutes(1));
+            Assert.True(ran.ExitCode == 0, ran.Stderr);
+            Assert.Equal("7000 1", ran.Stdout.Trim());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// <summary>The operators of a type of one's own work on the memory behind a pointer: a
+    /// index of an assigned element is evaluated once, and a scalar on the
+    /// left asks the scalar's block.</summary>
+    [Fact]
+    public void Operators_of_an_own_type_work_through_a_pointer()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.core { Add, Mul };
+
+            @Layout(C)
+            struct V :: Add<int> {
+                var x: int,
+                type Out = V;
+                fn add(rhs: int): V { return V { x = this.x + rhs }; }
+            }
+
+            extend int :: Add<V> & Mul<V> {
+                type Out = V;
+                fn add(rhs: V): V { return V { x = this * 100 + rhs.x }; }
+                fn mul(rhs: V): V { return V { x = this * rhs.x }; }
+            }
+
+            @Layout(C)
+            struct Holder { var v: V }
+
+            var calls = 0;
+
+            fn second(): int { calls += 1; return 1; }
+
+            fn main(): void {
+                let items = [V { x = 1 }, V { x = 2 }];
+                var holder = Holder { v = V { x = 5 } };
+                unsafe {
+                    let p: *mut V = &items[0];
+                    p[0] = p[0] + 10;
+                    p[second()] = p[1] + 20;
+                    p.x += 1;
+                    let h: *mut Holder = &holder;
+                    h.v = h.v + 3;
+                    let r: *V = p;
+                    println(f"{(3 + p[0]).x} {(2 * r[1]).x} {(r[0] + 4).x} {2 * p.x}");
+                }
+                println(f"{items[0].x} {items[1].x} {holder.v.x} {calls}");
+            }
+            """));
+        Assert.Equal("312 44 16 24\n12 22 8 1\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     /// <summary>A view without storage would hand C a null pointer. No program makes one today, so
     /// C cannot be asked; the guard is read off the C that is written.</summary>
     [Fact]
@@ -447,6 +551,10 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(xs: Slice<T>): void { take(xs); }\nfn f(): void { g<string>([\"a\"][0..]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn take(p: *void): void;\nfn g<T>(x: T): void { let two: T[2] = [x, x]; take(two); }\nfn f(): void { g<string>(\"a\"); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
     [InlineData("extern \"C\" fn hook(): extern \"C\" fn(*void) -> void;\nfn g<T>(xs: T[]): void { hook()(xs); }\nfn f(): void { g<string>([\"a\"]); }", "LYR-SEM0099]: 'g<string>' is asked for here")]
+    [InlineData("extern \"C\" fn take(p: *int): void;\nconst limit: int = 4;\nfn f(): void { take(&limit); }", "LYR-SEM0156]: '&' gives no address of this")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs[0..]); }", "LYR-SEM0156]: 'Slice<int32>' is handed to a '*mut'")]
+    [InlineData("extern \"C\" fn take(p: *mut int32): void;\nstruct H { var a: int32[] }\nconst held: H = H { a = [1i32] };\nfn f(): void { take(held.a); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));

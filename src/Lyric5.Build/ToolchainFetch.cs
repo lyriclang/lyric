@@ -267,7 +267,18 @@ public sealed class ToolchainFetch
     public (ChannelRelease Release, string Channel) Release(string asked)
     {
         if (asked is ChannelIndex.Dev or ChannelIndex.Stable)
-            return (Index(asked).Newest ?? throw new ToolchainException("LYR-CLI0023", $"the channel '{asked}' holds no version"), asked);
+        {
+            var offered = Index(asked);
+            var newest = offered.Newest ?? throw new ToolchainException("LYR-CLI0023", $"the channel '{asked}' holds no version");
+            // the newest may not have an archive for this system yet (the archives of a system follow the others): the newest that has one
+            var triple = Target.Host.Triple;
+            var (usable, waiting) = offered.For(triple);
+            if (usable is null)
+                throw new ToolchainException("LYR-CLI0023", $"no version of the channel '{asked}' has an archive for {triple} yet",
+                    $"the newest, {newest.Version}, has: {string.Join(", ", newest.Archives.Keys.Order(StringComparer.Ordinal))}");
+            if (waiting is not null) _warn?.Invoke($"lyric {waiting.Version} has no archive for {triple} yet; the newest that has one is {usable.Version}");
+            return (usable, asked);
+        }
         if (SemVer.Parse(asked) is null)
             throw new ToolchainException("LYR-CLI0023", $"'{asked}' is no version", "a version such as 5.0.0, or a channel: dev, stable");
         var channel = ToolchainHome.ChannelOf(asked);

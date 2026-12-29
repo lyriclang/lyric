@@ -669,6 +669,17 @@ public sealed class TypeResult
             foreach (var e in entries)
                 pool.Add((e.Instance, e.Self, null, e.Impl));
 
+        // std.core's lists name the interface bare, and the entry reads 'Add<Self>'.
+        bool Serves((LyrType Instance, LyrType? Self, Dictionary<GenericParamSymbol, LyrType>? SelfSubst, FunctionSymbol Impl) e) =>
+            e.SelfSubst is null && LyrType.Equal(AtSelf(iface, e.Instance, self), instance!);
+
+        // The one entry here may serve another instance than the one asked for: a scalar's own
+        // 'add' stands in the results under std.core's, the program's 'add' for another operand
+        // here. An entry of exactly the instance, wherever it is kept, is the answer.
+        if (instance is not null && !pool.Any(Serves)
+            && _parent?.ExactConformanceImpl(implementer, iface, member, instance, self) is { } exact)
+            return exact;
+
         if (pool.Count == 1 && (instance is null || self is null || pool[0].Self is null || pool[0].SelfSubst is not null || LyrType.Equal(pool[0].Self!, self)))
             return pool[0].Impl;
         if (instance is null)
@@ -677,10 +688,26 @@ public sealed class TypeResult
         foreach (var entry in pool)
         {
             var inst = entry.SelfSubst is not null ? TypeChecker.Substitute(entry.Instance, entry.SelfSubst, this) : entry.Instance;
-            if (LyrType.Equal(inst, instance))
+            if (LyrType.Equal(AtSelf(iface, inst, self), instance))
                 return entry.Impl;
         }
         return _parent?.ConformanceImpl(implementer, iface, member, instance, self);
+    }
+
+    private LyrType AtSelf(TypeSymbol iface, LyrType instance, LyrType? self) =>
+        self is not null && iface.SelfParam is { } parameter
+            ? TypeChecker.Substitute(instance,
+                new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance) { [parameter] = self }, this)
+            : instance;
+
+    private FunctionSymbol? ExactConformanceImpl(TypeSymbol implementer, TypeSymbol iface, string member,
+        LyrType instance, LyrType? self)
+    {
+        if (_conformanceImpls.TryGetValue((implementer, iface, member), out var entries))
+            foreach (var e in entries)
+                if (LyrType.Equal(AtSelf(iface, e.Instance, self), instance))
+                    return e.Impl;
+        return _parent?.ExactConformanceImpl(implementer, iface, member, instance, self);
     }
 
     public void MarkThrowingPull(Node pull, LyrType[] thrown) => _modules.Of(pull).ThrowingPulls[pull] = thrown;
@@ -1038,6 +1065,24 @@ public sealed class TypeResult
     public bool IsMetaSite(ComptimeExpr site) =>
         _modules.Of(site).MetaSites.Contains(site) || (_parent?.IsMetaSite(site) ?? false);
     internal void MarkMetaSite(ComptimeExpr site) => _modules.Of(site).MetaSites.Add(site);
+
+    /// <summary>The site of a block's constant whose value names a type parameter: evaluated once
+    /// for each instance of the function around it.</summary>
+    public bool IsPerInstanceSite(ComptimeExpr site) =>
+        _modules.Of(site).PerInstanceSites.Contains(site) || (_parent?.IsPerInstanceSite(site) ?? false);
+    internal void MarkPerInstanceSite(ComptimeExpr site) => _modules.Of(site).PerInstanceSites.Add(site);
+
+    /// <summary>Whether any site is one per instance: the evaluating lowering then needs the
+    /// program's own roots, which is where the instances come from.</summary>
+    public bool HasPerInstanceSites
+    {
+        get
+        {
+            foreach (var site in ComptimeSites)
+                if (IsPerInstanceSite(site)) return true;
+            return false;
+        }
+    }
 
     /// <summary>A <c>comptime for</c> over the fields of a known type, one body per field.</summary>
     public MetaRound[]? MetaRoundsOf(ForInStmt loop) =>

@@ -407,10 +407,10 @@ public partial class SiteTests
     }
 
     [Fact]
-    public void The_built_start_page_has_preview_badge_and_legacy_comparison()
+    public void The_built_start_page_has_status_badge_and_legacy_comparison()
     {
         var home = SiteBuilder.Build(Root, "dev", "main").Single(p => p.Path == SiteBuilder.HomePath).Html;
-        Assert.Contains("5.0 preview (dev)", home);
+        Assert.Contains("Development build (dev)", home);
         Assert.Contains("href=\"/legacy/\"", home);
         Assert.Contains("Lyric-Script", home);
         Assert.Contains("<a href=\"download/\">Download</a>", home);

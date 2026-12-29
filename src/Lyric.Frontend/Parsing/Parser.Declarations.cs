@@ -39,6 +39,9 @@ public sealed partial class Parser
         }
     }
 
+    /// <summary>What this parser has read, for the flags of the tree it gives.</summary>
+    private bool _readConst, _readNamedLength;
+
     private Module ParseModuleInner()
     {
         var start = _buffer.Current.Span;
@@ -74,7 +77,12 @@ public sealed partial class Parser
 
         var end = decls.Count > 0 ? decls[^1].Span : (header?.Span ?? start);
         return new Module(header, decls.ToArray(), Span.Union(start, end))
-            { Attributes = moduleAttributes, NamesPointers = _namesPointers };
+        {
+            Attributes = moduleAttributes,
+            NamesPointers = _namesPointers,
+            MayHoldConstants = _readConst,
+            MayNameLengths = _readNamedLength,
+        };
     }
 
     /// <summary>
@@ -302,6 +310,8 @@ public sealed partial class Parser
                 return Attach(ParseGlobalBinding(isPublic, start), attributes, "a global binding");
 
             default:
+                if (AtConstDeclaration())
+                    return Attach(ParseGlobalBinding(isPublic, start), attributes, "a constant");
                 if (AtContextual("type"))
                     return Attach(ParseTypeAlias(isPublic, isOpaque: false, start), attributes, "a type alias");
                 // 'extern "C" fn f(x: int): int = "abs";' — contextual like
@@ -422,7 +432,7 @@ public sealed partial class Parser
                 or TokenKind.Interface or TokenKind.Extend or TokenKind.Let or TokenKind.Var
                 or TokenKind.AtIdentifier)
                 break;
-            if (AtContextual("type") || AtContextual("extern")) break;
+            if (AtContextual("type") || AtContextual("extern") || AtConstDeclaration()) break;
             span = _buffer.Advance().Span;
         }
         return span;
@@ -913,6 +923,13 @@ public sealed partial class Parser
         if (_buffer.Check(TokenKind.Fn) || _buffer.Check(TokenKind.Mut) || _buffer.Check(TokenKind.Inline))
             return ParseFunctionDecl(isPublic, start);
 
+        // '[word] const name …': a constant of the type
+        if (AtConstDeclaration())
+        {
+            var constant = ParseConst();
+            return new StaticBindingDecl(isPublic, constant, Span.Union(start, constant.Span));
+        }
+
         // 'var name: T' — the one word that makes a field writable.
         if (_buffer.Check(TokenKind.Var))
         {
@@ -1000,6 +1017,7 @@ public sealed partial class Parser
         var at = WordOf(_buffer.Current.TokenKind) != VisibilityWord.None ? 1 : 0;
         return _buffer.Peek(at).TokenKind is TokenKind.Fn or TokenKind.Mut or TokenKind.Static or TokenKind.Inline
             || (at == 0 && AtAttributeStart)
+            || (AtContextualAt(at, "const") && _buffer.Peek(at + 1).TokenKind == TokenKind.Identifier)
             || (at == 0 && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
                 && _buffer.Peek(2).TokenKind == TokenKind.Equal);
     }
@@ -1184,6 +1202,13 @@ public sealed partial class Parser
             var before = _buffer.Position;
             var start = _buffer.Current.Span;
             var isPublic = ParseVisibility();
+
+            if (AtConstDeclaration())
+            {
+                var constant = ParseConst();
+                statics.Add(new StaticBindingDecl(isPublic, constant, Span.Union(start, constant.Span)) { Attributes = attributes });
+                continue;
+            }
 
             var isStatic = false;
             if (_buffer.Check(TokenKind.Static))

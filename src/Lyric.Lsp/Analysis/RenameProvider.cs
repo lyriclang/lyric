@@ -202,9 +202,10 @@ public static class RenameProvider
             edits.Add(new ReferenceSite(span.Value.File, span.Value, text));
         }
 
-        // 'Shape.Rect { … }' and 'Shape.Rect(x)': the enum stands in them as a qualifier that no
-        // table records. One written through an alias is the alias's and stays.
-        if (symbol is TypeSymbol { Kind: TypeSymbolKind.Enum } renamedEnum)
+        // 'Shape.Rect { … }', the pattern 'Box.size' and the length 'T[Box.size]': the type stands
+        // in them as a qualifier that no table records. One written through an alias is the alias's
+        // and stays.
+        if (symbol is TypeSymbol { Kind: not TypeSymbolKind.Alias } renamedEnum)
             foreach (var qualifier in ReferenceProvider.Qualifiers(model, renamedEnum))
                 edits.Add(new ReferenceSite(qualifier.File, qualifier));
 

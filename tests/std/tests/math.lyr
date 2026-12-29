@@ -22,7 +22,11 @@ fn minAndMaxOfTwo(): void {
     let big: uint8 = 200;
     assertEq(math.max(small, big), big);
     assertTrue(math.min(float.nan, 1.0).isNan());
-    assertEq(math.min(1.0, float.nan), 1.0);
+    assertTrue(math.min(1.0, float.nan).isNan());
+    assertTrue(math.max(float.nan, 1.0).isNan());
+    assertTrue(math.max(1.0, float.nan).isNan());
+    assertEq(math.min(0.0, -0.0).toBits(), (-0.0).toBits());
+    assertEq(math.max(-0.0, 0.0).toBits(), 0);
 }
 
 @Test

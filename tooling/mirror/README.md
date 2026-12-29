@@ -45,6 +45,26 @@ the server's identity, so the connection fails rather than trusting another mach
 `.github/workflows/mirror-watch.yml` looks from outside once a day: does it answer, is the certificate
 good for two weeks, does it keep up with GitHub. A failed run reaches the maintainer by mail.
 
+## Bringing the mirror back after it was off
+
+While the mirror is off, GitHub carries both channels alone: the upload and the channel check only warn, and
+the indexes are built on the ones on GitHub. When the server answers again it holds the old, validly signed
+indexes of the day it went off, and a toolchain asks the mirror first. A machine that has not seen a newer
+index than that would be offered an old version. So, before it is switched on in front of users:
+
+1. Bring the server up with the web server stopped or the names pointing elsewhere, so that no toolchain asks yet.
+2. Put the current `dev` and `stable` onto it: for each channel the signed index and its `.minisig` from GitHub
+   (the `dev` release for dev, the `channels` release for stable) and every archive and signature the index names,
+   by the same upload and gate as a run's (`mirror-upload.yml`, target `dev` or `stable`): the gate refuses an index
+   that names a file the mirror does not hold, so the archives go with it. A run of the dev channel does this by
+   itself for dev once the mirror answers, and a release for stable; do not wait for one when it is the stable
+   channel that is old.
+3. Check from outside what `mirror-watch.yml` checks, and that `dev.json` and `stable.json` on the mirror have the
+   sequence numbers GitHub's have, or higher.
+4. Only then let the names point at it.
+
+This describes the order; none of it is done by a run.
+
 ## Everyday work
 
 - **Nothing, normally.** Updates and the certificate take care of themselves. A mail from the watch is

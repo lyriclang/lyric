@@ -117,6 +117,12 @@ public sealed partial class TypeChecker
     /// initializer is a constant, <see cref="CheckConstantInitializer"/>.</param>
     private void CheckStaticBinding(StaticBindingDecl sb, SymbolTable scope, bool perInstance = false)
     {
+        if (sb.Binding.IsConst)
+        {
+            if (scope.LookupLocal(sb.Binding.Name) is GlobalSymbol constant) TypeOfConstant(constant, sb.Binding.NameSpan);
+            return;
+        }
+
         var outerThis = _currentThis;
         _currentThis = null;
 
@@ -251,10 +257,11 @@ public sealed partial class TypeChecker
     /// of its own. A value here would be nobody's.</summary>
     private void CheckInterfaceStatic(StaticBindingDecl sb, TypeSymbol iface)
     {
+        var word = sb.Binding.IsConst ? "const" : "static let";
         if (sb.Binding.Initializer is not null)
             _de.Report("LYR-SEM0127", Severity.Error, sb.Span,
                 $"'{sb.Binding.Name}' is a static member of an interface and declares only — every conforming "
-                + $"type answers it with a 'static let' of its own, reached as 'T.{sb.Binding.Name}'; drop the value");
+                + $"type answers it with a '{word}' of its own, reached as 'T.{sb.Binding.Name}'; drop the value");
         var type = sb.Binding.Type is { } written
             ? ResolveType(written, iface.Members)
             : Report(sb.Span, "LYR-SEM0010", $"'{sb.Binding.Name}' needs a type — the one its conformers answer with");
@@ -641,8 +648,8 @@ public sealed partial class TypeChecker
             if (!isCached)
             {
                 foreach (var (priorSite, priorTarget, priorInstance, priorIface, priorAt, _) in seen)
-                    if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
-                        && TypeFacts.Overlaps(priorIface, ifaceInstance))
+                    if (priorSite != site && ReferenceEquals(priorTarget, target)
+                        && TypeFacts.CanMeet((priorInstance, instance), (priorIface, ifaceInstance)))
                     {
                         _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, NodeSpan(node),
                             $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization")
@@ -776,12 +783,12 @@ public sealed partial class TypeChecker
     private bool Meets(ExtensionBlock a, LyrType aTarget, ExtensionBlock b, LyrType bTarget)
     {
         if (a.IsBlanketTarget && b.IsBlanketTarget) return true;
-        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.Overlaps(aTarget, bTarget);
+        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.CanMeet((aTarget, bTarget));
         var (blanket, shape) = a.IsBlanketTarget ? (a, bTarget) : (b, aTarget);
         if (BlockSubstitution(blanket, shape) is not null) return true;
         foreach (var other in _comp.Extensions.Blocks)
             if (IsShapeBlock(other) && other.Decl.Interfaces.Length > 0
-                && BlockTargetType(other) is var named && TypeFacts.Overlaps(named, shape)
+                && BlockTargetType(other) is var named && TypeFacts.CanMeet((named, shape))
                 && BlockSubstitution(blanket, named) is not null)
                 return true;
         return false;

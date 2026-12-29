@@ -103,6 +103,60 @@ public class DocTestTests
         Assert.Contains("it should fail with LYR-SEM0002 alone", said);
     }
 
+    /// <summary>One broken block of each layout a program is built from: the module's, a member's,
+    /// one with its own import, one that declares, and one that fails with another code.</summary>
+    private const string Broken = """
+        //! ```lyric
+        //! let a = missingOfModule;
+        //! ```
+
+        /// A place.
+        pub struct Point {
+            pub x: int,
+
+            /// ```lyric
+            /// let b = missingOfMember;
+            /// ```
+            pub static fn origin(): Point {
+                return Point { x = 0 };
+            }
+        }
+
+        /// ```lyric
+        /// import std.io { println };
+        /// println(missingAfterImport);
+        /// ```
+        ///
+        /// ```lyric,no_run
+        /// fn twice(): int { return missingInDeclaration; }
+        /// ```
+        ///
+        /// ```lyric,compile_fail=LYR-SEM0001
+        /// let c = missingOfFail;
+        /// ```
+        pub fn one(): int {
+            return 1;
+        }
+
+        """;
+
+    [Theory]
+    [InlineData("missingOfModule")]
+    [InlineData("missingOfMember")]
+    [InlineData("missingAfterImport")]
+    [InlineData("missingInDeclaration")]
+    [InlineData("missingOfFail")]
+    public void A_diagnostic_of_a_doc_test_names_its_place_in_the_source_file(string name)
+    {
+        var (exit, said, _) = RunRaw("test", "-C", Geo(Broken));
+        Assert.Equal(1, exit);
+        var lines = Broken.ReplaceLineEndings("\n").Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(name, StringComparison.Ordinal));
+        var place = $"{Path.Combine("src", "lib.lyr")}:{line + 1}:{lines[line].IndexOf(name, StringComparison.Ordinal) + 1}";
+        Assert.Contains(place, said);
+        Assert.DoesNotContain("__tests__:", said);
+    }
+
     [Fact]
     public void A_filter_takes_doc_tests_by_their_names()
     {

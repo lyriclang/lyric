@@ -14,6 +14,27 @@ public sealed record Module(ModulePath? Header, Decl[] Declarations, Span Span) 
     /// <summary>Whether a pointer type is written anywhere in the file: what says that the
     /// library's pointer types must be loaded, which no import need name.</summary>
     public bool NamesPointers { get; init; }
+
+    private readonly Decl[] _declarations = Declarations;
+
+    /// <summary>A tree given other declarations may hold anything again.</summary>
+    public Decl[] Declarations
+    {
+        get => _declarations;
+        init
+        {
+            _declarations = value;
+            MayHoldConstants = MayNameLengths = true;
+        }
+    }
+
+    /// <summary>Whether the tree may hold a <c>const</c>. The parser says no where it read none, so
+    /// that nothing walks the tree to look for one; a tree made another way says yes.</summary>
+    public bool MayHoldConstants { get; init; } = true;
+
+    /// <summary>Whether the tree may write the length of an inline array by a name, as
+    /// <see cref="MayHoldConstants"/> says it of constants.</summary>
+    public bool MayNameLengths { get; init; } = true;
 }
 public sealed record ModulePath(string[] Segments, Span Span) : Node(Span);
 

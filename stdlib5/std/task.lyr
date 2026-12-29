@@ -420,6 +420,25 @@ pub class Channel<T> {
         throw ChannelClosed { };
     }
 
+    /// Puts `value` in without waiting, whatever the running task's mark says: to a task waiting
+    /// to receive, else into the buffer, past its capacity. For a queue of `std`'s own, which is
+    /// never closed (std.thread's `CallQueue`).
+    mut fn offer(value: T): void {
+        let s = here();
+        this.guard.acquire();
+        while (let r = this.receivers.take()) {
+            if (r.context.claim()) {
+                r.value = value;
+                r.settled = true;
+                this.guard.release();
+                s.post(r.context);
+                return;
+            }
+        }
+        this.push(value);
+        this.guard.release();
+    }
+
     /// Returns the next value of the channel: from the buffer, or from a task waiting to send —
     /// else the running task waits for one. Returns null once the channel is closed and empty.
     ///
@@ -976,6 +995,30 @@ class LockState {
         }
         if (counting) {
             this.writersWaiting -= 1;
+        }
+        this.alone = true;
+        me.took(this, true);
+        this.guard.release();
+    }
+
+    /// Takes the lock alone for the running task, waiting through a cancellation: for a call that
+    /// is no point of cancellation. The mark stays the task's.
+    ///
+    /// # Panics
+    /// When the lock is poisoned.
+    mut fn acquireThrough(): void {
+        let me = here().running ?? panic("a lock where no task runs");
+        this.guard.acquire();
+        this.refuseIfPoisoned();
+        while (this.alone || this.readers > 0) {
+            me.beginWait();
+            this.waiters.add(me);
+            this.guard.release();
+            park();
+            me.endWait();
+            this.guard.acquire();
+            this.waiters.remove(me);
+            this.refuseIfPoisoned();
         }
         this.alone = true;
         me.took(this, true);

@@ -79,6 +79,12 @@ public sealed class DefinitionTests
     }
 
     [Fact]
+    public void A_name_as_a_length_jumps_to_its_constant()
+    {
+        JumpsToMarker("const ^side = 2;\nfn main(): int {\n    let x: int[si$de] = [1, 2];\n    return x.length();\n}\n");
+    }
+
+    [Fact]
     public void A_parameter_jumps_to_the_parameter_list()
     {
         JumpsToMarker("fn twice(^n: int): int {\n    return n$ * 2;\n}\nfn main(): int { return twice(1); }\n");

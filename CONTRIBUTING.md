@@ -226,12 +226,29 @@ What CI runs:
 - **A push to a work branch** runs nothing. The branch is checked by its pull request, a draft
   included, or by a run started by hand. A pull request with a merge conflict starts no run until
   the conflict is resolved.
-- **`develop` and `main` after a merge**, and a run started by hand, run everything on every
-  Tier 1 platform. A break the selection missed shows there; the run on `develop` is read after
-  every merge, before the next one. A later merge does not cancel that run: it waits, and a still
-  later one takes its place, so one run can cover several merges.
-- A change to the runtime, or one whose tests build native programs, is run on every platform
-  by hand before it merges (`gh workflow run ci.yml --ref <branch>`).
+- **`develop` and `main` after a merge**, and a run started by hand, run everything on Linux
+  (x86-64 and ARM) and Windows. A break the selection missed shows there; the run on `develop` is
+  read after every merge, before the next one. A later merge does not cancel that run: it waits,
+  and a still later one takes its place, so one run can cover several merges.
+- **macOS** is in none of those. `.github/workflows/nightly.yml` checks it every night on the
+  newest dev version and the newest release branch, and only where a commit has not been seen yet:
+  a red check is one issue, which a later red check extends. A run started by hand takes it with
+  `gh workflow run ci.yml --ref <branch> -f macos=true`, which is rarely needed. Before a merge the
+  whole run on Windows and Linux counts (`gh workflow run ci.yml --ref <branch>`), for a change to
+  the runtime or one whose tests build native programs. The nightly run is split by branch, because
+  each channel's signing key is released to one place only: on `main` it takes the stable channel
+  and starts the same run on `develop`, which takes the dev channel and the newest release branch.
+  `schedule` runs from the default branch only, so until a release carries `nightly.yml` to `main`
+  the run on `develop` is started by hand (`gh workflow run nightly.yml --ref develop`, which
+  GitHub knows once a push to `develop` changed the file). By hand the maintainer can also check a
+  red commit once more (`-f recheck=true`) or deliver a version's Mac archives whatever its check
+  said (`-f deliver_anyway=<version>`, the version required): that is the decision for a fault
+  that is limited to the Mac. A delivery to the stable channel says so in the release.
+  A job that GitHub could not give a Mac (it ends "not acquired by Runner") was not checked: it is no
+  red, leaves no issue and no mark. The run then starts one that waits for it to end and reruns its
+  failed jobs only (`resume=<run id>`, up to the run's third attempt; what is still missing then waits
+  for the next night). A release branch on the commit of develop's newest version is
+  checked once, with develop.
 
 A new test is shown to fail without the change and to pass with it.
 
@@ -285,10 +302,17 @@ them in that pull request. CI names each one whose entry a released section alre
   carries the version number and the changelog section. Once it is merged and `main` is green, the
   annotated tag `vX.Y.Z` is pushed; `.github/workflows/release.yml` packages the Tier 1 targets,
   signs them after the maintainer's approval and publishes them with the channel's signed index.
-  A dispatch of that workflow on `main` is its dry run, ending in a draft.
+  A dispatch of that workflow on `main` is its dry run, ending in a draft. A release does not wait
+  for the Mac: its archives are added once the nightly run has checked the tag (signed again, so
+  the stable key waits for the maintainer a second time). A release whose Mac check is red has no
+  Mac archive, and the release notes say why; the maintainer decides what the next version does.
 - **dev**: `.github/workflows/dev.yml` builds and signs every push to `develop` and replaces what
   the rolling `dev` prerelease holds, versioned `X.Y.Z-dev.<date>+<sha>`. A dispatch on another
-  branch tries the whole pipeline with a throw-away key and publishes nothing.
+  branch tries the whole pipeline with a throw-away key and publishes nothing. Windows and Linux
+  archives appear at once; the Mac's follow after a green nightly check (`mac-follow.yml`: built,
+  added to the index, signed, installed on a Mac, then uploaded). The index keeps the newest version
+  that has an archive for each system, however many come after it, and the rolling prerelease does
+  not delete what the index names.
 
 The keys, and what to do when one is lost or has leaked, are in
 [`tooling/release-keys`](tooling/release-keys/README.md); the mirror, how it is set up and what to

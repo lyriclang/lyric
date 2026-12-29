@@ -371,9 +371,27 @@ internal sealed partial class WarningAnalyzer
     }
 
     /// <summary>foreign-conformance: a conformance block for another package's type to another
-    /// package's interface — two such blocks in two packages would both claim it.</summary>
+    /// package's interface — two such blocks in two packages would both claim it. Not where a type of
+    /// the block's own package stands in the interface's argument: no other package can name it.</summary>
     private void WarnForeignConformances()
     {
+        // 'Out = V' is no part of what two blocks would collide on
+        static IEnumerable<TypeNode> PositionalArguments(NamedType type) =>
+            type.TypeArguments.Where((_, i) => type.ArgumentNames is not { } names || i >= names.Length || names[i] is null);
+
+        // a type of this package anywhere in the written type; a block's parameter is none, and an
+        // alias is what it names
+        bool Own(TypeNode node, string package)
+        {
+            if (node is not NamedType named)
+                return AstChildren.Of(node).OfType<TypeNode>().Any(child => Own(child, package));
+            var symbol = _binding.Resolve(named) ?? _types.RefOf(named);
+            while (symbol is ImportBindingSymbol shell) symbol = shell.Target;
+            if (symbol?.Declaration is TypeAliasDecl { IsOpaque: false } alias) return Own(alias.Aliased, package);
+            return symbol is TypeSymbol && PackageOf(symbol) == package
+                   || PositionalArguments(named).Any(argument => Own(argument, package));
+        }
+
         string? PackageOf(Symbol? symbol)
         {
             // an imported name is the declaration it names, not the import that brings it
@@ -391,7 +409,8 @@ internal sealed partial class WarningAnalyzer
                 var target = PackageOf(_binding.Resolve(extend.Target) ?? _types.RefOf(extend.Target));
                 if (target is null || target == own) continue;
                 foreach (var iface in extend.Interfaces)
-                    if (PackageOf(_binding.Resolve(iface) ?? _types.RefOf(iface)) is { } theirs && theirs != own)
+                    if (PackageOf(_binding.Resolve(iface) ?? _types.RefOf(iface)) is { } theirs && theirs != own
+                        && !(iface is NamedType written && PositionalArguments(written).Any(a => Own(a, own))))
                         _de.Report("LYR-SEM0211", Severity.Warning, iface.Span,
                             "this conformance is of another package's type to another package's interface",
                             DiagnosticNote.Help("a second package with the same block would claim it as well: conform in the type's or the interface's package"));
