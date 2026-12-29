@@ -242,9 +242,11 @@ public sealed partial class Parser
 
         while (true)
         {
-            var op = _buffer.Current.TokenKind;
+            var word = WordOperator(left);
+            var op = word ?? _buffer.Current.TokenKind;
             var (leftBp, rightBp) = BindingPower(op);
             if (leftBp < minBp) break; // covers (-1, -1) as well
+            if (word is not null) ReportWordOperator();
 
             // 'as': the right-hand side is a type, not an expression.
             if (op == TokenKind.As)
@@ -310,6 +312,100 @@ public sealed partial class Parser
         }
 
         return left;
+    }
+
+    /// <summary><c>and</c> or <c>or</c> behind an operand, on its line and before another: another
+    /// language's <c>&amp;&amp;</c> and <c>||</c>. Both are names here, and no name stands there.</summary>
+    private TokenKind? WordOperator(Expr left)
+    {
+        var cur = _buffer.Current;
+        if (cur.TokenKind != TokenKind.Identifier) return null;
+        var text = _sm.Slice(cur.Span);
+        var op = text.SequenceEqual("and") ? TokenKind.AmpAmp
+            : text.SequenceEqual("or") ? TokenKind.PipePipe
+            : (TokenKind?)null;
+        if (op is null || !(OperandFollows() || _buffer.Peek(1).TokenKind == TokenKind.LParen)) return null;
+        return _sm.LocateEnd(Whole(left)).Line == _sm.LocateStart(cur.Span).Line ? op : null;
+    }
+
+    private void ReportWordOperator()
+    {
+        var span = _buffer.Current.Span;
+        var word = _sm.Slice(span).ToString();
+        var written = word == "and" ? "&&" : "||";
+        _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, span, $"'{word}' is written '{written}'",
+            [DiagnosticNote.Suggest($"write '{written}'", new Replacement(span, written, Applicability.Safe))]));
+    }
+
+    /// <summary>Whether what follows the name at the cursor begins an operand of its own, which Lyric
+    /// never writes behind a name. 'with {' continues the name: it copies the value the name holds.</summary>
+    private bool OperandFollows()
+    {
+        var next = _buffer.Peek(1);
+        return BeginsOperand(next) && !(next.TokenKind == TokenKind.Identifier && _sm.Slice(next.Span).SequenceEqual("with")
+                                        && _buffer.Peek(2).TokenKind == TokenKind.LBrace);
+    }
+
+    /// <summary>A token that begins an operand.</summary>
+    private static bool BeginsOperand(Token token) => token.TokenKind is TokenKind.Identifier or TokenKind.IntLiteral
+        or TokenKind.FloatLiteral or TokenKind.StringLiteral or TokenKind.CharLiteral or TokenKind.True
+        or TokenKind.False or TokenKind.Null or TokenKind.Exclamation;
+
+    /// <summary><c>not x</c>, another language's <c>!x</c>. Not <c>not(x)</c>, which calls a function
+    /// of that name, nor <c>not!</c>, which unwraps a value of that name.</summary>
+    private bool NotAhead() =>
+        _sm.Slice(_buffer.Current.Span).SequenceEqual("not") && OperandFollows()
+        && _buffer.Peek(1).TokenKind != TokenKind.Exclamation
+        && _sm.LocateEnd(_buffer.Current.Span).Line == _sm.LocateStart(_buffer.Peek(1).Span).Line;
+
+    /// <summary>Said once and read as <c>!x</c>. The change waits for a reader where a comparison
+    /// follows: 'not a == b' negates the comparison elsewhere, '!a == b' negates 'a'.</summary>
+    private UnaryExpr ParseNot()
+    {
+        var word = _buffer.Advance();
+        var after = _buffer.Current.Span;
+        var operand = ParsePrefix();
+        var compared = ChainLevel(_buffer.Current.TokenKind) is not null;
+        _de.Report(new Diagnostic("LYR-PAR0002", Severity.Error, word.Span, "'not' is written '!'",
+            [DiagnosticNote.Suggest("write '!'", new Replacement(new Span(word.Span.File, word.Span.Start, after.Start), "!",
+                compared ? Applicability.NeedsReview : Applicability.Safe))]));
+        return new UnaryExpr(UnaryOp.Not, operand, Span.Union(word.Span, Whole(operand)));
+    }
+
+    /// <summary><c>C::R</c>, another language's <c>C.R</c>: said, and read as the '.' it stands for.
+    /// '::' is the interfaces a type carries, and no member follows it.</summary>
+    private bool MatchDoubleColon()
+    {
+        if (!_buffer.Check(TokenKind.ColonColon) || _buffer.Peek(1).TokenKind != TokenKind.Identifier) return false;
+        var span = _buffer.Advance().Span;
+        _de.Report(new Diagnostic("LYR-PAR0002", Severity.Error, span,
+            "a member is written behind '.' — '::' names the interfaces a type carries",
+            [DiagnosticNote.Suggest("write '.'", new Replacement(span, ".", Applicability.Safe))]));
+        return true;
+    }
+
+    /// <summary>Whether <c>-&gt;</c> follows the parentheses at the cursor: a function type written
+    /// without its <c>fn</c>.</summary>
+    private bool ArrowBehindParentheses()
+    {
+        var depth = 0;
+        for (var i = 0; ; i++)
+        {
+            var kind = _buffer.Peek(i).TokenKind;
+            if (kind == TokenKind.LParen) depth++;
+            else if (kind == TokenKind.RParen && --depth == 0) return _buffer.Peek(i + 1).TokenKind == TokenKind.Arrow;
+            else if (kind is TokenKind.Eof or TokenKind.LBrace or TokenKind.RBrace or TokenKind.Semicolon) return false;
+        }
+    }
+
+    private FunctionType ParseFunctionTypeWithoutWord()
+    {
+        var at = _buffer.Current.Span;
+        var fn = ParseFunctionType(wordless: true);
+        var written = "fn" + _sm.Slice(fn.Span).ToString();
+        _de.Report(new Diagnostic("LYR-PAR0011", Severity.Error, fn.Span, $"a function type begins with 'fn' — write '{written}'",
+            [DiagnosticNote.Suggest("write 'fn'", new Replacement(new Span(at.File, at.Start, at.Start), "fn", Applicability.Safe))]));
+        return fn;
     }
 
     /// <summary>
@@ -440,6 +536,7 @@ public sealed partial class Parser
             var operand = ParsePrefix();
             return new UnaryExpr(Operators.MapPrefix(op), operand, Span.Union(opTok.Span, Whole(operand)));
         }
+        if (op is TokenKind.Identifier && NotAhead()) return ParseNot();
         if (op is TokenKind.Throw) // 'x ?? throw e': a prefix, so 'throw e ?? f' is not 'throw (e ?? f)'
         {
             var kw = _buffer.Advance();
@@ -574,6 +671,13 @@ public sealed partial class Parser
                         break;
                     }
                     operand = new FieldByInfoExpr(operand, info, Span.Union(Whole(operand), close.Span));
+                    break;
+                }
+                case TokenKind.ColonColon when MatchDoubleColon():
+                {
+                    var member = _buffer.Advance();
+                    operand = new MemberExpr(operand, _sm.Slice(member.Span).ToString(), false,
+                        Span.Union(Whole(operand), member.Span)) { MemberSpan = member.Span };
                     break;
                 }
                 case TokenKind.Dot:
@@ -2258,6 +2362,8 @@ public sealed partial class Parser
                 var fn = ParseFunctionType(returned);
                 return fn with { Abi = abi, AbiSpan = abiTok.Span, Span = Span.Union(word, fn.Span) };
             }
+            case TokenKind.LParen when ArrowBehindParentheses():
+                return ParseFunctionTypeWithoutWord();
             case TokenKind.LParen:
                 return ParseParenthesizedType();
             case TokenKind.LBracket when ParseForeignArrayType() is { } written:
@@ -2294,9 +2400,9 @@ public sealed partial class Parser
         }
     }
 
-    private FunctionType ParseFunctionType(bool returned = false)
+    private FunctionType ParseFunctionType(bool returned = false, bool wordless = false)
     {
-        var start = _buffer.Advance(); // 'fn'
+        var start = wordless ? _buffer.Current : _buffer.Advance(); // 'fn', or the '(' where it was left out
         _buffer.Expect(TokenKind.LParen, "LYR-PAR0008", "expected '(' after 'fn' in function type");
         var parameters = new List<TypeNode>();
         // 'fn(&int) -> void': the mark at the parameter's start, the type unmarked.

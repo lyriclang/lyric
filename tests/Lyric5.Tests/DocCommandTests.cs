@@ -146,6 +146,51 @@ public class DocCommandTests
         Assert.Contains("pub x: int\n", point);
     }
 
+    /// <summary>The comment above a declaration's attributes — a group or one to a line — is the
+    /// declaration's, and its signature is read from the first <c>@</c> on.</summary>
+    [Fact]
+    public void Doc_takes_the_comment_above_attributes()
+    {
+        var root = Package(("lyric.toml", Manifest), ("src/lib.lyr", """
+            /// Stacked over.
+            @Allow("unused")
+            pub class Stacked {
+                pub var x: int = 0,
+            }
+
+            /// Grouped over.
+            @[Allow("unused"), Allow("naming")]
+            pub class Grouped {
+                /// A field under a group.
+                @[
+                    Allow("unused"),
+                    Allow("naming"),
+                ]
+                pub var x: int = 0,
+
+                /// A method under an attribute.
+                @Allow("unused")
+                pub fn method(): void { }
+            }
+
+            /// A function under a group.
+            @[
+                Allow("unused"),
+                Allow("naming"),
+            ]
+            pub fn grouped(): void { }
+            """));
+        var (exit, _, error) = RunRaw("doc", "-C", root);
+        Assert.True(exit == 0, error);
+        var pages = Unmarked(string.Concat(Directory.GetFiles(Path.Combine(root, "out", "doc"), "*.html", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal).Select(File.ReadAllText)));
+        foreach (var said in new[]
+                 {
+                     "Stacked over.", "Grouped over.", "A field under a group.", "A method under an attribute.", "A function under a group.",
+                 })
+            Assert.Contains(said, pages);
+    }
+
     private static string Unmarked(string html) =>
         System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", ""));
 
