@@ -1723,6 +1723,13 @@ internal sealed partial class FunctionLowerer
 
     private bool LowerBinding(BindingStmt binding)
     {
+        // a local constant has no variable: each read is its value
+        if (binding.IsConst)
+        {
+            RequestInstanceSite(binding);
+            return true;
+        }
+
         if (_types.RefOf(binding) is not LocalSymbol local)
             throw Bug($"binding '{binding.Name}' was not bound by the type checker");
 
@@ -2001,7 +2008,9 @@ internal sealed partial class FunctionLowerer
         var element = ElementOf(sequenceType)
                       ?? throw Bug($"an index loop over a '{TypeFacts.Display(_types.TypeOf(stmt.Iterable))}'");
         var sequence = _slots.DeclareSynthetic("each", sequenceType);
-        _b.Emit(new StoreLocal(sequence, LowerExprAs(stmt.Iterable, sequenceType), span));
+        // over a constant's array whose elements hold nothing writable, without a copy of it
+        var walked = sequenceType is IrArrayType && IsFrozen(element) ? SharedRead(stmt.Iterable) : null;
+        _b.Emit(new StoreLocal(sequence, walked ?? LowerExprAs(stmt.Iterable, sequenceType), span));
         var whole = _slots.NewTemp(sequenceType);
         _b.Emit(new LoadLocal(whole, sequence, sequenceType, span));
         var length = _slots.NewTemp(i64);
@@ -2676,6 +2685,9 @@ internal sealed partial class FunctionLowerer
         // site: the argument materialized for it.
         if (symbol is ParameterSymbol && _argumentOverrides.TryGetValue(symbol, out var passed)) return passed;
 
+        if (symbol is LocalSymbol { Declaration: BindingStmt { IsConst: true } local } constant)
+            return Narrow(expr, LowerConstant(local, constant.Type, expr.Span), LowerValueType(constant.Type, expr.Span));
+
         // A module 'let' has no frame slot but a global one.
         if (TryLowerGlobalIdentifier(expr) is { } global) return global;
 
@@ -3329,6 +3341,32 @@ internal sealed partial class FunctionLowerer
     private TempId? LowerComptime(ComptimeExpr expr) =>
         ComptimeValue(expr) is { } constant ? EmitComptimeValue(constant, TypeOfExpr(expr), expr.Span) : LowerExpr(expr.Inner);
 
+    /// <summary>This instance as its type arguments say it, the same in the evaluating and the
+    /// real lowering.</summary>
+    private string InstanceKey() => string.Join(", ", _substitution
+        .Select(p => $"{p.Key.Name}={InstanceNames.Of(p.Value, _typeTable.Compilation)}")
+        .Order(StringComparer.Ordinal));
+
+    /// <summary>In the evaluating lowering, the function that computes a block's constant which is
+    /// one per instance, for this instance: lowered under its type arguments, once.</summary>
+    private void RequestInstanceSite(BindingStmt constant)
+    {
+        if (_typeTable.Comptime is not { Hoist: true } table || constant.ConstSite is not { } site
+            || !_types.IsPerInstanceSite(site)) return;
+        var at = (_types.ComptimeSites.IndexOf(site), InstanceKey());
+        if (table.InstanceSites.ContainsKey(at)) return;
+        table.InstanceSites[at] = default; // a site that asks for itself finds it taken
+        var name = ComptimeTable.FunctionName(at.Item1, at.Item2);
+        var decl = new FunctionDecl(Visibility: VisibilityWord.Pub, IsMut: false, IsStatic: false, Name: name,
+            Generics: [], Parameters: [], ReturnType: null, Throws: null,
+            Body: new Block([new ReturnStmt(site.Inner, site.Span)], site.Span), Span: site.Span)
+            { NameSpan = site.Span };
+        var result = LowerType(_types.TypeOf(site), site.Span);
+        table.InstanceSites[at] = _lambdas.RegisterBuilt(_ => new FunctionLowerer(decl, name, _types, _functions, _imports,
+            _typeTable, _substitution, _globals, _lambdas, _instances, _receiver, _ownerInstance,
+            returnTypeOverride: result).Run());
+    }
+
     /// <summary>A site's value from the evaluator; <c>null</c> in the hoisting pass and in a check,
     /// where the site is the expression it holds.</summary>
     private IrConstValue? ComptimeValue(ComptimeExpr site)
@@ -3338,6 +3376,9 @@ internal sealed partial class FunctionLowerer
             return MetaAnswer(asked, query);
         if (_typeTable.Comptime is not { Values: { } values } table) return null;
         var index = _types.ComptimeSites.IndexOf(site);
+        if (_types.IsPerInstanceSite(site))
+            return table.InstanceValues?.GetValueOrDefault((index, InstanceKey()))
+                   ?? throw Bug($"comptime site at {site.Span} has no value for this instance");
         // a module binding's site the program does not reach was not evaluated,
         // and its binding gets no initializer (GlobalInitializer.Build): nothing lowers it
         if (index >= 0 && table.Skipped is { } skipped && skipped.Contains(index))
@@ -3406,6 +3447,130 @@ internal sealed partial class FunctionLowerer
                 throw Bug($"a comptime value {value.GetType().Name} for the type {type}");
         }
     }
+
+    /// <summary>The value of the constant an expression names, or of a field of it, with its
+    /// type; <c>null</c> where it names none, and in the lowerings that evaluate.</summary>
+    private (IrConstValue Value, IrType Type)? ConstantPath(Expr expr)
+    {
+        if (_typeTable.Comptime is not { Values: not null } || !ReadsConstant(expr)) return null;
+        BindingStmt? constant = expr switch
+        {
+            IdentifierExpr or MemberExpr => _types.RefOf(expr) switch
+            {
+                LocalSymbol { Declaration: BindingStmt { IsConst: true } local } => local,
+                ImportBindingSymbol { Target: GlobalSymbol imported } => ConstantBindingOf(imported),
+                GlobalSymbol global => ConstantBindingOf(global),
+                _ => null,
+            },
+            _ => null,
+        };
+        if (constant is not null)
+        {
+            if (constant.ConstSite is not ComptimeExpr site || ComptimeValue(site) is not { } value) return null;
+            // a declared '?T' or a wider integer is made of the value where it is read
+            var type = TypeOfExpr(site);
+            return type.Equals(TypeOfExpr(expr)) ? (value, type) : null;
+        }
+        if (expr is MemberExpr { IsOptional: false } member && ConstantPath(member.Target) is (StructConst held, IrStructType st))
+        {
+            var def = _typeTable.Defs[st.Type.Value];
+            var at = Array.IndexOf(def.FieldNames, member.Member);
+            if (at >= 0) return (held.Fields[at], def.FieldTypes[at]);
+        }
+        return null;
+    }
+
+    /// <summary>Whether a chain of fields and elements begins at a constant — asked of the names
+    /// alone, before any of its types is: a body of a macro's round has some not yet known.</summary>
+    private bool ReadsConstant(Expr expr) => expr switch
+    {
+        IdentifierExpr or MemberExpr when _types.RefOf(expr) switch
+        {
+            LocalSymbol { Declaration: BindingStmt { IsConst: true } } => true,
+            ImportBindingSymbol { Target: GlobalSymbol imported } => ConstantBindingOf(imported) is not null,
+            GlobalSymbol global => ConstantBindingOf(global) is not null,
+            _ => false,
+        } => true,
+        MemberExpr member => ReadsConstant(member.Target),
+        IndexExpr indexed => ReadsConstant(indexed.Target),
+        _ => false,
+    };
+
+    /// <summary>A temp that reads a constant where it lies in the static data, without a copy:
+    /// an array of it, an element of such an array, a field of such an element. Only for what is
+    /// read further or holds nothing writable; <c>null</c> where the expression is no such
+    /// thing.</summary>
+    private TempId? SharedRead(Expr expr)
+    {
+        if (_typeTable.Comptime is not { Values: not null } || !ReadsConstant(expr)) return null;
+        if (ConstantPath(expr) is var (value, type))
+        {
+            if (value is not ArrayConst || type is not (IrArrayType or IrInlineArrayType) || !IsStaticable(type)) return null;
+            var shared = _slots.NewTemp(type);
+            _b.Emit(new Const(shared, type, value, expr.Span, Shared: true));
+            return shared;
+        }
+        switch (expr)
+        {
+            case IndexExpr { Index: not SliceRangeExpr } indexed when _types.OperatorCallOf(indexed) is null
+                    && _types.RangeThroughViewOf(indexed) is null && ElementOf(TypeOfExpr(indexed.Target)) is { } element
+                    && element is IrArrayType or IrInlineArrayType or IrStructType:
+                return SharedRead(indexed.Target) is { } array ? LowerElement(indexed, array) : null;
+            case MemberExpr { IsOptional: false } member when _types.RefOf(member) is null or FieldSymbol
+                    && TypeOfExpr(member) is IrArrayType or IrInlineArrayType or IrStructType
+                    && SharedRead(member.Target) is { } owner:
+                _chainReceivers[member.Target] = owner;
+                try
+                {
+                    var (obj, type_, field, fieldType) = ResolveFieldAccess(member);
+                    var dest = _slots.NewTemp(fieldType);
+                    _b.Emit(new LoadField(dest, obj, type_, field, fieldType, member.Span));
+                    return dest;
+                }
+                finally { _chainReceivers.Remove(member.Target); }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Whether a value of the type holds nothing a write could reach: no array, object,
+    /// view or function.</summary>
+    private bool IsFrozen(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind != IrScalar.CFn,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.All(IsFrozen),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(IsFrozen)),
+        IrOptionalType o => IsFrozen(o.Inner),
+        IrInlineArrayType a => IsFrozen(a.Element),
+        _ => false,
+    };
+
+    /// <summary>Whether a value of the type can be written as C's static data: not an object, and
+    /// not an enum whose payloads hold references beside a field narrower than a word.</summary>
+    private bool IsStaticable(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind != IrScalar.CFn,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.All(IsStaticable),
+        IrArrayType a => IsStaticable(a.Element),
+        IrInlineArrayType a => IsStaticable(a.Element),
+        IrOptionalType o => IsStaticable(o.Inner),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants is var variants
+            && variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(IsStaticable))
+            && (!variants.Any(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).Any(HoldsReference))
+                || variants.All(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).All(f =>
+                    f is IrArrayType || f is IrScalarType { Kind: IrScalar.I64 or IrScalar.U64 or IrScalar.F64 or IrScalar.String }))),
+        _ => false,
+    };
+
+    private bool HoldsReference(IrType type) => type switch
+    {
+        IrScalarType s => s.Kind == IrScalar.String,
+        IrStructType s => _typeTable.Defs[s.Type.Value].FieldTypes.Any(HoldsReference),
+        IrEnumType e => _typeTable.Defs[e.Type.Value].Variants.Any(v => _typeTable.Defs[v.Value].FieldTypes.Skip(1).Any(HoldsReference)),
+        IrOptionalType o => HoldsReference(o.Inner),
+        IrInlineArrayType a => HoldsReference(a.Element),
+        _ => true,
+    };
 
     /// <summary>Whether an array's elements are C's static data: scalars and strings, which a
     /// literal in the data names (a string by its static object).</summary>
@@ -4220,6 +4385,24 @@ internal sealed partial class FunctionLowerer
             // A variant of an enum: tag test, then 'enumas' narrows, after which every payload
             // field is an ordinary 'ldfld' with the variant's layout — and each field's pattern
             // is compiled recursively, so 'Neg(Neg(x))' and 'Add(Lit(0), r)' are nothing special.
+            // a constant's name compares its value, as a literal pattern does
+            case VariantPattern when _types.RefOf(pattern) is GlobalSymbol constant:
+            {
+                if (valueType is IrOptionalType optional)
+                    value = UnwrapPresent(value, optional, onFail, assumeMatch, pattern.Span);
+                if (assumeMatch) return;
+
+                var scalar = valueType is IrOptionalType o ? o.Inner : valueType;
+                var given = LowerValueType(_types.TypeOfGlobal(constant), pattern.Span);
+                var expected = Coerce(LowerGlobalRead(constant, pattern.Span), given, scalar, pattern.Span);
+                var matches = _slots.NewTemp(BoolType);
+                _b.Emit(new BinOp(matches, IrBinKind.Eq, BoolType, value, expected, pattern.Span));
+                var matched = _b.NewBlock();
+                _b.Seal(new CondBranch(matches, matched, onFail(), pattern.Span));
+                _b.SwitchTo(matched);
+                return;
+            }
+
             case VariantPattern variant when _types.RefOf(pattern) is EnumVariantSymbol:
             {
                 var variantType = EmitVariantTest(variant.Path[^1], ref value, ref valueType,
@@ -5215,10 +5398,27 @@ internal sealed partial class FunctionLowerer
             return LoadFrom(place, pointee, expr.Span);
         }
 
-        var (array, index, element) = ResolveIndexAccess(expr);
-        var dest = _slots.NewTemp(element);
-        _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr), HeldLength(expr)));
-        return dest;
+        // an element of a constant's array that holds nothing writable is read where it lies
+        return ReadsConstant(expr.Target) && ElementOf(TypeOfExpr(expr.Target)) is { } read && IsFrozen(read)
+                && SharedRead(expr.Target) is { } shared
+            ? LowerElement(expr, shared)
+            : LowerElement(expr, null);
+    }
+
+    private TempId LowerElement(IndexExpr expr, TempId? receiver)
+    {
+        if (receiver is { } held) _chainReceivers[expr.Target] = held;
+        try
+        {
+            var (array, index, element) = ResolveIndexAccess(expr);
+            var dest = _slots.NewTemp(element);
+            _b.Emit(new LoadElem(dest, array, index, element, expr.Span, IndexProven(expr), HeldLength(expr)));
+            return dest;
+        }
+        finally
+        {
+            if (receiver is not null) _chainReceivers.Remove(expr.Target);
+        }
     }
 
     /// <summary>The shared part of reading and writing. <c>[i]</c> is built in on arrays and views;
@@ -5300,7 +5500,10 @@ internal sealed partial class FunctionLowerer
 
     private TempId LowerArrayLength(Expr array, Span span)
     {
-        var value = LowerExpr(array);
+        // a constant's length is a number
+        if (ConstantPath(array) is ({ } constant, _) && constant is ArrayConst known)
+            return EmitConst(new IntConst((ulong)known.Elements.Length), new IrScalarType(IrScalar.I64), span);
+        var value = SharedRead(array) ?? LowerExpr(array);
         var dest = _slots.NewTemp(new IrScalarType(IrScalar.I64));
         _b.Emit(new ArrayLen(dest, value, span));
         return dest;
@@ -5482,7 +5685,8 @@ internal sealed partial class FunctionLowerer
             MemberExpr m when UnwrapImport(_types.RefOf(m.Target)) is ModuleSymbol => _types.RefOf(m),
             _ => null,
         };
-        return UnwrapImport(symbol) as GlobalSymbol;
+        // a constant is a value, no place
+        return UnwrapImport(symbol) is GlobalSymbol global && ConstantBindingOf(global) is null ? global : null;
 
         static Symbol? UnwrapImport(Symbol? s) => s is ImportBindingSymbol import ? import.Target : s;
     }
@@ -5523,7 +5727,7 @@ internal sealed partial class FunctionLowerer
         if (symbol is ImportBindingSymbol import) symbol = import.Target;
         if (symbol is not GlobalSymbol global) return null;
         // A module 'let' narrows like a local (03 §3.2): the read unwraps what the test proved.
-        var type = _globals.FoldedOf(global) is not null ? LowerType(_types.TypeOfGlobal(global), expr.Span)
+        var type = _globals.FoldedOf(global) is not null || ConstantBindingOf(global) is not null ? LowerType(_types.TypeOfGlobal(global), expr.Span)
             : _globals.ConstantOf(global)?.Type ?? _globals.ValueOf(global)?.Type ?? _globals.Resolve(global, expr.Span).Type;
         return Narrow(expr, LowerGlobalRead(global, expr.Span), type);
     }
@@ -5536,6 +5740,9 @@ internal sealed partial class FunctionLowerer
     /// this function's substitution holds the parameters already.</param>
     private TempId LowerGlobalRead(GlobalSymbol symbol, Span span, LyrType? through = null)
     {
+        // A 'const' is its value where it is read; only the evaluating lowering has a slot for it.
+        if (ConstantBindingOf(symbol) is { } declared && _typeTable.Comptime is not { Hoist: true })
+            return LowerConstant(declared, _types.TypeOfGlobal(symbol), span);
         // A constant of a generic type is one per instance: its initializer, lowered
         // here under the instance the read names.
         if (_globals.FoldedOf(symbol) is { } folded) return LowerFoldedConstant(symbol, folded, through, span);
@@ -5548,6 +5755,19 @@ internal sealed partial class FunctionLowerer
         _b.Emit(new LoadGlobal(dest, id, type, span));
         return dest;
     }
+
+    private static BindingStmt? ConstantBindingOf(GlobalSymbol symbol) => symbol.Declaration switch
+    {
+        GlobalBindingDecl { Binding: { IsConst: true } binding } => binding,
+        StaticBindingDecl { Binding: { IsConst: true } binding } => binding,
+        _ => null,
+    };
+
+    /// <summary>A constant's value, built here: the evaluated one, and where nothing has been
+    /// evaluated — the evaluating lowering's local ones, a lowering without values — its initializer.</summary>
+    private TempId LowerConstant(BindingStmt constant, LyrType declared, Span span) =>
+        // the site has the initializer's type; a declared '?T' or a wider integer is reached from it
+        LowerExprAs(constant.ConstSite ?? constant.Initializer!, LowerValueType(declared, span));
 
     /// <summary>How deep a folded constant's value reads folded constants. The sema refuses one
     /// that names itself; what it cannot see — a chain through a constraint that never ends —
@@ -5676,6 +5896,9 @@ internal sealed partial class FunctionLowerer
     {
         // a member of a round's info: the constant's field, folded
         if (RoundInfoConst(expr) is { } folded) return EmitComptimeValue(folded, TypeOfExpr(expr), expr.Span);
+        // a field of a constant: the field's value itself, the rest is not built
+        if (ReadsConstant(expr) && ConstantPath(expr) is var (value, valueType) && IsFrozen(valueType))
+            return EmitComptimeValue(value, valueType, expr.Span);
 
         // 'T.zero' (05 §7 rule 2): the interface's constant through a constraint. Under this
         // instance's substitution T is a type, and the read is that type's own constant.
@@ -5713,10 +5936,21 @@ internal sealed partial class FunctionLowerer
 
         if (BitsFieldOf(expr) is { } bits) return LowerBitsMember(expr, bits);
 
-        var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
-        var dest = _slots.NewTemp(fieldType);
-        _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
-        return dest;
+        // 'table[i].x' of a constant: the element where it lies in the static data
+        var held = ReadsConstant(expr.Target) && IsFrozen(TypeOfExpr(expr)) && SharedRead(expr.Target) is { } shared
+            ? shared : (TempId?)null;
+        if (held is { } receiver) _chainReceivers[expr.Target] = receiver;
+        try
+        {
+            var (obj, type, field, fieldType) = ResolveFieldAccess(expr);
+            var dest = _slots.NewTemp(fieldType);
+            _b.Emit(new LoadField(dest, obj, type, field, fieldType, expr.Span));
+            return dest;
+        }
+        finally
+        {
+            if (held is not null) _chainReceivers.Remove(expr.Target);
+        }
     }
 
     /// <summary>The shared part of reading and writing: evaluate the object and determine the type, the
@@ -6256,10 +6490,13 @@ internal sealed partial class FunctionLowerer
     /// parameter: <c>T :: [Mul&lt;int, T&gt;]</c>. In an instance that <c>T</c> is settled, and
     /// the entry is <c>Mul&lt;int, Vec2&gt;</c> — resolving the node as written would look for a
     /// type called <c>T</c> and report "this type argument is not supported".</para></summary>
-    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span)
+    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span, LyrType? self = null)
     {
         if (_substitution.Count == 0) return _typeTable.InterfaceOf(constraint, span);
-        using var scope = _typeTable.PushSubstitution(NamedSubstitution());
+        var names = NamedSubstitution();
+        // 'Add' in a bound is 'Add<Self>': Self is the constrained type.
+        if (self is not null) names["Self"] = self;
+        using var scope = _typeTable.PushSubstitution(names);
         return _typeTable.InterfaceOf(constraint, span);
     }
 
@@ -6275,8 +6512,12 @@ internal sealed partial class FunctionLowerer
     private FunctionSymbol? BlockMemberFor(TypeSymbol owner, MemberExpr member, LyrType concrete) =>
         _types.RefOf(member) is FunctionSymbol promised
         && TypeTable.InterfaceOwning(promised) is { } iface
+        // Without the instance a scalar's own arithmetic and a block's 'add' of another operand
+        // are one name: the bound says which was meant.
         && (_types.ConformanceImpl(owner, iface, member.Member,
-                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked) : null, concrete)
+                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked)
+                    : iface.Generics.Length > 0 && AnswersSeveral(owner, member.Member)
+                    ? ConstraintInstance(member, iface, member.Span) : null, concrete)
             ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)) is { } settled
         && _typeTable.BlockOf(settled) is not null
             ? settled
@@ -6388,6 +6629,14 @@ internal sealed partial class FunctionLowerer
         return true;
     }
 
+    // Only then is the instance asked of the bound: asking makes a type of it, and every conformer
+    // of that type gets its tables, needed or not.
+    private bool AnswersSeveral(TypeSymbol owner, string member) =>
+        _typeTable.Compilation is { } compilation
+        && compilation.Extensions.Blocks.Count(block => ReferenceEquals(block.Target, owner)
+               && block.MethodScope.LookupLocal(member) is FunctionSymbol)
+           + (owner.Members.LookupLocal(member) is FunctionSymbol ? 1 : 0) > 1;
+
     /// <summary>The instance of <paramref name="iface"/> the receiver's constraint names, in this
     /// instance's terms — <c>From&lt;string&gt;</c> for <c>U :: [From&lt;T&gt;]</c> with <c>T = string</c>:
     /// of a type that answers several instances, the one the call means (05 §3 rule 5).</summary>
@@ -6407,7 +6656,7 @@ internal sealed partial class FunctionLowerer
             return asked;
         foreach (var constraint in parameter.Constraints)
             if (ReferenceEquals(_typeTable.ConstraintInterface(constraint), iface))
-                return _typeTable.InstanceOf(LiftTargetOf(constraint, span).Type);
+                return _typeTable.InstanceOf(LiftTargetOf(constraint, span, _substitution.GetValueOrDefault(parameter)).Type);
         return null;
     }
 
@@ -6541,6 +6790,29 @@ internal sealed partial class FunctionLowerer
         _b.Emit(new Call(result, target, passed, expr.Span));
         _fresh.Add(result);
         return result;
+    }
+
+    /// <summary>The block whose own parameters the bound's instance of the interface binds, with
+    /// its method of the name, or none.</summary>
+    private (FunctionSymbol Method, ExtensionBlock Block, IReadOnlyDictionary<GenericParamSymbol, LyrType> Map)? OpenBlockFor(
+        MemberExpr member, LyrType concrete)
+    {
+        if (_typeTable.Compilation is not { } compilation || _types.BlockBinding is not { } bind
+            || _types.RefOf(member) is not FunctionSymbol promised
+            || TypeTable.InterfaceOwning(promised) is not { Generics.Length: > 0 } iface
+            || (TypeFacts.SymbolOf(concrete) ?? _typeTable.BuiltinSymbolOf(concrete)) is not { } owner)
+            return null;
+        LyrType? instance = null;
+        foreach (var block in compilation.Extensions.Blocks)
+        {
+            if (!ReferenceEquals(block.Target, owner) || block.Generics.Length == 0
+                || block.MethodScope.LookupLocal(member.Member) is not FunctionSymbol method) continue;
+            instance ??= ConstraintInstance(member, iface, member.Span);
+            if (instance is null) return null;
+            if (bind(block, concrete, instance) is { Opened.Length: > 0 } bound)
+                return (method, block, bound.Subst);
+        }
+        return null;
     }
 
     /// <summary>The static member the constraint promised, on the type the parameter stands for:
@@ -6804,6 +7076,11 @@ internal sealed partial class FunctionLowerer
     /// </summary>
     private TempId? LowerConstraintCall(MemberExpr member, LyrType concrete, CallExpr expr)
     {
+        // 'extend<T> float32 :: [Mul<W<T>>]' (05 §13 rule 9): the bound's instance binds 'T', and
+        // the method is that block's, whatever else of the name the type has.
+        if (OpenBlockFor(member, concrete) is { } opening)
+            return LowerBlockMethodCall(member, opening.Method, opening.Block, concrete, expr, open: opening.Map);
+
         // An interface's private helper is never overridden: a conformer's method of its
         // name is the conformer's own, which the defaults do not call — the helper's instance for
         // the type, as a default's is.
@@ -7647,6 +7924,11 @@ internal sealed partial class FunctionLowerer
             && TypeOfExpr(length.Target) is IrArrayType or IrSliceType or IrInlineArrayType)
             return LowerArrayLength(length.Target, expr.Span);
 
+        // whether a constant's array is empty is known, and its method would be given a copy
+        if (expr.Callee is MemberExpr { Member: "isEmpty", IsOptional: false } empty && expr.Arguments.Length == 0
+            && ConstantPath(empty.Target) is (ArrayConst wholeConst, IrArrayType or IrInlineArrayType))
+            return EmitConst(new BoolConst(wholeConst.Elements.Length == 0), BoolType, expr.Span);
+
         // 'xs.isEmpty()' and 'xs.toArray()' on an inline array are built in beside 'length()'
         // (03 §5.3 rule 6): no block gives them, and the sema bound them to nothing.
         if (expr.Callee is MemberExpr { Member: "isEmpty" or "toArray", IsOptional: false } builtIn
@@ -7779,6 +8061,15 @@ internal sealed partial class FunctionLowerer
                 when SubstituteType(ReceiverType(member.Target)) is GenericInstance
                      { Definition.Kind: TypeSymbolKind.Interface } genericIface:
                 return LowerVirtualCall(member, genericIface, expr);
+
+            // A method of a block whose parameter the call bound, not the receiver (05 §13
+            // rule 9): 'extend<T> float32 :: [Mul<W<T>>]' is one function per T, on a scalar too.
+            case MemberExpr member
+                when _types.OpenBlockArgumentsOf(expr) is not null
+                     && _types.RefOf(member) is FunctionSymbol opened
+                     && _typeTable.BlockOf(opened) is { Generics.Length: > 0 } openBlock
+                     && ReceiverType(member.Target) is not (TypeParamType or AssocOf):
+                return LowerBlockMethodCall(member, opened, openBlock, SubstituteType(ReceiverType(member.Target)), expr);
 
             // The receiver is a TYPE PARAMETER with a constraint: 'fn total<T :: [P]>(x: T)
             // { x.price(); }'. The sema binds 'price' to the interface, where it has no body. In an

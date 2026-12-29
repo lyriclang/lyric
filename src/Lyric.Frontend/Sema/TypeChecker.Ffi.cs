@@ -68,7 +68,7 @@ public sealed partial class TypeChecker
             if (p.IsPlace)
                 _de.Report("LYR-SEM0099", Severity.Error, p.Span,
                     $"parameter '{p.Name}' of extern '{fn.Name}' takes a place ('&'), which does not cross into C — "
-                    + "what C takes by address is a 'Ptr'");
+                    + "what C takes by address is a '*mut T'");
             var type = ResolveType(p.Type, module.Members);
             if (CFault(type, CSite.Parameter, IsStdModule(module)) is { } fault)
                 _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
@@ -112,7 +112,7 @@ public sealed partial class TypeChecker
 
     private static string? CFault(Compilation compilation, LyrType type, CSite site, bool std)
     {
-        const string table = "integers, floats, bool, char, a 'Ptr', a 'CStr' and a '@Layout(C)' struct do";
+        const string table = "integers, floats, bool, char, a '*mut T', a 'CStr' and a '@Layout(C)' struct do";
         if (std && site != CSite.Field && IsRuntimeObject(type is Optional { Inner: var held } ? held : type))
             return null;
         switch (type)
@@ -149,7 +149,7 @@ public sealed partial class TypeChecker
                 return site == CSite.Field ? "an enum crosses as a parameter or a result; a C struct's enum field is its integer" : null;
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Interface } iface }:
                 if (LayoutOf(iface) != "C") return $"'{iface.Name}' is laid out by the compiler; '@Layout(C)' gives it a C vtable";
-                return site == CSite.Field ? "an interface crosses as a parameter or a result; a C struct field holds a 'Ptr' or 'GcHandle'" : null;
+                return site == CSite.Field ? "an interface crosses as a parameter or a result; a C struct field holds a '*mut T' or 'GcHandle'" : null;
             case InlineArrayOf ia when site == CSite.Field:
                 return CFault(compilation, ia.Element, CSite.Field, std: false);
             // a C function's pointer is one word, wherever C holds it
@@ -179,7 +179,7 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0099", Severity.Error, thrown.Span, "a C function throws nothing — its type has no 'throws'");
         if (f.Places.Contains(true))
             _de.Report("LYR-SEM0099", Severity.Error, f.Span,
-                "a place does not cross into C — what C takes by address is a 'Ptr'");
+                "a place does not cross into C — what C takes by address is a '*mut T'");
         for (var i = 0; i < parameters.Length; i++)
             if (CFault(parameters[i], CSite.Parameter) is { } fault)
                 _de.Report("LYR-SEM0099", Severity.Error, f.Parameters[i].Span,
@@ -566,7 +566,7 @@ public sealed partial class TypeChecker
             var type = ResolveType(p.Type, module.Members);
             parameters.Add(type);
             if (p.IsPlace)
-                Refuse(p.Span, $"parameter '{p.Name}' of export '{fn.Name}' takes a place ('&'), which C cannot hand — what C hands by address is a 'Ptr'");
+                Refuse(p.Span, $"parameter '{p.Name}' of export '{fn.Name}' takes a place ('&'), which C cannot hand — what C hands by address is a '*mut T'");
             else if (type is PrimitiveType { Kind: PrimitiveKind.String })
                 Refuse(p.Type.Span, $"parameter '{p.Name}' of export '{fn.Name}' is a 'string', and C hands its text as a 'CStr' (std.ffi) — "
                                     + "declare it so, and 'toString()' copies it");

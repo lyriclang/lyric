@@ -275,6 +275,10 @@ public record struct IrGlobal(string Name, IrType Type)
     /// declaration stands behind. With <see cref="Name"/> it tells two modules' globals of one
     /// name apart where a back end names them (as <see cref="IrTypeDef.Module"/> does for types).</summary>
     public string Module { get; init; } = "";
+
+    /// <summary>A <c>const</c>, which only the lowering that evaluates the <c>comptime</c> sites has a
+    /// slot for: one read while it is being filled depends on itself.</summary>
+    public bool IsConst { get; init; }
 }
 
 /// <summary>What an attribute row describes.</summary>

@@ -1,0 +1,1 @@
+- **Development builds are numbered 5.3.0-dev.<date>+<sha>:** `DevVersion` moves past the release 5.2, so that the conformance gate on `develop` runs the cases that name 5.3.0 with `since:`.

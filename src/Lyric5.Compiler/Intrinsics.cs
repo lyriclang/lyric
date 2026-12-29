@@ -43,6 +43,16 @@ public static class Intrinsics
         ["std.core.floatBits"] = "LYR_FLOAT_BITS",
         ["std.core.floatFromBits"] = "LYR_FLOAT_FROM_BITS",
         ["std.core.totalOrderKey"] = "LYR_TOTAL_ORDER_KEY",
+        // The floating-point operations the processor has, of either width.
+        ["std.core.floatMin"] = "LYR_FLOAT_MIN",
+        ["std.core.floatMax"] = "LYR_FLOAT_MAX",
+        ["std.core.floatFma"] = "LYR_FLOAT_FMA",
+        ["std.core.floatAbs"] = "LYR_FLOAT_ABS",
+        ["std.core.floatSqrt"] = "LYR_FLOAT_SQRT",
+        ["std.core.floatFloor"] = "LYR_FLOAT_FLOOR",
+        ["std.core.floatCeil"] = "LYR_FLOAT_CEIL",
+        ["std.core.floatRound"] = "LYR_FLOAT_ROUND",
+        ["std.core.floatTrunc"] = "LYR_FLOAT_TRUNC",
         // The StringBuilder's bulk copies (measurement point 3): memmove of any element type.
         ["std.core.moveElements"] = "LYR_SLICE_MOVE",
         // StringView: read as the 'Slice<uint8>' it is below the checker; the search, which the

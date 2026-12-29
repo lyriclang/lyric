@@ -122,6 +122,9 @@ lyric test --json
 
 - `-f <text>` / `--filter <text>` runs only tests whose full name contains `<text>`; given more
   than once, those that contain one of them. `lyric bench` takes it the same way.
+  With `-f` only what the chosen tests reach is compiled: a module none of them imports is not
+  checked, and the run says how many there are (`-v` names them, `--json` lists them in an
+  `unchecked` event). Without `-f` every module of the package is checked.
 - `--timeout <seconds>` is the limit of every test that names none of its own, and of each
   doc-test; `0` for no limit. A test past its limit fails and the others still run. A test cannot
   be stopped from outside, so the test program ends and starts again for the tests that are left:

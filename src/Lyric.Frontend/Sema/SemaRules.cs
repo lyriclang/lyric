@@ -772,6 +772,23 @@ public sealed class SemaRules
         });
     }
 
+    /// <summary>The name of the constant a place is reached through: <c>c</c> of <c>c[i].x</c>,
+    /// <c>m.c</c>, <c>T.c</c>; <c>null</c> where it is not one's.</summary>
+    private string? ConstantRootOf(Expr place)
+    {
+        var symbol = place is IdentifierExpr or MemberExpr ? _types.RefOf(place) : null;
+        if (symbol is ImportBindingSymbol { Target: var imported }) symbol = imported;
+        if (symbol is LocalSymbol { Declaration: BindingStmt { IsConst: true } }
+            or GlobalSymbol { Declaration: GlobalBindingDecl { Binding.IsConst: true } or StaticBindingDecl { Binding.IsConst: true } })
+            return symbol.Name;
+        return place switch
+        {
+            MemberExpr m => ConstantRootOf(m.Target),
+            IndexExpr i => ConstantRootOf(i.Target),
+            _ => null,
+        };
+    }
+
     /// <summary>
     /// Whether an expression names a place that may be written, as the reason it may not —
     /// <c>null</c> when it may.
@@ -797,6 +814,11 @@ public sealed class SemaRules
             if (_types.FieldMemberOf(byInfo) is not { } member) return null;
             expr = member;
         }
+        // A constant is a value of the translation: nothing of it is written, what it holds behind a
+        // reference neither.
+        if (ConstantRootOf(expr) is { } constantName)
+            return $"'{constantName}' is a 'const', a value of the translation";
+
         switch (expr)
         {
             case IdentifierExpr id:
@@ -913,14 +935,20 @@ public sealed class SemaRules
         }
     }
 
-    /// <summary>An inline array handed to C as a pointer that writes is written where it lies: it
-    /// is a place that may be written.</summary>
+    /// <summary>What C writes through a '*mut' has to stay written. An inline array is written
+    /// where it lies, so it is a place that may be written; an array or a view of a constant would
+    /// be a copy made for the call, and what C writes into it is lost.</summary>
     private void CheckViewArgument(Expr argument)
     {
-        if (_types.ViewArgumentOf(argument) is not true || _types.TypeOf(argument) is not InlineArrayOf inline
-            || WhyNotAPlace(argument) is not { } why) return;
+        if (_types.ViewArgumentOf(argument) is not true) return;
+        var given = _types.TypeOf(argument);
+        var why = ConstantRootOf(argument) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation; copy it into a "
+              + $"'{(given is InlineArrayOf ? "var" : "let")}' first"
+            : given is InlineArrayOf ? WhyNotAPlace(argument) : null;
+        if (why is null) return;
         _de.Report("LYR-SEM0156", Severity.Error, argument.Span,
-            $"'{TypeFacts.Display(inline)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
+            $"'{TypeFacts.Display(given)}' is handed to a '*mut', which C writes through, and this is no place to write — {why}");
     }
 
     /// <summary><c>&amp;x</c> as a pointer: one that writes needs a place that may be written, one
@@ -945,6 +973,9 @@ public sealed class SemaRules
             expr = member;
         }
 
+        // a constant is a value of the translation, and there is no place to point at
+        if (ConstantRootOf(expr) is { } constantName)
+            return $"'{constantName}' is a 'const', a value of the translation";
         if (WhyPackedHasNoAddress(expr) is { } packedField) return packedField;
 
         const string temporary = "the value is a temporary; bind it first";
@@ -1055,7 +1086,7 @@ public sealed class SemaRules
                     GlobalSymbol { Declaration: GlobalBindingDecl { Binding: { IsMutable: false } gb } } => gb,
                     _ => null,
                 };
-                if (binding is null || binding.Cleanup is not null || binding.LocalFunction
+                if (binding is null || binding.IsConst || binding.Cleanup is not null || binding.LocalFunction
                     || !Editable(binding.KeywordSpan)) return null;
                 return ($"declare '{id.Name}' with 'var'", new Replacement(binding.KeywordSpan, "var", Applicability.NeedsReview));
             }
@@ -1242,7 +1273,11 @@ public sealed class SemaRules
         var bound = _types.RefOf(callee);
         if (bound is ImportBindingSymbol import) bound = import.Target;
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } method }) return;
-        if ((WhyNotAPlace(callee.Target) ?? WhyPackedHasNoAddress(callee.Target)) is not { } reason) return;
+        // an element of a constant's array is a place to WhyNotAPlace, and a constant's is none
+        var reason = ConstantRootOf(callee.Target) is { } constant
+            ? $"'{constant}' is a 'const', a value of the translation"
+            : WhyNotAPlace(callee.Target) ?? WhyPackedHasNoAddress(callee.Target);
+        if (reason is null) return;
 
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
             $"cannot call 'mut fn {method.Name}' on this receiver — {reason}", Repair(callee.Target))

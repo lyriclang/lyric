@@ -208,12 +208,20 @@ public static partial class Program
                       ?? throw new ToolchainException("LYR-CLI0025", "there is no default to update", "lyric toolchain install stable — or dev — installs one");
         var channel = ToolchainHome.ChannelOf(current);
         var fetch = Fetcher();
-        var newest = fetch.Index(channel).Newest;
+        var index = fetch.Index(channel);
+        var triple = Lyric5.Toolchain.Target.Host.Triple;
+        // the archives of a system may follow those of the others: what is newer and has none for this one is not to be installed
+        var (newest, waiting) = index.For(triple);
         if (newest is null || !SemVer.IsNewer(newest.Version, current))
         {
-            Console.Out.WriteLine($"lyric {current} is the newest of the channel '{channel}'");
+            if (waiting is not null && SemVer.IsNewer(waiting.Version, current))
+                Console.Out.WriteLine($"lyric {current} is the newest of the channel '{channel}' for {triple}: {waiting.Version} has no archive for it yet");
+            else
+                Console.Out.WriteLine($"lyric {current} is the newest of the channel '{channel}'");
             return 0;
         }
+        if (waiting is not null)
+            Console.Error.WriteLine($"warning: lyric {waiting.Version} has no archive for {triple} yet; the newest that has one is {newest.Version}");
         if (fetch.Install(home, newest, channel))
             Console.Out.WriteLine($"installed lyric {newest.Version} in {home.DirectoryOf(newest.Version)}");
         MakeDefault(home, newest.Version);

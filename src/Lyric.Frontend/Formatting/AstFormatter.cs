@@ -439,7 +439,7 @@ public sealed class AstFormatter
                 InterfaceListDoc(d.Interfaces, bracketed: d.InterfacesBracketed)),
             InOrder(d.Types, d.Methods, d.Statics), d.Span),
         GlobalBindingDecl d => Doc.Of(Pub(d.Visibility), StmtDoc(d.Binding)),
-        StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From("static "), StmtDoc(d.Binding)),
+        StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From(d.Binding.IsConst ? "" : "static "), StmtDoc(d.Binding)),
         TypeAliasDecl d => Doc.Of(Pub(d.Visibility),
             Doc.From($"{(d.IsOpaque ? "opaque " : "")}type {d.Name}"), GenericsDoc(d.Generics), Doc.From(" = "),
             TypeDoc(d.Aliased), Doc.From(";")),
@@ -901,7 +901,7 @@ public sealed class AstFormatter
             return new Doc.Concat(head);
         }
 
-        var keyword = binding.Cleanup is not null ? "using let " : binding.IsMutable ? "var " : "let ";
+        var keyword = binding.IsConst ? "const " : binding.Cleanup is not null ? "using let " : binding.IsMutable ? "var " : "let ";
         var parts = new List<Doc> { Doc.From(keyword), Doc.From(binding.Name) };
         if (binding.Type is { } type)
         {
@@ -1712,7 +1712,7 @@ public sealed class AstFormatter
             a.Element is NullableType or PointerType or FunctionType or ThrowingType
                 ? Doc.Of(Doc.From("("), TypeDoc(a.Element), Doc.From(")"))
                 : TypeDoc(a.Element),
-            Doc.From(a.Length is { } len ? $"[{len}]" : "[]")),
+            Doc.From(a.LengthName is { } named ? $"[{string.Join('.', named.Path)}]" : a.Length is { } len ? $"[{len}]" : "[]")),
         TupleType t => Doc.Of(Doc.From("("),
             Doc.Join(Doc.From(", "), t.Elements.Select((e, i) => t.Labels?[i] is { } label
                 ? Doc.Of(Doc.From(label + ": "), TypeDoc(e)) : TypeDoc(e)).ToArray()), Doc.From(")")),

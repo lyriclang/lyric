@@ -76,9 +76,10 @@ public sealed class Interpreter
     /// than reading a zero. A global read while it is being filled reads its zero, as a program
     /// reads a later one before its turn.
     /// </summary>
-    private void FillGlobal(int global)
+    private void FillGlobal(int global, bool reading = true)
     {
         if (_globalFailed[global] is { } failed) throw failed.Copy();
+        if (reading && _globalState[global] == 1 && _module.Globals[global].IsConst) throw Cycle(global);
         if (_globalState[global] != 0) return;
         _globalState[global] = 1;
         if (!_globalInits.TryGetValue(global, out var init))
@@ -86,6 +87,7 @@ public sealed class Interpreter
             _globalState[global] = 2;
             return;
         }
+        _filling.Add(global);
         try
         {
             Run(init);
@@ -96,7 +98,29 @@ public sealed class Interpreter
             _globalFailed[global] = failure.Copy();
             throw;
         }
+        finally
+        {
+            _filling.RemoveAt(_filling.Count - 1);
+        }
     }
+
+    /// <summary>The globals being filled, the innermost last.</summary>
+    private readonly List<int> _filling = [];
+
+    /// <summary>A constant read while it is being computed: the chain that reads it again.</summary>
+    private ComptimeFailure Cycle(int global)
+    {
+        var members = _filling.Skip(_filling.IndexOf(global)).ToList();
+        var chain = string.Join(" → ", members.Append(global).Select(i => $"'{_module.Globals[i].Name}'"));
+        return ComptimeFailure.Cycle($"'{_module.Globals[global].Name}' depends on itself: {chain}",
+            string.Join(",", members.Order()));
+    }
+
+    /// <summary>Whether the failure came from computing a constant another one reads, which that
+    /// constant's own site says.</summary>
+    internal bool SaidByAConstant(ComptimeFailure failure) =>
+        failure.Trace.Any(t => t.Function.StartsWith("<global:", StringComparison.Ordinal)
+            && int.TryParse(t.Function.AsSpan(8, t.Function.Length - 9), out var slot) && _module.Globals[slot].IsConst);
 
     /// <summary>Runs <paramref name="function"/>, which takes no parameters, to its value.</summary>
     /// <exception cref="ComptimeFailure">The run stopped; its trace is the stack where it did.</exception>
@@ -286,7 +310,7 @@ public sealed class Interpreter
                 Set(l.Dest, _globals[l.Global.Value]);
                 return null;
             case StoreGlobal s:
-                FillGlobal(s.Global.Value);
+                FillGlobal(s.Global.Value, reading: false);
                 _globals[s.Global.Value] = Heap.Store(_globals[s.Global.Value], T(s.Value));
                 return null;
 

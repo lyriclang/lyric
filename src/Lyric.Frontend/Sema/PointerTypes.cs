@@ -4,7 +4,8 @@ namespace Lyric.Sema;
 
 /// <summary>
 /// The raw pointer types. <c>*mut T</c> is <c>std.ffi</c>'s <c>Ptr&lt;T&gt;</c>, and <c>*T</c>, which
-/// only reads, is its private <c>ReadPtr&lt;T&gt;</c>: both hold one address, and C sees a pointer
+/// only reads, is its <c>ReadPtr&lt;T&gt;</c>, a name no program
+/// needs to write: both hold one address, and C sees a pointer
 /// to it. What differs is what each may do, which the library's two structs say.
 /// </summary>
 public static class PointerTypes

@@ -475,7 +475,11 @@ internal sealed class TypeTable
         {
             if (written.TypeArguments.Length > 0 || definition.Generics.Length > 0)
             {
-                var resolved = written.TypeArguments.Select(a => Resolve(a, span)).ToList();
+                // 'Add<Out = T>': a named argument fixes an associated type and is no type
+                // argument of the interface.
+                var resolved = written.TypeArguments
+                    .Where((_, i) => written.ArgumentNames is not { } names || i >= names.Length || names[i] is null)
+                    .Select(a => Resolve(a, span)).ToList();
                 return new IrInterfaceType(Intern(definition, WithDefaults(definition, resolved, span)));
             }
             return InterfaceOf(definition);

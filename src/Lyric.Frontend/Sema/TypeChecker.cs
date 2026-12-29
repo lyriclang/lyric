@@ -405,6 +405,9 @@ public sealed partial class TypeChecker
         _result.Phase = 1;
         foreach (var module in initOrder)
             if (Checks(module))
+                CollectConstants(module);
+        foreach (var module in initOrder)
+            if (Checks(module))
             {
                 var globalsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 ComputeGlobals(module);
@@ -488,7 +491,7 @@ public sealed partial class TypeChecker
                 };
                 if (folded.Scope is null) continue;
                 foreach (var sb in folded.Statics)
-                    if (sb.Binding.Type is { } written && folded.Scope.LookupLocal(sb.Binding.Name) is GlobalSymbol early)
+                    if (!sb.Binding.IsConst && sb.Binding.Type is { } written && folded.Scope.LookupLocal(sb.Binding.Name) is GlobalSymbol early)
                         _globals.TryAdd(early, ResolveType(written, folded.Scope));
             }
 
@@ -514,6 +517,12 @@ public sealed partial class TypeChecker
                     continue;
             }
             if (decl is not GlobalBindingDecl g) continue;
+            if (g.Binding.IsConst)
+            {
+                if (module.Members.LookupLocal(g.Binding.Name) is GlobalSymbol constant)
+                    TypeOfConstant(constant, g.Binding.NameSpan);
+                continue;
+            }
             var declared = g.Binding.Type is not null ? ResolveType(g.Binding.Type, module.Members) : null;
             LyrType type;
             if (g.Binding.Initializer is not null)

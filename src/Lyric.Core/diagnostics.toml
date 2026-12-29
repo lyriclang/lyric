@@ -7195,6 +7195,8 @@ explanation = '''
 `a * b` calls the `mul` of the conformance whose argument is `b`'s type. An exact match wins; otherwise a literal adapts to every conformance it fits, and when it fits two that call different functions, nothing in the expression says which is meant. Declaration order is no rule to rely on.
 
 Give the operand the type of the conformance you mean (`3 as int32`).
+
+The same holds for a literal on the left, `2.0 * v`: it is the scalar of its own type where that one has a fitting conformance, else it adapts to the one scalar that has. Where two scalars have one, write the type: `(2.0 as float32) * v`.
 '''
 wrong = '''
 import std.core { Mul };
@@ -11223,11 +11225,13 @@ lint = "foreign-conformance"
 group = "correctness"
 level = "warn"
 area = "05-interfaces"
-summary = "A conformance block is written for a type of another package to an interface of another package (`std` among them)."
+summary = "A conformance block is written for a type of another package to an interface of another package (`std` among them), with no type of its own package in the interface's argument."
 explanation = '''
 A conformance holds for the whole program, and there is no rule that gives it to one package: two packages that both write the block for the same type and interface would both claim it.
 
 Conform in the package of the type or of the interface — a wrapper type of your own conforms where it is declared.
+
+A type of your own in the interface's argument is enough, at any depth, as in `extend float32 :: [Mul<Matrix<float32>>]`: no other package can write that block. A type parameter of the block is no such type, and neither is one that only answers an associated type, `Out = Vec3`.
 '''
 wrong = '''
 //- lyric.toml
@@ -12245,5 +12249,118 @@ fn half(x: ?int): int {
 }
 fn main(): void {
     let _ = half(4);
+}
+'''
+
+[LYR-SEM0241]
+title = "a constant that reads a binding the program sets"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The value of a `const` names a `let`, a `var` or a `static let`, which is set when the program starts."
+explanation = '''
+A `const` is a value of the translation: its whole initializer is evaluated when the program is compiled. It reads other constants and calls functions, but no binding of the program, not even one whose value is a literal — whether a name may stand where a value of the translation is asked for depends on how it is declared, not on what it holds.
+
+Declare the binding `const` too, or make the value that is read a parameter of the function that needs it.
+'''
+wrong = '''
+import std.io { println };
+
+let base = 40;
+const answer = base + 2;
+
+fn main(): void {
+    println(f"{answer}");
+}
+'''
+right = '''
+import std.io { println };
+
+const base = 40;
+const answer = base + 2;
+
+fn main(): void {
+    println(f"{answer}");
+}
+'''
+
+[LYR-SEM0242]
+title = "a constant that depends on itself"
+severity = "error"
+area = "11-metaprogramming"
+summary = "The value of a `const` needs that same constant, directly or through other constants and functions."
+explanation = '''
+Constants have no order: one may name a constant declared later, or in a module it imports. What they may not do is go round in a circle, as no value of the circle could be computed first. The message names the chain.
+
+Break the chain: give one of the constants a value that does not need the others.
+'''
+wrong = '''
+const width = height + 1;
+const height = width * 2;
+
+fn main(): void {
+    let _ = width;
+}
+'''
+right = '''
+const width = 3;
+const height = width * 2;
+
+fn main(): void {
+    let _ = height;
+}
+'''
+
+[LYR-SEM0243]
+title = "a constant without a value"
+severity = "error"
+area = "11-metaprogramming"
+summary = "A `const` has no initializer."
+explanation = '''
+A `const` is its value: there is no later point at which one could be given, as there is for a local `let`. Only an interface declares a constant without a value, for its conformers to give.
+
+Write the value after `=`.
+'''
+wrong = '''
+const size: int;
+
+fn main(): void {
+    let _ = size;
+}
+'''
+right = '''
+const size: int = 32;
+
+fn main(): void {
+    let _ = size;
+}
+'''
+
+[LYR-SEM0244]
+title = "a length that is no constant number"
+severity = "error"
+area = "03-types"
+summary = "The length in 'T[N]' is a number or a 'const' whose value is a positive number."
+explanation = '''
+The length of an inline array is part of its type. It is a number or names a 'const' with a
+positive integer value; a constant declared in a function body has to be written as a number or as
+arithmetic over such constants, one of a module or a type may be computed by any code the compiler
+can run. A 'let' is no length.
+'''
+wrong = '''
+let size = 4;
+
+fn main(): void {
+    var buffer: uint8[size] = [0, 0, 0, 0];
+    buffer[0] = 1;
+    let _ = buffer[0];
+}
+'''
+right = '''
+const size = 4;
+
+fn main(): void {
+    var buffer: uint8[size] = [0, 0, 0, 0];
+    buffer[0] = 1;
+    let _ = buffer[0];
 }
 '''

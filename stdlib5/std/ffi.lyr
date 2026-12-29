@@ -83,7 +83,7 @@ pub struct Ptr<T> {
 
 /// What `*T` is: a pointer that reads and never writes, `const T *` at C's boundary. A `*mut T`
 /// stands where one is expected.
-struct ReadPtr<T> {
+pub struct ReadPtr<T> {
     raw: uint,
 
     /// Returns the `T` it points at. Unsafe: the memory is the program's word.

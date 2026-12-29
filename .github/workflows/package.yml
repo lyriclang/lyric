@@ -15,6 +15,21 @@ on:
         description: The archive's name before its target.
         required: true
         type: string
+      macos:
+        description: The Mac's archive as well. The dev channel leaves it to the nightly run, so that no Mac holds back what Windows and Linux have.
+        required: false
+        type: boolean
+        default: true
+      only_macos:
+        description: The Mac's two archives alone, for the run that follows the others (the nightly run's).
+        required: false
+        type: boolean
+        default: false
+      ref:
+        description: The commit to build; the caller's own where none is given.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -26,13 +41,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { rid: win-x64,     os: windows-latest,   triple: x86_64-windows-gnu }
-          - { rid: linux-x64,   os: ubuntu-latest,    triple: x86_64-linux-gnu }
-          - { rid: linux-arm64, os: ubuntu-24.04-arm, triple: aarch64-linux-gnu }
-          - { rid: osx-arm64,   os: macos-latest,     triple: aarch64-macos }
-          # Built across the architecture on the ARM runner, run under Rosetta.
-          - { rid: osx-x64,     os: macos-latest,     triple: x86_64-macos }
+        # The Mac's two archives only where asked for (the input macos): built across the architecture on
+        # the ARM runner, the x86-64 one run under Rosetta.
+        include: >-
+          ${{ fromJSON(inputs.only_macos
+          && '[{"rid": "osx-arm64", "os": "macos-latest", "triple": "aarch64-macos"}, {"rid": "osx-x64", "os": "macos-latest", "triple": "x86_64-macos"}]'
+          || inputs.macos
+          && '[{"rid": "win-x64", "os": "windows-latest", "triple": "x86_64-windows-gnu"}, {"rid": "linux-x64", "os": "ubuntu-latest", "triple": "x86_64-linux-gnu"}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "triple": "aarch64-linux-gnu"}, {"rid": "osx-arm64", "os": "macos-latest", "triple": "aarch64-macos"}, {"rid": "osx-x64", "os": "macos-latest", "triple": "x86_64-macos"}]'
+          || '[{"rid": "win-x64", "os": "windows-latest", "triple": "x86_64-windows-gnu"}, {"rid": "linux-x64", "os": "ubuntu-latest", "triple": "x86_64-linux-gnu"}, {"rid": "linux-arm64", "os": "ubuntu-24.04-arm", "triple": "aarch64-linux-gnu"}]') }}
 
     # MSBuild reads environment variables as properties, so the inner publishes pick the version up.
     env:
@@ -44,6 +60,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # The runner's own .NET 10 where it has one; the download only where it has none —
       # on 2026-10-25 the install script's links answered 409 for hours.

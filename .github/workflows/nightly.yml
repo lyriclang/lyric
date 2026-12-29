@@ -1,0 +1,209 @@
+name: Nightly
+
+# macOS, once a night and only where something changed. Windows and Linux are tested by every run and
+# published at once; the Mac is checked here on the commits that matter, and its archives follow the others'
+# into the channel once the check is green. The two channels have their own keys, and each key is released to
+# one place only (sign-dev to develop, sign-stable to main and the v5.* tags), so the work is split by branch:
+#
+#   on main      the stable channel's newest version without a Mac archive, and a call of this workflow on develop
+#   on develop   the dev channel's newest version without one, and the newest release branch (checked only)
+#
+# A commit that was seen, green or red, is not checked again: nothing changed, nothing to say. By hand (and
+# only by hand) a red commit is checked once more (recheck), or its archives are delivered whatever the check
+# said (deliver_anyway, the version required): the maintainer decides what a limited fault is worth.
+# `schedule` runs from the default branch only, so until a release carries this file to main, a run on develop
+# is started by hand; the push trigger below only makes GitHub know the file there.
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  push:
+    branches: [develop]
+    paths: [".github/workflows/nightly.yml"]
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: Open or extend an issue where a check is red (a run started by hand only says so)
+        type: boolean
+        default: false
+      recheck:
+        description: Check a commit again that was seen red (a network or tool fault, a fix that is not on the commit)
+        type: boolean
+        default: false
+      deliver_anyway:
+        description: The version whose Mac archives are delivered whatever its check said (the maintainer's decision)
+        type: string
+        default: ""
+      resume:
+        description: Set by a run itself, for what had no runner - the number of that run, whose failed jobs are run again once it has ended; leave it
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: What changed
+    # a push of this file only lets GitHub know it; a run that only reruns another's jobs plans nothing
+    if: github.event_name != 'push' && inputs.resume == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      dev_version: ${{ steps.plan.outputs.dev_version }}
+      dev_commit: ${{ steps.plan.outputs.dev_commit }}
+      dev_state: ${{ steps.plan.outputs.dev_state }}
+      dev_forced: ${{ steps.plan.outputs.dev_forced }}
+      stable_version: ${{ steps.plan.outputs.stable_version }}
+      stable_commit: ${{ steps.plan.outputs.stable_commit }}
+      stable_state: ${{ steps.plan.outputs.stable_state }}
+      stable_forced: ${{ steps.plan.outputs.stable_forced }}
+      release_branch: ${{ steps.plan.outputs.release_branch }}
+      release_commit: ${{ steps.plan.outputs.release_commit }}
+      release_state: ${{ steps.plan.outputs.release_state }}
+      release_same: ${{ steps.plan.outputs.release_same }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECHECK: ${{ inputs.recheck && '1' || '' }}
+          FORCE_VERSION: ${{ inputs.deliver_anyway }}
+        run: |
+          sh tooling/nightly/plan.sh | tee -a "$GITHUB_OUTPUT"
+
+  # The dev channel and the release branch are develop's: the run on main hands them over, and does not wait
+  # for the stable channel's approval to do it.
+  kick:
+    name: Start the run on develop
+    if: github.ref == 'refs/heads/main' && inputs.resume == ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECHECK: ${{ inputs.recheck && '1' || '' }}
+        run: |
+          set -eu
+          gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref develop -f issues=true ${RECHECK:+-f recheck=true}
+
+  dev:
+    name: develop
+    needs: plan
+    if: ${{ needs.plan.outputs.dev_state == 'todo' || needs.plan.outputs.dev_state == 'green' }}
+    uses: ./.github/workflows/mac-check.yml
+    # an environment's secrets reach a called workflow only through this
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    with:
+      ref: ${{ needs.plan.outputs.dev_commit }}
+      # a release branch on the same commit is checked with it: the mark is the commit's
+      name: ${{ needs.plan.outputs.release_same == 'true' && format('develop and {0}', needs.plan.outputs.release_branch) || 'develop' }}
+      channel: dev
+      version: ${{ needs.plan.outputs.dev_version }}
+      issues: ${{ github.event_name == 'schedule' || inputs.issues }}
+      skip_check: ${{ needs.plan.outputs.dev_state == 'green' }}
+      forced: ${{ needs.plan.outputs.dev_forced == 'true' }}
+
+  release:
+    name: ${{ needs.plan.outputs.release_branch }}
+    needs: plan
+    if: ${{ needs.plan.outputs.release_state == 'todo' }}
+    uses: ./.github/workflows/mac-check.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    with:
+      ref: ${{ needs.plan.outputs.release_commit }}
+      name: ${{ needs.plan.outputs.release_branch }}
+      issues: ${{ github.event_name == 'schedule' || inputs.issues }}
+
+  stable:
+    name: stable ${{ needs.plan.outputs.stable_version }}
+    needs: plan
+    if: ${{ needs.plan.outputs.stable_state == 'todo' || needs.plan.outputs.stable_state == 'green' }}
+    uses: ./.github/workflows/mac-check.yml
+    # the stable key waits for the maintainer's approval, as a release does
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    with:
+      ref: ${{ needs.plan.outputs.stable_commit }}
+      name: v${{ needs.plan.outputs.stable_version }}
+      channel: stable
+      version: ${{ needs.plan.outputs.stable_version }}
+      issues: ${{ github.event_name == 'schedule' || inputs.issues }}
+      skip_check: ${{ needs.plan.outputs.stable_state == 'green' }}
+      forced: ${{ needs.plan.outputs.stable_forced == 'true' }}
+
+  # A job GitHub could not give a runner (it says "not acquired by Runner of type hosted even after multiple
+  # attempts" after a quarter of an hour to an hour) was not checked: it leaves no mark and no issue. What
+  # is missing is done again, and only that: a run cannot rerun itself while it runs, so this one starts a
+  # run with `resume` (this run's id), which waits until this run has ended and then reruns its failed jobs
+  # (`gh run rerun --failed`: the cancelled ones and what depends on them; what was green stays). The
+  # rerun is the run's next attempt, which gets here again; the third attempt is the last, the next night
+  # takes up what is still missing.
+  retry:
+    name: Once more for what had no runner
+    needs: [dev, release, stable]
+    if: >-
+      ${{ always() && github.event_name != 'push' && inputs.resume == '' && github.run_attempt < 3
+      && (needs.dev.outputs.kind == 'none' || needs.release.outputs.kind == 'none' || needs.stable.outputs.kind == 'none') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo "::warning::a macOS check had no runner; its failed jobs are run again once this run has ended"
+          gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f resume="$GITHUB_RUN_ID"
+
+  resume:
+    name: Run the failed jobs of another run again
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.resume != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for the run, then rerun what failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.resume }}
+        run: |
+          set -eu
+          # only a run of this workflow, in this repository, and not this one
+          case "$TARGET" in ''|*[!0-9]*) echo "::error::resume is the number of a run"; exit 1;; esac
+          [ "$TARGET" != "$GITHUB_RUN_ID" ] || { echo "::error::a run does not rerun itself"; exit 1; }
+          here=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq '[.path, (.repository.id | tostring), (.head_repository.id | tostring)] | @tsv')
+          path=$(printf '%s' "$info" | cut -f1)
+          [ "${path%@*}" = ".github/workflows/nightly.yml" ] || { echo "::error::run $TARGET is not a run of nightly.yml"; exit 1; }
+          [ "$(printf '%s' "$info" | cut -f2)" = "$here" ] && [ "$(printf '%s' "$info" | cut -f3)" = "$here" ] \
+            || { echo "::error::run $TARGET is not of this repository"; exit 1; }
+          # the run has to have ended to be rerun
+          for _ in $(seq 1 100); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq .status)
+            [ "$status" = completed ] && break
+            sleep 30
+          done
+          [ "$status" = completed ] || { echo "::error::run $TARGET has not ended"; exit 1; }
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq .conclusion)
+          if [ "$conclusion" = success ]; then echo "run $TARGET ended green: nothing to run again"; exit 0; fi
+          gh run rerun "$TARGET" --repo "$GITHUB_REPOSITORY" --failed

@@ -94,6 +94,63 @@ public class ReplaceDeclarationsTests
         InPlace("a", Program[0].Text.Replace("pub struct P", "pub class P"));
     }
 
+    /// <summary>The value of a constant is a length in another module, also through a private
+    /// constant and through a module between the two: an edit of it says there what a fresh check
+    /// says.</summary>
+    [Theory]
+    [InlineData("const base = 2;", "const base = 3;")]
+    [InlineData("pub const side = base;", "pub const side = base + 1;")]
+    public void A_constant_whose_value_changes_says_in_its_readers_what_a_fresh_check_says(string from, string to)
+    {
+        var program = new (string Name, string Text)[]
+        {
+            ("a", "const base = 2;\npub const side = base;\n"),
+            ("m", "import app.a { side };\npub const width = side;\n"),
+            ("b", "import app.m { width };\npub fn f(): int { let x: int[width] = [1, 2]; return x.length(); }\n"),
+        };
+        var carried = Build(program);
+        Assert.DoesNotContain("Error[", Said(carried));
+        var text = program[0].Text.Replace(from, to);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), text, "t");
+        var fresh = Build(program.Select(x => x.Name == "a" ? (x.Name, text) : x).ToArray());
+        Assert.Contains("Error[", Said(fresh));
+        // where the edit is not taken in place, the editor checks the whole program anew
+        if (done.Done) Assert.Equal(Said(fresh), Said(carried));
+    }
+
+    /// <summary>A length the program computes may be made of any function's body: with one, no edit
+    /// is taken in place.</summary>
+    [Fact]
+    public void A_computed_length_takes_no_edit_in_place()
+    {
+        var program = new (string Name, string Text)[]
+        {
+            ("a", "pub const side = two();\nfn two(): int { return 2; }\n"),
+            ("b", "import app.a { side };\npub fn f(): int { let x: ?int[side] = null; return 1; }\n"),
+        };
+        var carried = Build(program);
+        var done = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), program[0].Text.Replace("return 2;", "return 3;"), "t");
+        Assert.False(done.Done);
+    }
+
+    /// <summary>A module that names a length is checked anew with the program; one that only
+    /// declares constants takes an edit of a body by itself.</summary>
+    [Fact]
+    public void A_length_by_name_is_not_taken_in_place()
+    {
+        var program = new (string Name, string Text)[]
+        {
+            ("a", "pub const side = 2;\npub fn g(): int { return 1; }\n"),
+            ("b", "import app.a { side };\npub fn f(): int { let x: int[side] = [1, 2]; return x.length(); }\n"),
+        };
+        var carried = Build(program);
+        var inA = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, carried.Types, carried.Module("a"), program[0].Text.Replace("return 1;", "return 2;"), "t");
+        Assert.True(inA.Done, "fell back: " + inA.Fallback);
+        Assert.Equal(1, inA.Checked);
+        var inB = IncrementalCheck.Apply(carried.Comp, carried.Binding, carried.De, inA.Types, carried.Module("b"), program[1].Text.Replace("return x.length();", "return 2;"), "t");
+        Assert.False(inB.Done);
+    }
+
     [Fact]
     public void A_function_that_becomes_a_constant_is_gone_and_the_constant_is_new()
     {

@@ -42,6 +42,24 @@ public class ToolchainSwitchTests
     private static string? Chosen(SwitchDecision decision) => decision is SwitchDecision.Installed installed ? installed.Version : null;
 
     [Fact]
+    public void A_development_build_of_the_next_release_meets_the_pins_of_the_releases_before_it()
+    {
+        const string dev = "5.2.0-dev.20261228+71d92cc";
+        // a pin of a version takes the dev build of the next one as that version: it is newer than 5.1.1
+        foreach (var pin in new[] { new SemVer(5, 1, 1, null), new SemVer(5, 1, 0, null), new SemVer(5, 0, 0, null), new SemVer(5, 2, 0, null) })
+            Assert.True(ToolchainSwitch.Satisfies(dev, pin), pin.ToString());
+        Assert.False(ToolchainSwitch.Satisfies(dev, new SemVer(5, 3, 0, null)));
+        // a pin of a development build of the same line before the change of the number: its day or a later one
+        Assert.True(ToolchainSwitch.Satisfies(dev, new SemVer(5, 0, 0, "dev.20261119")));
+        Assert.True(ToolchainSwitch.Satisfies(dev, new SemVer(5, 2, 0, "dev.20261228")));
+        Assert.False(ToolchainSwitch.Satisfies(dev, new SemVer(5, 2, 0, "dev.20261229")));
+        // and the old stamp does not: a build stamped 5.0.0-dev is below 5.1.1, which is what this stands against
+        Assert.False(ToolchainSwitch.Satisfies("5.0.0-dev.20261228+71d92cc", new SemVer(5, 1, 1, null)));
+        // a package that needs 5.1 runs on it, here
+        Assert.IsType<SwitchDecision.Here>(Decide(Home(null), Pinned("5.1"), dev));
+    }
+
+    [Fact]
     public void The_pin_is_met_here_else_by_the_default_else_by_the_newest_installed()
     {
         var home = Home("5.2.0", "5.1.0", "5.2.0", Dev);
