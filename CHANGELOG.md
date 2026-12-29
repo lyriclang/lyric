@@ -16,6 +16,11 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
 
 ### Changed
 
+- **On Windows `Zone.local()` is the system's zone, not UTC — results change, and nothing says so:**
+  where `TZ` is not set, it takes the offsets and the days the clocks change from the system, so `Instant.now().toDateTime(Zone.local())` shows the wall clock. The zone is named
+  `Local` and holds this year's rule; a date of a year with other rules can be off by the difference. A `TZ` that names
+  a zone of the database still cannot be read there (Windows has none) and now gives the system's zone instead of UTC. A
+  program that counted on UTC takes `Zone.utc`.
 - **The generated C names a source line only where the line changes:** the `#line` directive stood before every statement,
   and now the statements of one source line share one line of C, and a line that follows its predecessor needs none.
   The debugger, the profiler and the panic trace show the same lines as before; the C is about a fifth smaller and
@@ -28,11 +33,6 @@ What is not released yet is in [`changelog.d/`](changelog.d/), one file per chan
   as a place, and so does `for (x in xs)`; the step of every `for (i in a..b)` no longer checks for overflow, where
   `i + 1` cannot exceed the last value. Any other bound, a start that is not a literal, `..=`, another array than the
   one measured, or an `xs` the loop replaces keeps every check it had; a wrong index still panics.
-- **A module `let` whose value is known is that value where it is read:** `let limit = 10;` and `let twice = limit * 2 + 1;`
-  no longer make a variable in the generated C that is set at the start and loaded at every use; the read is the number.
-  This holds for a literal and for `+ - * / %` on integers made of literals and of other such bindings, as long as
-  the arithmetic fits its type and does not divide by zero (that one still runs, and fails, at the start). Nothing
-  you can write tells the difference; the program is smaller and its loops read no memory for the bound.
 - **`lyric fmt` keeps a short block on its line** (a change of form): a block of an `if` or `else`, a loop, a
   `match` arm, a `let … else`, a `try` or a `catch` that holds exactly one `return`, `break`, `continue` or `throw`
   stays on one line — `if (x == null) { return; }` — when it was written on one line and fits the width. It was
