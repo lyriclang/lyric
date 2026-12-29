@@ -334,6 +334,66 @@ public class ValueParamTests
         Assert.Equal("5 [2, 3] 3\n2\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>The array on the left is read before the call on the right writes it.</summary>
+    [Fact]
+    public void The_left_operand_is_the_array_it_was()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Holder<const N: int> {
+                var items: int[N],
+
+                mut fn replace(with: int[N]): int[N] {
+                    let old = this.items;
+                    this.items = with;
+                    return old;
+                }
+            }
+
+            fn probe<const N: int>(start: int[N], other: int[N]): bool {
+                var h = Holder<N> { items = start };
+                let held = h.items == h.replace(other);
+                return held && h.items == other;
+            }
+
+            fn main(): void {
+                println(f"{probe([1, 2, 3], [9, 9, 9])}");
+            }
+            """));
+        Assert.Equal("true\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>A receiver without 'mut' is read before its argument writes the place.</summary>
+    [Fact]
+    public void The_receiver_is_the_array_it_was()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Holder<const N: int> {
+                var items: int[N],
+
+                mut fn replace(with: int[N]): int[N] {
+                    let old = this.items;
+                    this.items = with;
+                    return old;
+                }
+            }
+
+            fn probe<const N: int>(start: int[N], other: int[N]): bool {
+                var h = Holder<N> { items = start };
+                let held = h.items.equals(h.replace(other));
+                return held && h.items == other;
+            }
+
+            fn main(): void {
+                println(f"{probe([1, 2, 3], [9, 9, 9])}");
+            }
+            """));
+        Assert.Equal("true\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],

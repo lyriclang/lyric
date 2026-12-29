@@ -1150,17 +1150,17 @@ lyr_ty_app_main_V lyr__app_main_sum_app_main_V__17ba83422(lyr_ty_app_main_V a, l
 #line 54 "programs/vectors.lyr"
 lyr_ty_app_main_V lyr__app_main_sum_app_main_V__17ba83422(lyr_ty_app_main_V a, lyr_ty_app_main_V b, lyr_ty_app_main_V c) {
 #line 54
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_V t1_s = {0}; LYR_NODEBUG lyr_ty_app_main_V t3_s = {0};
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_V t2_s = {0}; LYR_NODEBUG lyr_ty_app_main_V t5_s = {0};
 #line 54
-    LYR_NODEBUG lyr_ty_app_main_V *t0 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t1 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_V *t0 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t1 = NULL;
 #line 54
-    LYR_NODEBUG lyr_ty_app_main_V *t2 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t3 = &t3_s;
+    LYR_NODEBUG lyr_ty_app_main_V *t2 = &t2_s; LYR_NODEBUG lyr_ty_app_main_V *t3 = &t2_s;
 #line 54
-    LYR_NODEBUG lyr_ty_app_main_V *t4 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t5 = &t3_s;
+    LYR_NODEBUG lyr_ty_app_main_V *t4 = NULL; LYR_NODEBUG lyr_ty_app_main_V *t5 = &t5_s;
 #line 54
-    LYR_NODEBUG lyr_ty_app_main_V *t6 = &t1_s;
+    LYR_NODEBUG lyr_ty_app_main_V *t6 = &t2_s;
 #line 54
-    bb0:; t0 = &c; t1_s = *t0; t1 = &t1_s; t2 = &b; t3_s = *t2; t3 = &t3_s; t4 = &a; t3_s = lyr__app_main_V_add(t4, *t3); t5 = &t3_s; t1_s = lyr__app_main_V_add(t5, *t1); t6 = &t1_s; return *t6;
+    bb0:; t0 = &a; t1 = &b; t2_s = *t1; t2 = &t2_s; t2_s = lyr__app_main_V_add(t0, *t2); t3 = &t2_s; t4 = &c; t5_s = *t4; t5 = &t5_s; t2_s = lyr__app_main_V_add(t3, *t5); t6 = &t2_s; return *t6;
 }
 
 
@@ -1244,11 +1244,11 @@ void lyr__std_core__default__Display_app_main_V_showTo_121fc373a(lyr_ty_app_main
 #line _ "stdlib5/std/core.lyr"
 void lyr__std_core_fstringShown_app_main_V__1d41f5f3f(lyr_ty_std_core_StringBuilder *out, lyr_ty_app_main_V value) {
 #line _
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_std_core_StringBuilder *t0 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_V *t0 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_app_main_V *t1 = NULL;
+    LYR_NODEBUG lyr_ty_std_core_StringBuilder *t1 = NULL;
 #line _
-    bb0:; t0 = out; t1 = &value; lyr__std_core__default__Display_app_main_V_showTo_121fc373a(t1, t0);
+    bb0:; t0 = &value; t1 = out; lyr__std_core__default__Display_app_main_V_showTo_121fc373a(t0, t1);
 #line _
     return;
 }
