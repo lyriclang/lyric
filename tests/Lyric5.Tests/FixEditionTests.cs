@@ -128,6 +128,20 @@ public class FixEditionTests
         Assert.DoesNotContain("mut mut", Text(dir, "src/shared.lyr") + Text(dir, "src/extra.lyr"));
     }
 
+    // no program imports the module: it is the library's beside them
+    [Fact]
+    public void The_library_beside_the_programs_is_moved_too()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "fn main(): void { }\n"),
+            ("src/lib.lyr", "pub fn zero(xs: Slice<int>): void { xs[0] = 0; }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("pub fn zero(xs: Slice<mut int>)", Text(dir, "src/lib.lyr"));
+    }
+
     [Fact]
     public void Plain_fix_leaves_the_signatures_alone()
     {
