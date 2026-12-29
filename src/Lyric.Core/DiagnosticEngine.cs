@@ -516,13 +516,44 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     public void RenderText(TextWriter output, RenderStyle style)
     {
         ArgumentNullException.ThrowIfNull(output);
+        var (errors, others) = Draw(output, style);
+        SayHidden(output, errors, others);
+    }
+
+    /// <summary>The findings of several compilations of one command, one after the other in
+    /// <see cref="RenderStyle.Current"/>: the limit is the command's, and so is the count of what
+    /// is over it, said once at the end.</summary>
+    public static void RenderTogether(IEnumerable<DiagnosticEngine> engines, TextWriter output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        int errors = 0, others = 0;
+        foreach (var engine in engines)
+        {
+            var hidden = engine.Draw(output, RenderStyle.Current);
+            errors += hidden.Errors;
+            others += hidden.Others;
+        }
+        SayHidden(output, errors, others);
+    }
+
+    private static void SayHidden(TextWriter output, int errors, int others)
+    {
+        if (errors + others == 0) return;
+        var what = errors == 1 ? "1 more error" : $"{errors} more errors";
+        if (others > 0) what += others == 1 ? " and 1 more warning or hint" : $" and {others} more warnings or hints";
+        output.Write($"note: {what} not shown; '--max-errors 0' shows all\n\n");
+    }
+
+    /// <summary>What has not been rendered yet, drawn up to the limit; what was over it, counted.</summary>
+    private (int Errors, int Others) Draw(TextWriter output, RenderStyle style)
+    {
         if (style.Events is { } events)
         {
             // the JSON form says every finding, each once; the limit is the drawing's
             foreach (var diagnostic in SortedSnapshot())
                 if (_rendered.Add(diagnostic) && (style.Said?.First(KeyOf(diagnostic)) ?? true))
                     events.Diagnostic(_sourceManager, diagnostic, style);
-            return;
+            return (0, 0);
         }
         var renderer = new TextRenderer(_sourceManager, style);
         int hiddenErrors = 0, hiddenOthers = 0;
@@ -543,10 +574,7 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
                 style.Said?.Shown();
             }
         }
-        if (hiddenErrors + hiddenOthers == 0) return;
-        var what = hiddenErrors == 1 ? "1 more error" : $"{hiddenErrors} more errors";
-        if (hiddenOthers > 0) what += hiddenOthers == 1 ? " and 1 more warning or hint" : $" and {hiddenOthers} more warnings or hints";
-        output.Write($"note: {what} not shown; '--max-errors 0' shows all\n\n");
+        return (hiddenErrors, hiddenOthers);
     }
 
     public void RenderJson(TextWriter output)

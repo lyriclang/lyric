@@ -110,6 +110,25 @@ public class FixTests
         Assert.DoesNotContain("warning", after);
     }
 
+    /// <summary>Several compilations, one count: what is over the limit is said once, a finding two
+    /// programs share counted once.</summary>
+    [Fact]
+    public void Several_programs_say_one_count_of_what_is_not_shown()
+    {
+        static string Wrong(string prefix, int count) =>
+            string.Concat(Enumerable.Range(0, count).Select(i => $"pub fn {prefix}{i}(): int {{\n    return true;\n}}\n\n"));
+        var root = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n\n[[bin]]\nname = \"two\"\nentry = \"src/two.lyr\"\n"),
+            ("src/shared.lyr", Wrong("s", 3)),
+            ("src/one.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("a", 2)),
+            ("src/two.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("b", 4)));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--max-errors", "2", "--color", "never");
+        Assert.Equal(1, exit);
+        Assert.Equal(2, Occurrences(error, "error[LYR-"));
+        Assert.Equal(1, Occurrences(error, "not shown"));
+        Assert.Contains("note: 7 more errors not shown; '--max-errors 0' shows all", error);
+        Assert.Contains("--max-errors <n>", RunRaw("help", "fix").Out);
+    }
+
     [Fact]
     public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
     {

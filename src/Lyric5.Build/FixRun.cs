@@ -67,8 +67,10 @@ public static class FixRun
             var left = result.Diagnostics.Diagnostics
                 .Where(d => !d.Span.File.IsValid || said.Add((result.Sources.GetPath(d.Span.File), d.Span.Start, d.Code))).ToList();
             result.Diagnostics.Suppress(d => !left.Contains(d));
-            clean &= result.Render(error);
+            clean &= result.Ok;
         }
+        // one command, one count of what is over the limit
+        DiagnosticEngine.RenderTogether(results.Select(r => r.Diagnostics), error);
         return clean && !refused ? 0 : 1;
     }
 
