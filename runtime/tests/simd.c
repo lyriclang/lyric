@@ -15,6 +15,7 @@
  *   store    panic [LYR-RT0003]
  *   partial  panic [LYR-RT0003]                                (at past the length)
  *   shuffle  panic [LYR-RT0003]: index 4 out of bounds for length 4
+ *   storepartial  panic [LYR-RT0003]                          (a set element past the length)
  *   shift    the scalar shift's panic, count 16 on int16
  *   shifts   the same, count -1 on int32 */
 #include "lyr/lyr.h"
@@ -113,6 +114,11 @@ static int64_t program(void) {
     if (strcmp(which, "partial") == 0) {
         v = LYR_VEC_LOAD_PARTIAL(v, data, at + 11, 10);
         return (int64_t)v.v[0];
+    }
+    if (strcmp(which, "storepartial") == 0) {
+        f32x4 all = LYR_VEC_PARTIAL_MASK(v, at, 10);
+        LYR_VEC_STORE_PARTIAL(v, data, at + 8, 10, all);
+        return (int64_t)data[0];
     }
     if (strcmp(which, "shuffle") == 0) {
         i32x4 a = {0};
@@ -263,6 +269,23 @@ DRAW_FLOAT(double, uint64_t, 0x0000000000000000, 0x8000000000000000, 0x3FF000000
             const int taken = i < len - rest;                                                       \
             CHECK(taken ? ALL_SET(mask.v[i]) : ALL_CLEAR(mask.v[i]));                               \
             CHECK(taken ? SAME_BITS(part.v[i], memory[rest + i]) : ALL_CLEAR(part.v[i]));           \
+        }                                                                                           \
+        /* A partial store writes the set elements and nothing else: the rest after loadPartial,    \
+         * and any mask a comparison gives. */                                                      \
+        static T target[3 * 64 + 8];                                                                \
+        const int64_t to = (int64_t)(next() % (len - N + 1));                                       \
+        const V *masks[] = {&mask, &lt};                                                            \
+        const int64_t places[] = {rest, to};                                                        \
+        for (int k = 0; k < 2; k++) {                                                               \
+            memset(target, 0x5A, sizeof target);                                                    \
+            LYR_VEC_STORE_PARTIAL(a, target, places[k], len, *masks[k]);                            \
+            for (int64_t p = 0; p < (int64_t)(sizeof target / sizeof target[0]); p++) {             \
+                const int64_t lane = p - places[k];                                                 \
+                T untouched;                                                                        \
+                memset(&untouched, 0x5A, sizeof untouched);                                         \
+                const int written = lane >= 0 && lane < N && ALL_SET(masks[k]->v[lane]);            \
+                CHECK(memcmp(&target[p], written ? &a.v[lane] : &untouched, sizeof(T)) == 0);       \
+            }                                                                                       \
         }                                                                                           \
     } while (0)
 

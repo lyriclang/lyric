@@ -562,4 +562,25 @@
         lyr_r_;                                                                                     \
     })
 
+/* The elements the mask has set, each to its place from `at` on; the others are not written and
+ * need no place. `at` may be `len`. Every set element is tested before the first is written. */
+#define LYR_VEC_STORE_PARTIAL(a, data, at, len, mask)                                               \
+    do {                                                                                            \
+        LYR_VALUE_TYPE_(a) lyr_s_ = (a), lyr_m_ = (mask);                                           \
+        const int64_t lyr_to_ = (at), lyr_len_ = (len);                                             \
+        if (LYR_UNLIKELY((uint64_t)lyr_to_ > (uint64_t)lyr_len_))                                   \
+            lyr_panic_range(lyr_to_, lyr_len_, lyr_len_);                                           \
+        uint8_t lyr_set_[LYR_VEC_LANES_(lyr_s_)];                                                   \
+        int64_t lyr_end_ = 0;                                                                       \
+        for (int lyr_i_ = 0; lyr_i_ < (int)LYR_VEC_LANES_(lyr_s_); lyr_i_++) {                      \
+            __builtin_memcpy(&lyr_set_[lyr_i_], &lyr_m_.v[lyr_i_], 1);                              \
+            if (lyr_set_[lyr_i_]) lyr_end_ = lyr_i_ + 1;                                            \
+        }                                                                                           \
+        if (LYR_UNLIKELY(lyr_end_ > lyr_len_ - lyr_to_))                                            \
+            lyr_panic_range(lyr_to_, lyr_to_ + lyr_end_, lyr_len_);                                 \
+        for (int lyr_i_ = 0; lyr_i_ < (int)lyr_end_; lyr_i_++)                                      \
+            if (lyr_set_[lyr_i_])                                                                   \
+                __builtin_memcpy((data) + lyr_to_ + lyr_i_, &lyr_s_.v[lyr_i_], sizeof lyr_s_.v[0]); \
+    } while (0)
+
 #endif
