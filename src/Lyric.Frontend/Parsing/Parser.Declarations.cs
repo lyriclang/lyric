@@ -1347,6 +1347,17 @@ public sealed partial class Parser
         var name = ExpectNamed("LYR-PAR0026", "type alias name");
         // 'type Pair<T> = (T, T);': parameters as on any generic declaration.
         var generics = _buffer.Check(TokenKind.Less) ? ParseGenericParams() : [];
+        // 'type FILE;' outside its block: said once, with where the line belongs, and read on as
+        // an alias of 'int', so that what names the type has something to name
+        if (!isOpaque && generics.Length == 0 && _buffer.Check(TokenKind.Semicolon))
+        {
+            var last = _buffer.Advance();
+            _de.Report("LYR-PAR0028", Severity.Error, Span.Union(start, last.Span),
+                $"'type {name.Name};' declares a C type of which only the name is known, and stands in an "
+                + $"'extern \"C\"' block: 'extern \"C\" {{ type {name.Name}; }}'");
+            return new TypeAliasDecl(isPublic, isOpaque, name.Name, new NamedType(["int"], [], name.Span) { NameSpan = name.Span },
+                Span.Union(start, last.Span)) { NameSpan = name.Span, Generics = generics };
+        }
         _buffer.Expect(TokenKind.Equal, "LYR-PAR0028", "expected '=' in type alias");
         var aliased = ParseType();
         var semi = ExpectSemicolon();

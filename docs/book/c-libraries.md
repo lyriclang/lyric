@@ -185,7 +185,7 @@ not overlap, and the compiler computes the shifts itself, so the layout is the s
 
 An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
 does not fit is refused where it is written as a literal, and panics where it is computed. `as` gives the integer
-and takes one back. A field has no address, a value has no `==`, `{control:?}` shows the name and the integer, and `bits`, `at` stay names elsewhere. A `bits`
+and takes one back. A field has no address, a value has no `==`, `{control:?}` shows the fields as a struct's are shown, followed by the integer where a bit no field names is set, and `bits`, `at` stay names elsewhere. A `bits`
 value crosses into C as a struct of its one integer.
 
 ### Enums and `CEnum`

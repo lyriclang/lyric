@@ -1,6 +1,7 @@
 using System.Text;
 using Lyric.AST;
 using Lyric.Core;
+using Lyric.Sema;
 
 namespace Lyric.Resolver;
 
@@ -174,11 +175,29 @@ internal static class Synthesis
     }
 
     /// <summary>The <c>Debug</c> of a <c>union</c> — its name alone, since nothing records which
-    /// field was written — and of a <c>bits</c> type: its name and the integer it holds.</summary>
-    public static string SharedStorageDebug(string name, TypeNode? backing, SourceManager sm) =>
-        $"extend {name} :: [Debug] {{\n    fn debug(): string {{\n        return "
-        + (backing is null ? $"\"{name} {{ .. }}\"" : $"f\"{name}({{this as {sm.Slice(backing.Span).ToString()}}})\"")
-        + ";\n    }\n}\n";
+    /// field was written — and of a <c>bits</c> type: its fields, as a struct's, and the integer
+    /// behind them where a bit no field names is set.</summary>
+    public static string SharedStorageDebug(string name, FieldDecl[] fields, TypeNode? backing, SourceManager sm)
+    {
+        var head = $"extend {name} :: [Debug] {{\n";
+        if (backing is null) return head + $"    fn debug(): string {{\n        return \"{name} {{ .. }}\";\n    }}\n}}\n";
+
+        var body = StructBody("Debug", name, name, fields, t => sm.Slice(t.Span).ToString(), out _, out _)!;
+        var stored = sm.Slice(backing.Span).ToString();
+        var width = stored switch { "uint8" => 8, "uint16" => 16, "uint32" => 32, "uint64" or "uint" => 64, _ => 0 };
+        var unnamed = width == 0 ? 0UL : TypeChecker.Ones(width);
+        foreach (var field in fields)
+            if (TypeChecker.BitsOf(field) is var (low, high) && high < width)
+                unnamed &= ~(TypeChecker.Ones(high - low + 1) << low);
+        if (unnamed != 0)
+        {
+            const string end = "        return lyr_sb.toString();\n";
+            var raw = $"((this as {stored}) as uint64)";
+            body = body.Replace(end, $"        if (({raw} & 0x{unnamed:X}u64) != 0u64) {{\n"
+                + $"            lyr_sb.appendStr(f\" (raw {{{raw}}})\");\n        }}\n" + end);
+        }
+        return head + body + "}\n";
+    }
 
     // --- structs and classes ---------------------------------------------------------------
 

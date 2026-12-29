@@ -125,7 +125,7 @@ public class BitsTests
             """));
         try
         {
-            Assert.Equal("4294967281\nT { kind = 1, u = U { .. }, e = E(4294967281) }\nU { .. } E(4294967281)\n",
+            Assert.Equal("4294967281\nT { kind = 1, u = U { .. }, e = E { mode = 0 } (raw 4294967281) }\nU { .. } E { mode = 0 } (raw 4294967281)\n",
                 BuildAndRun(dir, "app", "build", "-C", dir));
         }
         finally { Directory.Delete(dir, true); }
@@ -146,6 +146,7 @@ public class BitsTests
     [InlineData("fn f(): void { let c = C { speed = null }; }", "'speed' is written a 'T'")]
     [InlineData("fn f(p: *mut C): void { unsafe { p.speed = null; } }", "'speed' is written a 'T'")]
     [InlineData("fn f(p: *mut C): void { unsafe { p.mode = 9; } }", "holds 0 to 7, not 9")]
+    [InlineData("type FILE;", "stands in an 'extern \"C\"' block")]
     [InlineData("bits E { a: S at 0..=1 }", "LYR-PAR")]
     [InlineData("bits E: uint32 { a: S at 0..=1 }", "LYR-SEM0099]: 'bits E' holds no 'S' in 2 bits: not every pattern names a variant")]
     [InlineData("bits E: uint32 { a: ?T at 0 }", "LYR-SEM0099]: 'bits E' holds no '?T' in 1 bit: every pattern names a variant")]

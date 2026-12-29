@@ -2529,6 +2529,8 @@ explanation = '''
 A type alias is written `type Name = T;`: the name, `=`, and the type it stands for.
 
 Write `=` between the name and the type.
+
+`type Name;` without a type is a C type of which only the name is known; that line stands in an `extern "C"` block: `extern "C" { type FILE; }`.
 '''
 wrong = '''
 type Id int;

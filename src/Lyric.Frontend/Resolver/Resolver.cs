@@ -280,7 +280,7 @@ public sealed class Resolver
             _synthesized.Add((module, name, request.Interface));
             string? refusal = null;
             FieldDecl? offendingField = null;
-            var text = shared ? Synthesis.SharedStorageDebug(name, (decl as StructDecl)!.Backing, _sm)
+            var text = shared ? Synthesis.SharedStorageDebug(name, fields, (decl as StructDecl)!.Backing, _sm)
                 : Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out refusal, out offendingField);
             if (text is null)
             {
