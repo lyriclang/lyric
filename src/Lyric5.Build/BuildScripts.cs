@@ -241,7 +241,7 @@ public static class BuildScripts
         Directory.CreateDirectory(dir);
         Directory.CreateDirectory(manifest.GenRoot);
         var state = Path.Combine(dir, "state");
-        var key = ScriptKey(manifest, own, target, profile, version);
+        var key = ScriptKey(manifest, own, target, profile, compiler, version);
         if (State.Read(state) is { } last && last.Key == key && last.Fresh(manifest)) return (0, last.Directives);
 
         // the script, a program of its own: `build` and `build/`, its [build-dependencies]
@@ -328,8 +328,11 @@ public static class BuildScripts
     /// takes, for the target —, and <c>CFLAGS</c>, the profile's optimization.</summary>
     private static (string CC, string AR, string CFlags) CEnv(CCompiler compiler, Target target, BuildProfile profile, string dir)
     {
-        var cflags = profile.Opt > 0 ? $"-O{profile.Opt}" : "-O0 -g";
-        if (compiler.Kind != CCompilerKind.Zig) return (compiler.Path, "ar", cflags);
+        var cflags = profile.OptFlag == "-O0" ? "-O0 -g" : profile.OptFlag;
+        // the script's C is for the CPU the program's is: zig's wrapper names it, another compiler
+        // takes it in CFLAGS
+        if (compiler.Kind != CCompilerKind.Zig)
+            return (compiler.Path, "ar", TargetCpus.Flag(compiler, target, profile.TargetCpu) is { } flag ? $"{cflags} {flag}" : cflags);
         string Wrapper(string name, string command)
         {
             var windows = OperatingSystem.IsWindows();
@@ -345,14 +348,16 @@ public static class BuildScripts
         // system's headers and libraries, and the macOS SDK, out of what zig searches.
         // zig turns UBSan on by itself at -O0, with a runtime the program's link does not bring: off,
         // as for the build's own C (CBuild.FlagsFor)
-        return (Wrapper("cc", $"cc {string.Join(' ', CBuild.ZigTarget(compiler, target))} -fno-sanitize=undefined"), Wrapper("ar", "ar"), cflags);
+        return (Wrapper("cc", $"cc {string.Join(' ', CBuild.ZigTarget(compiler, target, cpu: profile.TargetCpu))} -fno-sanitize=undefined"), Wrapper("ar", "ar"), cflags);
     }
 
     /// <summary>What the script is and what it builds for: its files, std, the toolchain, the
     /// compiler that builds it, the target and the profile it is told.</summary>
-    private static string ScriptKey(Manifest manifest, PackageGraph? own, Target target, BuildProfile profile, string version)
+    private static string ScriptKey(Manifest manifest, PackageGraph? own, Target target, BuildProfile profile, CCompiler compiler, string version)
     {
         var parts = new List<string> { File.ReadAllText(manifest.BuildScript!), version, Pipeline.CompilerKey, target.Triple, profile.Name };
+        // what a script built for one CPU is not what another asks for
+        if (profile.TargetCpu != TargetCpus.Baseline) parts.Add(TargetCpus.Key(compiler, target, profile.TargetCpu));
         var modules = Path.Combine(manifest.Root, "build");
         if (Directory.Exists(modules)) Pipeline.AddTree(parts, modules);
         // its own dependencies, each by its manifest and its sources

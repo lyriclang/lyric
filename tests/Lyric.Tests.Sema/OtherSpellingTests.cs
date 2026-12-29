@@ -52,6 +52,33 @@ public class OtherSpellingTests
 
     /// <summary>A length may name a 'const'; a 'let' is none, and a computation in the brackets is
     /// none.</summary>
+    /// <summary>A short body of C# or Kotlin, in a method and a free function: the one message,
+    /// the block offered, and nothing of the type that holds it.</summary>
+    [Theory]
+    [InlineData("struct V { var x: float, fn twice(): V => V { x = this.x * 2.0 }; }\nfn f() { let v = V { x = 1.0 }; let _ = v.twice(); }",
+        "{ return V { x = this.x * 2.0 }; }")]
+    [InlineData("fn twice(x: int): int => x * 2;\nfn f() { let _ = twice(1); }", "{ return x * 2; }")]
+    [InlineData("class C { var n: int, pub mut fn bump(): void => this.n += 1; }\nfn f(c: C) { c.bump(); }", "{ this.n += 1; }")]
+    [InlineData("fn g() {}\nfn f() => g();", "{ g(); }")]
+    [InlineData("fn f(): int => { return 1; }", "")]
+    public void A_body_behind_an_arrow_is_one_message_with_the_block(string program, string written)
+    {
+        var error = OnlyError(program);
+        Assert.Equal("LYR-PAR0017", error.Code);
+        Assert.Equal(written, error.Notes!.Select(n => n.Fix).OfType<Replacement>().Single().Text);
+    }
+
+    /// <summary>A line the parser refused names no field somebody would have to give.</summary>
+    [Theory]
+    [InlineData("struct V { x: int, ) ( , }\nfn f() { let _ = V { x = 1 }; }")]
+    [InlineData("struct V { x: int, y int, }\nfn f() { let _ = V { x = 1 }; }")]
+    [InlineData("enum E { A { x: int, y int }, }\nfn f() { let _ = E.A { x = 1 }; }")]
+    public void A_field_of_a_recovery_is_never_missing(string program)
+    {
+        var de = Check(program);
+        Assert.DoesNotContain(de.Diagnostics, d => d.Code == "LYR-SEM0106");
+    }
+
     [Theory]
     [InlineData("let size = 4; let b: int[size] = [0] * size;", "LYR-SEM0244")]
     [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;", "LYR-PAR0043")]

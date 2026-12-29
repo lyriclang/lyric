@@ -255,6 +255,10 @@ internal sealed partial class InstanceTable
                 $"call to '{baseName}' supplies {typeArguments.Count} type argument(s), "
                 + $"but it declares {symbol.Generics.Length}", span);
 
+        // Before the name is built: the name of a type that doubles with every instance is what
+        // never ended.
+        Bound(symbol.Name, span, typeArguments, owner?.Arguments, receiverType is null ? null : [receiverType]);
+
         // The name IS the key: it carries the module path, the type arguments and, for a method, the
         // owning instance, is therefore unique, and a human can read off a disassembly which instance
         // is in front of them.
@@ -304,15 +308,33 @@ internal sealed partial class InstanceTable
         return id;
     }
 
+    /// <summary>Refuses a request whose types have grown past what an instance is made for
+    /// (<see cref="TypeGrowth"/>).</summary>
+    private void Bound(string name, Core.Span span, params IEnumerable<LyrType>?[] types)
+    {
+        foreach (var group in types)
+            if (group is not null && TypeGrowth.Exceeded(group))
+                throw TypeGrowth.Refusal(name, Chain(), span);
+    }
+
+    /// <summary>The instances whose bodies led to the one being lowered, the first first; empty
+    /// outside an instance.</summary>
+    public List<string> Chain()
+    {
+        var chain = new List<string>();
+        for (var at = _current; at >= 0; at = _pending[at].Parent) chain.Add(_pending[at].Name);
+        chain.Reverse();
+        return chain;
+    }
+
     /// <summary>Stops a monomorphization that does not terminate, and names the instance it was
     /// asked for when it gave up — that name is the shape of the recursion.</summary>
     private void Guard(string name, Core.Span span)
     {
         if (_current >= 0 && _pending[_current].Depth + 1 > MaxDepth)
         {
-            var chain = new List<string> { name };
-            for (var at = _current; at >= 0; at = _pending[at].Parent) chain.Add(_pending[at].Name);
-            chain.Reverse();
+            var chain = Chain();
+            chain.Add(name);
             var shown = chain.Count <= 5
                 ? chain.Select(Shorten)
                 : [.. chain.Take(3).Select(Shorten), $"… {chain.Count - 4} more …", Shorten(chain[^1])];
@@ -336,7 +358,7 @@ internal sealed partial class InstanceTable
 
     /// <summary>An instance's name as a chain shows it: without the modules, as the source names it,
     /// and of a long one the start and the end.</summary>
-    private static string Shorten(string name)
+    internal static string Shorten(string name)
     {
         var bare = ModulePrefix().Replace(name, "");
         return bare.Length <= 60 ? bare : $"{bare[..36]}…{bare[^20..]}";
@@ -430,6 +452,64 @@ internal sealed partial class InstanceTable
         Add(new Pending(decl, name, _ids.Next(), null, substitution), span);
     }
 
+    /// <summary>The size of a C type without content, asked inside a generic body where the
+    /// checker saw a type parameter (<c>LYR-SEM0099</c>).</summary>
+    public void CheckHasSize(LyrType type, Core.Span span)
+    {
+        if (!TypeChecker.IsOpaque(type)) return;
+        var at = span;
+        if (_current >= 0)
+        {
+            var outer = _current;
+            while (_pending[outer].Parent >= 0) outer = _pending[outer].Parent;
+            at = _pending[outer].Asked;
+        }
+        Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
+            $"'{TypeFacts.Display(type)}' is a C type without content, and it has no size", at));
+    }
+
+    /// <summary>
+    /// A generic body asked for with a C type without content may hand pointers to it around and
+    /// nothing else: a value of it — read through a pointer, kept in a local, an optional, an array
+    /// or a field — has no bytes to be made of (<c>LYR-SEM0099</c>). Said at the call that asked
+    /// for the outermost instance, which is where the type was chosen.
+    /// </summary>
+    private void CheckHoldsNoValueWithoutContent(Pending p, IrFunction function, TypeTable typeTable)
+    {
+        foreach (var argument in p.Substitution.Values)
+        {
+            if (!TypeChecker.IsOpaque(argument)) continue;
+            if (typeTable.Lower(argument, p.Asked) is not IrStructType { Type: var opaque }) continue;
+            var seen = new HashSet<TypeId>();
+            bool Holds(IrType type) => type switch
+            {
+                IrStructType s => s.Type == opaque || Within(s.Type),
+                IrRefType r => Within(r.Type),
+                IrEnumType e => Within(e.Type),
+                IrOptionalType o => Holds(o.Inner),
+                IrArrayType a => Holds(a.Element),
+                IrSliceType v => Holds(v.Element),
+                IrInlineArrayType i => Holds(i.Element),
+                IrFunctionType f => f.Parameters.Any(Holds) || Holds(f.Return),
+                IrCoroutineType c => Holds(c.Yield) || Holds(c.Result),
+                IrPlaceType place => Holds(place.Value),
+                _ => false,
+            };
+            bool Within(TypeId id) => seen.Add(id)
+                && (typeTable.Defs[id.Value].FieldTypes.Any(Holds) || typeTable.Defs[id.Value].Variants.Any(Within));
+
+            if (!Holds(function.ReturnType) && !function.Locals.Any(l => Holds(l.Type))
+                && !function.Temps.Any(t => Holds(t.Type))) continue;
+            var outer = _current;
+            while (_pending[outer].Parent >= 0) outer = _pending[outer].Parent;
+            var at = _pending[outer].Asked;
+            if (!Refused.Any(r => r.Span.Equals(at)))
+                Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
+                    $"'{TypeFacts.Display(argument)}' is a C type without content: nothing holds a value of it, "
+                    + $"and '{Shorten(p.Name)}' does — only a pointer to it goes into this function", at));
+        }
+    }
+
     /// <summary>A request, chained to the instance whose body asks for it.</summary>
     private void Add(Pending request, Core.Span asked) =>
         _pending.Add(request with
@@ -448,6 +528,8 @@ internal sealed partial class InstanceTable
         Dictionary<GenericParamSymbol, LyrType> substitution, LyrType receiver, Core.Span span,
         IReadOnlyList<LyrType>? typeArguments = null)
     {
+        Bound(method.Name, span, typeArguments, substitution.Values, [receiver]);
+
         // A generic method's own arguments name its instance too: 'mapped<int>' and 'mapped<string>'
         // on one receiver are two functions.
         var own = typeArguments is { Count: > 0 } ? $"<{string.Join(", ", typeArguments.Select(NameOf))}>" : "";
@@ -486,6 +568,7 @@ internal sealed partial class InstanceTable
             throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
                 $"call to '{iface.Name}.{method.Name}' supplies {own.Count} type argument(s), "
                 + $"but it declares {method.Generics.Length}", span);
+        Bound(method.Name, span, own, ifaceArgs, [conformer]);
         var ifaceWritten = ifaceArgs.Count > 0 ? $"<{string.Join(", ", ifaceArgs.Select(NameOf))}>" : "";
         var written = own.Count > 0 ? $"<{string.Join(", ", own.Select(NameOf))}>" : "";
         var name = Qualify(decl, $"<default>.{iface.Name}{ifaceWritten}.{NameOf(conformer)}.{method.Name}{written}");
@@ -521,6 +604,7 @@ internal sealed partial class InstanceTable
     public FunctionId RequestMethod(FunctionSymbol method, FunctionDecl decl,
         GenericInstance owner, Core.Span span)
     {
+        Bound(method.Name, span, owner.Arguments);
         var ownerName = Qualify(owner.Definition.Declaration,
             $"{owner.Definition.Name}<{string.Join(", ", owner.Arguments.Select(NameOf))}>");
         var name = $"{ownerName}.{method.Name}{Suffix(decl)}";
@@ -584,13 +668,17 @@ internal sealed partial class InstanceTable
             // factory under the instance's name, the body behind it in the instance's terms.
             if (ModuleLowerer.CoroutineReturn(p.Decl) is not null)
             {
-                lowered.AddRange(CoroutineFactory.Split(FunctionLowerer.ForCoroutineBody(p.Decl, $"{p.Name}.<body>",
+                var split = CoroutineFactory.Split(FunctionLowerer.ForCoroutineBody(p.Decl, $"{p.Name}.<body>",
                     p.Receiver, types, functions, imports, typeTable, p.Substitution, globals, lambdas, this,
-                    p.Owner, receiverType: p.ReceiverType), p.Name, p.Id, _ids, p.Decl.Span));
+                    p.Owner, receiverType: p.ReceiverType), p.Name, p.Id, _ids, p.Decl.Span).ToArray();
+                foreach (var (_, part) in split) CheckHoldsNoValueWithoutContent(p, part, typeTable);
+                lowered.AddRange(split);
                 continue;
             }
-            lowered.Add((p.Id, new FunctionLowerer(p.Decl, p.Name, types, functions, imports, typeTable,
-                p.Substitution, globals, lambdas, this, p.Receiver, p.Owner, receiverType: p.ReceiverType).Run()));
+            var function = new FunctionLowerer(p.Decl, p.Name, types, functions, imports, typeTable,
+                p.Substitution, globals, lambdas, this, p.Receiver, p.Owner, receiverType: p.ReceiverType).Run();
+            CheckHoldsNoValueWithoutContent(p, function, typeTable);
+            lowered.Add((p.Id, function));
         }
         _current = -1;
 

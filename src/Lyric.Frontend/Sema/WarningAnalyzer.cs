@@ -718,7 +718,8 @@ internal sealed partial class WarningAnalyzer
     /// <summary>
     /// A <c>Closeable</c> nobody closes: one a call makes and an
     /// expression statement drops, and one a plain <c>let</c> binds and uses only to call its other
-    /// methods — not closed, not <c>using</c>-bound, not stored, returned or passed on. The
+    /// methods — not closed, not <c>using</c>-bound, not stored, returned or passed on. A second
+    /// name for a value a variable closes is none: the close is at the first. The
     /// collector catches the rest; this catches the usual slip. A binding never used at all
     /// is the unused warning's.
     /// </summary>
@@ -732,6 +733,7 @@ internal sealed partial class WarningAnalyzer
         var bound = new Dictionary<Symbol, BindingStmt>(ReferenceEqualityComparer.Instance);
         var called = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
         var otherwise = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        var closed = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
 
         void Visit(Node node)
         {
@@ -740,6 +742,13 @@ internal sealed partial class WarningAnalyzer
                 // "let me = this" in a close() names the value being closed, not one to close
                 case BindingStmt { Cleanup: null, Initializer: not ThisExpr } b when _types.RefOf(b) is LocalSymbol l && IsCloseable(l.Type):
                     bound[l] = b;
+                    break;
+                case BindingStmt { Cleanup: not null } owner when _types.RefOf(owner) is LocalSymbol l:
+                    closed.Add(l);
+                    break;
+                case CallExpr { Callee: MemberExpr { Target: IdentifierExpr receiver, Member: "close" } }
+                    when _types.RefOf(receiver) is LocalSymbol shut:
+                    closed.Add(shut);
                     break;
                 case ExprStmt es when TypeChecker.Unmarked(es.Expr) is CallExpr made && IsCloseable(_types.TypeOf(made)):
                     _de.Report("LYR-SEM0144", Severity.Warning, made.Span,
@@ -774,8 +783,20 @@ internal sealed partial class WarningAnalyzer
             foreach (var decl in _comp.AstOf(module).Declarations) Visit(decl);
         }
         foreach (var root in _types.ReparsedRoots) Visit(root);
+        // 'let l = b', and 'b' is closed: by 'using', by a call of close(), or it is such a name itself
+        bool NamesAClosedValue(BindingStmt binding)
+        {
+            while (binding.Initializer is IdentifierExpr id && _types.RefOf(id) is LocalSymbol source)
+            {
+                if (closed.Contains(source)) return true;
+                if (!bound.TryGetValue(source, out var earlier)) return false;
+                binding = earlier;
+            }
+            return false;
+        }
+
         foreach (var (local, binding) in bound)
-            if (called.Contains(local) && !otherwise.Contains(local))
+            if (called.Contains(local) && !otherwise.Contains(local) && !NamesAClosedValue(binding))
                 _de.Report("LYR-SEM0144", Severity.Warning, binding.NameSpan,
                     $"'{binding.Name}' is a '{TypeFacts.Display(((LocalSymbol)local).Type)}' that is never closed — "
                     + "'using let' closes it when the scope is left");

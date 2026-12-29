@@ -345,6 +345,20 @@ internal sealed partial class TypeTable
     /// </summary>
     private readonly Stack<IReadOnlyDictionary<string, LyrType>> _substitutions = new();
 
+    /// <summary>The instances of generic types being laid out, each inside the one before it.</summary>
+    private readonly List<(TypeSymbol Symbol, string Name)> _interning = new();
+
+    /// <summary>The refusal of a type that grows: with the instances of functions that led to it,
+    /// or else with the types it was laid out inside of.</summary>
+    private UnsupportedConstructException Growing(TypeSymbol symbol) =>
+        TypeGrowth.Refusal(symbol.Name,
+            InstanceChain?.Invoke() is { Count: > 0 } instances ? instances : [.. _interning.Select(entry => entry.Name)],
+            SpanOf(symbol));
+
+    /// <summary>The instances of generic functions that led to the body being lowered, for the
+    /// refusal of a type that grows with them.</summary>
+    public Func<IReadOnlyList<string>>? InstanceChain { get; set; }
+
     /// <summary>One tuple layout per element sequence: <c>(int, int)</c> exists exactly once.</summary>
     private readonly List<(IrType[] Elements, TypeId Id)> _tuples = new();
 
@@ -676,6 +690,14 @@ internal sealed partial class TypeTable
         else _asserted(symbol, arguments.ToArray(), at);
     }
 
+    /// <summary>The type a field is declared with, as a value of it is held.</summary>
+    public IrType FieldTypeOf(FieldDecl field) => ValueOf(Lower(field.Type, field.Span));
+
+    private static IrScalar BackingScalar(string name) => name switch
+    {
+        "uint8" => IrScalar.U8, "uint16" => IrScalar.U16, "uint32" => IrScalar.U32, _ => IrScalar.U64,
+    };
+
     public TypeId Intern(TypeSymbol symbol) => Intern(symbol, []);
 
     /// <summary>
@@ -695,11 +717,25 @@ internal sealed partial class TypeTable
                     $"generic type '{symbol.Name}' needs {symbol.Generics.Length} type "
                     + $"argument(s), got {typeArguments.Count}", SpanOf(symbol));
 
+            // A type whose fields name ever larger instances of itself never stops being laid out:
+            // the arguments are bounded, and asked before anything is made of them (#1008).
+            if (TypeGrowth.Exceeded(typeArguments)) throw Growing(symbol);
+
             // By the types, not their names: 'Box<Cat>' of two modules' 'Cat's is two layouts,
             // and so is 'Box<int>' of two modules' 'Box'es — the key holds every path. The entry's
             // name leaves its own module out, which the entry carries beside it.
             var key = InstanceNames.Of(new GenericInstance(symbol, typeArguments.ToArray()), Compilation);
             if (_instances.TryGetValue(key, out var known)) return known;
+            // Laying out an instance lays out what its fields name, one inside the other: a type
+            // that comes back in itself with a further argument each time ends the stack long before
+            // its arguments are large, so the stack is asked as well as the count — with a reserve, since
+            // naming the next instance walks its arguments as deep as they are nested by then.
+            var inside = 0;
+            foreach (var outer in _interning)
+                if (ReferenceEquals(outer.Symbol, symbol)) inside++;
+            if (inside > 0 && (inside >= TypeGrowth.MaxNesting || !Core.StackGuard.HasRoomFor(256)))
+                throw Growing(symbol);
+
             Told(symbol, typeArguments);
             var instanceName = InstanceNames.Entry(symbol, typeArguments, Compilation);
 
@@ -708,6 +744,8 @@ internal sealed partial class TypeTable
                 mapping[symbol.Generics[i].Name] = typeArguments[i];
 
             _substitutions.Push(mapping);
+            _interning.Add((symbol,
+                $"{symbol.Name}<{string.Join(", ", typeArguments.Select(a => InstanceNames.Of(a, Compilation)))}>"));
             try
             {
                 // Interfaces and enums have entry forms of their own — method slots and variants — and no
@@ -728,6 +766,7 @@ internal sealed partial class TypeTable
             }
             finally
             {
+                _interning.RemoveAt(_interning.Count - 1);
                 _substitutions.Pop();
             }
         }
@@ -825,8 +864,15 @@ internal sealed partial class TypeTable
                 types[i] = ValueOf(Lower(fields[i].Type, fields[i].Span));
             }
 
+            // a 'bits' value is its integer: the fields are read and written by shifting
+            if (symbol.Declaration is StructDecl { Backing: NamedType { Path: [var stored] } })
+                (types, names) = ([new IrScalarType(BackingScalar(stored))], ["raw"]);
+            var (packed, alignment) = TypeChecker.ShapeOf(symbol);
             _defs[id.Value] = new IrTypeDef(name, types, names)
             {
+                IsUnion = TypeChecker.IsUnion(symbol),
+                IsPacked = packed,
+                Alignment = alignment,
                 IsStruct = symbol.Kind == TypeSymbolKind.Struct,
                 IsClass = symbol.Kind == TypeSymbolKind.Class,
                 IsAddress = IsAddressType(symbol),
@@ -834,14 +880,25 @@ internal sealed partial class TypeTable
             };
             return id;
         }
-        catch (UnsupportedConstructException ex)
+        // The id is NOT given back: in the meantime a field type may have interned further types
+        // whose ids would otherwise shift. The failure is remembered instead — the module is discarded
+        // anyway, and the table only has to stay consistent until every function has reported.
+        catch (UnsupportedConstructException ex) when (NoteFailed(symbol, ex))
         {
-            // The id is NOT given back: in the meantime a field type may have interned further types
-            // whose ids would otherwise shift. The failure is remembered instead — the module is discarded
-            // anyway, and the table only has to stay consistent until every function has reported.
-            _failed[symbol] = ex;
             throw;
         }
+    }
+
+    /// <summary>
+    /// Remembers that a type's layout failed, and catches nothing: a filter, always false. Layouts
+    /// nest as deep as their fields name each other, and catching and throwing again at every level
+    /// piles up stack while the refusal travels — the report of a type that grows without end ended
+    /// the process.
+    /// </summary>
+    private bool NoteFailed(TypeSymbol symbol, UnsupportedConstructException ex)
+    {
+        _failed[symbol] = ex;
+        return false;
     }
 
     /// <summary>Whether <paramref name="symbol"/> is one of std.ffi's pointers or <c>CStr</c>.</summary>
@@ -894,9 +951,8 @@ internal sealed partial class TypeTable
             _defs[id.Value] = new IrTypeDef(name, [], []) { Variants = variants, Module = ModuleNameOf(symbol) };
             return id;
         }
-        catch (UnsupportedConstructException ex)
+        catch (UnsupportedConstructException ex) when (NoteFailed(symbol, ex))
         {
-            _failed[symbol] = ex;
             throw;
         }
     }

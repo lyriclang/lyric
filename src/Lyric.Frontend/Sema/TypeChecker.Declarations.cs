@@ -1259,6 +1259,11 @@ public sealed partial class TypeChecker
             CheckLayoutForm(attribute);
             return ts;
         }
+        if (ReferenceEquals(ts, _coreMembers?.LookupLocal("Packed")) || ReferenceEquals(ts, _coreMembers?.LookupLocal("Align")))
+        {
+            CheckShapeForm(attribute);
+            return ts;
+        }
         if (ReferenceEquals(ts, _coreMembers?.LookupLocal("Export")))
         {
             CheckExportForm(attribute);

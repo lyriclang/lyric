@@ -352,6 +352,9 @@ public sealed class Interpreter
                 return NewFrame(callee, args, c.Dest);
             }
 
+            // the fields of a union share their bytes, which the values here do not have
+            case NewObject n when n.Result is IrStructType held && _module.Types[held.Type.Value].IsUnion:
+                throw ComptimeFailure.NotYet("a union's fields share their memory, which C lays out, and C does not run at compile time");
             case NewObject n:
                 Set(n.Dest, n.Result is IrRefType reference
                     ? Value.Of(new ClassObj(reference.Type, _module.Types[reference.Type.Value].FieldTypes.Select(Zero).ToArray()))

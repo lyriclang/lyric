@@ -136,8 +136,11 @@ public sealed partial class TypeChecker
                 return null;
             case Optional { Inner: FnType { IsC: true } }:
                 return null;
+            case NamedRef r when IsOpaque(r):
+                return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
+                       + "it has no size and no fields";
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
-                return LayoutOf(s) == "C" ? null
+                return LayoutOf(s) == "C" || IsUnion(s) || IsBits(s) ? null
                     : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";
             case GenericInstance { Definition: { Kind: TypeSymbolKind.Struct } d }:
                 return $"'{d.Name}' is generic, and '@Layout(C)' lays out one struct, not one per instance";
@@ -230,6 +233,103 @@ public sealed partial class TypeChecker
                && LayoutForms.Contains(form) ? form : null;
     }
 
+    internal static bool IsUnion(TypeSymbol type) => type.Declaration is StructDecl { IsUnion: true };
+
+    /// <summary>A union is C's: it lists no interfaces and no type parameters, and each of its
+    /// fields is what C holds, since a read takes whatever bytes lie there.</summary>
+    private void CheckUnion(TypeSymbol type)
+    {
+        if (type.Declaration is not StructDecl { IsUnion: true } union) return;
+        void Refuse(Span at, string what) => _de.Report("LYR-SEM0099", Severity.Error, at, $"'union {type.Name}' {what}");
+        if (union.Generics.Length > 0) Refuse(union.NameSpan, "is generic: a union lays out one type");
+        if (union.Interfaces.Length > 0)
+            Refuse(union.Interfaces[0].Span, "lists an interface: nothing knows which field it holds");
+        if (ShapeOf(type).Packed) Refuse(union.NameSpan, "is '@Packed': its fields lie on one another already");
+        var fields = union.Members.OfType<FieldDecl>().ToArray();
+        if (fields.Length == 0) Refuse(union.NameSpan, "has no field");
+        foreach (var field in fields)
+        {
+            if (field.Default is { } fallback) Refuse(fallback.Span, "gives no field a default: a value holds one field");
+            if (type.Members.LookupLocal(field.Name) is FieldSymbol symbol
+                && CFault(FieldType(symbol), CSite.Field) is { } fault)
+                Refuse(field.Type.Span, $"holds no '{TypeFacts.Display(FieldType(symbol))}' — {fault}");
+        }
+    }
+
+    /// <summary>The largest <c>@Align</c>: what the collector's heap aligns an object to, so that
+    /// a struct is aligned wherever it is held.</summary>
+    private const int LargestAlignment = 16;
+
+    /// <summary>What <c>@Packed</c> and <c>@Align(n)</c> say of a type: whether it has no padding,
+    /// and the alignment asked for, 0 for none.</summary>
+    internal static (bool Packed, int Align) ShapeOf(TypeSymbol type)
+    {
+        if (type.Declaration is not StructDecl s) return (false, 0);
+        var align = s.Attributes.FirstOrDefault(a => a.Path is ["Align"])?.Positional is { } written
+                    && AlignmentIn(written) is { } n ? n : 0;
+        return (s.Attributes.Any(a => a.Path is ["Packed"]), align);
+    }
+
+    private static int? AlignmentIn(Expr written) =>
+        written is IntLiteralExpr { Value: > 0 and <= LargestAlignment } literal
+        && System.Numerics.BitOperations.IsPow2((long)literal.Value) ? (int)literal.Value : null;
+
+    private void CheckShapeForm(AttributeNode attribute)
+    {
+        var fits = attribute.Path is ["Packed"]
+            ? attribute.Positional is null && attribute.Fields.Length == 0
+            : attribute.Positional is { } written && attribute.Fields.Length == 0 && AlignmentIn(written) is not null;
+        if (!fits)
+            _de.Report("LYR-SEM0099", Severity.Error, attribute.Span, attribute.Path is ["Packed"]
+                ? "'@Packed' takes no value"
+                : $"'@Align' takes a power of two up to {LargestAlignment}, what the collector's heap gives every value: '@Align(8)'");
+    }
+
+    /// <summary>
+    /// <c>@Packed</c> and <c>@Align</c> lay out one struct. A packed field lies wherever the one
+    /// before ends, so it is one that may lie anywhere: a single value the machine loads from any
+    /// address, or a thing of bytes. A reference never is: the collector reads them aligned.
+    /// </summary>
+    private void CheckShape(TypeSymbol type, AttributeNode[] attributes)
+    {
+        foreach (var attribute in attributes)
+        {
+            if (attribute.Path is not (["Packed"] or ["Align"])) continue;
+            if (type.Kind != TypeSymbolKind.Struct || type.Generics.Length > 0)
+                _de.Report("LYR-SEM0099", Severity.Error, attribute.Span,
+                    $"'@{attribute.Path[0]}' lays out one struct, and '{type.Name}' is "
+                    + (type.Generics.Length > 0 ? "generic" : "none"));
+        }
+        if (type.Kind != TypeSymbolKind.Struct || !ShapeOf(type).Packed) return;
+        foreach (var field in (type.Declaration as StructDecl)!.Members.OfType<FieldDecl>())
+            if (type.Members.LookupLocal(field.Name) is FieldSymbol symbol && !MayLieAnywhere(FieldType(symbol)))
+                _de.Report("LYR-SEM0099", Severity.Error, field.Type.Span,
+                    $"a '@Packed' struct holds no '{TypeFacts.Display(FieldType(symbol))}': a number, a bool, a char, "
+                    + "a raw pointer, an '@Layout' enum, another '@Packed' struct or an inline array of bytes lies "
+                    + "at any address");
+    }
+
+    private bool MayLieAnywhere(LyrType type) => type switch
+    {
+        { IsError: true } => true,
+        PrimitiveType { Kind: not (PrimitiveKind.String or PrimitiveKind.Void) } => true,
+        InlineArrayOf ia => AlignmentOfBytes(ia.Element),
+        NamedRef { Symbol: { Kind: TypeSymbolKind.Enum } e } => LayoutOf(e) is not null,
+        NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s } => ShapeOf(s).Packed,
+        FnType { IsC: true } or Optional { Inner: FnType { IsC: true } } => true,
+        Optional { Inner: var inner } => IsFfiPointer(inner),
+        _ => IsFfiPointer(type),
+    };
+
+    /// <summary>Whether a value of the type is aligned to one byte.</summary>
+    internal static bool AlignmentOfBytes(LyrType type) => type switch
+    {
+        PrimitiveType { Kind: PrimitiveKind.Int8 or PrimitiveKind.Uint8 or PrimitiveKind.Bool } => true,
+        InlineArrayOf ia => AlignmentOfBytes(ia.Element),
+        NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s } => ShapeOf(s) is (true, 0 or 1),
+        _ => false,
+    };
+
     /// <summary><c>@Layout(C)</c> and <c>@Layout(uint8)</c>: the form the attribute takes, a name
     /// as <c>@callerExpr</c>'s is.</summary>
     private void CheckLayoutForm(AttributeNode attribute)
@@ -255,6 +355,9 @@ public sealed partial class TypeChecker
             InterfaceDecl i => i.Attributes,
             _ => [],
         };
+        CheckShape(type, attribute);
+        CheckUnion(type);
+        CheckBits(type);
         var layout = attribute.FirstOrDefault(a => a.Path is ["Layout"]);
         // a variant's integer is C's: only an enum C holds as one has it
         if ((layout is null || LayoutOf(type) is null) && type.Declaration is EnumDecl plain)
@@ -593,7 +696,15 @@ public sealed partial class TypeChecker
         foreach (var field in (type.Declaration as StructDecl)?.Members.OfType<FieldDecl>() ?? [])
             if (type.Members.LookupLocal(field.Name) is FieldSymbol fs)
                 fields.Add($"    {CDeclarator(FieldType(fs), CHeaderName(field.Name))};");
-        _result.CHeaderTypes.AddDistinct(name, $"typedef struct {name} {{\n{string.Join('\n', fields)}\n}} {name};");
+        var (packed, align) = ShapeOf(type);
+        var word = IsUnion(type) ? "union" : "struct";
+        var body = $"{name} {{\n{string.Join('\n', fields)}\n}} {name};";
+        // MSVC and the others write the alignment apart; 'pack' both of them read
+        var text = align == 0 ? $"typedef {word} {body}"
+            : $"#if defined(_MSC_VER)\ntypedef {word} __declspec(align({align})) {body}\n#else\n"
+              + $"typedef {word} __attribute__((aligned({align}))) {body}\n#endif";
+        if (packed) text = $"#pragma pack(push, 1)\n{text}\n#pragma pack(pop)";
+        _result.CHeaderTypes.AddDistinct(name, text);
         _headerTypesDone.Add(type);
         return name;
     }

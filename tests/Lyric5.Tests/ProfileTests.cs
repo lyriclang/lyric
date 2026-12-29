@@ -296,7 +296,7 @@ public class ProfileTests
     }
 
     [Theory]
-    [InlineData(new[] { "--opt", "4" }, "'--opt' is a level from 0 to 3, not '4'")]
+    [InlineData(new[] { "--opt", "4" }, "'--opt' is a level from 0 to 3 or size, not '4'")]
     [InlineData(new[] { "--lto", "--no-lto" }, "'--lto' and '--no-lto' ask for opposite things")]
     [InlineData(new[] { "--profile", "fast" }, "unknown profile 'fast': debug, release, asan, tsan")]
     [InlineData(new[] { "--gc", "refcount" }, "'--gc' is immix or boehm, not 'refcount'")]

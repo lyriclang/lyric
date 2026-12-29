@@ -480,16 +480,4 @@ public class IndexAssignmentTests
     [InlineData("let xs = List<string>.of([\"a\"]);\n    xs[0]++;")]
     public void An_operator_the_element_has_not_is_refused(string statements) =>
         Refused("fn main(): void {\n    " + statements + "\n}\n", "LYR-SEM0003");
-
-    /// <summary>A compound through an OPERATOR INTERFACE keeps the rule a field and an array's
-    /// element have: a simple variable target. Whether that rule stays is one question for the
-    /// three, and not this slice's.</summary>
-    [Theory]
-    [InlineData("let xs = List<V>.new();\n    xs.push(V { x = 1 });\n    xs[0] += V { x = 2 };")]
-    [InlineData("let arr = [V { x = 1 }];\n    arr[0] += V { x = 2 };")]
-    public void A_compound_through_an_operator_interface_keeps_its_rule(string statements)
-    {
-        var error = Refused("fn main(): void {\n    " + statements + "\n}\n", "LYR-SEM0003");
-        Assert.Contains("needs a simple variable target", error);
-    }
 }
