@@ -700,11 +700,12 @@ internal sealed partial class TypeTable
             if (_instances.TryGetValue(key, out var known)) return known;
             // Laying out an instance lays out what its fields name, one inside the other: a type
             // that comes back in itself with a further argument each time ends the stack long before
-            // its arguments are large, so the stack is asked as well as the count.
+            // its arguments are large, so the stack is asked as well as the count — with a reserve, since
+            // naming the next instance walks its arguments as deep as they are nested by then.
             var inside = 0;
             foreach (var outer in _interning)
                 if (ReferenceEquals(outer.Symbol, symbol)) inside++;
-            if (inside > 0 && (inside >= TypeGrowth.MaxNesting || !Core.StackGuard.HasRoom()))
+            if (inside > 0 && (inside >= TypeGrowth.MaxNesting || !Core.StackGuard.HasRoomFor(256)))
                 throw Growing(symbol);
 
             var instanceName = InstanceNames.Entry(symbol, typeArguments, Compilation);
