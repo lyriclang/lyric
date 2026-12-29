@@ -82,6 +82,37 @@ By default, the compiler is free to reorder or optimize struct fields. Mark a st
 keep its fields in declaration order using the target's C ABI alignment and padding rules. Use `var`
 on fields that C or Lyric mutates in place.
 
+### Without padding, or aligned further
+
+`@Packed` lays a struct out without padding, as the record of a file or a packet often is, and `@Align(n)` aligns it
+to `n` bytes, a power of two up to 16:
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+@Packed
+struct Header { var kind: uint8, var length: int32, var tag: uint8[3] }
+
+@Align(16)
+struct Lane { var value: float32 }
+
+fn main(): void {
+    var header = Header { kind = 1u8, length = 40i32, tag = [1u8, 2u8, 3u8] };
+    header.length += 2i32;
+    println(f"{sizeOf<Header>()} {header.length} {sizeOf<Lane>()}");
+}
+```
+
+```output
+8 42 16
+```
+
+Both say only how the struct lies; to cross into C it says `@Layout(C)` as well. A field of a packed struct is read
+and written like any other, but one that C would align — an `int32` after a byte — gives no address: `&header.length`
+and a `&` argument are refused, and a copy in a variable is what a pointer can take. Its fields are numbers, `bool`,
+`char`, raw pointers, `@Layout` enums, other packed structs and inline arrays of bytes.
+
 ### Enums and `CEnum`
 
 An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width

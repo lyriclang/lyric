@@ -945,6 +945,8 @@ public sealed class SemaRules
             expr = member;
         }
 
+        if (WhyPackedHasNoAddress(expr) is { } packedField) return packedField;
+
         const string temporary = "the value is a temporary; bind it first";
         switch (expr)
         {
@@ -981,6 +983,20 @@ public sealed class SemaRules
             default:
                 return temporary;
         }
+    }
+
+    /// <summary>A field of a <c>@Packed</c> struct that C would align may lie between two places
+    /// where its type may lie: it is read and written, and nothing points at it. The same holds
+    /// of what lies in such a field.</summary>
+    private string? WhyPackedHasNoAddress(Expr expr)
+    {
+        if (expr is IndexExpr ix && _types.TypeOf(ix.Target) is InlineArrayOf) return WhyPackedHasNoAddress(ix.Target);
+        if (expr is not MemberExpr member) return null;
+        var holder = _types.TypeOf(member.Target);
+        if (_types.IsPointeeField(member) && PointerTypes.TryRead(holder, out var pointee, out _)) holder = pointee;
+        if (holder is NamedRef { Symbol: var s } && TypeChecker.ShapeOf(s).Packed && !TypeChecker.AlignmentOfBytes(_types.TypeOf(member)))
+            return $"'{member.Member}' is a field of the '@Packed' struct '{s.Name}' and may lie at any address";
+        return WhyPackedHasNoAddress(member.Target);
     }
 
     /// <summary>Why nothing is written where the pointer points: it only reads.</summary>
@@ -1155,6 +1171,7 @@ public sealed class SemaRules
     /// place of its own to hand over.
     /// </summary>
     private string? WhyNotAPlaceArgument(Expr expr) =>
+        WhyPackedHasNoAddress(expr) is { } packedField ? packedField :
         expr is IndexExpr ix && _types.TypeOf(ix.Target) is not (ArrayOf or SliceOf or InlineArrayOf or ErrorType)
         && !(_types.OperatorCallOf(ix) is null && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _))
             ? "an element of a container is a copy its 'get' hands out, with no place of its own"
@@ -1223,7 +1240,7 @@ public sealed class SemaRules
         var bound = _types.RefOf(callee);
         if (bound is ImportBindingSymbol import) bound = import.Target;
         if (bound is not FunctionSymbol { Declaration: FunctionDecl { IsMut: true, IsStatic: false } method }) return;
-        if (WhyNotAPlace(callee.Target) is not { } reason) return;
+        if ((WhyNotAPlace(callee.Target) ?? WhyPackedHasNoAddress(callee.Target)) is not { } reason) return;
 
         _de.Report(new Diagnostic("LYR-SEM0019", Severity.Error, call.Span,
             $"cannot call 'mut fn {method.Name}' on this receiver — {reason}", Repair(callee.Target))

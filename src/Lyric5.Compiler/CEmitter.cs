@@ -923,8 +923,24 @@ public sealed partial class CEmitter
 
     /// <summary>The fields of a type laid out from <paramref name="start"/> (8 for a class, past
     /// its header): the offset of each, and the size and alignment of the whole.</summary>
-    private (int[] Offsets, (int Size, int Align) Total) Fields(IrTypeDef def, int start) =>
-        Fields(def.FieldTypes, start);
+    private (int[] Offsets, (int Size, int Align) Total) Fields(IrTypeDef def, int start)
+    {
+        if (!def.IsPacked && def.Alignment == 0) return Fields(def.FieldTypes, start);
+        var offsets = new int[def.FieldTypes.Length];
+        var (at, align) = (start, Math.Max(def.Alignment, start > 0 ? 8 : 1));
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            var (size, fieldAlign) = LayoutOf(def.FieldTypes[i]);
+            if (def.IsPacked) fieldAlign = 1;
+            at = (at + fieldAlign - 1) / fieldAlign * fieldAlign;
+            offsets[i] = at;
+            at += size;
+            align = Math.Max(align, fieldAlign);
+        }
+        // the unused byte of an empty struct
+        if (offsets.Length == 0 && start == 0) at = 1;
+        return (offsets, ((at + align - 1) / align * align, align));
+    }
 
     private (int[] Offsets, (int Size, int Align) Total) Fields(IReadOnlyList<IrType> types, int start)
     {
@@ -1549,13 +1565,21 @@ public sealed partial class CEmitter
             if (def.IsEnum) { DefineEnum(index, def, Require); return; }
             foreach (var field in def.FieldTypes) Require(field);
             var name = StructName(new TypeId(index));
-            _out.AppendLine($"struct {name} {{");
+            var shape = (def.IsPacked, def.Alignment) switch
+            {
+                (true, > 0) => $"__attribute__((packed, aligned({def.Alignment}))) ",
+                (true, _) => "__attribute__((packed)) ",
+                (_, > 0) => $"__attribute__((aligned({def.Alignment}))) ",
+                _ => "",
+            };
+            _out.AppendLine($"struct {shape}{name} {{");
             if (def.IsClass) _out.AppendLine("    LyrObj header;");
             // A struct without fields holds one unused byte: C has no empty struct.
             if (def.IsStruct && def.FieldTypes.Length == 0) _out.AppendLine("    uint8_t lyr_unit;");
             for (var i = 0; i < def.FieldTypes.Length; i++)
                 _out.AppendLine($"    {Declare(def.FieldTypes[i], FieldName(def.FieldNames[i]))};");
             _out.AppendLine("};");
+            if (shape.Length > 0) AssertShape(name, def);
             if (def.IsClass) Descriptor(new TypeId(index), def, defineData);
         }
         foreach (var i in indices) Define(i);
@@ -1692,6 +1716,20 @@ public sealed partial class CEmitter
         return lifted.Concat(tested).Concat(rows).Distinct().Order();
     }
 
+    /// <summary>The layout a packed or aligned struct was asked for, held against C's.</summary>
+    private void AssertShape(string name, IrTypeDef def)
+    {
+        var (offsets, total) = Fields(def, 0);
+        _out.AppendLine($"_Static_assert(sizeof({name}) == {total.Size}, \"layout of {name}\");");
+        _out.AppendLine($"_Static_assert(_Alignof({name}) == {total.Align}, \"layout of {name}\");");
+        for (var i = 0; i < offsets.Length; i++)
+            _out.AppendLine($"_Static_assert(offsetof({name}, {FieldName(def.FieldNames[i])}) == {offsets[i]}, \"layout of {name}\");");
+    }
+
+    /// <summary>Where a box holds its value: behind the header, or further on where the value asks
+    /// for more than the header gives.</summary>
+    private int BoxedAt(IrType value) => Math.Max(8, LayoutOf(value).Align);
+
     private void DefineBox(int type, bool defineData)
     {
         var def = _module.Types[type];
@@ -1700,12 +1738,13 @@ public sealed partial class CEmitter
         var inner = def.IsBuiltinBox ? def.FieldTypes[0]
             : def.IsEnum ? (IrType)new IrEnumType(new TypeId(type)) : new IrStructType(new TypeId(type));
         var (size, align) = LayoutOf(inner);
-        if (align > 8) throw new InvalidOperationException($"a box of {Display(inner)} would need {align}-byte alignment");
-        var total = 8 + (size + 7) / 8 * 8;
+        if (align > 16) throw new InvalidOperationException($"a box of {Display(inner)} would need {align}-byte alignment");
+        var at = BoxedAt(inner);
+        var total = (at + size + at - 1) / at * at;
         var name = BoxName(type);
         _out.AppendLine($"typedef struct {{ LyrObj header; {Declare(inner, "value")}; }} {name};");
         _out.AppendLine($"_Static_assert(sizeof({name}) == {total}, \"layout of {name}\");");
-        _out.AppendLine($"_Static_assert(offsetof({name}, value) == 8, \"layout of {name}\");");
+        _out.AppendLine($"_Static_assert(offsetof({name}, value) == {at}, \"layout of {name}\");");
         if (!defineData) { _out.AppendLine($"extern const LyrDesc {BoxDesc(type)};"); return; }
         EmitBoxDescriptorDef(type);
     }
@@ -1716,11 +1755,12 @@ public sealed partial class CEmitter
         var inner = def.IsBuiltinBox ? def.FieldTypes[0]
             : def.IsEnum ? (IrType)new IrEnumType(new TypeId(type)) : new IrStructType(new TypeId(type));
         var (size, _) = LayoutOf(inner);
-        var total = 8 + (size + 7) / 8 * 8;
+        var at = BoxedAt(inner);
+        var total = (at + size + at - 1) / at * at;
         var name = BoxName(type);
         var words = new List<int>();
         var ambiguous = false;
-        ReferenceWords(inner, 8, words, ref ambiguous);
+        ReferenceWords(inner, at, words, ref ambiguous);
         var text = (def.IsBuiltinBox ? def.Name : $"box<{Qualified(def)}>").Replace("\\", "\\\\").Replace("\"", "\\\"");
         var flags = ambiguous ? "LYR_DESC_HAS_REFS | LYR_DESC_CONSERVATIVE" : "LYR_DESC_HAS_REFS";
         var itables = ItablesOf(type);

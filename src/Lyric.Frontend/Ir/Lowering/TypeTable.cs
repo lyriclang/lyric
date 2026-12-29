@@ -792,8 +792,11 @@ internal sealed class TypeTable
                 types[i] = ValueOf(Lower(fields[i].Type, fields[i].Span));
             }
 
+            var (packed, alignment) = TypeChecker.ShapeOf(symbol);
             _defs[id.Value] = new IrTypeDef(name, types, names)
             {
+                IsPacked = packed,
+                Alignment = alignment,
                 IsStruct = symbol.Kind == TypeSymbolKind.Struct,
                 IsClass = symbol.Kind == TypeSymbolKind.Class,
                 IsAddress = IsAddressType(symbol),
