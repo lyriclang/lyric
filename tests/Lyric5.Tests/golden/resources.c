@@ -172,9 +172,9 @@ static void lyr__app_main_scope(LyrErr **lyr_err) {
 #line 21
     bb6:; t8 = (LyrStr *)&lyr_lit3; lyr__std_io_println_string__1d598c8ee(t8);
 #line 20
-    t9 = a; lyr__app_main_Res_close(t9, &lyr_e);
+    t9 = a; lyr__app_main_Res_close(t9, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb5; goto bb7;
 #line 19
-    return;
+    bb7:; return;
 }
 
 #line 27 "programs/resources.lyr"
