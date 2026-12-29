@@ -1,0 +1,1 @@
+- **The conformance gate runs as the next release:** it took the version from the built binary, `<Version>`, so every case that names the next release with `since:` was skipped (nine, in both profiles, with a green gate). It reads `DevVersion` from `Directory.Build.props` now, and says the number of cases `since:`/`until:` skip as a warning on the run.

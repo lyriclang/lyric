@@ -606,8 +606,12 @@ jobs:
       - name: Run the suite against the working tree, ${{ matrix.profile }}
         run: |
           lyric="$PWD/src/Lyric5/bin/Release/net10.0/lyric"
-          version=$("$lyric" --version | head -1 | awk '{print $2}' | cut -d+ -f1)
-          echo "working tree claims $version"
+          # The numbers of the next release (DevVersion), not the binary's: a build of the working tree
+          # says <Version>, the last release, and the cases that name the next one with 'since:' would be
+          # skipped for ever. What the pin holds and the gate runs is what the working tree is meant to do.
+          version=$(sed -n 's|.*<DevVersion>\([0-9.]*\)</DevVersion>.*|\1|p' Directory.Build.props)
+          [ -n "$version" ] || { echo "::error::Directory.Build.props has no DevVersion"; exit 1; }
+          echo "the suite runs as lyric $version ($("$lyric" --version | head -1))"
           nproc
           if [ -f affected/cases.txt ]; then set -- --only affected/cases.txt; else set --; fi
           python3 tooling/conformance/run_parallel.py --runner spec-repo/tools/run_conformance.py --lyric "$lyric" --profile "${{ matrix.profile }}" --toolchain-version "$version" "$@"
