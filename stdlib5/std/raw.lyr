@@ -7,6 +7,12 @@
 //! body — `list.update(i) { &p => p.x += 1.0; }`, `list.forEach { &p => … }`. No method of an
 //! owner returns a view of its memory: a view could be kept past the owner's `close`.
 //!
+//! # Access
+//!
+//! `x[i]` reads a copy and `x[i] = v` writes one, `x[i] += 1` does both, and `x[^1]` is the last
+//! element. A field of an element is not written through `x[i]` — that would be a field of the
+//! copy —: `x.update(i) { &p => p.x = 1; }` has the element as a place.
+//!
 //! # Loans
 //!
 //! A body — `update`, `forEach` — holds a place, and takes a loan for its time: while one is open,
@@ -78,7 +84,9 @@ fn changeFailed(state: int, what: string): never {
 }
 
 /// A fixed number of values of `T` in memory of its own.
-pub class RawArray<T> :: [Closeable] {
+pub class RawArray<T> :: Closeable & IndexSet<int> & Length {
+    type Output = T;
+
     base: uint,
     var count: int,
     var state: int = 0,
@@ -94,7 +102,7 @@ pub class RawArray<T> :: [Closeable] {
     }
 
     /// Returns the number of elements; 0 once it is closed.
-    pub fn length(): int {
+    pub inline fn length(): int {
         return atomicLoad(&this.count);
     }
 
@@ -125,6 +133,22 @@ pub class RawArray<T> :: [Closeable] {
         unsafe {
             Ptr<T>.fromAddress(this.base)[index] = value;
         }
+    }
+
+    /// Returns a copy of the element at `i`: `x[i]` is [RawArray.get].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and where it is closed.
+    pub inline fn index(i: int): T {
+        return this.get(i);
+    }
+
+    /// Sets the element at `i`: `x[i] = v` is [RawArray.set].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and where it is closed.
+    pub inline fn setIndex(i: int, v: T): void {
+        this.set(i, v);
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
@@ -218,7 +242,9 @@ pub class RawArray<T> :: [Closeable] {
 }
 
 /// A list of values of `T` in C's heap, which grows as values are pushed.
-pub class RawList<T> :: [Closeable] {
+pub class RawList<T> :: Closeable & IndexSet<int> & Length {
+    type Output = T;
+
     var base: uint,
     var count: int = 0,
     var room: int,
@@ -235,7 +261,7 @@ pub class RawList<T> :: [Closeable] {
     }
 
     /// Returns the number of elements; 0 once it is closed.
-    pub fn length(): int {
+    pub inline fn length(): int {
         return atomicLoad(&this.count);
     }
 
@@ -304,6 +330,22 @@ pub class RawList<T> :: [Closeable] {
         unsafe {
             Ptr<T>.fromAddress(atomicLoad(&this.base))[index] = value;
         }
+    }
+
+    /// Returns a copy of the element at `i`: `x[i]` is [RawList.get].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and where it is closed.
+    pub inline fn index(i: int): T {
+        return this.get(i);
+    }
+
+    /// Sets the element at `i`: `x[i] = v` is [RawList.set].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and where it is closed.
+    pub inline fn setIndex(i: int, v: T): void {
+        this.set(i, v);
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.
@@ -588,14 +630,16 @@ pub class Arena :: [Closeable] {
 
 /// An array of an [Arena]'s memory: a value, which costs no object of its own. It ends with the
 /// arena's `reset` or `close`.
-pub struct ArenaArray<T> {
+pub struct ArenaArray<T> :: IndexSet<int> & Length {
+    type Output = T;
+
     arena: Arena,
     base: uint,
     count: int,
     made: int,
 
     /// Returns the number of elements.
-    pub fn length(): int {
+    pub inline fn length(): int {
         return this.count;
     }
 
@@ -626,6 +670,22 @@ pub struct ArenaArray<T> {
         unsafe {
             Ptr<T>.fromAddress(this.base)[index] = value;
         }
+    }
+
+    /// Returns a copy of the element at `i`: `x[i]` is [ArenaArray.get].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and after the arena's `reset` or `close`.
+    pub inline fn index(i: int): T {
+        return this.get(i);
+    }
+
+    /// Sets the element at `i`: `x[i] = v` is [ArenaArray.set].
+    ///
+    /// # Panics
+    /// Where `i` is out of range, and after the arena's `reset` or `close`.
+    pub inline fn setIndex(i: int, v: T): void {
+        this.set(i, v);
     }
 
     /// Runs `body` on the element at `index`, as a place, and returns what it returns.

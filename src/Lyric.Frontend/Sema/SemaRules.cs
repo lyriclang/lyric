@@ -1203,8 +1203,15 @@ public sealed class SemaRules
             case IndexExpr ix when _types.OperatorCallOf(ix) is null
                                    && PointerTypes.TryRead(_types.TypeOf(ix.Target), out _, out _):
                 return WhyNotWrittenThrough(ix.Target);
-            case IndexExpr:
-                return "the element is a copy a 'get' handed out, not a place; assign the whole element instead";
+            case IndexExpr ix:
+                var container = _types.TypeOf(ix.Target) switch
+                {
+                    NamedRef named => named.Symbol,
+                    GenericInstance instance => instance.Definition,
+                    _ => null,
+                };
+                return "the element is a copy a 'get' handed out, not a place; assign the whole element instead"
+                       + (container?.Members.LookupLocal("update") is null ? "" : ", or change it with 'update'");
             // a '!' that does nothing (LYR-SEM0240) still gives a value and no place
             case PostfixExpr { Operator: PostfixOp.ForceUnwrap } unwrap when _types.TypeOf(unwrap.Operand) is not Optional:
                 return "the '!' gives the value and not the place; remove it";

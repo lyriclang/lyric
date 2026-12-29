@@ -404,3 +404,81 @@ fn whatPilesUpIsFreedWithoutACollection(): void {
         a.close();
     }
 }
+
+struct Pair {
+    var a: int,
+    var b: int,
+}
+
+@Test
+fn bracketsReadAndWriteEveryOwner(): void {
+    using let l = RawList<int>.new();
+    l.push(1);
+    l.push(2);
+    l.push(3);
+    l[0] = 10;
+    l[1] += 5;
+    l[^1] += 100;
+    assertEq(l[0], 10);
+    assertEq(l[1], 7);
+    assertEq(l[^1], 103);
+    assertEq(l[^3], 10);
+
+    using let a = RawArray<int>.new(2);
+    a[^1] = 4;
+    a[0] += a[1];
+    assertEq(a[0] + a[^1], 8);
+
+    using let arena = Arena.new(64);
+    let x = arena.array<int>(3);
+    x[0] = 2;
+    x[^1] = 3;
+    x[0] += x[2];
+    assertEq(x[0], 5);
+    assertEq(x[^1], 3);
+    arena.reset();
+    assertPanics(() => {
+        let _ = x[0];
+    });
+    assertPanics(() => {
+        x[0] = 1;
+    });
+}
+
+@Test
+fn bracketsAreChecked(): void {
+    using let l = RawList<int>.new();
+    l.push(1);
+    assertPanics(() => {
+        let _ = l[1];
+    });
+    assertPanics(() => {
+        l[-1] = 0;
+    });
+    assertPanics(() => {
+        let _ = l[^2];
+    });
+    l.forEach { &n => n = l[0] + 1; };
+    assertEq(l[0], 2);
+    l.close();
+    assertPanics(() => {
+        let _ = l[0];
+    });
+}
+
+@Test
+fn bracketsEvaluateTheirIndexOnce(): void {
+    using let l = RawList<int>.new();
+    l.push(1);
+    l.push(1);
+    var next = 0;
+    let take = () => {
+        next += 1;
+        return next - 1;
+    };
+    l[take()] += 10;
+    assertEq(next, 1);
+    assertEq(l[0], 11);
+    assertEq(l[1], 1);
+}
+

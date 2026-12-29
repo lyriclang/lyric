@@ -82,6 +82,17 @@ public class RawTests
             l.update(0) { &n => k.f = () => n; };
             """));
 
+    [Theory]
+    [InlineData("let l = RawList<P>.new(); l[0].x = 1;")]
+    [InlineData("let l = RawArray<P>.new(1); l[0].x = 1;")]
+    [InlineData("let a = Arena.new(); let l = a.array<P>(1); l[0].x = 1;")]
+    public void A_field_of_an_element_is_not_written_through_brackets(string body)
+    {
+        var said = Check("@Layout(C)\nstruct P { var x: int }", body);
+        Assert.Contains("error", said);
+        Assert.Contains("update", said);
+    }
+
     // A get and a set take no loan: what another thread lets go of is freed once every thread has
     // stopped for the collector. That holds only while a thread cannot stop between the check of
     // the length and the access, so the C of such a function must have no poll and no call after
@@ -95,11 +106,11 @@ public class RawTests
             import std.raw { Arena, ArenaArray, RawArray, RawList };
             struct P { x: int, y: int }
             @NoInline
-            fn probeList(a: RawList<P>): void { let p = a.get(1); a.set(0, p); }
+            fn probeList(a: RawList<P>): void { let p = a.get(1); a.set(0, p); a[0] = a[^1]; }
             @NoInline
-            fn probeArray(a: RawArray<P>): void { let p = a.get(1); a.set(0, p); }
+            fn probeArray(a: RawArray<P>): void { let p = a.get(1); a.set(0, p); a[0] = a[^1]; }
             @NoInline
-            fn probeArena(a: ArenaArray<P>): void { let p = a.get(1); a.set(0, p); }
+            fn probeArena(a: ArenaArray<P>): void { let p = a.get(1); a.set(0, p); a[0] = a[^1]; }
             fn main(): void {
                 using let l = RawList<P>.new();
                 l.push(P { x = 1, y = 2 });
