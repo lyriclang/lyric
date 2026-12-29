@@ -50,6 +50,7 @@ public static class CheckerTables
         new("TypeChecker", "_constStack", TableClass.Cache, false, "the constants being checked, popped in finally, empty between calls."),
         new("TypeChecker", "_cyclic", TableClass.Cache, true, "report-once dedup"),
         new("TypeChecker", "_reportedThrows", TableClass.Cache, true, "report-once dedup"),
+        new("TypeChecker", "_written", TableClass.Cache, false, "the targets of a plain '=', added right before the target is checked and read while it is; nodes of the code being checked."),
         new("TypeChecker", "_argumentMarks", TableClass.Cache, false, "the address marks that are arguments of a call, filled when the call is met and read while its arguments are checked; nodes of the code being checked."),
         new("TypeChecker", "_operatorTarget", TableClass.Cache, false, "hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong …"),
         new("TypeChecker", "_typedReceiver", TableClass.Cache, false, "same hand-off pattern as _operatorTarget; fresh nodes."),

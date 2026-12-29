@@ -349,25 +349,29 @@ public class VendorTests
                 }
                 catch (HttpListenerException) when (attempt < 5) { _listener.Close(); }
             }
-            _ = Serve();
+            new Thread(Serve) { IsBackground = true }.Start();
         }
 
         public string Url { get; } = "";
 
         public int Requests => Volatile.Read(ref _requests);
 
-        private async Task Serve()
+        /// <summary>On a thread of its own: awaited, each request waited for a thread of the pool,
+        /// and in a suite whose pool is busy the load gave up first.</summary>
+        private void Serve()
         {
-            while (_listener.IsListening)
+            try
             {
-                HttpListenerContext context;
-                try { context = await _listener.GetContextAsync(); }
-                catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
-                Interlocked.Increment(ref _requests);
-                context.Response.StatusCode = (int)_status;
-                if (_status == HttpStatusCode.OK) await context.Response.OutputStream.WriteAsync(_bytes);
-                context.Response.Close();
+                while (_listener.IsListening)
+                {
+                    var context = _listener.GetContext();
+                    Interlocked.Increment(ref _requests);
+                    context.Response.StatusCode = (int)_status;
+                    if (_status == HttpStatusCode.OK) context.Response.OutputStream.Write(_bytes);
+                    context.Response.Close();
+                }
             }
+            catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException or IOException) { }
         }
 
         private static int FreePort()

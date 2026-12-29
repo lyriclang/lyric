@@ -69,6 +69,8 @@ pub import std.core {
     NonExhaustive,
     Layout,
     Export,
+    Packed,
+    Align,
     Allow,
     Warn,
     Deny,

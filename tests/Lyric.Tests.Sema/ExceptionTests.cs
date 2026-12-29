@@ -705,6 +705,47 @@ public class ExceptionTests
             d => d.Code == "LYR-SEM0144");
     }
 
+    [Theory]
+    [InlineData("fn t() throws NotFound { using let b = open(); let l = b; l.check(); }")]
+    [InlineData("fn t() throws NotFound { let b = open(); let l = b; l.check(); try b.close(); }")]
+    [InlineData("fn t() throws NotFound { using let b = open(); let l = b; let m = l; m.check(); }")]
+    public void A_second_name_for_a_closed_value_does_not_warn(string program) =>
+        Assert.DoesNotContain(Diags(Resources + program).Diagnostics, d => d.Code == "LYR-SEM0144");
+
+    /// <summary>Neither how the second name is declared nor what it is used for matters.</summary>
+    [Theory]
+    [MemberData(nameof(SecondNames))]
+    public void No_use_of_a_second_name_warns_where_the_first_is_using(string keyword, string use) =>
+        Assert.DoesNotContain(
+            Diags($"{Box}fn t() {{ using let b = Box {{ n = 1 }}; {keyword} l = b; {use} }}").Diagnostics,
+            d => d.Code == "LYR-SEM0144");
+
+    public static TheoryData<string, string> SecondNames()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var keyword in new[] { "let", "var" })
+            foreach (var use in new[] { "l.touch();", "l.bump();", "l.n = 2;", "let _ = l.n;" })
+                data.Add(keyword, use);
+        return data;
+    }
+
+    private const string Box = """
+        import std.core { Closeable };
+
+        class Box :: [Closeable] {
+            var n: int,
+            pub fn touch(): void {}
+            pub mut fn bump(): void { this.n += 1; }
+            pub mut fn close(): void {}
+        }
+
+        """;
+
+    /// <summary>Nobody closes the value under either name.</summary>
+    [Fact]
+    public void A_second_name_for_a_value_nothing_closes_warns() =>
+        AssertCode(Diags(Resources + "fn t() { let b = open(); let l = b; l.check(); }"), "LYR-SEM0144");
+
     [Fact]
     public void What_the_operand_assigns_counts_when_every_clause_leaves() =>
         AssertClean(Diags("fn t(): int { var x: int; let y = try (x = mayThrow()) catch (_) { return 0; }; return x; }"));

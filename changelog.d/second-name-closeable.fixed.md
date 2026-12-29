@@ -1,0 +1,1 @@
+- **No `LYR-SEM0144` for a second name of a closed value:** `using let b = …; let l = b; l.push(1);` warned that `l` is never closed. A call's result or a literal bound with a plain `let` warns as before, and so does a second name for a value nothing closes.
